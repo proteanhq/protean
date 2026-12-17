@@ -27,8 +27,7 @@ domain.brokers["default"].publish("stream", payload)
 ## The handle_error Method
 
 ```python
-@domain.subscriber(stream="inventory_updates")
-class InventoryUpdateSubscriber:
+class InventoryUpdateSubscriber(Subscriber, stream="inventory_updates"):
     def __call__(self, payload: dict) -> None:
         # Processing logic that may raise exceptions
         ...
@@ -51,7 +50,7 @@ class InventoryUpdateSubscriber:
 1. `handle_error` is a **classmethod**: it receives `cls`, not `self`
 2. It takes two arguments: the exception and the original message
 3. If `handle_error` itself raises an exception, the engine catches and logs it, and still moves on to the next message
-4. The default implementation (inherited from BaseSubscriber) does nothing
+4. The default implementation (inherited from `Subscriber`) does nothing
 
 ## Patterns
 

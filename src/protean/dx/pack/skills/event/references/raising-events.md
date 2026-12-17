@@ -4,7 +4,7 @@ An aggregate raises an event from one of its methods with `self.raise_()`, right
 
 That order is for an aggregate that stores its state. An event-sourced aggregate works the other way: the method raises the event, and its `@apply` handler changes the state. See the `event-sourced-aggregate` skill.
 
-The complete implementation is in [assets/raising_events.py](../assets/raising_events.py).
+The complete implementation is in [assets/raising_events/domain.py](../assets/raising_events/domain.py).
 
 ## Raising Single Events
 
@@ -13,8 +13,7 @@ The examples on this page use a `Money` value object:
 ```python
 from datetime import datetime, timezone
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, default="USD")
 ```
@@ -22,20 +21,20 @@ class Money:
 Most state changes raise a single event:
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+from protean.fields import ValueObject as ValueObjectField
+
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
-    total = ValueObject(Money, required=True)
+    total = ValueObjectField(Money, required=True)
     placed_at: DateTime(required=True)
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
     status: String(default="draft")
-    total = ValueObject(Money)
+    total = ValueObjectField(Money)
 
     def place(self):
         if not self.total or self.total.amount <= 0:
@@ -56,25 +55,22 @@ class Order:
 A single method can raise multiple events:
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
     placed_at: DateTime(required=True)
 
-@domain.event(part_of="Order")
-class LoyaltyPointsEarned:
+class LoyaltyPointsEarned(Event, part_of="Order"):
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
     points: Integer(required=True)
     earned_at: DateTime(required=True)
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
     status: String(default="draft")
-    total = ValueObject(Money)
+    total = ValueObjectField(Money)
 
     def place(self):
         self.status = "placed"
@@ -102,18 +98,16 @@ class Order:
 Event data can come from aggregate state, method parameters, or computed values:
 
 ```python
-@domain.event(part_of="Account")
-class MoneyWithdrawn:
+class MoneyWithdrawn(Event, part_of="Account"):
     account_id: String(required=True, identifier=True)
-    amount = ValueObject(Money, required=True)
-    new_balance = ValueObject(Money, required=True)
+    amount = ValueObjectField(Money, required=True)
+    new_balance = ValueObjectField(Money, required=True)
     transaction_id: String(required=True)
     withdrawn_at: DateTime(required=True)
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     account_id: String(required=True, identifier=True)
-    balance = ValueObject(Money)
+    balance = ValueObjectField(Money)
 
     def withdraw(self, amount: Money, transaction_id: str):
         if amount.amount <= 0:
@@ -143,21 +137,18 @@ class Account:
 Raise different events based on conditions:
 
 ```python
-@domain.event(part_of="Inventory")
-class StockReserved:
+class StockReserved(Event, part_of="Inventory"):
     product_id: String(required=True, identifier=True)
     quantity: Integer(required=True)
     reserved_at: DateTime(required=True)
 
-@domain.event(part_of="Inventory")
-class LowStockAlert:
+class LowStockAlert(Event, part_of="Inventory"):
     product_id: String(required=True, identifier=True)
     current_quantity: Integer(required=True)
     threshold: Integer(required=True)
     alerted_at: DateTime(required=True)
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id: String(required=True, identifier=True)
     quantity: Integer(default=0)
     low_stock_threshold: Integer(default=10)
@@ -191,14 +182,12 @@ class Inventory:
 ### Creation
 
 ```python
-@domain.event(part_of="Customer")
-class CustomerRegistered:
+class CustomerRegistered(Event, part_of="Customer"):
     customer_id: String(required=True, identifier=True)
     email: String(required=True)
     registered_at: DateTime(required=True)
 
-@domain.aggregate
-class Customer:
+class Customer(Aggregate):
     customer_id: String(required=True, identifier=True)
     email: String(required=True)
     status: String(default="active")
@@ -220,17 +209,15 @@ Raise the creation event from a factory classmethod, not from `__init__`. The fr
 ### Updates
 
 ```python
-@domain.event(part_of="Product")
-class PriceChanged:
+class PriceChanged(Event, part_of="Product"):
     product_id: String(required=True, identifier=True)
-    old_price = ValueObject(Money, required=True)
-    new_price = ValueObject(Money, required=True)
+    old_price = ValueObjectField(Money, required=True)
+    new_price = ValueObjectField(Money, required=True)
     changed_at: DateTime(required=True)
 
-@domain.aggregate
-class Product:
+class Product(Aggregate):
     product_id: String(required=True, identifier=True)
-    price = ValueObject(Money)
+    price = ValueObjectField(Money)
 
     def update_price(self, new_price: Money):
         old_price = self.price
@@ -247,14 +234,12 @@ class Product:
 ### Deletion/Archival
 
 ```python
-@domain.event(part_of="Order")
-class OrderCancelled:
+class OrderCancelled(Event, part_of="Order"):
     order_id: String(required=True, identifier=True)
     cancelled_at: DateTime(required=True)
     reason: String(required=True)
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: String(required=True, identifier=True)
     status: String(default="draft")
 
@@ -276,9 +261,9 @@ class Order:
 Events are automatically persisted when the aggregate is saved:
 
 ```python
-from protean import current_domain
+from protean import Aggregate, Event, ValueObject, current_domain
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     # Create the aggregate and change its state

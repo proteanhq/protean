@@ -26,19 +26,18 @@ A projection is a read model: a flat record shaped for one query and filled by a
 | **Data shape** | Normalized, bounded by consistency boundary | Denormalized, flattened for query efficiency |
 | **Populated by** | Commands and domain logic | Projectors consuming domain events |
 | **Storage** | Database via repository | Database (provider) or cache |
-| **Decorator** | `@domain.aggregate` | `@domain.projection` |
+| **Base class** | `Aggregate` | `Projection` |
 | **Identity** | Auto-generated `id` or custom | Must declare exactly one `identifier=True` field |
 
 ## Basic structure
 
 ```python
-from protean import Domain
+from protean import Domain, Projection
 from protean.fields import DateTime, Decimal, Identifier, Integer, String, Text
 
 domain = Domain()
 
-@domain.projection
-class ProductInventory:
+class ProductInventory(Projection):
     product_id: Identifier(identifier=True, required=True)
     name: String(max_length=100, required=True)
     description: Text()
@@ -51,7 +50,7 @@ class ProductInventory:
 
 1. **Exactly one identifier field**: Every non-abstract projection must have one field with `identifier=True`, and a second one raises `NotSupportedError`; abstract projections are exempt from this check
 2. **No Reference or Association fields**: `Reference` and Associations (`HasOne`/`HasMany`) are rejected. Basic field types and `ValueObject` fields are allowed; a `ValueObject` is stored as flattened shadow fields (e.g. `address_street`, `address_city`)
-3. **Use @domain.projection decorator**: Register with domain: `@domain.projection` or `domain.register(MyProjection)`
+3. **Subclass `Projection`**: The domain registers `class MyProjection(Projection)` at `init()`
 4. **Projections are denormalized**: Flatten nested/related data into basic fields
 5. **Default provider is "default"**: Uses the default database provider unless overridden
 6. **Cache overrides database**: When both `cache` and `database` are specified, `cache` takes precedence
@@ -71,8 +70,8 @@ class ProductInventory:
 | `abstract` | `False` | If `True`, projection is an abstract base class |
 | `externally_populated` | `False` | Set `True` when a subscriber or event handler fills the projection. `check` then skips `PROJECTION_WITHOUT_PROJECTOR` and `UNSOURCED_PROJECTION_FIELD` for it |
 
-To control the database mapping, register your own model with
-`@domain.database_model(part_of=...)`. See
+To control the database mapping, declare your own model with
+`class MyModel(DatabaseModel, part_of=...)`. See
 [Custom database models](references/configuration-options.md).
 
 ## Supported field types
@@ -91,22 +90,24 @@ Projections support these basic field types:
 | `DateTime` | `from protean.fields import DateTime` | `created_at: DateTime()` |
 | `Date` | `from protean.fields import Date` | `birth_date: Date()` |
 
-Projections also accept `ValueObject` fields (`from protean.fields import ValueObject`, e.g. `shipping_address = ValueObject(Address)`). A value object is stored as flattened shadow fields (`shipping_address_street`, `shipping_address_city`, ...) and each attribute is queryable on its own.
+Projections also accept `ValueObject` fields (`from protean.fields import ValueObject as ValueObjectField`, e.g. `shipping_address = ValueObjectField(Address)`). A value object is stored as flattened shadow fields (`shipping_address_street`, `shipping_address_city`, ...) and each attribute is queryable on its own.
 
 ## Quick example: Database-backed projection
 
 ```python
 # fragment
-from protean.core.database_model import BaseDatabaseModel
+from protean import DatabaseModel, Projection
 
-@domain.projection(database="postgres")
-class ProductInventory:
+class ProductInventory(Projection, database="postgres"):
     product_id: Identifier(identifier=True, required=True)
     name: String(max_length=100, required=True)
     stock_quantity: Integer(default=0)
 
-@domain.database_model(part_of=ProductInventory, schema_name="product_inventory")
-class ProductInventoryModel(BaseDatabaseModel):
+class ProductInventoryModel(
+    DatabaseModel,
+    part_of=ProductInventory,
+    schema_name="product_inventory",
+):
     pass
 ```
 
@@ -114,8 +115,7 @@ class ProductInventoryModel(BaseDatabaseModel):
 
 ```python
 # fragment
-@domain.projection(cache="redis")
-class ActiveSession:
+class ActiveSession(Projection, cache="redis"):
     session_id: Identifier(identifier=True, required=True)
     user_id: Identifier(required=True)
     email: String(required=True)
@@ -124,8 +124,7 @@ class ActiveSession:
 ## Quick example: Custom query limit and ordering
 
 ```python
-@domain.projection(order_by=("last_name",), limit=50)
-class UserDirectory:
+class UserDirectory(Projection, order_by=("last_name",), limit=50):
     user_id: Identifier(identifier=True, required=True)
     first_name: String(max_length=50)
     last_name: String(max_length=50)
@@ -141,8 +140,7 @@ class BuildingStatus(Enum):
     WIP = "WIP"
     DONE = "DONE"
 
-@domain.projection
-class Building:
+class Building(Projection):
     building_id: Identifier(identifier=True)
     name: String(max_length=50)
     floors: Integer()
@@ -192,8 +190,7 @@ non-projection element (an aggregate, say) raises `IncorrectUsageError` with the
 
 ```python
 # fragment
-@domain.projection
-class OrderView:
+class OrderView(Projection):
     order_id: Identifier(identifier=True)
     customer = Reference(Customer)      # Wrong!
     items = HasMany(OrderItem)           # Wrong!
@@ -202,8 +199,7 @@ class OrderView:
 Flatten related data into basic fields instead:
 
 ```python
-@domain.projection
-class OrderView:
+class OrderView(Projection):
     order_id: Identifier(identifier=True)
     customer_name: String()
     customer_email: String()
@@ -216,7 +212,7 @@ class OrderView:
 
 ```python
 # fragment
-domain.register(MyProjection, database=None, cache=None)  # Wrong!
+class MyProjection(Projection, database=None, cache=None): ...  # Wrong!
 ```
 
 Instead: Always have at least a database or a cache
@@ -239,11 +235,15 @@ A projection field no projector handler ever writes renders as a dead column. `c
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them
 
 ### Complete Examples
-- [Simple Projection](assets/projection_simple.py): Basic projection with identifier and fields
-- [Projection with Options](assets/projection_with_options.py): Custom provider, schema, limit, ordering
-- [Projection with Defaults](assets/projection_with_defaults.py): Projection with derived defaults set in factory classmethods
-- [Projection Persistence](assets/projection_persistence.py): Persisting and querying projections
-- [Field Validation](assets/projection_field_validation.py): Demonstrating field type restrictions
+- [Simple Projection](assets/projection_simple/domain.py): Basic projection with identifier and fields
+- [Projection with Options](assets/projection_with_options/domain.py): Custom provider, schema, limit, ordering
+- [Projection with Defaults](assets/projection_with_defaults/domain.py): Projection with derived defaults set in factory classmethods
+- [Projection Persistence](assets/projection_persistence/domain.py): Persisting and querying projections
+- Field Validation, one domain per case:
+  - [Value object field](assets/projection_field_validation/value_object_field/domain.py): a projection accepts a `ValueObject` field
+  - [Reference field](assets/projection_field_validation/reference_field/domain.py): a `Reference` field raises `IncorrectUsageError`
+  - [HasOne field](assets/projection_field_validation/has_one_field/domain.py): a `HasOne` field raises `IncorrectUsageError`
+  - [Missing identifier](assets/projection_field_validation/missing_identifier/domain.py): `init()` raises `IncorrectUsageError` for a projection with no identifier
 
 ### Related Skills
 - `projector`: Projectors populate projections from domain events

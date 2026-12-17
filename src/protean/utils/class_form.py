@@ -48,6 +48,9 @@ CLASS_DOMAIN = "__protean_class_domain__"
 
 # Set while a class waits to register at the end of its creation.
 _PENDING_REGISTRATION = "__protean_pending_registration__"
+# Set while a folder candidate waits for the end of its creation. The value says
+# whether the running traversals collect it.
+_PENDING_CANDIDATE = "__protean_pending_candidate__"
 
 # The domain that registered the class last. Only the class's own ``__dict__``
 # is read, so a subclass holds no domain until it registers.
@@ -372,7 +375,7 @@ def _apply_folder_rules(
             _refuse_two_domains(cls, "its class statement", resolved, folder_domain)
         elif folder_domain is None and not keywords.get("abstract"):
             # A domain that claims the folder later checks the class at ``init()``.
-            _folder_candidates[cls] = None
+            _admit(cls, collect=False)
         return
     if folder_domain is not None:
         _refuse_held_links(cls, keywords, folder_domain)
@@ -384,9 +387,22 @@ def _apply_folder_rules(
             f"`{folder_domain.name}`, which has already initialised. Declare "
             f"element classes at module level, so `init()` assigns them."
         )
+    _admit(cls, collect=True)
+
+
+def _admit(cls: type, *, collect: bool) -> None:
+    # The class becomes a candidate once it is built, in
+    # ``register_class_statement``. Creation can still raise after this point,
+    # in Pydantic's field checks, and a class whose statement raised must not
+    # reach ``init()``.
+    setattr(cls, _PENDING_CANDIDATE, collect)
+
+
+def _record_candidate(cls: type, collect: bool) -> None:
     _folder_candidates[cls] = None
-    for collected in _collectors:
-        collected.append(cls)
+    if collect:
+        for collected in _collectors:
+            collected.append(cls)
 
 
 def _refuse_two_domains(
@@ -787,7 +803,14 @@ def _refuse_unstated_links(cls: type) -> None:
 
 
 def register_class_statement(cls: type) -> None:
-    """Register *cls* in the domain its class statement gave, if one is pending."""
+    """Register *cls* in the domain its class statement gave, if one is pending.
+
+    It also makes *cls* a folder candidate if its class statement made it one.
+    """
+    collect = cls.__dict__.get(_PENDING_CANDIDATE)
+    if collect is not None:
+        delattr(cls, _PENDING_CANDIDATE)
+        _record_candidate(cls, collect)
     if not cls.__dict__.get(_PENDING_REGISTRATION):
         return
     setattr(cls, _PENDING_REGISTRATION, False)

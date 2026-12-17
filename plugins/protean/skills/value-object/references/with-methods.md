@@ -4,7 +4,7 @@ A value object carries the operations on its values: arithmetic, computed proper
 
 ## Code
 
-The complete implementation is in [assets/value_object_with_methods.py](../assets/value_object_with_methods.py).
+The complete implementation is in [assets/value_object_with_methods/domain.py](../assets/value_object_with_methods/domain.py).
 
 ## Walkthrough
 
@@ -17,8 +17,7 @@ from decimal import Decimal as D
 FOUR_PLACES = D("0.0001")  # the field stores four decimal places
 
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
@@ -119,8 +118,7 @@ assert final_price.amount == D("90.00")
 ### Date Range Operations
 
 ```python
-@domain.value_object
-class DateRange:
+class DateRange(ValueObject):
     start_date: String(required=True)
     end_date: String(required=True)
 
@@ -145,8 +143,7 @@ class DateRange:
 ### Coordinates with Distance Calculation
 
 ```python
-@domain.value_object
-class Coordinates:
+class Coordinates(ValueObject):
     latitude: Float(required=True)
     longitude: Float(required=True)
 
@@ -171,8 +168,7 @@ class Coordinates:
 ### Weight with Unit Conversion
 
 ```python
-@domain.value_object
-class Weight:
+class Weight(ValueObject):
     value: Float(required=True, min_value=0)
     unit: String(required=True, choices=['kg', 'lb', 'oz', 'g'])
 
@@ -204,11 +200,12 @@ class Weight:
 ### In Entity Methods
 
 ```python
-@domain.entity(part_of="Order")
-class LineItem:
+from protean.fields import ValueObject as ValueObjectField
+
+class LineItem(Entity, part_of="Order"):
     product_id: String(required=True)
     quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObject(Money, required=True)
+    unit_price = ValueObjectField(Money, required=True)
 
     @property
     def total(self) -> Money:
@@ -219,8 +216,7 @@ class LineItem:
 ### In Aggregate Methods
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     line_items = HasMany(LineItem)
 
     def calculate_total(self) -> Money:

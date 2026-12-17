@@ -42,10 +42,13 @@ points at its `Shipment` and `Shipment` (fulfilment) points back at its `Order`,
 both by `Reference`. Those two cross-cluster references form a cycle, so `check`
 reports `CIRCULAR_CLUSTER_DEPENDENCY` on both clusters.
 
-[extract_bounded_context_before.py](assets/extract_bounded_context_before.py) is
-the tangled starting point. [extract_bounded_context_after.py](assets/extract_bounded_context_after.py)
-is the extraction: two `Domain` objects that talk by a published event across the
-seam, with the cycle gone.
+[extract_bounded_context_before/domain.py](assets/extract_bounded_context_before/domain.py) is
+the tangled starting point. The extraction is two `Domain` objects that talk by a
+published event across the seam, with the cycle gone:
+[sales/domain.py](assets/extract_bounded_context_after/sales/domain.py) and
+[fulfilment/domain.py](assets/extract_bounded_context_after/fulfilment/domain.py).
+[app.py](assets/extract_bounded_context_after/app.py) runs both in one process
+and relays the sales event to fulfilment.
 
 ## Recipe
 
@@ -58,7 +61,7 @@ each other across the boundary. Group the aggregates by the language they speak:
 reference that crosses the seam is a line in the rewrite work list. See the
 [seam-detection reference](references/seam-detection.md).
 
-### 2. Stand up the second context
+### 2. Publish an event from the context that stays
 
 The original domain keeps the aggregates that stay behind. Here that is sales,
 and `Order` no longer holds a `Reference` to `Shipment`:
@@ -67,8 +70,7 @@ and `Order` no longer holds a `Reference` to `Shipment`:
 sales = Domain(name="Sales")
 
 
-@sales.aggregate
-class Order:
+class Order(Aggregate):
     customer_id = String(required=True, max_length=50)
     address = String(required=True, max_length=200)
     status = String(default="placed", max_length=20)
@@ -84,40 +86,6 @@ class Order:
         )
 ```
 
-Create a second `Domain` for the aggregates you are extracting, and move them and
-their events, commands, and handlers into it:
-
-```python
-fulfilment = Domain(name="Fulfilment")
-
-
-@fulfilment.aggregate
-class Shipment:
-    order_id = Identifier(required=True)
-    address = String(required=True, max_length=200)
-    status = String(default="pending", max_length=20)
-
-
-@fulfilment.command(part_of="Shipment")
-class CreateShipment:
-    order_id = Identifier(required=True)
-    address = String(required=True)
-
-
-@fulfilment.command_handler(part_of=Shipment)
-class ShipmentCommandHandler:
-    @handle(CreateShipment)
-    def create_shipment(self, command: CreateShipment) -> None:
-        shipment = Shipment(order_id=command.order_id, address=command.address)
-        fulfilment.repository_for(Shipment).add(shipment)
-```
-
-The moved aggregate holds the far side by its identifier (`order_id`), a plain
-`Identifier` field. That identity is what replaces the `Reference` that used to
-cross the seam.
-
-### 3. Rewire the seam with events
-
 Replace each cross-seam reference with a domain event. The owning context
 publishes the event as part of its published language, and turns the outbox on so
 the event actually leaves the context:
@@ -128,12 +96,42 @@ sales.config["brokers"]["events"] = {"provider": "inline"}
 sales.config["outbox"]["external_brokers"] = ["events"]
 
 
-@sales.event(part_of="Order", published=True)
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order", published=True):
     order_id = Identifier(required=True)
     customer_id = String(required=True)
     address = String(required=True)
 ```
+
+### 3. Stand up the second context
+
+Create a second `Domain` for the aggregates you are extracting, and move them and
+their events, commands, and handlers into it:
+
+```python
+fulfilment = Domain(name="Fulfilment")
+
+
+class Shipment(Aggregate):
+    order_id = Identifier(required=True)
+    address = String(required=True, max_length=200)
+    status = String(default="pending", max_length=20)
+
+
+class CreateShipment(Command, part_of="Shipment"):
+    order_id = Identifier(required=True)
+    address = String(required=True)
+
+
+class ShipmentCommandHandler(CommandHandler, part_of=Shipment):
+    @handle(CreateShipment)
+    def create_shipment(self, command: CreateShipment) -> None:
+        shipment = Shipment(order_id=command.order_id, address=command.address)
+        fulfilment.repository_for(Shipment).add(shipment)
+```
+
+The moved aggregate holds the far side by its identifier (`order_id`), a plain
+`Identifier` field. That identity is what replaces the `Reference` that used to
+cross the seam.
 
 Broker names are local to a `Domain`, so the consuming context declares the
 broker for itself too. Without this, sales dispatches to its `events` broker
@@ -161,8 +159,7 @@ the fields under `payload["data"]`:
 SALES_ORDER_PLACED = "Sales.OrderPlaced.v1"
 
 
-@fulfilment.subscriber(stream="sales::order", broker="events")
-class OrderPlacedSubscriber:
+class OrderPlacedSubscriber(Subscriber, stream="sales::order", broker="events"):
     def __call__(self, payload: dict) -> None:
         if payload["metadata"]["headers"]["type"] != SALES_ORDER_PLACED:
             return

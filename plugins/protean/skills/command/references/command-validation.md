@@ -4,38 +4,30 @@ A command validates its data when you build it, from its field definitions, befo
 
 ## Code
 
-The complete implementation is in [assets/command_validation.py](../assets/command_validation.py).
+The complete implementation is in [assets/command_validation/domain.py](../assets/command_validation/domain.py).
 
 ## Field Validation Types
 
-The examples on this page are commands for these aggregates. Each example catches `ValidationError` from `protean.exceptions`:
-
-```python
-from protean.exceptions import ValidationError
-
-@domain.aggregate
-class User:
-    email: String(required=True)
-
-@domain.aggregate
-class Product:
-    name: String(required=True)
-```
-
-A command checks its data when you build it, so each example initializes the domain and builds commands inside a domain context.
+Each example below builds its own domain, with the aggregate the example's command belongs to. Each example catches `ValidationError` from `protean.exceptions`, initializes the domain, and builds commands inside a domain context.
 
 ### Required Fields
 
 Fields marked `required=True` must be provided:
 
 ```python
-@domain.command(part_of="User")
-class RegisterUser:
+from protean.exceptions import ValidationError
+
+domain = Domain(name="RequiredFields")
+
+class User(Aggregate):
+    email: String(required=True)
+
+class RegisterUser(Command, part_of="User"):
     user_id: Identifier(required=True)
     email: String(required=True)
     nickname: String()  # Optional - defaults to None
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     # OK
@@ -53,11 +45,17 @@ with domain.domain_context():
 ### String max_length
 
 ```python
-@domain.command(part_of="User")
-class RegisterUser:
+from protean.exceptions import ValidationError
+
+domain = Domain(name="MaxLength")
+
+class User(Aggregate):
+    email: String(required=True)
+
+class RegisterUser(Command, part_of="User"):
     username: String(required=True, max_length=50)
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     # OK
@@ -75,13 +73,19 @@ with domain.domain_context():
 ### Numeric min_value / max_value
 
 ```python
-@domain.command(part_of="Product")
-class UpdatePricing:
+from protean.exceptions import ValidationError
+
+domain = Domain(name="MinMaxValue")
+
+class Product(Aggregate):
+    name: String(required=True)
+
+class UpdatePricing(Command, part_of="Product"):
     product_id: Identifier(required=True)
     new_price: Decimal(precision=19, scale=4, required=True, min_value=0.01)
     discount: Float(min_value=0.0, max_value=100.0)
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     try:
@@ -97,13 +101,17 @@ with domain.domain_context():
 Fields with defaults are optional:
 
 ```python
-@domain.command(part_of="User")
-class RegisterUser:
+domain = Domain(name="DefaultValues")
+
+class User(Aggregate):
+    email: String(required=True)
+
+class RegisterUser(Command, part_of="User"):
     user_id: Identifier(required=True)
     email: String(required=True)
     age: Integer(default=21)
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     cmd = RegisterUser(user_id="USER-001", email="a@b.com")
@@ -115,11 +123,17 @@ with domain.domain_context():
 Commands reject fields that are not defined in the class:
 
 ```python
-@domain.command(part_of="User")
-class RegisterUser:
+from protean.exceptions import ValidationError
+
+domain = Domain(name="UnknownField")
+
+class User(Aggregate):
     email: String(required=True)
 
-domain.init(traverse=False)
+class RegisterUser(Command, part_of="User"):
+    email: String(required=True)
+
+domain.init()
 
 with domain.domain_context():
     try:
@@ -135,14 +149,20 @@ with domain.domain_context():
 `ValidationError` has a `messages` dict. Each key is a field name, and each value is a list of error strings for that field. One error reports every field that failed:
 
 ```python
-@domain.command(part_of="User")
-class RegisterUser:
+from protean.exceptions import ValidationError
+
+domain = Domain(name="ErrorMessageFormat")
+
+class User(Aggregate):
+    email: String(required=True)
+
+class RegisterUser(Command, part_of="User"):
     user_id: Identifier(required=True)
     email: String(required=True, max_length=250)
     username: String(required=True, max_length=50)
     password: String(required=True, max_length=255)
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     try:

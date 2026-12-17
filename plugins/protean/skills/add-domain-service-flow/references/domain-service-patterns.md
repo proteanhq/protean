@@ -3,31 +3,27 @@
 The examples on this page transfer money between two `Account` aggregates. They use these commands, events, and the aggregate:
 
 ```python
-@domain.command(part_of="Account")
-class TransferFunds:
+class TransferFunds(Command, part_of="Account"):
     transfer_id: Identifier(required=True)
     source_id: Identifier(required=True)
     target_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
 
-@domain.command(part_of="Account")
-class CreditAccount:
+class CreditAccount(Command, part_of="Account"):
     transfer_id: Identifier(required=True)
     account_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
 
-@domain.event(part_of="Account")
-class FundsDebited:
+class FundsDebited(Event, part_of="Account"):
     transfer_id: Identifier(required=True)
     source_id: Identifier(required=True)
     target_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     account_id: Identifier(identifier=True)
     balance: Decimal(precision=19, scale=4, default=0)
     applied_transfer_ids: List(content_type=String)
@@ -52,8 +48,7 @@ class Account:
 ## Callable pattern (recommended)
 
 ```python
-@domain.domain_service(part_of=[Account, Account])
-class FundsTransferService:
+class FundsTransferService(DomainService, part_of=[Account, Account]):
     def __init__(self, source, target, transfer_id, amount):
         self.source = source
         self.target = target
@@ -77,28 +72,12 @@ class FundsTransferService:
         )
 ```
 
-Usage:
-```python
-from decimal import Decimal as D
-
-domain.init(traverse=False)
-
-with domain.domain_context():
-    source = Account(account_id="A-1", balance=D("100.00"))
-    target = Account(account_id="B-1", balance=D("0.00"))
-
-    FundsTransferService(source, target, "T-1", D("40.00"))()
-    assert source.balance == D("60.00")
-    assert target.balance == D("0.00")  # credited later, through the event
-```
-
 ## Wiring into command handlers
 
 Both accounts are `Account` aggregates, but they are still two aggregates, so the handler persists only the source:
 
 ```python
-@domain.command_handler(part_of=Account)
-class AccountCommandHandler:
+class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(TransferFunds)
     def handle_transfer(self, command):
         repo = current_domain.repository_for(Account)
@@ -126,8 +105,7 @@ class AccountCommandHandler:
 The source account raises `FundsDebited`. An event handler in the Account cluster, which owns the event, issues `CreditAccount` for the destination. Both handlers above skip a transfer id the account has already applied. A repeated `TransferFunds` does not debit the source twice, and a redelivered event does not credit the destination twice.
 
 ```python
-@domain.event_handler(part_of=Account)
-class CreditTransferTarget:
+class CreditTransferTarget(EventHandler, part_of=Account):
     @handle(FundsDebited)
     def on_funds_debited(self, event):
         current_domain.process(
@@ -140,3 +118,19 @@ class CreditTransferTarget:
 ```
 
 The caller supplies `transfer_id` in the command. The source records it with the debit, and the event carries it to `CreditAccount`. A repeated command or a redelivered event then carries the same id, and the handler can tell it is a repeat. A `TransferFunds` that reuses the id with a different amount moves no money either. Each account checks only its own list, so the caller must give every transfer its own id. Never generate a fresh `uuid4()` in the event handler, because a redelivered event would then look like a new transfer.
+
+## Usage
+
+```python
+from decimal import Decimal as D
+
+domain.init()
+
+with domain.domain_context():
+    source = Account(account_id="A-1", balance=D("100.00"))
+    target = Account(account_id="B-1", balance=D("0.00"))
+
+    FundsTransferService(source, target, "T-1", D("40.00"))()
+    assert source.balance == D("60.00")
+    assert target.balance == D("0.00")  # credited later, through the event
+```

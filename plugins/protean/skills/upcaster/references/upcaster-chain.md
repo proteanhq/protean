@@ -112,11 +112,9 @@ Two upcasters registered for the same `(event_type, from_version)`, whether they
 
 ```python
 # fragment
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class UpcasterA(BaseUpcaster): ...
+class UpcasterA(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2): ...
 
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=3)
-class UpcasterB(BaseUpcaster): ...
+class UpcasterB(Upcaster, event_type=OrderPlaced, from_version=1, to_version=3): ...
 # → ConfigurationError: Duplicate upcaster for `MyDomain.OrderPlaced` from version `1`
 ```
 
@@ -126,11 +124,9 @@ Version graph contains a loop:
 
 ```python
 # fragment
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class Forward(BaseUpcaster): ...
+class Forward(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2): ...
 
-@domain.upcaster(event_type=OrderPlaced, from_version=2, to_version=1)
-class Backward(BaseUpcaster): ...
+class Backward(Upcaster, event_type=OrderPlaced, from_version=2, to_version=1): ...
 # → ConfigurationError: Upcaster chain does not converge
 ```
 
@@ -141,8 +137,7 @@ Chain terminal doesn't match any registered event `__version__`:
 ```python
 # fragment
 # OrderPlaced.__version__ = 2
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=99)
-class WrongTarget(BaseUpcaster): ...
+class WrongTarget(Upcaster, event_type=OrderPlaced, from_version=1, to_version=99): ...
 # → ConfigurationError: no event is registered with type string ...v99
 ```
 

@@ -4,7 +4,7 @@ A parameterized validator takes its configuration in `__init__`, so one class se
 
 ## Code
 
-The complete implementation is in [assets/custom_validator_parameterized.py](../assets/custom_validator_parameterized.py).
+The complete implementation is in [assets/custom_validator_parameterized/domain.py](../assets/custom_validator_parameterized/domain.py).
 
 ## Walkthrough
 

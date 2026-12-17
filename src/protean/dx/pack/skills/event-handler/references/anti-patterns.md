@@ -5,30 +5,25 @@ Two mistakes are in the "Common mistakes" section of SKILL.md and not repeated h
 The examples on this page use these elements:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     product_id: Identifier()
     quantity: Integer()
     status: String(default="placed")
     confirmation_number: String()
 
-@domain.event(part_of=Order)
-class OrderPlaced:
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(required=True)
 
-@domain.event(part_of=Order)
-class OrderShipped:
+class OrderShipped(Event, part_of=Order):
     order_id: Identifier(required=True)
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id: Identifier(required=True)
     stock_level: Integer(required=True)
     applied_order_ids: List(content_type=String)
@@ -37,12 +32,10 @@ class Inventory:
         self.stock_level -= quantity
         self.applied_order_ids = [*self.applied_order_ids, order_id]
 
-@domain.aggregate
-class Task:
+class Task(Aggregate):
     title: String(required=True)
 
-@domain.aggregate
-class AuditLog:
+class AuditLog(Aggregate):
     event_type: String(required=True)
 ```
 
@@ -51,8 +44,7 @@ class AuditLog:
 **Wrong:**
 ```python
 # fragment
-@domain.event_handler  # Missing both part_of and stream_category!
-class OrderEventHandler:
+class OrderEventHandler(EventHandler):  # Missing both part_of and stream_category!
     @handle(OrderPlaced)
     def handle(self, event):
         pass
@@ -60,8 +52,7 @@ class OrderEventHandler:
 
 **Correct:**
 ```python
-@domain.event_handler(part_of=Order)
-class OrderEventHandler:
+class OrderEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def handle(self, event):
         pass
@@ -74,8 +65,7 @@ Protean raises ``IncorrectUsageError: Event Handler `OrderEventHandler` needs to
 **Wrong:**
 ```python
 # fragment
-@domain.event_handler(part_of=Order)
-class OrderEventHandler:
+class OrderEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def handle(self, event: OrderPlaced):
         order = domain.repository_for(Order).get(event.order_id)
@@ -84,8 +74,7 @@ class OrderEventHandler:
 
 **Correct:**
 ```python
-@domain.event_handler(part_of=Order)
-class OrderConfirmationHandler:
+class OrderConfirmationHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def handle(self, event: OrderPlaced):
         order = domain.repository_for(Order).get(event.order_id)
@@ -101,8 +90,7 @@ Event handlers follow fire-and-forget. Return values are discarded. If you need 
 **Wrong:**
 ```python
 # fragment
-@domain.event_handler(part_of=Order)
-class OrderEventHandler:
+class OrderEventHandler(EventHandler, part_of=Order):
     @handle(PlaceOrder)  # This is a COMMAND, not an event!
     def handle(self, command):
         pass
@@ -156,8 +144,7 @@ The Unit of Work does not stop this. On a provider with transactions, such as th
 **Wrong:**
 ```python
 # fragment
-@domain.event_handler(part_of=AuditLog, stream_category="task")  # Breaks when Task's category changes
-class TaskAuditor:
+class TaskAuditor(EventHandler, part_of=AuditLog, stream_category="task"):  # Breaks when Task's category changes
     @handle("$any")
     def on_any_task_event(self, event): ...
 ```
@@ -165,8 +152,11 @@ class TaskAuditor:
 **Correct:** Use `Aggregate.meta_.stream_category` to get the fully-qualified stream name.
 
 ```python
-@domain.event_handler(part_of=AuditLog, stream_category=Task.meta_.stream_category)
-class TaskAuditor:
+class TaskAuditor(
+    EventHandler,
+    part_of=AuditLog,
+    stream_category=Task.meta_.stream_category,
+):
     @handle("$any")
     def on_any_task_event(self, event):
         domain.repository_for(AuditLog).add(AuditLog(event_type=event.__class__.__name__))
@@ -180,8 +170,11 @@ The domain adds its name to a plain string, so `"task"` registers as `shop::task
 
 ```python
 # fragment
-@domain.event_handler(part_of=Inventory, stream_category=Order.meta_.stream_category)
-class InventorySyncHandler:
+class InventorySyncHandler(
+    EventHandler,
+    part_of=Inventory,
+    stream_category=Order.meta_.stream_category,
+):
     @handle(OrderShipped)
     def on_order_shipped(self, event: OrderShipped):
         repo = domain.repository_for(Inventory)

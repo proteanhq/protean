@@ -5,20 +5,29 @@
 The examples below use this projection:
 
 ```python
-@domain.projection
-class ProductInventory:
+class ProductInventory(Projection):
     product_id: Identifier(identifier=True, required=True)
     name: String(max_length=100, required=True)
     price: Decimal(precision=19, scale=4, required=True)
     stock_quantity: Integer(default=0)
-
-domain.init(traverse=False)
 ```
 
-### Creating a projection record
+## Repository operations
+
+The block below runs each operation in turn, against the domain declared above:
+
+- **Create:** build a `ProductInventory` and add it through its repository.
+- **Update:** get the record, change a field, and add it again. `add()` handles both create and update.
+- **Delete:** repositories have no `remove()` method. Delete projection records with a query. `delete()` returns the number of records it deleted. It removes only the records the query returns, and a query returns at most the projection's `limit` (100 by default). To remove every match of a broader filter, such as every product out of stock, lift the limit first.
+- **Get by identifier:** add a record, then get it back by its identifier field.
+- **Query:** `find_by()` filters on one field. `query.all()` returns every record.
+- **State tracking:** projections track their persistence state in the `state_` attribute. A new, unpersisted projection has `state_.is_new`. After `add()`, it has `state_.is_persisted`.
 
 ```python
+domain.init()
+
 with domain.domain_context():
+    # Creating a projection record
     inventory = ProductInventory(
         product_id="PROD-001",
         name="Laptop",
@@ -26,69 +35,33 @@ with domain.domain_context():
         stock_quantity=50,
     )
     domain.repository_for(ProductInventory).add(inventory)
-```
 
-### Updating a projection record
-
-```python
-with domain.domain_context():
+    # Updating a projection record
     inventory = domain.repository_for(ProductInventory).get("PROD-001")
     inventory.stock_quantity = 45
     domain.repository_for(ProductInventory).add(inventory)
-```
 
-### Deleting a projection record
-
-Repositories have no `remove()` method. Delete projection records with a query. `delete()` returns the number of records it deleted:
-
-```python
-with domain.domain_context():
+    # Deleting a projection record
     repo = domain.repository_for(ProductInventory)
     deleted = repo.query.filter(product_id="PROD-001").delete()
     assert deleted == 1
-```
 
-`delete()` removes only the records the query returns, and a query returns at most the projection's `limit` (100 by default). To remove every match of a broader filter, such as every product out of stock, lift the limit first:
-
-```python
-with domain.domain_context():
+    # Lifting the limit to remove every match of a broader filter
     repo.query.filter(stock_quantity=0).limit(None).delete()
-```
 
-## Querying projections
-
-### Get by identifier
-
-```python
-with domain.domain_context():
+    # Get by identifier
     domain.repository_for(ProductInventory).add(
         ProductInventory(product_id="PROD-001", name="Laptop", price=999.99)
     )
     inventory = domain.repository_for(ProductInventory).get("PROD-001")
-```
 
-### Query with the repository
-
-```python
-with domain.domain_context():
-    # Find by a specific field
+    # Query with the repository
     inventory = domain.repository_for(ProductInventory).find_by(name="Laptop")
-
-    # Query all records
     all_items = domain.repository_for(ProductInventory).query.all()
-```
 
-## Projection state tracking
-
-Projections track their persistence state via the `state_` attribute:
-
-```python
-with domain.domain_context():
-    # New projection (not yet persisted)
+    # Projection state tracking
     inventory = ProductInventory(product_id="PROD-002", name="Mouse", price=19.99)
     assert inventory.state_.is_new is True
-
-    # After persisting
     domain.repository_for(ProductInventory).add(inventory)
     assert inventory.state_.is_persisted is True
 ```
@@ -98,26 +71,37 @@ with domain.domain_context():
 In an application, a projector fills the projection from domain events:
 
 ```python
+from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
 
+domain = Domain()
 
-@domain.aggregate
-class Product:
+
+class ProductInventory(Projection):
+    product_id: Identifier(identifier=True, required=True)
     name: String(max_length=100, required=True)
     price: Decimal(precision=19, scale=4, required=True)
     stock_quantity: Integer(default=0)
 
 
-@domain.event(part_of=Product)
-class ProductAdded:
+class Product(Aggregate):
+    name: String(max_length=100, required=True)
+    price: Decimal(precision=19, scale=4, required=True)
+    stock_quantity: Integer(default=0)
+
+
+class ProductAdded(Event, part_of=Product):
     product_id: Identifier(required=True)
     name: String(required=True)
     price: Decimal(precision=19, scale=4, required=True)
     stock_quantity: Integer()
 
 
-@domain.projector(projector_for=ProductInventory, aggregates=[Product])
-class ProductInventoryProjector:
+class ProductInventoryProjector(
+    Projector,
+    projector_for=ProductInventory,
+    aggregates=[Product],
+):
     @on(ProductAdded)
     def on_product_added(self, event: ProductAdded):
         repo = current_domain.repository_for(ProductInventory)
@@ -128,13 +112,16 @@ class ProductInventoryProjector:
             stock_quantity=event.stock_quantity,
         )
         repo.add(inventory)
+
+
+domain.init()
 ```
 
 See `projector` skill for full projector documentation.
 
 ## Complete example
 
-See [projection_persistence.py](../assets/projection_persistence.py) for a complete, runnable example.
+See [projection_persistence/domain.py](../assets/projection_persistence/domain.py) for a complete, runnable example.
 
 ## Related
 

@@ -18,20 +18,18 @@ A command carries one request to change one aggregate, and exactly one command h
 
 ## Basic structure
 
-A command is defined using the `@domain.command(part_of="...")` decorator:
+A command is a class that subclasses `Command`, with `part_of` as a class keyword: `class MyCommand(Command, part_of="...")`.
 
 ```python
-from protean import Domain
+from protean import Aggregate, Command, Domain
 from protean.fields import String, Identifier
 
 domain = Domain()
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: String(required=True)
 
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: String(required=True)
     product_id: String(required=True)
@@ -77,26 +75,24 @@ A command checks its field options, such as `required`, `max_length`, `min_value
 ## Quick example
 
 ```python
-from protean import Domain, handle
+from protean import Aggregate, Command, CommandHandler, Domain, handle
 from protean.fields import DateTime, Decimal, Identifier, String
 
 domain = Domain()
+# domain.config["command_processing"] = "sync"  # sets the domain-wide default; same key as domain.toml
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     customer_id: String(required=True)
     total_amount: Decimal(precision=19, scale=4)
 
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: String(required=True)
     total_amount: Decimal(precision=19, scale=4, required=True)
 
 # Register the handler before init(); one registered after is not wired
-@domain.command_handler(part_of="Order")
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of="Order"):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder):
         order = Order(
@@ -106,43 +102,40 @@ class OrderCommandHandler:
         )
         domain.repository_for(Order).add(order)
 
-domain.init(traverse=False)
+domain.init()
 
 # Create and submit command
 with domain.domain_context():
+    # Default processing (based on domain config, default is async)
     command = PlaceOrder(
         order_id="ORD-001",
         customer_id="CUST-123",
         total_amount=99.99
     )
     domain.process(command)
+
+    # Explicit synchronous processing
+    command = PlaceOrder(
+        order_id="ORD-002",
+        customer_id="CUST-123",
+        total_amount=49.99
+    )
+    domain.process(command, asynchronous=False)
+
+    # Explicit asynchronous processing
+    command = PlaceOrder(
+        order_id="ORD-003",
+        customer_id="CUST-123",
+        total_amount=29.99
+    )
+    domain.process(command, asynchronous=True)
 ```
 
 ## Submitting commands
 
-Commands are submitted to the domain for processing:
+Commands are submitted to the domain for processing, as the example above shows: `domain.process(command)` for the domain's default mode, and `asynchronous=False` or `asynchronous=True` to override it for one command.
 
-```python
-with domain.domain_context():
-    # Default processing (based on domain config, default is async)
-    domain.process(command)
-
-    # Explicit synchronous processing
-    domain.process(command, asynchronous=False)
-
-    # Explicit asynchronous processing
-    domain.process(command, asynchronous=True)
-```
-
-Domain-wide configuration:
-
-```python
-# In domain.toml
-# command_processing = "sync"  # or "async"
-
-# In code
-domain.config["command_processing"] = "sync"
-```
+`command_processing` in `domain.toml`, or `domain.config["command_processing"]` set before `init()` as the Quick example above comments out, sets the domain-wide default to `"sync"` or `"async"`.
 
 ## Common mistakes
 
@@ -150,25 +143,29 @@ domain.config["command_processing"] = "sync"
 
 ```python
 # fragment
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     items = HasMany(OrderItem)  # Wrong! Commands can't contain entities
 ```
 
 Instead: Only fields and value objects
 
 ```python
-@domain.value_object
-class Money:
+from protean.fields import ValueObject as ValueObjectField
+
+domain = Domain()
+
+class Order(Aggregate):
+    customer_id: String(required=True)
+
+class Money(ValueObject):
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, default="USD")
 
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: String(required=True)
     items: List()  # Serialize as list of dicts
-    total = ValueObject(Money)  # Value objects are allowed
+    total = ValueObjectField(Money)  # Value objects are allowed
 ```
 
 ### Trying to modify a command after creation
@@ -198,11 +195,11 @@ Instead: Create a new command instance with the values you need.
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them
 
 ### Complete Examples
-- [Simple Command](assets/command_simple.py): Basic commands with simple fields
-- [Command with Value Objects](assets/command_with_value_object.py): Commands containing value objects
-- [Command Validation](assets/command_validation.py): Field validation examples
-- [Command Inheritance](assets/command_inheritance.py): Abstract base commands and inheritance
-- [Submitting Commands](assets/submitting_commands.py): Command submission and processing
+- [Simple Command](assets/command_simple/domain.py): Basic commands with simple fields
+- [Command with Value Objects](assets/command_with_value_object/domain.py): Commands containing value objects
+- [Command Validation](assets/command_validation/domain.py): Field validation examples
+- [Command Inheritance](assets/command_inheritance/domain.py): Abstract base commands and inheritance
+- [Submitting Commands](assets/submitting_commands/domain.py): Command submission and processing
 
 ### Related Skills
 - `aggregate`: Commands are always part of aggregates

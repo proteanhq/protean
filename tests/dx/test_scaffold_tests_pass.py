@@ -1,18 +1,15 @@
-"""Run the generate-test-scaffold assets as pytest modules in a child process and require them to pass.
+"""Run the generate-test-scaffold assets as pytest projects in a child process and require them to pass.
 
 ``tests/dx/test_examples.py`` only imports each asset and initializes its
-domain. One run copies each ``scaffold_*.py`` asset into an empty directory
-beside the skill's ``conftest.py``, the way a user copies them into a project.
-The copy is renamed ``test_<name>.py``. That directory has no ``pyproject.toml``, no
-``domain.toml`` and none of this repository's ``conftest.py`` files, so the
-child runs under default configuration. The protean pytest plugin still loads
-through its entry point, as it does in a user's project.
-
-The other run lays each scaffold out the way SKILL.md tells an agent to use one
-in a project. The part above the ``# --- Tests ---`` line becomes the project
-package ``myapp``. The part below it becomes ``tests/test_<name>.py``, which
-imports from ``myapp`` only the elements it uses. The conftest block of
-SKILL.md Step 7 becomes ``tests/conftest.py``.
+domain. Each scaffold is a small project: the package ``myapp`` holds the
+domain in ``myapp/domain.py``, and ``tests/`` holds the tests and the conftest
+of SKILL.md Step 7. One run copies each scaffold into an empty directory and
+runs its ``tests/`` folder there with ``python -m pytest``, which puts that
+directory on ``sys.path`` so ``myapp`` imports, as an installed package does. That
+directory has no ``pyproject.toml``, no ``domain.toml`` and none of this
+repository's ``conftest.py`` files, so the child runs under default
+configuration. The protean pytest plugin still loads through its entry point,
+as it does in a user's project.
 """
 
 from __future__ import annotations
@@ -42,10 +39,8 @@ if not PACK_ROOT.is_dir():
         allow_module_level=True,
     )
 
-SCAFFOLDS = sorted(ASSETS_DIR.glob("scaffold_*.py"))
-CONFTEST = ASSETS_DIR / "conftest.py"
+SCAFFOLDS = sorted(path for path in ASSETS_DIR.glob("scaffold_*") if path.is_dir())
 SKILL_MD = ASSETS_DIR.parent / "SKILL.md"
-TESTS_MARKER = "# --- Tests ---"
 SCAFFOLD_CHECKS = Path(__file__).parent / "scaffold_checks"
 
 # Variables that would make the child run under a configuration other than the
@@ -129,71 +124,25 @@ def _run_pytest(workdir: Path, target: Path, module: str) -> Outcome:
     )
 
 
-def run_scaffold(scaffold: Path, conftest: Path, workdir: Path) -> Outcome:
-    """Copy ``scaffold`` and ``conftest`` into ``workdir`` and run pytest there."""
-    module = f"test_{scaffold.stem}"
-    shutil.copy(conftest, workdir / "conftest.py")
-    shutil.copy(scaffold, workdir / f"{module}.py")
-    return _run_pytest(workdir, workdir, module)
+def run_scaffold(scaffold: Path, workdir: Path) -> Outcome:
+    """Copy the project ``scaffold`` into ``workdir`` and run pytest on its ``tests/``."""
+    shutil.copytree(scaffold, workdir, dirs_exist_ok=True)
+    (module,) = [path.stem for path in (workdir / "tests").glob("test_*.py")]
+    return _run_pytest(workdir, workdir / "tests", module)
+
+
+def _test_modules(scaffold: Path) -> list[Path]:
+    return sorted((scaffold / "tests").glob("test_*.py"))
 
 
 def step7_conftest() -> str:
-    """Return the ``tests/conftest.py`` block that SKILL.md Step 7 teaches."""
+    """Return the ``tests/conftest.py`` block that SKILL.md Step 7 teaches, without its two comment lines."""
     blocks = re.findall(
         r"```python\n(.*?)```", SKILL_MD.read_text(encoding="utf-8"), re.DOTALL
     )
     matches = [block for block in blocks if "# tests/conftest.py" in block]
     assert len(matches) == 1, "SKILL.md has no single tests/conftest.py block"
-    return matches[0]
-
-
-def project_names_used(domain_part: str, tests_part: str) -> list[str]:
-    """Name the elements ``domain_part`` defines that ``tests_part`` uses.
-
-    These are the imports SKILL.md tells an agent to add from the project.
-    Names the domain part only imports, like ``pytest``, are left out, so the
-    test part must import them itself.
-    """
-    defined = set()
-    for node in ast.parse(domain_part).body:
-        if isinstance(node, (ast.ClassDef, ast.FunctionDef)):
-            defined.add(node.name)
-        elif isinstance(node, ast.Assign):
-            defined.update(
-                target.id for target in node.targets if isinstance(target, ast.Name)
-            )
-    used = {
-        node.id
-        for node in ast.walk(ast.parse(tests_part))
-        if isinstance(node, ast.Name)
-    }
-    return sorted(defined & used)
-
-
-def run_in_project(scaffold: Path, workdir: Path) -> Outcome:
-    """Split ``scaffold`` into a ``myapp`` package and a test module, and run it.
-
-    This is the layout SKILL.md tells an agent to use: the domain lives in the
-    project, the test module imports from it, and the Step 7 conftest sets up
-    the domain.
-    """
-    source = scaffold.read_text(encoding="utf-8")
-    domain_part, marker, tests_part = source.partition(TESTS_MARKER)
-    assert marker, f"{scaffold.name} has no {TESTS_MARKER!r} line"
-    module = f"test_{scaffold.stem}"
-    (workdir / "myapp").mkdir()
-    (workdir / "myapp" / "__init__.py").write_text(domain_part, encoding="utf-8")
-    tests_dir = workdir / "tests"
-    tests_dir.mkdir()
-    (tests_dir / "conftest.py").write_text(step7_conftest(), encoding="utf-8")
-    names = project_names_used(domain_part, tests_part)
-    imports = ast.ImportFrom(
-        module="myapp", names=[ast.alias(name) for name in names], level=0
-    )
-    (tests_dir / f"{module}.py").write_text(
-        ast.unparse(imports) + "\n" + tests_part, encoding="utf-8"
-    )
-    return _run_pytest(workdir, tests_dir, module)
+    return matches[0].replace("# fragment\n", "").replace("# tests/conftest.py\n", "")
 
 
 def problems_for(scaffold: Path, outcome: Outcome) -> list[str]:
@@ -202,7 +151,12 @@ def problems_for(scaffold: Path, outcome: Outcome) -> list[str]:
     The check matches the JUnit report by test name. That match fails a module
     that collects no tests and a test that pytest does not collect.
     """
-    expected = declared_tests(scaffold.read_text(encoding="utf-8"))
+    expected = frozenset().union(
+        *(
+            declared_tests(path.read_text(encoding="utf-8"))
+            for path in _test_modules(scaffold)
+        )
+    )
     problems = []
     if not expected:
         problems.append(f"{scaffold.name} defines no test_ functions")
@@ -217,22 +171,51 @@ def problems_for(scaffold: Path, outcome: Outcome) -> list[str]:
 
 def test_scaffold_discovery_is_not_vacuous():
     assert [path.name for path in SCAFFOLDS] == [
-        "scaffold_aggregate_unit.py",
-        "scaffold_command_flow.py",
-        "scaffold_event_driven_flow.py",
+        "scaffold_aggregate_unit",
+        "scaffold_command_flow",
+        "scaffold_event_driven_flow",
     ]
-    assert CONFTEST.is_file()
 
 
-@pytest.mark.parametrize("scaffold", SCAFFOLDS, ids=lambda path: path.stem)
+@pytest.mark.parametrize("scaffold", SCAFFOLDS, ids=lambda path: path.name)
+def test_each_scaffold_is_a_project_with_a_package_and_tests(scaffold):
+    name = scaffold.name.removeprefix("scaffold_")
+    files = sorted(
+        path.relative_to(scaffold).as_posix()
+        for path in scaffold.rglob("*")
+        if path.is_file() and "__pycache__" not in path.parts
+    )
+    assert files == [
+        "myapp/__init__.py",
+        "myapp/domain.py",
+        "tests/conftest.py",
+        f"tests/test_{name}.py",
+    ]
+    assert (scaffold / "myapp" / "__init__.py").read_text(encoding="utf-8") == ""
+
+
+@pytest.mark.parametrize("scaffold", SCAFFOLDS, ids=lambda path: path.name)
+def test_scaffold_tests_import_from_the_package_and_declare_no_element(scaffold):
+    (module,) = _test_modules(scaffold)
+    tree = ast.parse(module.read_text(encoding="utf-8"))
+    sources = {node.module for node in tree.body if isinstance(node, ast.ImportFrom)}
+    assert "myapp.domain" in sources
+    classes = [node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
+    assert classes, f"{module.name} groups no tests in a class"
+    for node in classes:
+        assert node.name.startswith("Test"), node.name
+        assert not node.bases and not node.decorator_list, node.name
+
+
+@pytest.mark.parametrize("scaffold", SCAFFOLDS, ids=lambda path: path.name)
+def test_scaffold_conftest_is_the_step7_conftest(scaffold):
+    conftest = scaffold / "tests" / "conftest.py"
+    assert conftest.read_text(encoding="utf-8") == step7_conftest()
+
+
+@pytest.mark.parametrize("scaffold", SCAFFOLDS, ids=lambda path: path.name)
 def test_scaffold_tests_pass_under_default_config(scaffold, tmp_path):
-    outcome = run_scaffold(scaffold, CONFTEST, tmp_path)
-    assert problems_for(scaffold, outcome) == [], outcome.output
-
-
-@pytest.mark.parametrize("scaffold", SCAFFOLDS, ids=lambda path: path.stem)
-def test_scaffold_tests_pass_in_a_project_with_the_step7_conftest(scaffold, tmp_path):
-    outcome = run_in_project(scaffold, tmp_path)
+    outcome = run_scaffold(scaffold, tmp_path)
     assert problems_for(scaffold, outcome) == [], outcome.output
 
 
@@ -249,15 +232,8 @@ def _calls(source: str) -> set[str]:
     return names
 
 
-@pytest.mark.parametrize(
-    "source",
-    [
-        pytest.param(lambda: CONFTEST.read_text(encoding="utf-8"), id="asset"),
-        pytest.param(step7_conftest, id="step7"),
-    ],
-)
-def test_conftests_set_up_the_domain_with_domain_fixture(source):
-    calls = _calls(source())
+def test_the_step7_conftest_sets_up_the_domain_with_domain_fixture():
+    calls = _calls(step7_conftest())
     assert {"DomainFixture", "setup", "teardown", "domain_context"} <= calls
     assert "init" not in calls
 
@@ -265,25 +241,26 @@ def test_conftests_set_up_the_domain_with_domain_fixture(source):
 def test_the_event_driven_scaffold_needs_the_conftest_sync_setting(tmp_path):
     # Without the conftest's "sync" settings, the event handler does not run
     # when the Order is persisted, so the cross-aggregate tests fail.
-    conftest = tmp_path / "source" / "conftest.py"
-    conftest.parent.mkdir()
+    scaffold = ASSETS_DIR / "scaffold_event_driven_flow"
+    source = tmp_path / "source"
+    shutil.copytree(scaffold, source)
+    conftest = source / "tests" / "conftest.py"
     conftest.write_text(
         "\n".join(
             line
-            for line in CONFTEST.read_text(encoding="utf-8").splitlines()
+            for line in conftest.read_text(encoding="utf-8").splitlines()
             if '_processing"] = "sync"' not in line
         ),
         encoding="utf-8",
     )
     workdir = tmp_path / "run"
     workdir.mkdir()
-    scaffold = ASSETS_DIR / "scaffold_event_driven_flow.py"
 
-    outcome = run_scaffold(scaffold, conftest, workdir)
+    outcome = run_scaffold(source, workdir)
 
     assert outcome.returncode == 1
     assert outcome.not_passed == 2
-    assert problems_for(scaffold, outcome) == [
+    assert problems_for(source, outcome) == [
         "pytest exited 1",
         "2 tests did not pass",
         (
@@ -295,10 +272,12 @@ def test_the_event_driven_scaffold_needs_the_conftest_sync_setting(tmp_path):
 
 
 def _synthetic(tmp_path: Path, name: str) -> tuple[Path, Path]:
-    """Copy ``scaffold_checks/<name>`` to a scaffold and make a folder to run it."""
-    scaffold = tmp_path / "source" / "scaffold_synthetic.py"
-    scaffold.parent.mkdir()
-    shutil.copy(SCAFFOLD_CHECKS / name, scaffold)
+    """Build a scaffold whose test module is ``scaffold_checks/<name>``, and a folder to run it."""
+    scaffold = tmp_path / "source"
+    shutil.copytree(ASSETS_DIR / "scaffold_aggregate_unit", scaffold)
+    (module,) = _test_modules(scaffold)
+    module.unlink()
+    shutil.copy(SCAFFOLD_CHECKS / name, scaffold / "tests" / "test_synthetic.py")
     workdir = tmp_path / "run"
     workdir.mkdir()
     return scaffold, workdir
@@ -306,7 +285,7 @@ def _synthetic(tmp_path: Path, name: str) -> tuple[Path, Path]:
 
 def test_a_failing_scaffold_test_is_reported(tmp_path):
     scaffold, workdir = _synthetic(tmp_path, "failing_test.py")
-    outcome = run_scaffold(scaffold, CONFTEST, workdir)
+    outcome = run_scaffold(scaffold, workdir)
     assert problems_for(scaffold, outcome) == [
         "pytest exited 1",
         "1 tests did not pass",
@@ -316,9 +295,9 @@ def test_a_failing_scaffold_test_is_reported(tmp_path):
 
 def test_a_scaffold_with_no_tests_is_reported(tmp_path):
     scaffold, workdir = _synthetic(tmp_path, "no_tests.py")
-    outcome = run_scaffold(scaffold, CONFTEST, workdir)
+    outcome = run_scaffold(scaffold, workdir)
     assert problems_for(scaffold, outcome) == [
-        "scaffold_synthetic.py defines no test_ functions",
+        "source defines no test_ functions",
         "pytest exited 5",
     ]
 
@@ -338,15 +317,6 @@ def test_an_uncollected_test_is_reported_even_when_the_count_matches(tmp_path):
     # Two passes from one parametrized test must not stand in for a class
     # pytest skips because it defines __init__.
     scaffold, workdir = _synthetic(tmp_path, "uncollected_test.py")
-    outcome = run_scaffold(scaffold, CONFTEST, workdir)
+    outcome = run_scaffold(scaffold, workdir)
     assert outcome.passed == {"test_param"}
     assert problems_for(scaffold, outcome) == ["did not pass: TestB.test_b"]
-
-
-def test_project_names_used_leaves_out_what_the_domain_part_imports():
-    domain_part = (
-        "import pytest\nfrom protean import Domain\n\n"
-        "domain = Domain()\n\nclass Order: pass\n\ndef helper(): pass\n"
-    )
-    tests_part = "def test_x():\n    pytest.fail(Order, domain)\n"
-    assert project_names_used(domain_part, tests_part) == ["Order", "domain"]

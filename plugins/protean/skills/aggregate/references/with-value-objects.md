@@ -4,15 +4,14 @@ Aggregates use value objects to represent complex, immutable data types that don
 
 ## Code
 
-The complete implementation is in [assets/aggregate_with_value_object.py](../assets/aggregate_with_value_object.py).
+The complete implementation is in [assets/aggregate_with_value_object/domain.py](../assets/aggregate_with_value_object/domain.py).
 
 ## Walkthrough
 
 ### Defining Value Objects
 
 ```python
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, default="USD")
 
@@ -28,8 +27,7 @@ class Money:
         return Money(amount=self.amount * factor, currency=self.currency)
 
 
-@domain.value_object
-class Address:
+class Address(ValueObject):
     street: String(required=True, max_length=200)
     city: String(required=True, max_length=100)
     postal_code: String(max_length=20)
@@ -42,14 +40,15 @@ class Address:
 ### Using Value Objects in Aggregates
 
 ```python
-@domain.aggregate
-class Order:
+from protean.fields import ValueObject as ValueObjectField
+
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     lines = HasMany("OrderLine")
 
     # Value object fields
-    shipping_address = ValueObject(Address)
-    billing_address = ValueObject(Address)
+    shipping_address = ValueObjectField(Address)
+    billing_address = ValueObjectField(Address)
 ```
 
 The `ValueObject` field type accepts the value object class.
@@ -57,28 +56,46 @@ The `ValueObject` field type accepts the value object class.
 ### Using Value Objects in Entities
 
 ```python
-@domain.entity(part_of="Order")
-class OrderLine:
+class OrderLine(Entity, part_of="Order"):
     product_name: String(required=True)
     quantity: Integer(required=True)
-    unit_price = ValueObject(Money, required=True)
+    unit_price = ValueObjectField(Money, required=True)
 
     @property
     def line_total(self) -> Money:
         return self.unit_price.multiply(self.quantity)
 ```
 
-Creating instances needs an initialized domain and an active domain context:
+Creating instances needs an initialized domain and an active domain context.
+
+## Flattening Value Object Attributes
+
+When persisted, value object attributes are flattened into the parent:
 
 ```python
-domain.init(traverse=False)
+# For shipping_address = ValueObjectField(Address) on Order,
+# the database/storage holds:
+# - shipping_address_street
+# - shipping_address_city
+# - shipping_address_postal_code
+# - shipping_address_country
 ```
+
+The example below accesses these flattened attributes directly, as `order.shipping_address_city`, the same way it accesses `order.shipping_address.city`.
 
 ### Working with Value Objects
 
-**Creating value objects:**
+**Creating value objects:** Build each value object with its own fields.
+
+**Using value objects in aggregates:** Pass the value object as the field's value. The same value object can fill more than one field, since it has no identity.
+
+**Accessing value object attributes:** Read an attribute directly, or call a method the value object defines.
+
+**Value object immutability:** A method that changes a value object, such as `multiply`, returns a new value object. The original is unchanged.
 
 ```python
+domain.init()
+
 with domain.domain_context():
     price = Money(amount="29.99", currency="USD")
     address = Address(
@@ -87,58 +104,23 @@ with domain.domain_context():
         postal_code="94102",
         country="USA"
     )
-```
 
-**Using value objects in aggregates:**
-
-```python
-with domain.domain_context():
     order = Order(
         customer_id="C123",
         shipping_address=address,
         billing_address=address  # Can reuse - no identity issues
     )
-```
 
-**Accessing value object attributes:**
-
-```python
-with domain.domain_context():
     # Direct access
     order.shipping_address.city  # "San Francisco"
 
     # Through behavior
     full_addr = order.shipping_address.full_address()
-```
 
-**Value object immutability:**
-
-```python
-with domain.domain_context():
     # This creates a NEW Money object
     new_price = price.multiply(2)
     print(price.amount)      # Still 29.99
     print(new_price.amount)  # 59.98
-```
-
-## Flattening Value Object Attributes
-
-When persisted, value object attributes are flattened into the parent:
-
-```python
-# For shipping_address = ValueObject(Address) on Order,
-# the database/storage holds:
-# - shipping_address_street
-# - shipping_address_city
-# - shipping_address_postal_code
-# - shipping_address_country
-```
-
-You can access these flattened attributes directly:
-
-```python
-with domain.domain_context():
-    order.shipping_address_city  # "San Francisco"
 ```
 
 ## Common Patterns
@@ -160,16 +142,16 @@ def order_total(self) -> Money:
 ### Value Objects in Collections
 
 ```python
-@domain.value_object
-class Phone:
+domain = Domain(name="Collections")
+
+class Phone(ValueObject):
     country_code: String(max_length=5, default="+1")
     number: String(required=True, max_length=15)
 
-@domain.aggregate
-class Contact:
+class Contact(Aggregate):
     name: String(required=True)
-    primary_phone = ValueObject(Phone)
-    # For several phones, use List(content_type=ValueObject(Phone)),
+    primary_phone = ValueObjectField(Phone)
+    # For several phones, use List(content_type=ValueObjectField(Phone)),
     # or an entity when each phone needs an identity
 ```
 
@@ -178,22 +160,22 @@ class Contact:
 Value objects can contain other value objects:
 
 ```python
-@domain.value_object
-class Coordinates:
+domain = Domain(name="Nested")
+
+class Coordinates(ValueObject):
     latitude: Float(required=True)
     longitude: Float(required=True)
 
-@domain.value_object
-class Address:
+class Address(ValueObject):
     street: String(required=True)
     city: String(required=True)
-    location = ValueObject(Coordinates)
+    location = ValueObjectField(Coordinates)
 ```
 
 Pass the inner value object as an object, not as flattened keyword arguments:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     address = Address(

@@ -8,7 +8,8 @@ these tests check that the total of fractional amounts is exact.
 
 from __future__ import annotations
 
-import runpy
+import subprocess
+import sys
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -16,6 +17,7 @@ import pytest
 
 from protean import dx
 from protean.exceptions import ValidationError
+from tests.dx.support import load_asset
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -24,7 +26,7 @@ ASSET = (
     / dx.SKILLS_DIR
     / "application-service"
     / "assets"
-    / "application_service_error_handling.py"
+    / "application_service_error_handling/domain.py"
 )
 
 if not ASSET.is_file():
@@ -36,9 +38,7 @@ if not ASSET.is_file():
 
 @pytest.fixture
 def asset() -> dict:
-    ns = runpy.run_path(str(ASSET), run_name="_application_service_money_")
-    ns["domain"].init(traverse=False)
-    return ns
+    return vars(load_asset(ASSET))
 
 
 def test_fractional_amounts_total_exactly(asset):
@@ -61,4 +61,12 @@ def test_an_order_without_items_is_rejected(asset):
 
 
 def test_the_demo_runs_with_decimal_amounts():
-    runpy.run_path(str(ASSET), run_name="__main__")
+    result = subprocess.run(
+        [sys.executable, str(ASSET)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr

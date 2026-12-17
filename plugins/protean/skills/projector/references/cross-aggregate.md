@@ -7,15 +7,14 @@ A cross-aggregate projector listens to events from more than one aggregate and c
 The examples on this page use two aggregates:
 
 ```python
+from protean import Aggregate, Event, Projection, Projector
 from protean.core.projector import on
 
-@domain.aggregate
-class User:
+class User(Aggregate):
     email: String()
     name: String()
 
-@domain.aggregate
-class Transaction:
+class Transaction(Aggregate):
     user_id: Identifier()
     amount: Decimal(precision=19, scale=4)
 ```
@@ -23,14 +22,12 @@ class Transaction:
 Each event belongs to its own aggregate via `part_of`:
 
 ```python
-@domain.event(part_of="User")
-class Registered:
+class Registered(Event, part_of="User"):
     user_id: Identifier()
     email: String()
     name: String()
 
-@domain.event(part_of="Transaction")
-class Transacted:
+class Transacted(Event, part_of="Transaction"):
     user_id: Identifier()
     amount: Decimal(precision=19, scale=4)
 ```
@@ -38,8 +35,7 @@ class Transacted:
 The projection combines data from both aggregates:
 
 ```python
-@domain.projection
-class Balances:
+class Balances(Projection):
     user_id: Identifier(identifier=True)
     name: String()
     balance: Decimal(precision=19, scale=4)
@@ -50,11 +46,11 @@ class Balances:
 ### Using aggregates parameter
 
 ```python
-@domain.projector(
+class TransactionProjector(
+    Projector,
     projector_for=Balances,
     aggregates=[User, Transaction],
-)
-class TransactionProjector:
+):
     @on(Registered)
     def on_registered(self, event: Registered):
         # Handle User aggregate events
@@ -101,7 +97,7 @@ With this handler, `on_registered` must set the name on the record when it alrea
 
 ## Complete example
 
-See [projector_cross_aggregate.py](../assets/projector_cross_aggregate.py) for a complete, runnable example.
+See [projector_cross_aggregate/domain.py](../assets/projector_cross_aggregate/domain.py) for a complete, runnable example.
 
 ## Related
 

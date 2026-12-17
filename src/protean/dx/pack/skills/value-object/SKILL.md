@@ -36,18 +36,17 @@ See [Deciding Between Elements](https://docs.proteanhq.com/concepts/building-blo
 
 ## Basic structure
 
-A value object is defined using the `@domain.value_object` decorator:
+A value object is a class that subclasses `ValueObject`:
 
 ```python
 from decimal import Decimal as D
 
-from protean import Domain
+from protean import Domain, ValueObject
 from protean.fields import Decimal, String
 
 domain = Domain()
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True, min_value=0)
 ```
@@ -70,8 +69,7 @@ Use the `Decimal` field for money, never `Float`. A float cannot hold most cents
 ### Simple value object
 
 ```python
-@domain.value_object
-class Balance:
+class Balance(ValueObject):
     """Currency and amount with field-level validations."""
     currency: String(max_length=3, min_length=3, required=True)  # ISO code
     amount: Decimal(precision=19, scale=4, required=True, min_value=0)  # No negative amounts
@@ -88,6 +86,7 @@ class Balance:
 Use field validators for single-field data type validations:
 
 ```python
+from protean import ValueObject
 from protean.exceptions import ValidationError
 
 
@@ -100,8 +99,7 @@ class EmailValidator:
             raise ValidationError(self.error)
 
 
-@domain.value_object
-class Email:
+class Email(ValueObject):
     address: String(
         max_length=254,
         required=True,
@@ -114,8 +112,7 @@ class Email:
 ### Value object with methods
 
 ```python
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
@@ -142,10 +139,9 @@ class Money:
 Value objects only support `@invariant.post` (since they're immutable and created atomically). Invariants run automatically after initialization.
 
 ```python
-from protean import invariant
+from protean import Aggregate, Entity, ValueObject, invariant
 
-@domain.value_object
-class DateRange:
+class DateRange(ValueObject):
     start_date: String(required=True)
     end_date: String(required=True)
 
@@ -158,8 +154,7 @@ class DateRange:
             )
 
 
-@domain.value_object
-class Price:
+class Price(ValueObject):
     # Use field-level validation for data type constraints
     currency: String(max_length=3, min_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True, min_value=0)  # No negative amounts
@@ -183,20 +178,20 @@ class Price:
 ### In aggregates
 
 ```python
-@domain.aggregate
-class Account:
-    balance = ValueObject(Balance, required=True)
+from protean.fields import ValueObject as ValueObjectField
+
+class Account(Aggregate):
+    balance = ValueObjectField(Balance, required=True)
     account_number: String(required=True, max_length=20)
 ```
 
 ### In entities
 
 ```python
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: String(required=True)
     quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObject(Money, required=True)
+    unit_price = ValueObjectField(Money, required=True)
 
     @property
     def line_total(self) -> Money:
@@ -207,48 +202,22 @@ class LineItem:
 ### Multiple value objects
 
 ```python
-@domain.value_object
-class Address:
+class Address(ValueObject):
     street: String(required=True, max_length=100)
     city: String(required=True, max_length=50)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_number: String(required=True, identifier=True)
-    shipping_address = ValueObject(Address, required=True)
-    billing_address = ValueObject(Address)
-    total = ValueObject(Money, required=True)
-    discount = ValueObject(Money)  # Optional
+    shipping_address = ValueObjectField(Address, required=True)
+    billing_address = ValueObjectField(Address)
+    total = ValueObjectField(Money, required=True)
+    discount = ValueObjectField(Money)  # Optional
 ```
 
 ## Initialization patterns
 
-Building an aggregate needs an initialized domain and an active domain context.
-
-### Initialize with complete object
-
-```python
-domain.init(traverse=False)
-
-with domain.domain_context():
-    account = Account(
-        balance=Balance(currency="USD", amount=D("100.00")),
-        account_number="ACC-12345"
-    )
-```
-
-### Initialize by attributes
-
-```python
-with domain.domain_context():
-    # Attribute names: {field_name}_{vo_field_name}
-    account = Account(
-        balance_currency="USD",
-        balance_amount=D("100.00"),
-        account_number="ACC-12345"
-    )
-```
+Building an aggregate needs an initialized domain and an active domain context. The [example at the end of this page](#a-runnable-example) builds the same `Account` two ways: with a complete `Balance` object, and with flattened attributes (`balance_currency`, `balance_amount`).
 
 Both approaches produce identical results. Attribute initialization works one level deep, on the aggregate or entity that holds the value object, and only when you create it. It does not work for updating a value object later: `account.balance_amount = D("5")` raises no error, but it sets a stray attribute and leaves `account.balance` unchanged. A value object's own constructor does not accept flattened attributes either.
 
@@ -257,24 +226,19 @@ Both approaches produce identical results. Attribute initialization works one le
 Value objects can contain other value objects:
 
 ```python
-@domain.value_object
-class Coordinates:
+class Coordinates(ValueObject):
     latitude: Float(required=True, min_value=-90.0, max_value=90.0)
     longitude: Float(required=True, min_value=-180.0, max_value=180.0)
 
 
-@domain.value_object
-class Address:
+class Address(ValueObject):
     street: String(required=True, max_length=100)
     city: String(required=True, max_length=50)
     state: String(required=True, max_length=50)
     postal_code: String(required=True, max_length=20)
     country: String(required=True, max_length=50)
-    coordinates = ValueObject(Coordinates)  # Nested VO
+    coordinates = ValueObjectField(Coordinates)  # Nested VO
 
-
-# A class registered after init() builds only after the next init()
-domain.init(traverse=False)
 
 # Pass the nested value object as an object (or as a dict, see below)
 address = Address(
@@ -311,12 +275,7 @@ except IncorrectUsageError:
     print("Value objects are immutable")
 ```
 
-To "change" a value object, replace it entirely:
-
-```python
-with domain.domain_context():
-    account.balance = Balance(currency="USD", amount=D("200.00"))
-```
+To "change" a value object, replace it entirely, as the [example at the end of this page](#a-runnable-example) does for `account.balance`.
 
 Methods in value objects must return NEW instances, not modify self:
 
@@ -350,11 +309,34 @@ This is fundamentally different from entities, where identity matters:
 - **Value Object**: Same values → Equal
 - **Entity**: Same ID → Equal (even if other attributes differ)
 
+## A runnable example
+
+Every class on this page is declared above. Initialize the domain. Build the same `Account` two ways. Then replace its `balance`:
+
+```python
+domain.init()
+
+with domain.domain_context():
+    account = Account(
+        balance=Balance(currency="USD", amount=D("100.00")),
+        account_number="ACC-12345"
+    )
+
+    # Attribute names: {field_name}_{vo_field_name}
+    account = Account(
+        balance_currency="USD",
+        balance_amount=D("100.00"),
+        account_number="ACC-12345"
+    )
+
+    account.balance = Balance(currency="USD", amount=D("200.00"))
+```
+
 ## Common mistakes
 
 - **Trying to modify value objects**: VOs are immutable. Replace the entire VO instead: `account.balance = Balance(currency="USD", amount=D("200.00"))`
 - **Adding identity fields**: VOs cannot have fields marked `identifier=True` or `unique=True`; registering one raises `IncorrectUsageError`. A plain `Auto()` field is accepted, but it generates a new value per instance and breaks equality. Use Entity if you need identity.
-- **Using primitives instead of VOs**: Use `total = ValueObject(Money)` instead of separate `total_amount`/`total_currency` fields.
+- **Using primitives instead of VOs**: Use `total = ValueObjectField(Money)` instead of separate `total_amount`/`total_currency` fields.
 
 See [Anti-patterns](references/anti-patterns.md) for detailed examples of each mistake.
 
@@ -370,7 +352,7 @@ A second diagnostic surfaces at runtime. It depends on the values a value object
 
 ## Examples
 
-- [Simple value object](assets/value_object_simple.py): a minimal value object
+- [Simple value object](assets/value_object_simple/domain.py): a minimal value object
 
 ## Detailed references
 

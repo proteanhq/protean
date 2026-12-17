@@ -5,11 +5,10 @@ The examples on this page use these elements:
 ```python
 from datetime import datetime, timezone
 
-from protean import handle
+from protean import Aggregate, Command, CommandHandler, Event, handle
 from protean.fields import DateTime, Identifier, Integer, String
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     product_id: Identifier()
     quantity: Integer(default=1)
@@ -29,14 +28,12 @@ class Order:
             )
         )
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: Identifier(required=True)
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
 
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     order_id: Identifier(required=True)
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
@@ -47,8 +44,7 @@ class PlaceOrder:
 **Wrong:**
 ```python
 # fragment
-@domain.command_handler  # Missing part_of!
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler):  # Missing part_of!
     @handle(PlaceOrder)
     def handle(self, command):
         pass
@@ -56,8 +52,7 @@ class OrderCommandHandler:
 
 **Correct:**
 ```python
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def handle_place_order(self, command: PlaceOrder):
         order = Order(
@@ -76,12 +71,10 @@ Protean raises `IncorrectUsageError` with the message `` Command Handler `OrderC
 **Wrong:**
 ```python
 # fragment
-@domain.command(part_of="Shipment")
-class ShipOrder:
+class ShipOrder(Command, part_of="Shipment"):
     order_id: Identifier(required=True)
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(ShipOrder)  # ShipOrder belongs to Shipment, not Order!
     def handle(self, command):
         pass
@@ -96,14 +89,12 @@ Protean raises `IncorrectUsageError: Command 'ShipOrder' in Command Handler 'Ord
 **Wrong:**
 ```python
 # fragment
-@domain.command_handler(part_of=Order)
-class OrderHandler1:
+class OrderHandler1(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def handle(self, command):
         pass
 
-@domain.command_handler(part_of=Order)
-class OrderHandler2:
+class OrderHandler2(CommandHandler, part_of=Order):
     @handle(PlaceOrder)  # Already handled by OrderHandler1!
     def handle(self, command):
         pass
@@ -135,11 +126,17 @@ This code runs, and both writes commit together. Nothing in the framework stops 
 **Correct:** Persist only one aggregate root. The handler in section 1 places the order, and `Order.place()` raises `OrderPlaced`. An event handler in Order's cluster reacts to `OrderPlaced` and issues a command that belongs to Inventory. Inventory's command handler does the write in a transaction separate from the order's, and skips an order it has already applied, so a redelivered event does not reserve stock twice:
 
 ```python
-from protean import current_domain, handle
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    EventHandler,
+    current_domain,
+    handle,
+)
 from protean.fields import Identifier, Integer, List, String
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id: Identifier(identifier=True)
     available: Integer(default=0)
     applied_order_ids: List(content_type=String)
@@ -148,14 +145,12 @@ class Inventory:
         self.available -= quantity
         self.applied_order_ids = self.applied_order_ids + [order_id]
 
-@domain.command(part_of="Inventory")
-class ReserveStock:
+class ReserveStock(Command, part_of="Inventory"):
     order_id: Identifier(required=True)
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
 
-@domain.event_handler(part_of=Order)
-class OrderInventoryReactions:
+class OrderInventoryReactions(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def reserve_stock(self, event: OrderPlaced):
         current_domain.process(
@@ -166,8 +161,7 @@ class OrderInventoryReactions:
             )
         )
 
-@domain.command_handler(part_of=Inventory)
-class InventoryCommandHandler:
+class InventoryCommandHandler(CommandHandler, part_of=Inventory):
     @handle(ReserveStock)
     def reserve_stock(self, command: ReserveStock):
         repo = current_domain.repository_for(Inventory)
@@ -185,8 +179,7 @@ The `event-handler` skill covers this pattern in its cross-aggregate reference.
 **Wrong:**
 ```python
 # fragment
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(OrderPlaced)  # This is an EVENT, not a command!
     def handle(self, event):
         pass
@@ -201,12 +194,10 @@ Protean raises `IncorrectUsageError: Method 'handle' in Command Handler 'OrderCo
 **Wrong:**
 ```python
 # fragment
-@domain.command  # Missing part_of!
-class PlaceOrder:
+class PlaceOrder(Command):  # Missing part_of!
     order_id: Identifier(required=True)
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def handle(self, command):
         pass

@@ -4,7 +4,7 @@ An entity holds value objects the same way an aggregate does, through `ValueObje
 
 ## Code
 
-The complete implementation is in [assets/value_object_in_entity.py](../assets/value_object_in_entity.py).
+The complete implementation is in [assets/value_object_in_entity/domain.py](../assets/value_object_in_entity/domain.py).
 
 ## Walkthrough
 
@@ -13,11 +13,13 @@ The complete implementation is in [assets/value_object_in_entity.py](../assets/v
 ```python
 from decimal import Decimal as D
 
+from protean import Aggregate, Entity, ValueObject
+
 from protean.exceptions import IncorrectUsageError
+from protean.fields import ValueObject as ValueObjectField
 
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, default="USD")
     amount: Decimal(precision=19, scale=4, default=0)
 
@@ -30,13 +32,12 @@ class Money:
         return Money(currency=self.currency, amount=self.amount * factor)
 
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     """LineItem entity with Money value object."""
     product_id: String(required=True)
     product_name: String(required=True)
     quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObject(Money, required=True)
+    unit_price = ValueObjectField(Money, required=True)
 
     @property
     def line_total(self) -> Money:
@@ -49,8 +50,7 @@ The rest of this page reuses this `Money` class.
 ### Multiple Value Objects in Entity
 
 ```python
-@domain.value_object
-class Dimensions:
+class Dimensions(ValueObject):
     length: Float(required=True)
     width: Float(required=True)
     height: Float(required=True)
@@ -61,16 +61,15 @@ class Dimensions:
         return self.length * self.width * self.height
 
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     """Entity with multiple value objects."""
     product_id: String(required=True)
     product_name: String(required=True)
     quantity: Integer(required=True, min_value=1)
 
     # Multiple value objects
-    unit_price = ValueObject(Money, required=True)
-    dimensions = ValueObject(Dimensions)
+    unit_price = ValueObjectField(Money, required=True)
+    dimensions = ValueObjectField(Dimensions)
 
     @property
     def line_total(self) -> Money:
@@ -86,8 +85,7 @@ class LineItem:
 ### Entity in Aggregate Context
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     """Order aggregate containing LineItem entities."""
     order_number: String(required=True, identifier=True)
     customer_id: Identifier(required=True)  # Customer is another aggregate
@@ -110,13 +108,12 @@ class Order:
 ### Invoice Lines with Discounts
 
 ```python
-@domain.entity(part_of="Invoice")
-class InvoiceLine:
+class InvoiceLine(Entity, part_of="Invoice"):
     """Invoice line with price and optional discount."""
     description: String(required=True, max_length=200)
     quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObject(Money, required=True)
-    discount = ValueObject(Money)  # Optional
+    unit_price = ValueObjectField(Money, required=True)
+    discount = ValueObjectField(Money)  # Optional
 
     @property
     def subtotal(self) -> Money:
@@ -137,8 +134,7 @@ class InvoiceLine:
         return subtotal
 
 
-@domain.aggregate
-class Invoice:
+class Invoice(Aggregate):
     invoice_number: String(required=True, identifier=True)
     lines = HasMany(InvoiceLine)
 
@@ -156,8 +152,7 @@ class Invoice:
 ### Inventory with Location
 
 ```python
-@domain.value_object
-class WarehouseLocation:
+class WarehouseLocation(ValueObject):
     """Location within warehouse."""
     aisle: String(required=True, max_length=10)
     shelf: String(required=True, max_length=10)
@@ -168,20 +163,18 @@ class WarehouseLocation:
         return f"{self.aisle}-{self.shelf}-{self.bin}"
 
 
-@domain.entity(part_of="Inventory")
-class InventoryItem:
+class InventoryItem(Entity, part_of="Inventory"):
     """Item in inventory with location."""
     sku: String(required=True, max_length=50)
     quantity: Integer(required=True, min_value=0)
-    location = ValueObject(WarehouseLocation, required=True)
+    location = ValueObjectField(WarehouseLocation, required=True)
 
     def move_to(self, new_location: WarehouseLocation):
         """Move item to new warehouse location."""
         self.location = new_location
 
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     warehouse_id: String(required=True, identifier=True)
     items = HasMany(InventoryItem)
 
@@ -195,64 +188,11 @@ class Inventory:
 
 ## Initialization Patterns
 
-Creating an entity or aggregate needs an initialized domain and an active domain context.
-
-### Initialize Entity with Value Object
-
-```python
-domain.init(traverse=False)
-
-with domain.domain_context():
-    # With complete value object
-    line_item = LineItem(
-        product_id="PROD-001",
-        product_name="Laptop",
-        quantity=2,
-        unit_price=Money(currency="USD", amount=D("1200.00"))
-    )
-
-    # By attributes (one level deep)
-    line_item = LineItem(
-        product_id="PROD-001",
-        product_name="Laptop",
-        quantity=2,
-        unit_price_currency="USD",
-        unit_price_amount=D("1200.00")
-    )
-```
-
-### Add Entity to Aggregate
-
-```python
-with domain.domain_context():
-    order = Order(order_number="ORD-001", customer_id="CUST-123")
-
-    # Add with complete VO
-    order.add_line_items(
-        LineItem(
-            product_id="PROD-001",
-            product_name="Laptop",
-            quantity=1,
-            unit_price=Money(currency="USD", amount=D("1200.00"))
-        )
-    )
-```
+Creating an entity or aggregate needs an initialized domain and an active domain context. Build a `LineItem` with a complete value object, or with flattened attributes one level deep: both forms appear in the [example at the end of this page](#a-runnable-example), together with adding the entity to its aggregate.
 
 ## Replacing Value Objects in Entities
 
-```python
-with domain.domain_context():
-    # Cannot modify value object
-    try:
-        line_item.unit_price.amount = D("1000.00")
-    except IncorrectUsageError:
-        print("Replace the value object instead")
-
-    # Replace entire value object
-    line_item.unit_price = Money(currency="USD", amount=D("1000.00"))
-```
-
-An entity method can do the replacement too, as `InventoryItem.move_to` does above.
+A value object field cannot be modified in place; replace it whole, as the [example at the end of this page](#a-runnable-example) does for a `LineItem`'s `unit_price`. An entity method can do the replacement too, as `InventoryItem.move_to` does above.
 
 ## Testing Entities with Value Objects
 
@@ -284,9 +224,52 @@ This test runs inside a domain context, which the test setup provides.
 line_item = domain.repository_for(LineItem).get(item_id)
 ```
 
+**Good: Through aggregate** is part of the [runnable example](#a-runnable-example) below.
+
+## A runnable example
+
+Initialize the domain. Then run every domain context example on this page, in one block.
+
 ```python
-# Good: Through aggregate
+domain.init()
+
 with domain.domain_context():
+    # Initialize entity with value object: complete, then by flattened attributes
+    line_item = LineItem(
+        product_id="PROD-001",
+        product_name="Laptop",
+        quantity=2,
+        unit_price=Money(currency="USD", amount=D("1200.00"))
+    )
+
+    line_item = LineItem(
+        product_id="PROD-001",
+        product_name="Laptop",
+        quantity=2,
+        unit_price_currency="USD",
+        unit_price_amount=D("1200.00")
+    )
+
+    # Add entity to aggregate
+    order = Order(order_number="ORD-001", customer_id="CUST-123")
+    order.add_line_items(
+        LineItem(
+            product_id="PROD-001",
+            product_name="Laptop",
+            quantity=1,
+            unit_price=Money(currency="USD", amount=D("1200.00"))
+        )
+    )
+
+    # Replacing value objects in entities: cannot modify, must replace
+    try:
+        line_item.unit_price.amount = D("1000.00")
+    except IncorrectUsageError:
+        print("Replace the value object instead")
+
+    line_item.unit_price = Money(currency="USD", amount=D("1000.00"))
+
+    # Good: access an entity through its aggregate, not directly
     repo = domain.repository_for(Order)
     repo.add(order)
 

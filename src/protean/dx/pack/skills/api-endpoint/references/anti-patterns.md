@@ -8,25 +8,22 @@ from decimal import Decimal as D
 
 from fastapi import APIRouter
 from pydantic import BaseModel
-from protean import current_domain
+from protean import Aggregate, Command, CommandHandler, current_domain
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id = Identifier(identifier=True)
     customer_id = String(required=True)
     total_amount = Decimal(precision=19, scale=4, min_value=0, max_value=10000)
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(required=True)
     customer_id = String(required=True)
     total_amount = Decimal(precision=19, scale=4, required=True)
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> str:
         order = Order(
@@ -105,7 +102,7 @@ shape from the rest of the app.
 
 **Correct:** Add `DomainContextMiddleware` and call
 `register_exception_handlers(app)` in the app factory, as in
-[assets/api_endpoint_complete_router.py](../assets/api_endpoint_complete_router.py).
+[assets/api_endpoint_complete_router/domain.py](../assets/api_endpoint_complete_router/domain.py).
 
 ## 3. Importing the Domain Instead of Using `current_domain`
 

@@ -7,8 +7,7 @@ An event handler that belongs to and processes events from the same aggregate. U
 ### The Event
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: String(required=True)
     total_amount: Decimal(precision=19, scale=4, required=True)
@@ -17,8 +16,7 @@ class OrderPlaced:
 ### The Aggregate Method
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     customer_id: String(required=True)
     total_amount: Decimal(precision=19, scale=4, required=True)
@@ -39,8 +37,7 @@ class Order:
 ### The Event Handler
 
 ```python
-@domain.event_handler(part_of=Order)
-class OrderEventHandler:
+class OrderEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):
         repo = domain.repository_for(Order)

@@ -33,12 +33,11 @@ handler loads an existing order with `repository.get`, which raises
 `ObjectNotFoundError` for an unknown id.
 
 ```python
-from protean import current_domain
+from protean import Aggregate, Command, CommandHandler, current_domain
 from protean.exceptions import InvalidStateError
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id = Identifier(identifier=True)
     customer_id = String(required=True)
     total_amount = Decimal(precision=19, scale=4, min_value=0)
@@ -52,21 +51,18 @@ class Order:
         self.cancel_reason = reason
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(required=True)
     customer_id = String(required=True, max_length=50)
     total_amount = Decimal(precision=19, scale=4, required=True, min_value=0)
 
 
-@domain.command(part_of=Order)
-class CancelOrder:
+class CancelOrder(Command, part_of=Order):
     order_id = Identifier(required=True)
     reason = String(required=True)
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> str:
         order = Order(
@@ -310,10 +306,10 @@ Instead: always use `current_domain.process(command, asynchronous=False)`.
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them
 
 ### Complete Examples
-- [Complete app](assets/api_endpoint_complete_router.py): The `create_app` factory and a full router for one aggregate
-- [Simple POST](assets/api_endpoint_simple.py): A router with one POST endpoint
-- [Path Parameters](assets/api_endpoint_path_params.py): A router with path parameters, 404 and 409
-- [Pydantic Validation](assets/api_endpoint_with_pydantic.py): A router with Pydantic request models
+- [Complete app](assets/api_endpoint_complete_router/domain.py): The `create_app` factory and a full router for one aggregate
+- [Simple POST](assets/api_endpoint_simple/domain.py): A router with one POST endpoint
+- [Path Parameters](assets/api_endpoint_path_params/domain.py): A router with path parameters, 404 and 409
+- [Pydantic Validation](assets/api_endpoint_with_pydantic/domain.py): A router with Pydantic request models
 
 ### Related Skills
 - `command`: Commands are what endpoints construct

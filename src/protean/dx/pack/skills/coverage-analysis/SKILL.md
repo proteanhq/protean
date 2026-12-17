@@ -32,9 +32,9 @@ Analyze Protean domain code to identify untested business logic and generate mis
 | Events raised | `self.raise_(EventClass(...))` calls | Grep for `raise_` in aggregate methods |
 | User-defined invariants | `@invariant.pre` / `@invariant.post` | Decorator usage on aggregate methods |
 | Business rules | Guard conditions that raise errors | `if ... raise ValueError/ValidationError` |
-| Command handlers | `@handle(CommandClass)` methods | Handler methods in `@domain.command_handler` |
-| Event handlers | `@handle(EventClass)` methods | Handler methods in `@domain.event_handler` |
-| Value object operations | Custom methods on VOs | Non-dunder instance methods on `@domain.value_object` |
+| Command handlers | `@handle(CommandClass)` methods | Handler methods on a `CommandHandler` subclass |
+| Event handlers | `@handle(EventClass)` methods | Handler methods on an `EventHandler` subclass |
+| Value object operations | Custom methods on VOs | Non-dunder instance methods on a `ValueObject` subclass |
 | Entity management | `add_<entities>()` / `remove_<entities>()` | Aggregate methods managing child entities |
 
 ## Information to gather
@@ -159,10 +159,10 @@ Use `_events.clear()` to isolate event assertions when testing a method after a 
 ## What NOT to flag as gaps
 
 Do not report missing tests for framework-guaranteed behavior:
-- VO construction, equality, immutability: guaranteed by `@domain.value_object`
-- Command/event immutability: guaranteed by decorators
+- VO construction, equality, immutability: guaranteed by the `ValueObject` base class
+- Command/event immutability: guaranteed by the base classes
 - Field-level validation (`required`, `max_length`, `min_value`, `choices`): Protean Layer 1
-- Element registration in `domain.registry`: guaranteed if decorator is used
+- Element registration in `domain.registry`: guaranteed for each class the domain registers at `init()`
 - `meta_.part_of` associations, `meta_.stream_category`: framework wiring
 - Command `.payload` dict access: framework feature
 
@@ -172,7 +172,7 @@ Do not report missing tests for framework-guaranteed behavior:
 
 ## Complete examples
 
-- [Issue tracker domain](assets/coverage_domain_with_gaps.py): Domain with all testable element categories
+- [Issue tracker domain](assets/coverage_domain_with_gaps/domain.py): Domain with every testable element category apart from entity management
 
 ## Detailed references
 

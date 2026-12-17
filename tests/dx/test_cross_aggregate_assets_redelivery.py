@@ -18,8 +18,6 @@ aggregate without handing off: the ``$any`` audit asset and the two subscriber
 assets. Each must keep one record. It also checks that the ``$any`` audit on
 the event-handler pages keys its entry on the event's id, the way the asset
 does.
-
-Each asset runs under its own ``run_name`` so registrations cannot collide.
 """
 
 from __future__ import annotations
@@ -27,7 +25,6 @@ from __future__ import annotations
 import ast
 import json
 import re
-import runpy
 import subprocess
 import sys
 from collections.abc import Callable
@@ -37,10 +34,10 @@ from typing import Any
 
 import pytest
 
-from protean import dx
-from protean.core.event import BaseEvent
+from protean import Event, dx
 from protean.domain import Domain
 from protean.utils.sync_dispatch import dispatch_events_sync
+from tests.dx.support import discover_assets, load_asset
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -312,56 +309,64 @@ def _domain_service_flow_invariants(ns: Namespace, domain: Domain) -> None:
 
 
 SCENARIOS: dict[str, Callable[[Namespace, Domain], None]] = {
-    "event-handler/assets/cross_sync_order_inventory.py": _cross_sync_order_inventory,
-    "event-handler/assets/cross_sync_multi_event.py": _cross_sync_multi_event,
-    "event-handler/assets/cross_sync_payment_subscription.py": (
+    "event-handler/assets/cross_sync_order_inventory/domain.py": _cross_sync_order_inventory,
+    "event-handler/assets/cross_sync_multi_event/domain.py": _cross_sync_multi_event,
+    "event-handler/assets/cross_sync_payment_subscription/domain.py": (
         _cross_sync_payment_subscription
     ),
-    "event-handler/assets/event_handler_cross_aggregate.py": (
+    "event-handler/assets/event_handler_cross_aggregate/domain.py": (
         _event_handler_cross_aggregate
     ),
-    "event-handler/assets/event_handler_error_handling.py": (
+    "event-handler/assets/event_handler_error_handling/domain.py": (
         _event_handler_error_handling
     ),
-    "event-handler/assets/event_handler_multiple_events.py": (
+    "event-handler/assets/event_handler_multiple_events/domain.py": (
         _event_handler_multiple_events
     ),
-    "add-event/assets/add_event_cross_aggregate.py": _add_event_cross_aggregate,
-    "add-event/assets/add_event_multiple_events.py": _add_event_multiple_events,
-    "add-use-case/assets/use_case_with_update.py": _use_case_with_update,
-    "refactor-introduce-events/assets/introduce_events_ecommerce_after.py": (
+    "add-event/assets/add_event_cross_aggregate/domain.py": _add_event_cross_aggregate,
+    "add-event/assets/add_event_multiple_events/domain.py": _add_event_multiple_events,
+    "add-use-case/assets/use_case_with_update/domain.py": _use_case_with_update,
+    "refactor-introduce-events/assets/introduce_events_ecommerce_after/domain.py": (
         _introduce_events_ecommerce_after
     ),
-    "audit-domain/assets/audit_sample_refactored.py": _audit_sample_refactored,
-    "generate-test-scaffold/assets/scaffold_event_driven_flow.py": (
+    "audit-domain/assets/audit_sample_refactored/domain.py": _audit_sample_refactored,
+    "generate-test-scaffold/assets/scaffold_event_driven_flow/myapp/domain.py": (
         _scaffold_event_driven_flow
     ),
-    "coverage-analysis/assets/coverage_domain_with_gaps.py": (
+    "coverage-analysis/assets/coverage_domain_with_gaps/domain.py": (
         _coverage_domain_with_gaps
     ),
-    "add-domain-service-flow/assets/domain_service_flow_basic.py": (
+    "add-domain-service-flow/assets/domain_service_flow_basic/domain.py": (
         _domain_service_flow_basic
     ),
-    "add-domain-service-flow/assets/domain_service_flow_in_handler.py": (
+    "add-domain-service-flow/assets/domain_service_flow_in_handler/domain.py": (
         _domain_service_flow_in_handler
     ),
-    "add-domain-service-flow/assets/domain_service_flow_invariants.py": (
+    "add-domain-service-flow/assets/domain_service_flow_invariants/domain.py": (
         _domain_service_flow_invariants
     ),
 }
 
 
+# The domain files of the test scaffolds. Each calls no ``init()``, as the
+# scaffold's conftest initialises the domain.
+SCAFFOLD_DOMAINS = sorted(
+    SKILLS.glob("generate-test-scaffold/assets/scaffold_*/myapp/domain.py")
+)
+
+
 def _load(asset: str) -> tuple[Namespace, Domain]:
-    """Run the asset with synchronous processing and return its domain."""
-    run_name = "_redelivery_" + Path(asset).stem + "_"
-    ns = runpy.run_path(str(SKILLS / asset), run_name=run_name)
+    """Load the asset with synchronous processing and return its domain."""
+    ns = vars(load_asset(SKILLS / asset))
     domains = [value for value in ns.values() if isinstance(value, Domain)]
     assert len(domains) == 1, "the asset must define exactly one Domain"
     domain = domains[0]
-    # The generate-test-scaffold asset leaves these to its conftest.
+    # The engine reads both settings when it processes a message, so they apply
+    # after the asset's own ``init()``. A scaffold leaves them to its conftest.
     domain.config["event_processing"] = "sync"
     domain.config["command_processing"] = "sync"
-    domain.init(traverse=False)
+    if SKILLS / asset in SCAFFOLD_DOMAINS:
+        domain.init()
     return ns, domain
 
 
@@ -376,10 +381,10 @@ def _snapshot(domain: Domain) -> dict[str, list[dict[str, Any]]]:
     return snapshot
 
 
-def _stored_events(domain: Domain) -> list[BaseEvent]:
+def _stored_events(domain: Domain) -> list[Event]:
     messages = domain.event_store.read("$all")
     objects = [message.to_domain_object() for message in messages]
-    return [obj for obj in objects if isinstance(obj, BaseEvent)]
+    return [obj for obj in objects if isinstance(obj, Event)]
 
 
 @pytest.mark.parametrize("asset", sorted(SCENARIOS))
@@ -402,7 +407,7 @@ def test_any_audit_keeps_one_entry_per_redelivered_event() -> None:
     # The scenarios above leave out the ``$any`` audit asset, because it creates
     # an aggregate per event and sends no command to another aggregate. The
     # asset keys each entry on the audited event's id.
-    ns, domain = _load("event-handler/assets/event_handler_any_event.py")
+    ns, domain = _load("event-handler/assets/event_handler_any_event/domain.py")
 
     with domain.domain_context():
         task = ns["Task"](task_id="TASK-1", title="Write docs", assignee="alice")
@@ -435,7 +440,7 @@ def test_any_audit_keeps_one_entry_per_redelivered_event() -> None:
     ("asset", "subscriber", "payload", "aggregate", "id_field", "record_id"),
     [
         (
-            "subscriber/assets/subscriber_anti_corruption.py",
+            "subscriber/assets/subscriber_anti_corruption/domain.py",
             "ERPUserSubscriber",
             {
                 "event_type": "user.created",
@@ -451,7 +456,7 @@ def test_any_audit_keeps_one_entry_per_redelivered_event() -> None:
             "USR-1",
         ),
         (
-            "add-subscriber-flow/assets/subscriber_with_command.py",
+            "add-subscriber-flow/assets/subscriber_with_command/domain.py",
             "ERPEmployeeSubscriber",
             {
                 "eventType": "employee.hired",
@@ -636,13 +641,11 @@ def test_the_hand_off_scan_sees_strings_aliases_and_helpers(
 
 
 def _assets_handing_off() -> list[str]:
-    paths = sorted(
-        path
-        for path in SKILLS.glob("*/assets/*.py")
-        if path.name not in ("__init__.py", "conftest.py")
-    )
+    examples = discover_assets(SKILLS)
+    paths = sorted(examples + SCAFFOLD_DOMAINS)
+    scaffold_args = [arg for path in SCAFFOLD_DOMAINS for arg in ("--init", str(path))]
     result = subprocess.run(
-        [sys.executable, str(LIST_EVENT_HANDLERS), *map(str, paths)],
+        [sys.executable, str(LIST_EVENT_HANDLERS), *map(str, examples), *scaffold_args],
         capture_output=True,
         text=True,
         check=True,

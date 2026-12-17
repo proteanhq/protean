@@ -3,8 +3,7 @@
 The examples on this page use these aggregates and this command:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     status: String(max_length=20, default="draft")
     items = HasMany("LineItem")
@@ -13,8 +12,7 @@ class Order:
         self.status = "placed"
 
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id: Identifier(identifier=True)
     reserved: Integer(default=0)
 
@@ -22,8 +20,7 @@ class Inventory:
         self.reserved += quantity
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     order_id: Identifier(identifier=True)
     product_id: Identifier(required=True)
     quantity: Integer(default=1)
@@ -35,13 +32,11 @@ class PlaceOrder:
 
 ```python
 # fragment
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     item_id: Identifier(identifier=True)
     product_id: String(required=True)
 
-@domain.repository(part_of=LineItem)  # Wrong! LineItem is an entity, not an aggregate
-class LineItemRepository:
+class LineItemRepository(Repository, part_of=LineItem):  # Wrong! LineItem is an entity, not an aggregate
     pass
 ```
 
@@ -50,19 +45,12 @@ class LineItemRepository:
 **Instead**: Persist child entities through the aggregate's repository.
 
 ```python
-@domain.entity(part_of=Order)
-class LineItem:
+class LineItem(Entity, part_of=Order):
     product_id: String(required=True, max_length=50)
     quantity: Integer(default=1)
-
-
-domain.init(traverse=False)
-
-with domain.domain_context():
-    order = Order(order_id="ORD-001")
-    order.add_items(LineItem(product_id="PROD-1", quantity=2))
-    domain.repository_for(Order).add(order)  # LineItem saved with the order
 ```
+
+The end of this page has a runnable example. It declares every aggregate and repository on the page. It then initializes the domain and persists an `Order` with this `LineItem`.
 
 ## 2. Wrapping Handler Code in Manual UnitOfWork
 
@@ -87,14 +75,13 @@ def handle_place_order(self, command):
 
 ```python
 # fragment
-@domain.repository  # Missing part_of!
-class OrderRepository:
+class OrderRepository(Repository):  # Missing part_of!
     pass
 ```
 
 **Why it's wrong**: Registration raises `IncorrectUsageError`: "Repository `OrderRepository` should be associated with an Aggregate".
 
-**Instead**: Pass `part_of`, as in `@domain.repository(part_of=Order)`.
+**Instead**: Pass `part_of` as a class keyword, as in `class OrderRepository(Repository, part_of=Order)`.
 
 ## 4. Changing Two Aggregates in One Transaction
 
@@ -136,8 +123,7 @@ def handle_place_order(self, command):
 # fragment
 domain = Domain()
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
 
 # Missing domain.init() and domain_context!
@@ -145,11 +131,16 @@ repo = domain.repository_for(Order)  # Returns a repository
 repo.add(Order(order_id="ORD-001"))  # No active domain context: cannot access 'databases' on current_domain.
 ```
 
-**Instead**: Initialize the domain and use a domain context.
+**Instead**: Initialize the domain and use a domain context. This example also persists the `LineItem` from [1. Creating a Repository for Child Entities](#1-creating-a-repository-for-child-entities), now that every aggregate and repository above is declared.
 
 ```python
-domain.init(traverse=False)
+domain.init()
+
 with domain.domain_context():
+    order = Order(order_id="ORD-001")
+    order.add_items(LineItem(product_id="PROD-1", quantity=2))
+    domain.repository_for(Order).add(order)  # LineItem saved with the order
+
     repo = domain.repository_for(Order)
     repo.add(Order(order_id="ORD-002"))
 ```

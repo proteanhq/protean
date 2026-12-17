@@ -26,4 +26,4 @@ SKILL.md Steps 1 to 6 hold the full Product → ProductListing code. The choices
 
 ## Complete example
 
-See [read_model_single_aggregate.py](../assets/read_model_single_aggregate.py) for a complete runnable example with create, price update, and stock update events.
+See [read_model_single_aggregate/domain.py](../assets/read_model_single_aggregate/domain.py) for a complete runnable example with create, price update, and stock update events.

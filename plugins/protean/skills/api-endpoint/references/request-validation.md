@@ -1,32 +1,29 @@
 # Request Validation
 
 The complete implementation is in
-[assets/api_endpoint_with_pydantic.py](../assets/api_endpoint_with_pydantic.py).
+[assets/api_endpoint_with_pydantic/domain.py](../assets/api_endpoint_with_pydantic/domain.py).
 
 ## Walkthrough
 
 ### The command carries the domain rules
 
 ```python
-from protean import current_domain
+from protean import Aggregate, Command, CommandHandler, current_domain
 
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     account_id = Identifier(identifier=True)
     email = String(required=True)
     name = String(required=True, max_length=50)
 
 
-@domain.command(part_of=Account)
-class RegisterAccount:
+class RegisterAccount(Command, part_of=Account):
     account_id = Identifier(required=True)
     email = String(required=True)
     name = String(required=True, max_length=50)
 
 
-@domain.command_handler(part_of=Account)
-class AccountCommandHandler:
+class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(RegisterAccount)
     def register(self, command: RegisterAccount) -> str:
         account = Account(

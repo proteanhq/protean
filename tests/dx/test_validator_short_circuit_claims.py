@@ -11,16 +11,17 @@
 # validator instances in their field annotations, which must resolve when the
 # class is built.
 import re
-import runpy
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from protean import dx
+from protean import Aggregate, ValueObject, dx
 from protean.dx.pack import REFERENCES_DIR as REFERENCES_DIRNAME
 from protean.exceptions import ValidationError
-from protean.fields import Integer, String, ValueObject, ValueObjectList
+from protean.fields import Integer, String, ValueObjectList
+from protean.fields import ValueObject as ValueObjectField
+from tests.dx.support import load_asset
 
 SKILL_DIR = Path(str(dx.pack_files())) / dx.SKILLS_DIR / "custom-validator"
 SKILL_MD = SKILL_DIR / "SKILL.md"
@@ -133,9 +134,10 @@ def test_only_the_first_failing_validator_reports(test_domain) -> None:
     first = _Rejects("first rule")
     second = _Rejects("second rule")
 
-    @test_domain.aggregate
-    class Account:
+    class Account(Aggregate):
         name: String(validators=[first, second])
+
+    test_domain.register(Account)
 
     test_domain.init(traverse=False)
 
@@ -151,9 +153,10 @@ def test_later_validator_runs_when_the_first_passes(test_domain) -> None:
     first = _RejectsValue("bad-for-first", "first rule")
     second = _RejectsValue("bad-for-second", "second rule")
 
-    @test_domain.aggregate
-    class Account:
+    class Account(Aggregate):
         name: String(validators=[first, second])
+
+    test_domain.register(Account)
 
     test_domain.init(traverse=False)
 
@@ -168,9 +171,10 @@ def test_empty_value_skips_every_validator(test_domain, empty: Any) -> None:
     first = _Rejects("first rule")
     second = _Rejects("second rule")
 
-    @test_domain.aggregate
-    class Account:
+    class Account(Aggregate):
         name: String(validators=[first, second])
+
+    test_domain.register(Account)
 
     test_domain.init(traverse=False)
 
@@ -185,9 +189,10 @@ def test_empty_value_skips_every_validator(test_domain, empty: Any) -> None:
 def test_builtin_constraint_failure_skips_custom_validators(test_domain) -> None:
     first = _Rejects("first rule")
 
-    @test_domain.aggregate
-    class Account:
+    class Account(Aggregate):
         age: Integer(max_value=10, validators=[first])
+
+    test_domain.register(Account)
 
     test_domain.init(traverse=False)
 
@@ -202,13 +207,15 @@ def test_value_object_field_runs_every_validator(test_domain) -> None:
     first = _Rejects("first rule")
     second = _Rejects("second rule")
 
-    @test_domain.value_object
-    class Email:
+    class Email(ValueObject):
         address: String()
 
-    @test_domain.aggregate
-    class Account:
-        email = ValueObject(Email, validators=[first, second])
+    test_domain.register(Email)
+
+    class Account(Aggregate):
+        email = ValueObjectField(Email, validators=[first, second])
+
+    test_domain.register(Account)
 
     test_domain.init(traverse=False)
 
@@ -225,9 +232,10 @@ def test_value_object_list_field_runs_every_validator(test_domain) -> None:
     first = _Rejects("first rule")
     second = _Rejects("second rule")
 
-    @test_domain.aggregate
-    class Account:
+    class Account(Aggregate):
         tags = ValueObjectList(content_type=str, validators=[first, second])
+
+    test_domain.register(Account)
 
     test_domain.init(traverse=False)
 
@@ -246,12 +254,11 @@ def test_composition_asset_reports_only_the_first_failure() -> None:
     That value also breaks the consecutive-characters rule, which comes later
     in the asset's list. Reordering the asset's validators fails this test.
     """
-    asset = SKILL_DIR / "assets" / "custom_validator_composition.py"
+    asset = SKILL_DIR / "assets" / "custom_validator_composition" / "domain.py"
     if not asset.is_file():
         pytest.skip("DX pack is not unpacked on disk")
-    namespace = runpy.run_path(str(asset), run_name="_dx_composition_asset_")
+    namespace = vars(load_asset(asset))
     domain = namespace["domain"]
-    domain.init(traverse=False)
 
     with domain.domain_context():
         with pytest.raises(ValidationError) as exc:

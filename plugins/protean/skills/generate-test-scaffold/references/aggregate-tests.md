@@ -1,6 +1,6 @@
 # Aggregate Test Patterns
 
-Patterns for testing user-written business logic in aggregates, entities, and value objects. These are domain unit tests: they call aggregate methods directly, with no handlers, repositories, or infrastructure. [assets/scaffold_aggregate_unit.py](../assets/scaffold_aggregate_unit.py) is the complete example: an Order with entities, value objects, and invariants.
+Patterns for testing user-written business logic in aggregates, entities, and value objects. These are domain unit tests: they call aggregate methods directly, with no handlers, repositories, or infrastructure. [assets/scaffold_aggregate_unit/](../assets/scaffold_aggregate_unit/tests/test_aggregate_unit.py) is the complete example: an Order with entities, value objects, and invariants.
 
 ## Testing factory methods
 

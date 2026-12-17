@@ -7,25 +7,22 @@ from decimal import Decimal as D
 
 from fastapi import APIRouter
 from pydantic import BaseModel
-from protean import current_domain
+from protean import Aggregate, Command, CommandHandler, current_domain
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id = Identifier(identifier=True)
     customer_id = String(required=True)
     total_amount = Decimal(precision=19, scale=4, min_value=0)
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(required=True)
     customer_id = String(required=True)
     total_amount = Decimal(precision=19, scale=4, required=True, min_value=0)
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> str:
         order = Order(
@@ -84,7 +81,7 @@ the request and returns its result, as `asynchronous=False` does.
 ## Error responses
 
 The app factory in
-[assets/api_endpoint_complete_router.py](../assets/api_endpoint_complete_router.py)
+[assets/api_endpoint_complete_router/domain.py](../assets/api_endpoint_complete_router/domain.py)
 registers the integration's exception handlers. They map these exceptions, and
 only these, to a status code and a JSON body:
 

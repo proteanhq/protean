@@ -20,13 +20,13 @@ Command → Command Handler → Aggregate Method → Event → Event Handler
 
 ## What this creates
 
-| Component | Purpose | Decorator |
+| Component | Purpose | Class statement |
 |-----------|---------|-----------|
-| Command | Carries user intent and input data | `@domain.command(part_of=...)` |
-| Command Handler | Receives command, orchestrates aggregate | `@domain.command_handler(part_of=...)` |
-| Aggregate method | Mutates state, raises events | Method on `@domain.aggregate` |
-| Event | Records what happened | `@domain.event(part_of=...)` |
-| Event Handler | Reacts to what happened (side effects) | `@domain.event_handler(part_of=...)` |
+| Command | Carries user intent and input data | `class MyCommand(Command, part_of=...)` |
+| Command Handler | Receives command, orchestrates aggregate | `class MyHandler(CommandHandler, part_of=...)` |
+| Aggregate method | Mutates state, raises events | Method on `class MyAggregate(Aggregate)` |
+| Event | Records what happened | `class MyEvent(Event, part_of=...)` |
+| Event Handler | Reacts to what happened (side effects) | `class MyHandler(EventHandler, part_of=...)` |
 
 ## Information to gather
 
@@ -46,8 +46,7 @@ Before building a use case, understand:
 Commands are named as imperative verb phrases. They carry the data needed to perform the action. Use `part_of` to associate with the target aggregate.
 
 ```python
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
     product_id: Identifier(required=True)
@@ -65,8 +64,7 @@ class PlaceOrder:
 Events record what happened after the command was processed. Named in past tense.
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
     product_id: Identifier(required=True)
@@ -79,8 +77,7 @@ class OrderPlaced:
 The aggregate method encapsulates the business logic. It mutates state and raises the event.
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
@@ -113,8 +110,7 @@ class Order:
 The command handler receives the command, orchestrates the aggregate, and persists it. Use `domain.process(command, asynchronous=False)` for synchronous processing.
 
 ```python
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def handle_place_order(self, command: PlaceOrder):
         order = Order.place(
@@ -141,14 +137,12 @@ Event handlers react to events for side effects: notifications, cross-aggregate 
 The handler below records a `Notification`, so define that aggregate first:
 
 ```python
-@domain.aggregate
-class Notification:
+class Notification(Aggregate):
     message: String(required=True)
 ```
 
 ```python
-@domain.event_handler(part_of=Order)
-class OrderNotificationHandler:
+class OrderNotificationHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):
         current_domain.process(
@@ -161,40 +155,19 @@ class OrderNotificationHandler:
 
 `SendNotification` is `part_of="Notification"`. Events are delivered at least once, so the command carries an id built from the event, and Notification's command handler adds the notification only when `repository.get(command.notification_id)` raises `ObjectNotFoundError`. A handler that is `part_of=Notification` and reacts to `OrderPlaced` is what `check` reports as `EVENT_HANDLER_FOREIGN_EVENT`. For a flow with several causally dependent steps, use a [process manager](../process-manager/SKILL.md).
 
-The command can also carry the event's message id, `event._metadata.headers.id`, as the [update example](assets/use_case_with_update.py) does. For an aggregate that is not event sourced, the message id reads `<stream>-<version>.<n>`. Each committed save writes a new version, so events from separate saves get separate ids. The message id is a string. The aggregate that stores it needs the default `identity_type`.
-
-### Step 6: Process the command
-
-Initialize the domain, then process the command inside a domain context:
-
-```python
-domain.init(traverse=False)
-
-with domain.domain_context():
-    domain.process(
-        PlaceOrder(
-            order_id="ORD-001",
-            customer_id="CUST-001",
-            product_id="PROD-001",
-            quantity=3,
-        ),
-        asynchronous=False,
-    )
-```
+The command can also carry the event's message id, `event._metadata.headers.id`, as the [update example](assets/use_case_with_update/domain.py) does. For an aggregate that is not event sourced, the message id reads `<stream>-<version>.<n>`. Each committed save writes a new version, so events from separate saves get separate ids. The message id is a string. The aggregate that stores it needs the default `identity_type`.
 
 ## Use case patterns
 
 The update and guard patterns below handle two more commands on `Order`:
 
 ```python
-@domain.command(part_of="Order")
-class ApproveOrder:
+class ApproveOrder(Command, part_of="Order"):
     order_id: Identifier(required=True)
     approver_id: Identifier(required=True)
 
 
-@domain.command(part_of="Order")
-class CancelOrder:
+class CancelOrder(Command, part_of="Order"):
     order_id: Identifier(required=True)
     requested_by_role: String(required=True)
     reason: String()
@@ -224,6 +197,25 @@ def handle_cancel_order(self, command):
     order = domain.repository_for(Order).get(command.order_id)
     order.cancel(reason=command.reason)
     domain.repository_for(Order).add(order)
+```
+
+### Step 6: Process the command
+
+Initialize the domain, then process the command inside a domain context:
+
+```python
+domain.init()
+
+with domain.domain_context():
+    domain.process(
+        PlaceOrder(
+            order_id="ORD-001",
+            customer_id="CUST-001",
+            product_id="PROD-001",
+            quantity=3,
+        ),
+        asynchronous=False,
+    )
 ```
 
 ## Naming conventions
@@ -297,9 +289,9 @@ Instead: guard authorization in the handler (Layer 4); keep the aggregate focuse
 
 ## Complete examples
 
-- [Basic use case](assets/use_case_basic.py): Command → Handler → Aggregate → Event (create pattern)
-- [Use case with update](assets/use_case_with_update.py): Load, mutate, and persist (update pattern with an event handler that issues a command to the audit log)
-- [Use case with guards](assets/use_case_with_guards.py): Authorization guard + existence check in handler
+- [Basic use case](assets/use_case_basic/domain.py): Command → Handler → Aggregate → Event (create pattern)
+- [Use case with update](assets/use_case_with_update/domain.py): Load, mutate, and persist (update pattern with an event handler that issues a command to the audit log)
+- [Use case with guards](assets/use_case_with_guards/domain.py): Authorization guard + existence check in handler
 
 ## Detailed references
 

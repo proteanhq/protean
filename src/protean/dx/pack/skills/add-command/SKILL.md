@@ -50,8 +50,7 @@ Key points for this workflow:
 - Commands are DTOs: only simple fields and value objects, no `HasOne`/`HasMany`
 
 ```python
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: String(required=True)
     total_amount: Decimal(precision=19, scale=4, required=True)
@@ -76,8 +75,7 @@ The handler works on an existing `Order` aggregate like this one:
 from decimal import Decimal as D
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     customer_id: String(required=True)
     total_amount: Decimal(precision=19, scale=4)
@@ -94,8 +92,7 @@ class Order:
 ```
 
 ```python
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def handle_place_order(self, command: PlaceOrder):
         order = Order(
@@ -105,6 +102,28 @@ class OrderCommandHandler:
         order.place(total_amount=command.total_amount)
         domain.repository_for(Order).add(order)
         return order.order_id
+```
+
+## Adding to an existing handler
+
+When the aggregate already has a command handler, add the new `@handle` method to the existing handler class; do not create a second handler. Protean enforces one handler per command but allows multiple `@handle` methods in one handler class. Every command in a handler is `part_of` the handler's aggregate, and Protean raises `IncorrectUsageError` for a command of another aggregate.
+
+```python
+# In place_order.py - add new command and handler method
+class CancelOrder(Command, part_of="Order"):
+    order_id: Identifier(required=True)
+    reason: String(required=True)
+
+# Add to existing handler
+class OrderCommandHandler(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def handle_place_order(self, command): ...
+
+    @handle(CancelOrder)
+    def handle_cancel(self, command: CancelOrder):
+        order = domain.repository_for(Order).get(command.order_id)
+        order.cancel(reason=command.reason)
+        domain.repository_for(Order).add(order)
 ```
 
 ### Step 3: Define the API Endpoint
@@ -125,7 +144,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from protean import current_domain
+from protean import Aggregate, Command, CommandHandler, current_domain
 
 
 @asynccontextmanager
@@ -172,30 +191,6 @@ src/myapp/order/
 └── order_api.py          # All API endpoints for Order
 ```
 
-## Adding to an existing handler
-
-When the aggregate already has a command handler, add the new `@handle` method to the existing handler class rather than creating a second one. Protean enforces one handler per command but allows multiple `@handle` methods in one handler class. Every command in a handler is `part_of` the handler's aggregate, and Protean raises `IncorrectUsageError` for a command of another aggregate.
-
-```python
-# In place_order.py - add new command and handler method
-@domain.command(part_of="Order")
-class CancelOrder:
-    order_id: Identifier(required=True)
-    reason: String(required=True)
-
-# Add to existing handler
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
-    @handle(PlaceOrder)
-    def handle_place_order(self, command): ...
-
-    @handle(CancelOrder)
-    def handle_cancel(self, command: CancelOrder):
-        order = domain.repository_for(Order).get(command.order_id)
-        order.cancel(reason=command.reason)
-        domain.repository_for(Order).add(order)
-```
-
 ## Key rules
 
 1. **Commands use `part_of="String"`**: Handlers usually pass the class, `part_of=ClassRef`, and a string works on a handler too
@@ -213,9 +208,9 @@ class OrderCommandHandler:
 - [Multiple commands flow](references/multiple-commands-flow.md): Adding multiple commands to one aggregate
 
 ### Asset files
-- [add_command_create_flow.py](assets/add_command_create_flow.py): Complete create-aggregate flow with endpoint
-- [add_command_update_flow.py](assets/add_command_update_flow.py): Complete update-aggregate flow with endpoint
-- [add_command_multiple_commands.py](assets/add_command_multiple_commands.py): Multiple commands with shared handler and router
+- [add_command_create_flow/domain.py](assets/add_command_create_flow/domain.py): Complete create-aggregate flow with endpoint
+- [add_command_update_flow/domain.py](assets/add_command_update_flow/domain.py): Complete update-aggregate flow with endpoint
+- [add_command_multiple_commands/domain.py](assets/add_command_multiple_commands/domain.py): Multiple commands with shared handler and router
 
 ## Related skills
 

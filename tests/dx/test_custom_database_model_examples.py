@@ -1,6 +1,6 @@
 """The custom-database-model configuration the aggregate and projection skills teach.
 
-``test_examples.py`` runs only the pack's ``assets/*.py``. Every shipped asset
+``test_examples.py`` runs only the pack's assets. Every shipped asset
 imports core only. A custom database model needs SQLAlchemy. SQLAlchemy comes
 with the ``sqlite`` and ``postgresql`` extras, and a plain
 ``pip install protean`` leaves it out. SQLAlchemy is a dev dependency, so these
@@ -12,13 +12,13 @@ field backs, or it uses the rejected ``database_model=`` element option. A copy
 of the snippet kept in
 this file would still pass after the page broke.
 
-The page is a fragment: it assumes a ``domain`` and the field types are in
-scope, as the rest of the page does. The namespace below supplies only those
-names. The snippet's own imports, decorators and
-columns all have to work.
+The page is a fragment: it assumes a ``domain``, the element bases and the field
+types are in scope, as the rest of the page does. The namespace below supplies
+only those names. The snippet's own imports, class statements and columns all
+have to work.
 
 Two tests check the framework behaviour behind the pages' instructions. An
-element decorator rejects a ``database_model=`` option, and a column with no
+element class rejects a ``database_model`` class keyword, and a column with no
 matching field is rejected.
 """
 
@@ -28,8 +28,8 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Column, Text
 
-from protean import dx
-from protean.core.database_model import BaseDatabaseModel
+import protean
+from protean import Aggregate, DatabaseModel, dx
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import Decimal, Float, HasMany, Identifier, Integer, String
@@ -44,19 +44,20 @@ REFERENCES = PACK_ROOT / dx.SKILLS_DIR
 AGGREGATE_PAGE = "aggregate/references/configuration.md"
 ENTITY_PAGE = "entity/references/configuration.md"
 PROJECTION_PAGE = "projection/references/configuration-options.md"
+PAGE_MODULE = "reference_page"
 
-# These element decorators reject a `database_model` option at registration.
+# These element classes reject a `database_model` class keyword.
 #
-# The pattern matches `database_model=` anywhere in the call, because another
-# option such as `part_of=` can come first. `[^)]*` spans newlines, so a
-# decorator broken over several lines matches too.
+# The pattern matches `database_model=` anywhere in the class statement, because
+# another keyword such as `part_of=` can come first. `[^)]*` spans newlines, so a
+# class statement broken over several lines matches too.
 REJECTED_CALL = re.compile(
-    r"@domain\.(?:aggregate|entity|projection)\([^)]*\bdatabase_model\s*="
+    r"class\s+\w+\(\s*(?:Aggregate|Entity|Projection)\b[^)]*\bdatabase_model\s*="
 )
 
-# A backticked `database_model` that is not the `@domain.database_model`
-# decorator names the element option, in prose or in a table row.
-BARE_OPTION_MENTION = re.compile(r"(?<!domain\.)`database_model`")
+# A backticked `database_model` names the element option, in prose or in a
+# table row.
+BARE_OPTION_MENTION = re.compile(r"`database_model`")
 
 if not PACK_ROOT.is_dir():
     pytest.skip(
@@ -104,11 +105,25 @@ def _sqlite_domain() -> Domain:
     return domain
 
 
-def _run(snippets: list[str], **scope) -> dict:
-    """Execute page snippets in one shared namespace and return it."""
-    namespace = dict(scope)
+def _run(snippets: list[str], domain: Domain, **scope) -> dict:
+    """Execute page snippets in one shared namespace, and return it.
+
+    The namespace starts with the element bases. ``domain`` registers each
+    element class the snippets declare, in the order they declare it.
+    """
+    namespace = {name: getattr(protean, name) for name in protean.__all__}
+    namespace.update(scope, domain=domain, __name__=PAGE_MODULE)
     for snippet in snippets:
         exec(compile(snippet, "<reference-page>", "exec"), namespace)
+    # A snippet runs in no domain's folder, so no init() traversal finds its
+    # classes.
+    for value in list(namespace.values()):
+        if (
+            isinstance(value, type)
+            and value.__module__ == PAGE_MODULE
+            and hasattr(value, "element_type")
+        ):
+            domain.register(value)
     return namespace
 
 
@@ -139,18 +154,15 @@ class TestAggregateCustomDatabaseModel:
             # Protean still fills in the fields the model left alone.
             assert "full_name" in model.__table__.c
 
-    def test_the_decorator_option_is_rejected_at_registration(self):
-        # Passing the model to `@domain.aggregate` raises; the model has to be
-        # registered with `@domain.database_model(part_of=...)` instead.
-        domain = _sqlite_domain()
-
-        class DetachedUserModel(BaseDatabaseModel):
+    def test_the_class_keyword_is_rejected(self):
+        # Passing the model as a class keyword of the aggregate raises. The model
+        # declares `part_of` itself instead.
+        class DetachedUserModel(DatabaseModel):
             email = Column(Text, unique=True)
 
         with pytest.raises(ConfigurationError) as exc:
 
-            @domain.aggregate(database_model=DetachedUserModel)
-            class User:
+            class User(Aggregate, database_model=DetachedUserModel):
                 email: String(required=True, max_length=255)
 
         assert "database_model" in str(exc.value)
@@ -159,15 +171,17 @@ class TestAggregateCustomDatabaseModel:
         # ``AGGREGATE_PAGE`` states this rule for every custom model.
         domain = _sqlite_domain()
 
-        @domain.aggregate
-        class User:
+        class User(Aggregate):
             email: String(required=True, max_length=255)
+
+        domain.register(User)
 
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @domain.database_model(part_of=User, schema_name="users")
-            class CustomUserModel(BaseDatabaseModel):
+            class CustomUserModel(DatabaseModel, part_of=User, schema_name="users"):
                 user_id = Column(Text)
+
+            domain.register(CustomUserModel)
 
         assert "user_id" in str(exc.value)
 
@@ -194,9 +208,10 @@ class TestEntityCustomDatabaseModel:
         # to exist for the string to resolve at init.
         line_item = namespace["LineItem"]
 
-        @domain.aggregate
-        class Order:
+        class Order(Aggregate):
             items: HasMany(line_item)
+
+        domain.register(Order)
 
         domain.init(traverse=False)
         with domain.domain_context():
@@ -245,7 +260,7 @@ class TestProjectionCustomDatabaseModel:
 # below read every markdown page in the pack. The option has appeared in a
 # projection option table and in an entity page's example.
 class TestNoPageTeachesTheRejectedOption:
-    def test_no_code_block_passes_the_model_to_an_element_decorator(self):
+    def test_no_code_block_passes_the_model_to_an_element_class(self):
         offenders = []
         for page in sorted(REFERENCES.rglob("*.md")):
             for block in _python_blocks(page.relative_to(REFERENCES).as_posix()):
@@ -255,9 +270,9 @@ class TestNoPageTeachesTheRejectedOption:
                 )
 
         assert not offenders, (
-            "these examples pass a model to an element decorator, which "
-            "rejects it at registration; register it with "
-            "`@domain.database_model` instead:\n" + "\n".join(offenders)
+            "these examples pass a model to an element class, which rejects "
+            "it; declare `class <Name>(DatabaseModel, part_of=...)` "
+            "instead:\n" + "\n".join(offenders)
         )
 
     def test_no_option_table_advertises_database_model(self):
@@ -271,13 +286,12 @@ class TestNoPageTeachesTheRejectedOption:
 
         assert not offenders, (
             "these option tables list `database_model` as a supported option, "
-            f"but element decorators reject it:\n{offenders}"
+            f"but element classes reject it:\n{offenders}"
         )
 
     def test_no_prose_names_a_database_model_option(self):
         # The code-block check reads only code blocks. A skill page has stated in
-        # prose that the option exists. `@domain.database_model` is the decorator
-        # and stays allowed.
+        # prose that the option exists.
         offenders = [
             f"{page.relative_to(PACK_ROOT).as_posix()}: {line.strip()}"
             for page in sorted(PACK_ROOT.rglob("*.md"))
@@ -287,5 +301,5 @@ class TestNoPageTeachesTheRejectedOption:
 
         assert not offenders, (
             "these lines name a `database_model` element option, which the "
-            "element decorators reject:\n" + "\n".join(offenders)
+            "element classes reject:\n" + "\n".join(offenders)
         )

@@ -4,7 +4,7 @@ A value object can hold other value objects through `ValueObject` fields, severa
 
 ## Code
 
-The complete implementation is in [assets/value_object_nested.py](../assets/value_object_nested.py).
+The complete implementation is in [assets/value_object_nested/domain.py](../assets/value_object_nested/domain.py).
 
 ## Walkthrough
 
@@ -13,53 +13,51 @@ The complete implementation is in [assets/value_object_nested.py](../assets/valu
 ```python
 from decimal import Decimal as D
 
+from protean import Aggregate, ValueObject
+
 from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.fields import ValueObject as ValueObjectField
 
 
-@domain.value_object
-class Coordinates:
+class Coordinates(ValueObject):
     """Geographic coordinates value object."""
     latitude: Float(required=True, min_value=-90.0, max_value=90.0)
     longitude: Float(required=True, min_value=-180.0, max_value=180.0)
 
 
-@domain.value_object
-class Address:
+class Address(ValueObject):
     """Address containing nested Coordinates."""
     street: String(required=True, max_length=100)
     city: String(required=True, max_length=50)
     state: String(required=True, max_length=50)
     postal_code: String(required=True, max_length=20)
     country: String(required=True, max_length=50)
-    coordinates = ValueObject(Coordinates)  # Nested value object
+    coordinates = ValueObjectField(Coordinates)  # Nested value object
 ```
 
 ### Multiple Nesting Levels
 
 ```python
-@domain.value_object
-class ContactInfo:
+class ContactInfo(ValueObject):
     """Contact information with multiple levels of nesting."""
     email: String(required=True, max_length=254)
     phone: String(required=True, max_length=20)
-    address = ValueObject(Address)  # Address contains Coordinates
+    address = ValueObjectField(Address)  # Address contains Coordinates
 ```
 
 ### Multiple Nested Value Objects of Same Type
 
 ```python
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
 
-@domain.value_object
-class PriceWithTax:
+class PriceWithTax(ValueObject):
     """Price breakdown with multiple Money instances."""
-    base_price = ValueObject(Money, required=True)
-    tax_amount = ValueObject(Money, required=True)
-    total_price = ValueObject(Money, required=True)
+    base_price = ValueObjectField(Money, required=True)
+    tax_amount = ValueObjectField(Money, required=True)
+    total_price = ValueObjectField(Money, required=True)
 ```
 
 Each field gives the one `Money` type its own meaning. Nothing in `PriceWithTax` checks that the three amounts share a currency. That check needs an `@invariant.post`.
@@ -114,13 +112,12 @@ contact = ContactInfo(
 This example reuses the `Money` value object defined above.
 
 ```python
-@domain.value_object
-class InvoiceTotal:
+class InvoiceTotal(ValueObject):
     """Invoice total with tax breakdown."""
-    subtotal = ValueObject(Money, required=True)
-    tax = ValueObject(Money, required=True)
-    shipping = ValueObject(Money, required=True)
-    total = ValueObject(Money, required=True)
+    subtotal = ValueObjectField(Money, required=True)
+    tax = ValueObjectField(Money, required=True)
+    shipping = ValueObjectField(Money, required=True)
+    total = ValueObjectField(Money, required=True)
 
     @invariant.post
     def total_must_match_components(self):
@@ -140,8 +137,7 @@ class InvoiceTotal:
 ### Name with Parts
 
 ```python
-@domain.value_object
-class PersonName:
+class PersonName(ValueObject):
     """Name broken into components."""
     first_name: String(required=True, max_length=50)
     middle_name: String(max_length=50)
@@ -159,10 +155,9 @@ class PersonName:
         return " ".join(parts)
 
 
-@domain.value_object
-class ContactDetails:
+class ContactDetails(ValueObject):
     """Contact with structured name."""
-    name = ValueObject(PersonName, required=True)
+    name = ValueObjectField(PersonName, required=True)
     email: String(required=True, max_length=254)
     phone: String(max_length=20)
 ```
@@ -170,19 +165,19 @@ class ContactDetails:
 ## Using Nested Value Objects in Aggregates
 
 ```python
-@domain.aggregate
-class Customer:
+class Customer(Aggregate):
     """Customer with nested contact information."""
     customer_id: String(required=True, max_length=50, identifier=True)
-    name = ValueObject(PersonName, required=True)
-    contact = ValueObject(ContactDetails, required=True)
-    shipping_address = ValueObject(Address)
-    billing_address = ValueObject(Address)
+    name = ValueObjectField(PersonName, required=True)
+    contact = ValueObjectField(ContactDetails, required=True)
+    shipping_address = ValueObjectField(Address)
+    billing_address = ValueObjectField(Address)
 ```
 
-Access patterns:
+Access patterns, and immutability through every level of nesting, in one example:
+
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     customer = Customer(
@@ -207,13 +202,8 @@ print(customer.name.full_name)
 print(customer.contact.email)
 print(customer.shipping_address.city)
 print(customer.shipping_address.coordinates.latitude)
-```
 
-## Immutability in Nested Structures
-
-Immutability cascades through all levels:
-
-```python
+# Immutability cascades through all levels
 address = Address(
     street="123 Main St",
     city="Boston",

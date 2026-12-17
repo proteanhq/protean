@@ -2,15 +2,14 @@
 
 Delta events capture one incremental change to an aggregate's state: what changed, not the complete state. Most events are delta events.
 
-The complete implementation is in [assets/event_simple.py](../assets/event_simple.py).
+The complete implementation is in [assets/event_simple/domain.py](../assets/event_simple/domain.py).
 
 ## Characteristics
 
 The events on this page belong to this aggregate:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: String(required=True)
     status: String(default="draft")
 ```
@@ -20,20 +19,17 @@ class Order:
 Aggregates typically emit multiple delta event types, each representing a different state transition:
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
     placed_at: DateTime(required=True)
 
-@domain.event(part_of="Order")
-class OrderShipped:
+class OrderShipped(Event, part_of="Order"):
     order_id: String(required=True, identifier=True)
     shipped_at: DateTime(required=True)
     tracking_number: String(required=True)
 
-@domain.event(part_of="Order")
-class OrderCancelled:
+class OrderCancelled(Event, part_of="Order"):
     order_id: String(required=True, identifier=True)
     cancelled_at: DateTime(required=True)
     reason: String(required=True)

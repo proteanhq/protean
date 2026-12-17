@@ -21,8 +21,8 @@ metadata:
 
 > **Illustrative, guided refactoring.** This is a before→after walkthrough, not an
 > automated transform: recognize the smell and apply the change yourself, adapting to the
-> code at hand. The `introduce_events_*_before.py` asset is the intentional starting point
-> (cross-aggregate coupling); the `*_after.py` asset shows the event-driven target.
+> code at hand. The `introduce_events_*_before/domain.py` asset is the intentional starting point
+> (cross-aggregate coupling); the `*_after/domain.py` asset shows the event-driven target.
 
 Replace direct cross-aggregate calls with domain events and event handlers, establishing
 proper transaction boundaries and enabling eventual consistency.
@@ -31,9 +31,9 @@ proper transaction boundaries and enabling eventual consistency.
 
 | Output | Purpose |
 |--------|---------|
-| **Domain events** | `@domain.event` classes for each state change |
+| **Domain events** | `Event` subclasses for each state change |
 | **Event raises** | `self.raise_()` calls in aggregate methods |
-| **Event handlers** | `@domain.event_handler` for cross-aggregate side effects |
+| **Event handlers** | `EventHandler` subclasses for cross-aggregate side effects |
 | **Updated handlers** | Single-aggregate command handlers |
 
 ## Detection patterns
@@ -100,16 +100,14 @@ The steps below use the handler's `PlaceOrder` command, the `Inventory` aggregat
 it reaches into, and the `ReserveStock` command that `Inventory` will handle:
 
 ```python
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     customer_id = String(required=True)
     product_id = String(required=True)
     quantity = Integer(required=True, min_value=1)
     unit_price = Decimal(precision=19, scale=4, required=True)
 
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id = String(required=True, identifier=True)
     available = Integer(default=0)
     reserved_order_ids = List(content_type=String)
@@ -121,8 +119,7 @@ class Inventory:
         self.reserved_order_ids = [*self.reserved_order_ids, order_id]
 
 
-@domain.command(part_of="Inventory")
-class ReserveStock:
+class ReserveStock(Command, part_of="Inventory"):
     order_id = Identifier(required=True)
     product_id = String(required=True)
     quantity = Integer(required=True, min_value=1)
@@ -133,8 +130,7 @@ class ReserveStock:
 Create an event representing what happened to the source aggregate:
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier(required=True)
     customer_id = String(required=True)
     product_id = String(required=True)
@@ -157,8 +153,7 @@ the change, or confirm the event is meant as a bare signal.
 from decimal import Decimal as D
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id = String(required=True)
     status = String(default="DRAFT")
     total = Decimal(precision=19, scale=4, default=0)
@@ -190,8 +185,7 @@ event. It issues a command to `Inventory`, and `Inventory`'s command handler doe
 the write:
 
 ```python
-@domain.event_handler(part_of=Order)
-class InventoryReservation:
+class InventoryReservation(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced) -> None:
         current_domain.process(
@@ -209,8 +203,7 @@ the order ids it has already reserved stock for, and the handler returns without
 changes when it sees one again:
 
 ```python
-@domain.command_handler(part_of=Inventory)
-class InventoryCommandHandler:
+class InventoryCommandHandler(CommandHandler, part_of=Inventory):
     @handle(ReserveStock)
     def reserve_stock(self, command: ReserveStock) -> None:
         repo = current_domain.repository_for(Inventory)
@@ -239,8 +232,7 @@ dependent steps, use a [process manager](../process-manager/SKILL.md).
 Remove the cross-aggregate logic. The event handler takes over:
 
 ```python
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder) -> None:
         order = Order(customer_id=command.customer_id)
@@ -277,7 +269,7 @@ during tests.
 
 ## Examples
 
-- E-commerce: [before](assets/introduce_events_ecommerce_before.py) and [after](assets/introduce_events_ecommerce_after.py)
+- E-commerce: [before](assets/introduce_events_ecommerce_before/domain.py) and [after](assets/introduce_events_ecommerce_after/domain.py)
 
 ## Detailed references
 

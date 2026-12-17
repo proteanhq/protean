@@ -7,15 +7,14 @@ Use case methods always execute within a `UnitOfWork` context. On a provider wit
 The `@use_case` decorator wraps every call in a UnitOfWork:
 
 ```python
+from protean import Aggregate, ApplicationService
 from protean.fields import Identifier, String
 
-@domain.aggregate
-class User:
+class User(Aggregate):
     email: String(required=True)
     name: String()
 
-@domain.application_service(part_of=User)
-class UserServices:
+class UserServices(ApplicationService, part_of=User):
     @use_case
     def register_user(self, email: str, name: str) -> Identifier:
         # Implicitly inside UnitOfWork
@@ -40,7 +39,7 @@ class UserServicesByHand:
 A Unit of Work needs a domain to open against, so call use cases after `domain.init()` and inside a domain context. Without one, the call raises `ConfigurationError`:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     user_id = UserServices().register_user(email="jane@example.com", name="Jane")
@@ -83,4 +82,4 @@ A Unit of Work started while another is active joins the outer one. There are no
 
 Keep calls to outside systems (email, payment APIs, HTTP) out of a use case that also writes. The call runs before the commit. If it comes after a write, the transaction stays open while it waits. Either way, a rollback cannot take the call back. [ADR-0031 (A handler method persists or calls out, never both)](https://docs.proteanhq.com/adr/0031-handlers-persist-or-call-out/) sets this rule for handlers, and the same reasoning applies to use cases. Persist in the use case, raise an event, and make the call from an event handler.
 
-See [With Events](../assets/application_service_with_events.py) for a complete example showing events within UoW.
+See [With Events](../assets/application_service_with_events/domain.py) for a complete example showing events within UoW.

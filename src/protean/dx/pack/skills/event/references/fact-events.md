@@ -2,7 +2,7 @@
 
 Fact events contain the complete state of an aggregate at a specific point in time. They enable the Event-carried State Transfer pattern, where consumers receive all necessary information without needing to track history or query for additional data.
 
-The complete implementation is in [assets/event_fact.py](../assets/event_fact.py).
+The complete implementation is in [assets/event_fact/domain.py](../assets/event_fact/domain.py).
 
 ## Characteristics
 
@@ -11,25 +11,24 @@ The complete implementation is in [assets/event_fact.py](../assets/event_fact.py
 A fact event carries every field of the aggregate. You do not declare the event class. Set `fact_events=True` on the aggregate, and Protean generates an `<Aggregate>FactEvent` class from the aggregate's fields during `domain.init()`. For `Customer`, the class is `CustomerFactEvent`.
 
 ```python
-@domain.value_object
-class Money:
+from protean.fields import ValueObject as ValueObjectField
+
+class Money(ValueObject):
     amount: Decimal(precision=19, scale=4, required=True)
     currency: String(max_length=3, default="USD")
 
-@domain.value_object
-class Address:
+class Address(ValueObject):
     street: String(required=True, max_length=200)
     city: String(required=True, max_length=100)
     state: String(max_length=50)
     postal_code: String(required=True, max_length=20)
     country: String(required=True, max_length=50)
 
-@domain.aggregate(fact_events=True)
-class Customer:
+class Customer(Aggregate, fact_events=True):
     email: String(required=True, max_length=255)
     full_name: String(required=True, max_length=200)
     phone: String(max_length=20)
-    primary_address = ValueObject(Address)
+    primary_address = ValueObjectField(Address)
     status: String(default="active")
     account_type: String(default="standard")
     loyalty_tier: String(max_length=50)
@@ -42,10 +41,18 @@ class Customer:
 
 ### 2. Self-contained Information
 
-Consumers read the whole state from one event. The repository writes the fact event when it saves the aggregate. It goes to the `<stream_category>-fact-<id>` stream:
+Consumers read the whole state from one event. The repository writes the fact event when it saves the aggregate. It goes to the `<stream_category>-fact-<id>` stream. The example below reads one back as a `CustomerFactEvent`.
+
+### Customer Profile Updates
+
+Every save that changes the customer adds one fact event. The last one holds the current state.
+
+### When Fact Events Are Written
+
+You never raise a fact event yourself. The repository writes one when it saves an aggregate that is new or has changed. Saving an unchanged aggregate writes nothing.
 
 ```python
-domain.init(traverse=False)
+domain.init()
 with domain.domain_context():
     customer = Customer(
         email="john.doe@example.com",
@@ -63,6 +70,29 @@ with domain.domain_context():
     fact = domain.event_store.read_last_message(stream).to_domain_object()
     print(type(fact).__name__)  # CustomerFactEvent
     print(fact.full_name, fact.primary_address.city)  # John Doe San Francisco
+
+    repo = domain.repository_for(Customer)
+    customer = Customer(email="jane.roe@example.com", full_name="Jane Roe")
+    repo.add(customer)
+
+    customer = repo.get(customer.id)
+    customer.upgrade("gold")
+    repo.add(customer)
+
+    stream = f"{Customer.meta_.stream_category}-fact-{customer.id}"
+    messages = list(domain.event_store.read_all(stream))
+    latest = messages[-1].to_domain_object()
+    print(len(messages), type(latest).__name__)  # 2 CustomerFactEvent
+    print(latest.account_type, latest.loyalty_tier)  # premium gold
+
+    customer = Customer(email="sam.lee@example.com", full_name="Sam Lee")
+    repo.add(customer)
+
+    customer = repo.get(customer.id)
+    repo.add(customer)  # no changes, so no new fact event
+
+    stream = f"{Customer.meta_.stream_category}-fact-{customer.id}"
+    print(len(list(domain.event_store.read_all(stream))))  # 1
 ```
 
 ## When to Use Fact Events
@@ -80,25 +110,35 @@ The aggregate raises delta events by hand and also turns on `fact_events=True`. 
 ```python
 from datetime import datetime, timezone
 
+domain = Domain()
+
+class Money(ValueObject):
+    amount: Decimal(precision=19, scale=4, required=True)
+    currency: String(max_length=3, default="USD")
+
+class Address(ValueObject):
+    street: String(required=True, max_length=200)
+    city: String(required=True, max_length=100)
+    state: String(max_length=50)
+    postal_code: String(required=True, max_length=20)
+    country: String(required=True, max_length=50)
+
 # Internal delta events
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: String(required=True, identifier=True)
     customer_id: String(required=True)
     placed_at: DateTime(required=True)
 
-@domain.event(part_of="Order")
-class OrderShipped:
+class OrderShipped(Event, part_of="Order"):
     order_id: String(required=True, identifier=True)
     shipped_at: DateTime(required=True)
 
 # External consumers read the generated OrderFactEvent
-@domain.aggregate(fact_events=True)
-class Order:
+class Order(Aggregate, fact_events=True):
     customer_id: String(required=True)
     status: String(default="draft")
-    total = ValueObject(Money)
-    shipping_address = ValueObject(Address)
+    total = ValueObjectField(Money)
+    shipping_address = ValueObjectField(Address)
     placed_at: DateTime()
     shipped_at: DateTime()
 
@@ -124,7 +164,7 @@ class Order:
 The delta events go to the order's own stream. The fact events go to the fact stream, one per save:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 with domain.domain_context():
     repo = domain.repository_for(Order)
     order = Order(customer_id="CUST-123", total=Money(amount=99.99))
@@ -141,44 +181,6 @@ with domain.domain_context():
     facts = [m.to_domain_object().status for m in store.read_all(f"{category}-fact-{order.id}")]
     print(delta)  # ['OrderPlaced', 'OrderShipped']
     print(facts)  # ['placed', 'shipped']
-```
-
-### Customer Profile Updates
-
-Every save that changes the customer adds one fact event. The last one holds the current state:
-
-```python
-with domain.domain_context():
-    repo = domain.repository_for(Customer)
-    customer = Customer(email="jane.roe@example.com", full_name="Jane Roe")
-    repo.add(customer)
-
-    customer = repo.get(customer.id)
-    customer.upgrade("gold")
-    repo.add(customer)
-
-    stream = f"{Customer.meta_.stream_category}-fact-{customer.id}"
-    messages = list(domain.event_store.read_all(stream))
-    latest = messages[-1].to_domain_object()
-    print(len(messages), type(latest).__name__)  # 2 CustomerFactEvent
-    print(latest.account_type, latest.loyalty_tier)  # premium gold
-```
-
-## When Fact Events Are Written
-
-You never raise a fact event yourself. The repository writes one when it saves an aggregate that is new or has changed. Saving an unchanged aggregate writes nothing:
-
-```python
-with domain.domain_context():
-    repo = domain.repository_for(Customer)
-    customer = Customer(email="sam.lee@example.com", full_name="Sam Lee")
-    repo.add(customer)
-
-    customer = repo.get(customer.id)
-    repo.add(customer)  # no changes, so no new fact event
-
-    stream = f"{Customer.meta_.stream_category}-fact-{customer.id}"
-    print(len(list(domain.event_store.read_all(stream))))  # 1
 ```
 
 ## Best Practices

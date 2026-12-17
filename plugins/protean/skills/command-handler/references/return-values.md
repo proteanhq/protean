@@ -10,11 +10,10 @@
 The examples on this page use these elements:
 
 ```python
-from protean import handle
+from protean import Aggregate, Command, CommandHandler, handle
 from protean.fields import Identifier, String
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     account_id: Identifier(identifier=True)
     email: String(required=True)
     status: String(default="pending")
@@ -22,13 +21,11 @@ class Account:
     def activate(self):
         self.status = "active"
 
-@domain.command(part_of="Account")
-class RegisterAccount:
+class RegisterAccount(Command, part_of="Account"):
     account_id: Identifier(required=True)
     email: String(required=True)
 
-@domain.command(part_of="Account")
-class ActivateAccount:
+class ActivateAccount(Command, part_of="Account"):
     account_id: Identifier(required=True)
 ```
 
@@ -37,8 +34,7 @@ class ActivateAccount:
 When processing synchronously, the handler's return value passes through to the caller:
 
 ```python
-@domain.command_handler(part_of=Account)
-class AccountCommandHandler:
+class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(RegisterAccount)
     def handle_register(self, command: RegisterAccount):
         account = Account(
@@ -54,39 +50,17 @@ class AccountCommandHandler:
         account.activate()
         domain.repository_for(Account).add(account)
         # Implicit return None
-
-domain.init(traverse=False)
-
-with domain.domain_context():
-    register_cmd = RegisterAccount(account_id="ACC-001", email="jane@example.com")
-    # Caller receives the return value
-    account_id = domain.process(register_cmd, asynchronous=False)
-    assert account_id == "ACC-001"
 ```
 
 ## Common Return Patterns
 
 ### Return nothing (void)
 
-`handle_activate` in the handler above returns nothing, so the caller gets `None`:
-
-```python
-with domain.domain_context():
-    result = domain.process(
-        ActivateAccount(account_id="ACC-001"), asynchronous=False
-    )
-    assert result is None
-```
+`handle_activate` in the handler above returns nothing, so the caller gets `None`.
 
 ## Asynchronous Processing
 
-When processing asynchronously (the default), the handler's return value is ignored. `domain.process()` returns the position of the command in the event store. Inside a unit of work, a `sql` event store that shares the `default` database holds the command until the commit, and `process` returns `None`:
-
-```python
-with domain.domain_context():
-    cmd = RegisterAccount(account_id="ACC-002", email="sam@example.com")
-    position = domain.process(cmd)  # Returns event store position
-```
+When processing asynchronously (the default), the handler's return value is ignored. `domain.process()` returns the position of the command in the event store. Inside a unit of work, a `sql` event store that shares the `default` database holds the command until the commit, and `process` returns `None`.
 
 ## Configuring Default Processing Mode
 
@@ -101,6 +75,26 @@ Or in code:
 
 ```python
 domain.config["command_processing"] = "sync"
+```
+
+```python
+domain.init()
+
+with domain.domain_context():
+    # Synchronous: the handler's return value passes through to the caller
+    register_cmd = RegisterAccount(account_id="ACC-001", email="jane@example.com")
+    account_id = domain.process(register_cmd, asynchronous=False)
+    assert account_id == "ACC-001"
+
+    # Synchronous, void: handle_activate returns nothing, so the caller gets None
+    result = domain.process(
+        ActivateAccount(account_id="ACC-001"), asynchronous=False
+    )
+    assert result is None
+
+    # Asynchronous: domain.process() returns the event store position
+    cmd = RegisterAccount(account_id="ACC-002", email="sam@example.com")
+    position = domain.process(cmd)
 ```
 
 ## Related

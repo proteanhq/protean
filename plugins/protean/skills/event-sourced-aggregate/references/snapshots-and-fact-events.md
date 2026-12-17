@@ -48,8 +48,7 @@ A fact event carries the complete current state of an aggregate after each persi
 ### Enabling Fact Events
 
 ```python
-@domain.aggregate(event_sourced=True, fact_events=True)
-class Product:
+class Product(Aggregate, event_sourced=True, fact_events=True):
     name: String(required=True)
     price: Decimal(precision=19, scale=4, required=True)
     status: String(default="ACTIVE")
@@ -99,8 +98,7 @@ The skill lists the main cases. One more: other bounded contexts need full entit
 You can use both snapshots and fact events on the same aggregate:
 
 ```python
-@domain.aggregate(event_sourced=True, fact_events=True)
-class Order:
+class Order(Aggregate, event_sourced=True, fact_events=True):
     ...
 
 # Plus configuration

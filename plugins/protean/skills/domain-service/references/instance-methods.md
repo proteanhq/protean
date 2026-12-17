@@ -4,7 +4,7 @@ A domain service with instance methods offers several named business operations,
 
 ## Code
 
-The complete implementation is in [assets/domain_service_instance_methods.py](../assets/domain_service_instance_methods.py).
+The complete implementation is in [assets/domain_service_instance_methods/domain.py](../assets/domain_service_instance_methods/domain.py).
 
 ## Walkthrough
 
@@ -13,20 +13,18 @@ The complete implementation is in [assets/domain_service_instance_methods.py](..
 The service works on these aggregates. `Order.confirm()` and `Order.cancel()` raise events with the items, so the inventory can reserve or release stock later, when an event handler issues it a command:
 
 ```python
+from protean import Aggregate, DomainService, Entity, Event
 from protean.exceptions import ValidationError
 
-@domain.event(part_of="Order")
-class OrderConfirmed:
+class OrderConfirmed(Event, part_of="Order"):
     order_id: Identifier(required=True)
     items = List(content_type=Dict)
 
-@domain.event(part_of="Order")
-class OrderCancelled:
+class OrderCancelled(Event, part_of="Order"):
     order_id: Identifier(required=True)
     items = List(content_type=Dict)
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     items = HasMany("OrderItem")
     status: String(default="PENDING")
@@ -45,14 +43,12 @@ class Order:
             for item in self.items
         ]
 
-@domain.entity(part_of=Order)
-class OrderItem:
+class OrderItem(Entity, part_of=Order):
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
     price: Decimal(precision=19, scale=4, default=0)
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id: Identifier(required=True)
     quantity: Integer(default=0)
 ```
@@ -60,8 +56,7 @@ class Inventory:
 Each method represents a distinct business operation. Each one changes only the order:
 
 ```python
-@domain.domain_service(part_of=[Order, Inventory])
-class OrderPlacementService:
+class OrderPlacementService(DomainService, part_of=[Order, Inventory]):
     def __init__(self, order, inventories):
         super().__init__(order, inventories)
         self.order = order
@@ -92,7 +87,7 @@ The stock check applies to `place_order` only, so it is a `_` helper. A `@invari
 ### Invocation
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     order = Order(

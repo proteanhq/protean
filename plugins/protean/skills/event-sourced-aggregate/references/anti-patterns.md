@@ -3,23 +3,20 @@
 The examples on this page use these events and aggregates:
 
 ```python
-from protean import current_domain
+from protean import Aggregate, Event, current_domain
 from protean.core.aggregate import apply
 from protean.fields import Decimal, Identifier, String
 
-@domain.event(part_of="Account")
-class AccountOpened:
+class AccountOpened(Event, part_of="Account"):
     account_id: Identifier(required=True)
     owner_name: String(required=True)
     balance: Decimal(precision=19, scale=4, required=True)
 
-@domain.event(part_of="Account")
-class NameUpdated:
+class NameUpdated(Event, part_of="Account"):
     account_id: Identifier(required=True)
     name: String(required=True)
 
-@domain.aggregate(event_sourced=True)
-class Account:
+class Account(Aggregate, event_sourced=True):
     account_id: Identifier(identifier=True)
     owner_name: String(required=True)
     balance: Decimal(precision=19, scale=4, default=0)
@@ -32,8 +29,7 @@ class Account:
         self.balance = event.balance
         self.status = "ACTIVE"
 
-@domain.aggregate(event_sourced=True)
-class Order:
+class Order(Aggregate, event_sourced=True):
     order_id: Identifier(identifier=True)
     status: String()
     customer_name: String()
@@ -46,8 +42,7 @@ class Order:
 The `IncorrectUsageError` for a missing `@apply` method is raised on both paths: when `raise_()` is called, and when events are replayed through `from_events()` or `repo.get()`.
 
 ```python
-@domain.event(part_of="Order")
-class OrderArchived:
+class OrderArchived(Event, part_of="Order"):
     order_id: Identifier(required=True)
 
 # No @apply method for OrderArchived!
@@ -109,19 +104,18 @@ Set every field in the first event's handler, as `account_opened` does in the `A
 
 ### The Problem
 
-A standard `@domain.repository` registered for an event-sourced aggregate raises `IncorrectUsageError`. It raises at registration when `part_of` is a class that is already event sourced, and `domain.init()` checks every registered repository again. A state-based repository is the wrong persistence model for an ES aggregate.
+A standard `Repository` subclass registered for an event-sourced aggregate raises `IncorrectUsageError`. The class statement passes, and `domain.init()` raises when it registers the repository. A state-based repository is the wrong persistence model for an ES aggregate.
 
 ```python
 # fragment
 # WRONG: standard repository for ES aggregate
-@domain.repository(part_of=Account)
-class AccountRepository:
+class AccountRepository(Repository, part_of=Account):
     ...
 ```
 
 ### The Fix
 
-Use the repository `repository_for()` returns, or subclass `BaseEventSourcedRepository` and register it with `domain.register(AccountRepository, part_of=Account)`, as the skill's "Event-sourced repository" section shows.
+Use the repository `repository_for()` returns, or declare `class AccountRepository(EventSourcedRepository, part_of=Account)`, as the skill's "Event-sourced repository" section shows.
 
 ## 5. Overly Large Events
 
@@ -132,8 +126,7 @@ An event that carries data unrelated to the change is expensive to store and pro
 ```python
 # fragment
 # WRONG: event carries entire aggregate state
-@domain.event(part_of="Order")
-class ItemAdded:
+class ItemAdded(Event, part_of="Order"):
     order_id: Identifier(required=True)
     item: Dict()  # Item details
     all_items: List()  # All items (redundant!)
@@ -145,8 +138,7 @@ class ItemAdded:
 
 ```python
 # CORRECT: event carries only what changed
-@domain.event(part_of="Order")
-class ItemAdded:
+class ItemAdded(Event, part_of="Order"):
     order_id: Identifier(required=True)
     item_id: Identifier(required=True)
     product_id: String(required=True)
@@ -163,8 +155,7 @@ A direct assignment changes the aggregate in memory only. With no event raised, 
 ```python
 # fragment
 # WRONG: direct mutation without event
-@domain.aggregate(event_sourced=True)
-class Account:
+class Account(Aggregate, event_sourced=True):
     def update_name(self, name):
         self.name = name  # Won't persist: no event raised!
 ```
@@ -172,8 +163,7 @@ class Account:
 ### The Fix
 
 ```python
-@domain.aggregate(event_sourced=True)
-class Account:
+class Account(Aggregate, event_sourced=True):
     account_id: Identifier(identifier=True)
     name: String()
 
@@ -206,8 +196,7 @@ def order_placed(self, event: OrderPlaced):
 Put the data the handler needs in the event:
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: String(required=True)
     customer_name: String(required=True)  # Include needed data

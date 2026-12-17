@@ -3,13 +3,12 @@
 ## Defining a projection
 
 ```python
-from protean import Domain
+from protean import Domain, Projection
 from protean.fields import DateTime, Decimal, Identifier, Integer, String
 
 domain = Domain()
 
-@domain.projection
-class ProductInventory:
+class ProductInventory(Projection):
     product_id: Identifier(identifier=True, required=True)
     name: String(max_length=100, required=True)
     price: Decimal(precision=19, scale=4, required=True)
@@ -41,30 +40,33 @@ Changing an identifier once set raises `InvalidOperationError`. A `String` ident
 ## Projection properties
 
 ```python
-inventory = ProductInventory(
-    product_id="123", name="Laptop", price=999.99, stock_quantity=50
-)
-inventory1 = ProductInventory(product_id="123", name="Laptop", price=999.99)
-inventory2 = ProductInventory(product_id="123", name="Laptop Pro", price=1299.99)
+domain.init()
 
-# Convert to dictionary
-inventory.to_dict()
-# {'product_id': '123', 'name': 'Laptop', 'price': 999.99, 'stock_quantity': 50, 'last_updated': None}
+with domain.domain_context():
+    inventory = ProductInventory(
+        product_id="123", name="Laptop", price=999.99, stock_quantity=50
+    )
+    inventory1 = ProductInventory(product_id="123", name="Laptop", price=999.99)
+    inventory2 = ProductInventory(product_id="123", name="Laptop Pro", price=1299.99)
 
-# String representation
-str(inventory)
-# "ProductInventory object ({'product_id': '123', ...})"
+    # Convert to dictionary
+    inventory.to_dict()
+    # {'product_id': '123', 'name': 'Laptop', 'price': '999.99', 'stock_quantity': 50, 'last_updated': None}
 
-# Equality (based on identity)
-inventory1 == inventory2  # True if same identifier value
+    # String representation
+    str(inventory)
+    # "ProductInventory object ({'product_id': '123', ...})"
 
-# Hashing (based on identity)
-hash(inventory)  # Based on identifier field value
+    # Equality (based on identity)
+    inventory1 == inventory2  # True if same identifier value
+
+    # Hashing (based on identity)
+    hash(inventory)  # Based on identifier field value
 ```
 
 ## Complete example
 
-See [projection_simple.py](../assets/projection_simple.py) for a complete, runnable example.
+See [projection_simple/domain.py](../assets/projection_simple/domain.py) for a complete, runnable example.
 
 ## Related
 

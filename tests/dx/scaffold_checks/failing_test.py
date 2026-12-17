@@ -1,8 +1,3 @@
-from protean import Domain
-
-domain = Domain()
-
-
 def test_passes():
     assert True
 

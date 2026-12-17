@@ -3,11 +3,11 @@
 The examples on this page use these aggregates and services. Each "Correct" method below is one of these methods:
 
 ```python
+from protean import Aggregate, ApplicationService, Event
 from protean.exceptions import ValidationError
 from protean.fields import Decimal, Identifier, List, String
 
-@domain.aggregate
-class User:
+class User(Aggregate):
     email: String(required=True)
     name: String()
     status: String(default="INACTIVE")
@@ -15,8 +15,7 @@ class User:
     def activate(self):
         self.status = "ACTIVE"
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     items: List(content_type=String)
 
@@ -26,14 +25,12 @@ class Order:
             raise ValidationError({"items": ["Order must have items"]})
         return cls(customer_id=customer_id, items=items)
 
-@domain.event(part_of="Account")
-class FundsDebited:
+class FundsDebited(Event, part_of="Account"):
     account_id: Identifier(required=True)
     to_account_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     balance: Decimal(precision=19, scale=4, default=0)
 
     def debit(self, amount, to_account_id):
@@ -42,8 +39,7 @@ class Account:
             FundsDebited(account_id=self.id, to_account_id=to_account_id, amount=amount)
         )
 
-@domain.application_service(part_of=User)
-class UserServices:
+class UserServices(ApplicationService, part_of=User):
     @use_case
     def register_user(self, email, name):
         user = User(email=email, name=name)
@@ -56,16 +52,14 @@ class UserServices:
         user.activate()
         current_domain.repository_for(User).add(user)
 
-@domain.application_service(part_of=Order)
-class OrderServices:
+class OrderServices(ApplicationService, part_of=Order):
     @use_case
     def place_order(self, items, customer_id):
         order = Order.place(customer_id=customer_id, items=items)
         current_domain.repository_for(Order).add(order)
         return order.id
 
-@domain.application_service(part_of=Account)
-class AccountServices:
+class AccountServices(ApplicationService, part_of=Account):
     @use_case
     def transfer_funds(self, from_id, to_id, amount):
         from_acct = current_domain.repository_for(Account).get(from_id)
@@ -138,8 +132,7 @@ Every application service must declare which aggregate it operates on.
 ```python
 # fragment
 # Wrong - will raise IncorrectUsageError
-@domain.application_service
-class ProfileServices:
+class ProfileServices(ApplicationService):
     ...
 ```
 
@@ -147,8 +140,7 @@ Registration raises ``IncorrectUsageError: Application Service `ProfileServices`
 
 ```python
 # Correct
-@domain.application_service(part_of=User)
-class ProfileServices:
+class ProfileServices(ApplicationService, part_of=User):
     pass
 ```
 
@@ -211,4 +203,4 @@ def register_user(self, email, name):
 # Caller catches and handles exceptions appropriately
 ```
 
-See [Error Handling Example](../assets/application_service_error_handling.py) for a complete runnable example.
+See [Error Handling Example](../assets/application_service_error_handling/domain.py) for a complete runnable example.

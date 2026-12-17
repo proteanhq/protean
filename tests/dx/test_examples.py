@@ -1,8 +1,8 @@
 """Build every DX-pack skill example and require it to initialize.
 
 The examples run in one child interpreter, which keeps their domains and
-registrations out of this test process. Each example runs under its own
-``run_name``, so their registrations cannot collide. The ``run_name`` is never
+registrations out of this test process. Each example loads under its own
+module name, so their registrations cannot collide. The module name is never
 ``"__main__"``, so the runner skips each demo block. Several demo blocks start
 a uvicorn server that never returns. ``test_example_demos.py`` runs the demo
 blocks.
@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import ast
 import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -22,6 +24,7 @@ from pathlib import Path
 import pytest
 
 from protean import dx
+from tests.dx.support import discover_assets
 from tests.support.project_tests import passed_count, run_tests_in
 
 pytestmark = pytest.mark.no_test_domain
@@ -41,22 +44,8 @@ if not PACK_ROOT.is_dir():
     )
 
 
-# These asset files define no example. ``tests/dx/test_scaffold_tests_pass.py``
-# runs the ``conftest.py`` that ships next to the generate-test-scaffold
-# scaffolds.
-NOT_EXAMPLES = frozenset({"__init__.py", "conftest.py"})
-
-
-def _discover_assets() -> list[Path]:
-    return sorted(
-        path
-        for path in SKILLS_ROOT.glob("*/assets/*.py")
-        if path.name not in NOT_EXAMPLES
-    )
-
-
 def _independent_asset_count() -> int:
-    """Count example assets with ``iterdir``, apart from the glob in ``_discover_assets``.
+    """Count example assets with ``os.walk``, apart from the glob in ``discover_assets``.
 
     A broken glob that matches nothing or too much then shows up as a count
     mismatch instead of an empty run.
@@ -64,17 +53,20 @@ def _independent_asset_count() -> int:
     total = 0
     for skill_dir in SKILLS_ROOT.iterdir():
         assets_dir = skill_dir / "assets"
-        if not (skill_dir.is_dir() and assets_dir.is_dir()):
+        if not assets_dir.is_dir():
             continue
-        total += sum(
-            1
-            for path in assets_dir.iterdir()
-            if path.suffix == ".py" and path.name not in NOT_EXAMPLES
-        )
+        for folder, subfolders, files in os.walk(assets_dir):
+            # The test scaffolds of ``generate-test-scaffold`` are pytest
+            # projects, so the walk skips them.
+            if skill_dir.name == "generate-test-scaffold" and folder == str(assets_dir):
+                subfolders[:] = [
+                    name for name in subfolders if not name.startswith("scaffold_")
+                ]
+            total += files.count("domain.py")
     return total
 
 
-ASSETS = _discover_assets()
+ASSETS = discover_assets()
 
 # The script the child interpreter runs.
 RUNNER = Path(__file__).parent / "runners/init_examples.py"
@@ -88,10 +80,22 @@ def test_example_discovery_is_not_vacuous():
     assert len(ASSETS) >= 130
 
 
-def test_every_example_builds_and_initializes(tmp_path):
+def test_discovery_leaves_out_the_scaffolds_and_the_relay():
+    relative = [path.relative_to(SKILLS_ROOT).as_posix() for path in ASSETS]
+
+    assert not [name for name in relative if "/scaffold_" in name]
+    assert not [name for name in relative if name.endswith("app.py")]
+    assert {
+        "extract-bounded-context/assets/extract_bounded_context_after/sales/domain.py",
+        "extract-bounded-context/assets/extract_bounded_context_after/fulfilment/domain.py",
+    } <= set(relative)
+
+
+def _run_examples(skills_root: Path, tmp_path: Path) -> tuple[dict, int]:
+    """Run the child runner over ``skills_root``, and return its report and exit code."""
     report_path = tmp_path / "report.json"
     result = subprocess.run(
-        [sys.executable, str(RUNNER), str(SKILLS_ROOT), str(report_path)],
+        [sys.executable, str(RUNNER), str(skills_root), str(report_path)],
         capture_output=True,
         text=True,
         timeout=300,
@@ -102,7 +106,11 @@ def test_every_example_builds_and_initializes(tmp_path):
         f"the example runner crashed before writing its report "
         f"(exit {result.returncode}):\n{result.stderr}"
     )
-    report = json.loads(report_path.read_text())
+    return json.loads(report_path.read_text()), result.returncode
+
+
+def test_every_example_builds_and_initializes(tmp_path):
+    report, returncode = _run_examples(SKILLS_ROOT, tmp_path)
 
     # The child globs the assets on its own. This assertion catches a child that
     # checks fewer examples than this process discovered.
@@ -110,7 +118,59 @@ def test_every_example_builds_and_initializes(tmp_path):
     assert report["failures"] == [], (
         "examples failed to build and initialize:\n" + "\n".join(report["failures"])
     )
-    assert result.returncode == 0
+    assert report["open"] == []
+    assert returncode == 0
+
+
+# Asset files that write a line to ``runs.log`` each time they run.
+LOADER_ASSETS = Path(__file__).parent / "loader_assets"
+
+
+def write_asset(skills_root: Path, case: str, *, empty: bool = False) -> Path:
+    """Copy a counted asset to ``skill/assets/<case>/domain.py`` under ``skills_root``.
+
+    With ``empty``, the asset declares no element.
+    """
+    path = skills_root / "skill" / "assets" / case / "domain.py"
+    path.parent.mkdir(parents=True)
+    source = LOADER_ASSETS / ("counted_empty.py" if empty else "counted.py")
+    shutil.copyfile(source, path)
+    return path
+
+
+def test_the_runner_runs_each_asset_once(tmp_path):
+    skills_root = tmp_path / "skills"
+    path = write_asset(skills_root, "counted")
+
+    report, returncode = _run_examples(skills_root, tmp_path)
+
+    assert (report, returncode) == ({"count": 1, "failures": [], "open": []}, 0)
+    assert (path.parent / "runs.log").read_text(encoding="utf-8") == "run\n"
+
+
+def test_only_the_projection_error_cases_may_register_no_element(tmp_path):
+    skills_root = tmp_path / "skills"
+    for case in (
+        "reference_field",
+        "has_one_field",
+        "missing_identifier",
+        "value_object_field",
+    ):
+        write_asset(skills_root, case, empty=True)
+
+    report, returncode = _run_examples(skills_root, tmp_path)
+
+    assert report == {
+        "count": 4,
+        "failures": [
+            (
+                "skill/assets/value_object_field/domain.py: RuntimeError: example "
+                "domain registers no elements"
+            )
+        ],
+        "open": [],
+    }
+    assert returncode == 1
 
 
 # `from_events()` builds a blank aggregate with every field `None` and skips
@@ -146,13 +206,10 @@ def _declared_defaults(class_node: ast.ClassDef) -> set[str]:
 
 
 def _is_event_sourced(class_node: ast.ClassDef) -> bool:
-    for decorator in class_node.decorator_list:
-        if not isinstance(decorator, ast.Call):
-            continue
-        for kw in decorator.keywords:
-            if kw.arg == "event_sourced" and getattr(kw.value, "value", False) is True:
-                return True
-    return False
+    return any(
+        kw.arg == "event_sourced" and getattr(kw.value, "value", False) is True
+        for kw in class_node.keywords
+    )
 
 
 def _creation_event(class_node: ast.ClassDef) -> str | None:
@@ -235,7 +292,7 @@ def test_the_event_sourced_aggregate_sweep_is_not_vacuous():
 
 
 def test_creation_handler_sets_every_defaulted_field():
-    # Regression case: `Product` in `upcaster/assets/upcaster_multi_step_chain.py`
+    # Regression case: `Product` in `upcaster/assets/upcaster_multi_step_chain/domain.py`
     # declares `discount_pct = Float(default=0.0)`, so an `on_created` that
     # leaves it unset replays it as `None`.
     unset = []
@@ -244,21 +301,21 @@ def test_creation_handler_sets_every_defaulted_field():
         event = _creation_event(node)
         if event is None:
             unchecked.append(
-                f"{path.name}: {node.name} has no factory classmethod that "
+                f"{path.relative_to(SKILLS_ROOT)}: {node.name} has no factory classmethod that "
                 "raises a creation event"
             )
             continue
         handler = _apply_handler(node, event)
         if handler is None:
             unchecked.append(
-                f"{path.name}: {node.name} raises {event} but has no `@apply` "
+                f"{path.relative_to(SKILLS_ROOT)}: {node.name} raises {event} but has no `@apply` "
                 f"handler annotated with {event}"
             )
             continue
         missing = _declared_defaults(node) - _fields_assigned(handler)
         if missing:
             unset.append(
-                f"{path.name}: {node.name}.{handler.name} (handles {event}) "
+                f"{path.relative_to(SKILLS_ROOT)}: {node.name}.{handler.name} (handles {event}) "
                 f"leaves {sorted(missing)} unset"
             )
 
@@ -281,11 +338,10 @@ def test_creation_handler_sets_every_defaulted_field():
 
 
 def _is_value_object(class_node: ast.ClassDef) -> bool:
-    for decorator in class_node.decorator_list:
-        node = decorator.func if isinstance(decorator, ast.Call) else decorator
-        if isinstance(node, ast.Attribute) and node.attr == "value_object":
-            return True
-    return False
+    return any(
+        isinstance(base, ast.Name) and base.id == "ValueObject"
+        for base in class_node.bases
+    )
 
 
 def _value_objects() -> list[tuple[Path, ast.Module, ast.ClassDef]]:
@@ -328,16 +384,14 @@ def test_the_value_object_sweep_is_not_vacuous():
         (
             "an operation over its own type",
             """
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount: Float(required=True)
 
     def add(self, other):
         return Money(amount=self.amount + other.amount)
 
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     unit_price: Float(required=True)
 """,
             False,
@@ -345,27 +399,23 @@ class LineItem:
         (
             "embedded in an entity",
             """
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount: Float(required=True)
 
 
-@domain.entity(part_of="Order")
-class LineItem:
-    unit_price: ValueObject(Money, required=True)
+class LineItem(Entity, part_of="Order"):
+    unit_price: ValueObjectField(Money, required=True)
 """,
             True,
         ),
         (
             "constructed in a handler",
             """
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount: Float(required=True)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     def price(self):
         return Money(amount=1.0)
 """,
@@ -374,8 +424,7 @@ class Order:
         (
             "declared and nothing else",
             """
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount: Float(required=True)
 """,
             False,
@@ -396,13 +445,13 @@ def test_the_value_object_sweep_ignores_the_declaration_itself(
 
 
 def test_every_value_object_is_referenced():
-    # Regression case: `es_aggregate_with_entities.py` declares `Money`, and a
+    # Regression case: `es_aggregate_with_entities/domain.py` declares `Money`, and a
     # plain `Float` for `LineItem.unit_price` leaves `Money` an orphan.
     orphans = []
     for path, tree, declaration in _value_objects():
         if not _name_is_referenced(tree, declaration, declaration.name):
             orphans.append(
-                f"{path.name}: value object {declaration.name} is declared but "
+                f"{path.relative_to(SKILLS_ROOT)}: value object {declaration.name} is declared but "
                 "never used"
             )
 

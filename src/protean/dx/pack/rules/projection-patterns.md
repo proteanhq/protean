@@ -13,8 +13,7 @@ fields. A `ValueObject` field is stored as flattened shadow fields.
 `Reference`, `HasOne` and `HasMany` are rejected:
 
 ```python
-@domain.projection
-class OrderSummary:
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
     customer_name = String()
     total_amount = Decimal(precision=19, scale=4)
@@ -27,10 +26,14 @@ class OrderSummary:
 Projectors use the `@on` decorator imported from `protean.core.projector`:
 
 ```python
+from protean import Projection, Projector
 from protean.core.projector import on
 
-@domain.projector(projector_for=OrderSummary, stream_categories=[Order.meta_.stream_category])
-class OrderSummaryProjector:
+class OrderSummaryProjector(
+    Projector,
+    projector_for=OrderSummary,
+    stream_categories=[Order.meta_.stream_category],
+):
     @on(OrderPlaced)
     def on_order_placed(self, event):
         ...
@@ -43,13 +46,16 @@ or `stream_categories` (the event sources):
 
 ```python
 # Single aggregate source
-@domain.projector(projector_for=OrderSummary, aggregates=[Order])
+class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
+    ...
 
 # Multiple aggregate sources (cross-aggregate projection)
-@domain.projector(
+class DashboardProjector(
+    Projector,
     projector_for=DashboardView,
     stream_categories=[Order.meta_.stream_category, Payment.meta_.stream_category],
-)
+):
+    ...
 ```
 
 ## Must Have an Identifier

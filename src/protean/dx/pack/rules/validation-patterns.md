@@ -15,8 +15,7 @@ Single-field data constraints via field parameters. Checked automatically on con
 and mutation:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     status = String(required=True, max_length=20, choices=["DRAFT", "PLACED", "SHIPPED"])
     quantity = Integer(min_value=1, max_value=10000)
     email = String(validators=[EmailValidator()])
@@ -28,8 +27,7 @@ Concept-level validation on value objects using `@invariant.post`. Ensures the v
 represents a valid domain concept:
 
 ```python
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount = Decimal(precision=19, scale=4, required=True)
     currency = String(required=True, max_length=3)
 
@@ -44,8 +42,7 @@ class Money:
 Cross-field business rules on aggregates and entities using `@invariant.post`:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     subtotal = Decimal(precision=19, scale=4)
     discount = Decimal(precision=19, scale=4, default=0)
 
@@ -63,8 +60,7 @@ class Order:
 Pre-condition checks inside business methods — validate state before performing an action:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     def ship(self):
         if self.status != "PLACED":
             raise ValidationError(

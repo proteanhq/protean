@@ -13,7 +13,7 @@ Commits and rollbacks are atomic on providers with real transactions, such as th
 
 ## Code
 
-The complete implementation is in [assets/repository_with_uow.py](../assets/repository_with_uow.py).
+The complete implementation is in [assets/repository_with_uow/domain.py](../assets/repository_with_uow/domain.py).
 
 The design is recorded in ADR-0027 ([The Unit of Work is a real database transaction](https://docs.proteanhq.com/adr/0027-unit-of-work-is-a-real-transaction/)) and ADR-0031 ([A handler method persists or calls out, never both](https://docs.proteanhq.com/adr/0031-handlers-persist-or-call-out/)).
 
@@ -22,8 +22,7 @@ The design is recorded in ADR-0027 ([The Unit of Work is a real database transac
 The examples on this page use these aggregates and this command:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     status: String(max_length=20, default="draft")
 
@@ -31,13 +30,11 @@ class Order:
         self.status = "placed"
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     order_id: Identifier(identifier=True)
 
 
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     account_id: Identifier(identifier=True)
     holder_name: String(required=True, max_length=100)
     balance: Decimal(precision=19, scale=4, default=0)
@@ -49,8 +46,7 @@ class Account:
 Command handlers and event handlers are automatically wrapped in a UoW:
 
 ```python
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def handle_place_order(self, command):
         order = Order(order_id=command.order_id)
@@ -64,14 +60,14 @@ A `with UnitOfWork()` inside handler code joins the outer one, so the inner bloc
 
 ## Explicit UoW Outside Handlers
 
-When working outside handler methods (e.g., scripts, test setup, data migrations), use the UoW as a context manager:
+When working outside handler methods (e.g., scripts, test setup, data migrations), use the UoW as a context manager. The example below does this, then shows manual start and commit for more control, in one script:
 
 ```python
 from decimal import Decimal as D
 
 from protean.core.unit_of_work import UnitOfWork
 
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     domain.repository_for(Account).add(
@@ -83,14 +79,9 @@ with domain.domain_context(), UnitOfWork():
     account = repo.get("ACC-001")
     account.deposit(D("500.00"))
     repo.add(account)
-# Changes are committed when exiting the `with` block
-```
+# The with block commits the changes when it exits
 
-### Manual Start/Commit
-
-For more control:
-
-```python
+# Manual start/commit, for more control over the transaction:
 with domain.domain_context():
     uow = UnitOfWork()
     uow.start()

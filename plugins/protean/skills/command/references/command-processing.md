@@ -4,15 +4,14 @@ You submit a command with `domain.process(command)`, and the domain routes it to
 
 ## Code
 
-The complete implementation is in [assets/submitting_commands.py](../assets/submitting_commands.py).
+The complete implementation is in [assets/submitting_commands/domain.py](../assets/submitting_commands/domain.py).
 
 ## Submitting Commands
 
 The examples on this page use this aggregate, command and command handler:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     customer_id: String(required=True)
     total_amount: Decimal(precision=19, scale=4)
@@ -22,15 +21,13 @@ class Order:
         self.total_amount = total_amount
         self.status = "PLACED"
 
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: String(required=True)
     total_amount: Decimal(precision=19, scale=4, required=True)
 
 
-@domain.command_handler(part_of="Order")
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of="Order"):
     @handle(PlaceOrder)
     def handle_place_order(self, command: PlaceOrder):
         order = Order(
@@ -43,44 +40,47 @@ class OrderCommandHandler:
 
 Register the handler before `domain.init()`. A handler registered after `init()` is not wired to its command, and `domain.process()` then runs no handler and saves nothing.
 
-Initialize the domain, then build and submit the command inside a domain context:
+Initialize the domain, then build and submit the command inside a domain context. The call takes `asynchronous` as a per-instance override of the domain-wide default:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
-    # Construct the command
+    # Submit to domain (uses domain config default)
     command = PlaceOrder(
         order_id="ORD-001",
         customer_id="CUST-123",
         total_amount=99.99,
     )
-
-    # Submit to domain (uses domain config default)
     domain.process(command)
+
+    # Per-instance override: the handler runs at once, and domain.process() returns when it is done
+    command = PlaceOrder(
+        order_id="ORD-002",
+        customer_id="CUST-123",
+        total_amount=49.99,
+    )
+    domain.process(command, asynchronous=False)
+
+    # Per-instance override: the command is stored in the event store, and a background worker
+    # processes it later. Run the worker with `protean server --domain path/to/domain.py`.
+    command = PlaceOrder(
+        order_id="ORD-003",
+        customer_id="CUST-123",
+        total_amount=29.99,
+    )
+    domain.process(command, asynchronous=True)
 ```
 
 ## Processing Modes
 
 ### Synchronous Processing
 
-The handler runs at once, and `domain.process()` returns when it is done:
-
-```python
-with domain.domain_context():
-    # Per-instance override
-    domain.process(command, asynchronous=False)
-```
+The handler runs at once, and `domain.process()` returns when it is done.
 
 ### Asynchronous Processing
 
-The command is stored in the event store, and a background worker processes it later. Run the worker with `protean server --domain path/to/domain.py`:
-
-```python
-with domain.domain_context():
-    # Per-instance override
-    domain.process(command, asynchronous=True)
-```
+The command is stored in the event store, and a background worker processes it later. Run the worker with `protean server --domain path/to/domain.py`.
 
 ### Domain-Wide Configuration
 

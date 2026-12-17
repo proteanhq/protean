@@ -39,4 +39,4 @@ the transition. Keep compensating commands idempotent so re-issuing one is safe.
   path still leaves instances open.
 
 The full flow, with both the success terminal and the compensating failure
-terminal, is in [saga_after_closed.py](../assets/saga_after_closed.py).
+terminal, is in [saga_after_closed/domain.py](../assets/saga_after_closed/domain.py).

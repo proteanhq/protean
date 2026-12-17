@@ -21,8 +21,8 @@ metadata:
 
 > **Illustrative, guided refactoring.** This is a before→after walkthrough, not an
 > automated transform: recognize the smell and apply the change yourself, adapting to the
-> code at hand. The `extract_vo_*_before.py` assets are the intentional starting point
-> (primitive obsession); the `*_after.py` assets show the target.
+> code at hand. The `extract_vo_*_before/domain.py` assets are the intentional starting point
+> (primitive obsession); the `*_after/domain.py` assets show the target.
 
 Identify primitive field groups or single fields representing domain concepts, extract them
 into value objects, and update all references.
@@ -31,7 +31,7 @@ into value objects, and update all references.
 
 | Output | Purpose |
 |--------|---------|
-| **New value object class** | `@domain.value_object` with fields and optional behavior |
+| **New value object class** | subclasses `ValueObject`, with fields and optional behavior |
 | **Updated aggregate/entity** | `ValueObject(NewVO)` replacing primitive fields |
 | **Updated commands/events** | Fields aligned with new VO structure |
 | **Updated tests** | Tests for the new VO and updated aggregate tests |
@@ -87,8 +87,7 @@ Follow [value-object](../value-object/SKILL.md) patterns:
 from decimal import Decimal as D
 
 
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount = Decimal(precision=19, scale=4, required=True)
     currency = String(max_length=3, default="USD")
 
@@ -116,15 +115,13 @@ In each aggregate/entity, replace the field group with a `ValueObject` field:
 
 ```python
 # Before
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     total_amount = Decimal(precision=19, scale=4, default=D(0))
     total_currency = String(default="USD")
 
 # After
-@domain.aggregate
-class Order:
-    total = ValueObject(Money)
+class Order(Aggregate):
+    total = ValueObjectField(Money)
 ```
 
 ### Step 4: Update aggregate methods
@@ -147,15 +144,13 @@ Decide: flatten or nest?
 
 ```python
 # Option A: Flatten (simpler for API consumers)
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     amount = Decimal(precision=19, scale=4, required=True)
     currency = String(default="USD")
 
 # Option B: Nest (preserves VO semantics)
-@domain.command(part_of="Order")
-class PlaceOrder:
-    total = ValueObject(Money, required=True)
+class PlaceOrder(Command, part_of="Order"):
+    total = ValueObjectField(Money, required=True)
 ```
 
 For events, flattening is often preferred since events are read by many consumers.
@@ -202,8 +197,8 @@ For events, flattening is often preferred since events are read by many consumer
 
 ## Examples
 
-- Address: [before](assets/extract_vo_address_before.py) and [after](assets/extract_vo_address_after.py)
-- Money: [before](assets/extract_vo_money_before.py) and [after](assets/extract_vo_money_after.py)
+- Address: [before](assets/extract_vo_address_before/domain.py) and [after](assets/extract_vo_address_after/domain.py)
+- Money: [before](assets/extract_vo_money_before/domain.py) and [after](assets/extract_vo_money_after/domain.py)
 
 ## Detailed references
 

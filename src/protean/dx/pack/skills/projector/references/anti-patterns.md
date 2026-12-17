@@ -3,21 +3,19 @@
 The examples on this page use this aggregate, event, and projection:
 
 ```python
+from protean import Aggregate, Event, Projection, Projector
 from protean.core.projector import on
 
-@domain.event(part_of="Product")
-class ProductAdded:
+class ProductAdded(Event, part_of="Product"):
     product_id: Identifier(required=True)
     name: String(required=True)
     stock_quantity: Integer(required=True)
 
-@domain.aggregate
-class Product:
+class Product(Aggregate):
     name: String(required=True)
     stock_quantity: Integer(default=0)
 
-@domain.projection
-class ProductInventory:
+class ProductInventory(Projection):
     product_id: Identifier(identifier=True, required=True)
     name: String(required=True)
     stock_quantity: Integer(default=0)
@@ -28,16 +26,14 @@ class ProductInventory:
 ```python
 # fragment
 # Wrong! Projector must be associated with a projection
-@domain.projector(aggregates=[Product])
-class MyProjector:
+class MyProjector(Projector, aggregates=[Product]):
     pass
 ```
 
 **Fix**: Specify `projector_for`:
 
 ```python
-@domain.projector(projector_for=ProductInventory, aggregates=[Product])
-class MyProjector:
+class MyProjector(Projector, projector_for=ProductInventory, aggregates=[Product]):
     pass
 ```
 
@@ -48,16 +44,14 @@ Protean raises ``IncorrectUsageError: Projector `MyProjector` needs to be associ
 ```python
 # fragment
 # Wrong! No event source specified
-@domain.projector(projector_for=ProductInventory)
-class MyProjector:
+class MyProjector(Projector, projector_for=ProductInventory):
     pass
 ```
 
 **Fix**: Specify at least `aggregates` or `stream_categories`:
 
 ```python
-@domain.projector(projector_for=ProductInventory, aggregates=[Product])
-class MyProjector:
+class MyProjector(Projector, projector_for=ProductInventory, aggregates=[Product]):
     pass
 ```
 
@@ -67,20 +61,22 @@ Protean raises ``IncorrectUsageError: Projector `MyProjector` needs to be associ
 
 ```python
 # fragment
-# Wrong! Projection class not decorated with @domain.projection
+# Wrong! The projection class does not subclass Projection
 class UnregisteredProjection:
     product_id: Identifier(identifier=True)
 
-@domain.projector(projector_for=UnregisteredProjection, aggregates=[Product])
-class MyProjector:
+class MyProjector(
+    Projector,
+    projector_for=UnregisteredProjection,
+    aggregates=[Product],
+):
     pass
 ```
 
-**Fix**: Register the projection with the domain:
+**Fix**: Subclass `Projection`, so the domain registers the class at `init()`:
 
 ```python
-@domain.projection
-class UnregisteredProjection:
+class UnregisteredProjection(Projection):
     product_id: Identifier(identifier=True)
 ```
 
@@ -91,8 +87,7 @@ Protean raises ``IncorrectUsageError: `UnregisteredProjection` is not a Projecti
 ```python
 # fragment
 # Wrong! Projections reject References and Associations (HasOne/HasMany)
-@domain.projection
-class OrderView:
+class OrderView(Projection):
     customer = Reference(Customer)
     items = HasMany(OrderItem)
 ```
@@ -100,8 +95,7 @@ class OrderView:
 **Fix**: Flatten related data into basic field types:
 
 ```python
-@domain.projection
-class OrderView:
+class OrderView(Projection):
     order_id: Identifier(identifier=True)
     customer_name: String()
     customer_email: String()
@@ -144,10 +138,10 @@ def on_order_placed(self, event):
 
 ```python
 # fragment
+from protean import Projector
 from protean.core.projector import on
 
-@domain.projector(projector_for=ProductInventory, aggregates=[Product])
-class MyProjector:
+class MyProjector(Projector, projector_for=ProductInventory, aggregates=[Product]):
     @on(SomeCommand)  # Wrong! Projectors handle events, not commands
     def on_some_command(self, event):
         ...

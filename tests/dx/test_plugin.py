@@ -30,6 +30,7 @@ from protean.dx.plugin import (
     PLUGIN_SOURCE,
     _iter_pack_files,
     _prune_empty_dirs,
+    _ships,
     marketplace_manifest,
     plugin_drift,
     plugin_manifest,
@@ -150,11 +151,34 @@ def _resolves_in_render(path: str, target: str, rendered: dict[str, bytes]) -> b
     return resolved in rendered
 
 
-def test_no_package_marker_is_projected() -> None:
-    # The pack's ``__init__.py`` files exist only because it ships as package
-    # data under ``src/protean``.
+SCAFFOLDS = ("aggregate_unit", "command_flow", "event_driven_flow")
+
+
+def test_no_package_marker_is_projected_outside_the_scaffolds() -> None:
+    # The pack's other ``__init__.py`` files exist only because it ships as
+    # package data under ``src/protean``.
     rendered = render_plugin_files(PACK_VERSION)
-    assert not any(path.endswith("/__init__.py") for path in rendered)
+    markers = sorted(path for path in rendered if path.endswith("/__init__.py"))
+    assert markers == [
+        f"{PLUGIN_SKILLS_ROOT}/generate-test-scaffold/assets/scaffold_{name}/myapp/__init__.py"
+        for name in SCAFFOLDS
+    ]
+    assert f"{PLUGIN_SKILLS_ROOT}/aggregate/assets/__init__.py" not in rendered
+    assert (
+        pack_files()
+        .joinpath(SKILLS_DIR, "aggregate", "assets", "__init__.py")
+        .is_file()
+    )
+
+
+def test_ships_keeps_only_the_scaffold_package_markers() -> None:
+    assert _ships("generate-test-scaffold/assets/scaffold_x/myapp/__init__.py")
+    assert _ships("aggregate/assets/aggregate_basic/domain.py")
+    assert not _ships("generate-test-scaffold/assets/__init__.py")
+    assert not _ships("generate-test-scaffold/assets/scaffold_x/__init__.py")
+    assert not _ships("generate-test-scaffold/assets/scaffold_x/tests/__init__.py")
+    assert not _ships("aggregate/assets/__init__.py")
+    assert not _ships("references/__init__.py")
 
 
 def test_bytecode_cache_is_not_projected(tmp_path: Path) -> None:

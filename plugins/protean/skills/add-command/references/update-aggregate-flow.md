@@ -11,8 +11,7 @@ Use this pattern when the command acts on an aggregate that already exists in th
 The command acts on an existing `Reservation`:
 
 ```python
-@domain.aggregate
-class Reservation:
+class Reservation(Aggregate):
     reservation_id: Identifier(identifier=True)
     guest_name: String(required=True, max_length=200)
     status: String(default="confirmed")
@@ -30,8 +29,7 @@ class Reservation:
 ### The Command
 
 ```python
-@domain.command(part_of="Reservation")
-class CancelReservation:
+class CancelReservation(Command, part_of="Reservation"):
     reservation_id: Identifier(required=True)
     reason: String(required=True)
 ```
@@ -41,8 +39,7 @@ The command always carries the aggregate's identifier, so the handler can load i
 ### The Handler (Update Pattern)
 
 ```python
-@domain.command_handler(part_of=Reservation)
-class ReservationCommandHandler:
+class ReservationCommandHandler(CommandHandler, part_of=Reservation):
     @handle(CancelReservation)
     def handle_cancel_reservation(self, command: CancelReservation):
         reservation = domain.repository_for(Reservation).get(command.reservation_id)
@@ -61,7 +58,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from protean import current_domain
+from protean import Aggregate, Command, CommandHandler, current_domain
 
 
 @asynccontextmanager

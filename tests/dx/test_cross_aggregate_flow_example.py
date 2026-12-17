@@ -11,13 +11,12 @@ works. This harness runs it:
 - The event handler sits in the cluster that owns the event, and the asset
   carries no warning-level diagnostics of its own.
 
-The runner mirrors ``test_split_aggregate_example.py``: each test executes the
-asset under its own ``run_name`` so registrations cannot collide.
+Each test loads the asset afresh, and the autouse fixture in
+``tests/dx/conftest.py`` closes its domain after the test.
 """
 
 from __future__ import annotations
 
-import runpy
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +25,7 @@ import pytest
 from protean import dx
 from protean.domain import Domain
 from protean.ir.builder import IRBuilder
+from tests.dx.support import load_asset
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -35,7 +35,7 @@ ASSET = (
     / dx.SKILLS_DIR
     / "event-handler"
     / "assets"
-    / "cross_sync_order_inventory.py"
+    / "cross_sync_order_inventory/domain.py"
 )
 
 if not PACK_ROOT.is_dir():
@@ -45,14 +45,12 @@ if not PACK_ROOT.is_dir():
     )
 
 
-def _load(run_name: str) -> tuple[dict[str, Any], Domain]:
-    """Run the asset and return its namespace and its initialized domain."""
-    namespace = runpy.run_path(str(ASSET), run_name=run_name)
+def _load() -> tuple[dict[str, Any], Domain]:
+    """Load the asset and return its namespace and its initialized domain."""
+    namespace = vars(load_asset(ASSET))
     domains = [value for value in namespace.values() if isinstance(value, Domain)]
     assert len(domains) == 1, "the asset must define exactly one Domain"
-    domain = domains[0]
-    domain.init(traverse=False)
-    return namespace, domain
+    return namespace, domains[0]
 
 
 def _ship_one_order(namespace: dict[str, Any], domain: Domain) -> str:
@@ -74,7 +72,7 @@ def _stock(namespace: dict[str, Any], domain: Domain) -> int:
 
 
 def test_shipping_an_order_reduces_stock():
-    namespace, domain = _load("_cross_sync_run_")
+    namespace, domain = _load()
 
     with domain.domain_context():
         order_id = _ship_one_order(namespace, domain)
@@ -88,7 +86,7 @@ def test_a_redelivered_event_reduces_stock_once():
     # A restarted subscription can deliver OrderShipped again. The command
     # carries the order id from the event. Inventory's command handler skips an
     # order it has already applied, so the stock drops once.
-    namespace, domain = _load("_cross_sync_redeliver_")
+    namespace, domain = _load()
 
     with domain.domain_context():
         order_id = _ship_one_order(namespace, domain)
@@ -104,7 +102,7 @@ def test_a_redelivered_event_reduces_stock_once():
 
 def test_a_second_order_still_reduces_stock():
     # The guard skips only an order it has already applied.
-    namespace, domain = _load("_cross_sync_second_")
+    namespace, domain = _load()
 
     with domain.domain_context():
         _ship_one_order(namespace, domain)
@@ -118,7 +116,7 @@ def test_a_second_order_still_reduces_stock():
 
 
 def test_the_handler_sits_in_the_cluster_that_owns_the_event():
-    namespace, _ = _load("_cross_sync_owner_")
+    namespace, _ = _load()
 
     handler = namespace["InventorySyncHandler"]
     event = namespace["OrderShipped"]
@@ -127,7 +125,7 @@ def test_the_handler_sits_in_the_cluster_that_owns_the_event():
 
 
 def test_the_asset_reports_no_warnings():
-    _, domain = _load("_cross_sync_diagnostics_")
+    _, domain = _load()
     ir = IRBuilder(domain).build()
 
     assert [

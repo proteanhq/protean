@@ -27,13 +27,12 @@ def reserved_cannot_exceed_stock(self):
 Entities within an aggregate can also have invariants. They run as part of the aggregate's validation chain.
 
 ```python
-from protean import invariant
+from protean import Aggregate, Entity, invariant
 from protean.exceptions import ValidationError
 from protean.fields import Decimal, HasMany, Integer
 
 
-@domain.entity(part_of="Order")
-class OrderItem:
+class OrderItem(Entity, part_of="Order"):
     quantity: Integer(required=True)
     price: Decimal(precision=19, scale=4, required=True)
 
@@ -43,8 +42,7 @@ class OrderItem:
             raise ValidationError({"quantity": ["Must be positive"]})
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     items = HasMany("OrderItem")
 ```
 

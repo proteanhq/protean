@@ -4,7 +4,7 @@ An entity can hold other entities through `HasMany` or `HasOne`, so an aggregate
 
 ## Code
 
-The complete implementation is in [assets/entity_nested.py](../assets/entity_nested.py).
+The complete implementation is in [assets/entity_nested/domain.py](../assets/entity_nested/domain.py).
 
 ## Walkthrough
 
@@ -14,14 +14,13 @@ The complete implementation is in [assets/entity_nested.py](../assets/entity_nes
 from datetime import UTC, datetime
 from decimal import Decimal as D  # stdlib Decimal, aliased so it does not clash with the field
 
-from protean import Domain, invariant
+from protean import Aggregate, Domain, Entity, invariant
 from protean.exceptions import ValidationError
 from protean.fields import DateTime, Decimal, HasMany, Identifier, Integer, String, Text
 
 domain = Domain()
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_number: String(required=True, max_length=50)
     customer_id: Identifier(required=True)
     status: String(max_length=20, default="draft")
@@ -57,8 +56,7 @@ class Order:
 ### First-Level Entities
 
 ```python
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
     product_name: String(required=True, max_length=200)
     quantity: Integer(required=True, min_value=1)
@@ -108,16 +106,14 @@ Start `sum()` at `D("0")` so `customization_fee` stays a `Decimal` when there ar
 ### Second-Level Entities
 
 ```python
-@domain.entity(part_of=LineItem)
-class LineItemNote:
+class LineItemNote(Entity, part_of=LineItem):
     content: Text(required=True)
     author: String(max_length=100, default="Customer")
     created_at: DateTime(default=lambda: datetime.now(UTC))
     # Protean adds `line_item` (a Reference to LineItem) and `line_item_id`
 
 
-@domain.entity(part_of=LineItem)
-class LineItemCustomization:
+class LineItemCustomization(Entity, part_of=LineItem):
     customization_type: String(required=True, max_length=50)
     details: Text(required=True)
     price: Decimal(precision=19, scale=4, default=0, min_value=0)
@@ -132,10 +128,15 @@ Second-level entities:
 
 ### Building the Hierarchy
 
-Creating instances needs an initialized domain and an active domain context:
+Creating instances needs an initialized domain and an active domain context. Build the hierarchy from bottom-up, then add to parent.
+
+- **Navigating the Hierarchy**: navigation works both ways through reference fields. A `HasMany` field is always a list, empty when there are no items, so you can loop over it without a `None` check.
+- **Helper Methods for Nested Creation**: a helper method on the parent entity, such as `LineItem.add_note()` above, keeps nested creation in one place.
+- **Validation Across Levels**: a rule that spans the hierarchy belongs in an invariant on the aggregate root, as `customization_fees_cannot_exceed_item_price` on `Order` does. A change to any entity in the hierarchy runs the root's post-invariants, so the rule holds at every level. Field constraints such as `min_value=1` on `quantity` and `min_value=0` on `price` already cover single values, so the invariant checks only the rule that spans levels.
+- **Performance Considerations**: loading an aggregate loads every entity in its tree, so fetching `order` below loads `Order` and every `LineItem`, `LineItemNote` and `LineItemCustomization` under it.
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     # Create aggregate
@@ -171,23 +172,16 @@ with domain.domain_context():
 
     # Add first-level entity to aggregate
     order.add_line_items([item])
-```
 
-Build the hierarchy from bottom-up, then add to parent.
-
-### Navigating the Hierarchy
-
-```python
-with domain.domain_context():
     # Top-down navigation
-    for item in order.line_items:
-        print(f"Item: {item.product_name}")
+    for line_item in order.line_items:
+        print(f"Item: {line_item.product_name}")
 
         # Navigate to second-level entities
-        for note in item.notes:
+        for note in line_item.notes:
             print(f"  Note: {note.content}")
 
-        for custom in item.customizations:
+        for custom in line_item.customizations:
             print(f"  Customization: {custom.customization_type}: {custom.details}")
 
     # Bottom-up navigation
@@ -196,28 +190,12 @@ with domain.domain_context():
     parent_item = first_note.line_item
     # Navigate from line item to order
     parent_order = parent_item.order
-```
 
-Navigation works both ways through reference fields. A `HasMany` field is always a list, empty when there are no items, so you can loop over it without a `None` check.
-
-## Common Patterns
-
-### Helper Methods for Nested Creation
-
-Helper methods on the parent entity, such as `LineItem.add_note()` above, keep nested creation in one place:
-
-```python
-with domain.domain_context():
+    # Helper methods for nested creation
     item.add_note("Deliver after 5pm")
     item.add_customization("Size", "Large")
-```
 
-### Validation Across Levels
-
-Rules that span the hierarchy belong in an invariant on the aggregate root. A change to any entity in the hierarchy runs the root's post-invariants, so the rule holds at every level:
-
-```python
-with domain.domain_context():
+    # Validation across levels
     mug = LineItem(product_id="PROD-002", product_name="Mug", quantity=1, unit_price=D("15.99"))
     gift_order = Order(order_number="ORD-2024-002", customer_id="CUST-12345", line_items=[mug])
 
@@ -226,53 +204,13 @@ with domain.domain_context():
         mug.add_customization("Engraving", "A very long message", D("50"))
     except ValidationError as exc:
         print(exc.messages["_entity"])  # ['Customization fees exceed the price of Mug']
-```
 
-Field constraints such as `min_value=1` on `quantity` and `min_value=0` on `price` already cover single values, so the invariant checks only the rule that spans levels.
-
-## Guidelines for Nested Entities
-
-### Depth Limits
-
-Keep the tree to two or three levels, such as Order, then LineItem, then LineItemNote. [Anti-patterns](anti-patterns.md) shows how to flatten a deeper one.
-
-### Parent Direction
-
-**Make a nested entity `part_of` its immediate parent:**
-
-```python
-# fragment
-# ✅ Correct: part_of the parent entity; line_item is added automatically
-@domain.entity(part_of=LineItem)
-class LineItemNote:
-    content: Text(required=True)
-
-# ❌ Wrong: part_of the root, with a hand-written Reference to the parent entity
-@domain.entity(part_of="Order")
-class LineItemNote:
-    content: Text(required=True)
-    line_item = Reference("LineItem")
-```
-
-A `Reference` field is only for an entity pointing back to its own parent. Protean adds it for you from `part_of`.
-
-### Performance Considerations
-
-Loading an aggregate loads every entity in its tree:
-
-```python
-with domain.domain_context():
+    # Persist, then reload: this loads Order + all LineItems + all Notes + all Customizations
     repository = domain.repository_for(Order)
     repository.add(order)
-
-    # If you have many line items with many notes each:
     order = repository.get(order.id)
-    # This loads: Order + all LineItems + all Notes + all Customizations
-```
 
-## Testing
 
-```python
 def test_nested_entities():
     with domain.domain_context():
         order = Order(order_number="ORD-001", customer_id="C123")
@@ -304,6 +242,30 @@ def test_nested_entities():
 
 test_nested_entities()
 ```
+
+## Guidelines for Nested Entities
+
+### Depth Limits
+
+Keep the tree to two or three levels, such as Order, then LineItem, then LineItemNote. [Anti-patterns](anti-patterns.md) shows how to flatten a deeper one.
+
+### Parent Direction
+
+**Make a nested entity `part_of` its immediate parent:**
+
+```python
+# fragment
+# ✅ Correct: part_of the parent entity; line_item is added automatically
+class LineItemNote(Entity, part_of=LineItem):
+    content: Text(required=True)
+
+# ❌ Wrong: part_of the root, with a hand-written Reference to the parent entity
+class LineItemNote(Entity, part_of="Order"):
+    content: Text(required=True)
+    line_item = Reference("LineItem")
+```
+
+A `Reference` field is only for an entity pointing back to its own parent. Protean adds it for you from `part_of`.
 
 ## Related
 

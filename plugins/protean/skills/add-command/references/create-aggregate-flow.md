@@ -11,8 +11,7 @@ Use this pattern when the command introduces a brand-new aggregate into the syst
 The command creates a `User`:
 
 ```python
-@domain.aggregate
-class User:
+class User(Aggregate):
     user_id: Identifier(identifier=True)
     email: String(required=True, max_length=255)
     name: String(required=True, max_length=100)
@@ -25,8 +24,7 @@ class User:
 ### The Command
 
 ```python
-@domain.command(part_of="User")
-class RegisterUser:
+class RegisterUser(Command, part_of="User"):
     user_id: Identifier(required=True)
     email: String(required=True, max_length=255)
     name: String(required=True, max_length=100)
@@ -37,8 +35,7 @@ The caller provides `user_id` here. It could also be auto-generated.
 ### The Handler (Create Pattern)
 
 ```python
-@domain.command_handler(part_of=User)
-class UserCommandHandler:
+class UserCommandHandler(CommandHandler, part_of=User):
     @handle(RegisterUser)
     def handle_register_user(self, command: RegisterUser):
         user = User(
@@ -59,7 +56,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from protean import current_domain
+from protean import Aggregate, Command, CommandHandler, current_domain
 
 
 @asynccontextmanager

@@ -1,3 +1,1 @@
-from protean import Domain
-
-domain = Domain()
+"""A test module that defines no test."""

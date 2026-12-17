@@ -3,8 +3,7 @@
 The handler methods on this page work on three small aggregates and their commands. Define them first:
 
 ```python
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     username: String(required=True)
     email: String(required=True)
 
@@ -13,16 +12,14 @@ class Account:
         return cls(username=username, email=email)
 
 
-@domain.aggregate
-class Ticket:
+class Ticket(Aggregate):
     assignee: String()
 
     def assign(self, assignee):
         self.assignee = assignee
 
 
-@domain.aggregate
-class Expense:
+class Expense(Aggregate):
     status: String(default="submitted")
     approved_by: String()
 
@@ -31,20 +28,17 @@ class Expense:
         self.approved_by = approved_by
 
 
-@domain.command(part_of=Account)
-class RegisterAccount:
+class RegisterAccount(Command, part_of=Account):
     username: String(required=True)
     email: String(required=True)
 
 
-@domain.command(part_of=Ticket)
-class AssignTicket:
+class AssignTicket(Command, part_of=Ticket):
     ticket_id: Identifier(required=True)
     assignee: String(required=True)
 
 
-@domain.command(part_of=Expense)
-class ApproveExpense:
+class ApproveExpense(Command, part_of=Expense):
     expense_id: Identifier(required=True)
     approved_by: String(required=True)
     requested_by_role: String(required=True)

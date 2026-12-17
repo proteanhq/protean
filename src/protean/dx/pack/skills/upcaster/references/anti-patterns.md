@@ -3,16 +3,14 @@
 The examples use an `Order` aggregate whose `OrderPlaced` event is now at version 3:
 
 ```python
-from protean.core.upcaster import BaseUpcaster
+from protean import Aggregate, Event, Upcaster
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id = Identifier()
 
 
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     __version__ = 3
     order_id = Identifier(required=True)
     total_amount = Decimal(precision=19, scale=4, required=True)
@@ -26,8 +24,7 @@ class OrderPlaced:
 ```python
 # fragment
 # WRONG: if v2 events exist in the event store, they won't be upcast
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=3)
-class SkipV2(BaseUpcaster):
+class SkipV2(Upcaster, event_type=OrderPlaced, from_version=1, to_version=3):
     def upcast(self, data: dict) -> dict:
         data["currency"] = "USD"
         data["total_amount"] = data.pop("amount")
@@ -39,14 +36,12 @@ class SkipV2(BaseUpcaster):
 **Fix**: Register one upcaster per version step.
 
 ```python
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class V1ToV2(BaseUpcaster):
+class V1ToV2(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
     def upcast(self, data: dict) -> dict:
         data["currency"] = "USD"
         return data
 
-@domain.upcaster(event_type=OrderPlaced, from_version=2, to_version=3)
-class V2ToV3(BaseUpcaster):
+class V2ToV3(Upcaster, event_type=OrderPlaced, from_version=2, to_version=3):
     def upcast(self, data: dict) -> dict:
         data["total_amount"] = data.pop("amount")
         return data
@@ -61,7 +56,7 @@ class V2ToV3(BaseUpcaster):
 ```python
 # fragment
 # WRONG: runs on every deserialization, can be called thousands of times
-class SlowUpcaster(BaseUpcaster):
+class SlowUpcaster(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
     def upcast(self, data: dict) -> dict:
         customer = database.get_customer(data["customer_id"])
         data["currency"] = customer.currency
@@ -73,8 +68,7 @@ class SlowUpcaster(BaseUpcaster):
 **Fix**: Use only data available in the event payload. If the old event doesn't have the needed data, provide a reasonable default.
 
 ```python
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class V1ToV2(BaseUpcaster):
+class V1ToV2(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
     def upcast(self, data: dict) -> dict:
         data["currency"] = data.get("currency", "USD")
         return data
@@ -97,7 +91,7 @@ class V1ToV2(BaseUpcaster):
 # WRONG: "total" changed from tax-inclusive to tax-exclusive
 # Old events: total = 110.00 (includes $10 tax)
 # New events: total = 100.00 (excludes tax)
-class ChangeSemantics(BaseUpcaster):
+class ChangeSemantics(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
     def upcast(self, data: dict) -> dict:
         # Can't reliably extract tax from old total
         data["total"] = data["total"]  # ???
@@ -109,19 +103,16 @@ class ChangeSemantics(BaseUpcaster):
 **Fix**: Create a new event type when the business meaning changes. In this example an `Invoice` aggregate changes what its `total` means:
 
 ```python
-@domain.aggregate
-class Invoice:
+class Invoice(Aggregate):
     total = Decimal(precision=19, scale=4)
 
 
 # Old event type (kept for historical events)
-@domain.event(part_of="Invoice")
-class InvoiceIssued:
+class InvoiceIssued(Event, part_of="Invoice"):
     total = Decimal(precision=19, scale=4)  # Includes tax
 
 # New event type (used going forward)
-@domain.event(part_of="Invoice")
-class TaxedInvoiceIssued:
+class TaxedInvoiceIssued(Event, part_of="Invoice"):
     subtotal = Decimal(precision=19, scale=4)  # Excludes tax
     tax = Decimal(precision=19, scale=4)
     total = Decimal(precision=19, scale=4)     # Includes tax
@@ -134,7 +125,7 @@ class TaxedInvoiceIssued:
 ```python
 # fragment
 # WRONG: event_type must be the current class
-@domain.upcaster(event_type=OrderPlacedV1, from_version=1, to_version=2)
+class V1ToV2(Upcaster, event_type=OrderPlacedV1, from_version=1, to_version=2): ...
 ```
 
 **Why it's wrong**: The `event_type` option tells the framework which current event class this upcaster targets. It's used to compute the event_base_type for chain building. Pointing to a non-current class breaks chain resolution.
@@ -148,14 +139,17 @@ class TaxedInvoiceIssued:
 ```python
 # fragment
 # WRONG: the event is still at v1
-@domain.event(part_of="Order")
-class OrderShipped:
+class OrderShipped(Event, part_of="Order"):
     # __version__ defaults to `1`
     order_id = Identifier(required=True)
     carrier = String(required=True)  # New field
 
-@domain.upcaster(event_type=OrderShipped, from_version=1, to_version=2)
-class UpcastOrderShippedV1ToV2(BaseUpcaster): ...
+class UpcastOrderShippedV1ToV2(
+    Upcaster,
+    event_type=OrderShipped,
+    from_version=1,
+    to_version=2,
+): ...
 ```
 
 **Why it's wrong**: The event is still registered as v1, but the upcaster chain's terminal version is v2. During `domain.init()`, chain validation fails because no event is registered with the type string ending in `.v2`.
@@ -163,14 +157,17 @@ class UpcastOrderShippedV1ToV2(BaseUpcaster): ...
 **Fix**: Set `__version__` on the event class to match the terminal version.
 
 ```python
-@domain.event(part_of="Order")
-class OrderShipped:
+class OrderShipped(Event, part_of="Order"):
     __version__ = 2  # Must match the chain's terminal version
     order_id = Identifier(required=True)
     carrier = String(required=True)
 
-@domain.upcaster(event_type=OrderShipped, from_version=1, to_version=2)
-class UpcastOrderShippedV1ToV2(BaseUpcaster):
+class UpcastOrderShippedV1ToV2(
+    Upcaster,
+    event_type=OrderShipped,
+    from_version=1,
+    to_version=2,
+):
     def upcast(self, data: dict) -> dict:
         data["carrier"] = "unknown"  # v1 did not record the carrier
         return data
@@ -185,7 +182,7 @@ class UpcastOrderShippedV1ToV2(BaseUpcaster):
 # WRONG: different results on different runs
 from datetime import datetime
 
-class NonDeterministic(BaseUpcaster):
+class NonDeterministic(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
     def upcast(self, data: dict) -> dict:
         data["currency"] = "EUR" if datetime.now().year >= 2025 else "USD"
         return data
@@ -196,8 +193,7 @@ class NonDeterministic(BaseUpcaster):
 **Fix**: Use only deterministic values derived from the event data itself.
 
 ```python
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class V1ToV2(BaseUpcaster):
+class V1ToV2(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
     def upcast(self, data: dict) -> dict:
         data["currency"] = "USD"  # Fixed value: every v1 order was in USD
         return data

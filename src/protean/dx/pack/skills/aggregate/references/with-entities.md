@@ -4,15 +4,14 @@ Aggregates can contain entities to form object graphs representing complex domai
 
 ## Code
 
-The complete implementation is in [assets/aggregate_with_entity.py](../assets/aggregate_with_entity.py).
+The complete implementation is in [assets/aggregate_with_entity/domain.py](../assets/aggregate_with_entity/domain.py).
 
 ## Walkthrough
 
 ### Defining the Aggregate
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id: Identifier(required=True)
     status: String(max_length=20, default="draft")
 
@@ -28,8 +27,7 @@ The aggregate declares associations using `HasMany` and `HasOne` fields. A strin
 from decimal import Decimal as D
 
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: String(required=True, max_length=50)
     quantity: Integer(required=True, min_value=1)
     unit_price: Decimal(precision=19, scale=4, required=True)
@@ -41,8 +39,7 @@ class LineItem:
         return self.quantity * self.unit_price
 
 
-@domain.entity(part_of="Order")
-class ShippingInfo:
+class ShippingInfo(Entity, part_of="Order"):
     address: String(required=True, max_length=500)
     city: String(required=True, max_length=100)
 ```
@@ -51,39 +48,33 @@ Entities name the aggregate they belong to with the `part_of` parameter.
 
 The `Reference` field creates a bidirectional relationship. Declaring it is optional: the child gets `order_id` and `order` either way. Use `Reference` only for an entity pointing at its parent: the aggregate root, or the parent entity when the entity is nested. To point at another aggregate, hold its id in an `Identifier()` field.
 
-Creating instances needs an initialized domain and an active domain context:
-
-```python
-domain.init(traverse=False)
-```
+Creating instances needs an initialized domain and an active domain context.
 
 ### Working with Entities
 
-**Adding entities:**
+**Adding entities:** Protean generates `add_{field_name}()` methods for `HasMany` relationships. You can add single items or lists.
+
+**Removing entities:** Similarly, `remove_{field_name}()` methods are generated for `HasMany` relationships.
+
+**Finding entities:** `get_one_from_{field_name}()` returns the one item whose fields match the keyword arguments, and raises `ObjectNotFoundError` when nothing matches. `filter_{field_name}()` returns every item whose fields equal the given values. Both helpers take keyword arguments. `filter_{field_name}()` matches equality only; it has no `__gt`-style operators.
+
+**Accessing entities:** Read a `HasMany` field as a list, and a `HasOne` field as the related entity or `None`.
+
+**Bidirectional navigation:** From the parent, index into the `HasMany` field. From the child, `order_id` holds just the id, and `order` holds the full aggregate.
+
+The example below runs all of these in order:
 
 ```python
+domain.init()
+
 with domain.domain_context():
+    # Adding entities
     order = Order(customer_id="C123")
     item = LineItem(product_id="P1", quantity=2, unit_price="50.00")
     order.add_line_items(item)
-```
 
-Protean generates `add_{field_name}()` methods for `HasMany` relationships. You can add single items or lists.
-
-**Removing entities:**
-
-```python
-with domain.domain_context():
-    order.remove_line_items(item)
-```
-
-Similarly, `remove_{field_name}()` methods are generated for `HasMany` relationships.
-
-**Finding entities:**
-
-```python
-with domain.domain_context():
-    first = LineItem(product_id="P1", quantity=2, unit_price="50.00")
+    # Finding entities
+    first = LineItem(product_id="P2", quantity=1, unit_price="75.00")
     order.add_line_items(first)
 
     # One item by its fields. Raises ObjectNotFoundError when nothing matches
@@ -91,34 +82,34 @@ with domain.domain_context():
     assert found is first
 
     # All items whose fields equal the given values
-    p1_items = order.filter_line_items(product_id="P1")
-```
+    p2_items = order.filter_line_items(product_id="P2")
 
-Both helpers take keyword arguments. `filter_{field_name}()` matches equality only; it has no `__gt`-style operators.
+    # Accessing entities
+    for line_item in order.line_items:
+        print(line_item.product_id)
 
-**Accessing entities:**
-
-```python
-with domain.domain_context():
-    # Access all line items
-    for item in order.line_items:
-        print(item.product_id)
-
-    # Access single entity (HasOne)
+    order.shipping_info = ShippingInfo(address="1 Main St", city="Springfield")
     if order.shipping_info:
         print(order.shipping_info.address)
-```
 
-**Bidirectional navigation:**
-
-```python
-with domain.domain_context():
-    # From parent to child
+    # Bidirectional navigation
     order.line_items[0].product_id
-
-    # From child to parent
     order.line_items[0].order_id  # Just the ID
     order.line_items[0].order     # Full aggregate reference
+
+    # Removing entities
+    order.remove_line_items(item)
+
+    # Adding multiple entities at once
+    more_items = [
+        LineItem(product_id="P3", quantity=2, unit_price="50.00"),
+        LineItem(product_id="P4", quantity=1, unit_price="75.00"),
+    ]
+    order.add_line_items(more_items)
+
+    # A single transaction persists the order, all its line items, and its
+    # shipping info together
+    domain.repository_for(Order).add(order)
 ```
 
 ## Entity Limits
@@ -127,33 +118,9 @@ Protean loads the entire aggregate object graph eagerly. `check` flags an aggreg
 
 ## Transaction Boundaries
 
-All entities within an aggregate are persisted together in a single transaction:
-
-```python
-with domain.domain_context():
-    order = Order(customer_id="C123")
-    order.add_line_items(LineItem(product_id="P1", quantity=2, unit_price="50.00"))
-    order.add_line_items(LineItem(product_id="P2", quantity=1, unit_price="75.00"))
-    order.shipping_info = ShippingInfo(address="1 Main St", city="Springfield")
-
-    # Single transaction persists order + all line items + shipping info
-    domain.repository_for(Order).add(order)
-```
+All entities within an aggregate are persisted together in a single transaction. The last step of the example above, `domain.repository_for(Order).add(order)`, persists the order, every line item, and the shipping info in one transaction.
 
 Invariants run when the aggregate or one of its entities changes, not when `add()` persists it. A broken rule raises at the change, before the aggregate reaches the repository.
-
-## Common Patterns
-
-### Adding Multiple Entities at Once
-
-```python
-with domain.domain_context():
-    items = [
-        LineItem(product_id="P1", quantity=2, unit_price="50.00"),
-        LineItem(product_id="P2", quantity=1, unit_price="75.00"),
-    ]
-    order.add_line_items(items)
-```
 
 ## Related
 

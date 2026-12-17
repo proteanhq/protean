@@ -1,8 +1,8 @@
 # Integration Test Patterns
 
 Patterns for end-to-end flows and cross-aggregate coordination. An integration test runs the full pipeline: command → handler → aggregate → event → event handler → state. Write fewer of these than domain unit tests, but enough to cover the critical paths. SKILL.md Steps 4 and 5 show the basic command and side-effect tests. Complete examples:
-- [assets/scaffold_command_flow.py](../assets/scaffold_command_flow.py): Command processing flow
-- [assets/scaffold_event_driven_flow.py](../assets/scaffold_event_driven_flow.py): Cross-aggregate event flow
+- [assets/scaffold_command_flow/](../assets/scaffold_command_flow/tests/test_command_flow.py): Command processing flow
+- [assets/scaffold_event_driven_flow/](../assets/scaffold_event_driven_flow/tests/test_event_driven_flow.py): Cross-aggregate event flow
 
 ## Cross-aggregate event flows
 

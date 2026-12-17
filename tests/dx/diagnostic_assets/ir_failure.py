@@ -1,14 +1,12 @@
-from protean import Domain
+from protean import Aggregate, Domain, DomainService
 from protean.fields import String
 
 domain = Domain(name="Unbuildable")
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     name = String()
 
 
-@domain.domain_service(part_of=["Order", "Order"])
-class Pricing:
+class Pricing(DomainService, part_of=["Order", "Order"]):
     pass

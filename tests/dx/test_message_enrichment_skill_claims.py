@@ -12,7 +12,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from protean import Domain
+from protean import Aggregate, Domain, Event
 from protean.fields import Identifier, String
 from protean.utils.globals import g
 
@@ -26,12 +26,12 @@ def _domain_with_enricher(guarded: bool, outbox: bool = True):
         domain.config["server"]["default_subscription_type"] = "stream"
     stamped: list[str] = []
 
-    @domain.event(part_of="Order")
-    class OrderPlaced:
+    class OrderPlaced(Event, part_of="Order"):
         order_id = Identifier()
 
-    @domain.aggregate
-    class Order:
+    domain.register(OrderPlaced)
+
+    class Order(Aggregate):
         customer_id = String(required=True)
         created_by = String()
         updated_by = String()
@@ -39,9 +39,12 @@ def _domain_with_enricher(guarded: bool, outbox: bool = True):
         def place(self):
             self.raise_(OrderPlaced(order_id=self.id))
 
-    @domain.aggregate
-    class Tag:
+    domain.register(Order)
+
+    class Tag(Aggregate):
         name = String(required=True)
+
+    domain.register(Tag)
 
     @domain.aggregate_enricher
     def stamp_audit(aggregate):

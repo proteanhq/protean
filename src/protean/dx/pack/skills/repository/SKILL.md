@@ -24,10 +24,10 @@ repositories below filter on `status`, `customer_id` and `assignee`, so the
 aggregate declares an index led by each of them:
 
 ```python
-@domain.aggregate(
-    indexes=[Index("status"), Index("customer_id"), Index("assignee")]
-)
-class Order:
+class Order(
+    Aggregate,
+    indexes=[Index("status"), Index("customer_id"), Index("assignee")],
+):
     order_id: Identifier(identifier=True)
     customer_id: Identifier()
     status: String(max_length=20, default="draft")
@@ -41,39 +41,26 @@ class Order:
         self.status = "cancelled"
 
 
-@domain.entity(part_of=Order)
-class LineItem:
+class LineItem(Entity, part_of=Order):
     product_id: String(required=True, max_length=50)
     quantity: Integer(default=1)
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     order_id: Identifier(identifier=True)
     customer_id: Identifier(required=True)
 
 
-@domain.command(part_of=Order)
-class CancelOrder:
+class CancelOrder(Command, part_of=Order):
     order_id: Identifier(identifier=True)
 ```
 
-No repository class is needed. Protean generates one, and you use it directly:
-
-```python
-domain.init(traverse=False)
-
-with domain.domain_context():
-    repo = domain.repository_for(Order)
-    repo.add(Order(order_id="ORD-001", customer_id="CUST-1"))
-    order = repo.get("ORD-001")
-```
+No repository class is needed. Protean generates one, and you use it directly. The example below initializes the domain and uses it, after every repository on this page is declared.
 
 ## Basic structure: Custom repository
 
 ```python
-@domain.repository(part_of=Order)
-class OrderRepository:
+class OrderRepository(Repository, part_of=Order):
     def find_placed_orders(self):
         return self.query.filter(status="placed").all()
 
@@ -83,7 +70,7 @@ class OrderRepository:
 
 ## Key rules
 
-1. **Repositories always belong to an aggregate**: Specify `part_of` with the aggregate class, `@domain.repository(part_of=Order)`, or with a string reference, `@domain.repository(part_of="Order")`. A string resolves at `init`, so the aggregate may be defined after the repository
+1. **Repositories always belong to an aggregate**: Specify `part_of` as a class keyword with the aggregate class, `class MyRepo(Repository, part_of=Order)`, or with a string reference, `class MyRepo(Repository, part_of="Order")`. A string resolves at `init`, so the aggregate may be defined after the repository
 2. **Default repository is automatic**: Every aggregate gets `add()` and `get()` for free; only write a custom repository when you need custom queries
 3. **Persist at the aggregate level**: Repositories save the entire aggregate including enclosed entities and value objects; never persist entities separately
 4. **Use `add()` for both create and update**: The repository's `add()` method handles both new and modified aggregates (collection semantics)
@@ -92,7 +79,7 @@ class OrderRepository:
 7. **Repositories respect Unit of Work**: When inside a UoW (e.g., command handlers), changes commit together at UoW commit, atomically on providers with transactions
 8. **Database option controls provider binding**: Use the `database_type` option to lock a repository to a specific database type (default is `"ALL"`)
 9. **Children are synced automatically**: HasMany/HasOne child entities are persisted/removed automatically when the aggregate is added
-10. **Custom repos inherit base methods**: Custom repositories still have `add()` and `get()` from `BaseRepository`; only add new methods
+10. **Custom repos inherit base methods**: Custom repositories still have `add()` and `get()` from `Repository`; only add new methods
 
 ## Quick example: Custom repository with queries
 
@@ -102,18 +89,17 @@ any field marked `unique=True` already have one. For any other field, add an
 a `Text` field makes `check` report `UNBOUNDED_INDEXED_STRING`:
 
 ```python
-@domain.aggregate(
-    indexes=[Index("category"), Index("is_active"), Index("price")]
-)
-class Product:
+class Product(
+    Aggregate,
+    indexes=[Index("category"), Index("is_active"), Index("price")],
+):
     product_id: Identifier(identifier=True)
     name: String(required=True, max_length=200)
     category: String(max_length=50)
     price: Decimal(precision=19, scale=4)
     is_active: Boolean(default=True)
 
-@domain.repository(part_of=Product)
-class ProductRepository:
+class ProductRepository(Repository, part_of=Product):
     def find_by_category(self, category):
         return self.query.filter(category=category).all()
 
@@ -130,10 +116,20 @@ When you only need *how many* rows match, use `count()`. It issues a flat
 `COUNT` without materializing entities, so it is cheaper than `len(query.all())`:
 
 ```python
-@domain.repository(part_of=Order)
-class OrderRepository:
+class OrderRepository(Repository, part_of=Order):
     def open_count(self) -> int:
         return self.query.filter(status="open").count()
+```
+
+Every repository above is declared. Initialize the domain. Then use the default repository:
+
+```python
+domain.init()
+
+with domain.domain_context():
+    repo = domain.repository_for(Order)
+    repo.add(Order(order_id="ORD-001", customer_id="CUST-1"))
+    order = repo.get("ORD-001")
 ```
 
 Filter on whether a field is set with the `isnull` lookup:
@@ -161,8 +157,7 @@ items = self.query.filter(status="open").all(with_total=False).items
 ```python
 # fragment
 # Wrong! Never persist entities directly
-@domain.repository(part_of=LineItem)  # LineItem is an entity, not an aggregate
-class LineItemRepository:
+class LineItemRepository(Repository, part_of=LineItem):  # LineItem is an entity, not an aggregate
     pass
 ```
 
@@ -193,12 +188,12 @@ own: its commit and rollback defer to the handler's.
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them
 
 ### Complete Examples
-- [Default Repository](assets/repository_default.py): Using the auto-generated repository
-- [Custom Repository](assets/repository_custom.py): Custom repository with domain-specific queries
-- [Repository with Children](assets/repository_with_children.py): Persisting aggregates with child entities
-- [Database-Specific Repository](assets/repository_with_database.py): Per-database repository binding
-- [Repository with Unit of Work](assets/repository_with_uow.py): Explicit UoW usage outside handlers
-- [Counting and Null-Aware Queries](assets/repository_counting_and_nulls.py): `count()`, `all(with_total=False)`, and the `isnull` lookup
+- [Default Repository](assets/repository_default/domain.py): Using the auto-generated repository
+- [Custom Repository](assets/repository_custom/domain.py): Custom repository with domain-specific queries
+- [Repository with Children](assets/repository_with_children/domain.py): Persisting aggregates with child entities
+- [Database-Specific Repository](assets/repository_with_database/domain.py): Per-database repository binding
+- [Repository with Unit of Work](assets/repository_with_uow/domain.py): Explicit UoW usage outside handlers
+- [Counting and Null-Aware Queries](assets/repository_counting_and_nulls/domain.py): `count()`, `all(with_total=False)`, and the `isnull` lookup
 
 ### Related Skills
 - `aggregate`: Repositories persist aggregates

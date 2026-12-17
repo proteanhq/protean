@@ -9,10 +9,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from protean import Domain, dx
+from protean import Aggregate, Domain, ValueObject, dx
 from protean.dx.pack import REFERENCES_DIR as REFERENCES_DIRNAME
 from protean.exceptions import ValidationError
-from protean.fields import Float, String, ValueObject
+from protean.fields import Float, String
+from protean.fields import ValueObject as ValueObjectField
 
 SKILL_DIR = Path(str(dx.pack_files())) / dx.SKILLS_DIR / "value-object"
 SKILL_MD = SKILL_DIR / "SKILL.md"
@@ -25,20 +26,23 @@ DICT_CLAIM = "also takes a plain dict of the inner value object's fields, at any
 def nested() -> SimpleNamespace:
     domain = Domain(name="ValueObjectDicts")
 
-    @domain.value_object
-    class Coordinates:
+    class Coordinates(ValueObject):
         latitude = Float(required=True)
         longitude = Float(required=True)
 
-    @domain.value_object
-    class Address:
-        street = String(required=True)
-        coordinates = ValueObject(Coordinates)
+    domain.register(Coordinates)
 
-    @domain.aggregate
-    class Store:
+    class Address(ValueObject):
+        street = String(required=True)
+        coordinates = ValueObjectField(Coordinates)
+
+    domain.register(Address)
+
+    class Store(Aggregate):
         name = String(required=True)
-        address = ValueObject(Address)
+        address = ValueObjectField(Address)
+
+    domain.register(Store)
 
     domain.init(traverse=False)
     return SimpleNamespace(domain=domain, Address=Address, Store=Store)

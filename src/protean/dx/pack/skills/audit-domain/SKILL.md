@@ -165,8 +165,8 @@ more than one aggregate class.
 instead of string references.
 
 **Signals**:
-- `@domain.command(part_of=OrderAggregate)` (a class reference where a string would do)
-- `@domain.event(part_of=Order)` where `Order` is imported at top of file
+- `class MyCommand(Command, part_of=OrderAggregate)` (a class reference where a string would do)
+- `class MyEvent(Event, part_of=Order)` where `Order` is imported at top of file
 - `from .order import Order` in command/event files
 
 **Severity**: LOW
@@ -189,7 +189,7 @@ instead of string references.
 **Detect**: Events without `__version__` attribute, especially in production codebases.
 
 **Signals**:
-- `@domain.event` classes without `__version__`
+- `Event` subclasses without `__version__`
 - Events that have been modified (fields added/removed) without version bump
 - Missing upcasters for versioned events
 
@@ -217,7 +217,7 @@ Run it as [Start with `protean check`](#start-with-protean-check) describes, and
 
 ### Step 2: Discover domain files
 
-Find all Python files containing `@domain.` decorators or importing from `protean`:
+Find all Python files that import from `protean`:
 
 ```
 src/**/
@@ -288,23 +288,21 @@ Prioritize fixes by:
 A domain with these elements:
 
 ```python
+from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import ValidationError
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     buyer_id = Identifier(required=True)
     total = Decimal(precision=19, scale=4)
     status = String(default="DRAFT")
 
 
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     quantity = Integer(default=0)
 
 
-@domain.command(part_of=Order)
-class PlaceOrder:
+class PlaceOrder(Command, part_of=Order):
     buyer_id = Identifier(required=True)
     product_id = Identifier(required=True)
     quantity = Integer(required=True)
@@ -314,8 +312,7 @@ class PlaceOrder:
 and this handler:
 
 ```python
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command):
         if len(command.items) == 0:
@@ -333,9 +330,9 @@ class OrderCommandHandler:
 Would produce:
 
 ```
-CRITICAL: Transaction boundary violation: handler modifies both Order and Inventory (lines 12-14)
-HIGH: Logic leak: validation and calculation in handler, not aggregate (lines 5-9)
-HIGH: Missing events: Inventory update should be event-driven, not direct (lines 12-14)
+CRITICAL: Transaction boundary violation: handler modifies both Order and Inventory (lines 9-13)
+HIGH: Logic leak: validation and calculation in handler, not aggregate (lines 4-8)
+HIGH: Missing events: Inventory update should be event-driven, not direct (lines 11-13)
 MEDIUM: AGGREGATE_WITHOUT_COMMAND_HANDLER on Inventory (from check)
 LOW: AGGREGATE_NO_INVARIANTS on Order and Inventory (from check)
 ```
@@ -344,7 +341,7 @@ LOW: AGGREGATE_NO_INVARIANTS on Order and Inventory (from check)
 
 ## Examples
 
-- [Sample codebase to audit](assets/audit_sample_codebase.py) and [the refactored result](assets/audit_sample_refactored.py)
+- [Sample codebase to audit](assets/audit_sample_codebase/domain.py) and [the refactored result](assets/audit_sample_refactored/domain.py)
 
 ## Detailed references
 

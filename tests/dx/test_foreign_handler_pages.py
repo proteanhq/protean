@@ -50,9 +50,10 @@ DOCS_PAGES = tuple(
 )
 
 FENCE = re.compile(r"^([ \t]*)```[^\n]*\n(.*?)^\1```", re.MULTILINE | re.DOTALL)
-# Matches the decorator form and the class form, ``class X(EventHandler, ...):``.
+# Matches the decorator form and the class form, ``class X(EventHandler, ...):``,
+# with the class body on the same line or the next.
 EVENT_HANDLER = re.compile(
-    r"(?:event_handler\(|\(EventHandler,)(.*?)\):?[ \t]*(?:#[^\n]*)?\n", re.DOTALL
+    r"(?:event_handler\(|\(\s*EventHandler\s*,)(.*?)\)(?::[^\n]*)?\n", re.DOTALL
 )
 HANDLE = re.compile(r"@handle\((.*?)\)")
 CODE = "EVENT_HANDLER_FOREIGN_EVENT"
@@ -120,10 +121,9 @@ def test_the_scan_finds_an_unlabelled_foreign_handler() -> None:
     page = (
         "Sync the stock:\n\n"
         "```python\n"
-        "@domain.event_handler(\n"
-        "    part_of=Inventory, stream_category=Order.meta_.stream_category\n"
-        ")\n"
-        "class OrderEventsHandler:\n"
+        "class OrderEventsHandler(\n"
+        "    EventHandler, part_of=Inventory, stream_category=Order.meta_.stream_category\n"
+        "):\n"
         "    @handle(OrderShipped)\n"
         "    def on_shipped(self, event): ...\n"
         "```\n"
@@ -135,12 +135,10 @@ def test_the_scan_accepts_a_labelled_anti_pattern_and_an_any_handler() -> None:
     page = (
         f"Wrong: `check` reports this as `{CODE}`.\n\n"
         "```python\n"
-        "@domain.event_handler(part_of=Inventory, stream_category='order')\n"
-        "class OrderEventsHandler: ...\n"
+        "class OrderEventsHandler(EventHandler, part_of=Inventory, stream_category='order'): ...\n"
         "```\n\n"
         "```python\n"
-        "@domain.event_handler(part_of=AuditLog, stream_category='task')\n"
-        "class TaskAuditor:\n"
+        "class TaskAuditor(EventHandler, part_of=AuditLog, stream_category='task'):\n"
         '    @handle("$any")\n'
         "    def on_any(self, event): ...\n"
         "```\n"
@@ -152,24 +150,21 @@ def test_a_label_does_not_carry_over_to_the_next_block() -> None:
     page = (
         f"Wrong: `check` reports this as `{CODE}`.\n\n"
         "```python\n"
-        "@domain.event_handler(part_of=Inventory, stream_category='order')\n"
-        "class OrderEventsHandler: ...\n"
+        "class OrderEventsHandler(EventHandler, part_of=Inventory, stream_category='order'): ...\n"
         "```\n\n"
         "```python\n"
-        "@domain.event_handler(part_of=Billing, stream_category='order')\n"
-        "class OrderBilling:\n"
+        "class OrderBilling(EventHandler, part_of=Billing, stream_category='order'):\n"
         "    @handle(OrderPlaced)\n"
         "    def on_placed(self, event): ...\n"
         "```\n"
     )
-    assert _unlabelled_foreign_handlers(page) == [8]
+    assert _unlabelled_foreign_handlers(page) == [7]
 
 
 def test_the_scan_finds_a_foreign_event_beside_an_any_handler() -> None:
     page = (
         "```python\n"
-        "@domain.event_handler(part_of=AuditLog, stream_category='task')\n"
-        "class TaskAuditor:\n"
+        "class TaskAuditor(EventHandler, part_of=AuditLog, stream_category='task'):\n"
         "    @handle(TaskCreated)\n"
         "    def on_created(self, event): ...\n"
         "\n"
@@ -183,13 +178,11 @@ def test_the_scan_finds_a_foreign_event_beside_an_any_handler() -> None:
 def test_the_scan_finds_a_foreign_handler_after_an_any_handler() -> None:
     page = (
         "```python\n"
-        "@domain.event_handler(part_of=AuditLog, stream_category='task')\n"
-        "class TaskAuditor:\n"
+        "class TaskAuditor(EventHandler, part_of=AuditLog, stream_category='task'):\n"
         '    @handle("$any")\n'
         "    def on_any(self, event): ...\n"
         "\n"
-        "@domain.event_handler(part_of=Inventory, stream_category='order')\n"
-        "class OrderEventsHandler:\n"
+        "class OrderEventsHandler(EventHandler, part_of=Inventory, stream_category='order'):\n"
         "    @handle(OrderShipped)\n"
         "    def on_shipped(self, event): ...\n"
         "```\n"

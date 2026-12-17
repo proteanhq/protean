@@ -19,10 +19,10 @@ globs: "**/*.py"
   when it is in scope. A string works there too and resolves at `init`:
   ```python
   # Good
-  @domain.event(part_of="Order")
+  class OrderPlaced(Event, part_of="Order"): ...
 
   # Bad — causes circular import issues
-  @domain.event(part_of=Order)
+  class OrderPlaced(Event, part_of=Order): ...
   ```
 
 ## Fields
@@ -53,4 +53,4 @@ globs: "**/*.py"
 ## Domain Context
 
 - Always wrap domain operations in `domain.domain_context()`
-- Use `domain.init(traverse=False)` in tests when registering elements manually
+- In tests, import elements from the project package and set up the domain with `DomainFixture` from `protean.integrations.pytest`. A test module declares no element classes

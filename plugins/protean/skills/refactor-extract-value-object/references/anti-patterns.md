@@ -7,16 +7,14 @@ Extracting VOs where none are needed:
 ```python
 # fragment
 # Bad: VO for a single field with no behavior
-@domain.value_object
-class CustomerName:
+class CustomerName(ValueObject):
     value = String(required=True)
 # Just use: name = String(required=True) on the aggregate
 ```
 
 ```python
 # Good: VO when there IS behavior or multiple fields
-@domain.value_object
-class PersonName:
+class PersonName(ValueObject):
     first = String(required=True)
     last = String(required=True)
 
@@ -30,13 +28,13 @@ Extracting in one place but not another:
 
 ```python
 # fragment
-# Inconsistent: Money on aggregate but not on entity
-@domain.aggregate
-class Order:
-    total = ValueObject(Money)  # Extracted
+from protean.fields import ValueObject as ValueObjectField
 
-@domain.entity(part_of="Order")
-class LineItem:
+# Inconsistent: Money on aggregate but not on entity
+class Order(Aggregate):
+    total = ValueObjectField(Money)  # Extracted
+
+class LineItem(Entity, part_of="Order"):
     unit_price_amount = Decimal(precision=19, scale=4)  # Still primitive!
     unit_price_currency = String()
 ```

@@ -182,13 +182,11 @@ and natural keys, in place of the auto-generated id
 
 **Examples**:
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     # Custom identifier instead of auto id
     order_number: String(required=True, identifier=True)
 
-@domain.aggregate(auto_add_id_field=False)
-class Product:
+class Product(Aggregate, auto_add_id_field=False):
     # Disable auto id, use custom
     sku: String(required=True, identifier=True)
 ```
@@ -202,8 +200,9 @@ Value objects have no identity, so they take no identifier field.
 
 **Examples**:
 ```python
-@domain.aggregate
-class Article:
+domain = Domain(name="List")
+
+class Article(Aggregate):
     title: String(required=True, max_length=200)
 
     # List of strings
@@ -212,7 +211,7 @@ class Article:
     # List of integers
     scores: List(content_type=Integer)
 
-domain.init(traverse=False)
+domain.init()
 
 # Usage
 with domain.domain_context():
@@ -226,12 +225,13 @@ fields for structured data, and use a value object or an entity for a complex ob
 
 **Examples**:
 ```python
-@domain.aggregate
-class Gadget:
+domain = Domain(name="Dict")
+
+class Gadget(Aggregate):
     name: String(required=True, max_length=100)
     metadata: Dict()
 
-domain.init(traverse=False)
+domain.init()
 
 # Usage
 with domain.domain_context():

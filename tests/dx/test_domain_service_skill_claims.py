@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from protean import Domain, dx, invariant
+from protean import Aggregate, Domain, DomainService, dx, invariant
 from protean.exceptions import ValidationError
 from protean.fields import Integer
 
@@ -25,16 +25,17 @@ def _domain_with_service():
     domain = Domain(name="DomainServiceClaims")
     calls: list[str] = []
 
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate):
         total = Integer(default=0)
 
-    @domain.aggregate
-    class Inventory:
+    domain.register(Order)
+
+    class Inventory(Aggregate):
         quantity = Integer(default=0)
 
-    @domain.domain_service(part_of=[Order, Inventory])
-    class Fulfillment:
+    domain.register(Inventory)
+
+    class Fulfillment(DomainService, part_of=[Order, Inventory]):
         # Protean attaches the invariants at registration. __init__ needs no
         # super().__init__() call.
         def __init__(self, order, inventory):
@@ -59,6 +60,8 @@ def _domain_with_service():
 
         def _private_helper(self):
             return "private"
+
+    domain.register(Fulfillment)
 
     domain.init(traverse=False)
     return domain, Order, Inventory, Fulfillment, calls
@@ -102,13 +105,15 @@ def _domain_with_post_invariant(helper_name: str):
     domain = Domain(name="DomainServicePostInvariant")
     calls: list[int] = []
 
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate):
         total = Integer(default=0)
 
-    @domain.aggregate
-    class Inventory:
+    domain.register(Order)
+
+    class Inventory(Aggregate):
         quantity = Integer(default=0)
+
+    domain.register(Inventory)
 
     class Pricing:
         def __init__(self, order, inventory):
@@ -167,16 +172,17 @@ def test_class_method_does_not_run_the_service_invariants():
     domain = Domain(name="DomainServiceClassMethod")
     calls: list[str] = []
 
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate):
         total = Integer(default=0)
 
-    @domain.aggregate
-    class Inventory:
+    domain.register(Order)
+
+    class Inventory(Aggregate):
         quantity = Integer(default=0)
 
-    @domain.domain_service(part_of=[Order, Inventory])
-    class Pricing:
+    domain.register(Inventory)
+
+    class Pricing(DomainService, part_of=[Order, Inventory]):
         @invariant.pre
         def always_fails(self):
             calls.append("always_fails")
@@ -186,6 +192,8 @@ def test_class_method_does_not_run_the_service_invariants():
         def reprice(cls, order, inventory):
             order.total = inventory.quantity
             return order
+
+    domain.register(Pricing)
 
     domain.init(traverse=False)
 
@@ -200,25 +208,28 @@ def _class_method_service():
     domain = Domain(name="DomainServiceClassMethodWrapped")
     calls: list[str] = []
 
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate):
         total = Integer(default=0)
 
         @invariant.pre
         def order_pre(self):
             calls.append("order_pre")
 
-    @domain.aggregate
-    class Inventory:
+    domain.register(Order)
+
+    class Inventory(Aggregate):
         quantity = Integer(default=0)
 
-    @domain.domain_service(part_of=[Order, Inventory])
-    class Pricing:
+    domain.register(Inventory)
+
+    class Pricing(DomainService, part_of=[Order, Inventory]):
         # The method only reads, because setting a field on the order would
         # also run the order's pre invariants.
         @classmethod
         def quote(cls, order, inventory):
             return order.total + inventory.quantity
+
+    domain.register(Pricing)
 
     domain.init(traverse=False)
     return domain, Order, Inventory, Pricing, calls
@@ -265,16 +276,17 @@ def test_underscore_helper_is_not_wrapped():
 def test_invariant_calling_a_public_helper_stops_at_the_recursion_limit():
     domain = Domain(name="DomainServiceRecursion")
 
-    @domain.aggregate
-    class Order:
+    class Order(Aggregate):
         total = Integer(default=0)
 
-    @domain.aggregate
-    class Inventory:
+    domain.register(Order)
+
+    class Inventory(Aggregate):
         quantity = Integer(default=0)
 
-    @domain.domain_service(part_of=[Order, Inventory])
-    class Fulfillment:
+    domain.register(Inventory)
+
+    class Fulfillment(DomainService, part_of=[Order, Inventory]):
         def __init__(self, order, inventory):
             self.order = order
             self.inventory = inventory
@@ -286,6 +298,8 @@ def test_invariant_calling_a_public_helper_stops_at_the_recursion_limit():
 
         def stock(self):
             return self.inventory.quantity
+
+    domain.register(Fulfillment)
 
     domain.init(traverse=False)
 

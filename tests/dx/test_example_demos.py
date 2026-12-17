@@ -40,6 +40,11 @@ if not PACK_ROOT.is_dir():
 DEMO_GUARD = 'if __name__ == "__main__":'
 
 
+def _asset_files() -> list[Path]:
+    """Return every Python file in an asset folder, ``app.py`` entry points too."""
+    return sorted(SKILLS_ROOT.glob("*/assets/**/*.py"))
+
+
 def _demo_block(path: Path) -> str | None:
     source = path.read_text(encoding="utf-8")
     start = source.find(f"\n{DEMO_GUARD}\n")
@@ -49,7 +54,7 @@ def _demo_block(path: Path) -> str | None:
 def _discover_demos() -> dict[str, bool]:
     """Map each asset with a demo block to whether the demo serves an app."""
     demos = {}
-    for path in sorted(SKILLS_ROOT.glob("*/assets/*.py")):
+    for path in _asset_files():
         block = _demo_block(path)
         if block is not None:
             demos[str(path.relative_to(SKILLS_ROOT))] = "uvicorn.run(" in block
@@ -100,7 +105,7 @@ def test_every_asset_with_a_main_guard_is_discovered():
     # comment. This test catches the demo that discovery dropped.
     guarded = sorted(
         str(path.relative_to(SKILLS_ROOT))
-        for path in SKILLS_ROOT.glob("*/assets/*.py")
+        for path in _asset_files()
         if '__name__ == "__main__"' in path.read_text(encoding="utf-8")
     )
     assert guarded == sorted(DEMOS)

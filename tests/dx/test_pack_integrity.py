@@ -1,6 +1,6 @@
 """Check the internal references inside the DX pack.
 
-``test_examples.py`` proves that every ``assets/*.py`` builds a real domain.
+``test_examples.py`` proves that every asset's ``domain.py`` builds a real domain.
 ``test_pack.py`` proves that the skill, references and rules layers survive a
 re-sync. This module checks that a skill's own links point at files that exist.
 It fails on a dangling internal reference, on an asset or reference page that no
@@ -264,12 +264,12 @@ def _reachable_files(root: Path, skill: str, skill_dir: Path) -> set[str]:
 def _skill_asset_and_reference_files(root: Path, skill_dir: Path) -> list[str]:
     """Return the pack-relative asset and reference files a skill ships.
 
-    Excludes ``assets/__init__.py`` package markers, which are never linked and
-    define no example (the example runner skips them too).
+    The asset files are every ``.py`` file under ``assets/`` at any depth,
+    apart from ``__init__.py`` package markers, which are never linked.
     """
     files: list[str] = [
         path.relative_to(root).as_posix()
-        for path in sorted((skill_dir / ASSETS_DIR).glob("*.py"))
+        for path in sorted((skill_dir / ASSETS_DIR).rglob("*.py"))
         if path.is_file() and path.name != "__init__.py"
     ]
     files += [
@@ -583,12 +583,30 @@ def test_reference_style_link_is_outside_the_contract(tmp_path):
 
 def test_orphaned_asset_is_named(tmp_path):
     root = _make_pack(tmp_path)
-    _add_skill(root, "alpha", "No links here.", assets={"orphan.py": "x = 1\n"})
+    _add_skill(root, "alpha", "No links here.", assets={"orphan/domain.py": "x = 1\n"})
 
     report = scan_pack(root)
 
     assert report.dangling == []
-    assert report.orphans == [f"{SKILLS_DIR}/alpha/{ASSETS_DIR}/orphan.py"]
+    assert report.orphans == [f"{SKILLS_DIR}/alpha/{ASSETS_DIR}/orphan/domain.py"]
+
+
+@pytest.mark.parametrize(
+    "orphan", ["shop/sales/domain.py", "scaffold_x/tests/test_order.py"]
+)
+def test_orphaned_nested_asset_is_named(tmp_path, orphan):
+    root = _make_pack(tmp_path)
+    _add_skill(
+        root,
+        "alpha",
+        "See [example](assets/shop/domain.py).",
+        assets={"shop/domain.py": "x = 1\n", orphan: "x = 1\n"},
+    )
+
+    report = scan_pack(root)
+
+    assert report.dangling == []
+    assert report.orphans == [f"{SKILLS_DIR}/alpha/{ASSETS_DIR}/{orphan}"]
 
 
 def test_skill_missing_verify_link_is_named(tmp_path):

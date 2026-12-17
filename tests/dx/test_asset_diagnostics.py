@@ -1,9 +1,8 @@
 """Run ``Domain.check`` on every DX-pack skill asset and hold its findings.
 
-``tests/dx/test_examples.py`` proves each ``skills/*/assets/*.py`` initializes.
-This test runs ``Domain.check(traverse=False)`` on each asset's domains and
-collects every validation error and every diagnostic at level ``warning`` or
-``error``. When the IR fails to build, ``check`` reports that as an error on
+``tests/dx/test_examples.py`` proves each asset's ``domain.py`` initializes.
+This test runs ``Domain.check()`` on each asset's domain and collects every
+validation error and every diagnostic at level ``warning`` or ``error``. When the IR fails to build, ``check`` reports that as an error on
 the ``to_ir`` element, and the test records it as ``IR_BUILD_FAILED`` for that
 asset.
 
@@ -32,6 +31,7 @@ from pathlib import Path
 import pytest
 
 from protean import dx
+from tests.dx.support import discover_assets as discover_examples
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -58,7 +58,11 @@ COMPLETENESS_CODES = frozenset(
 # error code, for a domain whose validation passes but whose IR fails to build.
 IR_BUILD_FAILED = "IR_BUILD_FAILED"
 
-EXEMPT_NAMES = frozenset({"saga_before_unclosed.py", "audit_sample_codebase.py"})
+# Asset folders exempt by name. Every asset file is ``domain.py``. The domain
+# of ``missing_identifier`` fails its own ``init()`` on purpose.
+EXEMPT_NAMES = frozenset(
+    {"saga_before_unclosed", "audit_sample_codebase", "missing_identifier"}
+)
 
 # (asset path relative to the skills root, diagnostic code). Each entry is a
 # finding the asset has today. Fix the asset, then delete the entry.
@@ -67,20 +71,13 @@ ALLOWLIST: frozenset[tuple[str, str]] = frozenset()
 
 def is_exempt(path: Path) -> bool:
     """Return whether the asset shows a problem on purpose."""
-    return path.name.endswith("_before.py") or path.name in EXEMPT_NAMES
+    folder = path.parent.name
+    return folder.endswith("_before") or folder in EXEMPT_NAMES
 
 
 def discover_assets(skills_root: Path) -> list[Path]:
-    """Every non-exempt ``*/assets/*.py`` under ``skills_root``, sorted.
-
-    A package ``__init__.py`` and the pytest ``conftest.py`` define no domain
-    and are skipped.
-    """
-    return sorted(
-        path
-        for path in skills_root.glob("*/assets/*.py")
-        if path.name not in ("__init__.py", "conftest.py") and not is_exempt(path)
-    )
+    """Every non-exempt example domain file under ``skills_root``, sorted."""
+    return [path for path in discover_examples(skills_root) if not is_exempt(path)]
 
 
 # The script the child interpreter runs.
@@ -159,12 +156,16 @@ def evaluate(report: dict, allowlist: frozenset[tuple[str, str]]) -> list[str]:
 
 def test_asset_discovery_is_not_vacuous():
     assets = discover_assets(SKILLS_ROOT)
+    # A walk apart from the glob in ``discover_examples``, so a broken glob
+    # shows up as a count mismatch.
     every = [
         path
-        for skill in SKILLS_ROOT.iterdir()
-        if (skill / "assets").is_dir()
-        for path in (skill / "assets").iterdir()
-        if path.suffix == ".py" and path.name not in ("__init__.py", "conftest.py")
+        for path in SKILLS_ROOT.rglob("domain.py")
+        if path.relative_to(SKILLS_ROOT).parts[1] == "assets"
+        and not (
+            path.relative_to(SKILLS_ROOT).parts[0] == "generate-test-scaffold"
+            and path.relative_to(SKILLS_ROOT).parts[2].startswith("scaffold_")
+        )
     ]
     exempt = [path for path in every if is_exempt(path)]
     assert assets, "discovered no assets under the DX pack"
@@ -191,10 +192,10 @@ _COMPLETENESS_ONLY_ASSET = (DIAGNOSTIC_ASSETS / "completeness_only.py").read_tex
 )
 
 
-def _write_asset(root: Path, name: str, source: str) -> Path:
-    assets_dir = root / "skill" / "assets"
-    assets_dir.mkdir(parents=True, exist_ok=True)
-    path = assets_dir / name
+def _write_asset(root: Path, case: str, source: str) -> Path:
+    case_dir = root / "skill" / "assets" / case
+    case_dir.mkdir(parents=True, exist_ok=True)
+    path = case_dir / "domain.py"
     path.write_text(source, encoding="utf-8")
     return path
 
@@ -206,10 +207,10 @@ def _check(root: Path, tmp_path: Path, allowlist=frozenset()) -> list[str]:
 
 def test_an_unlisted_warning_fails_and_names_asset_and_code(tmp_path):
     root = tmp_path / "skills"
-    _write_asset(root, "foreign.py", _FOREIGN_EVENT_ASSET)
+    _write_asset(root, "foreign", _FOREIGN_EVENT_ASSET)
     assert _check(root, tmp_path) == [
         (
-            "skill/assets/foreign.py: reports EVENT_HANDLER_FOREIGN_EVENT, which is "
+            "skill/assets/foreign/domain.py: reports EVENT_HANDLER_FOREIGN_EVENT, which is "
             "not on the allowlist"
         )
     ]
@@ -224,10 +225,10 @@ def test_a_warning_read_from_source_is_reported(tmp_path):
     # The rule reads the repository's method body, so it only fires when the
     # asset's module source can be found during ``check``.
     root = tmp_path / "skills"
-    _write_asset(root, "unindexed.py", _UNINDEXED_FILTER_ASSET)
+    _write_asset(root, "unindexed", _UNINDEXED_FILTER_ASSET)
     assert _check(root, tmp_path) == [
         (
-            "skill/assets/unindexed.py: reports UNINDEXED_FILTER_PATH, which is not "
+            "skill/assets/unindexed/domain.py: reports UNINDEXED_FILTER_PATH, which is not "
             "on the allowlist"
         )
     ]
@@ -237,30 +238,34 @@ def test_a_warning_read_from_source_is_reported(tmp_path):
 
 def test_a_listed_warning_passes(tmp_path):
     root = tmp_path / "skills"
-    _write_asset(root, "foreign.py", _FOREIGN_EVENT_ASSET)
-    allowlist = frozenset({("skill/assets/foreign.py", "EVENT_HANDLER_FOREIGN_EVENT")})
+    _write_asset(root, "foreign", _FOREIGN_EVENT_ASSET)
+    allowlist = frozenset(
+        {("skill/assets/foreign/domain.py", "EVENT_HANDLER_FOREIGN_EVENT")}
+    )
     assert _check(root, tmp_path, allowlist) == []
 
 
 def test_only_completeness_codes_pass_without_an_entry(tmp_path):
     root = tmp_path / "skills"
-    _write_asset(root, "lonely.py", _COMPLETENESS_ONLY_ASSET)
+    _write_asset(root, "lonely", _COMPLETENESS_ONLY_ASSET)
     report = collect_codes(root, discover_assets(root), tmp_path)
     # The completeness code really fires; the guard ignores it.
     assert report["codes"] == {
-        "skill/assets/lonely.py": ["AGGREGATE_WITHOUT_COMMAND_HANDLER"]
+        "skill/assets/lonely/domain.py": ["AGGREGATE_WITHOUT_COMMAND_HANDLER"]
     }
     assert evaluate(report, frozenset()) == []
 
 
 def test_a_listed_code_that_no_longer_fires_fails(tmp_path):
     root = tmp_path / "skills"
-    _write_asset(root, "lonely.py", _COMPLETENESS_ONLY_ASSET)
-    allowlist = frozenset({("skill/assets/lonely.py", "EVENT_HANDLER_FOREIGN_EVENT")})
+    _write_asset(root, "lonely", _COMPLETENESS_ONLY_ASSET)
+    allowlist = frozenset(
+        {("skill/assets/lonely/domain.py", "EVENT_HANDLER_FOREIGN_EVENT")}
+    )
     assert _check(root, tmp_path, allowlist) == [
         (
-            "skill/assets/lonely.py: no longer reports EVENT_HANDLER_FOREIGN_EVENT; "
-            "remove ('skill/assets/lonely.py', 'EVENT_HANDLER_FOREIGN_EVENT') from "
+            "skill/assets/lonely/domain.py: no longer reports EVENT_HANDLER_FOREIGN_EVENT; "
+            "remove ('skill/assets/lonely/domain.py', 'EVENT_HANDLER_FOREIGN_EVENT') from "
             "the allowlist"
         )
     ]
@@ -268,18 +273,18 @@ def test_a_listed_code_that_no_longer_fires_fails(tmp_path):
 
 def test_a_listed_asset_that_is_gone_fails(tmp_path):
     root = tmp_path / "skills"
-    _write_asset(root, "lonely.py", _COMPLETENESS_ONLY_ASSET)
-    allowlist = frozenset({("skill/assets/gone.py", "UPCASTER_GAP")})
+    _write_asset(root, "lonely", _COMPLETENESS_ONLY_ASSET)
+    allowlist = frozenset({("skill/assets/gone/domain.py", "UPCASTER_GAP")})
     assert _check(root, tmp_path, allowlist) == [
         (
-            "skill/assets/gone.py: is on the allowlist for UPCASTER_GAP but was not "
+            "skill/assets/gone/domain.py: is on the allowlist for UPCASTER_GAP but was not "
             "checked; remove the entry"
         )
     ]
 
 
 @pytest.mark.parametrize(
-    "name", ["thing_before.py", "saga_before_unclosed.py", "audit_sample_codebase.py"]
+    "name", ["thing_before", "saga_before_unclosed", "audit_sample_codebase"]
 )
 def test_an_exempt_asset_with_a_warning_passes(tmp_path, name):
     root = tmp_path / "skills"
@@ -290,10 +295,10 @@ def test_an_exempt_asset_with_a_warning_passes(tmp_path, name):
 
 def test_an_asset_that_raises_is_reported(tmp_path):
     root = tmp_path / "skills"
-    _write_asset(root, "lonely.py", _COMPLETENESS_ONLY_ASSET)
-    _write_asset(root, "broken.py", "raise ValueError('boom')\n")
+    _write_asset(root, "lonely", _COMPLETENESS_ONLY_ASSET)
+    _write_asset(root, "broken", "raise ValueError('boom')\n")
     assert _check(root, tmp_path) == [
-        "skill/assets/broken.py: could not be checked: ValueError: boom"
+        "skill/assets/broken/domain.py: could not be checked: ValueError: boom"
     ]
 
 
@@ -304,10 +309,10 @@ _DUPLICATE_HANDLER_ASSET = (DIAGNOSTIC_ASSETS / "duplicate_handler.py").read_tex
 
 def test_a_validation_error_is_reported(tmp_path):
     root = tmp_path / "skills"
-    _write_asset(root, "duplicate.py", _DUPLICATE_HANDLER_ASSET)
+    _write_asset(root, "duplicate", _DUPLICATE_HANDLER_ASSET)
     assert _check(root, tmp_path) == [
         (
-            "skill/assets/duplicate.py: reports IncorrectUsageError, which is not on "
+            "skill/assets/duplicate/domain.py: reports IncorrectUsageError, which is not on "
             "the allowlist"
         )
     ]
@@ -318,41 +323,38 @@ _IR_FAILURE_ASSET = (DIAGNOSTIC_ASSETS / "ir_failure.py").read_text(encoding="ut
 
 def test_an_ir_build_failure_is_reported(tmp_path):
     root = tmp_path / "skills"
-    _write_asset(root, "unbuildable.py", _IR_FAILURE_ASSET)
+    _write_asset(root, "unbuildable", _IR_FAILURE_ASSET)
     problems = _check(root, tmp_path)
     assert problems == [
         (
-            "skill/assets/unbuildable.py: reports IR_BUILD_FAILED, which is not on "
+            "skill/assets/unbuildable/domain.py: reports IR_BUILD_FAILED, which is not on "
             "the allowlist (AttributeError: 'str' object has no attribute '__module__')"
         )
     ]
-    allowlist = frozenset({("skill/assets/unbuildable.py", IR_BUILD_FAILED)})
+    allowlist = frozenset({("skill/assets/unbuildable/domain.py", IR_BUILD_FAILED)})
     assert _check(root, tmp_path, allowlist) == []
 
 
 def test_an_asset_without_a_domain_is_reported(tmp_path):
     root = tmp_path / "skills"
-    _write_asset(root, "plain.py", "x = 1\n")
+    _write_asset(root, "plain", "x = 1\n")
     assert _check(root, tmp_path) == [
         (
-            "skill/assets/plain.py: could not be checked: RuntimeError: asset defines "
-            "no Domain"
+            "skill/assets/plain/domain.py: could not be checked: RuntimeError: asset "
+            "defines 0 Domains, not one"
         )
     ]
 
 
-def test_every_domain_in_an_asset_is_checked(tmp_path):
+def test_an_asset_with_two_domains_is_reported(tmp_path):
     root = tmp_path / "skills"
     source = (
-        _COMPLETENESS_ONLY_ASSET.replace("domain =", "first =").replace(
-            "@domain.", "@first."
-        )
-        + _FOREIGN_EVENT_ASSET
+        _COMPLETENESS_ONLY_ASSET.replace("domain =", "first =") + _FOREIGN_EVENT_ASSET
     )
-    _write_asset(root, "two.py", source)
+    _write_asset(root, "two", source)
     assert _check(root, tmp_path) == [
         (
-            "skill/assets/two.py: reports EVENT_HANDLER_FOREIGN_EVENT, which is not on "
-            "the allowlist"
+            "skill/assets/two/domain.py: could not be checked: RuntimeError: asset "
+            "defines 2 Domains, not one"
         )
     ]

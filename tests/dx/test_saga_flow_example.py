@@ -1,26 +1,24 @@
 """Run ``check`` and the saga flow on the add-saga-flow before and after assets.
 
 ``test_examples.py`` only initializes each asset. Both assets define events and
-aggregates with the same names. Each asset runs under its own ``run_name``,
-which gives its registrations a separate namespace. The runner mirrors
-``test_examples.py``.
+aggregates with the same names. Each asset loads as its own module, which gives
+its registrations a separate namespace.
 """
 
 from __future__ import annotations
 
 import ast
 import re
-import runpy
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from protean import dx
-from protean.core.event import BaseEvent
+from protean import Event, dx
 from protean.domain import Domain
 from protean.ir.builder import IRBuilder
 from protean.utils.sync_dispatch import dispatch_events_sync
+from tests.dx.support import load_asset, module_name_for
 
 # The tests build their domains from package data and skip the autouse
 # ``test_domain`` fixture and its setup cost.
@@ -39,18 +37,16 @@ if not PACK_ROOT.is_dir():
     )
 
 
-def _load(asset_name: str, run_name: str) -> tuple[dict[str, Any], Domain]:
-    """Run one saga asset and return its namespace and its initialized domain."""
-    namespace = runpy.run_path(str(ASSETS_DIR / asset_name), run_name=run_name)
+def _load(asset_name: str) -> tuple[dict[str, Any], Domain]:
+    """Load one saga asset and return its namespace and its initialized domain."""
+    namespace = vars(load_asset(ASSETS_DIR / asset_name))
     domains = [value for value in namespace.values() if isinstance(value, Domain)]
     assert len(domains) == 1, f"{asset_name} must define exactly one Domain"
-    domain = domains[0]
-    domain.init(traverse=False)
-    return namespace, domain
+    return namespace, domains[0]
 
 
-def _build_ir(asset_name: str, run_name: str) -> dict:
-    _, domain = _load(asset_name, run_name)
+def _build_ir(asset_name: str) -> dict:
+    _, domain = _load(asset_name)
     return IRBuilder(domain).build()
 
 
@@ -82,19 +78,22 @@ def _run_saga(namespace: dict[str, Any], domain: Domain, order_id: str, total: f
 
 
 def test_before_asset_reports_process_manager_unclosed():
-    ir = _build_ir("saga_before_unclosed.py", "_saga_before_")
+    ir = _build_ir("saga_before_unclosed/domain.py")
 
     findings = _findings(ir, "PROCESS_MANAGER_UNCLOSED")
     assert len(findings) > 0, "the before asset must report PROCESS_MANAGER_UNCLOSED"
     finding = findings[0]
-    # Pin the full FQN, run_name prefix included, so a cross-contaminated PM from
+    # Pin the full FQN, module name included, so a cross-contaminated PM from
     # the after asset (``_saga_after_.OrderFulfillmentPM``) cannot satisfy this.
-    assert finding["element"] == "_saga_before_.OrderFulfillmentPM"
+    assert (
+        finding["element"]
+        == f"{module_name_for(ASSETS_DIR / 'saga_before_unclosed/domain.py')}.OrderFulfillmentPM"
+    )
     assert finding["level"] == "info"
 
 
 def test_after_asset_clears_process_manager_unclosed():
-    ir = _build_ir("saga_after_closed.py", "_saga_after_")
+    ir = _build_ir("saga_after_closed/domain.py")
 
     assert _findings(ir, "PROCESS_MANAGER_UNCLOSED") == [], (
         "the after asset closes the saga with end=True handlers, so "
@@ -108,7 +107,7 @@ def test_after_asset_reports_no_warnings():
     Two such warnings are an unhandled command (``UNUSED_COMMAND``) and an
     aggregate that no command reaches (``AGGREGATE_WITHOUT_COMMAND_HANDLER``).
     """
-    ir = _build_ir("saga_after_closed.py", "_saga_after_warnings_")
+    ir = _build_ir("saga_after_closed/domain.py")
 
     warnings = [d for d in ir["diagnostics"] if d["level"] in ("warning", "error")]
     assert warnings == [], [(d["code"], d["element"]) for d in warnings]
@@ -118,7 +117,7 @@ def test_before_asset_reports_no_warnings():
     # The before asset isolates one diagnostic. A warning of its own would hide
     # which ``check`` finding the lesson is about. Two such warnings are an
     # unhandled command and an aggregate that no command reaches.
-    ir = _build_ir("saga_before_unclosed.py", "_saga_before_warnings_")
+    ir = _build_ir("saga_before_unclosed/domain.py")
 
     warnings = [d for d in ir["diagnostics"] if d["level"] in ("warning", "error")]
     assert warnings == [], [(d["code"], d["element"]) for d in warnings]
@@ -182,20 +181,20 @@ def test_the_assets_differ_only_by_the_end_markers():
     # compensating commands with their handlers. The pair then differed by 87
     # lines and taught several changes at once. A reader could not apply the fix
     # to it.
-    assert _code_only("saga_before_unclosed.py", drop_end=True) == _code_only(
-        "saga_after_closed.py", drop_end=True
+    assert _code_only("saga_before_unclosed/domain.py", drop_end=True) == _code_only(
+        "saga_after_closed/domain.py", drop_end=True
     ), (
         "the before asset must be the after asset with the two end=True markers "
         "removed and nothing else changed"
     )
 
     # The after asset carries one marker per terminal path.
-    assert _end_marker_count("saga_after_closed.py") == 2
-    assert _end_marker_count("saga_before_unclosed.py") == 0
+    assert _end_marker_count("saga_after_closed/domain.py") == 2
+    assert _end_marker_count("saga_before_unclosed/domain.py") == 0
 
 
 def test_after_asset_runs_the_success_path():
-    namespace, domain = _load("saga_after_closed.py", "_saga_after_success_")
+    namespace, domain = _load("saga_after_closed/domain.py")
 
     statuses = _run_saga(namespace, domain, order_id="ORD-SUCCESS", total=100.0)
 
@@ -221,7 +220,7 @@ def test_after_asset_runs_the_success_path():
 
 
 def test_after_asset_runs_the_compensating_path():
-    namespace, domain = _load("saga_after_closed.py", "_saga_after_failure_")
+    namespace, domain = _load("saga_after_closed/domain.py")
 
     # Over PAYMENT_LIMIT, so Payment raises PaymentFailed instead of confirming.
     statuses = _run_saga(namespace, domain, order_id="ORD-FAILED", total=900.0)
@@ -250,7 +249,7 @@ def test_after_asset_runs_the_compensating_path():
 def test_before_asset_runs_the_flow_without_closing_it():
     # The open before asset still reaches "fulfilled", so a reader who checks
     # only the status misses the absent ``end=True``.
-    namespace, domain = _load("saga_before_unclosed.py", "_saga_before_run_")
+    namespace, domain = _load("saga_before_unclosed/domain.py")
 
     statuses = _run_saga(namespace, domain, order_id="ORD-OPEN", total=100.0)
 
@@ -273,7 +272,7 @@ def test_before_asset_compensates_without_closing_either():
     # The before asset once lacked its failure terminal. It runs the after asset's
     # compensation and leaves the saga open. Neither terminal closes the saga, so
     # the diagnostic is about the markers alone.
-    namespace, domain = _load("saga_before_unclosed.py", "_saga_before_failure_")
+    namespace, domain = _load("saga_before_unclosed/domain.py")
 
     # Over PAYMENT_LIMIT, so Payment raises PaymentFailed instead of confirming.
     statuses = _run_saga(namespace, domain, order_id="ORD-OPEN-FAIL", total=900.0)
@@ -305,19 +304,19 @@ def _snapshot(domain: Domain) -> dict[str, list[dict[str, Any]]]:
     return snapshot
 
 
-def _stored_events(domain: Domain) -> list[BaseEvent]:
+def _stored_events(domain: Domain) -> list[Event]:
     messages = domain.event_store.read("$all")
     objects = [message.to_domain_object() for message in messages]
-    return [obj for obj in objects if isinstance(obj, BaseEvent)]
+    return [obj for obj in objects if isinstance(obj, Event)]
 
 
 @pytest.mark.parametrize(
     ("asset_name", "total", "last_status"),
     [
-        ("saga_before_unclosed.py", 100.0, "fulfilled"),
-        ("saga_before_unclosed.py", 900.0, "cancelled"),
-        ("saga_after_closed.py", 100.0, "fulfilled"),
-        ("saga_after_closed.py", 900.0, "cancelled"),
+        ("saga_before_unclosed/domain.py", 100.0, "fulfilled"),
+        ("saga_before_unclosed/domain.py", 900.0, "cancelled"),
+        ("saga_after_closed/domain.py", 100.0, "fulfilled"),
+        ("saga_after_closed/domain.py", 900.0, "cancelled"),
     ],
 )
 def test_redelivering_every_event_changes_nothing(
@@ -327,8 +326,7 @@ def test_redelivering_every_event_changes_nothing(
     # first, adds no record and leaves the saga where it ended. The before asset
     # matters most, because its saga stays open and every repeated event reaches
     # a live instance.
-    run_name = f"_saga_redelivery_{Path(asset_name).stem}_{int(total)}_"
-    namespace, domain = _load(asset_name, run_name)
+    namespace, domain = _load(asset_name)
     pm_cls = namespace["OrderFulfillmentPM"]
 
     with domain.domain_context():
@@ -367,7 +365,7 @@ def test_each_create_command_twice_keeps_one_record_and_reports_again(
     # event again. A saga that lost its own transition still gets its reply this
     # way. The repeated RequestPayment carries a different amount and charges
     # nothing. No PlaceOrder runs, so no saga instance reacts to the events.
-    namespace, domain = _load("saga_after_closed.py", f"_saga_repeat_{int(amount)}_")
+    namespace, domain = _load("saga_after_closed/domain.py")
     order_id = "ORD-TWICE"
     commands = [
         (
@@ -417,12 +415,12 @@ def test_each_create_command_twice_keeps_one_record_and_reports_again(
 
 
 @pytest.mark.parametrize(
-    "asset_name", ["saga_before_unclosed.py", "saga_after_closed.py"]
+    "asset_name", ["saga_before_unclosed/domain.py", "saga_after_closed/domain.py"]
 )
 def test_a_repeated_place_order_changes_nothing(asset_name: str):
     # A second PlaceOrder finds the order and returns, so it neither raises nor
     # stores a second order or saga step.
-    namespace, domain = _load(asset_name, f"_saga_place_twice_{Path(asset_name).stem}_")
+    namespace, domain = _load(asset_name)
     pm_cls = namespace["OrderFulfillmentPM"]
 
     with domain.domain_context():
@@ -441,11 +439,11 @@ def test_a_repeated_place_order_changes_nothing(asset_name: str):
 
 
 @pytest.mark.parametrize(
-    "asset_name", ["saga_before_unclosed.py", "saga_after_closed.py"]
+    "asset_name", ["saga_before_unclosed/domain.py", "saga_after_closed/domain.py"]
 )
 def test_two_orders_keep_one_record_each(asset_name: str):
     """Each create handler looks its record up by the order id, so a second order gets records of its own."""
-    namespace, domain = _load(asset_name, f"_saga_two_orders_{Path(asset_name).stem}_")
+    namespace, domain = _load(asset_name)
 
     with domain.domain_context():
         _run_saga(namespace, domain, order_id="ORD-A", total=100.0)
@@ -473,7 +471,7 @@ LOST_TRANSITION_STEPS = {
 # The compensating path stops at payment, so it never reaches the shipment step.
 LOST_TRANSITION_CASES = [
     (asset_name, step, total, last_status)
-    for asset_name in ("saga_before_unclosed.py", "saga_after_closed.py")
+    for asset_name in ("saga_before_unclosed/domain.py", "saga_after_closed/domain.py")
     for step in sorted(LOST_TRANSITION_STEPS)
     for total, last_status in ((100.0, "fulfilled"), (900.0, "cancelled"))
     if not (total > 500.0 and step == "on_payment_confirmed")
@@ -489,8 +487,7 @@ def test_a_saga_whose_command_already_ran_still_completes(
     # The saga issues a command that already ran. The repeat raises the step's
     # event again, so the saga gets its reply and ends.
     commands = LOST_TRANSITION_STEPS[step]
-    run_name = f"_saga_lost_{Path(asset_name).stem}_{step}_{int(total)}_"
-    namespace, domain = _load(asset_name, run_name)
+    namespace, domain = _load(asset_name)
     order_id = "ORD-LOST"
     arguments = {"RequestPayment": {"amount": total}}
 
@@ -506,7 +503,7 @@ def test_a_saga_whose_command_already_ran_still_completes(
 
 
 @pytest.mark.parametrize(
-    "asset_name", ["saga_before_unclosed.py", "saga_after_closed.py"]
+    "asset_name", ["saga_before_unclosed/domain.py", "saga_after_closed/domain.py"]
 )
 @pytest.mark.parametrize(
     ("total", "closing_step", "end_status"),
@@ -519,8 +516,7 @@ def test_an_early_closing_event_still_ends_the_saga(
     # lost the transitions in between. The framework closes an ``end=True`` saga
     # even after an early return from the handler. The closing handler therefore
     # still sets the end status, and on the failure path it compensates.
-    run_name = f"_saga_early_{Path(asset_name).stem}_{closing_step}_"
-    namespace, domain = _load(asset_name, run_name)
+    namespace, domain = _load(asset_name)
     pm_cls = namespace["OrderFulfillmentPM"]
     order_id = "ORD-EARLY"
 
@@ -550,7 +546,7 @@ def test_an_early_closing_event_still_ends_the_saga(
 
         assert _saga_statuses(domain, pm_cls, order_id)[-1] == end_status
         final = _final_transition(domain, pm_cls, order_id)
-        assert final.is_complete is (asset_name == "saga_after_closed.py")
+        assert final.is_complete is (asset_name == "saga_after_closed/domain.py")
 
         order = domain.repository_for(namespace["Order"]).get(order_id)
         reservation = inventory_repository.get(order_id)
@@ -596,7 +592,7 @@ def test_skill_fragments_match_the_after_asset():
         "on_stock_reserved",
     ]
 
-    tree = ast.parse((ASSETS_DIR / "saga_after_closed.py").read_bytes())
+    tree = ast.parse((ASSETS_DIR / "saga_after_closed/domain.py").read_bytes())
     [pm] = [
         node
         for node in tree.body

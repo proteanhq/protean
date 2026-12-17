@@ -21,25 +21,22 @@ A command handler turns one aggregate's commands into changes to that aggregate:
 ## Basic structure
 
 ```python
-from protean import Domain, handle
+from protean import Aggregate, Command, CommandHandler, Domain, handle
 from protean.fields import Identifier, String
 
 domain = Domain()
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     status: String(default="draft")
 
     def place(self):
         self.status = "placed"
 
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     order_id: Identifier(required=True)
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def handle_place_order(self, command: PlaceOrder):
         order = Order(order_id=command.order_id)
@@ -49,7 +46,7 @@ class OrderCommandHandler:
 
 ## Key rules
 
-1. **part_of is required**: Handler must be associated with an aggregate: `@domain.command_handler(part_of=Order)`
+1. **part_of is required**: Handler must be associated with an aggregate: `class MyHandler(CommandHandler, part_of=Order)`
 2. **Commands must match the same aggregate**: Commands handled must have `part_of` pointing to the SAME aggregate as the handler
 3. **One handler per command**: A command can only be processed by ONE handler (Protean enforces this)
 4. **Use @handle decorator**: Each handler method is decorated with `@handle(CommandClass)`
@@ -64,7 +61,7 @@ class OrderCommandHandler:
 | Option | Default | Description |
 |--------|---------|-------------|
 | `part_of` | `None` | The aggregate this handler belongs to, as a class or a string name. Required: registration fails without it |
-| `stream_category` | derived from part_of | The command stream the handler reads, `<aggregate stream category>:command`. Always derived from the aggregate. A decorator replaces a value you pass, and a class statement raises `ConfigurationError` for it |
+| `stream_category` | derived from part_of | The command stream the handler reads, `<aggregate stream category>:command`. Always derived from the aggregate. A class statement raises `ConfigurationError` for a value you pass |
 | `timeout` | `None` | Default validity window, in seconds or a `timedelta`, for commands this handler processes. Overrides the domain's `command_default_timeout`; a deadline or timeout passed to `domain.process()` overrides both |
 | `retries` | `None` | Maximum retries when the handler fails with a transient exception. Overrides the domain's `server.transient_retry` setting; `None` uses that setting |
 | `backoff` | `None` | Delay strategy between transient retries: `"exponential"`, `"linear"` or `"fixed"`. `None` uses the domain setting |
@@ -79,8 +76,7 @@ class OrderCommandHandler:
 ## Quick example: Multiple commands
 
 ```python
-@domain.aggregate
-class Account:
+class Account(Aggregate):
     account_id: Identifier(identifier=True)
     email: String(required=True)
     status: String(default="pending")
@@ -88,17 +84,14 @@ class Account:
     def activate(self):
         self.status = "active"
 
-@domain.command(part_of="Account")
-class RegisterAccount:
+class RegisterAccount(Command, part_of="Account"):
     account_id: Identifier(required=True)
     email: String(required=True)
 
-@domain.command(part_of="Account")
-class ActivateAccount:
+class ActivateAccount(Command, part_of="Account"):
     account_id: Identifier(required=True)
 
-@domain.command_handler(part_of=Account)
-class AccountCommandHandler:
+class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(RegisterAccount)
     def handle_register(self, command: RegisterAccount):
         account = Account(
@@ -121,12 +114,13 @@ Override `handle_error` classmethod for custom error recovery during async proce
 ```python
 import logging
 
+from protean import Aggregate, Command, CommandHandler
+
 from protean.fields import Decimal, Identifier, String
 
 logger = logging.getLogger(__name__)
 
-@domain.aggregate
-class Payment:
+class Payment(Aggregate):
     payment_id: Identifier(identifier=True)
     amount: Decimal(precision=19, scale=4, required=True)
     status: String(default="pending")
@@ -134,13 +128,11 @@ class Payment:
     def execute(self):
         self.status = "completed"
 
-@domain.command(part_of="Payment")
-class TransferFunds:
+class TransferFunds(Command, part_of="Payment"):
     payment_id: Identifier(required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
-@domain.command_handler(part_of=Payment)
-class PaymentCommandHandler:
+class PaymentCommandHandler(CommandHandler, part_of=Payment):
     @handle(TransferFunds)
     def handle_transfer(self, command: TransferFunds):
         payment = Payment(payment_id=command.payment_id, amount=command.amount)
@@ -157,7 +149,7 @@ class PaymentCommandHandler:
 Initialize the domain once every element is registered, then process commands inside a domain context:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     # Synchronous - blocks until done, returns handler result
@@ -201,11 +193,11 @@ Instead: Let the implicit Unit of Work handle it. A `with UnitOfWork():` inside 
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them
 
 ### Complete Examples
-- [Simple Handler](assets/command_handler_simple.py): Basic handler with one command
-- [Multiple Commands](assets/command_handler_multiple_commands.py): Handler with multiple @handle methods
-- [Handler with Events](assets/command_handler_with_events.py): Aggregate raises events during handling
-- [Error Handling](assets/command_handler_error_handling.py): Custom handle_error classmethod
-- [Create Aggregate](assets/command_handler_create_aggregate.py): Creating new aggregates vs. loading
+- [Simple Handler](assets/command_handler_simple/domain.py): Basic handler with one command
+- [Multiple Commands](assets/command_handler_multiple_commands/domain.py): Handler with multiple @handle methods
+- [Handler with Events](assets/command_handler_with_events/domain.py): Aggregate raises events during handling
+- [Error Handling](assets/command_handler_error_handling/domain.py): Custom handle_error classmethod
+- [Create Aggregate](assets/command_handler_create_aggregate/domain.py): Creating new aggregates vs. loading
 
 ### Related Skills
 - `command`: Commands are the input to command handlers

@@ -16,12 +16,18 @@ the following hold.
   error: a file that fails goes on the test's allowlist until it is fixed. A file
   whose blocks are all fragments runs nothing and passes. The prose is still a
   read against the code.
-- **Runnable examples.** Every `assets/*.py` builds a real domain and
-  initializes against the installed framework. `tests/dx/test_examples.py` runs
-  all of them, so a broken example fails the test run.
-  Assets that show a problem on purpose (`*_before.py`,
-  `saga_before_unclosed.py`, `audit_sample_codebase.py`) are exempt from the next
-  check. `tests/dx/test_asset_diagnostics.py` runs `check` on every other asset
+- **Runnable examples.** Each example is a `domain.py` in its own folder under
+  `assets/`. Every example builds a real domain and initializes against the
+  installed framework. `tests/dx/test_examples.py` runs all of them, so a broken
+  example fails the test run. Two kinds of file under `assets/` are no example.
+  The test scaffolds of `generate-test-scaffold` are pytest projects, and
+  `tests/dx/test_scaffold_tests_pass.py` runs them. The relay module `app.py` of
+  `extract_bounded_context_after` drives its two domains, and
+  `tests/dx/test_extract_bounded_context_example.py` runs it.
+  Assets that show a problem on purpose are exempt from the next check: each
+  `domain.py` in a folder whose name ends in `_before`, and
+  `saga_before_unclosed/domain.py`, `audit_sample_codebase/domain.py` and
+  `projection_field_validation/missing_identifier/domain.py`. `tests/dx/test_asset_diagnostics.py` runs `check` on every other asset
   and fails on any validation error, any warning or error outside the four
   completeness codes, or a domain whose IR does not build, unless the asset and
   code are on its allowlist.
@@ -31,8 +37,8 @@ the following hold.
   this.
 - **Resolving references.** Every internal reference a skill makes resolves: each
   `../<name>/SKILL.md` cross-link points at a bundled skill, each `references/*.md`
-  and `assets/*.py` the skill names exists, and no example asset or reference page
-  is left unlinked. `tests/dx/test_pack_integrity.py` checks this.
+  page and each `.py` file under `assets/` the skill names exists, and no example
+  asset or reference page is left unlinked. `tests/dx/test_pack_integrity.py` checks this.
 - **A verify step.** The recipe links `references/verify-with-check.md`, the one
   shared instruction to run `check` and resolve what it reports.
   `tests/dx/test_pack_integrity.py` checks the link.

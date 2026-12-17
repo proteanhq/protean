@@ -4,18 +4,18 @@ An `@invariant.post` method checks a rule that spans several fields of a value o
 
 ## Code
 
-The complete implementation is in [assets/value_object_with_invariants.py](../assets/value_object_with_invariants.py).
+The complete implementation is in [assets/value_object_with_invariants/domain.py](../assets/value_object_with_invariants/domain.py).
 
 ## Walkthrough
 
 ### Simple Invariant
 
 ```python
+from protean import ValueObject
 from protean.exceptions import ValidationError
 
 
-@domain.value_object
-class Balance:
+class Balance(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 
@@ -33,8 +33,7 @@ The rule reads two fields, `currency` and `amount`, so it cannot be a field vali
 ### Multiple Invariants
 
 ```python
-@domain.value_object
-class DiscountPercentage:
+class DiscountPercentage(ValueObject):
     percentage: Float(required=True)
     customer_type: String(max_length=20, required=True)
 
@@ -62,8 +61,7 @@ Every invariant runs, in definition order, even after one fails. The messages of
 ### Mutually Exclusive Fields
 
 ```python
-@domain.value_object
-class PaymentMethod:
+class PaymentMethod(ValueObject):
     credit_card_number: String(max_length=16)
     bank_account_number: String(max_length=20)
     paypal_email: String(max_length=254)
@@ -86,8 +84,7 @@ class PaymentMethod:
 ### Conditional Requirements
 
 ```python
-@domain.value_object
-class ShippingAddress:
+class ShippingAddress(ValueObject):
     street: String(required=True, max_length=100)
     city: String(required=True, max_length=50)
     state: String(max_length=50)
@@ -111,8 +108,7 @@ class ShippingAddress:
 ### Range Validation
 
 ```python
-@domain.value_object
-class Temperature:
+class Temperature(ValueObject):
     celsius: Float(required=True)
     fahrenheit: Float(required=True)
 
@@ -135,8 +131,7 @@ class Temperature:
 ### Business Logic Constraints
 
 ```python
-@domain.value_object
-class OrderQuantityDiscount:
+class OrderQuantityDiscount(ValueObject):
     quantity: Integer(required=True, min_value=1)
     discount_percentage: Float(required=True, min_value=0, max_value=100)
 
@@ -165,8 +160,7 @@ class OrderQuantityDiscount:
 ### Numeric Relationships
 
 ```python
-@domain.value_object
-class Rectangle:
+class Rectangle(ValueObject):
     length: Float(required=True, min_value=0)
     width: Float(required=True, min_value=0)
     area: Float(required=True, min_value=0)
@@ -197,8 +191,7 @@ The rule reads one field: a format, a range or a choice. See [Value Objects with
 The rule reads two or more fields, or one field's rule depends on another's value.
 
 ```python
-@domain.value_object
-class CreditCard:
+class CreditCard(ValueObject):
     number: String(max_length=16, required=True)
     expiry_month: Integer(required=True)
     expiry_year: Integer(required=True)
@@ -265,8 +258,7 @@ def check_something(self):
 Invariants enforce rules at creation time. Methods validate operations:
 
 ```python
-@domain.value_object
-class Money:
+class Money(ValueObject):
     currency: String(max_length=3, required=True)
     amount: Decimal(precision=19, scale=4, required=True)
 

@@ -12,8 +12,7 @@ The commands below all act on one `Order` aggregate:
 from decimal import Decimal as D
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     customer_id: String(required=True)
     total_amount: Decimal(precision=19, scale=4)
@@ -41,19 +40,16 @@ class Order:
 ### Multiple Commands
 
 ```python
-@domain.command(part_of="Order")
-class PlaceOrder:
+class PlaceOrder(Command, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: String(required=True)
     total_amount: Decimal(precision=19, scale=4, required=True)
 
-@domain.command(part_of="Order")
-class PayOrder:
+class PayOrder(Command, part_of="Order"):
     order_id: Identifier(required=True)
     payment_method: String(required=True)
 
-@domain.command(part_of="Order")
-class CancelOrder:
+class CancelOrder(Command, part_of="Order"):
     order_id: Identifier(required=True)
     reason: String(required=True)
 ```
@@ -61,8 +57,7 @@ class CancelOrder:
 ### Shared Handler
 
 ```python
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler:
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def handle_place_order(self, command: PlaceOrder):
         # CREATE pattern: construct + call method + persist
@@ -81,6 +76,36 @@ class OrderCommandHandler:
 
 Every command the handler handles must have the same `part_of` as the handler.
 
+### Adding a New Command to an Existing Aggregate
+
+When the aggregate already has commands and a handler, define the new command in the aggregate's module:
+
+```python
+class RefundOrder(Command, part_of="Order"):
+    order_id: Identifier(required=True)
+    refund_amount: Decimal(precision=19, scale=4, required=True)
+```
+
+Add a `@handle` method to the existing handler:
+
+```python
+@handle(RefundOrder)
+def handle_refund(self, command: RefundOrder):
+    order = domain.repository_for(Order).get(command.order_id)
+    order.refund(amount=command.refund_amount)
+    domain.repository_for(Order).add(order)
+    return order.order_id
+```
+
+When the aggregate has no `refund` method yet, add it:
+
+```python
+def refund(self, amount: D):
+    if self.status != "paid":
+        raise ValueError("Can only refund paid orders")
+    self.status = "refunded"
+```
+
 ### Router Pattern
 
 Map each command to an appropriate HTTP verb and route:
@@ -90,8 +115,9 @@ Map each command to an appropriate HTTP verb and route:
 | `PlaceOrder` | POST | `/orders` | Create (body only) |
 | `PayOrder` | PUT | `/orders/{id}/pay` | Update (path + body) |
 | `CancelOrder` | PUT | `/orders/{id}/cancel` | Update (path + body) |
+| `RefundOrder` | PUT | `/orders/{id}/refund` | Update (path + body) |
 
-All endpoints live on one FastAPI app. The middleware gives each request a domain context, so `current_domain` works in the endpoints:
+All endpoints live on one FastAPI app. The middleware gives each request a domain context, so `current_domain` works in the endpoints. The code below adds the `refund` endpoint to the same app, after the other three:
 
 ```python
 from contextlib import asynccontextmanager
@@ -99,7 +125,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from protean import current_domain
+from protean import Aggregate, Command, CommandHandler, current_domain
 
 
 @asynccontextmanager
@@ -120,50 +146,18 @@ app = FastAPI(lifespan=lifespan)
 async def domain_context_middleware(request: Request, call_next):
     with domain.domain_context():
         return await call_next(request)
+
+
+@app.put("/orders/{order_id}/refund")
+async def refund_order(order_id: str, request: Request):
+    payload = await request.json()
+    command = RefundOrder(
+        order_id=order_id,
+        refund_amount=payload["refund_amount"],
+    )
+    result = current_domain.process(command, asynchronous=False)
+    return JSONResponse(content={"order_id": result, "status": "refunded"})
 ```
-
-## Adding a New Command to an Existing Aggregate
-
-When the aggregate already has commands and a handler:
-
-1. **Define the new command** in the aggregate's module:
-   ```python
-   @domain.command(part_of="Order")
-   class RefundOrder:
-       order_id: Identifier(required=True)
-       refund_amount: Decimal(precision=19, scale=4, required=True)
-   ```
-
-2. **Add a `@handle` method** to the existing handler:
-   ```python
-   @handle(RefundOrder)
-   def handle_refund(self, command: RefundOrder):
-       order = domain.repository_for(Order).get(command.order_id)
-       order.refund(amount=command.refund_amount)
-       domain.repository_for(Order).add(order)
-       return order.order_id
-   ```
-
-3. **Add the aggregate method** (if it doesn't exist):
-   ```python
-   def refund(self, amount: D):
-       if self.status != "paid":
-           raise ValueError("Can only refund paid orders")
-       self.status = "refunded"
-   ```
-
-4. **Add the API endpoint**:
-   ```python
-   @app.put("/orders/{order_id}/refund")
-   async def refund_order(order_id: str, request: Request):
-       payload = await request.json()
-       command = RefundOrder(
-           order_id=order_id,
-           refund_amount=payload["refund_amount"],
-       )
-       result = current_domain.process(command, asynchronous=False)
-       return JSONResponse(content={"order_id": result, "status": "refunded"})
-   ```
 
 ## State Transitions
 

@@ -13,24 +13,19 @@ also completes an instance, but `check` reports `PROCESS_MANAGER_UNCLOSED` for a
 manager with no `end=True` handler.
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     status = String(default="NEW")
 
-@domain.event(part_of=Order)
-class OrderPlaced:
+class OrderPlaced(Event, part_of=Order):
     order_id = String(required=True)
 
-@domain.event(part_of=Order)
-class PaymentProcessed:
+class PaymentProcessed(Event, part_of=Order):
     order_id = String(required=True)
 
-@domain.event(part_of=Order)
-class OrderShipped:
+class OrderShipped(Event, part_of=Order):
     order_id = String(required=True)
 
-@domain.process_manager(aggregates=[Order])
-class OrderFulfillmentProcess:
+class OrderFulfillmentProcess(ProcessManager, aggregates=[Order]):
     order_id = String(identifier=True)
     status = String(default="STARTED")
 

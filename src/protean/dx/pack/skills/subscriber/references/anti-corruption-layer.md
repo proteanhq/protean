@@ -27,8 +27,7 @@ The external system uses camelCase, nested `data` objects, and its own naming co
 ### Domain Aggregate and Command
 
 ```python
-@domain.aggregate
-class Customer:
+class Customer(Aggregate):
     name: String(required=True)
     email: String(required=True)
     source: String(default="direct")
@@ -36,8 +35,7 @@ class Customer:
     def update_email(self, email: str) -> None:
         self.email = email
 
-@domain.command(part_of="Customer")
-class RegisterCustomer:
+class RegisterCustomer(Command, part_of="Customer"):
     customer_id: Identifier(required=True)
     name: String(required=True)
     email: String(required=True)
@@ -49,8 +47,7 @@ The aggregate and the command use the domain's own language and carry nothing fr
 ### The Subscriber (ACL)
 
 ```python
-@domain.subscriber(stream="erp_user_events")
-class ERPUserSubscriber:
+class ERPUserSubscriber(Subscriber, stream="erp_user_events"):
     def __call__(self, payload: dict) -> None:
         event_type = payload.get("event_type", "")
         if event_type == "user.created":
@@ -77,8 +74,7 @@ If the external ERP system changes its format (e.g., renames `emailAddress` to `
 A single subscriber can handle multiple event types from the same external system:
 
 ```python
-@domain.subscriber(stream="erp_events")
-class ERPSubscriber:
+class ERPSubscriber(Subscriber, stream="erp_events"):
     def __call__(self, payload: dict) -> None:
         event_type = payload.get("event_type", "")
         if event_type == "user.created":
@@ -92,8 +88,7 @@ class ERPSubscriber:
 For simpler cases, the subscriber can operate on aggregates directly instead of dispatching commands:
 
 ```python
-@domain.subscriber(stream="external_updates")
-class SimpleSubscriber:
+class SimpleSubscriber(Subscriber, stream="external_updates"):
     def __call__(self, payload: dict) -> None:
         repo = domain.repository_for(Customer)
         customer = repo.get(payload["id"])

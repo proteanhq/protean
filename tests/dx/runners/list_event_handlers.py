@@ -1,25 +1,53 @@
 """Print, for each asset path in ``argv``, its event handlers as JSON.
 
 Each handler is the pair of its class name and the name of the aggregate it is
-part of.
+part of. A path after ``--init`` is a domain file that calls no ``init()``,
+such as a test scaffold's, and the runner initialises its domain.
 """
 
+import importlib.util
 import json
-import runpy
+import re
 import sys
 
 from protean.domain import Domain
 
 
-def main(paths):
+def _load(path, index):
+    name = f"_handoff_scan_{index}_" + re.sub(r"\W", "_", path)
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _parse(argv):
+    """Return ``(path, needs_init)`` for each path in ``argv``."""
+    paths = []
+    needs_init = False
+    for arg in argv:
+        if arg == "--init":
+            needs_init = True
+            continue
+        paths.append((arg, needs_init))
+        needs_init = False
+    return paths
+
+
+def main(argv):
     found = {}
-    for index, path in enumerate(paths):
-        ns = runpy.run_path(path, run_name=f"_handoff_scan_{index}_")
+    for index, (path, needs_init) in enumerate(_parse(argv)):
+        domains = [
+            v for v in vars(_load(path, index)).values() if isinstance(v, Domain)
+        ]
+        for domain in domains:
+            if needs_init:
+                domain.init()
         found[path] = [
             (record.cls.__name__, getattr(part_of, "__name__", part_of))
-            for value in ns.values()
-            if isinstance(value, Domain)
-            for record in value.registry.event_handlers.values()
+            for domain in domains
+            for record in domain.registry.event_handlers.values()
             for part_of in [record.cls.meta_.part_of]
         ]
     print(json.dumps(found))

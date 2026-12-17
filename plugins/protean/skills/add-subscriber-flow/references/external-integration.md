@@ -5,8 +5,7 @@
 The subscriber translates the external message into a domain command and dispatches it via `domain.process()`.
 
 ```python
-@domain.subscriber(stream="erp_events")
-class ERPSubscriber:
+class ERPSubscriber(Subscriber, stream="erp_events"):
     def __call__(self, payload: dict) -> None:
         command = RegisterEmployee(
             employee_id=payload["empId"],
@@ -28,16 +27,14 @@ class ERPSubscriber:
 The subscriber loads the aggregate from repository and calls methods directly.
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     status: String(default="PENDING")
 
     def mark_paid(self) -> None:
         self.status = "PAID"
 
 
-@domain.subscriber(stream="payment_gateway")
-class PaymentSubscriber:
+class PaymentSubscriber(Subscriber, stream="payment_gateway"):
     def __call__(self, payload: dict) -> None:
         order = domain.repository_for(Order).get(payload["orderId"])
         order.mark_paid()

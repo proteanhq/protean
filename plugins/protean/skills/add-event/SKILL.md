@@ -54,8 +54,7 @@ Key points for this workflow:
 - Use `__version__ = 1` for schema evolution
 
 ```python
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id: Identifier(required=True)
     customer_id: String(required=True)
     product_id: Identifier(required=True)
@@ -76,8 +75,7 @@ Key points for this workflow:
 - The event is dispatched when the repository persists the aggregate, not when `raise_()` is called
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     customer_id: String(required=True)
     product_id: Identifier(required=True)
@@ -107,7 +105,7 @@ Follow the patterns in [event-handler](../event-handler/SKILL.md).
 Key points for this workflow:
 - Use `part_of=AggregateClass` when the class is in scope. A string reference also works and resolves at `init`
 - Use `@handle(EventClass)` decorator on handler methods
-- The handler always sits in the cluster that owns the event: `@domain.event_handler(part_of=Order)` for an `Order` event. With no `stream_category`, it listens on the `Order` stream
+- The handler always sits in the cluster that owns the event: `class MyHandler(EventHandler, part_of=Order)` for an `Order` event. With no `stream_category`, it listens on the `Order` stream
 - **Same-aggregate handler**: loads the aggregate, calls a method, persists
 - **Cross-aggregate handler**: issues a command with `current_domain.process(...)`. The command is `part_of` the target aggregate, and the target's command handler does the write
 - Events are delivered at least once, so the command carries an id taken from the event, and the target's command handler returns without changes when that work is already done
@@ -118,8 +116,7 @@ Key points for this workflow:
 The cross-aggregate example below needs a target aggregate. Here `Inventory` tracks stock per product:
 
 ```python
-@domain.aggregate
-class Inventory:
+class Inventory(Aggregate):
     product_id: Identifier(required=True)
     in_stock: Integer(required=True)
     applied_order_ids: List(content_type=String)
@@ -133,8 +130,7 @@ class Inventory:
 
 ```python
 # Same-aggregate handler
-@domain.event_handler(part_of=Order)
-class OrderEventHandler:
+class OrderEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):
         order = domain.repository_for(Order).get(event.order_id)
@@ -142,8 +138,7 @@ class OrderEventHandler:
         domain.repository_for(Order).add(order)
 
 # Cross-aggregate handler: still in Order's cluster, hands off with a command
-@domain.event_handler(part_of=Order)
-class InventorySyncHandler:
+class InventorySyncHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):
         current_domain.process(
@@ -162,15 +157,13 @@ Follow the patterns in [command](../command/SKILL.md) and [command-handler](../c
 The command is `part_of` the target aggregate. It carries the source's id (here `order_id`), so a redelivered event reissues the same command. Reducing stock is an update, so `Inventory` keeps a list of the order ids it has applied, and its command handler returns early for one it has seen:
 
 ```python
-@domain.command(part_of="Inventory")
-class ReduceStock:
+class ReduceStock(Command, part_of="Inventory"):
     order_id: Identifier(required=True)
     product_id: Identifier(required=True)
     quantity: Integer(required=True)
 
 
-@domain.command_handler(part_of=Inventory)
-class InventoryCommandHandler:
+class InventoryCommandHandler(CommandHandler, part_of=Inventory):
     @handle(ReduceStock)
     def reduce_stock(self, command: ReduceStock):
         repo = current_domain.repository_for(Inventory)
@@ -228,12 +221,10 @@ src/myapp/inventory/
 When the aggregate already has an event handler, add the new `@handle` method to the existing handler class. Multiple `@handle` methods in one handler class is fine.
 
 ```python
-@domain.event(part_of="Order")
-class OrderShipped:
+class OrderShipped(Event, part_of="Order"):
     order_id: Identifier(required=True)
 
-@domain.event_handler(part_of=Order)
-class OrderEventHandler:
+class OrderEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced): ...
 
@@ -270,9 +261,9 @@ class OrderEventHandler:
 - [Multiple events flow](references/multiple-events-flow.md): Multiple events from one aggregate with multiple handlers
 
 ### Asset files
-- [add_event_same_aggregate.py](assets/add_event_same_aggregate.py): Complete same-aggregate flow
-- [add_event_cross_aggregate.py](assets/add_event_cross_aggregate.py): Complete cross-aggregate flow
-- [add_event_multiple_events.py](assets/add_event_multiple_events.py): Multiple events with multiple handlers
+- [add_event_same_aggregate/domain.py](assets/add_event_same_aggregate/domain.py): Complete same-aggregate flow
+- [add_event_cross_aggregate/domain.py](assets/add_event_cross_aggregate/domain.py): Complete cross-aggregate flow
+- [add_event_multiple_events/domain.py](assets/add_event_multiple_events/domain.py): Multiple events with multiple handlers
 
 ## Related skills
 

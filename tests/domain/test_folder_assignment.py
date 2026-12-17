@@ -4,6 +4,7 @@ Each test copies a package tree from ``tests/support/folder_trees`` into
 ``tmp_path`` and builds its domains on the copy.
 """
 
+import gc
 import importlib
 import importlib.util
 import logging
@@ -230,6 +231,44 @@ class TestAssignment:
             loaded = shop.repository_for(order_cls).get(order.id)
 
         assert [item.sku for item in loaded.items] == ["A1"]
+
+    def test_a_class_statement_that_raised_leaves_no_element(self, trees):
+        trees.copy("raised")
+        shop = trees.domain("fa_shop", "Shop")
+        # With collection off, the half-built class stays alive as it does
+        # between two collections.
+        gc.disable()
+        try:
+            shop.init()
+        finally:
+            gc.enable()
+
+        views = trees.module("fa_shop.views")
+        assert "Remove order (Reference)" in views.error
+        assert _records(shop) == {trees.module("fa_shop.order").Order}
+
+    def test_a_class_no_module_name_binds_is_registered(self, trees):
+        trees.copy("unbound")
+        shop = trees.domain("fa_shop", "Shop")
+
+        shop.init()
+
+        customer = trees.module("fa_shop.built").built[0]
+        assert customer.__name__ == "Customer"
+        assert _records(shop) == {customer}
+
+    def test_a_second_class_statement_of_a_name_replaces_the_first(self, trees, caplog):
+        caplog.set_level(logging.WARNING, logger="protean.domain.registry")
+        trees.copy("replaced")
+        shop = trees.domain("fa_shop", "Shop")
+
+        shop.init()
+
+        assert _records(shop) == {trees.module("fa_shop.order").Order}
+        assert any(
+            "Replacing Element `fa_shop.order.Order`" in r.getMessage()
+            for r in caplog.records
+        )
 
     @pytest.mark.parametrize(
         "config", ["domain.toml", ".domain.toml", "pyproject.toml"]

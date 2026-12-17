@@ -4,7 +4,7 @@ A `HasMany` field links an aggregate or entity to a collection of child entities
 
 ## Code
 
-The complete implementation is in [assets/entity_with_hasmany.py](../assets/entity_with_hasmany.py).
+The complete implementation is in [assets/entity_with_hasmany/domain.py](../assets/entity_with_hasmany/domain.py).
 
 ## Walkthrough
 
@@ -13,14 +13,13 @@ The complete implementation is in [assets/entity_with_hasmany.py](../assets/enti
 ```python
 from decimal import Decimal as D  # stdlib Decimal, aliased so it does not clash with the field
 
-from protean import Domain
+from protean import Aggregate, Domain, Entity
 from protean.exceptions import ObjectNotFoundError, ValidationError
 from protean.fields import Decimal, Float, HasMany, Identifier, Integer, String
 
 domain = Domain()
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_number: String(required=True, max_length=50)
     customer_id: Identifier(required=True)
     status: String(max_length=20, default="draft")
@@ -77,8 +76,7 @@ A HasMany field is always a list, empty when there are no items, so these proper
 ### The Child Entity
 
 ```python
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     product_id: Identifier(required=True)
     product_name: String(required=True, max_length=200)
     quantity: Integer(required=True, min_value=1)
@@ -93,10 +91,12 @@ class LineItem:
 
 ### Adding Entities to Collection
 
+The HasMany collection behaves like a Python list. `get_one_from_line_items()` and `filter_line_items()` take keyword arguments and match on equality only. For other comparisons, such as a price above 100, use a list comprehension.
+
 Creating instances needs an initialized domain and an active domain context:
 
 ```python
-domain.init(traverse=False)
+domain.init()
 
 with domain.domain_context():
     # Create the aggregate
@@ -121,12 +121,7 @@ with domain.domain_context():
 
     # Add entities to the collection
     order.add_line_items([item1, item2])
-```
 
-### Accessing Collection
-
-```python
-with domain.domain_context():
     # Get count
     item_count = len(order.line_items)
 
@@ -147,14 +142,7 @@ with domain.domain_context():
 
     # Filter items by field values (equality only)
     mice = order.filter_line_items(product_id="PROD-002")
-```
 
-The HasMany collection behaves like a Python list. `get_one_from_line_items()` and `filter_line_items()` take keyword arguments and match on equality only. For other comparisons, such as a price above 100, use a list comprehension.
-
-### Updating Entities in Collection
-
-```python
-with domain.domain_context():
     # Find and update
     for item in order.line_items:
         if item.product_id == "PROD-001":
@@ -164,38 +152,23 @@ with domain.domain_context():
     laptop = order.get_one_from_line_items(id=item1.id)
     assert laptop is item1
     laptop.quantity = 5
-```
 
-### Removing Entities from Collection
-
-```python
-with domain.domain_context():
     # Remove a specific entity
     item_to_remove = order.line_items[0]
     order.remove_line_items(item_to_remove)
 
     # Remove the matches of a filter
     order.remove_line_items(order.filter_line_items(product_id="PROD-002"))
-```
 
-## Common Patterns
-
-### Collection Initialization
-
-```python
-with domain.domain_context():
-    # Empty collection (default)
-    order = Order(order_number="ORD-2024-002", customer_id="C123")
-    assert order.line_items == []
+    # Collection initialization: empty collection (default)
+    second_order = Order(order_number="ORD-2024-002", customer_id="C123")
+    assert second_order.line_items == []
 
     # Add items
-    order.add_item("PROD-001", "Laptop", 1, D("999.99"))
-    order.add_item("PROD-003", "Monitor", 2, D("249.50"))
-```
+    second_order.add_item("PROD-001", "Laptop", 1, D("999.99"))
+    second_order.add_item("PROD-003", "Monitor", 2, D("249.50"))
 
-## Testing
 
-```python
 def test_hasmany_relationship():
     with domain.domain_context():
         order = Order(customer_id="C123", order_number="ORD-001")

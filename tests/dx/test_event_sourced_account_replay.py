@@ -8,15 +8,12 @@ field ``AccountOpened`` carries, plus ``status``. The snippet guard in
 
 from __future__ import annotations
 
-import sys
-import types
 from pathlib import Path
 
 import pytest
 
-import protean
-import protean.fields
-from protean import Domain, dx
+from protean import dx
+from tests.dx.support import load_asset
 from tests.support.snippets import extract_blocks
 
 pytestmark = pytest.mark.no_test_domain
@@ -47,43 +44,31 @@ def _account_source() -> str:
         if block.fragment:
             continue
         sources.append(block.source)
-        if "class Account:" in block.source:
+        if "class Account(" in block.source:
             return "\n".join(sources)
     raise AssertionError(f"no block in {SKILL_FILE} defines `class Account`")
 
 
-def _open_and_replay(source: str, monkeypatch: pytest.MonkeyPatch):
+def _open_and_replay(source: str, tmp_path: Path):
     """Run ``source`` and return an opened account and the account rebuilt from its events."""
-    # Protean and Pydantic look up a class's module in ``sys.modules``, so the
-    # code runs as a real module.
-    module = types.ModuleType("_event_sourced_account_replay")
-    monkeypatch.setitem(sys.modules, module.__name__, module)
-    namespace = module.__dict__
-    namespace["__file__"] = str(SKILL_FILE)
-    for name in protean.__all__:
-        namespace[name] = getattr(protean, name)
-    for name in protean.fields.__all__:
-        namespace[name] = getattr(protean.fields, name)
-    namespace["domain"] = Domain(name="EventSourcedAccountReplay")
-    # `dont_inherit` keeps this module's `from __future__ import annotations`
-    # out of the example: Protean reads field annotations as live objects.
-    exec(compile(source, str(SKILL_FILE), "exec", dont_inherit=True), namespace)
+    # The blocks run as a module file, so the domain's init() finds their
+    # classes when it traverses the module's folder.
+    path = tmp_path / "account" / "domain.py"
+    path.parent.mkdir()
+    path.write_text(source, encoding="utf-8")
+    module = load_asset(path, tmp_path)
+    module.domain.init()
 
-    # The example may bind its own `domain`, so read it back after the run.
-    domain = namespace["domain"]
-    account_cls = namespace["Account"]
-    domain.init(traverse=False)
-
-    with domain.domain_context():
-        original = account_cls.open(account_id="ACC-001", owner_name="Alice")
+    with module.domain.domain_context():
+        original = module.Account.open(account_id="ACC-001", owner_name="Alice")
         events = list(original._events)
         assert events, "Account.open() must raise at least one event"
-        replayed = account_cls.from_events(events)
+        replayed = module.Account.from_events(events)
     return original, replayed
 
 
-def test_replayed_account_matches_the_original(monkeypatch):
-    original, replayed = _open_and_replay(_account_source(), monkeypatch)
+def test_replayed_account_matches_the_original(tmp_path):
+    original, replayed = _open_and_replay(_account_source(), tmp_path)
 
     assert (original.account_id, original.owner_name, original.status) == (
         "ACC-001",
@@ -95,13 +80,13 @@ def test_replayed_account_matches_the_original(monkeypatch):
     assert replayed.status == original.status
 
 
-def test_status_only_opened_handler_loses_owner_name_on_replay(monkeypatch):
+def test_status_only_opened_handler_loses_owner_name_on_replay(tmp_path):
     source = _account_source()
     assert FULL_OPENED in source, "the skill's opened() handler no longer matches"
     broken = source.replace(FULL_OPENED, STATUS_ONLY_OPENED)
     assert broken != source
 
-    original, replayed = _open_and_replay(broken, monkeypatch)
+    original, replayed = _open_and_replay(broken, tmp_path)
 
     assert original.owner_name == "Alice"
     assert replayed.owner_name != original.owner_name

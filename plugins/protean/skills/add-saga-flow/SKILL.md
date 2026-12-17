@@ -34,7 +34,7 @@ The saga coordinates four aggregates: Order, Inventory, Payment, and Shipping.
 | Ship | `ShipmentDispatched` | (none) | end (success) |
 | Fail | `PaymentFailed` | `CancelReservation`, `CancelOrder` | end (compensating) |
 
-The full flow is in [saga_after_closed.py](assets/saga_after_closed.py). It has
+The full flow is in [saga_after_closed/domain.py](assets/saga_after_closed/domain.py). It has
 every piece the flow needs: a command handler for each command the saga issues,
 and an aggregate method that raises the event driving the next step. Payment is
 the branch point, confirming an amount up to a limit and failing anything above
@@ -167,8 +167,8 @@ marked `end=True`. It reads handler metadata, not run-time behavior. When no
 handler calls `mark_as_complete()` either, nothing retires an instance: its
 instances stay open and the saga keeps matching later events for them.
 
-[saga_before_unclosed.py](assets/saga_before_unclosed.py) is
-[saga_after_closed.py](assets/saga_after_closed.py) with the two `end=True`
+[saga_before_unclosed/domain.py](assets/saga_before_unclosed/domain.py) is
+[saga_after_closed/domain.py](assets/saga_after_closed/domain.py) with the two `end=True`
 markers removed. The module docstrings differ, and the code is otherwise the same,
 so a diff between them shows only what this diagnostic is about. Both terminal handlers are still there and both still
 run: the success path reaches `fulfilled`, the failure path compensates and
@@ -183,7 +183,7 @@ PROCESS_MANAGER_UNCLOSED  Process manager `OrderFulfillmentPM` has no handler
 succeeds and the saga looks healthy until someone sees that its instances never
 close.
 
-The fix is [saga_after_closed.py](assets/saga_after_closed.py): mark a
+The fix is [saga_after_closed/domain.py](assets/saga_after_closed/domain.py): mark a
 terminating handler `end=True` on the success path and on the failure path.
 Once each terminal path has an `end=True` handler, `check` no longer reports the
 code.

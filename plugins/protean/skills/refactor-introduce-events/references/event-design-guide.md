@@ -38,8 +38,7 @@ Use past tense. Events describe what already happened:
 The event belongs to an `Order` aggregate:
 
 ```python
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer_id = String(required=True)
     product_id = String(required=True)
     quantity = Integer(required=True, min_value=1)
@@ -50,8 +49,7 @@ An event that carries what its handlers need:
 
 ```python
 # Good: includes what handlers need
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier(required=True)
     customer_id = String(required=True)     # Notification handler needs this
     product_id = String(required=True)       # Inventory handler needs this
@@ -64,14 +62,12 @@ Two shapes to avoid:
 ```python
 # fragment
 # Bad: too thin
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier(required=True)
     # Every handler has to load the Order to get product_id, quantity, etc.
 
 # Bad: too fat
-@domain.event(part_of="Order")
-class OrderPlaced:
+class OrderPlaced(Event, part_of="Order"):
     order_id = Identifier(required=True)
     customer_id = String()
     product_id = String()
