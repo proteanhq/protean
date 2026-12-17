@@ -1,7 +1,7 @@
 """Judge the type annotation of a domain field against the legal list.
 
 ``resolve_fieldspecs`` calls :func:`check_annotation` on each annotation an
-element class declares itself. A field holds a scalar type, an Enum, a value
+element class declares itself or takes from a mixin. A field holds a scalar type, an Enum, a value
 object, a ``list``, ``set`` or ``str``-keyed ``dict`` of these, or one of the
 free-form JSON forms, each also with ``| None``. A field also holds a child
 entity, with or without ``| None``, or a ``list`` of child entities. Every other

@@ -27,9 +27,9 @@ class Article(Aggregate):
     note = String(max_length=10000)
     ref = Identifier()
     remark: str | None = None
-    subtitle: str | None = field(max_length=50000)
-    rank: int | None = field(min_value=0)
-    caption: str | None = field(max_length=100)
+    subtitle: str | None = field(max_length=50000, default=None)
+    rank: int | None = field(min_value=0, default=None)
+    caption: str | None = field(max_length=100, default=None)
     aside: str | None = None
 
 

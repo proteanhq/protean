@@ -38,7 +38,7 @@ class BuildingStatus(StrEnum):
 
 class Building(Projection):
     building_id: str = field(identifier=True)
-    name: str | None = field(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     floors: int | None = None
     status: str | None = None
 
