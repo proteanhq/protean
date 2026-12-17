@@ -23,7 +23,8 @@ class IdempotencyStore:
         error_ttl: Seconds an error entry lives.
     """
 
-    # Batches limit each DEL's size and the memory used by pending keys.
+    # Each DEL sends at most this many keys.
+    # SCAN receives the same value as its count hint.
     _DELETE_BATCH_SIZE = 500
 
     def __init__(

@@ -19,7 +19,6 @@ def test_the_idempotency_store_is_off_without_redis_url(monkeypatch):
 
 @pytest.fixture
 def carts_with_redis(monkeypatch):
-    # A database number of its own, so flushing it touches no other test's keys.
     monkeypatch.setenv("REDIS_URL", f"{REDIS_URI}/9")
     example = load_example("patterns/command-idempotency/001/domain.py")
     domain = example.domain

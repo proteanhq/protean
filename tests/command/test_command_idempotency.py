@@ -1,3 +1,4 @@
+import logging
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -247,7 +248,13 @@ class TestIdempotencyStoreWithRedis:
         assert store.check("key-flush") is None
 
     def test_flush_preserves_unrelated_keys(self, store, redis_client):
-        redis_client.set("session:abc", "user-1")
+        unrelated_entries = {
+            "session:abc": b"user-1",
+            "idempotency": b"prefix-only",
+            "idempotencyX": b"missing-colon",
+            "xidempotency:1": b"prefixed-namespace",
+        }
+        redis_client.mset(unrelated_entries)
         try:
             store.record_success("cmd-1", {"ok": True})
             assert redis_client.exists("idempotency:cmd-1") == 1
@@ -255,9 +262,11 @@ class TestIdempotencyStoreWithRedis:
             store.flush()
 
             assert redis_client.exists("idempotency:cmd-1") == 0
-            assert redis_client.get("session:abc") == b"user-1"
+            assert redis_client.mget(unrelated_entries.keys()) == list(
+                unrelated_entries.values()
+            )
         finally:
-            redis_client.delete("session:abc")
+            redis_client.delete(*unrelated_entries)
 
     def test_flush_clears_entries_across_batches(self, store, redis_client):
         entry_count = store._DELETE_BATCH_SIZE + 3
@@ -273,15 +282,31 @@ class TestIdempotencyStoreWithRedis:
 
         store.flush()
 
-        assert list(redis_client.scan_iter(match="idempotency:*")) == []
+        assert list(redis_client.scan_iter(match="idempotency:batch-*")) == []
 
-    def test_flush_with_no_entries(self, store, redis_client):
+    def test_flush_with_no_entries(self, store, caplog):
         store.flush()
-        assert list(redis_client.scan_iter(match="idempotency:*")) == []
+        caplog.clear()
+        caplog.set_level(logging.WARNING, logger="protean.utils.idempotency")
 
         store.flush()
 
-        assert list(redis_client.scan_iter(match="idempotency:*")) == []
+        assert caplog.records == []
+
+    def test_flush_with_exact_batch_does_not_warn(self, store, redis_client, caplog):
+        entry_count = store._DELETE_BATCH_SIZE
+        for index in range(entry_count):
+            store.record_success(f"exact-batch-{index}", {"index": index})
+
+        keys = list(redis_client.scan_iter(match="idempotency:exact-batch-*"))
+        assert len(keys) == entry_count
+        caplog.set_level(logging.WARNING, logger="protean.utils.idempotency")
+        caplog.clear()
+
+        store.flush()
+
+        assert caplog.records == []
+        assert list(redis_client.scan_iter(match="idempotency:exact-batch-*")) == []
 
 
 class TestIdempotencyStoreErrorHandling:
@@ -315,10 +340,26 @@ class TestIdempotencyStoreErrorHandling:
 
         store.record_error("key-1", "handler_failed")
 
-    def test_flush_handles_redis_error(self):
+    def test_flush_handles_redis_error(self, caplog):
         store, mock_redis = self._make_store_with_mock()
         mock_redis.scan_iter.side_effect = ConnectionError("Redis down")
+        caplog.set_level(logging.WARNING, logger="protean.utils.idempotency")
 
         store.flush()
 
         mock_redis.flushdb.assert_not_called()
+        assert caplog.messages == ["Failed to flush idempotency store"]
+
+    def test_flush_logs_delete_error_after_full_batch(self, caplog):
+        store, mock_redis = self._make_store_with_mock()
+        mock_redis.scan_iter.return_value = iter(
+            f"idempotency:key-{index}" for index in range(501)
+        )
+        mock_redis.delete.side_effect = [None, ConnectionError("Redis down")]
+        caplog.set_level(logging.WARNING, logger="protean.utils.idempotency")
+
+        store.flush()
+
+        assert mock_redis.delete.call_count == 2
+        mock_redis.flushdb.assert_not_called()
+        assert caplog.messages == ["Failed to flush idempotency store"]

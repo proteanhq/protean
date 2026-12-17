@@ -14,7 +14,6 @@ from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 from tests.shared import REDIS_URI
 
-# Use a dedicated Redis database for idempotency entries.
 REDIS_IDEMPOTENCY_URL = f"{REDIS_URI}/5"
 
 pytestmark = pytest.mark.redis
