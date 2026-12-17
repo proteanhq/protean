@@ -2318,6 +2318,12 @@ def _check_each_annotation(
             (vars(held)[name] for held in cls.__mro__ if name in vars(held)), _UNSET
         )
         if _skips_legal_check(name, annotation, default):
+            # A ``Field(...)`` default on a field declaration annotation, such as
+            # ``name: String() = Field(alias="n")``, still reaches Pydantic.
+            if isinstance(annotation, (FieldSpec, FieldBase)) and isinstance(
+                default, FieldInfo
+            ):
+                refuse_pydantic_default(owner.__name__, name, annotation)
             continue
         # A quoted item, such as ``list["Item"]``, is judged once it resolves.
         resolved = _resolve_strings(annotation, reader)

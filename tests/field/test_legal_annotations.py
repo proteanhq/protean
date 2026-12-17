@@ -359,6 +359,12 @@ class TestPydanticFieldDefault:
             class Shipment(BaseValueObject):
                 cost: ValueObject(Money) = Field(None, alias="cost")
 
+    def test_a_field_default_on_a_field_declaration_annotation_raises(self):
+        with pytest.raises(IncorrectUsageError, match="Pydantic `Field"):
+
+            class Order(BaseAggregate):
+                name: String(required=True) = Field(default="x", alias="n")
+
 
 class TestRefusedAnnotationWithAFieldDefault:
     def test_a_none_default_on_a_refused_annotation_names_the_type(self):
