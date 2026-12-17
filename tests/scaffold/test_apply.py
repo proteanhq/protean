@@ -528,6 +528,10 @@ def test_another_callers_probe_file_gives_no_answer(tmp_path):
     assert _entry_folds_case(tmp_path) is None
 
 
+def test_a_directory_that_cannot_be_listed_gives_no_answer(tmp_path):
+    assert _entry_folds_case(tmp_path / "Missing") is None
+
+
 def test_an_entry_that_is_gone_gives_no_answer(tmp_path):
     assert _same_entry(tmp_path, "Gone") is None
 
