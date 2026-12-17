@@ -1746,7 +1746,7 @@ def _reject_unindexable_mysql_key(
             f"{', '.join(unbounded)}, which "
             f"{'map' if len(unbounded) > 1 else 'maps'} to a TEXT or BLOB "
             f"column. InnoDB cannot index either without a prefix length. "
-            f"Give the field a max_length (e.g. Field(max_length=255)), or "
+            f"Give the field a max_length (e.g. max_length=255), or "
             f"map it to a VARCHAR column."
         )
 
@@ -1925,7 +1925,7 @@ def _reject_unbounded_mssql_key(
         )
     else:
         remedy = (
-            "Give the field a max_length (e.g. Field(max_length=255)), or "
+            "Give the field a max_length (e.g. max_length=255), or "
             "narrow the column in its custom database model."
         )
 
@@ -2168,7 +2168,7 @@ def _mysql_column_type(
                 f"Field '{attribute_name}' on '{owner_name}' is a primary key or "
                 f"unique column with no max_length. MySQL cannot index a TEXT "
                 f"column without a prefix length, so declare one "
-                f"(e.g. Field(max_length=255))."
+                f"(e.g. max_length=255)."
             )
         # An unlengthed VARCHAR is a compile error on MySQL, and every other
         # provider accepts the field, so map it to TEXT rather than reject a
@@ -2468,7 +2468,7 @@ def _refuse_mssql_unbounded_key(
             f"{'primary key' if col_args.get('primary_key') else 'unique'}. "
             f"MSSQL requires an explicit max_length for "
             f"indexed/unique string columns "
-            f"(e.g. Field(max_length=255))."
+            f"(e.g. max_length=255)."
         )
 
 

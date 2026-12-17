@@ -4,17 +4,15 @@ The ``uuid`` strategy makes such a value: a 128-bit integer.
 """
 
 import itertools
-from typing import Annotated
 
 import pytest
-from pydantic import Field as PydanticField
 from sqlalchemy import Column
 from sqlalchemy import String as SAString
 
 from protean import Aggregate, DatabaseModel, Entity, Event, Projection
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import Auto, HasMany, Identifier, Integer, String
+from protean.fields import Auto, HasMany, Identifier, Integer, String, field
 from protean.utils.reflection import id_field
 from tests.shared import provider_adapter
 
@@ -138,8 +136,8 @@ class TicketWithStringCode(Aggregate):
     code: String(identifier=True, max_length=20)
 
 
-class TicketWithPydanticCode(Aggregate):
-    code: Annotated[int, PydanticField(json_schema_extra={"identifier": True})]
+class TicketWithAnnotatedCode(Aggregate):
+    code: int = field(identifier=True)
 
 
 class TicketWithCustomModel(Aggregate):
@@ -477,14 +475,12 @@ class TestIntegerIdentityThatSqliteStores:
 
         assert loaded.code == "42"
 
-    def test_an_integer_identifier_declared_with_a_plain_pydantic_field(
-        self, sqlite_domain
-    ):
+    def test_an_integer_identifier_declared_by_its_annotation(self, sqlite_domain):
         domain = sqlite_domain(identity_type="integer")
-        domain.register(TicketWithPydanticCode)
+        domain.register(TicketWithAnnotatedCode)
 
         domain.init(traverse=False)
-        _, loaded = round_trip(domain, TicketWithPydanticCode, code=42)
+        _, loaded = round_trip(domain, TicketWithAnnotatedCode, code=42)
 
         assert loaded.code == 42
 

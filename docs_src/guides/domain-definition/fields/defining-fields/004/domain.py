@@ -1,10 +1,8 @@
 # --8<-- [start:full]
-from typing import Annotated
-
-from pydantic import Field
+from typing import Any
 
 from protean import Aggregate, Domain
-from protean.fields import Boolean, Float, String
+from protean.fields import Boolean, Float, String, field
 
 domain = Domain()
 
@@ -18,8 +16,8 @@ class Product(Aggregate):
     price = Float(min_value=0)
     in_stock = Boolean(default=True)
 
-    # Raw Pydantic
-    metadata: Annotated[dict, Field(default_factory=dict)]
+    # Plain type
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 # --8<-- [end:full]

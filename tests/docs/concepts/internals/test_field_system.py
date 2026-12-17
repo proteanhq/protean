@@ -83,25 +83,18 @@ def test_constraints_map_to_json_schema_keywords():
     assert properties["status"]["maxLength"] == 255
 
 
-def test_the_four_definition_styles_all_become_fields():
+def test_the_three_definition_styles_all_become_fields():
     example = load_example("concepts/internals/field-system/003/domain.py")
     fields = example.Product.model_fields
 
-    assert {"name", "price", "sku", "metadata"} <= set(fields)
+    assert {"name", "price", "sku"} <= set(fields)
     assert fields["sku"].annotation == str | None
     assert "sku" in example.Product.__protean_field_meta__
     assert fields["name"].annotation == str | None
     assert fields["price"].annotation == float | None
-    assert fields["metadata"].annotation is dict
-    # ``metadata`` is a raw Pydantic ``Field(default_factory=dict)``.
-    assert fields["metadata"].default_factory is dict
 
     example.domain.init()
     with example.domain.domain_context():
-        first, second = example.Product(), example.Product()
-        assert first.metadata == {}
-        assert first.metadata is not second.metadata
-
         # The assignment-style field keeps its min_value constraint.
         assert example.Product(price=0.0).price == 0.0
         with pytest.raises(ValidationError) as exc:

@@ -1,7 +1,4 @@
-from typing import Annotated
-
 import pytest
-from pydantic import Field
 
 from protean import Aggregate, Entity, Projection, ValueObject
 from protean.core import entity as entity_module
@@ -14,14 +11,6 @@ from protean.fields import ValueObject as ValueObjectField
 class PlainId(Entity):
     id: str = "fixed"
     name: str | None = None
-
-
-class DoubleQuotedIdentifier(Entity):
-    code: 'Annotated[str, Field(json_schema_extra={"identifier": True})]'
-
-
-class SingleQuotedIdentifier(Entity):
-    code: "Annotated[str, Field(json_schema_extra={'identifier': True})]"
 
 
 class Address(ValueObject):
@@ -42,12 +31,6 @@ def register_elements(test_domain):
 
 
 class TestAutoIdInjection:
-    def test_identifier_in_a_double_quoted_string_annotation_skips_the_auto_id(self):
-        assert list(DoubleQuotedIdentifier.model_fields) == ["code"]
-
-    def test_identifier_in_a_single_quoted_string_annotation_skips_the_auto_id(self):
-        assert list(SingleQuotedIdentifier.model_fields) == ["code"]
-
     def test_a_declared_id_annotation_is_not_replaced(self):
         id_field = PlainId.model_fields["id"]
         assert id_field.default == "fixed"

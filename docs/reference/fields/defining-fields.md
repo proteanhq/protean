@@ -3,9 +3,8 @@
 !!! abstract "Applies to: DDD · CQRS · Event Sourcing"
 
 
-Protean supports four ways to define fields on domain elements. All four
-are fully supported and can be mixed freely within a single class. Choose the
-style that reads best for each situation.
+Protean supports three ways to define fields on domain elements. A class can
+mix the three. Choose the style that reads best for each field.
 
 ## Annotation style (recommended)
 
@@ -109,9 +108,8 @@ Protean checks each default when it creates the class, and raises
 - a function or a class. Pass it as `field(default_factory=...)`.
 - a value the field rejects, such as `quantity: int = "one"`.
 
-The same check covers a plain default such as `tags: list[str] = []`, and a
-default given in a Pydantic `Field(...)`. A default whose annotation holds a
-string that does not evaluate, such as a class declared later in the module,
+The same check covers a plain default such as `tags: list[str] = []`. A
+default whose annotation holds a string that does not evaluate, such as a class declared later in the module,
 gets no type check at class creation. Neither does the default of a field that
 a `before`, `wrap` or `plain` field validator receives, because the validator
 can convert it. Pydantic validates both when it builds an instance.
@@ -121,38 +119,92 @@ has a positional or keyword parameter with no default. A function that takes
 only `*args` or `**kwargs` passes. Protean never calls the factory at class
 creation. It validates the factory's return value when it builds an instance.
 
-## Raw Pydantic style
+## Legal field types
 
-Protean domain elements are Pydantic models internally, so you can declare a
-field with an `Annotated` annotation that holds Pydantic's `Field()`. Protean
-builds no `FieldSpec` for that field, and Pydantic reads it as written:
+Protean checks the type annotation of each field when it creates the class. A
+field's type is one of these:
 
-```python hl_lines="14"
+- a scalar type: `str`, `int`, `float`, `bool`, `Decimal`, `date`, `datetime`,
+  `time`, `timedelta`, `bytes` or `UUID`,
+- an Enum whose member values are all `str` or all `int`,
+- a value object class,
+- an entity class,
+- `list[T]`, `set[T]` or `dict[str, T]`, with an item type that follows the
+  item rules below,
+- a free-form JSON form: `dict[str, Any]`, `list[Any]`, `list[dict[str, Any]]`
+  or `dict[str, Any] | list[Any]`.
+
+Each of these types is also legal as `T | None`. `Optional[int]` reads as
+`int | None`, and `typing.List[int]` reads as `list[int]`. A scalar type
+matches exactly, so a subclass of `str` that is not an Enum is a plain class.
+
+A free-form JSON field holds any JSON value:
+
+```python hl_lines="12"
 --8<-- "guides/domain-definition/fields/defining-fields/003/domain.py:full"
 ```
 
-This is useful as an escape hatch when you need full control over Pydantic's
-configuration, for example, complex `Annotated` metadata or a type that no
-field function covers.
+The items of a collection follow these rules:
 
-Pydantic reads these annotations as written: an `Annotated[...]` annotation, a
-field whose class attribute is a Pydantic `Field(...)`, and a plain type
-outside the list in [Plain type style](#plain-type-style) with no `field()`
-call. Pydantic also reads
-a name that starts with `_` and a `ClassVar` as written.
+- A `list` or a `set` holds a scalar type, an Enum or a value object.
+- A `list` also holds a child entity, as in `items: list[LineItem]`.
+- A `dict` has `str` keys. Its values are a scalar type, an Enum or a value
+  object.
+- A scalar, Enum or value object item may be `| None`, as in
+  `list[str | None]`.
+- A child entity item is never `| None`.
+- A collection never holds a collection. `list[dict[str, Any]]` is the one
+  exception.
+
+Protean raises `IncorrectUsageError` for any other annotation. The message
+names the class, the field and the form to write:
+
+| Annotation | Write instead |
+|---|---|
+| `dict` | `dict[str, T]`, or `dict[str, Any]` for free-form JSON |
+| `list` | `list[T]`, or `list[Any]` for free-form JSON |
+| `Any` | a type from the legal list, or <code>dict[str, Any] &#124; list[Any]</code> for free-form JSON |
+| `frozenset[T]` | `set[T]` |
+| `tuple[...]` | `list[T]`, or a value object for a fixed set of parts |
+| a union of two types, such as <code>int &#124; str</code> | one type, or a value object |
+| `Literal[...]` | the value type, with the values in `field(choices=[...])` |
+| a Pydantic type, such as `EmailStr` or `HttpUrl` | `str` |
+| `NewType("Sku", str)` | the base type, `str` |
+| a plain class | a value object |
+| a `type` statement alias, such as `type Sku = str` | the alias's value, written on the field |
+| `Annotated[T, ...]` on a legal type `T`, with any metadata such as a Pydantic `Field(...)`, a constrained type such as `conint(gt=0)`, or a `= Field(...)` default | the plain type with `field(...)`, or a field function such as `String(max_length=50)` |
+| a collection inside a collection | a value object |
+| `dict[int, T]` | `dict[str, T]` |
+| `set[LineItem]` or `dict[str, LineItem]` with a child entity `LineItem` | `list[LineItem]` |
+| <code>list[LineItem &#124; None]</code> with a child entity `LineItem` | `list[LineItem]` |
+| `Annotated[Money, ...]` with a value object `Money` | `ValueObject(Money, ...)` |
+| `Annotated[LineItem, ...]` with a child entity `LineItem` | `LineItem`, with no options |
+| `list[int, str]`, `set[int, str]` or `dict[str]` | `list[T]`, `set[T]` or `dict[str, T]` |
+| `None` | the type of the value, with <code>&#124; None</code> when it may be empty |
+| `Final[T]` or `InitVar[T]` | `T` |
+| `Self` or another `typing` special form | the type the field holds |
+| an Enum with mixed member value types, with no members, or with `bool` or `float` values | an Enum whose values are all `str` or all `int` |
+
+Protean checks the annotations a class declares. It also checks the
+annotations of a base class that is not a Pydantic model, such as a mixin, and
+the message then names the mixin. It skips a name that starts with `_`, a
+`ClassVar`, a field function such as `String()`, an association such as
+`ValueObject(Money)`, and a string annotation that names a class Protean cannot
+find yet. It also skips the `id` field that Protean adds, and the classes that
+Protean builds itself, such as a fact event.
 
 ## Mixing styles
 
-All four styles can coexist in a single class. Each field is processed
+All three styles can coexist in a single class. Each field is processed
 according to its form:
 
-```python hl_lines="13-21"
+```python hl_lines="11-19"
 --8<-- "guides/domain-definition/fields/defining-fields/004/domain.py:full"
 ```
 
 A field function behaves the same in the annotation style and the assignment
-style. A plain type and a raw Pydantic annotation carry only the checks listed
-for their style.
+style. A plain type carries only the checks listed in
+[Plain type style](#plain-type-style).
 
 ---
 
@@ -163,13 +215,11 @@ for their style.
 | **Annotation** | Most fields, clean, declarative, and modern | `name: String(max_length=100)` |
 | **Assignment** | Teams familiar with Django-style models | `name = String(max_length=100)` |
 | **Plain type** | Fields whose rules `field()` takes | `name: str = field(max_length=100)` |
-| **Raw Pydantic** | Advanced cases needing direct Pydantic control | `metadata: Annotated[dict, Field(...)]` |
 
 **Recommendation:** Use annotation style as your default. It reads as a
 declaration, works well with tooling, and is the style used throughout
 Protean's documentation and examples. Reach for assignment style when it
-feels more natural for a specific field, and raw Pydantic when you need
-capabilities that Protean's field functions don't expose directly.
+feels more natural for a specific field.
 
 ---
 
@@ -189,6 +239,10 @@ the function that declares the class does not evaluate either. For a bare
 annotation on a class statement, Pydantic resolves the name later. For a
 `field()` call, Protean raises `IncorrectUsageError` and names the field.
 
+Protean checks a string annotation against the
+[legal field types](#legal-field-types) once the string evaluates. So
+`tuple[int, int]` raises under this import as it does without it.
+
 An association field such as `ValueObject(...)`, `HasOne(...)` or
 `HasMany(...)` stays a string in the annotation position under this import, and
 Pydantic raises `PydanticSchemaGenerationError`. Assign an association field,
@@ -204,8 +258,7 @@ metadata. A plain type annotation from the list in
 [Plain type style](#plain-type-style) also gets a `FieldSpec`, with the checks
 of the matching field function. That spec sets no `max_length` on a `str`.
 During class creation, the metaclass resolves every `FieldSpec` into standard
-Pydantic type annotations. A raw Pydantic annotation gets no `FieldSpec`, and
-Pydantic reads it as written.
+Pydantic type annotations.
 
 A field function gives the same field in the annotation style and the
 assignment style:

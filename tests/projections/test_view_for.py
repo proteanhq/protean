@@ -1,5 +1,4 @@
 import pytest
-from pydantic import Field
 
 from protean import Aggregate, Projection
 from protean.core.queryset import ReadOnlyQuerySet
@@ -10,12 +9,13 @@ from protean.exceptions import (
     ObjectNotFoundError,
     TooManyObjectsError,
 )
+from protean.fields import field
 from protean.integrations.pytest import assert_no_subquery_wrap, assert_query_count
 from tests.shared import provider_adapter
 
 
 class PersonProjection(Projection):
-    person_id: str = Field(json_schema_extra={"identifier": True})
+    person_id: str = field(identifier=True)
     first_name: str
     last_name: str | None = None
     age: int = 21
@@ -28,7 +28,7 @@ class Person(Aggregate):
 
 
 class CachedPersonProjection(Projection, cache="default"):
-    person_id: str = Field(json_schema_extra={"identifier": True})
+    person_id: str = field(identifier=True)
     first_name: str
     last_name: str | None = None
 

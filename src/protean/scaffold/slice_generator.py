@@ -973,7 +973,7 @@ def _field_level_names(fields: Mapping[str, IRField]) -> frozenset[str]:
         elif ir_field.type == "Text":
             names.add("Text")
         elif ir_field.type == "String" and ir_field.max_length is not None:
-            names.update({"Annotated", "Field", "str"})
+            names.update({"String", "str"})
         else:
             names.add(_BASE_ANNOTATION[ir_field.type])
     return frozenset(names)
@@ -1327,11 +1327,10 @@ def _declare(ir_field: IRField) -> str:
         if ir_field.max_length is not None:
             return f"Text(required=True, max_length={ir_field.max_length})"
         return "Text(required=True)"
-    # The bare ``str`` annotation builds a required ``String`` with the
-    # ``min_length=1`` floor, so it refuses ``""``. The ``Annotated[str,
-    # Field(max_length=N)]`` form carries no such floor and accepts ``""``.
+    # Both forms build a required ``String`` with the ``min_length=1`` floor,
+    # so each refuses ``""``.
     if ir_field.type == "String" and ir_field.max_length is not None:
-        return f"Annotated[str, Field(max_length={ir_field.max_length})]"
+        return f"str = String(max_length={ir_field.max_length}, required=True)"
     return _BASE_ANNOTATION[ir_field.type]
 
 
@@ -1357,10 +1356,6 @@ def _event_value(field_name: str, slug: str) -> str:
     return f"{slug}.{field_name}"
 
 
-def _uses_annotated(fields: Mapping[str, IRField]) -> bool:
-    return any(f.type == "String" and f.max_length is not None for f in fields.values())
-
-
 def _datetime_names(fields: Mapping[str, IRField]) -> list[str]:
     names: set[str] = set()
     for f in fields.values():
@@ -1378,6 +1373,8 @@ def _protean_field_names(fields: Mapping[str, IRField]) -> list[str]:
             names.add("Identifier")
         elif f.type == "Text":
             names.add("Text")
+        elif f.type == "String" and f.max_length is not None:
+            names.add("String")
     return sorted(names)
 
 
@@ -1422,10 +1419,7 @@ def _render_aggregate_base(
     dt = _datetime_names(agg_fields)
     if dt:
         stdlib.append(f"from datetime import {', '.join(dt)}")
-    typing_names = (["Annotated"] if _uses_annotated(agg_fields) else []) + ["Self"]
-    stdlib.append(f"from typing import {', '.join(typing_names)}")
-
-    third_party = ["from pydantic import Field"] if _uses_annotated(agg_fields) else []
+    stdlib.append("from typing import Self")
 
     protean_group = ["from protean import Aggregate"]
     protean_fields = _protean_field_names(agg_fields)
@@ -1433,7 +1427,7 @@ def _render_aggregate_base(
         protean_group.append(f"from protean.fields import {', '.join(protean_fields)}")
 
     imports = _join_groups(
-        [stdlib, third_party, protean_group, [f"from .events import {event.name}"]]
+        [stdlib, protean_group, [f"from .events import {event.name}"]]
     )
 
     return f'''"""Generated base for the {name} aggregate.
@@ -1536,17 +1530,13 @@ def _message_imports(fields: Mapping[str, IRField], base: str) -> str:
     dt = _datetime_names(fields)
     if dt:
         stdlib.append(f"from datetime import {', '.join(dt)}")
-    if _uses_annotated(fields):
-        stdlib.append("from typing import Annotated")
-
-    third_party = ["from pydantic import Field"] if _uses_annotated(fields) else []
 
     protean_group = [f"from protean import {base}"]
     protean_fields = _protean_field_names(fields)
     if protean_fields:
         protean_group.append(f"from protean.fields import {', '.join(protean_fields)}")
 
-    return _join_groups([stdlib, third_party, protean_group])
+    return _join_groups([stdlib, protean_group])
 
 
 def _render_command_handlers(
@@ -1619,24 +1609,16 @@ def _render_projection(name: str, slug: str, projection: SliceElement) -> str:
 
 
 def _projection_imports(fields: Mapping[str, IRField]) -> str:
-    """Return the import block for a projection.
-
-    ``protean`` and ``pydantic`` share one import group, with ``protean`` first.
-    ``protean add`` has always written this layout.
-    """
+    """Return the import block for a projection."""
     stdlib: list[str] = []
     dt = _datetime_names(fields)
     if dt:
         stdlib.append(f"from datetime import {', '.join(dt)}")
-    if _uses_annotated(fields):
-        stdlib.append("from typing import Annotated")
 
     middle = ["from protean import Projection"]
     protean_fields = _protean_field_names(fields)
     if protean_fields:
         middle.append(f"from protean.fields import {', '.join(protean_fields)}")
-    if _uses_annotated(fields):
-        middle.append("from pydantic import Field")
 
     return _join_groups([stdlib, middle])
 

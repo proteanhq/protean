@@ -1,10 +1,9 @@
 from uuid import uuid4
 
 import pytest
-from pydantic import Field
 
 from protean import Aggregate, Entity, ValueObject
-from protean.fields import HasMany, HasOne, Reference
+from protean.fields import HasMany, HasOne, Reference, field
 from protean.fields import ValueObject as ValueObjectField
 
 
@@ -14,10 +13,7 @@ class Address(ValueObject):
 
 
 class Invoice(Aggregate):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
     number: str = ""
     line_items = HasMany("tests.repository.test_association_crud.LineItem")
     billing = HasOne("tests.repository.test_association_crud.BillingInfo")
@@ -25,20 +21,14 @@ class Invoice(Aggregate):
 
 
 class LineItem(Entity, part_of=Invoice):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
     description: str = ""
     amount: float = 0.0
     invoice = Reference("tests.repository.test_association_crud.Invoice")
 
 
 class BillingInfo(Entity, part_of=Invoice):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
     method: str = "credit_card"
     invoice = Reference("tests.repository.test_association_crud.Invoice")
 

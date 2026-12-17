@@ -80,10 +80,14 @@ validators and serializers carry onto the fact event. Built-in fields are
 unaffected: they have a native schema, so their metadata is still left off the
 fact event as before.
 
-The escape hatch is unchanged. A custom type that needs no Protean machinery is
-declared as a raw `Annotated[CustomType, Field(...)]` and passed through to Pydantic
-untouched (documented in the defining-fields guide). The reference page states both
-paths and when each applies.
+This decision kept the escape hatch. Until 0.19, a custom type that needed no
+Protean machinery was declared as a raw `Annotated[CustomType, Field(...)]` and
+passed through to Pydantic untouched. The reference page stated both paths and
+when each applied.
+
+> **Superseded by ADR-0050.** Protean 0.19 removed this escape hatch. A raw
+> `Annotated[CustomType, Field(...)]` field raises `IncorrectUsageError` when
+> Python creates the class.
 
 ## Consequences
 

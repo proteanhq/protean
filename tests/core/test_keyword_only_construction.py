@@ -1,7 +1,6 @@
 import warnings
 
 import pytest
-from pydantic import Field
 
 from protean import (
     Aggregate,
@@ -14,7 +13,7 @@ from protean import (
     Query,
     ValueObject,
 )
-from protean.fields import Identifier, String
+from protean.fields import Identifier, String, field
 from protean.utils.eventing import DomainMeta, Metadata
 from protean.utils.mixins import handle
 
@@ -43,7 +42,7 @@ class Register(Command, part_of=Customer):
 
 
 class CustomerSummary(Projection):
-    customer_id: str = Field(json_schema_extra={"identifier": True})
+    customer_id: str = field(identifier=True)
     name: str | None = None
 
 
@@ -60,7 +59,7 @@ class Onboarding(ProcessManager, aggregates=[Customer]):
 
 
 class CachedCustomer(Projection, cache="default"):
-    customer_id: str = Field(json_schema_extra={"identifier": True})
+    customer_id: str = field(identifier=True)
     name: str | None = None
 
 

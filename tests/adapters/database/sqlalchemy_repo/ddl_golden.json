@@ -36,7 +36,7 @@
   "mariadb/column_mapping_elements/Graded": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOL, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME(6), \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tliteral_union TEXT, \n\tliteral_or_str TEXT, \n\tbyte_code TEXT, \n\tint_or_literal INTEGER, \n\tlist_or_literal JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOL, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME(6), \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -63,7 +63,7 @@
   "mariadb/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\tsequence INTEGER, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmixed_choice TEXT, \n\tmeasure_obj BLOB, \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON, \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\tsequence INTEGER, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj BLOB, \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON, \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -178,11 +178,11 @@
   "mariadb/index_widths/PickledVOListKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. Field(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. Field(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     }
   },
   "mariadb/index_widths/SizedKeys": {
@@ -207,11 +207,11 @@
   "mariadb/index_widths/TextKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. Field(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. Field(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     }
   },
   "mariadb/index_widths/VOListKey": {
@@ -345,7 +345,7 @@
   "mariadb/keys/UnboundedUnique": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Field 'handle' on 'UnboundedUnique' is a primary key or unique column with no max_length. MySQL cannot index a TEXT column without a prefix length, so declare one (e.g. Field(max_length=255))."
+      "message": "Field 'handle' on 'UnboundedUnique' is a primary key or unique column with no max_length. MySQL cannot index a TEXT column without a prefix length, so declare one (e.g. max_length=255)."
     }
   },
   "mariadb/keys/UniqueAttributes": {
@@ -506,7 +506,7 @@
   "mssql/column_mapping_elements/Graded": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.graded (\n\tstatus VARCHAR(20) NULL, \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20) NULL, \n\tlevel INTEGER NULL, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT NULL, \n\tflag BIT NULL, \n\tprice NUMERIC(5, 2) NULL, \n\tday DATETIME NULL, \n\tmoment DATETIME2 NULL, \n\tgrade INTEGER NULL, \n\tstage INTEGER NULL, \n\tnamed_stage VARCHAR(10) NULL, \n\tliteral_union VARCHAR(max) NULL, \n\tliteral_or_str VARCHAR(max) NULL, \n\tbyte_code VARCHAR(max) NULL, \n\tint_or_literal INTEGER NULL, \n\tlist_or_literal NVARCHAR(max) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.graded (\n\tstatus VARCHAR(20) NULL, \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20) NULL, \n\tlevel INTEGER NULL, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT NULL, \n\tflag BIT NULL, \n\tprice NUMERIC(5, 2) NULL, \n\tday DATETIME NULL, \n\tmoment DATETIME2 NULL, \n\tgrade INTEGER NULL, \n\tstage INTEGER NULL, \n\tnamed_stage VARCHAR(10) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -534,7 +534,7 @@
   "mssql/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60) NULL, \n\tsummary VARCHAR(max) NULL, \n\tunbounded VARCHAR(max) NULL, \n\tpages INTEGER NULL, \n\trating FLOAT NULL, \n\tactive BIT NULL, \n\tpublished_on DATETIME NULL, \n\tpublished_at DATETIME2 NULL, \n\tprice NUMERIC(10, 2) NULL, \n\tloose_price NUMERIC NULL, \n\tattributes NVARCHAR(max) NULL, \n\ttags NVARCHAR(max) NULL, \n\tlabels NVARCHAR(max) NULL, \n\tcounts NVARCHAR(max) NULL, \n\tplain_counts NVARCHAR(max) NULL, \n\tblobs NVARCHAR(max) NULL, \n\tmeasures NVARCHAR(max) NULL, \n\tratings NVARCHAR(max) NULL, \n\tsequence INTEGER NULL, \n\texternal_id VARCHAR(max) NULL, \n\tstatus VARCHAR(10) NULL, \n\tlevel INTEGER NULL, \n\tbare_list NVARCHAR(max) NULL, \n\tmixed_choice VARCHAR(max) NULL, \n\tmeasure_obj IMAGE NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\tlegacy_measures NVARCHAR(max) NULL, \n\tpickled_measures IMAGE NULL, \n\tlegacy_names NVARCHAR(max) NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60) NULL, \n\tsummary VARCHAR(max) NULL, \n\tunbounded VARCHAR(max) NULL, \n\tpages INTEGER NULL, \n\trating FLOAT NULL, \n\tactive BIT NULL, \n\tpublished_on DATETIME NULL, \n\tpublished_at DATETIME2 NULL, \n\tprice NUMERIC(10, 2) NULL, \n\tloose_price NUMERIC NULL, \n\tattributes NVARCHAR(max) NULL, \n\ttags NVARCHAR(max) NULL, \n\tlabels NVARCHAR(max) NULL, \n\tcounts NVARCHAR(max) NULL, \n\tplain_counts NVARCHAR(max) NULL, \n\tblobs NVARCHAR(max) NULL, \n\tmeasures NVARCHAR(max) NULL, \n\tratings NVARCHAR(max) NULL, \n\tsequence INTEGER NULL, \n\texternal_id VARCHAR(max) NULL, \n\tstatus VARCHAR(10) NULL, \n\tlevel INTEGER NULL, \n\tbare_list NVARCHAR(max) NULL, \n\tmeasure_obj IMAGE NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\tlegacy_measures NVARCHAR(max) NULL, \n\tpickled_measures IMAGE NULL, \n\tlegacy_names NVARCHAR(max) NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -639,21 +639,21 @@
   "mssql/index_widths/JsonKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over tags' on 'JsonKey' covers tags, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over tags' on 'JsonKey' covers tags, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over tags' on 'JsonKey' covers tags, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over tags' on 'JsonKey' covers tags, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     }
   },
   "mssql/index_widths/PickledVOListKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     }
   },
   "mssql/index_widths/SizedKeys": {
@@ -678,21 +678,21 @@
   "mssql/index_widths/TextKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over body' on 'TextKey' covers body, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over body' on 'TextKey' covers body, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     }
   },
   "mssql/index_widths/VOListKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'VOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over measures' on 'VOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'VOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. Field(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over measures' on 'VOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     }
   },
   "mssql/index_widths/WideKey": {
@@ -822,7 +822,7 @@
   "mssql/keys/UnboundedUnique": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Field 'handle' on 'UnboundedUnique' is mapped to a VARCHAR column and marked as unique. MSSQL requires an explicit max_length for indexed/unique string columns (e.g. Field(max_length=255))."
+      "message": "Field 'handle' on 'UnboundedUnique' is mapped to a VARCHAR column and marked as unique. MSSQL requires an explicit max_length for indexed/unique string columns (e.g. max_length=255)."
     }
   },
   "mssql/keys/UniqueAttributes": {
@@ -982,7 +982,7 @@
   "mysql/column_mapping_elements/Graded": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOL, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME(6), \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tliteral_union TEXT, \n\tliteral_or_str TEXT, \n\tbyte_code TEXT, \n\tint_or_literal INTEGER, \n\tlist_or_literal JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOL, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME(6), \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1009,7 +1009,7 @@
   "mysql/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\tsequence INTEGER, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmixed_choice TEXT, \n\tmeasure_obj BLOB, \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON, \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary TEXT, \n\tunbounded TEXT, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOL, \n\tpublished_on DATE, \n\tpublished_at DATETIME(6), \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\tsequence INTEGER, \n\texternal_id TEXT, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj BLOB, \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON, \n\tpickled_measures BLOB, \n\tlegacy_names JSON, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1124,11 +1124,11 @@
   "mysql/index_widths/PickledVOListKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. Field(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. Field(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     }
   },
   "mysql/index_widths/SizedKeys": {
@@ -1153,11 +1153,11 @@
   "mysql/index_widths/TextKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. Field(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. Field(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     }
   },
   "mysql/index_widths/VOListKey": {
@@ -1293,7 +1293,7 @@
   "mysql/keys/UnboundedUnique": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Field 'handle' on 'UnboundedUnique' is a primary key or unique column with no max_length. MySQL cannot index a TEXT column without a prefix length, so declare one (e.g. Field(max_length=255))."
+      "message": "Field 'handle' on 'UnboundedUnique' is a primary key or unique column with no max_length. MySQL cannot index a TEXT column without a prefix length, so declare one (e.g. max_length=255)."
     }
   },
   "mysql/keys/UniqueAttributes": {
@@ -1453,7 +1453,7 @@
   "postgresql/column_mapping_elements/Graded": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOLEAN, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment TIMESTAMP WITHOUT TIME ZONE, \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tliteral_union VARCHAR, \n\tliteral_or_str VARCHAR, \n\tbyte_code VARCHAR, \n\tint_or_literal INTEGER, \n\tlist_or_literal INTEGER[], \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOLEAN, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment TIMESTAMP WITHOUT TIME ZONE, \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1480,7 +1480,7 @@
   "postgresql/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE, \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels VARCHAR[], \n\tcounts INTEGER[], \n\tplain_counts INTEGER[], \n\tblobs JSON[], \n\tmeasures JSON[], \n\tratings FLOAT[], \n\tsequence INTEGER, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmixed_choice VARCHAR, \n\tmeasure_obj BYTEA, \n\tid UUID NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON[], \n\tpickled_measures BYTEA, \n\tlegacy_names VARCHAR[], \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE, \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels VARCHAR[], \n\tcounts INTEGER[], \n\tplain_counts INTEGER[], \n\tblobs JSON[], \n\tmeasures JSON[], \n\tratings FLOAT[], \n\tsequence INTEGER, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj BYTEA, \n\tid UUID NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures JSON[], \n\tpickled_measures BYTEA, \n\tlegacy_names VARCHAR[], \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1927,7 +1927,7 @@
   "sqlite/column_mapping_elements/Graded": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOLEAN, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME, \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tliteral_union VARCHAR, \n\tliteral_or_str VARCHAR, \n\tbyte_code VARCHAR, \n\tint_or_literal INTEGER, \n\tlist_or_literal JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE graded (\n\tstatus VARCHAR(20), \n\trequired_status VARCHAR(20) NOT NULL, \n\tenum_status VARCHAR(20), \n\tlevel INTEGER, \n\trequired_level INTEGER NOT NULL, \n\tratio FLOAT, \n\tflag BOOLEAN, \n\tprice NUMERIC(5, 2), \n\tday DATE, \n\tmoment DATETIME, \n\tgrade INTEGER, \n\tstage INTEGER, \n\tnamed_stage VARCHAR(10), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1954,7 +1954,7 @@
   "sqlite/fields/Catalogue": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at DATETIME, \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\tsequence INTEGER, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmixed_choice VARCHAR, \n\tmeasure_obj BLOB, \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures BLOB, \n\tpickled_measures BLOB, \n\tlegacy_names BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE catalogue (\n\ttitle VARCHAR(100) NOT NULL, \n\tslug VARCHAR(60), \n\tsummary VARCHAR, \n\tunbounded VARCHAR, \n\tpages INTEGER, \n\trating FLOAT, \n\tactive BOOLEAN, \n\tpublished_on DATE, \n\tpublished_at DATETIME, \n\tprice NUMERIC(10, 2), \n\tloose_price NUMERIC, \n\tattributes JSON, \n\ttags JSON, \n\tlabels JSON, \n\tcounts JSON, \n\tplain_counts JSON, \n\tblobs JSON, \n\tmeasures JSON, \n\tratings JSON, \n\tsequence INTEGER, \n\texternal_id VARCHAR, \n\tstatus VARCHAR(10), \n\tlevel INTEGER, \n\tbare_list JSON, \n\tmeasure_obj BLOB, \n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\tlegacy_measures BLOB, \n\tpickled_measures BLOB, \n\tlegacy_names BLOB, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (slug), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },

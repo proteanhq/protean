@@ -6,18 +6,15 @@ A loaded aggregate then holds its whole aggregate boundary, with no lazy load.
 from uuid import uuid4
 
 import pytest
-from pydantic import Field
 
 from protean import Aggregate
+from protean.fields import field
 
 from .child_entities import Comment, Post, PostMeta
 
 
 class Person(Aggregate):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
     name: str
 
 

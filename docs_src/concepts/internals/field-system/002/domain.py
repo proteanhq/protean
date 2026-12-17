@@ -12,13 +12,11 @@ class Catalogue(Aggregate):
 # --8<-- [start:what_pydantic_sees]
 from typing import Annotated, Literal
 
-from pydantic import Field
-
-from protean import Entity
+from pydantic import BaseModel, Field
 
 
 # What Pydantic sees after metaclass resolution:
-class Product(Entity, part_of=Catalogue):
+class Product(BaseModel):
     name: Annotated[str, Field(min_length=1, max_length=50)]
     price: Annotated[float, Field(ge=0, default=0.0)]
     status: Annotated[

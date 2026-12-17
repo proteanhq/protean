@@ -62,6 +62,7 @@ from protean.fields.base import (
     _FieldValidatorError,
     normalize_field_renamed_from,
 )
+from protean.fields.legal_types import check_annotation, refuse_pydantic_default
 from protean.fields.validators import PatternValidator
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
@@ -1961,8 +1962,8 @@ def _resolve_strings(
     """Return the annotation with each forward reference inside it evaluated.
 
     Return ``_UNRESOLVED`` when a reference does not evaluate, or when it sits
-    in a form other than a union, ``Annotated[...]`` or a builtin generic such
-    as ``list[...]``.
+    in a form other than a union, ``Annotated[...]`` or a generic such as
+    ``list[...]`` or ``typing.List[...]``.
     """
     if not _holds_string(annotation):
         return annotation
@@ -1982,7 +1983,8 @@ def _resolve_strings(
         return _UNRESOLVED
     if origin is types.UnionType or origin is Union:
         return functools.reduce(operator.or_, args)
-    if isinstance(annotation, types.GenericAlias):
+    # ``typing.List[...]`` and the other typing generics rebuild on their origin.
+    if isinstance(annotation, types.GenericAlias) or isinstance(origin, type):
         return types.GenericAlias(origin, args)
     return _UNRESOLVED
 
@@ -2104,6 +2106,19 @@ def _defaults_from_bases(
     base already holds was checked with that base.
     """
     yield from _reassigned_defaults(cls, own_annots)
+    for mixin, mixin_annots in _mixin_annotations(cls, own_annots):
+        yield from _mixin_defaults(cls, mixin, mixin_annots)
+
+
+def _mixin_annotations(
+    cls: type, own_annots: Mapping[str, Any]
+) -> Iterator[tuple[type, dict[str, Any]]]:
+    """Yield each base of ``cls`` that is not a Pydantic model, with its fields.
+
+    The fields are the base's annotations that no earlier class in the MRO
+    annotates. A base that a Pydantic base already holds is left out, because
+    it was checked with that base.
+    """
     checked = {
         held
         for base in cls.__mro__[1:]
@@ -2116,7 +2131,9 @@ def _defaults_from_bases(
     for base in cls.__mro__[1:]:
         base_annots = inspect.get_annotations(base)
         if base not in checked:
-            yield from _mixin_defaults(cls, base, base_annots, declared)
+            fields = {k: v for k, v in base_annots.items() if k not in declared}
+            if fields:
+                yield base, fields
         declared.update(base_annots)
 
 
@@ -2138,12 +2155,10 @@ def _reassigned_defaults(
 
 
 def _mixin_defaults(
-    cls: type, mixin: type, mixin_annots: Mapping[str, Any], declared: set[str]
+    cls: type, mixin: type, mixin_annots: Mapping[str, Any]
 ) -> Iterator[_DeclaredDefault]:
     reader = _AnnotationReader(mixin, mixin_annots)
     for name, raw in mixin_annots.items():
-        if name in declared:
-            continue
         annotation = reader.evaluate(raw)
         # Pydantic reads the default from ``cls``, so a class earlier in the MRO
         # can replace the mixin's value.
@@ -2269,6 +2284,90 @@ def _check_init_false(owner: str, name: str, spec: FieldSpec) -> None:
         )
 
 
+def _check_legal_annotations(
+    cls: type, annotations: Mapping[str, Any], reader: _AnnotationReader
+) -> None:
+    """Raise when an annotation the class takes as a type is not a legal field type.
+
+    The check reads the class's own annotations and those of each base that is
+    not a Pydantic model, since Pydantic folds both into the class's fields.
+    """
+    if _is_framework_class(cls):
+        return
+    _check_each_annotation(cls, cls, annotations, reader)
+    for mixin, mixin_annots in _mixin_annotations(cls, annotations):
+        if _is_framework_class(mixin):
+            continue
+        mixin_reader = _AnnotationReader(mixin, mixin_annots)
+        evaluated = {
+            name: mixin_reader.evaluate(raw) for name, raw in mixin_annots.items()
+        }
+        _check_each_annotation(cls, mixin, evaluated, mixin_reader)
+
+
+def _check_each_annotation(
+    cls: type,
+    owner: type,
+    annotations: Mapping[str, Any],
+    reader: _AnnotationReader,
+) -> None:
+    for name, annotation in annotations.items():
+        # Pydantic reads the default from ``cls``, so a class earlier in the MRO
+        # can replace the owner's value.
+        default = next(
+            (vars(held)[name] for held in cls.__mro__ if name in vars(held)), _UNSET
+        )
+        if _skips_legal_check(name, annotation, default):
+            # A ``Field(...)`` default on a field declaration annotation, such as
+            # ``name: String() = Field(alias="n")``, still reaches Pydantic.
+            if isinstance(annotation, (FieldSpec, FieldBase)) and isinstance(
+                default, FieldInfo
+            ):
+                refuse_pydantic_default(owner.__name__, name, annotation)
+            continue
+        # A quoted item, such as ``list["Item"]``, is judged once it resolves.
+        resolved = _resolve_strings(annotation, reader)
+        checked = annotation if resolved is _UNRESOLVED else resolved
+        check_annotation(owner.__name__, name, checked)
+        if isinstance(default, FieldInfo):
+            refuse_pydantic_default(owner.__name__, name, annotation)
+
+
+def _is_framework_class(cls: type) -> bool:
+    """Return whether the framework declares ``cls`` or builds it with ``type()``."""
+    # The module test exempts framework elements, such as ``Outbox`` and
+    # ``Metadata``, that still declare annotations outside the legal types.
+    module = cls.__module__
+    return (
+        bool(vars(cls).get(FRAMEWORK_BUILT))
+        or module == "protean"
+        or module.startswith("protean.")
+    )
+
+
+def _skips_legal_check(name: str, annotation: Any, default: Any) -> bool:
+    """Return whether an annotation is something other than a type the author wrote.
+
+    A private name, a ``ClassVar``, a name that does not resolve, a field
+    declaration such as ``String()`` or ``ValueObject(Money)`` in the
+    annotation or as the default, and the ``id`` Protean injects are skipped.
+    """
+    if name.startswith("_") or annotation is _UNRESOLVED:
+        return True
+    if _is_class_variable(annotation, annotation):
+        return True
+    if isinstance(annotation, (FieldSpec, FieldBase)):
+        return True
+    if isinstance(default, FieldInfo):
+        extra = default.json_schema_extra
+        return (
+            name == "id"
+            and isinstance(extra, dict)
+            and bool(extra.get("_auto_generated"))
+        )
+    return isinstance(default, (FieldSpec, FieldBase))
+
+
 def resolve_fieldspecs(cls: type) -> None:
     """Replace the field declarations on ``cls`` with Pydantic annotations.
 
@@ -2282,10 +2381,10 @@ def resolve_fieldspecs(cls: type) -> None:
 
     A bare annotation of ``str``, ``int``, ``float``, ``bool``, ``Decimal``,
     ``date`` or ``datetime``, alone, in a ``list`` or as a ``str``-keyed
-    ``dict`` value, with or without ``| None``, builds a spec. Any other bare
+    ``dict`` value, with or without ``| None``, builds a spec. Any other legal
     annotation goes to Pydantic as written. So do a name that starts with ``_``,
-    a name whose class attribute is a ``FieldInfo`` or a descriptor, and every
-    bare annotation of a class the framework builds, such as a fact event.
+    a ``ClassVar``, a name whose class attribute is a descriptor, and every bare
+    annotation of a class the framework builds, such as a fact event.
 
     Raises:
         IncorrectUsageError: A ``field()`` declaration has no annotation, an
@@ -2308,11 +2407,16 @@ def resolve_fieldspecs(cls: type) -> None:
             ``list``, ``dict`` or ``set`` default, a function or class as its
             default, or a default that fails the field's validation. A
             ``field(init=False)`` declaration has no default, no default
-            factory and no ``| None``.
+            factory and no ``| None``. An annotation outside the legal field
+            types, or a Pydantic ``Field(...)`` default. A refused annotation
+            raises before any check on its ``field()`` call.
     """
     own_annots = inspect.get_annotations(cls)
     reader = _AnnotationReader(cls, own_annots)
     evaluated = {name: reader.evaluate(value) for name, value in own_annots.items()}
+    # The legal-type check runs before the ``field()`` checks, so a refused
+    # annotation raises its own message whatever its default.
+    _check_legal_annotations(cls, evaluated, reader)
     assigned = _specs_from_namespace(cls, evaluated)
     annotated, plain_defaults = _specs_from_annotations(cls, evaluated, assigned)
     field_meta = {**assigned, **annotated}

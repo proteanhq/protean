@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import get_args
 
 import pytest
-from pydantic import Field, computed_field
+from pydantic import computed_field
 
 from protean import Aggregate, Event, ValueObject
 from protean.core.value_object import value_object_from_entity
@@ -73,10 +73,6 @@ class UnregisteredAddress(ValueObject):
 class UnregisteredListAddress(ValueObject):
     city = String()
     geo = ValueObjectField("GeoPoint")
-
-
-class AddressWithAliasedGeo(ValueObject):
-    geo: ValueObjectField("GeoPoint") = Field(None, alias="g")
 
 
 class GeoPoint(ValueObject):
@@ -498,14 +494,6 @@ def test_descriptor_annotation_keeps_its_default_after_init(test_domain):
     test_domain.init(traverse=False)
 
     assert AddressWithGeoDefault().geo == GeoPoint(lat="1")
-
-
-def test_descriptor_annotation_keeps_its_alias_after_init(test_domain):
-    test_domain.register(GeoPoint)
-    test_domain.register(AddressWithAliasedGeo)
-    test_domain.init(traverse=False)
-
-    assert AddressWithAliasedGeo(g=GeoPoint(lat="1")).geo == GeoPoint(lat="1")
 
 
 def test_field_typed_as_the_value_object_base_class_passes_init(test_domain):

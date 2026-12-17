@@ -4,11 +4,10 @@ import decimal
 import json
 import math
 import re
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
 import jsonschema
 import pytest
-from pydantic import Field
 
 from protean import Aggregate, Domain
 from protean._deprecation import RemovedInProtean021Warning
@@ -345,23 +344,9 @@ class TestCheckMatchesTheIR:
                 lambda: {"x": Custom(Literal["a", 1], max_value=_D("1E+400"))},
                 id="string-literal",
             ),
-            pytest.param(
-                lambda: {
-                    "__annotations__": {"x": Annotated[float, Field(le=math.inf)]}
-                },
-                id="pydantic-infinite",
-            ),
-            pytest.param(
-                lambda: {
-                    "__annotations__": {"x": Annotated[int, Field(le=_D("1E+10000"))]}
-                },
-                id="pydantic-too-long",
-            ),
         ],
     )
     def test_a_bound_the_ir_cannot_write_raises(self, fields):
-        # The ``Field`` bounds raise when Protean builds the class, the others
-        # when the test declares the field.
         with pytest.raises(ValidationError):
             _build(**fields())
 
@@ -375,19 +360,12 @@ class TestCheckMatchesTheIR:
             ),
             (lambda: {"x": Custom(int | None, max_value=_D("1E+400"))}, 10**400),
             (lambda: {"x": Integer(max_value="100")}, 100),
-            (
-                lambda: {
-                    "__annotations__": {"x": Annotated[float, Field(le=_D("1E+300"))]}
-                },
-                1e300,
-            ),
         ],
         ids=[
             "integer-choices",
             "integer-literal",
             "optional-int",
             "string",
-            "pydantic",
         ],
     )
     def test_an_accepted_bound_is_written_as_strict_json(self, fields, expected):

@@ -297,8 +297,9 @@ def Custom(  # pyright: ignore[reportRedeclaration]
             required=True,
         )
 
-    A custom type that needs none of these options needs no factory. Declare it as
-    ``Annotated[CustomType, Field(...)]``, and Pydantic validates it directly.
+    A custom type that defines ``__get_pydantic_core_schema__`` needs no
+    ``validators``. Declare it as ``Custom(CustomType)``, and give it ``to_dict()``
+    for persistence as above.
     """
     if constraints.get("choices") is not None:
         raise IncorrectUsageError(

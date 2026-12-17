@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-from pydantic import Field
 
 from protean import (
     Aggregate,
@@ -18,7 +17,7 @@ from protean import (
 )
 from protean.domain import Domain
 from protean.exceptions import ObjectNotFoundError, ValidationError
-from protean.fields import Float, HasMany, Identifier, Integer, String
+from protean.fields import Float, HasMany, Identifier, Integer, String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
@@ -45,7 +44,7 @@ class Invoice(Aggregate):
     customer_name: String(max_length=200, required=True)
     items = HasMany(LineItem)
     status: String(choices=["DRAFT", "SENT", "PAID", "CANCELLED"], default="DRAFT")
-    created_at: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
+    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
 
 class CreateInvoice(Command, part_of=Invoice):

@@ -1,8 +1,6 @@
 from enum import StrEnum
-from typing import Annotated
 
 import pytest
-from pydantic import Field
 
 from protean import Projection
 from protean.exceptions import (
@@ -10,21 +8,20 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
+from protean.fields import field
 from protean.utils import _fully_qualified_name
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME
 
 
 class Person(Projection):
-    person_id: str = Field(json_schema_extra={"identifier": True})
+    person_id: str = field(identifier=True)
     first_name: str
     last_name: str | None = None
     age: int = 21
 
 
 class PersonExplicitID(Projection):
-    ssn: Annotated[str, Field(max_length=36)] = Field(
-        json_schema_extra={"identifier": True},
-    )
+    ssn: str = field(identifier=True, max_length=36)
     first_name: str
     last_name: str | None = None
     age: int = 21
@@ -40,8 +37,8 @@ class BuildingStatus(StrEnum):
 
 
 class Building(Projection):
-    building_id: str = Field(json_schema_extra={"identifier": True})
-    name: Annotated[str, Field(max_length=50)] | None = None
+    building_id: str = field(identifier=True)
+    name: str | None = field(max_length=50, default=None)
     floors: int | None = None
     status: str | None = None
 
@@ -58,7 +55,7 @@ class Building(Projection):
 
 
 class OrderedPerson(Projection, order_by=("first_name",)):
-    person_id: str = Field(json_schema_extra={"identifier": True})
+    person_id: str = field(identifier=True)
     first_name: str
     last_name: str | None = None
     age: int = 21
@@ -74,17 +71,17 @@ class AbstractBase(Projection, abstract=True):
 
 
 class ConcreteView(AbstractBase):
-    view_id: str = Field(json_schema_extra={"identifier": True})
+    view_id: str = field(identifier=True)
     name: str | None = None
 
 
 class CachedPerson(Projection, cache="default"):
-    person_id: str = Field(json_schema_extra={"identifier": True})
+    person_id: str = field(identifier=True)
     first_name: str
 
 
 class NoProviderPerson(Projection, database=None, cache=None):
-    person_id: str = Field(json_schema_extra={"identifier": True})
+    person_id: str = field(identifier=True)
     first_name: str
 
 

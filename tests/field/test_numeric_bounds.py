@@ -3,8 +3,9 @@
 A field rejects a NaN or infinite bound, a bound that overflows a float on a
 field the IR writes it to as a float, and an integer bound with more digits
 than Python writes as text. ``FieldSpec`` raises ``ValidationError`` keyed on
-the argument when the field is declared, and an element raises it for a
-Pydantic constraint when Protean builds the class.
+the argument when the field is declared. ``ResolvedField`` raises it for a
+Pydantic constraint in a ``FieldInfo``, which never passes through
+``FieldSpec``.
 """
 
 import datetime
@@ -15,10 +16,11 @@ from typing import Annotated, Literal
 import pytest
 from annotated_types import Ge, Gt
 from pydantic import Field
+from pydantic.fields import FieldInfo
 
-from protean import Aggregate
 from protean.exceptions import ValidationError
 from protean.fields import Auto, Custom, Date, Decimal, Float, Integer
+from protean.fields.resolved import ResolvedField
 
 INF = float("inf")
 TOO_LARGE = "is too large to write out: it has more digits than Python writes as text"
@@ -31,10 +33,6 @@ def _error(declare) -> tuple[str, str]:
     assert len(messages) == 1
     ((key, (message,)),) = messages.items()
     return key, message
-
-
-class AccountWithFiniteBound(Aggregate):
-    x: Annotated[float, Field(le=1.5)]
 
 
 class TestNonFiniteBound:
@@ -247,9 +245,12 @@ def test_a_long_bound_is_shortened_in_the_message():
     )
 
 
+def _resolve(annotation) -> ResolvedField:
+    field_info = FieldInfo.from_annotation(annotation)
+    return ResolvedField("x", field_info, field_info.annotation)
+
+
 class TestPydanticConstraint:
-    # A ``Field(le=...)`` bound never passes through ``FieldSpec``. The element
-    # checks it when Protean builds the class.
     @pytest.mark.parametrize(
         ("annotation", "key", "message"),
         [
@@ -291,14 +292,7 @@ class TestPydanticConstraint:
         ],
     )
     def test_raises_keyed_on_the_bound(self, annotation, key, message):
-        def declare():
-            type(
-                "Account",
-                (Aggregate,),
-                {"__module__": __name__, "__annotations__": {"x": annotation}},
-            )
-
-        assert _error(declare) == (key, message)
+        assert _error(lambda: _resolve(annotation)) == (key, message)
 
     def test_a_finite_bound_is_kept(self):
-        assert AccountWithFiniteBound.__container_fields__["x"].max_value == 1.5
+        assert _resolve(Annotated[float, Field(le=1.5)]).max_value == 1.5

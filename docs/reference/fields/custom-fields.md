@@ -8,12 +8,10 @@ default, constraints, or adapter mapping. You supply the type and the Pydantic
 objects that parse a raw value into it and render it back. Protean then adds
 those objects to the field pipeline that every built-in field uses.
 
-If the type needs none of that, you do not need `Custom`. Declare it as a raw
-`Annotated[YourType, Field(...)]` and Pydantic handles it directly. See the
-[raw Pydantic style](defining-fields.md#raw-pydantic-style) in the defining-fields
-guide. Reach for `Custom` when you want the field to be `required`, carry a
-default, or reflect through `ResolvedField` to an adapter the way the built-in
-fields do.
+A plain annotation of a type outside the
+[legal field types](defining-fields.md#legal-field-types) raises
+`IncorrectUsageError`, so a field over such a type needs `Custom` or a value
+object.
 
 ## Signature
 

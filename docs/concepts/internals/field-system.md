@@ -7,7 +7,7 @@ JSON Schema generation.
 
 Three pieces make that work: the `FieldSpec` abstraction, the translation
 from Protean's vocabulary into Pydantic's, and the reasoning behind supporting
-four field definition styles.
+three field definition styles.
 
 ---
 
@@ -82,13 +82,13 @@ ecosystem.
 
 ---
 
-## Why four definition styles
+## Why three definition styles
 
-Protean supports four ways to define fields:
+Protean supports three ways to define fields:
 
 ```python
 # fragment
---8<-- "concepts/internals/field-system/003/domain.py:four_styles"
+--8<-- "concepts/internals/field-system/003/domain.py:three_styles"
 ```
 
 ### Annotation style
@@ -130,20 +130,6 @@ FieldSpec in the class namespace, generate a synthetic annotation, inject it
 into `__annotations__`, and remove the original FieldSpec before Pydantic's
 metaclass runs. This is additional machinery, but it produces the same result.
 
-### Raw Pydantic style
-
-`Annotated[...]` annotations and Pydantic `Field()` defaults are passed
-through untouched:
-
-```python
-# fragment
-metadata: Annotated[dict, Field(default_factory=dict)]
-code: str = Field(max_length=10)
-```
-
-This is the escape hatch. If Protean's field functions don't cover a
-specific Pydantic feature, you can use Pydantic's API directly.
-
 ### Plain type style
 
 A plain Python annotation, alone or with `field()` or a plain default,
@@ -161,26 +147,25 @@ function from a plain annotation of `str`, `int`, `float`, `bool`, `Decimal`, `d
 values of one of these types build a FieldSpec too. So `score: float = 0.0`
 declares the same field as `score = Float(default=0.0)`. A bare `str` sets no
 `max_length`, and `String()` sets it to 255. The metaclass leaves a bare
-annotation of any other type to Pydantic. It also leaves the plain annotations
-of a class that Protean builds from another class, such as a fact event.
+annotation of any other legal type, such as an Enum or a value object, to
+Pydantic. It raises `IncorrectUsageError` for an annotation outside the
+[legal field types](../../reference/fields/defining-fields.md#legal-field-types).
+It also leaves the plain annotations of a class that Protean builds from
+another class, such as a fact event.
 
 ### Why not pick one
 
-A framework could enforce a single style. Protean chose to support all four
+A framework could enforce a single style. Protean chose to support all three
 because:
 
 1. **Backward compatibility**: Assignment style is the convention from
    Protean's earlier field system and from Django. Requiring migration to a
    new syntax would impose unnecessary churn on existing codebases.
-2. **Ecosystem access**: Raw Pydantic support means there is always an escape
-   hatch. Advanced users are never blocked by limits in Protean's field
-   vocabulary.
-3. **Zero cost**: All four styles resolve to the same Pydantic internals.
+2. **Zero cost**: All three styles resolve to the same Pydantic internals.
    There is no runtime performance difference. The metaclass handles normalization
    once at class creation time.
 
-The recommendation is annotation style for new code. Assignment and raw
-Pydantic are available when they make sense.
+The recommendation is annotation style for new code.
 
 ---
 
@@ -269,24 +254,25 @@ given value. Each instance then gets its own list or dict.
 A field declared by its annotation gets a check at class creation instead.
 Protean raises `IncorrectUsageError` for a `list`, `dict` or `set` default,
 for a function or class passed as the default, and for a default the field
-rejects. The check reads a default from the class attribute and from a
-Pydantic `Field(...)`, in the attribute or in `Annotated[...]`. It covers the
-class's own annotations and two cases where Pydantic takes a field from a
-base: an inherited field that the class body assigns with no annotation, and
-an annotated attribute of a base that is not a Pydantic model.
+rejects. It covers the class's own annotations and two cases where Pydantic
+takes a field from a base: an inherited field that the class body assigns with
+no annotation, and an annotated attribute of a base that is not a Pydantic
+model. The check skips an inherited field that the class body assigns a
+`Field(...)`. A Pydantic `Field(...)` default on the class's own annotation or
+on a mixin attribute raises.
 
 The type check builds a Pydantic `TypeAdapter` for the field, with the
 class's `model_config`, and validates the default with it. Protean evaluates
 each string inside the annotation, such as the `"Order"` in
 `list["Order"]`, against the class's module and the class body. It skips the
-type check in seven cases:
+type check in six cases:
 
 - A string in the annotation does not evaluate, such as a class declared
   later in the module or a name local to the function that declares the
   class.
 - A string sits inside a form other than a union, `Annotated[...]` or a
-  builtin generic such as `list[...]`. `typing.Tuple["int"]` and
-  `Callable[["int"], int]` are two such forms.
+  generic such as `list[...]` or `typing.List[...]`, such as the
+  `["int"]` in `Callable[["int"], int]`.
 - Pydantic cannot build a validator for the annotation yet, for example when
   it names a value object whose own annotation does not evaluate.
 - A `field_validator` in `before`, `wrap` or `plain` mode, or a `validator`
@@ -297,8 +283,6 @@ type check in seven cases:
 - `copy.deepcopy()` raises `TypeError` or `copy.Error` on the default.
   Protean validates a copy because validation can consume the default, such
   as an iterator.
-- The `Field(...)` sets `validate_default=False`. Pydantic does not validate
-  that default when it builds an instance either.
 - The class is one the framework builds, such as a fact event, whose
   defaults copy the source element's. Protean skips every check for it.
 

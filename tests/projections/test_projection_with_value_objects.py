@@ -1,8 +1,7 @@
 import pytest
-from pydantic import Field
 
 from protean import Projection, ValueObject
-from protean.fields import Identifier, String
+from protean.fields import Identifier, String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import (
     _FIELDS,
@@ -18,7 +17,7 @@ class Address(ValueObject):
 
 
 class CustomerView(Projection):
-    customer_id: str = Field(json_schema_extra={"identifier": True})
+    customer_id: str = field(identifier=True)
     name: str = ""
     billing_address = ValueObjectField(Address)
 
@@ -30,7 +29,7 @@ class CustomerViewAnnotation(Projection):
 
 
 class CustomerViewMultiVO(Projection):
-    customer_id: str = Field(json_schema_extra={"identifier": True})
+    customer_id: str = field(identifier=True)
     name: str = ""
     billing_address = ValueObjectField(Address)
     shipping_address = ValueObjectField(Address)

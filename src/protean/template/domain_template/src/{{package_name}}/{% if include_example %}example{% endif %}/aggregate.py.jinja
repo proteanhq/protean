@@ -1,10 +1,8 @@
 """Example aggregate demonstrating the pattern."""
 
 from datetime import UTC, datetime
-from typing import Annotated
-
 from protean import Aggregate
-from pydantic import Field
+from protean.fields import String, field
 
 from .events import ExampleCreated
 
@@ -17,10 +15,10 @@ class Example(Aggregate):
     """
 
     # Fields
-    name: Annotated[str, Field(max_length=100)]
-    description: Annotated[str, Field(max_length=500)] | None = None
+    name: str = String(max_length=100, required=True)
+    description: str | None = String(max_length=500, default=None)
     status: str | None = "DRAFT"
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     # Business methods
     @classmethod

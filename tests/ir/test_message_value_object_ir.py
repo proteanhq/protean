@@ -6,12 +6,10 @@ FQN as ``target``, as it does for an aggregate's ``ValueObject`` field.
 
 import copy
 import re
-from typing import Annotated
 
 import fastavro
 import jsonschema
 import pytest
-from pydantic import Field
 
 from protean import Aggregate, Command, Event, Projection, Query, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
@@ -174,15 +172,8 @@ class TestIRField:
         jsonschema.validate(ir, load_schema())
 
 
-class Either(Event, part_of=Acct):
-    acct_id = Identifier()
-    either: Addr | str
-
-
 class WithMetadata(Event, part_of=Acct):
     acct_id = Identifier()
-    either: Addr | str
-    described: Annotated[Addr, Field(description="Where to")]
     marked = Custom(Addr, deprecated={"since": "0.18"})
     preset: Addr | None = Addr(city="Pune")
 
@@ -197,24 +188,6 @@ class TestIRFieldMetadata:
         ir = test_domain.to_ir()
         jsonschema.validate(ir, load_schema())
         return _fields(_build_flat_elements(ir), WithMetadata)
-
-    def test_union_with_another_type_keeps_its_standard_entry(self, fields):
-        assert fields["either"]["kind"] == "standard"
-
-    def test_union_with_another_type_does_not_place_the_value_object(self, test_domain):
-        test_domain.register(Addr)
-        test_domain.register(Acct)
-        test_domain.register(Either)
-        test_domain.init(traverse=False)
-        assert test_domain.to_ir()["clusters"][fqn(Acct)]["value_objects"] == {}
-
-    def test_description_is_kept(self, fields):
-        assert fields["described"] == {
-            "description": "Where to",
-            "kind": "value_object",
-            "required": True,
-            "target": fqn(Addr),
-        }
 
     def test_deprecation_is_kept(self, fields):
         assert fields["marked"] == {
@@ -530,20 +503,11 @@ class Pin(ValueObject):
     geo = ValueObjectField(Geo, required=True)
 
 
-class Far(ValueObject):
-    lat = Float()
-
-
-class Loose(ValueObject):
-    geo: Far | str | None = None
-
-
 class Atlas(Aggregate):
     atlas_id = Identifier(identifier=True)
     place = ValueObjectField(Place)
     spot = ValueObjectField(Spot)
     pin = ValueObjectField(Pin)
-    loose = ValueObjectField(Loose)
 
 
 class Mapped(Event, part_of=Acct):
@@ -556,7 +520,7 @@ class Mapped(Event, part_of=Acct):
 class TestValueObjectField:
     @pytest.fixture
     def held_by_aggregate(self, test_domain):
-        for vo_cls in (Geo, Place, Spot, Pin, Far, Loose):
+        for vo_cls in (Geo, Place, Spot, Pin):
             test_domain.register(vo_cls)
         test_domain.register(Atlas)
         test_domain.init(traverse=False)
@@ -608,11 +572,6 @@ class TestValueObjectField:
         self, held_by_event
     ):
         assert _clusters_holding(held_by_event[0], Geo) == [fqn(Acct)]
-
-    def test_union_with_another_type_keeps_its_string_entry(self, held_by_aggregate):
-        ir, index = held_by_aggregate
-        assert _fields(index, Loose)["geo"] == {"kind": "standard", "type": "String"}
-        assert _clusters_holding(ir, Far) == []
 
     def test_diff_from_a_string_entry_is_a_breaking_type_change(
         self, held_by_aggregate

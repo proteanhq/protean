@@ -1,9 +1,7 @@
 import decimal
 from datetime import datetime
-from typing import Annotated
 
 import pytest
-from pydantic import Field
 from sqlalchemy.dialects import mssql, mysql, postgresql
 
 from protean import Aggregate
@@ -37,15 +35,11 @@ class Holder(Aggregate):
     stamped: Reference("Stamped")
 
 
-class Mixed(Aggregate):
-    key: Annotated[list[int] | str, Field(json_schema_extra={"identifier": True})]
-
-
 @pytest.fixture
 def domain():
     domain = Domain(name="LinkColumns")
     try:
-        for element in (Priced, Stamped, Holder, Mixed):
+        for element in (Priced, Stamped, Holder):
             domain.register(element)
 
         domain.init(traverse=False)
@@ -101,16 +95,6 @@ def test_a_link_to_a_datetime_identifier_keeps_its_precision_and_utc_storage(
 
     assert isinstance(link_column.type, UTCDateTime)
     assert link_type == target_type == column_type
-
-
-@pytest.mark.parametrize("dialect_name", DIALECT_NAMES)
-def test_a_union_identifier_led_by_a_list_gets_a_string_column(domain, dialect_name):
-    Mixed = _aggregate(domain, "Mixed")
-
-    column, compiled = _compiled(fields(Mixed)["key"], "key", Mixed, dialect_name)
-
-    assert column.primary_key
-    assert compiled == "VARCHAR(255)"
 
 
 @pytest.mark.sqlite

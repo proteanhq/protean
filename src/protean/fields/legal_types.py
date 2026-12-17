@@ -1,0 +1,331 @@
+"""Judge the type annotation of a domain field against the legal list.
+
+``resolve_fieldspecs`` calls :func:`check_annotation` on each annotation an
+element class declares itself or takes from a mixin. A field holds a scalar type, an Enum, a value
+object, a ``list``, ``set`` or ``str``-keyed ``dict`` of these, or one of the
+free-form JSON forms, each also with ``| None``. A field also holds a child
+entity, with or without ``| None``, or a ``list`` of child entities. Every other
+annotation raises with a message that names the form to write.
+"""
+
+import dataclasses
+import datetime as _dt
+import decimal
+import re
+import types
+import typing
+import uuid
+from collections.abc import Callable
+from enum import Enum
+from typing import (
+    Annotated,
+    Any,
+    Final,
+    ForwardRef,
+    Literal,
+    Union,
+    get_args,
+    get_origin,
+)
+
+from protean.exceptions import IncorrectUsageError
+from protean.fields.embedded import _ValueObjectFromDict
+from protean.utils import DomainObjects
+
+_SCALARS: tuple[type, ...] = (
+    str,
+    int,
+    float,
+    bool,
+    decimal.Decimal,
+    _dt.date,
+    _dt.datetime,
+    _dt.time,
+    _dt.timedelta,
+    bytes,
+    uuid.UUID,
+)
+
+_ENTITY_KINDS = (DomainObjects.ENTITY, DomainObjects.AGGREGATE)
+
+_NONE = type(None)
+
+_FIELD_CALL = (
+    "Write the plain type and state its rules in `field(...)`, or keep an "
+    "old-form field function such as `String(max_length=...)`."
+)
+_VALUE_OBJECT = "Declare a value object that holds the parts, and use it as the type."
+_ENUM_VALUES = "Write an Enum whose values are all `str` or all `int`."
+
+
+def check_annotation(owner: str, name: str, annotation: Any) -> None:
+    """Raise when ``annotation`` is not a legal domain field type.
+
+    ``owner`` is the name of the class that declares the field ``name``.
+
+    Raises:
+        IncorrectUsageError: The annotation is outside the legal list. The
+            message names the class, the field and the form to write.
+    """
+    advice = _top_level_advice(annotation)
+    if advice is not None:
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` is annotated `{_shown(annotation)}`, "
+            f"which is not a legal field type. {advice}"
+        )
+
+
+def refuse_pydantic_default(owner: str, name: str, annotation: Any) -> None:
+    """Raise for a field whose default is a Pydantic ``Field(...)``.
+
+    Raises:
+        IncorrectUsageError: Always.
+    """
+    members, _ = _split_none(annotation)
+    advice = _element_advice(members[0]) if len(members) == 1 else None
+    raise IncorrectUsageError(
+        f"Field `{name}` of `{owner}` has a Pydantic `Field(...)` default, and "
+        f"no Pydantic name is legal on a domain field. {advice or _FIELD_CALL}"
+    )
+
+
+def _element_advice(annotation: Any) -> str | None:
+    """Return the advice for options on a value object or entity, which ``field()`` refuses."""
+    if _is_value_object(annotation):
+        return f"Write `ValueObject({annotation.__name__}, ...)` to give the field options."
+    if _is_entity(annotation):
+        return f"Write `{annotation.__name__}` with no options."
+    return None
+
+
+# A dotted module path before a name, such as ``typing.`` or ``shop.orders.``.
+_MODULE_PREFIX = re.compile(r"(?<![\w.'\"])(?:[A-Za-z_]\w*\.)+(?=[A-Za-z_])")
+
+
+def _shown(annotation: Any) -> str:
+    if isinstance(annotation, type) and not get_args(annotation):
+        return annotation.__name__
+    return _MODULE_PREFIX.sub("", repr(annotation))
+
+
+def _is_union(annotation: Any) -> bool:
+    origin = get_origin(annotation)
+    return origin is Union or origin is types.UnionType
+
+
+def _split_none(annotation: Any) -> tuple[list[Any], bool]:
+    """Return the members of ``annotation`` other than ``None``, and whether it held ``None``."""
+    if not _is_union(annotation):
+        return [annotation], False
+    members = get_args(annotation)
+    return [m for m in members if m is not _NONE], _NONE in members
+
+
+def _is_json_dict(annotation: Any) -> bool:
+    return get_origin(annotation) is dict and get_args(annotation) == (str, Any)
+
+
+def _is_json_list(annotation: Any) -> bool:
+    if get_origin(annotation) is not list:
+        return False
+    args = get_args(annotation)
+    return args == (Any,) or (len(args) == 1 and _is_json_dict(args[0]))
+
+
+def _is_json_union(members: list[Any]) -> bool:
+    return (
+        len(members) == 2
+        and any(_is_json_dict(m) for m in members)
+        and any(get_origin(m) is list and get_args(m) == (Any,) for m in members)
+    )
+
+
+def _is_entity(annotation: Any) -> bool:
+    return (
+        isinstance(annotation, type)
+        and getattr(annotation, "element_type", None) in _ENTITY_KINDS
+    )
+
+
+def _is_value_object(annotation: Any) -> bool:
+    return (
+        isinstance(annotation, type)
+        and getattr(annotation, "element_type", None) == DomainObjects.VALUE_OBJECT
+    )
+
+
+def _top_level_advice(annotation: Any) -> str | None:
+    """Return the advice for a refused field annotation, or ``None`` when it is legal."""
+    members, _ = _split_none(annotation)
+    if len(members) > 1:
+        if _is_json_union(members):
+            return None
+        return _union_advice(members)
+    (member,) = members
+    if get_origin(member) is Annotated:
+        return _annotated_advice(member, _top_level_advice)
+    if _is_json_dict(member) or _is_json_list(member):
+        return None
+    if _is_entity(member):
+        return None
+    return _value_advice(member, allow_collection=True)
+
+
+def _union_advice(members: list[Any]) -> str:
+    if Any in members:
+        return _any_advice()
+    return "A field holds one type. Write one type, or declare a value object."
+
+
+def _any_advice() -> str:
+    return (
+        "Write a type from the legal list, or `dict[str, Any] | list[Any]` "
+        "for free-form JSON."
+    )
+
+
+def _annotated_advice(
+    annotation: Any, judge: Callable[[Any], str | None]
+) -> str | None:
+    """Judge ``Annotated[X, ...]`` by ``X``, then refuse any metadata on a legal ``X``.
+
+    Protean writes ``Annotated[<value object>, _ValueObjectFromDict(), ...]`` for
+    a ``ValueObject(...)`` descriptor, and that form passes when ``X`` is a value
+    object or a name that does not resolve, with or without ``| None``.
+    """
+    inner, *metadata = get_args(annotation)
+    members, _ = _split_none(inner)
+    if any(isinstance(item, _ValueObjectFromDict) for item in metadata) and all(
+        _is_value_object(m) or isinstance(m, (str, ForwardRef)) for m in members
+    ):
+        return None
+    advice = judge(inner)
+    if advice is not None:
+        return advice
+    return (
+        "An `Annotated[...]` annotation carries rules Protean does not read. "
+        f"{_element_advice(inner) or _FIELD_CALL}"
+    )
+
+
+def _value_advice(annotation: Any, *, allow_collection: bool) -> str | None:
+    """Return the advice for a field or item type, or ``None`` when it is legal.
+
+    A collection is legal only when ``allow_collection`` is set, at the top of
+    a field.
+    """
+    if isinstance(annotation, (str, ForwardRef)):
+        # A name that does not resolve at class creation passes.
+        return None
+    if annotation is Any:
+        return _any_advice()
+    if get_origin(annotation) is Annotated:
+        return _annotated_advice(
+            annotation,
+            lambda inner: _value_advice(inner, allow_collection=allow_collection),
+        )
+    origin = get_origin(annotation) or annotation
+    if origin in (list, set, dict, frozenset, tuple):
+        if not allow_collection:
+            return f"A collection does not hold a collection. {_VALUE_OBJECT}"
+        return _collection_advice(annotation, origin)
+    return _single_type_advice(annotation)
+
+
+def _collection_advice(annotation: Any, origin: Any) -> str | None:
+    args = get_args(annotation)
+    if origin is frozenset:
+        return "Write `set[T]`."
+    if origin is tuple:
+        return "Write `list[T]`, or declare a value object for a fixed set of parts."
+    if not args:
+        return _bare_collection_advice(origin)
+    if origin is dict:
+        return _dict_advice(args)
+    if len(args) != 1:
+        return "Write `list[T]`." if origin is list else "Write `set[T]`."
+    return _item_advice(args[0], in_list=origin is list)
+
+
+def _bare_collection_advice(origin: Any) -> str:
+    if origin is dict:
+        return "Write `dict[str, T]`, or `dict[str, Any]` for free-form JSON."
+    if origin is list:
+        return "Write `list[T]`, or `list[Any]` for free-form JSON."
+    return "Write `set[T]`."
+
+
+def _dict_advice(args: tuple[Any, ...]) -> str | None:
+    if len(args) != 2:
+        return "Write `dict[str, T]`."
+    key, value = args
+    if key is not str:
+        return "A dict's key is `str`. Write `dict[str, T]`."
+    if _is_entity(_split_none(value)[0][0]):
+        return "A collection of child entities is a list. Write `list[Item]`."
+    return _item_advice(value, in_list=False)
+
+
+def _item_advice(item: Any, *, in_list: bool) -> str | None:
+    """Return the advice for a collection item, or ``None`` when it is legal."""
+    members, accepts_none = _split_none(item)
+    if len(members) > 1:
+        return _union_advice(members)
+    (member,) = members
+    if _is_entity(member):
+        if not in_list:
+            return "A collection of child entities is a list. Write `list[Item]`."
+        if accepts_none:
+            return "A list of child entities holds no `None`. Write `list[Item]`."
+        return None
+    return _value_advice(member, allow_collection=False)
+
+
+def _single_type_advice(annotation: Any) -> str | None:
+    """Return the advice for a type that is not a collection or a union."""
+    if any(annotation is scalar for scalar in _SCALARS):
+        return None
+    if isinstance(annotation, type) and issubclass(annotation, Enum):
+        return _enum_advice(annotation)
+    if _is_value_object(annotation) or _is_entity(annotation):
+        return None
+    return _refused_type_advice(annotation)
+
+
+def _enum_advice(enum_cls: type[Enum]) -> str | None:
+    # Iterating a ``Flag`` skips its zero-valued and composite members.
+    kinds = {type(member.value) for member in enum_cls.__members__.values()}
+    if kinds in ({str}, {int}):
+        return None
+    if not kinds:
+        return f"`{enum_cls.__name__}` has no members. {_ENUM_VALUES}"
+    if len(kinds) == 1:
+        (kind,) = kinds
+        return (
+            f"The values of `{enum_cls.__name__}` are `{kind.__name__}`. {_ENUM_VALUES}"
+        )
+    return f"The values of `{enum_cls.__name__}` mix types. {_ENUM_VALUES}"
+
+
+def _refused_type_advice(annotation: Any) -> str:
+    origin = get_origin(annotation)
+    if origin is Literal:
+        return "Write the value type and list the values in `field(choices=[...])`."
+    if annotation is None or annotation is _NONE:
+        return "Write the type of the value, with `| None` when it may be empty."
+    if origin is Final:
+        return f"Write the type, `{_shown(get_args(annotation)[0])}`, without `Final`."
+    if isinstance(annotation, dataclasses.InitVar):
+        return f"Write the type, `{_shown(annotation.type)}`, without `InitVar`."
+    if isinstance(annotation, typing.NewType):
+        return f"Write the base type, `{_shown(annotation.__supertype__)}`."
+    alias = origin if isinstance(origin, typing.TypeAliasType) else annotation
+    if isinstance(alias, typing.TypeAliasType):
+        return f"Write the alias's value, `{_shown(alias.__value__)}`, on the field."
+    # ``Self``, ``NoReturn`` and the other special forms.
+    if isinstance(annotation, typing._SpecialForm):
+        return "Write the type the field holds."
+    module = getattr(annotation, "__module__", "") or ""
+    if module == "pydantic" or module.startswith("pydantic."):
+        return "Write `str`, and check the format in the domain."
+    return _VALUE_OBJECT

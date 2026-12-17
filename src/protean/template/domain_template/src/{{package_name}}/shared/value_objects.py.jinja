@@ -1,18 +1,17 @@
 """Shared value objects used across multiple aggregates."""
 
 from decimal import Decimal
-from typing import Annotated
 
 from protean import ValueObject, invariant
 from protean.exceptions import ValidationError
-from pydantic import Field
+from protean.fields import String
 
 
 class Money(ValueObject):
     """Value object representing monetary values."""
 
     amount: Decimal
-    currency: Annotated[str, Field(max_length=3)] | None = "USD"
+    currency: str | None = String(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
         """Add two money values."""
@@ -30,7 +29,7 @@ class Money(ValueObject):
 class EmailAddress(ValueObject):
     """Value object for email addresses."""
 
-    email: Annotated[str, Field(max_length=254)]
+    email: str = String(max_length=254, required=True)
 
     @invariant.post
     def email_must_contain_at_sign(self):

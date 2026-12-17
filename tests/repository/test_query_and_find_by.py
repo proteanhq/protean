@@ -6,19 +6,16 @@ They need no access to ``self._dao``.
 from uuid import uuid4
 
 import pytest
-from pydantic import Field
 
 from protean import Aggregate, Repository
 from protean.core.queryset import QuerySet, ResultSet
 from protean.exceptions import ObjectNotFoundError, TooManyObjectsError
+from protean.fields import field
 from protean.utils.query import Q
 
 
 class Person(Aggregate):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
     first_name: str
     last_name: str
     age: int = 21

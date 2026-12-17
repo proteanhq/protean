@@ -420,8 +420,8 @@ The IR records the counts of a collection field as `max_length` and
 on a `list[...]` annotation or a `List()` field. It writes them as
 `maxProperties` and `minProperties` on a dict. On `Dict()` and the free-form
 union, the JSON Schema types the value as an object, so it carries no count for
-a list value. The IR has no type for a `set` or a bare `list` yet, so the IR and
-the JSON Schema leave out the counts of these fields.
+a list value. The IR has no type for a `set` yet, so the IR and
+the JSON Schema leave out the counts of a `set` field.
 
 Each limit takes an `int` of zero or more, and `min_length` must not be above
 `max_length`. Any other value raises `IncorrectUsageError` when Protean creates

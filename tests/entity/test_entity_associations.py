@@ -1,10 +1,9 @@
 from uuid import uuid4
 
 import pytest
-from pydantic import Field
 
 from protean import Aggregate, Entity
-from protean.fields import HasMany, HasOne, Reference
+from protean.fields import HasMany, HasOne, Reference, field
 from protean.utils import _fully_qualified_name
 from protean.utils.reflection import (
     _FIELDS,
@@ -13,30 +12,21 @@ from protean.utils.reflection import (
 
 
 class Order(Aggregate):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
     order_number: str = ""
     items = HasMany("tests.entity.test_entity_associations.OrderItem")
     shipping = HasOne("tests.entity.test_entity_associations.ShippingInfo")
 
 
 class OrderItem(Entity, part_of=Order):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
     product_name: str = ""
     quantity: int = 1
     order = Reference("tests.entity.test_entity_associations.Order")
 
 
 class ShippingInfo(Entity, part_of=Order):
-    id: str = Field(
-        json_schema_extra={"identifier": True},
-        default_factory=lambda: str(uuid4()),
-    )
+    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
     address: str = ""
     order = Reference("tests.entity.test_entity_associations.Order")
 
