@@ -2648,14 +2648,15 @@ _rebuild_flag: threading.local = threading.local()
 
 
 @contextlib.contextmanager
-def rebuilding() -> Iterator[None]:
+def rebuilding(active: bool = True) -> Iterator[None]:
     """Let every constructor run inside the block take ``init=False`` fields.
 
-    The block nests, and on exit the flag returns to its earlier value, also
-    when the block raises.
+    With ``active=False`` the constructors in the block refuse them again. The
+    block nests, and on exit the flag returns to its earlier value, also when
+    the block raises.
     """
     previous = getattr(_rebuild_flag, "active", False)
-    _rebuild_flag.active = True
+    _rebuild_flag.active = active
     try:
         yield
     finally:

@@ -82,6 +82,10 @@ class Site(ValueObject):
     geo = ValueObjectField(Geo)
 
 
+class Tags(ValueObject):
+    items: list[int] = field(default_factory=list)
+
+
 class PlaceOrder(Command):
     customer: str | None = None
     ref: str = field(default_factory=make_ref, init=False)
@@ -270,6 +274,17 @@ class TestReplace:
             site.replace(geo={"lat": 2.0, "ref": "FORGED"})
 
         assert "Geo() got field `ref`, which has `init=False`" in str(exc.value)
+
+    def test_replace_refuses_the_embedded_field_inside_a_rebuild(self):
+        site = Site(city="Pune", geo=Geo(lat=1.0))
+
+        with rebuilding(), pytest.raises(TypeError):
+            site.replace(geo={"lat": 2.0, "ref": "FORGED"})
+
+    def test_replace_takes_the_items_of_an_iterator(self):
+        tags = Tags(items=[0])
+
+        assert tags.replace(items=iter([1, 2])).items == [1, 2]
 
     def test_replace_builds_an_embedded_value_object_from_a_dict(self):
         site = Site(city="Pune", geo=Geo(lat=1.0))

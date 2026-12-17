@@ -16,7 +16,7 @@ from typing import (
     override,
 )
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, ConfigDict
 from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
@@ -478,8 +478,11 @@ class BaseValueObject(
             _refuse_positional(type(self))
         if not is_rebuilding():
             refuse_init_false(type(self), kwargs)
+        self._validate_fields(kwargs)
+
+    def _validate_fields(self, values: Mapping[str, Any]) -> None:
         try:
-            super().__init__(**kwargs)
+            super().__init__(**values)
         except PydanticValidationError as e:
             raise validation_error_from_pydantic(e, type(self)) from e
 
@@ -583,30 +586,18 @@ class BaseValueObject(
             )
 
         refuse_init_false(type(self), kwargs)
-        self._refuse_nested_init_false(kwargs)
 
         new_data: dict[str, Any] = {}
         for fname in fields:
             new_data[fname] = kwargs.get(fname, getattr(self, fname))
 
-        return type(self)._rebuild_from_values(**new_data)
-
-    @classmethod
-    def _refuse_nested_init_false(cls, kwargs: Mapping[str, Any]) -> None:
-        """Raise ``TypeError`` when a value in ``kwargs`` sets a nested ``init=False`` field.
-
-        ``replace()`` builds the copy inside ``rebuilding()``, so a dict for an
-        embedded value object would set that value object's ``init=False``
-        fields. Validating each value outside the flag runs the refusal. Every
-        key in ``kwargs`` must be a declared field.
-        """
-        for fname, value in kwargs.items():
-            finfo = cls.model_fields[fname]
-            # Only the refusal matters here. The copy validates the value
-            # again and reports a bad value with the field's name.
-            field_type: Any = Annotated[finfo.annotation, finfo]
-            with contextlib.suppress(PydanticValidationError, ValidationError):
-                TypeAdapter(field_type).validate_python(value)
+        # Only the top-level fields skip the ``init=False`` refusal, because
+        # the current values fill them. A caller's value for an embedded value
+        # object is checked, also when ``replace()`` runs inside a rebuild.
+        copy = type(self).__new__(type(self))
+        with rebuilding(active=False):
+            copy._validate_fields(new_data)
+        return copy
 
     def to_dict(self) -> dict[str, Any]:
         """Return the field values as a dictionary."""
