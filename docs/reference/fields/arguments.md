@@ -349,6 +349,24 @@ old name on the wire. See [Evolving Events Over Time](../../guides/evolving-even
 for the end-to-end workflow and [Event Versioning and Evolution](../../patterns/event-versioning-and-evolution.md)
 for the strategies behind it.
 
+## `init`
+
+`init=False` marks a field that the class's own methods set. The default is
+`True`. `Order` sets `status` and `placed_at` in its `place()` method:
+
+```python
+--8<-- "guides/domain-definition/fields/options/013/domain.py:full"
+```
+
+A new `Order` holds `OrderStatus.DRAFT` in `status` and `None` in `placed_at`.
+A field with `init=False` and an annotation that accepts `None` is optional,
+so it starts as `None` when it has no default.
+
+A field with `init=False` needs a `default`, a `default_factory` or `| None`.
+When a field has none of them, Protean raises `IncorrectUsageError` at class
+creation, and the message names the field and its class. A subclass inherits
+the flag with the field.
+
 ## Rule keywords on `field()`
 
 `field()` takes the rule keywords below. When Protean creates the class, it
@@ -372,7 +390,7 @@ class Product(Aggregate):
 | `min_value`, `max_value`, `greater_than`, `less_than` | `int`, `float`, `Decimal` |
 | `precision`, `scale` | `Decimal` |
 | `transitions` | An Enum class |
-| `default`, `default_factory`, `unique`, `identifier`, `validators`, `description`, `deprecated`, `renamed_from` | Any type |
+| `default`, `default_factory`, `unique`, `identifier`, `validators`, `description`, `deprecated`, `renamed_from`, `init` | Any type |
 | [`choices`](#choices) | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal` and a `NewType` |
 
 Protean compares the type exactly for each keyword with a listed type, so it
