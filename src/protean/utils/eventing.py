@@ -624,8 +624,9 @@ class BaseMessageType(
             return json.dumps(self.payload, sort_keys=True) == json.dumps(
                 other.payload, sort_keys=True
             )
-        except TypeError:
-            # ``hash()`` raises on a payload JSON cannot encode, so dict
+        except (TypeError, ValueError):
+            # ``hash()`` raises on a payload JSON cannot encode (an unknown
+            # type, or an int past the int-to-str digit limit), so dict
             # equality breaks no hash contract, and ``==`` must not raise.
             return self.payload == other.payload
 

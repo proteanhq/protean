@@ -4,7 +4,7 @@ import pytest
 from pydantic import PlainValidator
 
 from protean import Aggregate, Command, Event
-from protean.fields import Custom, Dict, Float, Identifier, List, String
+from protean.fields import Custom, Dict, Float, Identifier, Integer, List, String
 from protean.utils.eventing import MessageHeaders, Metadata
 
 
@@ -43,6 +43,11 @@ class OrderWrapped(Event, part_of=Order):
     blob: Custom(Opaque, validators=[PlainValidator(lambda v: v)])
 
 
+class OrderCounted(Event, part_of=Order):
+    order_id: Identifier(identifier=True)
+    count: Integer()
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
@@ -51,6 +56,7 @@ def register_elements(test_domain):
     test_domain.register(OrderPriced)
     test_domain.register(PlaceOrder)
     test_domain.register(OrderWrapped)
+    test_domain.register(OrderCounted)
     test_domain.init(traverse=False)
 
 
@@ -200,6 +206,15 @@ class TestPayloadsJsonCannotEncode:
         b = OrderWrapped(order_id="1", blob=Opaque())
 
         assert a != b
+
+    def test_messages_with_one_int_past_the_digit_limit_are_equal(self):
+        # JSON raises ValueError on an int longer than the int-to-str digit limit.
+        a = OrderCounted(order_id="1", count=10**5000)
+        b = OrderCounted(order_id="1", count=10**5000)
+
+        assert a == b
+        with pytest.raises(ValueError):
+            hash(a)
 
 
 class TestMessagesInSets:
