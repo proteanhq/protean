@@ -444,8 +444,8 @@ def serialize_custom_value(field_obj: Any, value: Any) -> Any:
     * Any other value, and the value of a field that is not a
       ``ResolvedField``, such as a link to another entity, comes back unchanged.
 
-    ``field_obj`` may be the shadow attribute of one field of an embedded value
-    object. The real field, ``field_obj.field_obj``, then decides the form.
+    For the shadow attribute of one field of an embedded value object, the real
+    field, ``field_obj.field_obj``, decides the form.
     """
     source = getattr(field_obj, "field_obj", field_obj)
     if getattr(source, "field_kind", None) == "custom":

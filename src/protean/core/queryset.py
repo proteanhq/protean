@@ -307,12 +307,13 @@ class QuerySet:
         return clone
 
     def _check_q_leaves(self, node: Any) -> None:
-        """Refuse an element lookup on a free-form list anywhere inside a ``Q``.
+        """Refuse a lookup the field's stored form cannot run anywhere inside a ``Q``.
 
         A leaf whose name matches no field passes unchecked.
 
         Raises:
-            NotImplementedError: A leaf filters a free-form list by element.
+            NotImplementedError: A leaf filters a free-form list by element, or
+                a ``uuid.UUID`` field that is not an identifier by text.
         """
         if isinstance(node, Q):
             for child in node.children:

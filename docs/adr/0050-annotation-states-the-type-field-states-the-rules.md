@@ -871,7 +871,8 @@ under a new IR schema version.
   comparing the two raises.
 - A third-party adapter receives a `set`, a `timedelta` or `bytes` as its
   Python object, and not the text form `to_dict()` writes. It receives an Enum
-  member's value and a `UUID`'s text.
+  member's value and a `UUID`'s text. An identifier field reaches it as the
+  `UUID` object the aggregate holds.
 - Protean's floor rises to Python 3.12.
 
 ## Alternatives Considered
