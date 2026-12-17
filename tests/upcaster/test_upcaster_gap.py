@@ -101,7 +101,10 @@ class TestUpcasterGapDiagnostic:
             gaps = self._gaps(domain)
             assert len(gaps) == 1
             assert gaps[0]["level"] == "warning"
-            assert "OrderPlaced" in gaps[0]["element"]
+            assert (
+                gaps[0]["element"]
+                == "tests.upcaster.test_upcaster_gap.OrderPlacedAtVersion2"
+            )
             assert "v1" in gaps[0]["message"]
         finally:
             domain.close()
@@ -148,6 +151,7 @@ class TestUpcasterGapDiagnostic:
         domain = Domain(name="AbsGap")
         try:
             domain.register(Order)
+            domain.register(BaseOrderEvent, abstract=True)
 
             assert self._gaps(domain) == []
         finally:

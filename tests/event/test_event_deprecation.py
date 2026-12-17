@@ -206,7 +206,7 @@ class TestDeprecatedEventRaiseWarning:
         warns = _capture(order, OrderPlacedWithStringDeprecated(order_id="1"))
 
         assert len(warns) == 1
-        assert "OrderPlaced" in str(warns[0].message)
+        assert "OrderPlacedWithStringDeprecated" in str(warns[0].message)
 
 
 class TestSupersededByOption:

@@ -193,13 +193,6 @@ class TestEventHandlerSubscriptionTypeOption:
 
         assert AllEventsHandler.meta_.subscription_type == SubscriptionType.EVENT_STORE
 
-    def test_subscription_type_via_register(self, test_domain):
-        test_domain.register(OrderEventHandlerWithStreamSubscription)
-        assert (
-            OrderEventHandlerWithStreamSubscription.meta_.subscription_type
-            == SubscriptionType.STREAM
-        )
-
 
 class TestEventHandlerSubscriptionProfileOption:
     def test_subscription_profile_production(self, test_domain):
@@ -233,13 +226,6 @@ class TestEventHandlerSubscriptionProfileOption:
             == SubscriptionProfile.PROJECTION
         )
 
-    def test_subscription_profile_via_register(self, test_domain):
-        test_domain.register(OrderEventHandlerWithProductionProfile)
-        assert (
-            OrderEventHandlerWithProductionProfile.meta_.subscription_profile
-            == SubscriptionProfile.PRODUCTION
-        )
-
 
 class TestEventHandlerSubscriptionConfigOption:
     def test_subscription_config_via_class_keyword(self, test_domain):
@@ -250,7 +236,9 @@ class TestEventHandlerSubscriptionConfigOption:
             "max_retries": 5,
         }
 
-    def test_subscription_config_via_register(self, test_domain):
+    def test_subscription_config_with_messages_per_tick_via_class_keyword(
+        self, test_domain
+    ):
         test_domain.register(OrderEventHandlerWithMessagesPerTickConfig)
         assert OrderEventHandlerWithMessagesPerTickConfig.meta_.subscription_config == {
             "messages_per_tick": 25

@@ -52,6 +52,26 @@ class CustomUserRepository(Repository, part_of=User, database_type="UNKNOWN"):
         pass
 
 
+class UserMemoryRepository(Repository, part_of=User, database_type="memory"):
+    def special_method(self):
+        pass
+
+
+class UserElasticRepository(Repository, part_of=User, database_type="elasticsearch"):
+    def special_method(self):
+        pass
+
+
+# The repository lookup keys on the qualified name, so this class must be named
+# `User` in this module, the same as the `User` above.
+UserOnSecondaryDatabase = type(
+    "User",
+    (Aggregate,),
+    {"__module__": __name__, "name": String()},
+    database="secondary",
+)
+
+
 class Account(Aggregate, event_sourced=True):
     name: String()
 
@@ -103,7 +123,7 @@ class TestRepositoryRegistration:
             _fully_qualified_name(PersonRepository) in test_domain.registry.repositories
         )
 
-    def test_that_repository_can_be_registered_via_annotations_with_part_of_parameter(
+    def test_that_repository_with_part_of_class_keyword_can_be_registered(
         self, test_domain
     ):
         test_domain.register(AnnotatedRepository)
@@ -113,9 +133,7 @@ class TestRepositoryRegistration:
             in test_domain.registry.repositories
         )
 
-    def test_that_repository_cannot_be_registered_via_annotations_without_part_of(
-        self, test_domain
-    ):
+    def test_that_repository_without_part_of_cannot_be_registered(self, test_domain):
         with pytest.raises(IncorrectUsageError):
             test_domain.register(AnnotatedRepositoryWithoutPartOf)
 
@@ -171,36 +189,18 @@ class TestRepositoryRegistration:
         }
         test_domain._initialize()
 
-        class User(Aggregate):
-            name: String()
-
         test_domain.register(User)
-
-        class UserMemoryRepository(Repository, part_of=User, database_type="memory"):
-            def special_method(self):
-                pass
-
         test_domain.register(UserMemoryRepository)
-
-        class UserElasticRepository(
-            Repository,
-            part_of=User,
-            database_type="elasticsearch",
-        ):
-            def special_method(self):
-                pass
-
         test_domain.register(UserElasticRepository)
 
         assert isinstance(test_domain.repository_for(User), UserMemoryRepository)
 
-        # Declaring User again on the ``secondary`` database selects that database's repository.
-        class User(Aggregate, database="secondary"):
-            name: String()
+        # Registering `User` again on the ``secondary`` database selects that database's repository.
+        test_domain.register(UserOnSecondaryDatabase)
 
-        test_domain.register(User)
-
-        assert isinstance(test_domain.repository_for(User), UserElasticRepository)
+        assert isinstance(
+            test_domain.repository_for(UserOnSecondaryDatabase), UserElasticRepository
+        )
 
     def test_init_rejects_a_repository_bound_to_an_unknown_database_type(
         self, test_domain
@@ -256,8 +256,17 @@ class TestRepositoryOnEventSourcedAggregate:
     def test_a_repository_registered_before_the_aggregate_raises_at_init(
         self, test_domain
     ):
-        test_domain.register(string_part_of_repository.AccountRepository)
-        test_domain.register(Account)
+        """A repository registered before its aggregate becomes event-sourced raises at `init()`."""
+
+        class Account(Aggregate):
+            name: String()
+
+        class AccountRepository(Repository):
+            def find_active(self):
+                return []
+
+        test_domain.register(AccountRepository, part_of=Account)
+        test_domain.register(Account, event_sourced=True)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)

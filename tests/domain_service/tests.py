@@ -77,7 +77,7 @@ def test_that_domain_service_can_be_registered_with_domain(test_domain):
     )
 
 
-def test_that_domain_service_can_be_registered_via_annotations(test_domain):
+def test_that_domain_service_with_part_of_class_keyword_can_be_registered(test_domain):
     test_domain.register(AnnotatedDomainService)
 
     assert (

@@ -36,7 +36,7 @@ class MisusedQueryHandler(QueryHandler, part_of=OrderSummary):
 
 
 class TestQueryHandlerRegistration:
-    def test_query_handler_can_be_registered_with_decorator(self, test_domain):
+    def test_query_handler_can_be_registered(self, test_domain):
         test_domain.register(OrderSummary)
         test_domain.register(GetOrdersByCustomer)
         test_domain.register(OrderSummaryQueryHandler)

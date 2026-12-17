@@ -79,6 +79,15 @@ class TestRegistrationRejectsADatabaseAssignedIdentifier:
         assert "`AuditLog`" in str(exc.value)
         assert "`entry`" in str(exc.value)
 
+    def test_decorated_abstract_base_with_cache_registers(self, test_domain):
+        """The decorator registers an abstract cached base whose identifier a database assigns."""
+
+        @test_domain.projection(abstract=True, cache="default")
+        class DecoratedBaseLog(Projection):
+            entry = Auto(identifier=True, increment=True)
+
+        assert DecoratedBaseLog.meta_.abstract is True
+
     def test_generated_identifier_with_cache_registers(self, test_domain):
         test_domain.register(CachedLogWithGeneratedIdentifier)
 

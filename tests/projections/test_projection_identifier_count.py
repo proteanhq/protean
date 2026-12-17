@@ -20,6 +20,10 @@ class AbstractCustomerKeyed(Projection, abstract=True):
     customer_id = Identifier(identifier=True)
 
 
+class ExplicitAbstractCustomerKeyed(Projection):
+    customer_id = Identifier(identifier=True)
+
+
 class AbstractPairKeyed(Projection, abstract=True):
     customer_id = Identifier(identifier=True)
     product_id = Identifier(identifier=True)
@@ -42,8 +46,6 @@ def test_two_identifier_fields_raise_at_class_creation(test_domain):
             customer_id = Identifier(identifier=True)
             product_id = Identifier(identifier=True)
             quantity = Integer(default=0)
-
-        test_domain.register(Pair)
 
     message = (
         "Multiple identifier fields found in projection Pair: customer_id, "
@@ -82,15 +84,15 @@ def test_abstract_projection_with_two_identifier_fields_is_not_checked(
     assert Pair.meta_.abstract is True
 
 
-def test_decorated_subclass_adding_second_identifier_raises(test_domain):
+def test_subclass_of_a_registered_projection_adding_second_identifier_raises(
+    test_domain,
+):
     test_domain.register(CustomerKeyed)
 
     with pytest.raises(NotSupportedError) as exc:
 
         class Pair(CustomerKeyed, Projection):
             product_id = Identifier(identifier=True)
-
-        test_domain.register(Pair)
 
     message = exc.value.args[0]["_projection"][0]
     assert "projection Pair: customer_id, product_id." in message
@@ -102,8 +104,6 @@ def test_subclass_of_abstract_base_adding_second_identifier_raises(test_domain):
         class Pair(AbstractCustomerKeyed, Projection):
             product_id = Identifier(identifier=True)
 
-        test_domain.register(Pair)
-
     message = exc.value.args[0]["_projection"][0]
     assert "projection Pair: customer_id, product_id." in message
 
@@ -113,8 +113,6 @@ def test_subclass_of_abstract_base_with_two_identifiers_raises(test_domain):
 
         class Pair(AbstractPairKeyed, Projection):
             quantity = Integer(default=0)
-
-        test_domain.register(Pair)
 
     message = exc.value.args[0]["_projection"][0]
     assert "projection Pair: customer_id, product_id." in message
@@ -129,13 +127,13 @@ def test_subclass_of_abstract_base_with_one_identifier_registers(test_domain):
 def test_subclass_of_explicit_abstract_base_adding_second_identifier_raises(
     test_domain,
 ):
-    """A second identifier on a subclass of an ``abstract=True`` base raises."""
+    """A second identifier on a subclass of a base registered with ``abstract=True`` raises."""
+    test_domain.register(ExplicitAbstractCustomerKeyed, abstract=True)
+
     with pytest.raises(NotSupportedError) as exc:
 
-        class Pair(AbstractCustomerKeyed, Projection):
+        class Pair(ExplicitAbstractCustomerKeyed, Projection):
             product_id = Identifier(identifier=True)
-
-        test_domain.register(Pair)
 
     message = exc.value.args[0]["_projection"][0]
     assert "projection Pair: customer_id, product_id." in message

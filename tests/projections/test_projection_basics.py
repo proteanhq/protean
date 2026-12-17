@@ -92,6 +92,7 @@ class NoProviderPerson(Projection, database=None, cache=None):
 def register_elements(test_domain):
     test_domain.register(Person)
     test_domain.register(PersonExplicitID)
+    test_domain.register(AbstractPerson, abstract=True)
     test_domain.register(Building)
     test_domain.register(OrderedPerson)
     test_domain.init(traverse=False)

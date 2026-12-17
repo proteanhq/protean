@@ -49,7 +49,8 @@ class TestQueryPartOfValidation:
             test_domain.register(BadQuery)
 
     def test_abstract_query_without_part_of_is_allowed(self, test_domain):
-        """A query declared with `abstract=True` and no `part_of` is valid."""
+        """An abstract query with no `part_of` registers and the domain initializes."""
+        test_domain.register(AbstractQuery, abstract=True)
         test_domain.init(traverse=False)
 
         assert AbstractQuery.meta_.abstract is True

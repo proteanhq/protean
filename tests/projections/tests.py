@@ -141,6 +141,7 @@ class Building(Projection):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
+    test_domain.register(AbstractPerson, abstract=True)
     test_domain.register(Person)
     test_domain.register(PersonAutoSSN)
     test_domain.register(PersonExplicitID)

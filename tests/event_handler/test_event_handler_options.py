@@ -44,21 +44,8 @@ def test_that_base_command_handler_cannot_be_instantianted():
         EventHandler()
 
 
-def test_part_of_specified_during_registration(test_domain):
+def test_part_of_specified_as_a_class_keyword(test_domain):
     test_domain.register(UserEventHandlers)
-    assert UserEventHandlers.meta_.part_of == User
-
-
-def test_part_of_specified_as_a_meta_attribute(test_domain):
-    test_domain.register(UserEventHandlers)
-    assert UserEventHandlers.meta_.part_of == User
-
-
-def test_part_of_defined_via_annotation(
-    test_domain,
-):
-    test_domain.register(UserEventHandlers)
-
     assert UserEventHandlers.meta_.part_of == User
 
 

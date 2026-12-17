@@ -592,6 +592,13 @@ class TestDefaultSanitizeDetector:
 
         assert len(findings) == 1
 
+    def test_a_factory_call_in_a_dict_comprehension_value_is_flagged(self):
+        src = (
+            "from protean.fields import String\n"
+            "specs = {n: String(max_length=n) for n in sizes}\n"
+        )
+        assert len(_detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS)) == 1
+
     def test_a_reassigned_name_is_no_longer_the_factory(self):
         # `String = make_factory()` rebinds the name, so the later call is not
         # Protean's factory.

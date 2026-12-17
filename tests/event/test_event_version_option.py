@@ -60,6 +60,22 @@ class OrderPlacedWithBooleanVersion(Event, part_of=Order, version=True):
     order_id = Identifier(identifier=True)
 
 
+class OrderPlacedWithZeroVersion(Event, part_of=Order, version=0):
+    order_id = Identifier(identifier=True)
+
+
+class OrderPlacedWithNegativeVersion(Event, part_of=Order, version=-1):
+    order_id = Identifier(identifier=True)
+
+
+class OrderPlacedWithStringVersion(Event, part_of=Order, version="3"):
+    order_id = Identifier(identifier=True)
+
+
+class OrderPlacedWithFloatVersion(Event, part_of=Order, version=1.0):
+    order_id = Identifier(identifier=True)
+
+
 class UpcastOrderPlaced(
     Upcaster,
     event_type=OrderPlaced,
@@ -83,11 +99,7 @@ class TestVersionOption:
         assert OrderPlaced.__version__ == 2
 
     def test_version_option_on_plain_class(self, test_domain):
-        """A plain class makes `_derive_element_class` build a new class.
-
-        Every other test here passes a `BaseEvent` subclass, which
-        `_derive_element_class` changes in place.
-        """
+        """The decorator builds a new `Event` class from a plain class and sets its version."""
 
         @test_domain.event(part_of=Order, version=3)
         class OrderPlaced:
@@ -132,14 +144,18 @@ class TestVersionOptionRejected:
         with pytest.raises(IncorrectUsageError, match="declares its version twice"):
             test_domain.register(OrderPlacedWithoutKeywords, part_of=Order, version=2)
 
-    @pytest.mark.parametrize("bad", [0, -1, "3", 1.0])
-    def test_invalid_version_option_raises(self, test_domain, bad):
+    @pytest.mark.parametrize(
+        "event_cls",
+        [
+            OrderPlacedWithZeroVersion,
+            OrderPlacedWithNegativeVersion,
+            OrderPlacedWithStringVersion,
+            OrderPlacedWithFloatVersion,
+        ],
+    )
+    def test_invalid_version_option_raises(self, test_domain, event_cls):
         with pytest.raises(IncorrectUsageError, match="must be a positive integer"):
-
-            class OrderPlaced(Event, part_of=Order, version=bad):
-                order_id = Identifier(identifier=True)
-
-            test_domain.register(OrderPlaced)
+            test_domain.register(event_cls)
 
     def test_boolean_version_option_rejected(self, test_domain):
         """`bool` is a subclass of `int` but is never a valid version."""

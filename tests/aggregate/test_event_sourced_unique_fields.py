@@ -33,7 +33,7 @@ class AccountWithIdentifierField(Aggregate, event_sourced=True):
 
 
 class TestEventSourcedAggregateRefusesUniqueField:
-    def test_decorator_raises_for_unique_field(self, test_domain):
+    def test_registering_raises_for_unique_field(self, test_domain):
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.register(Account)
 
@@ -41,12 +41,6 @@ class TestEventSourcedAggregateRefusesUniqueField:
         assert "`Account.email` declares `unique=True`" in message
         assert "`Account` is event-sourced" in message
         assert "cannot check a value across aggregates" in message
-
-    def test_register_raises_for_unique_field(self, test_domain):
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(Account)
-
-        assert "`Account.email` declares `unique=True`" in str(exc.value)
 
     def test_annotated_unique_field_raises(self, test_domain):
         with pytest.raises(IncorrectUsageError) as exc:

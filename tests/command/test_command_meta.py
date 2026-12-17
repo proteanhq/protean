@@ -72,14 +72,33 @@ def test_command_definition_without_aggregate_or_stream(test_domain):
     )
 
 
-def test_that_abstract_commands_can_be_defined_without_aggregate_or_stream():
-    """An abstract command class is defined with no aggregate and no stream."""
+def test_that_abstract_commands_can_be_defined_without_aggregate_or_stream(
+    test_domain,
+):
+    """An abstract command with no aggregate and no stream registers without raising."""
+    test_domain.register(AbstractCommand, abstract=True)
+
     assert AbstractCommand.meta_.abstract is True
     assert AbstractCommand.meta_.part_of is None
     assert getattr(AbstractCommand.meta_, "stream_category", None) is None
 
 
 def test_that_abstract_commands_cannot_be_instantiated(test_domain):
+    test_domain.init(traverse=False)
+
+    with pytest.raises(NotSupportedError) as exc:
+        AbstractCommand(foo="bar")
+
+    assert exc.value.args[0] == (
+        "AbstractCommand class has been marked abstract and cannot be instantiated"
+    )
+
+
+def test_that_truthy_abstract_flag_also_refuses_command_instantiation(test_domain):
+    class AbstractCommand(Command):
+        foo: String()
+
+    test_domain.register(AbstractCommand, abstract=1)
     test_domain.init(traverse=False)
 
     with pytest.raises(NotSupportedError) as exc:

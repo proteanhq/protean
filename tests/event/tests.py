@@ -329,7 +329,9 @@ class TestDomainEventRegistration:
 
         assert _fully_qualified_name(PersonAdded) in test_domain.registry.events
 
-    def test_that_domain_event_can_be_registered_via_annotations(self, test_domain):
+    def test_that_domain_event_with_part_of_class_keyword_can_be_registered(
+        self, test_domain
+    ):
         test_domain.register(AnnotatedDomainEvent)
 
         assert (

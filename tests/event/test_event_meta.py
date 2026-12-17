@@ -1,7 +1,11 @@
 import pytest
 
 from protean import Aggregate, Event
-from protean.exceptions import IncorrectUsageError, NotSupportedError
+from protean.exceptions import (
+    ConfigurationError,
+    IncorrectUsageError,
+    NotSupportedError,
+)
 from protean.fields import String
 from protean.fields.basic import Identifier
 from protean.utils.reflection import fields
@@ -60,17 +64,12 @@ def test_event_definition_without_aggregate_or_stream(test_domain):
     )
 
 
-def test_that_abstract_events_can_be_defined_without_aggregate_or_stream():
-    """The class statement of an abstract event needs no `part_of` or stream."""
-    try:
+def test_that_abstract_events_can_be_defined_without_aggregate_or_stream(test_domain):
+    """An abstract event with no aggregate and no stream registers without raising."""
+    test_domain.register(AbstractEvent, abstract=True)
 
-        class AbstractEvent(Event, abstract=True):
-            foo: String()
-
-    except Exception:
-        pytest.fail(
-            "Abstract events should be definable without being associated with an aggregate or a stream"
-        )
+    assert AbstractEvent.meta_.abstract is True
+    assert AbstractEvent.meta_.part_of is None
 
 
 def test_that_abstract_events_cannot_be_instantiated():
@@ -103,6 +102,18 @@ def test_that_truthy_abstract_flag_also_refuses_instantiation(test_domain):
 
     assert exc.value.args[0] == (
         "AbstractEvent class has been marked abstract and cannot be instantiated"
+    )
+
+
+def test_that_a_non_bool_abstract_flag_is_rejected_at_class_creation():
+    """The `abstract` class keyword takes only `True` or `False`."""
+    with pytest.raises(ConfigurationError) as exc:
+
+        class AbstractEvent(Event, abstract=1):
+            foo: String()
+
+    assert exc.value.args[0] == (
+        "`abstract` on `AbstractEvent` takes `True` or `False`, got 1."
     )
 
 

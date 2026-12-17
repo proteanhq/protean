@@ -28,14 +28,6 @@ class DummyProjectorWithStreamCategories(
     pass
 
 
-class DummyProjectorViaAnnotation(
-    Projector,
-    projector_for=DummyProjection,
-    stream_categories=["dummy_stream_1", "dummy_stream_2"],
-):
-    pass
-
-
 class DummyProjectorWithOneAggregate(
     Projector, projector_for=DummyProjection, aggregates=[DummyAggregate1]
 ):
@@ -99,17 +91,9 @@ class TestProjectorForOption:
             == "Projector `DummyProjector` needs to be associated with a Projection"
         )
 
-    def test_projector_for_specified_as_a_meta_attribute(self, test_domain):
+    def test_projector_for_specified_as_a_class_keyword(self, test_domain):
         test_domain.register(DummyProjectorWithStreamCategories)
         assert DummyProjectorWithStreamCategories.meta_.projector_for == DummyProjection
-
-    def test_part_of_defined_via_annotation(
-        self,
-        test_domain,
-    ):
-        test_domain.register(DummyProjectorViaAnnotation)
-
-        assert DummyProjectorViaAnnotation.meta_.projector_for == DummyProjection
 
 
 def test_projector_with_no_aggregates_or_stream_categories_raises_error(test_domain):
@@ -160,7 +144,7 @@ class TestTransientRetryOptions:
             "protean.exceptions.TransactionError"
         ]
 
-    def test_retry_options_via_annotation(self, test_domain):
+    def test_retry_options_with_linear_backoff(self, test_domain):
         test_domain.register(DummyProjectorWithRetry)
 
         assert DummyProjectorWithRetry.meta_.retries == 3

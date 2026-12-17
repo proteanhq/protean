@@ -28,14 +28,6 @@ def test_part_of_specified_as_class_keyword(test_domain):
     assert UserApplicationServiceWithPartOf.meta_.part_of == User
 
 
-def test_part_of_defined_via_annotation(
-    test_domain,
-):
-    test_domain.register(UserApplicationServiceWithPartOf)
-
-    assert UserApplicationServiceWithPartOf.meta_.part_of == User
-
-
 def test_part_of_is_mandatory(test_domain):
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.register(UserApplicationService)

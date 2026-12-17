@@ -12,6 +12,4 @@ def test_exception_on_multiple_identifiers(test_domain):
             email: String(identifier=True)
             username: String(identifier=True)
 
-        test_domain.register(Person)
-
     assert "Only one identifier field is allowed" in exc.value.args[0]["_entity"][0]

@@ -264,7 +264,7 @@ class TestProviderValidation:
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
 
-        assert "AuditReceipt" in str(exc.value)
+        assert "AuditReceiptOnMissingDatabase" in str(exc.value)
         assert "`missing`" in str(exc.value)
         assert "not configured" in str(exc.value)
 
@@ -278,7 +278,7 @@ class TestProviderValidation:
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
 
-        assert "AuditReceipt" in str(exc.value)
+        assert "AuditReceiptOnLegacyDatabase" in str(exc.value)
         assert "`legacy`" in str(exc.value)
         assert "not managed" in str(exc.value)
 

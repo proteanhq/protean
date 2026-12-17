@@ -117,6 +117,40 @@ class Holder(ValueObject):
     payload: ValueObject | None = None
 
 
+# Each holder namespace keeps a value object named `Address`, the name the
+# messages under test read, beside the other `Address` classes of the module.
+class UnknownAnnotation:
+    class Address(ValueObject):
+        city = String()
+        geo: "Unknown | None" = None  # noqa: F821
+
+
+class UnknownComputedField:
+    class Address(ValueObject):
+        city = String()
+
+        @computed_field
+        @property
+        def geo(self) -> "Unknown":  # noqa: F821
+            return None
+
+
+class SharedGeoName:
+    class Address(ValueObject):
+        city = String()
+        geo = ValueObjectField("Geo")
+
+
+class LaterGeoDescriptor:
+    class Address(ValueObject):
+        geo = ValueObjectField("LaterGeo", required=True)
+
+
+class LaterGeoAnnotation:
+    class Address(ValueObject):
+        geo: "LaterGeo"  # noqa: F821
+
+
 def test_optional_descriptor_names_a_value_object_defined_later(test_domain):
     test_domain.register(AddressWithOptionalGeo)
     test_domain.register(GeoPoint)
@@ -247,11 +281,7 @@ def test_unknown_name_in_descriptor_fails_init(test_domain):
 
 
 def test_unknown_name_in_string_annotation_fails_init(test_domain):
-    class Address(ValueObject):
-        city = String()
-        geo: "Unknown | None" = None  # noqa: F821
-
-    test_domain.register(Address)
+    test_domain.register(UnknownAnnotation.Address)
 
     with pytest.raises(ConfigurationError) as exc:
         test_domain.init(traverse=False)
@@ -354,15 +384,7 @@ def test_init_after_the_module_supplies_an_unknown_name_succeeds(
 
 
 def test_computed_field_naming_an_unknown_type_fails_init(test_domain):
-    class Address(ValueObject):
-        city = String()
-
-        @computed_field
-        @property
-        def geo(self) -> "Unknown":  # noqa: F821
-            return None
-
-    test_domain.register(Address)
+    test_domain.register(UnknownComputedField.Address)
 
     with pytest.raises(ConfigurationError) as exc:
         test_domain.init(traverse=False)
@@ -385,11 +407,7 @@ def _other_geo_class() -> type[ValueObject]:
 
 
 def test_name_shared_by_two_value_objects_fails_init(test_domain):
-    class Address(ValueObject):
-        city = String()
-        geo = ValueObjectField("Geo")
-
-    test_domain.register(Address)
+    test_domain.register(SharedGeoName.Address)
     test_domain.register(_geo_class())
     test_domain.register(_other_geo_class())
 
@@ -611,14 +629,11 @@ def test_value_object_projected_from_an_entity_rebuilds(test_domain):
 def test_descriptor_name_found_later_in_the_module_as_a_plain_class_fails_init(
     test_domain, monkeypatch
 ):
-    class Address(ValueObject):
-        geo = ValueObjectField("LaterGeo", required=True)
-
     class LaterGeo:
         pass
 
     monkeypatch.setattr(sys.modules[__name__], "LaterGeo", LaterGeo, raising=False)
-    test_domain.register(Address)
+    test_domain.register(LaterGeoDescriptor.Address)
 
     with pytest.raises(ConfigurationError) as exc:
         test_domain.init(traverse=False)
@@ -629,14 +644,11 @@ def test_descriptor_name_found_later_in_the_module_as_a_plain_class_fails_init(
 def test_annotation_found_later_in_the_module_as_a_plain_class_fails_init(
     test_domain, monkeypatch
 ):
-    class Address(ValueObject):
-        geo: "LaterGeo"
-
     class LaterGeo:
         pass
 
     monkeypatch.setattr(sys.modules[__name__], "LaterGeo", LaterGeo, raising=False)
-    test_domain.register(Address)
+    test_domain.register(LaterGeoAnnotation.Address)
 
     with pytest.raises(ConfigurationError) as exc:
         test_domain.init(traverse=False)

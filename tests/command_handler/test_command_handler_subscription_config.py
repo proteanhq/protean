@@ -162,14 +162,6 @@ class TestCommandHandlerSubscriptionTypeOption:
             == SubscriptionType.EVENT_STORE
         )
 
-    def test_subscription_type_kept_on_registration(self, test_domain):
-        """A `subscription_type` class keyword stays on the handler after `register()`."""
-        test_domain.register(OrderCommandHandlerWithStreamSubscription)
-        assert (
-            OrderCommandHandlerWithStreamSubscription.meta_.subscription_type
-            == SubscriptionType.STREAM
-        )
-
 
 class TestCommandHandlerSubscriptionProfileOption:
     def test_subscription_profile_production(self, test_domain):
@@ -199,11 +191,6 @@ class TestCommandHandlerSubscriptionProfileOption:
             DebugCommandHandler.meta_.subscription_profile == SubscriptionProfile.DEBUG
         )
 
-    def test_subscription_profile_kept_on_registration(self, test_domain):
-        """A `subscription_profile` class keyword stays on the handler after `register()`."""
-        test_domain.register(FastCommandHandler)
-        assert FastCommandHandler.meta_.subscription_profile == SubscriptionProfile.FAST
-
 
 class TestCommandHandlerSubscriptionConfigOption:
     def test_subscription_config_via_class_keyword(self, test_domain):
@@ -214,7 +201,7 @@ class TestCommandHandlerSubscriptionConfigOption:
             "max_retries": 5,
         }
 
-    def test_subscription_config_kept_on_registration(self, test_domain):
+    def test_subscription_config_with_retry_delay_via_class_keyword(self, test_domain):
         """A `subscription_config` class keyword stays on the handler after `register()`."""
         test_domain.register(OrderCommandHandlerWithRetryDelayConfig)
         assert OrderCommandHandlerWithRetryDelayConfig.meta_.subscription_config == {
