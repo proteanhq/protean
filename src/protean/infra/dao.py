@@ -536,6 +536,10 @@ class DAO:
 
         The caller already holds the adapter's ``claim_lock()``.
         """
+        # The adapter compares and writes the stored form, as a filter and a
+        # save do.
+        criteria = self.query._stored_form_q(criteria)
+        values = self.query._stored_form_values(values)
         with self._write_scope() as session:
             return self._adapter.update_all(session, criteria, values)
 
@@ -555,6 +559,8 @@ class DAO:
         Raises:
             Exception: The adapter's error, logged and re-raised.
         """
+        if criteria is not None:
+            criteria = self.query._stored_form_q(criteria)
         return dao_write.delete_all(self, criteria)
 
     def claim(

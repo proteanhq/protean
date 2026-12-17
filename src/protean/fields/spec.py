@@ -888,6 +888,18 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
         validators.append(BeforeValidator(_parse_utc_datetime_each))
         validators.append(AfterValidator(_utc_datetime_each))
 
+    # A ``choices`` field on an Enum annotation checks a ``Literal`` of members,
+    # which refuses a member's value. A store hands the value back on load, so
+    # the before-validator turns it into its member first.
+    if (
+        spec.choices is not None
+        and isinstance(spec.python_type, type)
+        and issubclass(spec.python_type, Enum)
+    ):
+        validators.append(
+            BeforeValidator(functools.partial(_enum_member, spec.python_type))
+        )
+
     # Before, not after: Pydantic's lax mode has already turned a bool into
     # ``1`` or ``1.0`` by the time an after-validator sees it.
     if spec.python_type is int or spec.python_type is float:
@@ -2783,6 +2795,16 @@ def _is_numeric_literal(tp: Any) -> bool:
         and bool(values)
         and all(type(value) in (int, float) for value in values)
     )
+
+
+def _enum_member(enum_cls: type[Enum], v: Any) -> Any:
+    """Return the member of ``enum_cls`` whose value is ``v``, or ``v`` when none is."""
+    if isinstance(v, enum_cls):
+        return v
+    try:
+        return enum_cls(v)
+    except ValueError:
+        return v
 
 
 def _reject_bool(v: Any) -> Any:

@@ -221,12 +221,12 @@ def _entity_to_dict(
 
         # A ``Custom`` field holds an instance of an application-defined type,
         # and an Enum or ``uuid.UUID`` field holds a member or a ``UUID``. A
-        # database driver rejects such an object on write. Every adapter's
-        # ``from_entity`` calls this function. Converting the value here makes
-        # every adapter store the same plain value. ``to_entity`` hands that
-        # value back to the field's parser. The shadow attribute of an embedded
-        # value object carries the real field, so this covers a field inside
-        # one too. An identifier keeps the object the entity holds.
+        # SQL driver rejects a custom instance or an Enum member on write.
+        # Every adapter's ``from_entity`` calls this function. Converting the
+        # value here hands every adapter the same plain value. ``to_entity``
+        # hands that value back to the field's parser. The shadow attribute of
+        # an embedded value object carries the real field, so this covers a
+        # field inside one too. An identifier keeps the object the entity holds.
         item_dict[key] = serialize_custom_value(attr_obj, value)
     return item_dict
 

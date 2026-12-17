@@ -25,6 +25,10 @@ class Grade(enum.IntEnum):
     LOW = 1
 
 
+class Tone(enum.StrEnum):
+    WARM = "warm"
+
+
 class Tag(ValueObject):
     size: Size | None = None
 
@@ -33,6 +37,7 @@ class Swatch(Aggregate):
     color: Color | None = None
     size: Size | None = None
     grade: Grade | None = None
+    tone: Tone | None = None
     ref: uuid.UUID | None = None
     sizes: list[Size] = field(default_factory=list)
     tag = ValueObjectField(Tag)
@@ -48,7 +53,10 @@ def test_an_enum_with_int_values_maps_to_integer():
 
 
 def test_an_enum_with_str_values_maps_to_keyword():
+    # A ``str`` field with no ``max_length`` maps to ``text`` with a wildcard
+    # sub-field. An Enum with ``str`` values has no ``max_length`` either.
     assert mapping_of("color") == {"type": "keyword"}
+    assert mapping_of("tone") == {"type": "keyword"}
 
 
 def test_a_uuid_maps_to_keyword():

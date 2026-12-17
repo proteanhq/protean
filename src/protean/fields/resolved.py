@@ -420,6 +420,7 @@ def enum_value_type(python_type: Any) -> type | None:
     """
     if not (isinstance(python_type, type) and issubclass(python_type, Enum)):
         return None
+    # Iterating a ``Flag`` skips its zero-valued and composite members.
     kinds = {type(member.value) for member in python_type.__members__.values()}
     if kinds in ({str}, {int}):
         (kind,) = kinds
@@ -451,6 +452,15 @@ def serialize_custom_value(field_obj: Any, value: Any) -> Any:
     if not isinstance(source, ResolvedField) or source.identifier:
         return value
     return _stored_form(value, canonical_uuid_text=_holds_uuid(source))
+
+
+def holds_one_uuid(field_obj: Any) -> bool:
+    """Return whether ``field_obj`` is a field that holds one ``uuid.UUID`` and is not an identifier."""
+    return (
+        isinstance(field_obj, ResolvedField)
+        and not field_obj.identifier
+        and _without_optional(field_obj._python_type) is uuid.UUID
+    )
 
 
 def _holds_uuid(field_obj: ResolvedField) -> bool:

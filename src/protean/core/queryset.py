@@ -9,7 +9,11 @@ from typing import TYPE_CHECKING, Any, Self, override
 from protean._deprecation import warn_from_registry
 from protean.exceptions import NotSupportedError
 from protean.fields.embedded import _ShadowField
-from protean.fields.resolved import is_free_form_list, serialize_custom_value
+from protean.fields.resolved import (
+    holds_one_uuid,
+    is_free_form_list,
+    serialize_custom_value,
+)
 from protean.utils.globals import _find_uow
 from protean.utils.query import Q, split_lookup_key
 from protean.utils.reflection import attributes, fields, id_field
@@ -29,8 +33,18 @@ logger = logging.getLogger(__name__)
 _ELEMENT_LOOKUPS = frozenset({"any", "overlap", "contains"})
 
 
+# A SQL adapter stores a ``uuid.UUID`` field in a UUID column, which has no text
+# to match a pattern against, so the query layer refuses these lookups on every
+# adapter.
+_TEXT_LOOKUPS = frozenset({"iexact", "contains", "icontains", "startswith", "endswith"})
+
+
 def _refuse_element_lookup(field_obj: Any, name: str, lookup_name: str) -> None:
-    """Raise ``NotImplementedError`` for an element lookup on a free-form list."""
+    """Raise ``NotImplementedError`` for a lookup the field's stored form cannot run.
+
+    The refused lookups are an element lookup on a free-form list, and a text
+    lookup on a ``uuid.UUID`` field that is not an identifier.
+    """
     if isinstance(field_obj, _ShadowField):
         # A value object's field reaches the query as the column that holds it.
         field_obj = field_obj.field_obj
@@ -40,6 +54,20 @@ def _refuse_element_lookup(field_obj: Any, name: str, lookup_name: str) -> None:
             f"free-form list. Declare its item type, such as `list[str]`, to "
             f"filter by element."
         )
+    if lookup_name in _TEXT_LOOKUPS and holds_one_uuid(field_obj):
+        raise NotImplementedError(
+            f"Lookup `{lookup_name}` on `{name}` is not supported: `{name}` holds "
+            f"a `uuid.UUID`, which is stored in a UUID column. Filter it with "
+            f"`exact` or `in`."
+        )
+
+
+def _filter_value(field_obj: Any, lookup_name: str, value: Any) -> Any:
+    """Return a filter value in the form the adapter compares."""
+    # Every adapter reads an ``in`` target as a list or a tuple.
+    if lookup_name == "in" and isinstance(value, (set, frozenset)):
+        value = list(value)
+    return serialize_custom_value(field_obj, value)
 
 
 class QuerySet:
@@ -161,14 +189,13 @@ class QuerySet:
             assert attr_name is not None
 
             new_key_name = key.replace(extracted_key_name, attr_name)
-            # The store holds a custom field as its ``as_dict()`` value, an Enum
-            # member as its value and a ``UUID`` as its text. A filter value goes
+            # The save hands the adapter a custom field's ``as_dict()`` value,
+            # an Enum member's value and a ``UUID``'s text. A filter value goes
             # through the same conversion. Without it, the criterion would
             # compare an object that the store never saw, or pass that object to
-            # the database driver. A plain value, such as a raw primitive or an
-            # ``__isnull`` flag, passes through unchanged, and an ``__in`` list
-            # is converted item by item.
-            new_kwargs[new_key_name] = serialize_custom_value(field_obj, value)
+            # the database driver. An ``__in`` list is converted item by item.
+            # ``serialize_custom_value`` states which plain values change.
+            new_kwargs[new_key_name] = _filter_value(field_obj, lookup_name, value)
 
         # ``exclude(a=1, b=2)`` drops a record that matches either condition.
         # It therefore negates each condition on its own. ``~Q(a=1, b=2)``
@@ -315,12 +342,27 @@ class QuerySet:
             )
 
         key, value = node
-        field_name, _ = split_lookup_key(key)
+        field_name, lookup_name = split_lookup_key(key)
         try:
             field_obj = self._resolve_field(field_name)
         except KeyError:
             return node
-        return (key, serialize_custom_value(field_obj, value))
+        return (key, _filter_value(field_obj, lookup_name, value))
+
+    def _stored_form_values(self, values: Mapping[str, Any]) -> dict[str, Any]:
+        """Return ``values``, keyed by field name, with each value in its stored form.
+
+        A key that matches no field keeps its value.
+        """
+        stored: dict[str, Any] = {}
+        for key, value in values.items():
+            try:
+                field_obj = self._resolve_field(key)
+            except KeyError:
+                stored[key] = value
+            else:
+                stored[key] = serialize_custom_value(field_obj, value)
+        return stored
 
     def _resolve_field(self, name: str) -> Any:
         """Return the field object for a field name or an attribute name.

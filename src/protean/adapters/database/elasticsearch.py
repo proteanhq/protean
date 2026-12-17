@@ -183,13 +183,10 @@ def _es_resolved_field_mapping(
 
     python_type = _resolve_python_type(field_obj)
 
-    # The document holds an Enum member's value. A ``str`` value is matched
-    # whole, so it takes ``keyword`` and never the full-text mapping.
-    value_type = enum_value_type(python_type)
-    if value_type is int:
+    # The document holds an Enum member's value. An Enum with ``str`` values
+    # is no ``str`` type, so it takes the ``keyword`` fallback below.
+    if enum_value_type(python_type) is int:
         return ESInteger()
-    if value_type is str:
-        return Keyword()
 
     if _needs_wildcard_subfield(field_obj):
         return Text(fields={"keyword": _wildcard_field_class()()})

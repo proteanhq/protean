@@ -89,7 +89,8 @@ fails with its own message about a column being invalid as a key:
 Protean raises `IncorrectUsageError` for a column with no length, such as
 `max_length=None`. A column with no length is fine on MSSQL as an ordinary
 column. Protean raises when that column is a primary key, is `unique=True`, or
-is a key column of a declared `Index`.
+is a key column of a declared `Index`. An Enum field with `str` values takes no
+`max_length`, so it cannot be a key column.
 
 SQL Server refuses a `max` type as a key column of an index. A string field
 or `Text` field with no `max_length` maps to `VARCHAR(max)`, and a `Dict` or

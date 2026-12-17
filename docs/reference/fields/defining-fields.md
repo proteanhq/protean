@@ -257,8 +257,8 @@ A value outside the Enum, or a string that is not a UUID, raises
 text, so `json.dumps()` accepts the result. A list or a dict writes each item
 the same way.
 
-Every database adapter stores the same values and loads them back as the
-member and a `UUID` object:
+Each database adapter stores the member's value and the UUID, and loads them
+back as the member and a `UUID` object:
 
 | Field | SQL column | Elasticsearch mapping |
 |---|---|---|
@@ -266,16 +266,26 @@ member and a `UUID` object:
 | An Enum whose values are all `int` | `INTEGER` | `integer` |
 | A `uuid.UUID` field | UUID | `keyword` |
 
-A UUID column is `CHAR(32)` on SQLite and MySQL, `UUID` on PostgreSQL and
-`UNIQUEIDENTIFIER` on SQL Server. On PostgreSQL, a `list[E]` field with an Enum
-`E` stores an array of the member values' type. A `list[uuid.UUID]` field
-stores a `VARCHAR` array.
+A UUID column holds 32 hex digits in `CHAR(32)` on SQLite, MySQL and MariaDB.
+It is `UUID` on PostgreSQL and `UNIQUEIDENTIFIER` on SQL Server. The memory
+adapter and Elasticsearch hold the lowercase hyphenated text. On PostgreSQL, a
+`list[E]` field with an Enum `E` stores an array of the member values' type. A
+`list[uuid.UUID]` field stores a `VARCHAR` array.
 
 A filter takes the member, the UUID or the stored value.
 `filter(priority=Priority.HIGH)` and `filter(priority=2)` match the same rows.
 Protean rewrites UUID text in its lowercase hyphenated form, so
 `filter(tracking_ref=ref)` and `filter(tracking_ref=str(ref).upper())` match
 the same rows. A field inside a `Q` object follows the same rules.
+
+A filter compares stored values. A member of another Enum with the same value
+matches the same rows. A text lookup, such as `startswith` or `icontains`, on a
+`uuid.UUID` field that is not an identifier raises `NotImplementedError`.
+
+On MySQL, MariaDB and SQL Server, an Enum field with `str` values has a column
+with no length. Such a column cannot be unique or part of an `Index`, and an
+Enum field takes no `max_length`. To index the field, annotate it with `str`
+and list the values in `field(choices=[...], max_length=...)`.
 
 ## Mixing styles
 

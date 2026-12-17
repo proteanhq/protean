@@ -640,8 +640,11 @@ def _union_column_arm(python_type: typing.Any) -> typing.Any:
 def _literal_value_type(literal: typing.Any) -> type | None:
     """Return the one mapped type every value of ``literal`` has, or ``None``."""
     # Exact type() matching keeps bool apart from int, so a mixed
-    # ``Literal[True, 1]`` stays unresolved.
-    value_types = {type(v) for v in typing.get_args(literal)}
+    # ``Literal[True, 1]`` stays unresolved. An Enum member counts as its
+    # value's type, because the column holds the value.
+    value_types = {
+        enum_value_type(type(v)) or type(v) for v in typing.get_args(literal)
+    }
     if len(value_types) == 1:
         (value_type,) = value_types
         if value_type in _PYTHON_TYPE_TO_SA:
