@@ -1214,7 +1214,7 @@ def field(
         "deprecated": deprecated,
         "renamed_from": renamed_from,
         # ``None`` drops the keyword, so only ``init=False`` reaches the spec.
-        "init": None if init else False,
+        "init": False if init is False else None,
         "transitions": transitions,
     }
     options = {

@@ -57,6 +57,10 @@ class TestInitParameter:
     def test_field_with_init_false_sets_the_option(self):
         assert field(init=False).options["init"] is False
 
+    @pytest.mark.parametrize("value", [None, 0, ""])
+    def test_a_falsy_value_other_than_false_sets_no_init_option(self, value):
+        assert "init" not in field(init=value).options  # type: ignore[call-overload]
+
     def test_field_spec_init_defaults_to_true(self):
         assert FieldSpec(str).init is True
 
@@ -79,7 +83,8 @@ class TestInitFalseWithNoValue:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Order(Aggregate):
-                tags: list[str] = field(default=[], init=False)
+                status: OrderStatus = field(init=False)
+                tags: list[str] = field(default=[])
 
         assert "init=False" not in str(exc.value)
         assert "default_factory=list" in str(exc.value)
