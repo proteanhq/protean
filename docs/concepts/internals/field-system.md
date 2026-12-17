@@ -271,8 +271,8 @@ type check in six cases:
   later in the module or a name local to the function that declares the
   class.
 - A string sits inside a form other than a union, `Annotated[...]` or a
-  builtin generic such as `list[...]`. `typing.Tuple["int"]` and
-  `Callable[["int"], int]` are two such forms.
+  generic such as `list[...]` or `typing.List[...]`, such as the
+  `["int"]` in `Callable[["int"], int]`.
 - Pydantic cannot build a validator for the annotation yet, for example when
   it names a value object whose own annotation does not evaluate.
 - A `field_validator` in `before`, `wrap` or `plain` mode, or a `validator`
