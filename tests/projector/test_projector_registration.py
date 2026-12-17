@@ -29,11 +29,13 @@ def test_registering_a_projector_manually(test_domain):
 
 
 def test_registering_a_second_projector_for_the_same_projection(test_domain):
+    test_domain.register(TokenProjector)
     try:
         test_domain.register(DuplicateProjector)
     except Exception:
         pytest.fail("Failed to register a second Projector for the same Projection")
 
+    assert _fully_qualified_name(TokenProjector) in test_domain.registry.projectors
     assert _fully_qualified_name(DuplicateProjector) in test_domain.registry.projectors
 
 
