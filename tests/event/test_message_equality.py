@@ -217,7 +217,7 @@ class TestPayloadsJsonCannotEncode:
         assert a != b
 
     def test_unencodable_value_and_encodable_value_it_equals_are_unequal(self):
-        # Only the first message hashes, so equal messages would break the
+        # Only the second message hashes, so equal messages would break the
         # hash contract.
         a = OrderWrapped(order_id="1", blob=EqualsOne())
         b = OrderWrapped(order_id="1", blob=1)
