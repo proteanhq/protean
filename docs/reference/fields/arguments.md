@@ -376,8 +376,9 @@ dict that sets the field on an embedded value object. When you leave the field
 out, the copy keeps its current value.
 
 On an entity, an aggregate, a projection or a process manager, a method sets
-the field by assignment. The assignment follows the rules of any other field
-assignment: Protean validates the value and runs the invariants. A value
+the field by assignment. Protean validates the assigned value as it does for
+any other field. On an entity or an aggregate, the assignment also runs the
+invariants. A value
 object, an event, a command and a query are immutable, so the field keeps the
 value it starts with.
 
