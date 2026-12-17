@@ -13,13 +13,11 @@ from typing import Annotated, Any, ClassVar, ForwardRef, Optional
 
 import pytest
 from pydantic import (
-    BaseModel,
     ConfigDict,
     field_serializer,
     field_validator,
     validator,
 )
-from pydantic import Field as PydanticField
 
 from protean import (
     Aggregate,
@@ -564,25 +562,6 @@ def test_a_string_annotation_that_resolves_is_checked_at_creation(
     assert "which the field rejects" in str(exc.value)
 
 
-def _with_mixin(annotation: Any, value: Any = ...) -> type:
-    """Create an aggregate that takes the field ``quantity`` from a plain mixin class.
-
-    Protean refuses a Pydantic ``Field(...)`` on an element's own annotation. On
-    a mixin, Pydantic reads it and Protean checks its default.
-    """
-    mixin = type("Mixin", (), {"__module__": __name__, **_declare(annotation, value)})
-    return type("Order", (Aggregate, mixin), {"__module__": __name__})
-
-
-def test_a_string_inside_annotated_is_checked_at_creation():
-    annotation = Annotated["int", PydanticField(ge=5)]
-
-    with pytest.raises(IncorrectUsageError) as exc:
-        _with_mixin(annotation, 1)
-
-    assert "greater than or equal to 5" in str(exc.value)
-
-
 @pytest.mark.parametrize(
     "annotation",
     [
@@ -661,63 +640,6 @@ def test_a_descriptor_default_is_checked_at_instance_build(test_domain):
     assert list(exc.value.messages) == ["reading"]
 
 
-PYDANTIC_FIELD_DEFAULTS = [
-    pytest.param(list[str], PydanticField(default=[]), "mutable default", id="list"),
-    pytest.param(int, PydanticField(default="one"), "field rejects", id="wrong-type"),
-    pytest.param(
-        Annotated[list[str], PydanticField(default=[])],
-        ...,
-        "mutable default",
-        id="annotated-list",
-    ),
-    pytest.param(
-        Annotated[int, PydanticField(default="one")],
-        ...,
-        "field rejects",
-        id="annotated-wrong-type",
-    ),
-    pytest.param(
-        Annotated[int, PydanticField(ge=5)], 1, "field rejects", id="annotated-rule"
-    ),
-    pytest.param(int, PydanticField(default=1, ge=5), "field rejects", id="rule"),
-]
-
-
-@pytest.mark.parametrize(("annotation", "value", "reason"), PYDANTIC_FIELD_DEFAULTS)
-def test_a_pydantic_field_default_on_a_mixin_is_checked_at_creation(
-    annotation, value, reason
-):
-    with pytest.raises(IncorrectUsageError) as exc:
-        _with_mixin(annotation, value)
-    message = str(exc.value)
-
-    assert "`quantity`" in message
-    assert reason in message
-    assert "FieldInfo" not in message
-
-
-@pytest.mark.parametrize(
-    "value",
-    [
-        pytest.param(PydanticField(default_factory=lambda: "one"), id="factory"),
-        pytest.param(
-            PydanticField(default="one", validate_default=False),
-            id="validate-default-off",
-        ),
-    ],
-)
-def test_a_mixin_default_that_pydantic_does_not_validate_builds(value):
-    cls = _with_mixin(int, value)
-
-    assert cls.model_fields["quantity"].annotation is int
-
-
-def test_a_mixin_default_beside_annotated_validate_default_off_builds():
-    cls = _with_mixin(Annotated[int, PydanticField(validate_default=False)], "one")
-
-    assert cls.model_fields["quantity"].default == "one"
-
-
 def test_the_check_applies_the_class_model_config(test_domain):
     namespace = _declare(str, 5)
     namespace["model_config"] = ConfigDict(coerce_numbers_to_str=True)
@@ -745,18 +667,6 @@ def test_a_subclass_that_assigns_an_inherited_field_a_mutable_default_raises():
             tags = []
 
     assert "Field `tags` has the mutable default" in str(exc.value)
-
-
-class _Point(BaseModel):
-    x: int = 0
-
-
-def test_a_default_of_a_pydantic_model_is_checked_with_its_own_config(test_domain):
-    cls = _with_mixin(_Point, _Point(x=1))
-    test_domain.register(cls)
-    test_domain.init(traverse=False)
-
-    assert cls().quantity.x == 1
 
 
 def test_a_subclass_that_assigns_an_inherited_field_a_wrong_value_raises():
@@ -818,7 +728,7 @@ def test_a_mixin_field_with_a_valid_default_builds(test_domain):
 
 
 class _ReTagged(_Tagged):
-    tags: tuple[str, ...] = ()
+    tags: list[str] | None = None
 
 
 def test_a_mixin_field_that_a_subclass_redeclares_checks_only_the_redeclaration(
@@ -830,7 +740,7 @@ def test_a_mixin_field_that_a_subclass_redeclares_checks_only_the_redeclaration(
     test_domain.register(Order)
     test_domain.init(traverse=False)
 
-    assert Order().tags == ()
+    assert Order().tags is None
 
 
 def _framework_built(name: str, base: type, namespace: dict) -> type:

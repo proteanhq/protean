@@ -177,12 +177,21 @@ names the class, the field and the form to write:
 | `dict[int, T]` | `dict[str, T]` |
 | `set[LineItem]` or `dict[str, LineItem]` with a child entity `LineItem` | `list[LineItem]` |
 | <code>list[LineItem &#124; None]</code> with a child entity `LineItem` | `list[LineItem]` |
-| an Enum with mixed member value types | an Enum whose values are all `str` or all `int` |
+| `Annotated[Money, ...]` with a value object `Money` | `ValueObject(Money, ...)` |
+| `Annotated[LineItem, ...]` with a child entity `LineItem` | `LineItem`, with no options |
+| `list[int, str]`, `set[int, str]` or `dict[str]` | `list[T]`, `set[T]` or `dict[str, T]` |
+| `None` | the type of the value, with <code>&#124; None</code> when it may be empty |
+| `Final[T]` or `InitVar[T]` | `T` |
+| `Self` or another `typing` special form | the type the field holds |
+| an Enum with mixed member value types, with no members, or with `bool` or `float` values | an Enum whose values are all `str` or all `int` |
 
-Protean checks only the annotations a class declares itself. It skips a name
-that starts with `_`, a `ClassVar`, a field function such as `String()`, an
-association such as `ValueObject(Money)`, and a string annotation that names a
-class Protean cannot find yet.
+Protean checks the annotations a class declares. It also checks the
+annotations of a base class that is not a Pydantic model, such as a mixin, and
+the message then names the mixin. It skips a name that starts with `_`, a
+`ClassVar`, a field function such as `String()`, an association such as
+`ValueObject(Money)`, and a string annotation that names a class Protean cannot
+find yet. It also skips the `id` field that Protean adds, and the classes that
+Protean builds itself, such as a fact event.
 
 ## Mixing styles
 

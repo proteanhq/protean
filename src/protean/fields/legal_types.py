@@ -8,6 +8,7 @@ entity, with or without ``| None``, or a ``list`` of child entities. Every other
 annotation raises with a message that names the form to write.
 """
 
+import dataclasses
 import datetime as _dt
 import decimal
 import re
@@ -16,7 +17,16 @@ import typing
 import uuid
 from collections.abc import Callable
 from enum import Enum
-from typing import Annotated, Any, ForwardRef, Literal, Union, get_args, get_origin
+from typing import (
+    Annotated,
+    Any,
+    Final,
+    ForwardRef,
+    Literal,
+    Union,
+    get_args,
+    get_origin,
+)
 
 from protean.exceptions import IncorrectUsageError
 from protean.fields.embedded import _ValueObjectFromDict
@@ -65,16 +75,27 @@ def check_annotation(owner: str, name: str, annotation: Any) -> None:
         )
 
 
-def refuse_pydantic_default(owner: str, name: str) -> None:
+def refuse_pydantic_default(owner: str, name: str, annotation: Any) -> None:
     """Raise for a field whose default is a Pydantic ``Field(...)``.
 
     Raises:
         IncorrectUsageError: Always.
     """
+    members, _ = _split_none(annotation)
+    advice = _element_advice(members[0]) if len(members) == 1 else None
     raise IncorrectUsageError(
         f"Field `{name}` of `{owner}` has a Pydantic `Field(...)` default, and "
-        f"no Pydantic name is legal on a domain field. {_FIELD_CALL}"
+        f"no Pydantic name is legal on a domain field. {advice or _FIELD_CALL}"
     )
+
+
+def _element_advice(annotation: Any) -> str | None:
+    """Return the advice for options on a value object or entity, which ``field()`` refuses."""
+    if _is_value_object(annotation):
+        return f"Write `ValueObject({annotation.__name__}, ...)` to give the field options."
+    if _is_entity(annotation):
+        return f"Write `{annotation.__name__}` with no options."
+    return None
 
 
 # A dotted module path before a name, such as ``typing.`` or ``shop.orders.``.
@@ -169,15 +190,22 @@ def _annotated_advice(
     """Judge ``Annotated[X, ...]`` by ``X``, then refuse any metadata on a legal ``X``.
 
     Protean writes ``Annotated[<value object>, _ValueObjectFromDict(), ...]`` for
-    a ``ValueObject(...)`` descriptor, and that form passes.
+    a ``ValueObject(...)`` descriptor, and that form passes when ``X`` is a value
+    object or a name that does not resolve, with or without ``| None``.
     """
     inner, *metadata = get_args(annotation)
-    if any(isinstance(item, _ValueObjectFromDict) for item in metadata):
+    members, _ = _split_none(inner)
+    if any(isinstance(item, _ValueObjectFromDict) for item in metadata) and all(
+        _is_value_object(m) or isinstance(m, (str, ForwardRef)) for m in members
+    ):
         return None
     advice = judge(inner)
     if advice is not None:
         return advice
-    return f"An `Annotated[...]` annotation carries rules Protean does not read. {_FIELD_CALL}"
+    return (
+        "An `Annotated[...]` annotation carries rules Protean does not read. "
+        f"{_element_advice(inner) or _FIELD_CALL}"
+    )
 
 
 def _value_advice(annotation: Any, *, allow_collection: bool) -> str | None:
@@ -214,6 +242,8 @@ def _collection_advice(annotation: Any, origin: Any) -> str | None:
         return _bare_collection_advice(origin)
     if origin is dict:
         return _dict_advice(args)
+    if len(args) != 1:
+        return "Write `list[T]`." if origin is list else "Write `set[T]`."
     return _item_advice(args[0], in_list=origin is list)
 
 
@@ -226,6 +256,8 @@ def _bare_collection_advice(origin: Any) -> str:
 
 
 def _dict_advice(args: tuple[Any, ...]) -> str | None:
+    if len(args) != 2:
+        return "Write `dict[str, T]`."
     key, value = args
     if key is not str:
         return "A dict's key is `str`. Write `dict[str, T]`."
@@ -261,21 +293,37 @@ def _single_type_advice(annotation: Any) -> str | None:
 
 
 def _enum_advice(enum_cls: type[Enum]) -> str | None:
-    values = [member.value for member in enum_cls]
-    if all(type(v) is str for v in values) or all(type(v) is int for v in values):
+    kinds = {type(member.value) for member in enum_cls}
+    if kinds in ({str}, {int}):
         return None
+    if not kinds:
+        return f"`{enum_cls.__name__}` has no members. {_ENUM_VALUES}"
+    if len(kinds) == 1:
+        (kind,) = kinds
+        return (
+            f"The values of `{enum_cls.__name__}` are `{kind.__name__}`. {_ENUM_VALUES}"
+        )
     return f"The values of `{enum_cls.__name__}` mix types. {_ENUM_VALUES}"
 
 
 def _refused_type_advice(annotation: Any) -> str:
-    if get_origin(annotation) is Literal:
+    origin = get_origin(annotation)
+    if origin is Literal:
         return "Write the value type and list the values in `field(choices=[...])`."
+    if annotation is None or annotation is _NONE:
+        return "Write the type of the value, with `| None` when it may be empty."
+    if origin is Final:
+        return f"Write the type, `{_shown(get_args(annotation)[0])}`, without `Final`."
+    if isinstance(annotation, dataclasses.InitVar):
+        return f"Write the type, `{_shown(annotation.type)}`, without `InitVar`."
     if isinstance(annotation, typing.NewType):
         return f"Write the base type, `{_shown(annotation.__supertype__)}`."
-    if isinstance(annotation, typing.TypeAliasType):
-        return (
-            f"Write the alias's value, `{_shown(annotation.__value__)}`, on the field."
-        )
+    alias = origin if isinstance(origin, typing.TypeAliasType) else annotation
+    if isinstance(alias, typing.TypeAliasType):
+        return f"Write the alias's value, `{_shown(alias.__value__)}`, on the field."
+    # ``Self``, ``NoReturn`` and the other special forms.
+    if isinstance(annotation, typing._SpecialForm):
+        return "Write the type the field holds."
     module = getattr(annotation, "__module__", "") or ""
     if module == "pydantic" or module.startswith("pydantic."):
         return "Write `str`, and check the format in the domain."

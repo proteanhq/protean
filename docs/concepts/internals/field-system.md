@@ -257,15 +257,15 @@ for a function or class passed as the default, and for a default the field
 rejects. It covers the class's own annotations and two cases where Pydantic
 takes a field from a base: an inherited field that the class body assigns with
 no annotation, and an annotated attribute of a base that is not a Pydantic
-model. For the mixin attribute the check also reads a default from a Pydantic
-`Field(...)`. The check skips an inherited field that the class body assigns a
-`Field(...)`. On the class's own annotations, a Pydantic `Field(...)` raises.
+model. The check skips an inherited field that the class body assigns a
+`Field(...)`. A Pydantic `Field(...)` default on the class's own annotation or
+on a mixin attribute raises.
 
 The type check builds a Pydantic `TypeAdapter` for the field, with the
 class's `model_config`, and validates the default with it. Protean evaluates
 each string inside the annotation, such as the `"Order"` in
 `list["Order"]`, against the class's module and the class body. It skips the
-type check in seven cases:
+type check in six cases:
 
 - A string in the annotation does not evaluate, such as a class declared
   later in the module or a name local to the function that declares the
@@ -283,8 +283,6 @@ type check in seven cases:
 - `copy.deepcopy()` raises `TypeError` or `copy.Error` on the default.
   Protean validates a copy because validation can consume the default, such
   as an iterator.
-- The `Field(...)` sets `validate_default=False`. Pydantic does not validate
-  that default when it builds an instance either.
 - The class is one the framework builds, such as a fact event, whose
   defaults copy the source element's. Protean skips every check for it.
 

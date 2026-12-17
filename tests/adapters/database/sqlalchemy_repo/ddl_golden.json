@@ -178,11 +178,11 @@
   "mariadb/index_widths/PickledVOListKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. String(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. String(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     }
   },
   "mariadb/index_widths/SizedKeys": {
@@ -207,11 +207,11 @@
   "mariadb/index_widths/TextKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. String(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. String(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     }
   },
   "mariadb/index_widths/VOListKey": {
@@ -345,7 +345,7 @@
   "mariadb/keys/UnboundedUnique": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Field 'handle' on 'UnboundedUnique' is a primary key or unique column with no max_length. MySQL cannot index a TEXT column without a prefix length, so declare one (e.g. String(max_length=255))."
+      "message": "Field 'handle' on 'UnboundedUnique' is a primary key or unique column with no max_length. MySQL cannot index a TEXT column without a prefix length, so declare one (e.g. max_length=255)."
     }
   },
   "mariadb/keys/UniqueAttributes": {
@@ -639,21 +639,21 @@
   "mssql/index_widths/JsonKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over tags' on 'JsonKey' covers tags, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. String(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over tags' on 'JsonKey' covers tags, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over tags' on 'JsonKey' covers tags, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. String(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over tags' on 'JsonKey' covers tags, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     }
   },
   "mssql/index_widths/PickledVOListKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. String(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. String(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     }
   },
   "mssql/index_widths/SizedKeys": {
@@ -678,21 +678,21 @@
   "mssql/index_widths/TextKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over body' on 'TextKey' covers body, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. String(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over body' on 'TextKey' covers body, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. String(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     }
   },
   "mssql/index_widths/VOListKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'VOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. String(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over measures' on 'VOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'VOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. String(max_length=255)), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
+      "message": "Index 'over measures' on 'VOListKey' covers measures, which maps to a SQL Server max, TEXT, NTEXT, IMAGE or XML column. SQL Server cannot use any of these as an index key column. Give the field a max_length (e.g. max_length=255), or narrow the column in its custom database model. A max or XML column may go in include= instead. A TEXT, NTEXT or IMAGE column may not."
     }
   },
   "mssql/index_widths/WideKey": {
@@ -822,7 +822,7 @@
   "mssql/keys/UnboundedUnique": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Field 'handle' on 'UnboundedUnique' is mapped to a VARCHAR column and marked as unique. MSSQL requires an explicit max_length for indexed/unique string columns (e.g. String(max_length=255))."
+      "message": "Field 'handle' on 'UnboundedUnique' is mapped to a VARCHAR column and marked as unique. MSSQL requires an explicit max_length for indexed/unique string columns (e.g. max_length=255)."
     }
   },
   "mssql/keys/UniqueAttributes": {
@@ -1124,11 +1124,11 @@
   "mysql/index_widths/PickledVOListKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. String(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. String(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over measures' on 'PickledVOListKey' covers measures, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     }
   },
   "mysql/index_widths/SizedKeys": {
@@ -1153,11 +1153,11 @@
   "mysql/index_widths/TextKey": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. String(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     },
     "rendered": {
       "error": "IncorrectUsageError",
-      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. String(max_length=255)), or map it to a VARCHAR column."
+      "message": "Index 'over body' on 'TextKey' covers body, which maps to a TEXT or BLOB column. InnoDB cannot index either without a prefix length. Give the field a max_length (e.g. max_length=255), or map it to a VARCHAR column."
     }
   },
   "mysql/index_widths/VOListKey": {
@@ -1293,7 +1293,7 @@
   "mysql/keys/UnboundedUnique": {
     "model": {
       "error": "IncorrectUsageError",
-      "message": "Field 'handle' on 'UnboundedUnique' is a primary key or unique column with no max_length. MySQL cannot index a TEXT column without a prefix length, so declare one (e.g. String(max_length=255))."
+      "message": "Field 'handle' on 'UnboundedUnique' is a primary key or unique column with no max_length. MySQL cannot index a TEXT column without a prefix length, so declare one (e.g. max_length=255)."
     }
   },
   "mysql/keys/UniqueAttributes": {

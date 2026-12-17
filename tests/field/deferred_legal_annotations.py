@@ -25,3 +25,13 @@ def declare_a_list_of_a_local_entity() -> type:
         items: list[LineItem]
 
     return Order
+
+
+def declare_an_entity_after_its_aggregate() -> type:
+    class Order(BaseAggregate):
+        items: list[LineItem]
+
+    class LineItem(BaseEntity):
+        sku: str
+
+    return Order

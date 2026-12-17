@@ -297,8 +297,9 @@ def Custom(  # pyright: ignore[reportRedeclaration]
             required=True,
         )
 
-    A custom type that defines ``__get_pydantic_core_schema__`` needs none of these
-    options. Declare it as ``Custom(CustomType)``.
+    A custom type that defines ``__get_pydantic_core_schema__`` needs no
+    ``validators``. Declare it as ``Custom(CustomType)``, and give it ``to_dict()``
+    for persistence as above.
     """
     if constraints.get("choices") is not None:
         raise IncorrectUsageError(

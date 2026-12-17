@@ -3,7 +3,9 @@
 A field rejects a NaN or infinite bound, a bound that overflows a float on a
 field the IR writes it to as a float, and an integer bound with more digits
 than Python writes as text. ``FieldSpec`` raises ``ValidationError`` keyed on
-the argument when the field is declared.
+the argument when the field is declared. ``ResolvedField`` raises it for a
+Pydantic constraint in a ``FieldInfo``, which never passes through
+``FieldSpec``.
 """
 
 import datetime
@@ -12,9 +14,13 @@ import sys
 from typing import Annotated, Literal
 
 import pytest
+from annotated_types import Ge, Gt
+from pydantic import Field
+from pydantic.fields import FieldInfo
 
 from protean.exceptions import ValidationError
 from protean.fields import Auto, Custom, Date, Decimal, Float, Integer
+from protean.fields.resolved import ResolvedField
 
 INF = float("inf")
 TOO_LARGE = "is too large to write out: it has more digits than Python writes as text"
@@ -237,3 +243,56 @@ def test_a_long_bound_is_shortened_in_the_message():
         "min_value",
         "-1.222222E+10400 does not fit a float",
     )
+
+
+def _resolve(annotation) -> ResolvedField:
+    field_info = FieldInfo.from_annotation(annotation)
+    return ResolvedField("x", field_info, field_info.annotation)
+
+
+class TestPydanticConstraint:
+    @pytest.mark.parametrize(
+        ("annotation", "key", "message"),
+        [
+            (
+                Annotated[float, Field(le=INF)],
+                "max_value",
+                "must be a finite number, not inf",
+            ),
+            (
+                Annotated[float, Field(lt=INF)],
+                "less_than",
+                "must be a finite number, not inf",
+            ),
+            (
+                Annotated[float, Field(ge=float("nan"))],
+                "min_value",
+                "must be a finite number, not nan",
+            ),
+            (
+                Annotated[float, Field(gt=-INF)],
+                "greater_than",
+                "must be a finite number, not -inf",
+            ),
+            (
+                Annotated[int, Field(le=decimal.Decimal("1E+10000"))],
+                "max_value",
+                TOO_LARGE,
+            ),
+            (
+                Annotated[float, Gt(INF), Ge(0)],
+                "greater_than",
+                "must be a finite number, not inf",
+            ),
+            (
+                Annotated[float, Field(lt=float("nan"), le=1.5)],
+                "less_than",
+                "must be a finite number, not nan",
+            ),
+        ],
+    )
+    def test_raises_keyed_on_the_bound(self, annotation, key, message):
+        assert _error(lambda: _resolve(annotation)) == (key, message)
+
+    def test_a_finite_bound_is_kept(self):
+        assert _resolve(Annotated[float, Field(le=1.5)]).max_value == 1.5

@@ -4,6 +4,7 @@ It raises when Python creates the class, and names the class, the field and the
 form to write.
 """
 
+import dataclasses
 import datetime
 import decimal
 import enum
@@ -12,7 +13,7 @@ import runpy
 import typing
 import uuid
 from ipaddress import IPv4Address
-from typing import Annotated, Any, ClassVar, Literal, NewType, Optional
+from typing import Annotated, Any, ClassVar, Final, Literal, NewType, Optional, Self
 
 import pytest
 from annotated_types import Ge, Gt
@@ -35,12 +36,14 @@ from protean.fields import (
     ValueObject,
     field,
 )
+from protean.fields.embedded import _ValueObjectFromDict
 from protean.utils.mixins import handle
 from protean.utils.reflection import declared_fields
 
 from . import deferred_legal_annotations as deferred
 
 INF = float("inf")
+ENUM_VALUES = "Write an Enum whose values are all `str` or all `int`."
 
 
 class Color(enum.Enum):
@@ -78,6 +81,10 @@ class NoneValue(enum.Enum):
     STARTED = "STARTED"
 
 
+class NoValues(enum.Enum):
+    pass
+
+
 class Money(BaseValueObject):
     amount: float
 
@@ -99,6 +106,8 @@ class Sku(str):
 
 
 type SkuAlias = str
+
+type Many[T] = list[T]
 
 SkuType = NewType("SkuType", str)
 
@@ -209,7 +218,7 @@ REFUSED = [
     (list[int] | Any, "`dict[str, Any] | list[Any]` for free-form JSON"),
     (list[Any | None], "`dict[str, Any] | list[Any]` for free-form JSON"),
     (dict[str, list[Any]], "A collection does not hold a collection"),
-    (list[object], "Declare a value object"),
+    (list[object], "legal field type. Declare a value object"),
     (frozenset[int], "`set[T]`"),
     (tuple[int, int], "`list[T]`, or declare a value object for a fixed set"),
     (int | str, "A field holds one type"),
@@ -222,8 +231,8 @@ REFUSED = [
     (EmailStr, "Write `str`"),
     (HttpUrl, "Write `str`"),
     (SkuType, "Write the base type, `str`"),
-    (Sku, "Declare a value object"),
-    (IPv4Address, "Declare a value object"),
+    (Sku, "legal field type. Declare a value object"),
+    (IPv4Address, "legal field type. Declare a value object"),
     (SkuAlias, "Write the alias's value, `str`"),
     (list[SkuAlias], "Write the alias's value, `str`"),
     (Annotated[int, Field(gt=0)], "`field(...)`"),
@@ -238,7 +247,10 @@ REFUSED = [
     (Annotated[float, Field(le=1.5)], "`field(...)`"),
     (Annotated[decimal.Decimal, AfterValidator(abs)], "`field(...)`"),
     (Annotated[decimal.Decimal, {"scale": 2}], "`field(...)`"),
-    (Annotated[Money, Field(description="Cost")], "`field(...)`"),
+    (
+        Annotated[Money, Field(description="Cost")],
+        "Write `ValueObject(Money, ...)` to give the field options.",
+    ),
     (
         Annotated[Cash | Card, Field(discriminator="kind")],
         "A field holds one type",
@@ -253,16 +265,42 @@ REFUSED = [
     (dict[str, list[int]], "A collection does not hold a collection"),
     (set[frozenset[int]], "A collection does not hold a collection"),
     (dict[int, str], "A dict's key is `str`"),
-    (set[LineItem], "Write `list[Item]`"),
-    (dict[str, LineItem], "Write `list[Item]`"),
+    (set[LineItem], "A collection of child entities is a list. Write `list[Item]`"),
+    (
+        dict[str, LineItem],
+        "A collection of child entities is a list. Write `list[Item]`",
+    ),
     (list[LineItem | None], "holds no `None`. Write `list[Item]`"),
-    (MixedValues, "The values of `MixedValues` mix types"),
-    (BoolValues, "The values of `BoolValues` mix types"),
-    (FloatValues, "The values of `FloatValues` mix types"),
-    (NoneValue, "The values of `NoneValue` mix types"),
-    (list[MixedValues], "The values of `MixedValues` mix types"),
-    (list[BoolValues], "The values of `BoolValues` mix types"),
-    (set[FloatValues], "The values of `FloatValues` mix types"),
+    (MixedValues, f"The values of `MixedValues` mix types. {ENUM_VALUES}"),
+    (BoolValues, f"The values of `BoolValues` are `bool`. {ENUM_VALUES}"),
+    (FloatValues, f"The values of `FloatValues` are `float`. {ENUM_VALUES}"),
+    (NoneValue, f"The values of `NoneValue` mix types. {ENUM_VALUES}"),
+    (NoValues, f"`NoValues` has no members. {ENUM_VALUES}"),
+    (list[MixedValues], f"The values of `MixedValues` mix types. {ENUM_VALUES}"),
+    (list[BoolValues], f"The values of `BoolValues` are `bool`. {ENUM_VALUES}"),
+    (list[FloatValues], f"The values of `FloatValues` are `float`. {ENUM_VALUES}"),
+    (set[FloatValues], f"The values of `FloatValues` are `float`. {ENUM_VALUES}"),
+    (dict[str, Any] | list[int], "A field holds one type"),
+    (dict[str, int] | list[Any], "A field holds one type"),
+    (dict[str, Any] | list[Any] | int, "A field holds one type"),
+    (dict[int, Any], "A dict's key is `str`"),
+    (dict[str], "legal field type. Write `dict[str, T]`."),
+    (dict[str, int, int], "legal field type. Write `dict[str, T]`."),
+    (list[int, str], "legal field type. Write `list[T]`."),
+    (set[int, str], "legal field type. Write `set[T]`."),
+    (None, "Write the type of the value, with `| None`"),
+    (Final[int], "Write the type, `int`, without `Final`."),
+    (dataclasses.InitVar[int], "Write the type, `int`, without `InitVar`."),
+    (Self, "legal field type. Write the type the field holds."),
+    (Many[int], "Write the alias's value, `list[T]`, on the field."),
+    (
+        Annotated[tuple[int, int], _ValueObjectFromDict()],
+        "`list[T]`, or declare a value object for a fixed set",
+    ),
+    (
+        Annotated[LineItem, Field(description="Item")],
+        "Write `LineItem` with no options.",
+    ),
 ]
 
 
@@ -285,6 +323,18 @@ class TestPydanticFieldDefault:
 
     def test_an_identifier_field_default_raises(self):
         message = _refusal(str, value=Field(json_schema_extra={"identifier": True}))
+
+        assert "Pydantic `Field(...)` default" in message
+
+    def test_a_field_default_on_a_value_object_names_the_value_object_field(self):
+        message = _refusal(Money | None, value=Field(default=None))
+
+        assert "Write `ValueObject(Money, ...)` to give the field options." in message
+
+    def test_an_auto_generated_marker_on_another_name_raises(self):
+        message = _refusal(
+            frozenset[int], value=Field(json_schema_extra={"_auto_generated": True})
+        )
 
         assert "Pydantic `Field(...)` default" in message
 
@@ -341,6 +391,22 @@ class TestQuotedAnnotations:
     def test_a_name_local_to_a_function_passes(self):
         assert deferred.declare_a_list_of_a_local_entity().__name__ == "Order"
 
+    def test_a_child_entity_declared_after_the_aggregate_passes(self):
+        assert deferred.declare_an_entity_after_its_aggregate().__name__ == "Order"
+
+    def test_a_quoted_collection_item_is_judged_once_it_resolves(self):
+        message = _refusal(list["tuple[int, int]"])
+
+        assert "A collection does not hold a collection" in message
+
+    def test_a_quoted_child_entity_as_a_dict_value_raises(self):
+        message = _refusal(dict[str, "LineItem"])
+
+        assert "A collection of child entities is a list" in message
+
+    def test_a_quoted_child_entity_in_a_list_builds(self):
+        assert _declare(list["LineItem"]).__name__ == "Order"
+
 
 class TestSkippedNames:
     def test_the_subclass_path_skips_names_that_are_not_author_types(self):
@@ -374,6 +440,88 @@ class TestSkippedNames:
                 _cache: dict
                 name = String()
                 notes: dict
+
+
+class _Settable:
+    def __get__(self, instance, owner):
+        return {}
+
+    def __set__(self, instance, value):
+        pass
+
+
+class TestDescriptorDefaults:
+    def test_a_refused_annotation_with_a_plain_descriptor_raises(self):
+        message = _refusal(dict, value=_Settable())
+
+        assert "`dict[str, T]`" in message
+
+    def test_a_field_function_default_skips_the_annotation(self):
+        class Budget(BaseAggregate):
+            notes: dict = String()
+            lines: list = HasMany("Line")
+
+        assert {"notes", "lines"} <= set(declared_fields(Budget))
+
+
+class _Tagged:
+    tags: dict
+
+
+class _Bounded:
+    count: int = Field(default=1, gt=0)
+
+
+class _Nested:
+    rows: list[list[int]]
+
+
+class _Annotated:
+    count: Annotated["int", Field(ge=5)] = 1
+
+
+class _Labelled:
+    label: str = "draft"
+    _cache: dict = {}
+    registry: ClassVar[dict] = {}
+
+
+class TestMixins:
+    @pytest.mark.parametrize(
+        ("mixin", "message"),
+        [
+            (_Tagged, "Field `tags` of `_Tagged` is annotated `dict`"),
+            (_Bounded, "Field `count` of `_Bounded` has a Pydantic `Field(...)`"),
+            (_Nested, "Field `rows` of `_Nested` is annotated `list[list[int]]`"),
+            (_Annotated, "Field `count` of `_Annotated` is annotated `Annotated["),
+        ],
+        ids=["dict", "field-default", "nested", "annotated"],
+    )
+    def test_a_refused_annotation_on_a_plain_mixin_raises(self, mixin, message):
+        with pytest.raises(IncorrectUsageError) as exc:
+            type("Order", (mixin, BaseAggregate), {"__module__": __name__})
+
+        assert message in str(exc.value)
+
+    def test_a_legal_mixin_builds(self):
+        cls = type("Order", (_Labelled, BaseAggregate), {"__module__": __name__})
+
+        assert "label" in cls.model_fields
+
+    def test_a_class_annotation_replaces_the_mixin_annotation(self):
+        class Order(_Tagged, BaseAggregate):
+            tags: dict[str, str] | None = None
+
+        assert Order.model_fields["tags"].annotation == dict[str, str] | None
+
+    def test_a_subclass_of_an_element_with_a_mixin_builds(self):
+        class Base(BaseAggregate, _Labelled):
+            name: str
+
+        class Child(Base):
+            count: int = 0
+
+        assert "label" in Child.model_fields
 
 
 class TestValueObjectDescriptors:

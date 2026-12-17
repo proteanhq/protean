@@ -360,6 +360,20 @@ class TestGeneratedCodeUsesTheClassForm:
 
         assert statement in modules[path]
 
+    def test_fields_use_a_legal_annotation(self, tmp_path):
+        modules = self._element_modules(_generate(tmp_path, []))
+        line = "description: str | None = String(max_length=500, default=None)"
+
+        for path in [
+            "example/aggregate.py",
+            "example/commands.py",
+            "example/events.py",
+            "example/projection.py",
+        ]:
+            assert line in modules[path], path
+        for path, text in modules.items():
+            assert "Annotated[str, Field(" not in text, path
+
 
 class TestCommandsFindTheGeneratedDomain:
     @pytest.mark.parametrize(

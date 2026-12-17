@@ -1,6 +1,7 @@
 """A transition map declared with ``field(transitions=...)`` on an Enum field."""
 
 from enum import Enum
+from typing import Any
 
 import pytest
 
@@ -356,6 +357,17 @@ class TestFieldFormChecksAtClassCreation:
 
         assert "Field `status` of `Order` is annotated" in str(exc.value)
         assert "A field holds one type" in str(exc.value)
+
+    def test_map_on_the_free_form_union_raises(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Order(Aggregate):
+                status: dict[str, Any] | list[Any] = field(
+                    transitions={"DRAFT": ["PLACED"]}
+                )
+
+        assert "Field `status` of `Order` declares `transitions`" in str(exc.value)
+        assert "fits only an Enum class" in str(exc.value)
 
     def test_target_from_another_enum_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
