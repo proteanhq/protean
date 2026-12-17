@@ -25,8 +25,7 @@ to a second broker:
 ```python
 # fragment
 # Anti-pattern: manual relay handler
-@domain.event_handler(part_of=Order)
-class ExternalRelayHandler(BaseEventHandler):
+class ExternalRelayHandler(EventHandler, part_of=Order):
 
     @handle(OrderShipped)
     def relay(self, event: OrderShipped):
@@ -224,8 +223,7 @@ producing domain's internal event classes.
 ```python
 # fragment
 # Bad: bypasses outbox guarantees
-@domain.event_handler(part_of=Order)
-class ManualRelay(BaseEventHandler):
+class ManualRelay(EventHandler, part_of=Order):
     @handle(OrderShipped)
     def relay(self, event):
         external_broker.publish(...)  # No transactional guarantee
@@ -239,8 +237,7 @@ transactional guarantees, retries, and failure isolation automatically.
 ```python
 # fragment
 # Bad: every event is published
-@domain.event(part_of=Order, published=True)
-class OrderNoteAdded(BaseEvent):
+class OrderNoteAdded(Event, part_of=Order, published=True):
     ...  # Internal detail, not a contract
 ```
 
@@ -304,7 +301,7 @@ consumers need in the event `data` and `extensions`.
 
 | Aspect | Recommendation |
 |--------|---------------|
-| Mark public events | `@domain.event(part_of=Agg, published=True)` |
+| Mark public events | `class X(Event, part_of=Agg, published=True):` |
 | Configure external brokers | `outbox.external_brokers = ["broker_name"]` |
 | Message envelope | Internal fields stripped automatically |
 | Failure isolation | External broker failure doesn't block internal processing |

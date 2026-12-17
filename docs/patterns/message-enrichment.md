@@ -16,8 +16,7 @@ class:
 
 ```python
 # fragment
-@domain.event(part_of=Order)
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(required=True)
     customer_id: Identifier(required=True)
     items: List(required=True)
@@ -260,8 +259,7 @@ Putting it all together, here is the flow for a multi-tenant order placement:
 # fragment
 # Anti-pattern: cross-cutting fields in event payload
 
-@domain.event(part_of=Order)
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(required=True)
     tenant_id: String(required=True)   # Infrastructure concern
     user_id: String()                   # Infrastructure concern
@@ -284,8 +282,7 @@ that inject them into `metadata.extensions`.
 # fragment
 # Anti-pattern: aggregate reaching into request context
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     def place(self) -> None:
         self.status = "placed"
         self.raise_(OrderPlaced(

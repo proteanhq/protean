@@ -34,8 +34,8 @@ owns the "what" (domain concepts). The framework owns the "which kind"
 Classic layered approaches split code into `domain/`, `application/`, and
 `infrastructure/`. That split hides the domain concepts from anyone who reads
 the folder tree. To understand a single feature, you have to search three
-separate subtrees. Protean's decorators (`@Aggregate`, `@CommandHandler`,
-`@Projection`, `@Repository`) already declare what layer each element belongs
+separate subtrees. Protean's base classes (`Aggregate`, `CommandHandler`,
+`Projection`, `Repository`) already declare what layer each element belongs
 to. The framework carries this architectural metadata so your folder structure
 doesn't have to repeat it.
 

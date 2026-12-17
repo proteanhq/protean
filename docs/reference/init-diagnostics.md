@@ -236,8 +236,8 @@ class `part_of`, the registration raises when the aggregate is already event
 sourced. `domain.init()` checks every registered repository again, which covers a
 string `part_of` and a repository registered before its aggregate.
 
-**Fix.** Subclass `BaseEventSourcedRepository` and register it with
-`domain.register(<Repository>, part_of=<Aggregate>)`.
+**Fix.** Declare the repository as a subclass of `EventSourcedRepository`:
+`class <Repository>(EventSourcedRepository, part_of=<Aggregate>)`.
 
 ### USAGE_UNKNOWN_ELEMENT_TYPE { #usage-unknown-element-type }
 
@@ -269,8 +269,8 @@ An operation the framework does not support for the element it was given.
 **Why.** Only classes carrying a domain `element_type` can be registered; a plain class
 has no element type for the domain to register.
 
-**Fix.** Decorate the class as a domain element (e.g. `@domain.aggregate`) before
-registering it, or register a valid element class.
+**Fix.** Declare the class on a domain element base (e.g. `class X(Aggregate)`)
+before registering it, or register a valid element class.
 
 ## Invariants
 

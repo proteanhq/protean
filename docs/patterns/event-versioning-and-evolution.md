@@ -227,7 +227,7 @@ Transform old events to the new schema when they're read from the event store,
 before they reach the handler. This keeps handlers simple. They only see the
 latest schema.
 
-Protean provides built-in upcasting via the `@domain.upcaster` decorator. Each
+Protean provides built-in upcasting via the `Upcaster` base. Each
 upcaster transforms raw event data from one version to the next. The framework
 chains upcasters automatically so that a v1 event passes through v1→v2 and
 v2→v3 before reaching handlers.
@@ -273,10 +273,11 @@ logging, monitoring). Not suitable for consumers that need precise data
 
 When you must read genuinely legacy payloads that still carry fields the
 current event no longer declares, opt into **lenient deserialization**. Set
-`lenient_deserialization = true` in `domain.toml` (or override per event with
-`@domain.event(lenient=True)`); the deserializer then drops unknown fields
-(recording their names in the message metadata) instead of raising
-`DeserializationError`. It is **opt-in**: the default is strict, so a typo or
+`lenient_deserialization = true` in `domain.toml`, or add the `lenient=True`
+class keyword to one event (`class X(Event, lenient=True):`). The
+deserializer then drops unknown fields (recording their names in the message
+metadata) instead of raising `DeserializationError`. It is **opt-in**: the
+default is strict, so a typo or
 genuine schema drift still fails loudly. Use lenient deserialization only on
 the read path for legacy data; for *structural* evolution, an upcaster is the
 precise tool.
@@ -489,11 +490,11 @@ Keep the transition period short.
 ```python
 # fragment
 # Version 1: total includes tax
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event):
     total: Float()  # Includes tax
 
 # Version 2: total excludes tax (BREAKING CHANGE)
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event):
     total: Float()  # Now excludes tax
 ```
 
@@ -506,11 +507,11 @@ instead: `subtotal` for the tax-exclusive amount.
 ```python
 # fragment
 # Version 1
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event):
     customer_name: String()
 
 # Version 2: removed customer_name (BREAKING CHANGE)
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event):
     pass  # customer_name removed
 ```
 
@@ -523,7 +524,7 @@ and deprecate it in documentation.
 ```python
 # fragment
 # NEVER add a required field to an existing event
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event):
     order_id: Identifier(required=True)
     currency: String(required=True)  # BREAKS all historical events
 ```

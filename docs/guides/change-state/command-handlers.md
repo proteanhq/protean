@@ -19,10 +19,10 @@ A Command Handler is a class that subclasses `CommandHandler`:
 --8<-- "guides/change-state/007/domain.py:full"
 ```
 
-### Decorator options
+### Class keywords
 
-The [`BaseCommandHandler`][protean.core.command_handler.BaseCommandHandler]
-reference lists each option the decorator accepts.
+The [`CommandHandler`](../../reference/domain-elements/element-bases.md#command-handler)
+reference lists each class keyword it accepts.
 [Deadlines and Timeouts](commands.md#deadlines-and-timeouts) covers `timeout`,
 [Retrying transient failures](#retrying-transient-failures) covers `retries`,
 `backoff` and `retry_exceptions`, and
@@ -270,8 +270,8 @@ exceptions that count as transient, which by default are `ConnectionError`,
 Transient retry is separate from the version-conflict (OCC) retry for
 `ExpectedVersionError`. The two combine, each with its own attempt budget.
 Transient retry is opt-in and disabled unless `retries` is set or
-`server.transient_retry` is enabled. The same options work on
-`@domain.event_handler`. See
+`server.transient_retry` is enabled. The same options work on event
+handlers. See
 [`server.transient_retry`](../../reference/configuration/index.md) for the
 domain-wide defaults.
 

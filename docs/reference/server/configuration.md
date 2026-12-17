@@ -203,7 +203,7 @@ profile cannot override it.
 
 ## Configuration Methods
 
-### 1. Handler Decorator Options
+### 1. Handler Class Keywords
 
 The examples on this page use this model:
 
@@ -211,7 +211,7 @@ The examples on this page use this model:
 --8<-- "reference/server/configuration/002/domain.py:model"
 ```
 
-Configure directly on the handler decorator:
+Configure directly as class keywords on the handler:
 
 ```python
 --8<-- "reference/server/configuration/002/domain.py:decorator"
@@ -382,7 +382,8 @@ to configure external dispatch.
 
 ```python
 # fragment
-@domain.event_handler(subscription_type="invalid")
+class OrderEventHandler(EventHandler, part_of=Order, subscription_type="invalid"):
+    ...
 ```
 
 An unknown subscription type does not raise. The engine logs a warning when it
@@ -399,7 +400,8 @@ at startup.
 
 ```python
 # fragment
-@domain.event_handler(subscription_profile="nonexistent")
+class OrderEventHandler(EventHandler, part_of=Order, subscription_profile="nonexistent"):
+    ...
 ```
 
 The engine raises this error when it builds the handler's subscription:
@@ -413,10 +415,13 @@ Valid profiles: batch, debug, fast, production, projection
 
 ```python
 # fragment
-@domain.event_handler(
+class OrderEventHandler(
+    EventHandler,
+    part_of=Order,
     subscription_type="event_store",
-    subscription_config={"enable_dlq": True}
-)
+    subscription_config={"enable_dlq": True},
+):
+    ...
 ```
 
 Protean logs no error here. `enable_dlq` controls the broker-side dead letter
@@ -434,13 +439,15 @@ Start with a profile and override specific options:
 
 ```python
 # fragment
-@domain.event_handler(
+class OrderEventHandler(
+    EventHandler,
     part_of=Order,
     subscription_profile="production",
     subscription_config={
         "messages_per_tick": 50,  # Adjust based on your workload
-    }
-)
+    },
+):
+    ...
 ```
 
 ### 2. Configure at the Right Level

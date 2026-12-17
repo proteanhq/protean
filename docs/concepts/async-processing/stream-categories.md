@@ -279,14 +279,14 @@ Don't use overly generic stream categories that make it unclear what messages th
 ```python
 # fragment
 # Avoid
-@domain.aggregate(stream_category="data")
-@domain.aggregate(stream_category="entity")
-@domain.aggregate(stream_category="items")
+class Data(Aggregate, stream_category="data"): ...
+class Entity(Aggregate, stream_category="entity"): ...
+class Items(Aggregate, stream_category="items"): ...
 
 # Better
-@domain.aggregate(stream_category="product")
-@domain.aggregate(stream_category="customer")
-@domain.aggregate(stream_category="order")
+class Product(Aggregate, stream_category="product"): ...
+class Customer(Aggregate, stream_category="customer"): ...
+class Order(Aggregate, stream_category="order"): ...
 ```
 
 ## Common Patterns

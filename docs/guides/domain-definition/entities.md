@@ -27,16 +27,11 @@ An Entity is a class that subclasses `Entity`:
 --8<-- "guides/domain-definition/007/domain.py:full"
 ```
 
-An Entity has to be associated with an Aggregate. If `part_of` is not
-specified while defining the entity, you will see an `IncorrectUsageError`:
+An Entity has to be associated with an Aggregate. When `domain.init()`
+registers an entity declared with no `part_of`, it raises
+`IncorrectUsageError`:
 
-```pycon
->>> @publishing.entity
-... class Comment:
-...     content = String(max_length=500)
-...
-Traceback (most recent call last):
-  ...
+```text
 protean.exceptions.IncorrectUsageError: Entity `Comment` needs to be associated with an Aggregate
 ```
 
@@ -48,10 +43,10 @@ relationships, as described in the [Associations](#associations) section below.
 
 ## Configuration
 
-The [`BaseEntity`][protean.core.entity.BaseEntity] reference lists each option.
-The decorator takes an option as a keyword argument. A class statement such as
-`class LineItem(Entity, part_of=Order):` takes it as a class keyword. An inner
-`class Meta:` raises `ConfigurationError`.
+The [`Entity`](../../reference/domain-elements/element-bases.md#entity)
+reference lists each option. A class statement such as
+`class LineItem(Entity, part_of=Order):` takes an option as a class keyword. An
+inner `class Meta:` raises `ConfigurationError`.
 
 ### `indexes`
 
@@ -68,14 +63,15 @@ See [Declaring Indexes](indexes.md) for the full workflow.
 ## Custom Database Models
 
 Protean builds the entity's database model from its fields. To control the
-mapping yourself, register your own model with
-`@domain.database_model(part_of=<Entity>)`, as described in
+mapping yourself, declare your own model as
+`class <Model>(DatabaseModel, part_of=<Entity>):`, as described in
 [Database Models](../change-state/database-models.md).
 
 ## Sharing Fields Through a Base Class
 
 To share fields and behavior between entities, declare a base class with
-`abstract=True` and decorate only the concrete subclasses:
+`abstract=True` and declare each concrete subclass on the `Entity` base with
+`part_of`:
 
 ```python
 --8<-- "guides/domain-definition/entities/002/domain.py:base_class"
@@ -229,7 +225,7 @@ For comprehensive relationship documentation, see [Expressing Relationships](./r
 | `IncorrectUsageError` | Entity's `part_of` names a class that is neither an aggregate nor an entity. |
 | `ValidationError` | Field validation fails during construction (e.g. missing `required` field). Contains a `messages` dict. |
 | `ValidationError` | An `@invariant.post` check on the entity raises a validation error. |
-| `ConfigurationError` | An unknown option is passed to `@domain.entity`, or the entity declares an inner `class Meta:`. |
+| `ConfigurationError` | An unknown option is passed as a class keyword on the `Entity` base, or the entity declares an inner `class Meta:`. |
 | `ConfigurationError` | Entity raises an event not associated with its aggregate root (`part_of` mismatch). |
 
 ---

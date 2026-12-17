@@ -55,8 +55,8 @@ ValidationError: {'address': ['Invalid email address']}
 
 ## Configuration
 
-The [`BaseValueObject`][protean.core.value_object.BaseValueObject] reference
-lists each option the `@domain.value_object` decorator accepts.
+The [`ValueObject`](../../reference/domain-elements/element-bases.md#value-object)
+reference lists each option the class statement accepts.
 
 ## Embedding Value Objects
 
@@ -336,8 +336,7 @@ For example, when you mark a Value Object field with `unique = True` or
 `identifier = True`, Protean raises an `IncorrectUsageError` exception.
 
 ```shell
-In [1]: @domain.value_object
-   ...: class Balance:
+In [1]: class Balance(ValueObject):
    ...:     currency = String(max_length=3, unique=True)
    ...:     amount = Decimal(precision=19, scale=4)
 ...

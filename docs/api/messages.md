@@ -12,18 +12,18 @@ A query is a read intent that a query handler answers from a projection.
 
 ---
 
-::: protean.core.command.BaseCommand
+::: protean.Command
     options:
       inherited_members: false
 
 ---
 
-::: protean.core.event.BaseEvent
+::: protean.Event
     options:
       inherited_members: false
 
 ---
 
-::: protean.core.query.BaseQuery
+::: protean.Query
     options:
       inherited_members: false

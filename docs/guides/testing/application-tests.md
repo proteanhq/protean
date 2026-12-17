@@ -202,9 +202,9 @@ The BDD-level `conftest.py` only needs to define shared steps:
 ```
 
 Since the root `conftest.py` uses `DomainFixture` to call `domain.init()`,
-all decorated domain elements (e.g. `@domain.aggregate`,
-`@domain.command_handler`) are discovered and wired automatically. No manual
-registration is needed.
+`init()` registers every element class in the domain's folder, such as
+`class Order(Aggregate)` and `class OrderCommandHandler(CommandHandler, part_of=Order)`.
+The tests declare no element classes and register nothing.
 
 ### Domain-Specific Shared Steps
 

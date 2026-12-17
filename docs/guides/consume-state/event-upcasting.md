@@ -64,17 +64,17 @@ Event Store → raw dict → Message.deserialize()
 
 ## Defining Upcasters
 
-An upcaster is a class that extends `BaseUpcaster` and implements a single
+An upcaster is a class that subclasses `Upcaster` and implements a single
 method: `upcast(self, data: dict) -> dict`.
 
 ```python
 --8<-- "guides/consume-state/event-upcasting/001/domain.py:full"
 ```
 
-### Decorator Options
+### Class Keywords
 
-The [`BaseUpcaster`][protean.core.upcaster.BaseUpcaster] reference lists each
-option the decorator accepts.
+The [`Upcaster`](../../reference/domain-elements/element-bases.md#upcaster)
+reference lists each class keyword it accepts.
 [Validation at Startup](#validation-at-startup) covers the errors a set of
 upcasters raises when its versions do not form one chain.
 
@@ -235,11 +235,9 @@ The following errors are caught at startup (not at runtime):
 ```python
 # fragment
 # ERROR: Two upcasters for the same (event_type, from_version)
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class UpcasterA(BaseUpcaster): ...
+class UpcasterA(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2): ...
 
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class UpcasterB(BaseUpcaster): ...
+class UpcasterB(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2): ...
 # → ConfigurationError: Duplicate upcaster for OrderPlaced from version 1
 ```
 
@@ -248,11 +246,9 @@ class UpcasterB(BaseUpcaster): ...
 ```python
 # fragment
 # ERROR: v1→v2 and v2→v1 creates a cycle
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class Forward(BaseUpcaster): ...
+class Forward(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2): ...
 
-@domain.upcaster(event_type=OrderPlaced, from_version=2, to_version=1)
-class Backward(BaseUpcaster): ...
+class Backward(Upcaster, event_type=OrderPlaced, from_version=2, to_version=1): ...
 # → ConfigurationError: Upcaster chain does not converge
 ```
 
@@ -261,11 +257,9 @@ class Backward(BaseUpcaster): ...
 ```python
 # fragment
 # ERROR: 1→2 and 3→4 leave two terminal versions
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-class BranchA(BaseUpcaster): ...
+class BranchA(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2): ...
 
-@domain.upcaster(event_type=OrderPlaced, from_version=3, to_version=4)
-class BranchB(BaseUpcaster): ...
+class BranchB(Upcaster, event_type=OrderPlaced, from_version=3, to_version=4): ...
 # → ConfigurationError: does not converge to a single current version
 ```
 
@@ -274,8 +268,7 @@ class BranchB(BaseUpcaster): ...
 ```python
 # fragment
 # ERROR: Chain ends at 99, but OrderPlaced.__version__ is 2
-@domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=99)
-class WrongTarget(BaseUpcaster): ...
+class WrongTarget(Upcaster, event_type=OrderPlaced, from_version=1, to_version=99): ...
 # → ConfigurationError: no event is registered with type string ...v99
 ```
 

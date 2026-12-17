@@ -134,11 +134,12 @@ Out[3]: 'id'
 Protean does not support composite keys. A `NotSupportedError` is thrown when
 multiple identifier fields are found.
 
-```shell hl_lines="5 6"
-In [9]: from protean.fields import Auto, Identifier
+```shell hl_lines="6 7"
+In [9]: from protean import Aggregate
 
-In [10]: @domain.aggregate
-    ...: class Order:
+In [10]: from protean.fields import Auto, Identifier
+
+In [11]: class Order(Aggregate):
     ...:     order_id = Auto(identifier=True)
     ...:     customer_id = Identifier(identifier=True)
     ...:

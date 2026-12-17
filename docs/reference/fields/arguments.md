@@ -217,7 +217,7 @@ ValidationError: {'status': ["Input should be 'WIP' or 'DONE'"]}
 
 ```python
 # fragment
-class Shirt(BaseAggregate):
+class Shirt(Aggregate):
     size: str = field(choices=["S", "M", "L"])
 ```
 
@@ -358,7 +358,7 @@ and the message names the class, the field, the keyword and the type. Each keywo
 
 ```python
 # fragment
-class Product(BaseAggregate):
+class Product(Aggregate):
     sku: str = field(max_length=20, pattern=r"[A-Z]{3}-\d{3}")
     quantity: int = field(greater_than=0)
     unit_price: Decimal = field(min_value=Decimal("0.01"), precision=10, scale=2)

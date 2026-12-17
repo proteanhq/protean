@@ -6,43 +6,39 @@ A developer writes tests for an order placement feature:
 
 ```python
 # fragment
+from isolation_shop.domain import domain
+
+
 class TestPlaceOrder:
 
-    def test_place_order(self, test_domain):
-        test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
-        test_domain.register(PlaceOrder, part_of=Order)
-        test_domain.register(OrderCommandHandler, part_of=Order)
-        test_domain.register(OrderPlaced, part_of=Order)
-        test_domain.init(traverse=False)
+    def test_place_order(self):
+        command = PlaceOrder(
+            order_id="ord-123",
+            customer_id="cust-456",
+            items=[{"product_id": "p-1", "quantity": 2, "unit_price": 10.0}],
+            total=20.0,
+        )
+        domain.process(command)
 
-        with test_domain.domain_context():
-            command = PlaceOrder(
-                order_id="ord-123",
-                customer_id="cust-456",
-                items=[{"product_id": "p-1", "quantity": 2, "unit_price": 10.0}],
-                total=20.0,
-            )
-            test_domain.process(command)
-
-            repo = test_domain.repository_for(Order)
-            order = repo.get("ord-123")
-            assert order.status == "placed"
-            assert order.total == 20.0
+        repo = domain.repository_for(Order)
+        order = repo.get("ord-123")
+        assert order.status == "placed"
+        assert order.total == 20.0
 ```
 
 This test works, but it tests the entire pipeline: command deserialization,
 handler dispatch, repository operations, and aggregate behavior, all in one
-test. When it fails, which part broke? The test doesn't tell you. It requires
-registering multiple domain elements, initializing the domain, and managing a
-domain context. It's slow relative to a unit test and tests more than it
-intends to.
+test. When it fails, which part broke? The test doesn't tell you. It needs the
+application's domain initialized with every element of the flow, a domain
+context for each test and a repository. It's slow relative to a unit test and
+tests more than it intends to.
 
 The deeper problem: when tests can only exercise business logic through the
-handler pipeline, developers write fewer tests. The setup overhead discourages
-testing edge cases, boundary conditions, and specific business rules. The
-domain model (the most important part of the system) ends up being the least
-tested.
+handler pipeline, developers write fewer tests. Each such test builds a
+command, processes it and reads the aggregate back from a repository. That
+overhead discourages testing edge cases, boundary conditions, and specific
+business rules. The domain model (the most important part of the system) ends
+up being the least tested.
 
 ---
 
@@ -273,7 +269,7 @@ they test the most important code with the least overhead.
 | Domain unit | Business rules, invariants, state changes | Just the aggregate | Very fast | Comprehensive |
 | Value object | Concept rules, equality, operations | Just the VO | Very fast | All validations |
 | Domain service | Cross-aggregate coordination | Aggregates (no repos) | Very fast | All paths |
-| Integration | Handler + repo pipeline | Domain registration | Medium | Critical paths |
+| Integration | Handler + repo pipeline | Initialized domain | Medium | Critical paths |
 | End-to-end | Full system behavior | Real infrastructure | Slow | Happy paths |
 
 Domain logic is the most important code in your system. Test it directly,

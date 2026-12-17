@@ -38,7 +38,7 @@ A **projector** listens to events and maintains the projection:
 --8<-- "guides/getting-started/tutorial/ch07/domain.py:projector"
 ```
 
-The projector is registered with `projector_for=BookCatalog` (the
+The projector's class keywords name `projector_for=BookCatalog` (the
 projection it maintains) and `aggregates=[Book]` (the aggregates whose
 events it listens to). The `@on()` decorator specifies which event
 triggers each method.

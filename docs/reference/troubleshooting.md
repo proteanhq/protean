@@ -28,7 +28,7 @@ isn't created or updated.
 If `domain.command_handler_for()` returns `None`, the domain has no handler
 registered for the command. Verify:
 
-- The handler is decorated with `@domain.command_handler(part_of=YourAggregate)`
+- The handler is declared as `class ...(CommandHandler, part_of=YourAggregate)`
 - The handler file is inside the domain's discovery path
 - `domain.init()` was called after registration
 
@@ -139,7 +139,7 @@ even though events have been raised.
 --8<-- "reference/troubleshooting/001/domain.py:projector"
 ```
 
-Verify the projector is decorated with `@domain.projector`, uses
+Verify the projector is declared as a subclass of `Projector`, uses
 `projector_for` pointing to the projection class, and lists the aggregates
 whose events it handles in `aggregates`.
 

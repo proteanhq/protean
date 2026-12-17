@@ -272,8 +272,7 @@ restores it into `g` before the handler runs:
 ```python
 # fragment
 # Anti-pattern: tenant_id in the event's business fields
-@domain.event(part_of=Order)
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id = Identifier(required=True)
     tenant_id = String(required=True)  # Infrastructure concern
     total = Float()
@@ -308,8 +307,7 @@ order = repo.find_by(order_id=order_id, tenant_id=g.tenant_id)
 ```python
 # fragment
 # Anti-pattern: aggregate knows about request context
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     def place(self):
         if g.tenant_id != self.tenant_id:
             raise AuthorizationError("Wrong tenant")

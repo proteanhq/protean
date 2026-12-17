@@ -2,8 +2,8 @@
 
 Building blocks are the tactical patterns of Domain-Driven Design: the concrete
 elements you use to model, enforce, and evolve business logic in code. Protean
-provides a decorator-driven element for each pattern, so you can focus on
-domain semantics rather than infrastructure code.
+provides a base class for each pattern, declared with a class statement, so
+you can focus on domain semantics rather than infrastructure code.
 
 The elements are organized into four layers, each with a distinct
 responsibility.

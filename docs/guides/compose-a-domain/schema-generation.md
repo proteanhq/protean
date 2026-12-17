@@ -207,14 +207,15 @@ holder is in an aggregate's cluster, the nested value object gets its own
 
 ```python
 # fragment
-@domain.value_object
-class Geo:
+from protean.fields import ValueObject as ValueObjectField
+
+
+class Geo(ValueObject):
     lat = Float()
 
 
-@domain.value_object
-class PriceBook:
-    geo = ValueObject(Geo)
+class PriceBook(ValueObject):
+    geo = ValueObjectField(Geo)
 ```
 
 ```json

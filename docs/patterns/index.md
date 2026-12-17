@@ -167,7 +167,7 @@ If you are new to these patterns, these sequences build on each other:
 - **[Organize by Domain Concept](organize-by-domain-concept.md)**: The
   folder tree owns the "what" (domain concepts); the framework owns the
   "which kind" (layer, side, boundary). Organize by aggregate, colocate
-  capabilities, separate projections, and let Protean's decorators carry
+  capabilities, separate projections, and let Protean's class statements carry
   architectural metadata.
 
 - **[Index Aggregates for Query Paths](index-aggregates-for-query-paths.md)**:

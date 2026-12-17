@@ -12,15 +12,13 @@ because "commands sound right for changing state":
 
 ```python
 # fragment
-@domain.command(part_of=User)
-class RegisterUser(BaseCommand):
+class RegisterUser(Command, part_of=User):
     email: String(required=True)
     name: String(required=True)
     password: String(required=True)
 
 
-@domain.command_handler(part_of=User)
-class UserCommandHandler(BaseCommandHandler):
+class UserCommandHandler(CommandHandler, part_of=User):
 
     @handle(RegisterUser)
     def register(self, command: RegisterUser):
@@ -67,8 +65,7 @@ processing incoming webhook events from a payment provider:
 
 ```python
 # fragment
-@domain.application_service(part_of=Order)
-class OrderService(BaseApplicationService):
+class OrderService(ApplicationService, part_of=Order):
 
     @use_case
     def handle_payment_confirmed(self, order_id, payment_id, amount):
@@ -254,8 +251,7 @@ service instead.
 # fragment
 # Anti-pattern: two coordination paths for the same operation
 
-@domain.application_service(part_of=Order)
-class OrderService(BaseApplicationService):
+class OrderService(ApplicationService, part_of=Order):
 
     @use_case
     def place_order(self, customer_id, items):
@@ -269,14 +265,12 @@ class OrderService(BaseApplicationService):
         return order
 
 
-@domain.command(part_of=Order)
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of=Order):
     customer_id: Identifier(required=True)
     items: List(required=True)
 
 
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
 
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder):
@@ -335,8 +329,7 @@ The endpoint then calls the service and returns the product it gets back:
 # fragment
 # Anti-pattern: application service called from an event handler
 
-@domain.event_handler(part_of=Order)
-class InventoryEventHandler(BaseEventHandler):
+class InventoryEventHandler(EventHandler, part_of=Order):
 
     @handle(OrderPlaced)
     def on_order_placed(self, event: OrderPlaced):
@@ -381,7 +374,7 @@ Or, if the reaction should produce a command for another aggregate, use
 # Anti-pattern: inconsistent coordination within the same context
 
 # Some operations use application services
-class OrderService(BaseApplicationService):
+class OrderService(ApplicationService):
     @use_case
     def place_order(self, command): ...
 
@@ -389,7 +382,7 @@ class OrderService(BaseApplicationService):
     def cancel_order(self, command): ...
 
 # Other operations on the same aggregate use command handlers
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler):
     @handle(ShipOrder)
     def ship_order(self, command): ...
 
@@ -419,7 +412,7 @@ for all API-triggered operations. If a specific operation must be async
 | **Idempotency** | Caller must implement | Built-in via `idempotency_key` param |
 | **Best for** | API-to-aggregate operations needing immediate results | Event-driven, background, and decoupled processing |
 | **Triggered by** | API endpoints, CLI handlers, tests | Domain events, subscribers, webhooks, scheduled jobs |
-| **Decorator** | `@domain.application_service(part_of=...)` | `@domain.command_handler(part_of=...)` |
+| **Class keywords** | `class X(ApplicationService, part_of=...)` | `class X(CommandHandler, part_of=...)` |
 | **Method decorator** | `@use_case` | `@handle(CommandClass)` |
 | **Requires command object** | No (takes plain arguments) | Yes (typed command class) |
 | **Processing config** | Not applicable | `command_processing` in `domain.toml` |

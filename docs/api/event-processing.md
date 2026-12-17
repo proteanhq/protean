@@ -11,18 +11,18 @@ schema version to a newer one.
 
 ---
 
-::: protean.core.subscriber.BaseSubscriber
+::: protean.Subscriber
     options:
       inherited_members: false
 
 ---
 
-::: protean.core.process_manager.BaseProcessManager
+::: protean.ProcessManager
     options:
       inherited_members: false
 
 ---
 
-::: protean.core.upcaster.BaseUpcaster
+::: protean.Upcaster
     options:
       inherited_members: false

@@ -14,10 +14,10 @@ For an explanation of *why* Protean works as it does, see
 
     ---
 
-    Decorator options, meta attributes, reflection API, identity
+    Element bases, class keywords, meta attributes, reflection API, identity
     configuration.
 
-    [:material-arrow-right-box: Element Decorators](domain-elements/element-decorators.md)
+    [:material-arrow-right-box: Element Bases](domain-elements/element-bases.md)
     [:material-arrow-right-box: Object Model](domain-elements/object-model.md)
     [:material-arrow-right-box: Identity](domain-elements/identity.md)
 

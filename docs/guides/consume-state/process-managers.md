@@ -71,16 +71,16 @@ will stall.
 # fragment
 # The PM issues commands to Order, Payment, and Shipping aggregates.
 # Therefore, it subscribes to all three streams.
-@domain.process_manager(
-    stream_categories=["ecommerce::order", "ecommerce::payment", "ecommerce::shipping"]
-)
-class OrderFulfillmentPM:
+class OrderFulfillmentPM(
+    ProcessManager,
+    stream_categories=["ecommerce::order", "ecommerce::payment", "ecommerce::shipping"],
+):
     ...
 ```
 
 ## Defining a Process Manager
 
-Process managers are defined with the `Domain.process_manager` decorator. Each
+Process managers are declared as a subclass of `ProcessManager`. Each
 handler method uses the `@handle` decorator with additional parameters for
 lifecycle management and event correlation.
 
@@ -237,8 +237,8 @@ are silently skipped. No new transition is persisted and no handler runs.
 
 ## Configuration Options
 
-The [`BaseProcessManager`][protean.core.process_manager.BaseProcessManager]
-reference lists each option the decorator accepts.
+The [`ProcessManager`](../../reference/domain-elements/element-bases.md#process-manager)
+reference lists each class keyword it accepts.
 [Stream Sources](#stream-sources) covers `stream_categories` and `aggregates`.
 `subscription_type`, `subscription_profile` and `subscription_config` work as
 they do on [event handlers](./event-handlers.md#subscription-options).
@@ -252,10 +252,10 @@ they do on [event handlers](./event-handlers.md#subscription-options).
 
     ```python
     # fragment
-    @domain.process_manager(
-        stream_categories=["ecommerce::order", "ecommerce::payment", "ecommerce::shipping"]
-    )
-    class OrderFulfillmentPM:
+    class OrderFulfillmentPM(
+        ProcessManager,
+        stream_categories=["ecommerce::order", "ecommerce::payment", "ecommerce::shipping"],
+    ):
         ...
     ```
 
@@ -264,8 +264,7 @@ they do on [event handlers](./event-handlers.md#subscription-options).
 
     ```python
     # fragment
-    @domain.process_manager(aggregates=[Order, Payment, Shipping])
-    class OrderFulfillmentPM:
+    class OrderFulfillmentPM(ProcessManager, aggregates=[Order, Payment, Shipping]):
         ...
     ```
 
@@ -310,8 +309,10 @@ handling, following the same pattern as
 
 ```python
 # fragment
-@domain.process_manager(stream_categories=["ecommerce::order", "ecommerce::payment"])
-class OrderFulfillmentPM:
+class OrderFulfillmentPM(
+    ProcessManager,
+    stream_categories=["ecommerce::order", "ecommerce::payment"],
+):
     ...
 
     @classmethod

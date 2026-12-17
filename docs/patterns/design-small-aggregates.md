@@ -95,8 +95,7 @@ relationships between them.
 ```python
 # fragment
 # Anti-pattern: Customer embedded inside Order
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     order_id: Auto(identifier=True)
     customer = HasOne(Customer)        # Embeds the entire Customer aggregate
     items = HasMany(OrderItem)
@@ -286,8 +285,7 @@ Take a project management system with these requirements:
 ```python
 # fragment
 # Anti-pattern: everything in one aggregate
-@domain.aggregate
-class Project:
+class Project(Aggregate):
     name: String(required=True)
     description: Text()
     status: String(default="active")
@@ -393,8 +391,7 @@ not move.
 ```python
 # fragment
 # Mistake: using association fields for separate aggregates
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer = HasOne(Customer)  # This embeds Customer inside Order
 ```
 

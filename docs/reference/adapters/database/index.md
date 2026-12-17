@@ -329,9 +329,9 @@ Providers may register additional lookups beyond this required set.
     - PostgreSQL for production
     - Elasticsearch for search-heavy read models
 
-5. **Let Protean auto-generate database models**: Only supply a custom
-   `@domain.database_model` when you need to customize column types, indices, or other
-   database-specific details.
+5. **Let Protean auto-generate database models**: Only declare a custom model
+   as a subclass of `DatabaseModel` when you need to customize column types,
+   indices, or other database-specific details.
 
 6. **Monitor provider health**: Use `provider.ping()` to verify
    connectivity during health checks.

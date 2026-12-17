@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from protean import Aggregate, Command, DatabaseModel, Event, Projection
+from protean import Aggregate, Command, DatabaseModel, Event, EventHandler, Projection
 from protean.adapters.database.sqlalchemy import render_index_ddl
 from protean.core.entity import invariant
 from protean.domain import Domain
@@ -780,15 +780,20 @@ class TestTwoAnyMethodsSection:
 
         code, printed = blocks[0].source.split("\n# ", 1)
         domain = Domain(name="Shop", root_path=".")
+        try:
 
-        class Order(Aggregate):
-            name: String()
+            class Order(Aggregate):
+                name: String()
 
-        domain.register(Order)
-        exec(code, {"domain": domain, "Order": Order, "handle": handle})
+            domain.register(Order)
+            namespace = {"EventHandler": EventHandler, "Order": Order, "handle": handle}
+            exec(code, namespace)
+            domain.register(namespace["AuditHandler"])
 
-        with pytest.raises(IncorrectUsageError) as exc:
-            domain.init(traverse=False)
+            with pytest.raises(IncorrectUsageError) as exc:
+                domain.init(traverse=False)
+        finally:
+            domain.close()
 
         printed_message = " ".join(line.lstrip("# ") for line in printed.splitlines())
         assert printed_message == f"IncorrectUsageError: {exc.value}"

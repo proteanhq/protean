@@ -6,8 +6,7 @@ A developer writes a command handler for processing refunds:
 
 ```python
 # fragment
-@domain.command_handler(part_of=Order)
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
 
     @handle(RequestRefund)
     def request_refund(self, command: RequestRefund):
@@ -274,11 +273,7 @@ testable**.
 class TestRefund:
 
     def test_refund_eligibility(self, test_domain):
-        # Must set up: command, handler, repository, UoW
-        test_domain.register(Order)
-        test_domain.register(OrderCommandHandler)
-        test_domain.init(traverse=False)
-
+        # Runs the command, the handler, the repository and the UoW
         with test_domain.domain_context():
             # Create and persist an order
             repo = test_domain.repository_for(Order)
@@ -298,9 +293,10 @@ class TestRefund:
 
 ### Testing with Thin Handlers (Easy)
 
-The `test_domain` fixture comes from a `conftest.py` next to the tests. It
-initializes the domain and opens a domain context, so the aggregate can raise
-events:
+The fixtures come from a `conftest.py` next to the tests. A session fixture
+sets up the application's domain with `DomainFixture`. The `test_domain`
+fixture opens a domain context for each test, so the aggregate can raise
+events, and resets the data stores afterwards:
 
 ```python
 # fragment

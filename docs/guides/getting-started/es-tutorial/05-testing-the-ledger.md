@@ -22,7 +22,8 @@ The DSL chains three concepts:
 
 ## Setting Up Tests
 
-Create a `conftest.py` that initializes the domain:
+Create a `conftest.py` that sets up the domain once with `DomainFixture` and
+opens a domain context for each test:
 
 ```python
 # fragment

@@ -470,7 +470,7 @@ itself.
 By default, Protean limits the number of records returned by a query to 100.
 You can control this behavior in several ways.
 
-**Setting a default limit during element registration:**
+**Setting a default limit on the class statement:**
 
 ```python hl_lines="2"
 # fragment
@@ -486,7 +486,7 @@ Setting the limit to `None` removes the limit entirely.
 ```
 
 !!!note
-    A limit set during element registration becomes the default for all
+    A limit set on the class statement becomes the default for all
     queries on that element. You can always override it at query time using
     `limit()`.
 

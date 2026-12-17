@@ -62,9 +62,9 @@ disappears.
 
 - **Top-level `protean` exports**: Everything in `protean.__all__`, listed in
   the index below.
-- **The element decorators and their options**: `@domain.aggregate`,
-  `@domain.entity`, `@domain.event`, `@domain.command`, and the rest, together
-  with the documented options each accepts.
+- **The element bases and their class keywords**: `Aggregate`, `Entity`,
+  `Event`, `Command`, and the rest, together with the documented class keywords
+  each takes.
 - **`protean.fields`**: The field factories, `field()`, the association fields,
   and the `validators` module. Not every name in `protean.fields.__all__` is Stable:
   see the index.
@@ -127,7 +127,7 @@ disappears.
   `fetch_element_cls_from_registry`, and the observability accessors. These
   exist for the framework's own wiring.
 - **Direct `FieldSpec` instantiation**: `FieldSpec` is the declaration carrier
-  the decorators build for you.
+  the field factories build for you.
 - **`ValueObjectList`**, an internal helper for value-object collections.
 
 ---
@@ -137,11 +137,10 @@ disappears.
 These are settled decisions about the shape of the surface, recorded here so
 they are not mistaken for oversights.
 
-**Element base classes are exported under their kind names.** `protean`
-exports `Aggregate`, `Entity`, `Command` and the other element bases, so a
-class statement such as `class Order(Aggregate, domain=domain)` declares an
-element. A decorator such as `@domain.aggregate` declares the same element. The
-`Base*` names, such as `BaseAggregate`, stay in their `protean.core` modules.
+**Element bases are exported from `protean` under their kind's name.**
+`protean` exports `Aggregate`, `Entity`, `Command` and the other element bases.
+A class statement such as `class Order(Aggregate)` declares an element. The
+[element bases](domain-elements/element-bases.md) reference lists every base.
 
 **Boolean element options are bare predicates.** An option that answers yes or
 no is named as the predicate itself (`abstract`, `auto_add_id_field`), not

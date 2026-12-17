@@ -87,8 +87,9 @@ on day one, and that have to grow safely instead of being rewritten.
 6. :material-cog-outline: **Command handler.** Receives a command, creates or updates aggregates, and persists them.
 7. :material-database-outline: **Repository.** The built-in persistence layer for adding, getting, and removing aggregates without touching the database directly.
 
-Aggregates, commands, events, and handlers are all pure Python, with decorators
-that wire them together. You need no infrastructure to get started.
+Aggregates, commands, events, and handlers are all pure Python, declared as
+classes on Protean's bases that wire them together. You need no
+infrastructure to get started.
 
 ---
 

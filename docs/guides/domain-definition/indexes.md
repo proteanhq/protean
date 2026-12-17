@@ -17,8 +17,8 @@ see [Indexes](../../reference/domain-elements/indexes.md); for guidance on
 
 ## Declare an index on an aggregate
 
-Pass a list of `Index` objects to the decorator. Each `Index` names the fields
-it covers:
+Pass a list of `Index` objects as the `indexes=` class keyword. Each `Index`
+names the fields it covers:
 
 ```python
 --8<-- "guides/domain-definition/indexes/001/domain.py:aggregate"
@@ -112,7 +112,7 @@ projections (for example a Redis-backed projection) silently ignore them.
 ## Reuse index declarations
 
 `Index` is a plain object, so you can define indexes once and reference them, handy
-for a shared convention or to keep a long decorator readable:
+for a shared convention or to keep a long class statement readable:
 
 ```python
 --8<-- "guides/domain-definition/indexes/007/domain.py:aggregate"

@@ -268,8 +268,7 @@ low rate of failures indicates data quality issues.
 ```python
 # fragment
 # WRONG: No handle_error override in production.
-@domain.event_handler(part_of=Account)
-class AccountEventHandler(BaseEventHandler):
+class AccountEventHandler(EventHandler, part_of=Account):
 
     @handle(AccountCreated)
     def on_account_created(self, event: AccountCreated):

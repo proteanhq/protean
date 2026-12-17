@@ -24,7 +24,7 @@ commands and events.
 
 # value_object_from_entity
 
-Utility function that creates a `BaseValueObject` subclass mirroring an
+Utility function that creates a `ValueObject` subclass mirroring an
 entity's fields. See the
 [Value Objects guide](../../guides/domain-definition/value-objects.md#projecting-entities-into-value-objects)
 for usage patterns.
