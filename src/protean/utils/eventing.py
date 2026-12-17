@@ -602,7 +602,7 @@ class BaseMessageType(
 
     @override
     def __eq__(self, other: object) -> bool:
-        """Compare by message id (``headers.id``) only."""
+        """Compare the class, the message id (``headers.id``) and the payload."""
         if type(other) is not type(self):
             return False
         self_id = (
@@ -615,7 +615,7 @@ class BaseMessageType(
             if other._metadata and other._metadata.headers
             else None
         )
-        return self_id == other_id
+        return self_id == other_id and self.payload == other.payload
 
     @override
     def __hash__(self) -> int:
