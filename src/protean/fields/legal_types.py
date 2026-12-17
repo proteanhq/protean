@@ -293,7 +293,8 @@ def _single_type_advice(annotation: Any) -> str | None:
 
 
 def _enum_advice(enum_cls: type[Enum]) -> str | None:
-    kinds = {type(member.value) for member in enum_cls}
+    # Iterating a ``Flag`` skips its zero-valued and composite members.
+    kinds = {type(member.value) for member in enum_cls.__members__.values()}
     if kinds in ({str}, {int}):
         return None
     if not kinds:

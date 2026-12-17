@@ -1962,8 +1962,8 @@ def _resolve_strings(
     """Return the annotation with each forward reference inside it evaluated.
 
     Return ``_UNRESOLVED`` when a reference does not evaluate, or when it sits
-    in a form other than a union, ``Annotated[...]`` or a builtin generic such
-    as ``list[...]``.
+    in a form other than a union, ``Annotated[...]`` or a generic such as
+    ``list[...]`` or ``typing.List[...]``.
     """
     if not _holds_string(annotation):
         return annotation
@@ -1983,7 +1983,8 @@ def _resolve_strings(
         return _UNRESOLVED
     if origin is types.UnionType or origin is Union:
         return functools.reduce(operator.or_, args)
-    if isinstance(annotation, types.GenericAlias):
+    # ``typing.List[...]`` and the other typing generics rebuild on their origin.
+    if isinstance(annotation, types.GenericAlias) or isinstance(origin, type):
         return types.GenericAlias(origin, args)
     return _UNRESOLVED
 
@@ -2318,13 +2319,12 @@ def _check_each_annotation(
         )
         if _skips_legal_check(name, annotation, default):
             continue
-        if isinstance(default, FieldInfo):
-            refuse_pydantic_default(owner.__name__, name, annotation)
         # A quoted item, such as ``list["Item"]``, is judged once it resolves.
         resolved = _resolve_strings(annotation, reader)
-        if resolved is not _UNRESOLVED:
-            annotation = resolved
-        check_annotation(owner.__name__, name, annotation)
+        checked = annotation if resolved is _UNRESOLVED else resolved
+        check_annotation(owner.__name__, name, checked)
+        if isinstance(default, FieldInfo):
+            refuse_pydantic_default(owner.__name__, name, annotation)
 
 
 def _is_framework_class(cls: type) -> bool:

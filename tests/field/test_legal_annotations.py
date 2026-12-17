@@ -86,6 +86,10 @@ class NoValues(enum.Enum):
     pass
 
 
+class OnlyZero(enum.IntFlag):
+    NONE = 0
+
+
 class Money(BaseValueObject):
     amount: float
 
@@ -321,6 +325,10 @@ def test_a_refused_annotation_names_the_form_to_write(annotation, advice):
     assert advice in message
 
 
+def test_a_flag_with_only_a_zero_member_builds_the_class():
+    assert _declare(OnlyZero).__name__ == "Order"
+
+
 class TestPydanticFieldDefault:
     def test_a_field_default_raises(self):
         message = _refusal(str, value=Field(max_length=10))
@@ -340,7 +348,7 @@ class TestPydanticFieldDefault:
 
     def test_an_auto_generated_marker_on_another_name_raises(self):
         message = _refusal(
-            frozenset[int], value=Field(json_schema_extra={"_auto_generated": True})
+            set[int], value=Field(json_schema_extra={"_auto_generated": True})
         )
 
         assert "Pydantic `Field(...)` default" in message
@@ -355,6 +363,11 @@ class TestPydanticFieldDefault:
 class TestRefusedAnnotationWithAFieldDefault:
     def test_a_none_default_on_a_refused_annotation_names_the_type(self):
         message = _refusal(tuple[int, int], value=field(default=None))
+
+        assert "`list[T]`" in message
+
+    def test_a_pydantic_default_on_a_refused_annotation_names_the_type(self):
+        message = _refusal(tuple[int, int], value=Field(default=None))
 
         assert "`list[T]`" in message
 
@@ -403,6 +416,11 @@ class TestQuotedAnnotations:
 
     def test_a_quoted_collection_item_is_judged_once_it_resolves(self):
         message = _refusal(list["tuple[int, int]"])
+
+        assert "A collection does not hold a collection" in message
+
+    def test_a_quoted_item_in_a_typing_generic_is_judged_once_it_resolves(self):
+        message = _refusal(typing.List["tuple[int, int]"])  # noqa: UP006 - typing.List is the case under test
 
         assert "A collection does not hold a collection" in message
 

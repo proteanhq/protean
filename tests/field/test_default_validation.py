@@ -550,6 +550,7 @@ def test_a_default_of_a_class_pydantic_cannot_build_yet_is_checked_at_instance_b
         pytest.param("int", id="string"),
         pytest.param(Optional["int"], id="nested-string"),
         pytest.param(list["int"] | None, id="string-in-a-generic"),
+        pytest.param(typing.List[ForwardRef("int")], id="typing-list"),  # noqa: UP006 - typing.List is the case under test
     ],
 )
 def test_a_string_annotation_that_resolves_is_checked_at_creation(
@@ -565,7 +566,6 @@ def test_a_string_annotation_that_resolves_is_checked_at_creation(
 @pytest.mark.parametrize(
     "annotation",
     [
-        pytest.param(typing.List[ForwardRef("int")], id="typing-list"),  # noqa: UP006 - typing.List is the case under test
         pytest.param(list[ForwardRef("Later")], id="unresolved-name"),
     ],
 )
