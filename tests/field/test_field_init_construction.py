@@ -294,6 +294,16 @@ class TestRebuildFlag:
 
         assert order.status == OrderStatus.PLACED
 
+    def test_the_query_rebuild_method_accepts_the_field(self):
+        query = OrderById._rebuild_from_values(order_id="o-1", ref="STORED")
+
+        assert query.ref == "STORED"
+
+    def test_the_process_manager_rebuild_method_accepts_the_field(self):
+        manager = Fulfilment._rebuild_from_values(order_id="o-1", ref="STORED")
+
+        assert manager.ref == "STORED"
+
     def test_an_event_built_with_rebuild_accepts_the_field(self):
         event = OrderPlaced(ref="STORED", _rebuild=True)
 

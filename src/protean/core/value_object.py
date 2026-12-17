@@ -597,12 +597,11 @@ class BaseValueObject(
 
         ``replace()`` builds the copy inside ``rebuilding()``, so a dict for an
         embedded value object would set that value object's ``init=False``
-        fields. Validating each value outside the flag runs the refusal.
+        fields. Validating each value outside the flag runs the refusal. Every
+        key in ``kwargs`` must be a declared field.
         """
         for fname, value in kwargs.items():
-            finfo = cls.model_fields.get(fname)
-            if finfo is None:
-                continue
+            finfo = cls.model_fields[fname]
             # Only the refusal matters here. The copy validates the value
             # again and reports a bad value with the field's name.
             field_type: Any = Annotated[finfo.annotation, finfo]
