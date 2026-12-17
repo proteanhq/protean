@@ -1,5 +1,6 @@
 """The command base class and the factory that registers a command."""
 
+import contextlib
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from pydantic import ValidationError as PydanticValidationError
@@ -10,6 +11,7 @@ from protean.exceptions import (
     NotSupportedError,
 )
 from protean.fields.resolved import validation_error_from_pydantic
+from protean.fields.spec import is_rebuilding, rebuilding, refuse_init_false
 from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
@@ -104,14 +106,19 @@ class BaseCommand(BaseMessageType):
             _refuse_positional(type(self))
         incoming_metadata = kwargs.pop("_metadata", None)
         rebuild = bool(kwargs.pop("_rebuild", False))
+        if not rebuild and not is_rebuilding():
+            refuse_init_false(type(self), kwargs)
         # ``_version`` is an aggregate field outside the command schema, so the
         # command drops it.
         kwargs.pop("_version", None)
 
-        try:
-            super().__init__(**kwargs)
-        except PydanticValidationError as e:
-            raise validation_error_from_pydantic(e, type(self)) from e
+        # A message rebuilt from the store builds its embedded value objects
+        # from stored values too, ``init=False`` fields included.
+        with rebuilding() if rebuild else contextlib.nullcontext():
+            try:
+                super().__init__(**kwargs)
+            except PydanticValidationError as e:
+                raise validation_error_from_pydantic(e, type(self)) from e
 
         self._build_metadata(incoming_metadata, rebuild=rebuild)
 

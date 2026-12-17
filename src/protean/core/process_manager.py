@@ -29,7 +29,14 @@ from protean.fields.resolved import (
     ResolvedField,
     validation_error_from_pydantic,
 )
-from protean.fields.spec import FieldSpec, _FieldDeclaration, resolve_fieldspecs
+from protean.fields.spec import (
+    FieldSpec,
+    _FieldDeclaration,
+    is_rebuilding,
+    rebuilding,
+    refuse_init_false,
+    resolve_fieldspecs,
+)
 from protean.utils import (
     DomainObjects,
     _derive_element_class,
@@ -319,11 +326,23 @@ class BaseProcessManager(
                 f"{self.__class__.__name__} class has been marked abstract"
                 f" and cannot be instantiated"
             )
+        if not is_rebuilding():
+            refuse_init_false(type(self), kwargs)
 
         try:
             super().__init__(**kwargs)
         except ValidationError as e:
             raise validation_error_from_pydantic(e, type(self)) from e
+
+    @classmethod
+    def _rebuild_from_values(cls, **values: Any) -> Self:
+        """Build an instance from values it held before, ``init=False`` fields included.
+
+        Every element built during the call, such as an embedded value object,
+        takes its ``init=False`` fields too.
+        """
+        with rebuilding():
+            return cls(**values)
 
     def mark_as_complete(self) -> None:
         """End the process for this instance, so it handles no further events."""

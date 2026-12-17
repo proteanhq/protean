@@ -1,0 +1,263 @@
+import datetime
+from enum import Enum
+
+import pytest
+
+from protean import (
+    Aggregate,
+    Command,
+    Entity,
+    Event,
+    ProcessManager,
+    Projection,
+    Query,
+    ValueObject,
+    invariant,
+)
+from protean.exceptions import ValidationError
+from protean.fields import HasMany, Identifier, field
+from protean.fields.spec import is_rebuilding, rebuilding
+from protean.utils.mixins import handle
+
+
+class OrderStatus(Enum):
+    DRAFT = "DRAFT"
+    PLACED = "PLACED"
+
+
+def now_utc() -> datetime.datetime:
+    return datetime.datetime.now(datetime.UTC)
+
+
+def make_ref() -> str:
+    return "REF-1"
+
+
+class LineItem(Entity):
+    sku: str = field(default="SKU")
+    checked: bool = field(default=False, init=False)
+
+
+class Order(Aggregate):
+    customer: str | None = None
+    status: OrderStatus = field(default=OrderStatus.DRAFT, init=False)
+    items = HasMany(LineItem)
+
+    def place(self) -> None:
+        self.status = OrderStatus.PLACED
+
+    @invariant.post
+    def a_placed_order_has_items(self):
+        if self.status == OrderStatus.PLACED and not self.items:
+            raise ValidationError({"status": ["A placed order needs items"]})
+
+
+class Basket(Aggregate):
+    status: OrderStatus = field(default=OrderStatus.DRAFT, init=False)
+
+
+class SpecialBasket(Basket):
+    priority: int = 0
+
+
+class OrderSummary(Projection):
+    order_id: str = field(identifier=True)
+    status: str = field(default="DRAFT", init=False)
+
+
+class Money(ValueObject):
+    amount: int = 0
+    ref: str = field(default_factory=make_ref, init=False)
+
+
+class PlaceOrder(Command):
+    customer: str | None = None
+    ref: str = field(default_factory=make_ref, init=False)
+
+
+class OrderPlaced(Event):
+    order_id: str | None = None
+    placed_at: datetime.datetime = field(default_factory=now_utc, init=False)
+    ref: str = field(default_factory=make_ref, init=False)
+
+
+class OrderById(Query):
+    order_id: str | None = None
+    ref: str = field(default_factory=make_ref, init=False)
+
+
+class Fulfilment(ProcessManager):
+    order_id: Identifier()
+    ref: str = field(default_factory=make_ref, init=False)
+
+    @handle(OrderPlaced, start=True, correlate="order_id")
+    def on_order_placed(self, event: OrderPlaced) -> None:
+        pass
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    test_domain.register(Order)
+    test_domain.register(Basket)
+    test_domain.register(SpecialBasket)
+    test_domain.register(LineItem, part_of=Order)
+    test_domain.register(OrderSummary)
+    test_domain.register(Money)
+    test_domain.register(PlaceOrder, part_of=Order)
+    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(OrderById, part_of=OrderSummary)
+    test_domain.register(Fulfilment, stream_categories=["test::order"])
+    test_domain.init(traverse=False)
+
+
+class TestAggregateConstructor:
+    def test_passing_an_init_false_field_raises_type_error(self):
+        with pytest.raises(TypeError) as exc:
+            Order(status=OrderStatus.PLACED)
+
+        message = str(exc.value)
+        assert "Order" in message
+        assert "`status`" in message
+        assert "init=False" in message
+
+    def test_two_init_false_fields_are_named_together(self):
+        with pytest.raises(TypeError) as exc:
+            OrderPlaced(placed_at=now_utc(), ref="x")
+
+        assert "fields `placed_at`, `ref`, which have `init=False`" in str(exc.value)
+
+    def test_leaving_the_field_out_gives_the_default(self):
+        assert Order().status == OrderStatus.DRAFT
+
+    def test_a_field_without_init_false_is_accepted(self):
+        assert Order(customer="Jane").customer == "Jane"
+
+    def test_a_subclass_refuses_an_inherited_init_false_field(self):
+        with pytest.raises(TypeError) as exc:
+            SpecialBasket(status=OrderStatus.PLACED)
+
+        assert "SpecialBasket" in str(exc.value)
+
+
+class TestEntityAndProjectionConstructors:
+    def test_an_entity_refuses_an_init_false_field(self):
+        with pytest.raises(TypeError) as exc:
+            LineItem(checked=True)
+
+        assert "`checked`" in str(exc.value)
+
+    def test_a_projection_refuses_an_init_false_field(self):
+        with pytest.raises(TypeError) as exc:
+            OrderSummary(order_id="1", status="PLACED")
+
+        assert "`status`" in str(exc.value)
+
+
+class TestAssignment:
+    def test_a_method_sets_the_field(self):
+        order = Order(items=[LineItem()])
+        order.place()
+
+        assert order.status == OrderStatus.PLACED
+        assert order.to_dict()["status"] == "PLACED"
+
+    def test_the_assignment_runs_the_invariants(self):
+        order = Order()
+
+        with pytest.raises(ValidationError) as exc:
+            order.place()
+
+        assert exc.value.messages["status"] == ["A placed order needs items"]
+
+
+class TestOtherElements:
+    @pytest.mark.parametrize(
+        "element",
+        [Money, PlaceOrder, OrderPlaced, OrderById],
+        ids=lambda e: e.__name__,
+    )
+    def test_passing_ref_raises_type_error(self, element):
+        with pytest.raises(TypeError) as exc:
+            element(ref="x")
+
+        assert "`ref`" in str(exc.value)
+        assert "init=False" in str(exc.value)
+
+    def test_a_process_manager_refuses_ref(self):
+        with pytest.raises(TypeError) as exc:
+            Fulfilment(order_id="1", ref="x")
+
+        assert "`ref`" in str(exc.value)
+
+    def test_an_event_refuses_placed_at(self):
+        with pytest.raises(TypeError) as exc:
+            OrderPlaced(placed_at=now_utc())
+
+        assert "`placed_at`" in str(exc.value)
+
+    @pytest.mark.parametrize(
+        "element",
+        [Money, PlaceOrder, OrderPlaced, OrderById],
+        ids=lambda e: e.__name__,
+    )
+    def test_leaving_ref_out_gives_the_factory_value(self, element):
+        assert element().ref == "REF-1"
+
+
+class TestReplace:
+    def test_replacing_another_field_keeps_the_init_false_value(self):
+        money = Money._rebuild_from_values(amount=1, ref="KEPT")
+
+        replaced = money.replace(amount=2)
+
+        assert replaced.amount == 2
+        assert replaced.ref == "KEPT"
+
+    def test_replacing_the_init_false_field_raises_type_error(self):
+        with pytest.raises(TypeError) as exc:
+            Money(amount=1).replace(ref="x")
+
+        assert "`ref`" in str(exc.value)
+        assert "init=False" in str(exc.value)
+
+    def test_replace_refuses_the_field_inside_a_rebuild(self):
+        money = Money(amount=1)
+
+        with rebuilding(), pytest.raises(TypeError):
+            money.replace(ref="x")
+
+
+class TestRebuildFlag:
+    def test_the_rebuild_method_accepts_the_field(self):
+        order = Basket._rebuild_from_values(status=OrderStatus.PLACED)
+
+        assert order.status == OrderStatus.PLACED
+
+    def test_an_event_built_with_rebuild_accepts_the_field(self):
+        event = OrderPlaced(ref="STORED", _rebuild=True)
+
+        assert event.ref == "STORED"
+
+    def test_the_flag_is_off_after_a_rebuild_returns(self):
+        Basket._rebuild_from_values(status=OrderStatus.PLACED)
+
+        assert is_rebuilding() is False
+        with pytest.raises(TypeError):
+            Basket(status=OrderStatus.PLACED)
+
+    def test_the_flag_is_off_after_a_rebuild_raises(self):
+        with pytest.raises(ValidationError):
+            Basket._rebuild_from_values(status="NOT-A-STATUS")
+
+        assert is_rebuilding() is False
+        with pytest.raises(TypeError):
+            Basket(status=OrderStatus.PLACED)
+
+    def test_a_nested_rebuild_keeps_the_outer_flag(self):
+        with rebuilding():
+            Basket._rebuild_from_values(status=OrderStatus.PLACED)
+
+            assert is_rebuilding() is True
+            assert Basket(status=OrderStatus.PLACED).status == OrderStatus.PLACED
+
+        assert is_rebuilding() is False

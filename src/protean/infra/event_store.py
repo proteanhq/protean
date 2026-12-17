@@ -153,7 +153,7 @@ def _aggregate_from_snapshot(
         return None
 
     try:
-        aggregate = part_of(**snapshot_data)
+        aggregate = part_of._rebuild_from_values(**snapshot_data)
     except ValidationError as exc:
         _log_snapshot_discarded(part_of, identifier, exc)
         return None
@@ -735,7 +735,9 @@ class EventStore:
 
         if snapshot_message:
             try:
-                aggregate = part_of(**(snapshot_message["data"] or {}))
+                aggregate = part_of._rebuild_from_values(
+                    **(snapshot_message["data"] or {})
+                )
             except ValidationError as exc:
                 # The snapshot predates the current schema (a field was
                 # renamed, removed, or newly required), so it no longer

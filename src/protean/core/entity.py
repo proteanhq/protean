@@ -61,7 +61,10 @@ from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
     field,
+    is_rebuilding,
+    rebuilding,
     refuse_field_call_on_descriptor,
+    refuse_init_false,
     resolve_fieldspecs,
 )
 from protean.fields.tempdata import AssociationCache, HasManyChanges, HasOneChanges
@@ -613,6 +616,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
             _refuse_positional(type(self))
+        if not is_rebuilding():
+            refuse_init_false(type(self), kwargs)
         owner = kwargs.pop("_owner", None)
         root = kwargs.pop("_root", None)
         # ``_version`` is a private attribute. ``kwargs`` accepts it for
@@ -684,6 +689,16 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         if collected_errors:
             raise ValidationError(collected_errors, codes=collected_codes)
+
+    @classmethod
+    def _rebuild_from_values(cls, **values: Any) -> Self:
+        """Build an instance from values it held before, ``init=False`` fields included.
+
+        Every element built during the call, such as an embedded value object,
+        takes its ``init=False`` fields too.
+        """
+        with rebuilding():
+            return cls(**values)
 
     @override
     def model_post_init(self, context: Any, /) -> None:

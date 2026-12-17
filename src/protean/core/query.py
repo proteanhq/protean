@@ -3,7 +3,7 @@
 import contextlib
 import inspect
 import json
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, cast, override
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Self, cast, override
 
 from pydantic import BaseModel, ConfigDict
 from pydantic import ValidationError as PydanticValidationError
@@ -20,7 +20,10 @@ from protean.fields.resolved import ResolvedField, validation_error_from_pydanti
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    is_rebuilding,
+    rebuilding,
     refuse_frozen,
+    refuse_init_false,
     refuse_transitions,
     resolve_fieldspecs,
 )
@@ -225,6 +228,8 @@ class BaseQuery(
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
             _refuse_positional(type(self))
+        if not is_rebuilding():
+            refuse_init_false(type(self), kwargs)
 
         try:
             super().__init__(**kwargs)
@@ -232,6 +237,16 @@ class BaseQuery(
             raise validation_error_from_pydantic(e, type(self)) from e
 
         object.__setattr__(self, "_initialized", True)
+
+    @classmethod
+    def _rebuild_from_values(cls, **values: Any) -> Self:
+        """Build an instance from values it held before, ``init=False`` fields included.
+
+        Every element built during the call, such as an embedded value object,
+        takes its ``init=False`` fields too.
+        """
+        with rebuilding():
+            return cls(**values)
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:

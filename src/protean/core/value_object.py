@@ -40,7 +40,10 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    is_rebuilding,
+    rebuilding,
     refuse_field_call_on_descriptor,
+    refuse_init_false,
     resolve_fieldspecs,
 )
 from protean.ir.diagnostics import DiagnosticCode
@@ -473,10 +476,22 @@ class BaseValueObject(
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
             _refuse_positional(type(self))
+        if not is_rebuilding():
+            refuse_init_false(type(self), kwargs)
         try:
             super().__init__(**kwargs)
         except PydanticValidationError as e:
             raise validation_error_from_pydantic(e, type(self)) from e
+
+    @classmethod
+    def _rebuild_from_values(cls, **values: Any) -> Self:
+        """Build an instance from values it held before, ``init=False`` fields included.
+
+        Every element built during the call, such as an embedded value object,
+        takes its ``init=False`` fields too.
+        """
+        with rebuilding():
+            return cls(**values)
 
     @override
     def model_post_init(self, context: Any, /) -> None:
@@ -554,7 +569,8 @@ class BaseValueObject(
         The invariants run again on the new instance. Passing ``field=None``
         sets the field to ``None``. Only omitted fields keep their values. A key
         in ``kwargs`` that is not a declared field raises
-        ``IncorrectUsageError``.
+        ``IncorrectUsageError``. A key that is an ``init=False`` field raises
+        ``TypeError``, and an omitted ``init=False`` field keeps its value.
         """
         fields = getattr(self, _FIELDS, {})
         unknown = set(kwargs) - set(fields)
@@ -564,11 +580,13 @@ class BaseValueObject(
                 + ", ".join(sorted(unknown))
             )
 
+        refuse_init_false(type(self), kwargs)
+
         new_data: dict[str, Any] = {}
         for fname in fields:
             new_data[fname] = kwargs.get(fname, getattr(self, fname))
 
-        return type(self)(**new_data)
+        return type(self)._rebuild_from_values(**new_data)
 
     def to_dict(self) -> dict[str, Any]:
         """Return the field values as a dictionary."""

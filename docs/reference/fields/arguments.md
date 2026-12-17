@@ -368,6 +368,15 @@ A frozen field with `init=False` follows the stricter rule in
 creation, and the message names the field and its class. A subclass inherits
 the flag with the field.
 
+The constructor refuses a field with `init=False`. `Order(status=OrderStatus.PLACED)`
+raises `TypeError`. The message names the class, the field and `init=False`.
+The check runs on every element that takes `field()`. A value object's
+`replace()` raises the same `TypeError` for such a field. When you leave the
+field out, the copy keeps its current value. A method sets the field by
+assignment, and the assignment runs the invariants as any other assignment
+does. When Protean loads an element from a repository, the event store, a
+snapshot or a cache, it keeps the stored value of the field.
+
 ## `frozen`
 
 `frozen=True` refuses every assignment to the field after the element is

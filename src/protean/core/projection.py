@@ -42,7 +42,10 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    is_rebuilding,
+    rebuilding,
     refuse_field_call_on_descriptor,
+    refuse_init_false,
     resolve_fieldspecs,
 )
 from protean.utils import (
@@ -312,6 +315,9 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
                 f" and cannot be instantiated"
             )
 
+        if not is_rebuilding():
+            refuse_init_false(type(self), kwargs)
+
         # Protean generates shadow fields such as ``address_street``. They and
         # the ``ValueObject`` values must not reach Pydantic's ``__init__``,
         # because ``extra="forbid"`` rejects them.
@@ -358,6 +364,16 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
         if collected_errors:
             raise ValidationError(collected_errors, codes=collected_codes)
+
+    @classmethod
+    def _rebuild_from_values(cls, **values: Any) -> Self:
+        """Build an instance from values it held before, ``init=False`` fields included.
+
+        Every element built during the call, such as an embedded value object,
+        takes its ``init=False`` fields too.
+        """
+        with rebuilding():
+            return cls(**values)
 
     @override
     def model_post_init(self, context: Any, /) -> None:
