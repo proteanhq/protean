@@ -20,6 +20,7 @@ from protean.fields.resolved import ResolvedField, validation_error_from_pydanti
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    refuse_frozen,
     refuse_transitions,
     resolve_fieldspecs,
 )
@@ -198,6 +199,7 @@ class BaseQuery(
     def _resolve_fieldspecs(cls) -> None:
         resolve_fieldspecs(cls)
         refuse_transitions(cls, "A query")
+        refuse_frozen(cls, "A query")
 
     @classmethod
     def __validate_for_basic_field_types(cls) -> None:

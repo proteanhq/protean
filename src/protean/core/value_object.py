@@ -205,6 +205,15 @@ def _validate_vo_fieldspec(name: str, value: FieldSpec) -> None:
     _refuse_vo_identity(name, value.unique, value.identifier)
     if value.transitions is not None:
         _refuse_vo_transitions(name)
+    if value.frozen:
+        _refuse_vo_frozen(name)
+
+
+def _refuse_vo_frozen(name: str) -> None:
+    raise IncorrectUsageError(
+        f"Value Objects are immutable, so `frozen` adds nothing. "
+        f"Remove `frozen` (field '{name}')"
+    )
 
 
 def _refuse_vo_transitions(name: str) -> None:
@@ -226,6 +235,8 @@ def _reject_vo_field_constraints(cls: type) -> None:
             )
             if "transitions" in value.options:
                 _refuse_vo_transitions(name)
+            if value.options.get("frozen"):
+                _refuse_vo_frozen(name)
         elif isinstance(value, (HasOne, HasMany, Reference)):
             raise IncorrectUsageError(
                 f"Value Objects cannot have associations. "

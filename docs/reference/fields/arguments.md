@@ -367,6 +367,36 @@ When a field has none of them, Protean raises `IncorrectUsageError` at class
 creation, and the message names the field and its class. A subclass inherits
 the flag with the field.
 
+## `frozen`
+
+`frozen=True` refuses every assignment to the field after the element is
+built. The default is `False`. `Account` records the channel a customer
+signed up through:
+
+```python
+--8<-- "guides/domain-definition/fields/options/014/domain.py:full"
+```
+
+The constructor and a repository load set `signup_channel`. A later
+`account.signup_channel = "store"` raises `ValidationError` with `messages`
+equal to `{"signup_channel": ["is frozen and cannot be changed"]}`, and the
+field keeps `"web"`. Assigning the value the field already holds raises too.
+The check runs before the identifier check, a `transitions` check, Pydantic
+validation and the invariants.
+
+An aggregate, an entity, a projection and a process manager refuse the write.
+On an event-sourced aggregate, an `@apply` handler sets a frozen field on the
+aggregate or on a child entity, on the live path and in replay. A command
+method that assigns the field outside a handler gets the same
+`ValidationError`. A process manager takes a frozen field's value from its
+constructor, its default or its stored state, and a handler write raises.
+
+A value object, a command, an event and a query never change after they are
+built. Each raises `IncorrectUsageError` at class creation when a field
+declares `frozen=True`. A field with `frozen=True` and `init=False` needs a
+`default` or a `default_factory`. Protean raises `IncorrectUsageError` at
+class creation when it has neither, also when the annotation accepts `None`.
+
 ## Rule keywords on `field()`
 
 `field()` takes the rule keywords below. When Protean creates the class, it
@@ -390,7 +420,7 @@ class Product(Aggregate):
 | `min_value`, `max_value`, `greater_than`, `less_than` | `int`, `float`, `Decimal` |
 | `precision`, `scale` | `Decimal` |
 | `transitions` | An Enum class |
-| `default`, `default_factory`, `unique`, `identifier`, `validators`, `description`, `deprecated`, `renamed_from`, `init` | Any type |
+| `default`, `default_factory`, `unique`, `identifier`, `validators`, `description`, `deprecated`, `renamed_from`, `init`, `frozen` | Any type |
 | [`choices`](#choices) | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal` and a `NewType` |
 
 Protean compares the type exactly for each keyword with a listed type, so it

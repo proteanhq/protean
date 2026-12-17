@@ -8,6 +8,7 @@ import threading
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from contextvars import ContextVar
 from enum import Enum
 from functools import partial
 from typing import (
@@ -113,6 +114,12 @@ logger = logging.getLogger(__name__)
 # Pydantic ``super().__init__()`` call. Pydantic clears ``__dict__`` during
 # validation and would erase data stored on the instance.
 _init_context: threading.local = threading.local()
+
+# The event whose ``@apply`` handler is running, and ``None`` outside every
+# handler. ``BaseAggregate._apply_handler`` sets it on the live path and in
+# replay. A frozen field accepts a write only while it is set, which also
+# covers a child entity the handler has built and not yet added.
+applying_event: ContextVar[Any | None] = ContextVar("applying_event", default=None)
 
 # Descriptor types that bypass Pydantic's ``__setattr__``.
 # ``object.__setattr__()`` routes them through the descriptor protocol.
@@ -939,6 +946,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             return
 
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
+            refuse_frozen_assignment(self, name)
             target, snapshots = _precheck_model_field(self, name, value)
 
             try:
@@ -1914,6 +1922,21 @@ class invariant:
             return _mark_invariant(f, "post", code)
 
         return decorate(func) if func is not None else decorate
+
+
+def refuse_frozen_assignment(element: Any, field_name: str) -> None:
+    """Raise ``ValidationError`` when ``field_name`` is frozen and no ``@apply`` handler runs.
+
+    The caller runs it on a model field write after the element is built,
+    before any other check, so the field keeps its value.
+    """
+    field_obj = getattr(type(element), _FIELDS, {}).get(field_name)
+    if (
+        isinstance(field_obj, ResolvedField)
+        and field_obj.frozen
+        and applying_event.get() is None
+    ):
+        raise ValidationError({field_name: ["is frozen and cannot be changed"]})
 
 
 def check_status_assignment(
