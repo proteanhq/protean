@@ -23,6 +23,9 @@ class IdempotencyStore:
         error_ttl: Seconds an error entry lives.
     """
 
+    # Batches limit each DEL's size and the memory used by pending keys.
+    _DELETE_BATCH_SIZE = 500
+
     def __init__(
         self,
         redis_url: str | None = None,
@@ -153,11 +156,21 @@ class IdempotencyStore:
             )
 
     def flush(self) -> None:
-        """Remove all idempotency entries."""
+        """Remove idempotency entries and preserve other Redis keys."""
         if not self._redis:
             return
 
         try:
-            self._redis.flushdb()
+            batch: list[bytes | str] = []
+            for key in self._redis.scan_iter(
+                match=self._key("*"), count=self._DELETE_BATCH_SIZE
+            ):
+                batch.append(key)
+                if len(batch) >= self._DELETE_BATCH_SIZE:
+                    self._redis.delete(*batch)
+                    batch.clear()
+            # Redis rejects a DEL with zero keys.
+            if batch:
+                self._redis.delete(*batch)
         except Exception:  # A failed flush must not break test teardown.
             logger.warning("Failed to flush idempotency store", exc_info=True)

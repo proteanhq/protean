@@ -2,6 +2,7 @@ from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
+import redis
 
 from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import DuplicateCommandError
@@ -206,6 +207,12 @@ class TestIdempotencyStoreWithRedis:
         yield store
         store.flush()
 
+    @pytest.fixture
+    def redis_client(self):
+        client = redis.Redis.from_url(REDIS_IDEMPOTENCY_URL)
+        yield client
+        client.close()
+
     def test_is_active_when_connected(self, store):
         assert store.is_active is True
 
@@ -238,6 +245,43 @@ class TestIdempotencyStoreWithRedis:
 
         store.flush()
         assert store.check("key-flush") is None
+
+    def test_flush_preserves_unrelated_keys(self, store, redis_client):
+        redis_client.set("session:abc", "user-1")
+        try:
+            store.record_success("cmd-1", {"ok": True})
+            assert redis_client.exists("idempotency:cmd-1") == 1
+
+            store.flush()
+
+            assert redis_client.exists("idempotency:cmd-1") == 0
+            assert redis_client.get("session:abc") == b"user-1"
+        finally:
+            redis_client.delete("session:abc")
+
+    def test_flush_clears_entries_across_batches(self, store, redis_client):
+        entry_count = store._DELETE_BATCH_SIZE + 3
+        for index in range(entry_count):
+            key = f"batch-{index}"
+            if index % 2:
+                store.record_success(key, {"index": index})
+            else:
+                store.record_error(key, "handler_failed")
+
+        keys = list(redis_client.scan_iter(match="idempotency:batch-*"))
+        assert len(keys) == entry_count
+
+        store.flush()
+
+        assert list(redis_client.scan_iter(match="idempotency:*")) == []
+
+    def test_flush_with_no_entries(self, store, redis_client):
+        store.flush()
+        assert list(redis_client.scan_iter(match="idempotency:*")) == []
+
+        store.flush()
+
+        assert list(redis_client.scan_iter(match="idempotency:*")) == []
 
 
 class TestIdempotencyStoreErrorHandling:
@@ -273,6 +317,8 @@ class TestIdempotencyStoreErrorHandling:
 
     def test_flush_handles_redis_error(self):
         store, mock_redis = self._make_store_with_mock()
-        mock_redis.flushdb.side_effect = ConnectionError("Redis down")
+        mock_redis.scan_iter.side_effect = ConnectionError("Redis down")
 
         store.flush()
+
+        mock_redis.flushdb.assert_not_called()
