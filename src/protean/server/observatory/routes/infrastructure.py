@@ -113,7 +113,7 @@ def _database_status(domain: Domain) -> dict[str, Any]:
         with domain.domain_context():
             provider = domain.databases.get("default")
             if provider is not None:
-                result["status"] = "healthy"
+                result["status"] = "healthy" if provider.ping() else "unhealthy"
             else:
                 result["status"] = "not_configured"
     except Exception:  # A fault shows as unhealthy, and the endpoint still returns 200.
@@ -188,7 +188,7 @@ def _event_store_status(domain: Domain) -> dict[str, Any]:
         with domain.domain_context():
             store = domain.event_store
             if store._adapter is not None:
-                result["status"] = "healthy"
+                result["status"] = "healthy" if store.ping() else "unhealthy"
             else:
                 result["status"] = "not_configured"
     except Exception:  # A fault shows as unhealthy, and the endpoint still returns 200.
@@ -244,7 +244,7 @@ def create_infrastructure_router(domains: list[Domain]) -> APIRouter:
     router = APIRouter()
 
     @router.get("/infrastructure/status")
-    async def infrastructure_status() -> JSONResponse:
+    def infrastructure_status() -> JSONResponse:
         """Return server information and the connection status of each adapter."""
         # The checks assume that every domain shares the first domain's infrastructure.
         domain = domains[0]
