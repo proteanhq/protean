@@ -166,6 +166,8 @@ class Order(Aggregate):
 Define methods on the aggregate to change state:
 
 ```python
+domain = Domain(name="Ordering")
+
 class Order(Aggregate):
     customer_id: Identifier(required=True)
     status: String(max_length=20, default="draft")
