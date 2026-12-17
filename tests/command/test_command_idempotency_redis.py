@@ -14,7 +14,6 @@ from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 from tests.shared import REDIS_URI
 
-# The store's flush empties its whole Redis database, so these tests use their own.
 REDIS_IDEMPOTENCY_URL = f"{REDIS_URI}/5"
 
 pytestmark = pytest.mark.redis
