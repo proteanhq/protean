@@ -134,8 +134,9 @@ def apply_plan(project_path: str, plan: ChangePlan) -> tuple[str, ...]:
     write a temporary probe file in the root and remove it before the other
     checks. It does so for a plan with two or more operations, when the
     resolved root has no cased letter and the check finds no readable entry
-    whose ASCII name has a letter. A probe file that cannot be removed stays in
-    the root. When a write fails partway, the applier deletes the files and
+    whose ASCII name has a letter. An entry whose name starts with the probe
+    prefix does not count. A probe file that cannot be removed stays in the
+    root. When a write fails partway, the applier deletes the files and
     directories it created. The error names any path the applier cannot remove.
     The applier never removes a directory that existed before. It creates any
     missing directory on the way to a target, such as the ``src/<package>/`` a
