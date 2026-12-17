@@ -19,7 +19,7 @@ class Person(Aggregate):
     first_name: str
     last_name: str
     age: int = 21
-    country: str = ""
+    country: str = field(default="", min_length=0)
 
 
 class PersonRepository(Repository, part_of=Person):

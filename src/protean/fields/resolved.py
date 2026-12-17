@@ -129,7 +129,13 @@ class ResolvedField:
         origin = typing.get_origin(python_type)
         type_args = typing.get_args(python_type)
         if origin is list:
-            return type_args[0] if type_args else None
+            if not type_args:
+                return None
+            # A length bound on each item, as in ``list[str]``, leaves the item type.
+            item: type = type_args[0]
+            if typing.get_origin(item) is typing.Annotated:
+                item = typing.get_args(item)[0]
+            return item
         if origin is dict:
             return type_args[1] if len(type_args) == 2 else None
         return None
@@ -300,17 +306,40 @@ def _check_bounds(field: "ResolvedField", metadata: list[Any]) -> None:
             raise ValidationError({name: [problem]})
 
 
-def convert_pydantic_errors(exc: PydanticValidationError) -> dict[str, list[str]]:
+def convert_pydantic_errors(
+    exc: PydanticValidationError, model: type | None = None
+) -> dict[str, list[str]]:
     """Return a Pydantic ``ValidationError``'s messages as ``{field: [message]}``.
 
     ``flatten_field_messages`` turns a dict that a field validator raised into dotted
-    keys under the field.
+    keys under the field. When ``model`` is the class that raised, an error inside
+    an item of a list or set field names the item, as in ``item 1: ...``.
     """
-    return pydantic_errors_and_codes(exc)[0]
+    return pydantic_errors_and_codes(exc, model)[0]
+
+
+def _item_prefix(error: Any, model: type | None) -> str:
+    """Return the name of the list or set item an error sits in, as ``item <name>: ``.
+
+    A list item is named by its position. A set item is named by its value in
+    ``repr`` form, because Pydantic's position for a set item changes between runs.
+    """
+    loc = error["loc"]
+    if model is None or len(loc) < 2 or not isinstance(loc[1], int):
+        return ""
+    finfo = getattr(model, "model_fields", {}).get(loc[0])
+    if finfo is None:
+        return ""
+    origin = typing.get_origin(_sole_member(finfo.annotation))
+    if origin is list:
+        return f"item {loc[1]}: "
+    if origin is set and len(loc) == 2:
+        return f"item {error['input']!r}: "
+    return ""
 
 
 def pydantic_errors_and_codes(
-    exc: PydanticValidationError,
+    exc: PydanticValidationError, model: type | None = None
 ) -> tuple[dict[str, list[str]], list[str]]:
     """Return the ``convert_pydantic_errors`` messages and the validators' codes."""
     errors: dict[str, list[str]] = {}
@@ -329,18 +358,21 @@ def pydantic_errors_and_codes(
         # Pydantic prefixes the message of a validator's ``ValueError``.
         elif msg.startswith("Value error, "):
             msg = msg[len("Value error, ") :]
-        errors.setdefault(field, []).append(msg)
+        errors.setdefault(field, []).append(_item_prefix(error, model) + msg)
     return errors, codes
 
 
-def validation_error_from_pydantic(exc: PydanticValidationError) -> ValidationError:
+def validation_error_from_pydantic(
+    exc: PydanticValidationError, model: type | None = None
+) -> ValidationError:
     """Return a Protean ``ValidationError`` with the messages and codes of ``exc``.
 
     When every error in ``exc`` comes from a field validator and carries the
     same ``location``, the returned error carries it too. Otherwise its
-    ``location`` is ``None``.
+    ``location`` is ``None``. ``model`` is the class that raised, as in
+    ``convert_pydantic_errors``.
     """
-    errors, codes = pydantic_errors_and_codes(exc)
+    errors, codes = pydantic_errors_and_codes(exc, model)
     locations = {
         cause.location if isinstance(cause, _FieldValidatorError) else None
         for error in exc.errors()

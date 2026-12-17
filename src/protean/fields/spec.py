@@ -33,6 +33,7 @@ from typing import (
 )
 from uuid import uuid4
 
+from annotated_types import MinLen
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -313,7 +314,7 @@ class FieldSpec:
         with a field function such as ``Integer(default=None)`` is Optional
         when its default is ``None``, so the validated default passes.
         """
-        resolved: Any = self.python_type
+        resolved: Any = _with_item_floor(self)
 
         if self.choices is not None:
             resolved = Literal[_choice_values(self.choices, self.python_type)]
@@ -394,6 +395,22 @@ class FieldSpec:
 
 # A subclass could override a private name on ``FieldSpec``. The helpers below are
 # module functions for that reason.
+def _with_item_floor(spec: FieldSpec) -> Any:
+    """Return the spec's type, with a floor of 1 on each item of a ``list[str]`` or ``set[str]``.
+
+    Only a spec built from an annotation gets the item floor.
+    """
+    python_type = spec.python_type
+    origin = get_origin(python_type)
+    if (
+        spec._accepts_none is not None
+        and (origin is list or origin is set)
+        and get_args(python_type) == (str,)
+    ):
+        return origin[Annotated[str, MinLen(1)]]
+    return python_type
+
+
 def _annotated(spec: FieldSpec, field_kwargs: dict[str, Any]) -> Any:
     resolved_type = spec.resolve_type()
     pydantic_field = PydanticField(**field_kwargs)
@@ -689,11 +706,29 @@ def _add_length_bounds(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
         return
     if spec.max_length is not None:
         kwargs["max_length"] = spec.max_length
+    min_length = _effective_min_length(spec)
+    if min_length is not None:
+        kwargs["min_length"] = min_length
+
+
+def _effective_min_length(spec: FieldSpec) -> int | None:
+    """Return the fewest characters or items the field allows, or ``None`` for no floor.
+
+    An explicit ``min_length`` wins. A ``str`` built from an annotation with no
+    ``| None`` has a floor of 1, and so does a list, set or dict built from an
+    annotation with no default. A field function such as ``String()`` has a
+    floor of 1 only on a required string.
+    """
     if spec.min_length is not None:
-        kwargs["min_length"] = spec.min_length
-    # A required string must not be empty. A required collection may be.
-    elif is_str and spec.required:
-        kwargs["min_length"] = 1
+        return spec.min_length
+    is_str = _is_plain_str(spec.python_type)
+    if spec._accepts_none is None:
+        return 1 if is_str and spec.required else None
+    if is_str:
+        return None if spec._accepts_none else 1
+    if _is_collection_type(spec.python_type) and spec.required:
+        return 1
+    return None
 
 
 def _add_length_and_value_bounds(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
@@ -888,14 +923,9 @@ def _sanitize_after_validator(spec: FieldSpec) -> AfterValidator | None:
     ):
         return None
 
-    # Mirror the effective ``min_length`` from ``_add_length_and_value_bounds``:
-    # a required string has an implicit lower bound of 1.
-    effective_min_length = spec.min_length
-    if effective_min_length is None and spec.required:
-        effective_min_length = 1
     return AfterValidator(
         _make_sanitize_validator(
-            effective_min_length,
+            _effective_min_length(spec),
             spec.max_length,
             always=spec.sanitize is True,
         )
@@ -1720,7 +1750,7 @@ def _has_factory_type(annotation: Any) -> bool:
         return True
     args = get_args(annotation)
     origin = get_origin(annotation)
-    if origin is list:
+    if origin is list or origin is set:
         return len(args) == 1 and args[0] in _FACTORY_TYPES
     if origin is dict:
         return len(args) == 2 and args[0] is str and args[1] in _FACTORY_TYPES
@@ -2324,10 +2354,38 @@ def _check_defaults(
     pre_validated = _fields_with_input_validators(cls)
     for declared in _own_defaults(cls, own_annots, evaluated, field_meta):
         resolved = _resolve_strings(declared.annotation, reader)
-        declared = replace(declared, annotation=resolved)
-        _check_default(_skip_type_check(declared, pre_validated), config)
+        declared = _skip_type_check(
+            replace(declared, annotation=resolved), pre_validated
+        )
+        _check_empty_default(declared, field_meta.get(declared.name))
+        _check_default(declared, config)
     for declared in _defaults_from_bases(cls, own_annots):
         _check_default(_skip_type_check(declared, pre_validated), config)
+
+
+def _check_empty_default(declared: _DeclaredDefault, spec: FieldSpec | None) -> None:
+    """Raise when a ``str`` with no ``| None`` and no ``min_length`` defaults to ``""``.
+
+    Raises:
+        IncorrectUsageError: The default is ``""`` and the field's floor of 1
+            character refuses it.
+    """
+    if (
+        spec is None
+        or declared.annotation is _UNSET
+        or spec._accepts_none is not False
+        or spec.min_length is not None
+        or not _is_plain_str(spec.python_type)
+        or not isinstance(declared.default, str)
+        or declared.default != ""
+    ):
+        return
+    name = declared.name
+    raise IncorrectUsageError(
+        f'Field `{name}` has the default `""`, and a `str` with no `| None` '
+        f'refuses `""`. To allow an empty value, declare '
+        f'`{name}: str = field(default="", min_length=0)`.'
+    )
 
 
 def _skip_type_check(
@@ -2468,6 +2526,34 @@ def _skips_legal_check(name: str, annotation: Any, default: Any) -> bool:
     return isinstance(default, (FieldSpec, FieldBase))
 
 
+def _collection_floors(
+    cls: type, evaluated: Mapping[str, Any], field_meta: Mapping[str, FieldSpec]
+) -> dict[str, Any]:
+    """Return a floor of 1 item for each collection annotation that builds no spec and has no default.
+
+    Examples are ``dict[str, Any]`` and ``list[Money]``. A class the framework
+    builds, a ``ClassVar``, a name that starts with ``_`` and an ``Annotated[...]``
+    annotation get no floor.
+    """
+    if vars(cls).get(FRAMEWORK_BUILT):
+        return {}
+    floors: dict[str, Any] = {}
+    namespace = vars(cls)
+    for name, annotation in evaluated.items():
+        if (
+            name in field_meta
+            or name in namespace
+            or name.startswith("_")
+            or annotation is _UNRESOLVED
+            or _is_class_variable(annotation, annotation)
+            or get_origin(annotation) is Annotated
+            or not _is_collection_type(_split_optional(annotation)[0])
+        ):
+            continue
+        floors[name] = Annotated[annotation, PydanticField(min_length=1)]
+    return floors
+
+
 def resolve_fieldspecs(cls: type) -> None:
     """Replace the field declarations on ``cls`` with Pydantic annotations.
 
@@ -2480,11 +2566,17 @@ def resolve_fieldspecs(cls: type) -> None:
     ``cls.__protean_field_meta__`` for adapters and reflection.
 
     A bare annotation of ``str``, ``int``, ``float``, ``bool``, ``Decimal``,
-    ``date`` or ``datetime``, alone, in a ``list`` or as a ``str``-keyed
-    ``dict`` value, with or without ``| None``, builds a spec. Any other legal
-    annotation goes to Pydantic as written. So do a name that starts with ``_``,
-    a ``ClassVar``, a name whose class attribute is a descriptor, and every bare
-    annotation of a class the framework builds, such as a fact event.
+    ``date`` or ``datetime``, alone, in a ``list`` or ``set`` or as a
+    ``str``-keyed ``dict`` value, with or without ``| None``, builds a spec. Any
+    other legal annotation goes to Pydantic as written. So do a name that starts
+    with ``_``, a ``ClassVar``, a name whose class attribute is a descriptor, and
+    every bare annotation of a class the framework builds, such as a fact event.
+
+    An annotated ``str`` with no ``| None`` refuses ``""``, and so does each
+    item of a ``list[str]`` or ``set[str]``. A ``list``, ``set`` or ``dict``
+    field with no default refuses an empty value. ``field(min_length=0)`` lifts
+    the floor on the field and keeps the item floor. A default or default
+    factory lifts the collection floor.
 
     Raises:
         IncorrectUsageError: A ``field()`` declaration has no annotation, an
@@ -2507,11 +2599,12 @@ def resolve_fieldspecs(cls: type) -> None:
             ``list``, ``dict`` or ``set`` default, a function or class as its
             default, or a default that fails the field's validation. A
             ``field(init=False)`` declaration has no default, no default
-            factory and no ``| None``. A ``frozen=True``, ``init=False``
-            declaration has no default and no default factory. An annotation
-            outside the legal field types, or a Pydantic ``Field(...)``
-            default. A refused annotation raises before any check on its
-            ``field()`` call.
+            factory and no ``| None``. A ``str`` field with no ``| None``
+            and no ``min_length`` has the default ``""``. A ``frozen=True``,
+            ``init=False`` declaration has no default and no default factory.
+            An annotation outside the legal field types, or a Pydantic
+            ``Field(...)`` default. A refused annotation raises before any
+            check on its ``field()`` call.
     """
     own_annots = inspect.get_annotations(cls)
     reader = _AnnotationReader(cls, own_annots)
@@ -2534,6 +2627,7 @@ def resolve_fieldspecs(cls: type) -> None:
     resolved_annots = dict(own_annots)
     for name, spec in field_meta.items():
         resolved_annots[name] = spec.resolve_annotated()
+    resolved_annots.update(_collection_floors(cls, evaluated, field_meta))
 
     # Pydantic reads a class attribute as a field default. The spec carries the
     # default, so the declarations and plain defaults leave the namespace.

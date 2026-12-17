@@ -115,7 +115,7 @@ class BaseEvent(BaseMessageType):
         try:
             super().__init__(**kwargs)
         except PydanticValidationError as e:
-            raise validation_error_from_pydantic(e) from e
+            raise validation_error_from_pydantic(e, type(self)) from e
 
         # ``_expected_version`` is a plain attribute outside the event's fields.
         # It is set before ``_initialized`` makes the event immutable.

@@ -14,19 +14,19 @@ class Location(ValueObject):
 
 
 class Address(ValueObject):
-    street: str = ""
-    city: str = ""
+    street: str = field(default="", min_length=0)
+    city: str = field(default="", min_length=0)
     location = ValueObjectField(Location)
 
 
 class Shop(Entity, part_of="Mall"):
-    name: str = ""
+    name: str = field(default="", min_length=0)
     address = ValueObjectField(Address)
 
 
 class Mall(Aggregate):
     id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
-    name: str = ""
+    name: str = field(default="", min_length=0)
     shops = HasMany(Shop)
 
 

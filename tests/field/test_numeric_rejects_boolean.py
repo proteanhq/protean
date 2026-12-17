@@ -195,7 +195,9 @@ class TestListFieldsRejectBoolean:
     def test_list_nested_deeper_than_declared_is_reported_as_not_a_number(self):
         with pytest.raises(ValidationError) as exc_info:
             Reading(ints=[[True]])
-        assert exc_info.value.messages["ints"] == ["Input should be a valid integer"]
+        assert exc_info.value.messages["ints"] == [
+            "item 0: Input should be a valid integer"
+        ]
 
     def test_list_assignment_with_a_boolean_element(self):
         reading = Reading(ints=[1])
@@ -212,7 +214,9 @@ class TestListFieldsRejectBoolean:
     def test_string_list_is_unchanged(self):
         with pytest.raises(ValidationError) as exc_info:
             Reading(names=[True])
-        assert exc_info.value.messages["names"] == ["Input should be a valid string"]
+        assert exc_info.value.messages["names"] == [
+            "item 0: Input should be a valid string"
+        ]
 
 
 class TestAcceptedValuesAreUnchanged:

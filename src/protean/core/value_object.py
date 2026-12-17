@@ -476,7 +476,7 @@ class BaseValueObject(
         try:
             super().__init__(**kwargs)
         except PydanticValidationError as e:
-            raise validation_error_from_pydantic(e) from e
+            raise validation_error_from_pydantic(e, type(self)) from e
 
     @override
     def model_post_init(self, context: Any, /) -> None:

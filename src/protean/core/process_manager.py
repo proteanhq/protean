@@ -324,7 +324,7 @@ class BaseProcessManager(
         try:
             super().__init__(**kwargs)
         except ValidationError as e:
-            raise validation_error_from_pydantic(e) from e
+            raise validation_error_from_pydantic(e, type(self)) from e
 
     def mark_as_complete(self) -> None:
         """End the process for this instance, so it handles no further events."""
@@ -537,7 +537,7 @@ class BaseProcessManager(
             try:
                 setattr(pm, fname, value)
             except ValidationError as e:
-                field_errors, field_codes = pydantic_errors_and_codes(e)
+                field_errors, field_codes = pydantic_errors_and_codes(e, type(pm))
                 errors.update(field_errors)
                 codes.extend(field_codes)
 

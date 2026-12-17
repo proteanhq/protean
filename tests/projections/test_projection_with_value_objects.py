@@ -11,14 +11,14 @@ from protean.utils.reflection import (
 
 
 class Address(ValueObject):
-    street: str = ""
-    city: str = ""
-    zip_code: str = ""
+    street: str = field(default="", min_length=0)
+    city: str = field(default="", min_length=0)
+    zip_code: str = field(default="", min_length=0)
 
 
 class CustomerView(Projection):
     customer_id: str = field(identifier=True)
-    name: str = ""
+    name: str = field(default="", min_length=0)
     billing_address = ValueObjectField(Address)
 
 
@@ -30,7 +30,7 @@ class CustomerViewAnnotation(Projection):
 
 class CustomerViewMultiVO(Projection):
     customer_id: str = field(identifier=True)
-    name: str = ""
+    name: str = field(default="", min_length=0)
     billing_address = ValueObjectField(Address)
     shipping_address = ValueObjectField(Address)
 

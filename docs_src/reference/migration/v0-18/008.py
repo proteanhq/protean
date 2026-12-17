@@ -1,7 +1,7 @@
 # --8<-- [start:imports]
 from protean.core.aggregate import BaseAggregate
 from protean.core.value_object import BaseValueObject
-from protean.fields import ValueObject
+from protean.fields import ValueObject, field
 
 # --8<-- [end:imports]
 # isort: split
@@ -13,7 +13,7 @@ domain = Domain(name="Events")
 
 # --8<-- [start:defaults]
 class Venue(BaseValueObject):
-    street: str = ""
+    street: str = field(default="", min_length=0)
     city: str | None = "Unknown"
 
 

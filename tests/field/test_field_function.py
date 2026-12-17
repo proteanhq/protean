@@ -353,11 +353,14 @@ class TestValidationMatchesTheFactories:
             CustomerWithBareName(name="")
         assert "name" in _errors(exc_info)
 
-    def test_str_with_a_plain_default_accepts_an_empty_string(self, test_domain):
+    def test_str_with_a_plain_default_refuses_an_empty_string(self, test_domain):
         test_domain.register(CustomerWithLabel)
         test_domain.init(traverse=False)
 
-        assert CustomerWithLabel(label="").label == ""
+        with pytest.raises(ValidationError) as exc_info:
+            CustomerWithLabel(label="")
+
+        assert "label" in _errors(exc_info)
 
     @pytest.mark.no_test_domain
     def test_str_enum_keeps_its_type_under_sanitize(self):
