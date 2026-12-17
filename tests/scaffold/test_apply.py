@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,7 +14,12 @@ from protean.scaffold import (
     EditFileOperation,
     apply_plan,
 )
-from protean.scaffold.apply import _fs_folds_case
+from protean.scaffold.apply import (
+    _entry_folds_case,
+    _fs_folds_case,
+    _probe_folds_case,
+    _same_entry,
+)
 
 # The tests touch only the filesystem, and the autouse fixture would build a
 # ``Domain`` that no test uses.
@@ -25,6 +32,16 @@ def _snapshot(root: Path) -> dict[str, bytes]:
         for path in sorted(root.rglob("*"))
         if path.is_file()
     }
+
+
+def _tmp_folds_case(directory: Path) -> bool:
+    # The platform is an unreliable guide on macOS, so the tests probe the
+    # filesystem under ``tmp_path`` directly.
+    probe = directory / "CaseProbe"
+    probe.mkdir()
+    folds_case = (directory / "caseprobe").exists()
+    probe.rmdir()
+    return folds_case
 
 
 def test_apply_writes_every_create_operation(tmp_path):
@@ -381,12 +398,7 @@ def test_differently_spelled_duplicate_paths_are_refused(tmp_path):
 
 def test_case_variant_duplicates_follow_the_filesystem(tmp_path):
     # ``Thing.py`` and ``thing.py`` are one file only on a filesystem that folds case.
-    # The test probes the filesystem under ``tmp_path``, because the platform is an
-    # unreliable guide on macOS.
-    probe = tmp_path / "CaseProbe"
-    probe.mkdir()
-    folds_case = (tmp_path / "caseprobe").exists()
-    probe.rmdir()
+    folds_case = _tmp_folds_case(tmp_path)
 
     plan = ChangePlan(
         operations=(
@@ -411,6 +423,223 @@ def test_case_variant_duplicates_follow_the_filesystem(tmp_path):
 def test_a_root_that_cannot_be_compared_reads_as_case_sensitive(tmp_path):
     # The probe can read neither spelling of a missing root.
     assert _fs_folds_case(tmp_path / "missing") is False
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="/ folds case on macOS")
+def test_the_filesystem_root_reads_as_case_sensitive_on_linux():
+    # ``/`` has no cased letter, so the root flip alone cannot tell.
+    assert _fs_folds_case(Path("/")) is False
+
+
+def test_the_probe_file_reports_the_filesystem_and_is_removed(tmp_path):
+    folds_case = _tmp_folds_case(tmp_path)
+
+    assert _probe_folds_case(tmp_path) is folds_case
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="chmod does not block writes")
+@pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0, reason="root ignores chmod"
+)
+def test_a_probe_file_that_cannot_be_created_keeps_the_guard_on(tmp_path):
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o500)
+    try:
+        assert _probe_folds_case(locked) is True
+        assert list(locked.iterdir()) == []
+    finally:
+        locked.chmod(0o700)
+
+
+def test_a_root_without_a_cased_letter_falls_back_to_the_probe(tmp_path, monkeypatch):
+    folds_case = _tmp_folds_case(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    os.utime(tmp_path, ns=(0, 0))
+
+    # ``.`` has no cased letter, and the empty directory has no entry to flip.
+    assert _fs_folds_case(Path(".")) is folds_case
+    assert tmp_path.stat().st_mtime_ns != 0
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_root_without_a_cased_letter_reads_an_entry_without_writing(
+    tmp_path, monkeypatch
+):
+    folds_case = _tmp_folds_case(tmp_path)
+    (tmp_path / "Thing.py").write_text("x\n")
+    monkeypatch.chdir(tmp_path)
+    os.utime(tmp_path, ns=(0, 0))
+
+    assert _fs_folds_case(Path(".")) is folds_case
+    assert tmp_path.stat().st_mtime_ns == 0
+
+
+def test_a_root_with_a_cased_letter_writes_no_probe_file(tmp_path):
+    folds_case = _tmp_folds_case(tmp_path)
+    os.utime(tmp_path, ns=(0, 0))
+
+    assert _fs_folds_case(tmp_path) is folds_case
+    assert tmp_path.stat().st_mtime_ns == 0
+
+
+def test_an_entry_with_a_cased_name_reports_the_filesystem(tmp_path):
+    folds_case = _tmp_folds_case(tmp_path)
+    (tmp_path / "1").mkdir()
+    (tmp_path / "Thing.py").write_text("x\n")
+    before = sorted(p.name for p in tmp_path.iterdir())
+
+    assert _entry_folds_case(tmp_path) is folds_case
+    assert sorted(p.name for p in tmp_path.iterdir()) == before
+
+
+def test_a_broken_symlink_entry_reports_the_filesystem(tmp_path):
+    folds_case = _tmp_folds_case(tmp_path)
+    try:
+        (tmp_path / "Link").symlink_to(tmp_path / "missing")
+    except OSError:
+        pytest.skip("symlinks are unavailable")
+
+    # ``samefile`` would follow the link and read as case-sensitive.
+    assert _entry_folds_case(tmp_path) is folds_case
+    assert [p.name for p in tmp_path.iterdir()] == ["Link"]
+
+
+def test_entries_without_a_cased_letter_give_no_answer(tmp_path):
+    (tmp_path / "1").mkdir()
+    (tmp_path / "2").write_text("x\n")
+
+    assert _entry_folds_case(tmp_path) is None
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["1", "2"]
+
+
+def test_entries_outside_ascii_give_no_answer(tmp_path):
+    # A filesystem can fold a non-ASCII name differently from ``str.swapcase``.
+    (tmp_path / "Ä").write_text("x\n")
+
+    assert _entry_folds_case(tmp_path) is None
+
+
+def test_another_callers_probe_file_gives_no_answer(tmp_path):
+    # Another caller can remove its probe file between the listing and the check.
+    (tmp_path / ".CaseProbe-abc").write_text("")
+
+    assert _entry_folds_case(tmp_path) is None
+
+
+def test_a_directory_that_cannot_be_listed_gives_no_answer(tmp_path):
+    assert _entry_folds_case(tmp_path / "Missing") is None
+
+
+def test_an_entry_that_is_gone_gives_no_answer(tmp_path):
+    assert _same_entry(tmp_path, "Gone") is None
+
+
+def _lstat_failing_on(monkeypatch, failing_name: str, exc: OSError) -> None:
+    real_lstat = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        if os.path.basename(path) == failing_name:
+            raise exc
+        return real_lstat(path, *args, **kwargs)
+
+    monkeypatch.setattr("protean.scaffold.apply.os.lstat", lstat)
+
+
+def test_an_error_reading_the_flipped_name_gives_no_answer(tmp_path, monkeypatch):
+    (tmp_path / "Foo").write_text("x\n")
+    _lstat_failing_on(monkeypatch, "fOO", PermissionError("denied"))
+
+    assert _same_entry(tmp_path, "Foo") is None
+
+
+def test_an_entry_removed_between_lookups_gives_no_answer(tmp_path, monkeypatch):
+    (tmp_path / "Foo").write_text("x\n")
+    real_lstat = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        if os.path.basename(path) == "fOO":
+            (tmp_path / "Foo").unlink()
+            raise FileNotFoundError(path)
+        return real_lstat(path, *args, **kwargs)
+
+    monkeypatch.setattr("protean.scaffold.apply.os.lstat", lstat)
+
+    assert _same_entry(tmp_path, "Foo") is None
+
+
+def test_an_entry_replaced_between_lookups_gives_no_answer(tmp_path, monkeypatch):
+    (tmp_path / "Foo").write_text("x\n")
+    (tmp_path / "1").write_text("y\n")
+    real_lstat = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        if os.path.basename(path) == "fOO":
+            os.replace(tmp_path / "1", tmp_path / "Foo")
+            raise FileNotFoundError(path)
+        return real_lstat(path, *args, **kwargs)
+
+    monkeypatch.setattr("protean.scaffold.apply.os.lstat", lstat)
+
+    assert _same_entry(tmp_path, "Foo") is None
+
+
+def test_a_missing_flipped_name_reads_as_case_sensitive(tmp_path, monkeypatch):
+    (tmp_path / "Foo").write_text("x\n")
+    _lstat_failing_on(monkeypatch, "fOO", FileNotFoundError("fOO"))
+
+    assert _same_entry(tmp_path, "Foo") is False
+
+
+def test_two_files_that_differ_only_in_case_read_as_case_sensitive(tmp_path):
+    if _tmp_folds_case(tmp_path):
+        pytest.skip("tmp_path folds case")
+    (tmp_path / "Foo").write_text("upper\n")
+    (tmp_path / "fOO").write_text("lower\n")
+
+    assert _entry_folds_case(tmp_path) is False
+
+
+def test_hard_linked_case_spellings_read_as_case_sensitive(tmp_path):
+    if _tmp_folds_case(tmp_path):
+        pytest.skip("tmp_path folds case")
+    (tmp_path / "Foo").write_text("x\n")
+    try:
+        os.link(tmp_path / "Foo", tmp_path / "fOO")
+    except OSError:
+        pytest.skip("hard links are unavailable")
+
+    # The two spellings share an inode, and the listing shows both.
+    assert _entry_folds_case(tmp_path) is False
+
+
+def test_a_probe_file_that_cannot_be_removed_is_reported(tmp_path, monkeypatch):
+    real_unlink = os.unlink
+
+    def refuse_unlink(path, *args, **kwargs):
+        if os.path.basename(path).startswith(".CaseProbe-"):
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", refuse_unlink)
+    with pytest.raises(ApplyError) as excinfo:
+        _probe_folds_case(tmp_path)
+
+    (probe,) = tmp_path.iterdir()
+    assert str(probe) in str(excinfo.value)
+
+
+def test_a_probe_file_already_removed_is_ignored(tmp_path, monkeypatch):
+    real_unlink = os.unlink
+
+    def unlink_twice(path, *args, **kwargs):
+        real_unlink(path, *args, **kwargs)
+        real_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", unlink_twice)
+    assert _probe_folds_case(tmp_path) is _tmp_folds_case(tmp_path)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_missing_project_directory_is_refused_and_creates_nothing(tmp_path):

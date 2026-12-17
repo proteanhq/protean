@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import tempfile
 from pathlib import Path
 
 from protean.scaffold.change_plan import ChangePlan, CreateFileOperation
@@ -21,18 +22,121 @@ def _exists(path: Path) -> bool:
     return path.exists() or path.is_symlink()
 
 
+_PROBE_PREFIX = ".CaseProbe-"
+
+
 def _fs_folds_case(root: Path) -> bool:
     """Return whether the filesystem that holds *root* folds path case.
 
-    On a case-sensitive filesystem the case-flipped spelling of *root* does not
-    exist, and ``samefile`` raises. An absolute project root always contains a
-    cased letter, so the flip changes the path.
+    When *root* has a cased letter, the check compares *root* with its
+    case-flipped spelling, and a root that cannot be read reads as ``False``.
+    Otherwise it flips the name of an entry in *root*. When no entry gives an
+    answer, it creates a temporary probe file in *root*, checks the flipped
+    name and removes the probe file. A probe file that cannot be created reads
+    as ``True``.
     """
     swapped = str(root).swapcase()
+    if swapped != str(root):
+        try:
+            return os.path.samefile(root, swapped)
+        except OSError:
+            return False
+
+    entry_folds = _entry_folds_case(root)
+    if entry_folds is not None:
+        return entry_folds
+    return _probe_folds_case(root)
+
+
+def _same_entry(directory: Path, name: str) -> bool | None:
+    """Return whether *name* and its case-flipped spelling are one entry in *directory*.
+
+    Returns ``None`` when either lookup fails for a reason other than a missing
+    flipped name, or when *name* changes between the lookups.
+    """
+    # ``lstat`` reads a symlink itself. ``samefile`` follows the link and raises
+    # on a broken one.
     try:
-        return os.path.samefile(root, swapped)
+        entry = os.lstat(directory / name)
     except OSError:
+        return None
+    try:
+        flipped = os.lstat(directory / name.swapcase())
+    except FileNotFoundError:
+        # Another process can remove *name* between the two lookups, and the
+        # flipped lookup then fails on a case-folding filesystem too.
+        try:
+            again = os.lstat(directory / name)
+        except OSError:
+            return None
+        return False if os.path.samestat(entry, again) else None
+    except OSError:
+        return None
+    return os.path.samestat(entry, flipped)
+
+
+def _entry_folds_case(directory: Path) -> bool | None:
+    """Return whether *directory* folds case, judged by an entry with an ASCII letter.
+
+    Only an entry whose name is ASCII and holds an ASCII letter counts, and
+    probe files are skipped. Returns ``None`` when *directory* cannot be listed
+    or no such entry can be read.
+    """
+    # Every case-insensitive filesystem folds ASCII letters. Outside ASCII, the
+    # filesystem's folding can differ from ``str.swapcase``, so a flipped name
+    # that does not exist proves nothing.
+    try:
+        with os.scandir(directory) as entries:
+            names = [entry.name for entry in entries]
+    except OSError:
+        return None
+    cased = [
+        name
+        for name in names
+        if name.isascii()
+        and name != name.swapcase()
+        and not name.startswith(_PROBE_PREFIX)
+    ]
+    # A case-folding directory cannot list two spellings of one name. Hard links
+    # can make two such spellings one inode on a case-sensitive filesystem.
+    listed = set(names)
+    if any(name.swapcase() in listed for name in cased):
         return False
+    for name in cased:
+        folds = _same_entry(directory, name)
+        if folds is not None:
+            return folds
+    return None
+
+
+def _probe_folds_case(directory: Path) -> bool:
+    """Return whether *directory* folds case, judged by a temporary probe file.
+
+    Creates a probe file with a cased name in *directory*, checks its flipped
+    name and removes the probe file. Returns ``True`` when the probe file
+    cannot be created or read, so the duplicate guard stays on.
+
+    Raises:
+        ApplyError: The probe file cannot be removed.
+    """
+    try:
+        fd, probe = tempfile.mkstemp(prefix=_PROBE_PREFIX, dir=directory)
+    except OSError:
+        return True
+    # Windows cannot unlink an open file.
+    os.close(fd)
+    try:
+        return _same_entry(directory, os.path.basename(probe)) is not False
+    finally:
+        try:
+            os.unlink(probe)
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            raise ApplyError(
+                f"apply could not remove its case probe file {probe}: {exc}. "
+                "Remove the file and run apply again."
+            ) from exc
 
 
 class ApplyError(Exception):
@@ -50,11 +154,16 @@ def apply_plan(project_path: str, plan: ChangePlan) -> tuple[str, ...]:
     """Write the files of *plan* under *project_path*, all or nothing.
 
     The applier supports create operations only. It never overwrites a path.
-    Every check runs before the first write. When a write fails partway, the
-    applier deletes the files and directories it created. The error names any
-    path the applier cannot remove. The applier never removes a directory that
-    existed before. It creates any missing directory on the way to a target,
-    such as the ``src/<package>/`` a create needs.
+    Every check runs before the first target write. The case check can itself
+    write a temporary probe file in the root and remove it before the other
+    checks. It does so for a plan with two or more operations, when the
+    resolved root has no cased letter and the check cannot list the root or
+    finds no readable entry whose ASCII name has a letter. An entry whose name
+    starts with the probe prefix does not count. When a write fails partway, the applier deletes
+    the files and directories it created. The error names any path the applier
+    cannot remove. The applier never removes a directory that existed before.
+    It creates any missing directory on the way to a target, such as the
+    ``src/<package>/`` a create needs.
 
     Args:
         project_path: The project root, an existing directory that the applier
@@ -70,8 +179,9 @@ def apply_plan(project_path: str, plan: ChangePlan) -> tuple[str, ...]:
             an operation other than a create, or a target already exists.
             It also raises for a path or content that is not a string. It
             raises for an absolute path and for a path outside the project
-            root. It raises when two operations write one path. When a write
-            fails partway, it raises after the rollback.
+            root. It raises when two operations write one path, and when the
+            case check cannot remove its probe file. When a write fails
+            partway, it raises after the rollback.
     """
     root = Path(project_path)
     # The parent walk creates missing directories, so without this check a
@@ -87,7 +197,9 @@ def apply_plan(project_path: str, plan: ChangePlan) -> tuple[str, ...]:
     # ``thing.py`` are one file. On a
     # case-insensitive filesystem, a duplicate check on the raw string would let
     # the second create truncate the first.
-    fold_case = _fs_folds_case(root_resolved)
+    # One operation cannot repeat a target, so a single-create plan skips the
+    # check and its probe file.
+    fold_case = len(plan.operations) > 1 and _fs_folds_case(root_resolved)
 
     creates = _validated_creates(plan, root, root_resolved, fold_case)
 
