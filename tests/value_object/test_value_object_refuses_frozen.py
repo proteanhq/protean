@@ -39,6 +39,16 @@ def test_legacy_form_in_the_annotation_raises():
     assert str(exc.value) == MESSAGE
 
 
+def test_legacy_form_in_a_deferred_annotation_raises():
+    # A string annotation is what ``from __future__ import annotations`` yields.
+    with pytest.raises(IncorrectUsageError) as exc:
+
+        class Address(ValueObject):
+            channel: "String(frozen=True)"
+
+    assert str(exc.value) == MESSAGE
+
+
 def test_frozen_false_is_accepted():
     class Address(ValueObject):
         channel: str = field(frozen=False)

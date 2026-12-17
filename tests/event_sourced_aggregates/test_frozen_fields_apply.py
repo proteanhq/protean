@@ -6,13 +6,13 @@ import pytest
 
 from protean import Aggregate, Entity, Event, Projection
 from protean.core.aggregate import apply
-from protean.core.entity import applying_event
+from protean.core.entity import applying_aggregate
 from protean.exceptions import ValidationError
 from protean.fields import HasMany, Identifier, String, field
 
 FROZEN = ["is frozen and cannot be changed"]
 
-# The value of ``applying_event`` each ``opened`` run reads.
+# The value of ``applying_aggregate`` each ``opened`` run reads.
 SEEN: list = []
 
 # The elements outside ``Account`` that the ``meddled`` handler writes to.
@@ -76,7 +76,7 @@ class Account(Aggregate, event_sourced=True):
 
     @apply
     def opened(self, event: AccountOpened) -> None:
-        SEEN.append(applying_event.get())
+        SEEN.append(applying_aggregate.get() is self)
         self.account_id = event.account_id
         self.channel = event.channel
 
@@ -195,7 +195,7 @@ def test_a_raising_handler_leaves_no_event_set(account):
     with pytest.raises(RuntimeError):
         account.raise_(AccountBroken(account_id=account.account_id))
 
-    assert applying_event.get() is None
+    assert applying_aggregate.get() is None
     with pytest.raises(ValidationError) as exc:
         account.channel = "store"
 
@@ -207,19 +207,17 @@ def test_a_nested_apply_restores_the_outer_event(account):
 
     assert account.tag == "inner"
     assert account.channel == "store"
-    assert applying_event.get() is None
+    assert applying_aggregate.get() is None
 
 
-def test_the_variable_holds_the_running_event(account):
-    assert len(SEEN) == 1, "Expected the live handler to record its event"
-    assert SEEN[0] is account._events[0]
-    assert applying_event.get() is None
+def test_the_variable_holds_the_running_aggregate(account):
+    assert SEEN == [True], "Expected the live handler to see its own aggregate"
+    assert applying_aggregate.get() is None
 
     Account.from_events(account._events)
 
-    assert len(SEEN) == 2, "Expected the replayed handler to record its event"
-    assert SEEN[1] is account._events[0]
-    assert applying_event.get() is None
+    assert SEEN == [True, True], "Expected the replayed handler to see its aggregate"
+    assert applying_aggregate.get() is None
 
 
 @pytest.mark.parametrize(
@@ -227,11 +225,17 @@ def test_the_variable_holds_the_running_event(account):
     [
         ("ledger", "code"),
         ("view", "label"),
+        ("other_account", "channel"),
+        ("other_line", "sku"),
     ],
 )
 def test_handler_write_to_another_element_raises(account, target, name):
+    other = Account.open(str(uuid4()), "web")
+    other.raise_(LineAdded(account_id=other.account_id, sku="A-1"))
     TARGETS["ledger"] = (Ledger(code="L-1"), "code")
     TARGETS["view"] = (AccountView(account_id="1", label="first"), "label")
+    TARGETS["other_account"] = (other, "channel")
+    TARGETS["other_line"] = (other.lines[0], "sku")
     element, _ = TARGETS[target]
     before = getattr(element, name)
 

@@ -115,23 +115,28 @@ logger = logging.getLogger(__name__)
 # validation and would erase data stored on the instance.
 _init_context: threading.local = threading.local()
 
-# The event whose ``@apply`` handler is running, and ``None`` outside every
+# The aggregate whose ``@apply`` handler is running, and ``None`` outside every
 # handler. ``BaseAggregate._apply_handler`` sets it on the live path and in
 # replay. While it is set, ``refuse_frozen_assignment`` lets a write through on
-# any aggregate or entity of the event's aggregate cluster, which also covers a
-# child entity the handler has built and not yet added.
-applying_event: ContextVar[Any | None] = ContextVar("applying_event", default=None)
+# that aggregate and on the entities attached to it. It also lets one through on
+# an unattached entity of the aggregate's cluster, which covers a child the
+# handler has built and not yet added.
+applying_aggregate: ContextVar[Any | None] = ContextVar(
+    "applying_aggregate", default=None
+)
 
-# ``True`` while the save path fills a field the store or the save owns: an
-# ``auto_now_add`` stamp on create, or a store-generated ``Auto(increment=True)``
-# value. ``refuse_frozen_assignment`` lets such a write through.
-_filling_on_save: ContextVar[bool] = ContextVar("_filling_on_save", default=False)
+# The element and field name the save path fills: an ``auto_now_add`` stamp on
+# create, or a store-generated ``Auto(increment=True)`` value.
+# ``refuse_frozen_assignment`` lets that one write through.
+_filling_on_save: ContextVar[tuple[Any, str] | None] = ContextVar(
+    "_filling_on_save", default=None
+)
 
 
 @contextmanager
-def filling_on_save() -> Iterator[None]:
-    """Let the save path write a frozen field inside the block."""
-    token = _filling_on_save.set(True)
+def filling_on_save(element: Any, field_name: str) -> Iterator[None]:
+    """Let the save path write ``field_name`` of ``element`` inside the block."""
+    token = _filling_on_save.set((element, field_name))
     try:
         yield
     finally:
@@ -1950,27 +1955,34 @@ class invariant:
 def refuse_frozen_assignment(element: Any, field_name: str) -> None:
     """Raise ``ValidationError`` when ``field_name`` is frozen.
 
-    A write passes inside an ``@apply`` handler of the element's own aggregate,
-    and inside a ``filling_on_save`` block. The caller runs it on a model field
-    write or delete after the element is built, before any other check, so the
-    field keeps its value.
+    A write passes inside an ``@apply`` handler of the aggregate that holds the
+    element, and inside a ``filling_on_save`` block for this element and field.
+    The caller runs it on a model field write or delete after the element is
+    built, before any other check, so the field keeps its value.
     """
     field_obj = getattr(type(element), _FIELDS, {}).get(field_name)
     if not (isinstance(field_obj, ResolvedField) and field_obj.frozen):
         return
-    if _filling_on_save.get() or _applying_to(element):
+    fill = _filling_on_save.get()
+    if fill is not None and fill[0] is element and fill[1] == field_name:
+        return
+    if _applying_to(element):
         return
     raise ValidationError({field_name: ["is frozen and cannot be changed"]})
 
 
 def _applying_to(element: Any) -> bool:
-    """Return whether an ``@apply`` handler of ``element``'s aggregate runs."""
-    event = applying_event.get()
-    if event is None:
+    """Return whether an ``@apply`` handler of the aggregate holding ``element`` runs."""
+    aggregate = applying_aggregate.get()
+    if aggregate is None:
         return False
+    if element is aggregate:
+        return True
+    root = getattr(element, "_root", None)
+    if root is not None:
+        return root is aggregate
     cluster = getattr(getattr(type(element), "meta_", None), "aggregate_cluster", None)
-    part_of = getattr(getattr(event, "meta_", None), "part_of", None)
-    return cluster is not None and cluster is part_of
+    return cluster is not None and cluster is type(aggregate)
 
 
 def check_status_assignment(

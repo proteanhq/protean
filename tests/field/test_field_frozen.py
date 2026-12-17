@@ -83,6 +83,16 @@ class Signup(Aggregate):
     created_at = DateTime(auto_now_add=True, frozen=True)
 
 
+class NumberedInvoice(Aggregate):
+    number = Auto(identifier=True, increment=True, frozen=True)
+    channel: str = field(default="web", frozen=True)
+
+    @invariant.post
+    def switch_channel_once_numbered(self):
+        if self.number is not None and self.channel == "web":
+            self.channel = "store"
+
+
 class Invoice(Aggregate):
     number = Auto(identifier=True, increment=True, frozen=True)
     customer = String(max_length=50)
@@ -101,6 +111,7 @@ def register_elements(test_domain):
         GuardedAccount,
         Receipt,
         Signup,
+        NumberedInvoice,
         Invoice,
     ):
         test_domain.register(element)
@@ -295,6 +306,15 @@ class TestSavePath:
         with pytest.raises(ValidationError) as exc:
             loaded.created_at = None
         assert exc.value.messages == {"created_at": FROZEN}
+
+    def test_a_save_fill_lets_no_other_frozen_field_through(self, test_domain):
+        invoice = NumberedInvoice()
+
+        with pytest.raises(ValidationError) as exc:
+            test_domain.repository_for(NumberedInvoice).add(invoice)
+
+        assert exc.value.messages == {"channel": FROZEN}
+        assert invoice.channel == "web"
 
     def test_increment_identifier_takes_the_store_value(self, test_domain):
         invoice = Invoice(customer="Acme")

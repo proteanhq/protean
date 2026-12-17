@@ -99,7 +99,7 @@ def _stamp_lifecycle_timestamps(entity_obj: Any, to_stamp: dict[str, Field]) -> 
         )
         # ``auto_now`` cannot be frozen, so a frozen field here is an
         # ``auto_now_add`` field taking its first stored value.
-        with filling_on_save():
+        with filling_on_save(entity_obj, name):
             setattr(entity_obj, name, value)
 
 
@@ -248,7 +248,7 @@ def _reflect_auto_fields(entity_obj: Any, model_obj: Any) -> None:
             else:
                 field_val = getattr(model_obj, attribute_name)
 
-            with filling_on_save():
+            with filling_on_save(entity_obj, field_name):
                 setattr(entity_obj, field_name, field_val)
 
 

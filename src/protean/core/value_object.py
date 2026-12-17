@@ -417,6 +417,12 @@ class BaseValueObject(
 
         resolve_fieldspecs(cls)
 
+        # A string annotation (``from __future__ import annotations``) is a
+        # FieldSpec only after ``resolve_fieldspecs`` evaluates it.
+        for name, spec in getattr(cls, "__protean_field_meta__", {}).items():
+            if spec.frozen:
+                _refuse_vo_frozen(name)
+
     @classmethod
     @override
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
