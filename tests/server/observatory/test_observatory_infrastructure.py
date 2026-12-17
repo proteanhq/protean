@@ -143,6 +143,23 @@ class TestDatabaseStatus:
         assert result["status"] == "healthy"
         assert result["provider"] == "memory"
 
+    def test_unreachable_database(self, test_domain):
+        with patch.object(test_domain.databases["default"], "ping", return_value=False):
+            result = _database_status(test_domain)
+
+        assert result["status"] == "unhealthy"
+        assert result["provider"] == "memory"
+
+    def test_ping_raises(self, test_domain):
+        with patch.object(
+            test_domain.databases["default"],
+            "ping",
+            side_effect=ConnectionError("Connection refused"),
+        ):
+            result = _database_status(test_domain)
+
+        assert result["status"] == "unhealthy"
+
     @pytest.mark.no_test_domain
     def test_provider_not_configured(self, uninitialized_domain):
         result = _database_status(uninitialized_domain)
@@ -225,6 +242,13 @@ class TestEventStoreStatus:
     def test_memory_event_store(self, test_domain):
         result = _event_store_status(test_domain)
         assert result["status"] == "healthy"
+        assert result["provider"] == "memory"
+
+    def test_unreachable_event_store(self, test_domain):
+        with patch.object(test_domain.event_store._adapter, "ping", return_value=False):
+            result = _event_store_status(test_domain)
+
+        assert result["status"] == "unhealthy"
         assert result["provider"] == "memory"
 
     @pytest.mark.no_test_domain

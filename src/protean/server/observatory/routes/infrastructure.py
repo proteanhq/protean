@@ -113,7 +113,7 @@ def _database_status(domain: Domain) -> dict[str, Any]:
         with domain.domain_context():
             provider = domain.databases.get("default")
             if provider is not None:
-                result["status"] = "healthy"
+                result["status"] = "healthy" if provider.ping() else "unhealthy"
             else:
                 result["status"] = "not_configured"
     except Exception:  # A fault shows as unhealthy, and the endpoint still returns 200.
@@ -188,7 +188,7 @@ def _event_store_status(domain: Domain) -> dict[str, Any]:
         with domain.domain_context():
             store = domain.event_store
             if store._adapter is not None:
-                result["status"] = "healthy"
+                result["status"] = "healthy" if store.ping() else "unhealthy"
             else:
                 result["status"] = "not_configured"
     except Exception:  # A fault shows as unhealthy, and the endpoint still returns 200.
