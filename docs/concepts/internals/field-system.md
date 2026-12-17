@@ -257,7 +257,8 @@ for a function or class passed as the default, and for a default the field
 rejects. It covers the class's own annotations and two cases where Pydantic
 takes a field from a base: an inherited field that the class body assigns with
 no annotation, and an annotated attribute of a base that is not a Pydantic
-model. In those two cases the check also reads a default from a Pydantic
+model. For the mixin attribute the check also reads a default from a Pydantic
+`Field(...)`. The check skips an inherited field that the class body assigns a
 `Field(...)`. On the class's own annotations, a Pydantic `Field(...)` raises.
 
 The type check builds a Pydantic `TypeAdapter` for the field, with the
