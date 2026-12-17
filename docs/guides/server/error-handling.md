@@ -44,8 +44,14 @@ Used with Redis Streams for event and command handlers when
 4. If priority lanes are enabled, backfill stream failures route to
    `{stream}:backfill:dlq`.
 
-**Deserialization errors** skip the retry pipeline entirely and go
-straight to the DLQ, since retrying a malformed message cannot succeed.
+**Deserialization errors** skip the retry pipeline, because retrying a
+malformed message cannot succeed. With the DLQ on, the subscription publishes
+the message to the DLQ and acks it. With the DLQ off, the subscription logs
+an error and acks the message, so the message is dropped. When the DLQ
+publish fails, the subscription waits `retry_delay_seconds` and nacks the
+message. The message then stays pending and comes back on a later read. No
+limit caps these attempts, so a message that the DLQ publish rejects every
+time stays pending until an operator removes it.
 
 ```toml
 [server.stream_subscription]
