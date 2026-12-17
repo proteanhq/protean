@@ -223,7 +223,7 @@ def _derive_domain_name(domain_file: Path) -> str | None:
     """
     try:
         source = domain_file.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return None
     try:
         tree = ast.parse(source)

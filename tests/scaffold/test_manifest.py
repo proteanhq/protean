@@ -235,6 +235,41 @@ def test_reconcile_domain_name_underivable_on_syntax_error(tmp_path: Path) -> No
     assert manifest.package_name == "myproj"
 
 
+def test_reconcile_domain_name_underivable_on_non_utf8_file(tmp_path: Path) -> None:
+    """Non-UTF-8 source leaves the domain name unknown without stopping manifest operations (#2668)."""
+    _make_project(tmp_path, package="shop", domain="shop")
+    domain_file = tmp_path / "src" / "shop" / "domain.py"
+    source = 'from protean import Domain\n\n# Café\ndomain = Domain(name="shop")\n'
+    domain_file.write_bytes(source.encode("latin-1"))
+
+    with pytest.raises(UnicodeDecodeError):
+        domain_file.read_text(encoding="utf-8")
+
+    manifest = reconcile_manifest(tmp_path)
+
+    assert manifest.domain_name is None
+    assert manifest.package_name == "shop"
+
+    manifest_path = write_manifest(tmp_path)
+
+    assert manifest_path == (tmp_path / ".protean" / "project.json").resolve()
+    assert json.loads(manifest_path.read_text(encoding="utf-8"))["domain_name"] is None
+
+    drift = check_manifest_drift(tmp_path)
+
+    assert drift.status == ManifestDriftStatus.MATCH
+    assert drift.divergences == ()
+
+
+def test_derive_domain_name_returns_none_for_non_utf8_file(tmp_path: Path) -> None:
+    """A Latin-1 composition root yields no domain name (#2668)."""
+    domain_file = tmp_path / "domain.py"
+    source = 'from protean import Domain\n\n# Café\ndomain = Domain(name="shop")\n'
+    domain_file.write_bytes(source.encode("latin-1"))
+
+    assert _derive_domain_name(domain_file) is None
+
+
 def test_derive_domain_name_returns_none_for_unreadable_file(tmp_path: Path) -> None:
     # A missing file stands in for one that cannot be read.
     assert _derive_domain_name(tmp_path / "nonexistent.py") is None
