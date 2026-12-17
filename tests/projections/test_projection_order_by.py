@@ -2,58 +2,57 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Dict, Identifier, Integer, List, String, ValueObject
+from protean.fields import Dict, Identifier, Integer, List, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Score(BaseProjection):
+class Score(Projection):
     key = Identifier(identifier=True)
     n = Integer()
     group = Integer()
 
 
-class Unordered(BaseProjection):
+class Unordered(Projection):
     key = Identifier(identifier=True)
     n = Integer()
 
 
-class Numbered(BaseProjection):
+class Numbered(Projection):
     key = Identifier(identifier=True)
     n = Integer(referenced_as="num")
 
 
-class Tagged(BaseProjection):
+class Tagged(Projection):
     key = Identifier(identifier=True)
     tags = List(String())
     data = Dict()
 
 
-class Counter(BaseAggregate):
+class Counter(Aggregate):
     n = Integer()
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street = String()
     city = String()
 
 
-class CustomerView(BaseProjection):
+class CustomerView(Projection):
     customer_id = Identifier(identifier=True)
-    address = ValueObject("Address")
+    address = ValueObjectField("Address")
 
 
-class Profile(BaseValueObject):
+class Profile(ValueObject):
     tags = List(String())
     data = Dict()
 
 
-class ProfileView(BaseProjection):
+class ProfileView(Projection):
     key = Identifier(identifier=True)
-    profile = ValueObject(Profile)
-    addresses = List(content_type=ValueObject(Address))
+    profile = ValueObjectField(Profile)
+    addresses = List(content_type=ValueObjectField(Address))
 
 
 def _ns(queryset):

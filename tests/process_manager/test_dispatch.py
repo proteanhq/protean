@@ -2,10 +2,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager, _resolve_correlation_value
+from protean import Aggregate, Domain, Event, ProcessManager
+from protean.core.process_manager import _resolve_correlation_value
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
@@ -26,22 +24,22 @@ from .elements import (
 )
 
 
-class OrderNoteAdded(BaseEvent):
+class OrderNoteAdded(Event, part_of=Order):
     """A note on an order. The order fulfillment process manager has no handler for this event."""
 
     order_id: Identifier()
     note: String()
 
 
-class Parcel(BaseAggregate):
+class Parcel(Aggregate):
     label: String()
 
 
-class ParcelSent(BaseEvent):
+class ParcelSent(Event, part_of=Parcel):
     parcel_id: Identifier()
 
 
-class ParcelPM(BaseProcessManager):
+class ParcelPM(ProcessManager, stream_categories=["unstarted::parcel"]):
     parcel_id: Identifier()
 
     @handle(ParcelSent, start=True, correlate="parcel_id")
@@ -51,15 +49,15 @@ class ParcelPM(BaseProcessManager):
 
 # Registered only with a domain that never runs ``init()`` or ``check()``, so
 # no transition event class is ever generated for ``CratePM``.
-class Crate(BaseAggregate):
+class Crate(Aggregate):
     label: String()
 
 
-class CrateSent(BaseEvent):
+class CrateSent(Event, part_of=Crate):
     crate_id: Identifier()
 
 
-class CratePM(BaseProcessManager):
+class CratePM(ProcessManager, stream_categories=["uninitialized::crate"]):
     crate_id: Identifier()
 
     @handle(CrateSent, start=True, correlate="crate_id")
@@ -78,7 +76,7 @@ def register_elements(test_domain, request):
     test_domain.register(PaymentFailed, part_of=Payment)
     test_domain.register(Shipping)
     test_domain.register(ShipmentDelivered, part_of=Shipping)
-    test_domain.register(OrderNoteAdded, part_of=Order)
+    test_domain.register(OrderNoteAdded)
     test_domain.register(
         OrderFulfillmentPM,
         stream_categories=["test::order", "test::payment", "test::shipping"],
@@ -199,8 +197,8 @@ class TestDispatchBeforeInit:
         """``domain.check()`` wires a process manager's handlers and sets up no event store."""
         domain = Domain(name="Unstarted")
         domain.register(Parcel)
-        domain.register(ParcelSent, part_of=Parcel)
-        domain.register(ParcelPM, stream_categories=["unstarted::parcel"])
+        domain.register(ParcelSent)
+        domain.register(ParcelPM)
         domain.check(traverse=False)
 
         with domain.domain_context():
@@ -214,8 +212,8 @@ class TestDispatchBeforeInit:
         """A PM has no transition event class until its domain runs ``init()``."""
         domain = Domain(name="Uninitialized")
         domain.register(Crate)
-        domain.register(CrateSent, part_of=Crate)
-        domain.register(CratePM, stream_categories=["uninitialized::crate"])
+        domain.register(CrateSent)
+        domain.register(CratePM)
 
         with domain.domain_context():
             pm = CratePM(crate_id="C-1")

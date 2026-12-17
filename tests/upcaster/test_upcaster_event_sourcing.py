@@ -1,12 +1,11 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
-from protean.core.upcaster import BaseUpcaster
+from protean import Aggregate, Event, Upcaster
+from protean.core.aggregate import apply
 from protean.fields import Float, Identifier, String
 
 
-class AccountOpened(BaseEvent):
+class AccountOpened(Event):
     """An owner opened an account with an initial balance in a currency."""
 
     __version__ = 2
@@ -16,7 +15,7 @@ class AccountOpened(BaseEvent):
     currency = String(required=True)
 
 
-class AccountCredited(BaseEvent):
+class AccountCredited(Event):
     """Money was credited to an account, in the unchanged version 1 schema."""
 
     __version__ = 1
@@ -24,7 +23,7 @@ class AccountCredited(BaseEvent):
     amount = Float(required=True)
 
 
-class Account(BaseAggregate):
+class Account(Aggregate, event_sourced=True):
     account_id = Identifier(identifier=True)
     owner = String()
     balance = Float(default=0.0)
@@ -42,7 +41,12 @@ class Account(BaseAggregate):
         self.balance += event.amount
 
 
-class UpcastAccountOpenedV1ToV2(BaseUpcaster):
+class UpcastAccountOpenedV1ToV2(
+    Upcaster,
+    event_type=AccountOpened,
+    from_version=1,
+    to_version=2,
+):
     """Version 1 had no currency, so the upcast sets USD."""
 
     def upcast(self, data: dict) -> dict:
@@ -52,15 +56,10 @@ class UpcastAccountOpenedV1ToV2(BaseUpcaster):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Account, event_sourced=True)
+    test_domain.register(Account)
     test_domain.register(AccountOpened, part_of=Account)
     test_domain.register(AccountCredited, part_of=Account)
-    test_domain.upcaster(
-        UpcastAccountOpenedV1ToV2,
-        event_type=AccountOpened,
-        from_version=1,
-        to_version=2,
-    )
+    test_domain.register(UpcastAccountOpenedV1ToV2)
     test_domain.init(traverse=False)
 
 

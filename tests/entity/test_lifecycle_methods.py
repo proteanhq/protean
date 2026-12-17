@@ -1,13 +1,12 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.exceptions import ValidationError
 
 from .elements import Area, Building, BuildingStatus
 
 
-@pytest.mark.parametrize("base", [BaseEntity, BaseAggregate])
+@pytest.mark.parametrize("base", [Entity, Aggregate])
 def test_base_has_no_defaults_hook(base):
     assert hasattr(base, "defaults") is False
 

@@ -2,28 +2,28 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Event, ValueObject
+from protean.core.aggregate import apply
 from protean.domain import Domain
-from protean.fields import Identifier, Integer, ValueObject
+from protean.fields import Identifier, Integer
+from protean.fields import ValueObject as ValueObjectField
 from tests.shared import MESSAGE_DB_URI
 
 
-class StockLevels(BaseValueObject):
+class StockLevels(ValueObject):
     on_hand = Integer(default=0)
     reserved = Integer(default=0)
     available = Integer(default=0)
 
 
-class StockInitialized(BaseEvent):
+class StockInitialized(Event):
     item_id = Identifier(required=True)
     initial_quantity = Integer(required=True)
 
 
-class InventoryItem(BaseAggregate):
+class InventoryItem(Aggregate):
     item_id = Identifier(identifier=True)
-    levels = ValueObject(StockLevels)
+    levels = ValueObjectField(StockLevels)
 
     @classmethod
     def initialize(cls, item_id, initial_quantity):

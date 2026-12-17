@@ -2,85 +2,77 @@ from typing import Any
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
-from protean.fields import (
-    Float,
-    HasMany,
-    HasOne,
-    Reference,
-    String,
-    ValueObject,
-)
+from protean import Aggregate, Entity, ValueObject
+from protean.fields import Float, HasMany, HasOne, Reference, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import attributes, declared_fields
 
 
 # Defined before the aggregates so the unquoted annotations can name them.
-class Entry(BaseEntity):
+class Entry(Entity):
     sku: str = String(required=True)
 
 
-class Note(BaseEntity):
+class Note(Entity):
     text: str | None = String()
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     amount: float | None = Float()
     currency: str | None = String(max_length=3)
 
 
-class Cart(BaseAggregate):
+class Cart(Aggregate):
     """Unquoted annotations naming classes that already exist."""
 
     name: str | None = String()
     entries: list[Entry] = HasMany(Entry)
     note: Note | None = HasOne(Note)
-    total: Money | None = ValueObject(Money)
+    total: Money | None = ValueObjectField(Money)
 
 
-class Basket(BaseAggregate):
+class Basket(Aggregate):
     """Quoted inner names, as written for forward references."""
 
     name: str | None = String()
     lines: list["Line"] = HasMany("Line")
     memo: "Memo | None" = HasOne("Memo")
-    total: "Money | None" = ValueObject("Money")
+    total: "Money | None" = ValueObjectField("Money")
 
 
-class Line(BaseEntity):
+class Line(Entity, part_of=Basket):
     sku: str = String(required=True)
 
 
-class Memo(BaseEntity):
+class Memo(Entity, part_of=Basket):
     text: str | None = String()
 
 
-class Crate(BaseAggregate):
+class Crate(Aggregate):
     """The whole annotation quoted."""
 
     name: str | None = String()
     parts: "list[Part]" = HasMany("Part")
 
 
-class Part(BaseEntity):
+class Part(Entity, part_of=Crate):
     sku: str = String(required=True)
 
 
-class Shipment(BaseAggregate):
+class Shipment(Aggregate):
     """An entity that owns a ``HasMany`` in the typed-annotation style."""
 
     tracking_id: str | None = String()
     order: "Order | None" = HasOne("Order")
 
 
-class Order(BaseEntity):
+class Order(Entity, part_of=Shipment):
     reference: str | None = String()
     items: list["OrderItem"] = HasMany("OrderItem")
     shipment: "Shipment | None" = Reference("Shipment")
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity, part_of=Order):
     sku: str = String(required=True)
 
 
@@ -91,13 +83,13 @@ def register_elements(test_domain):
     test_domain.register(Note, part_of=Cart)
     test_domain.register(Money)
     test_domain.register(Basket)
-    test_domain.register(Line, part_of=Basket)
-    test_domain.register(Memo, part_of=Basket)
+    test_domain.register(Line)
+    test_domain.register(Memo)
     test_domain.register(Crate)
-    test_domain.register(Part, part_of=Crate)
+    test_domain.register(Part)
     test_domain.register(Shipment)
-    test_domain.register(Order, part_of=Shipment)
-    test_domain.register(OrderItem, part_of=Order)
+    test_domain.register(Order)
+    test_domain.register(OrderItem)
     test_domain.init(traverse=False)
 
 
@@ -137,7 +129,7 @@ class TestFieldDeclaration:
     def test_value_object_is_a_descriptor_with_shadow_fields(
         self, aggregate_cls: Any
     ) -> None:
-        assert isinstance(declared_fields(aggregate_cls)["total"], ValueObject)
+        assert isinstance(declared_fields(aggregate_cls)["total"], ValueObjectField)
         assert "total" not in aggregate_cls.model_fields
         assert "total_amount" in attributes(aggregate_cls)
         assert "total_currency" in attributes(aggregate_cls)
@@ -275,18 +267,21 @@ class TestDecoratedPlainClasses:
     """Plain classes go through the decorator's namespace preparation first."""
 
     def test_has_many_and_has_one_on_decorated_classes(self, test_domain) -> None:
-        @test_domain.aggregate
-        class Wishlist:
+        class Wishlist(Aggregate):
             items: list["WishItem"] = HasMany("WishItem")
             pin: "WishPin | None" = HasOne("WishPin")
 
-        @test_domain.entity(part_of=Wishlist)
-        class WishItem:
+        test_domain.register(Wishlist)
+
+        class WishItem(Entity, part_of=Wishlist):
             sku: str = String(required=True)
 
-        @test_domain.entity(part_of=Wishlist)
-        class WishPin:
+        test_domain.register(WishItem)
+
+        class WishPin(Entity, part_of=Wishlist):
             label: str | None = String()
+
+        test_domain.register(WishPin)
 
         test_domain.init(traverse=False)
 

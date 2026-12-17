@@ -1,46 +1,44 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
 from protean.fields import DateTime, Identifier, String
 from protean.utils.mixins import handle
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     email = String()
     name = String()
     password_hash = String()
 
 
-class Email(BaseAggregate):
+class Email(Aggregate, event_sourced=True):
     email = String()
     sent_at = DateTime()
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of=User):
     id = Identifier()
     email = String()
     name = String()
     password_hash = String()
 
 
-class Activated(BaseEvent):
+class Activated(Event, part_of=User):
     id = Identifier()
     activated_at = DateTime()
 
 
-class Renamed(BaseEvent):
+class Renamed(Event, part_of=User):
     id = Identifier()
     name = String()
 
 
-class Sent(BaseEvent):
+class Sent(Event, part_of=Email):
     email = String()
     sent_at = DateTime()
 
 
-class UserEventHandler(BaseEventHandler):
+class UserEventHandler(EventHandler, part_of=User):
     @handle(Registered)
     def send_activation_email(self, event: Registered) -> None:
         pass
@@ -54,46 +52,46 @@ class UserEventHandler(BaseEventHandler):
         pass
 
 
-class EmailEventHandler(BaseEventHandler):
+class EmailEventHandler(EventHandler, part_of=Email):
     @handle(Sent)
     def record_sent_email(self, event: Sent) -> None:
         pass
 
 
-class UserMetrics(BaseEventHandler):
+class UserMetrics(EventHandler, part_of=User):
     @handle(Registered)
-    def count_registrations(self, _: BaseEvent) -> None:
+    def count_registrations(self, _: Event) -> None:
         pass
 
 
-class AllEventsHandler(BaseEventHandler):
+class AllEventsHandler(EventHandler):
     @handle("$any")
-    def universal_handler(self, _: BaseEvent) -> None:
+    def universal_handler(self, _: Event) -> None:
         pass
 
 
-class UserAuditHandler(BaseEventHandler):
+class UserAuditHandler(EventHandler):
     """Handle every event on one aggregate's stream through `$any`.
 
     ``part_of`` scopes the handler, and ``_handlers`` keys it under ``"$any"``.
     """
 
     @handle("$any")
-    def audit(self, _: BaseEvent) -> None:
+    def audit(self, _: Event) -> None:
         pass
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(Registered, part_of=User)
-    test_domain.register(Activated, part_of=User)
-    test_domain.register(Renamed, part_of=User)
-    test_domain.register(UserEventHandler, part_of=User)
-    test_domain.register(UserMetrics, part_of=User)
-    test_domain.register(Email, event_sourced=True)
-    test_domain.register(Sent, part_of=Email)
-    test_domain.register(EmailEventHandler, part_of=Email)
+    test_domain.register(User)
+    test_domain.register(Registered)
+    test_domain.register(Activated)
+    test_domain.register(Renamed)
+    test_domain.register(UserEventHandler)
+    test_domain.register(UserMetrics)
+    test_domain.register(Email)
+    test_domain.register(Sent)
+    test_domain.register(EmailEventHandler)
 
 
 def test_retrieving_handler_by_event(test_domain):
@@ -151,7 +149,7 @@ def test_that_part_of_any_handler_is_not_returned_for_external_events(test_domai
     aggregate-scoped handler. Only `$all`-stream `$any` handlers apply globally.
     """
 
-    class ExternalEvent(BaseEvent):
+    class ExternalEvent(Event):
         foo = String()
 
     test_domain.register(UserAuditHandler, part_of=User)

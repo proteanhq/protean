@@ -1,17 +1,17 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import String, ValueObject
+from protean.fields import String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Foo(BaseValueObject):
+class Foo(ValueObject):
     bar: String()
     qux: String()
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     unit_no: String()
     street_no: String(required=True)
     street_name: String(required=True)
@@ -21,9 +21,9 @@ class Address(BaseValueObject):
 
 
 def test_that_a_vo_can_be_declared_optional(test_domain):
-    class Foobar(BaseAggregate):
+    class Foobar(Aggregate):
         baz: String(required=True)
-        foo = ValueObject(Foo)
+        foo = ValueObjectField(Foo)
 
     test_domain.register(Foobar)
 
@@ -34,9 +34,9 @@ def test_that_a_vo_can_be_declared_optional(test_domain):
 
 
 def test_that_a_vo_can_be_declared_mandatory(test_domain):
-    class Foobar(BaseAggregate):
+    class Foobar(Aggregate):
         baz: String(required=True)
-        foo = ValueObject(Foo, required=True)
+        foo = ValueObjectField(Foo, required=True)
 
     test_domain.register(Foobar)
 
@@ -45,9 +45,9 @@ def test_that_a_vo_can_be_declared_mandatory(test_domain):
 
 
 def test_that_a_vo_can_have_mandatory_fields_but_declared_optional(test_domain):
-    class User(BaseAggregate):
+    class User(Aggregate):
         name: String(required=True)
-        address = ValueObject(Address)
+        address = ValueObjectField(Address)
 
     test_domain.register(User)
 
@@ -58,9 +58,9 @@ def test_that_a_vo_can_have_mandatory_fields_but_declared_optional(test_domain):
 
 
 def test_that_a_vo_can_have_mandatory_fields_and_can_be_declared_mandatory(test_domain):
-    class User(BaseAggregate):
+    class User(Aggregate):
         name: String(required=True)
-        address = ValueObject(Address, required=True)
+        address = ValueObjectField(Address, required=True)
 
     test_domain.register(User)
 

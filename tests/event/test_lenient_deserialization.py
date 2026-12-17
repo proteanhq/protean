@@ -1,8 +1,6 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, Event
 from protean.domain.config import _default_config
 from protean.exceptions import DeserializationError
 from protean.fields import Identifier, String
@@ -43,15 +41,15 @@ class TestStrictDefault:
         assert _default_config()["lenient_deserialization"] is False
 
     def test_unknown_field_raises_by_default(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             order_id = Identifier(identifier=True)
 
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order):
             order_id = Identifier(identifier=True)
             name = String()
 
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         with pytest.raises(DeserializationError):
@@ -62,15 +60,15 @@ class TestLenientConfig:
     def _setup(self, test_domain, lenient):
         test_domain.config["lenient_deserialization"] = lenient
 
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             order_id = Identifier(identifier=True)
 
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order):
             order_id = Identifier(identifier=True)
             name = String()
 
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
         return OrderPlaced
 
@@ -95,15 +93,15 @@ class TestLenientConfig:
     def test_all_unknown_fields_still_raises_on_required(self, test_domain):
         test_domain.config["lenient_deserialization"] = True
 
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             order_id = Identifier(identifier=True)
 
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order):
             order_id = Identifier(identifier=True)
             name = String(required=True)
 
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         with pytest.raises(DeserializationError):
@@ -114,12 +112,12 @@ class TestPerEventOverride:
     def _register(self, test_domain, config_lenient, event_lenient):
         test_domain.config["lenient_deserialization"] = config_lenient
 
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             order_id = Identifier(identifier=True)
 
         opts = {} if event_lenient is None else {"lenient": event_lenient}
 
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event):
             order_id = Identifier(identifier=True)
             name = String()
 
@@ -140,14 +138,14 @@ class TestPerEventOverride:
     def test_default_option_is_none(self, test_domain):
         """`None` defers to the domain config."""
 
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             order_id = Identifier(identifier=True)
 
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order):
             order_id = Identifier(identifier=True)
 
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         assert OrderPlaced.meta_.lenient is None
@@ -158,15 +156,15 @@ class TestLenientWithRename:
         """Alias resolution runs before the lenient drop, so a renamed key loads into its field."""
         test_domain.config["lenient_deserialization"] = True
 
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             order_id = Identifier(identifier=True)
 
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order):
             order_id = Identifier(identifier=True)
             customer_name = String(renamed_from="name")
 
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         event = _load(test_domain, {"order_id": "1", "name": "Alice", "gone": "X"})
@@ -178,15 +176,15 @@ class TestCommandParity:
     def test_command_lenient_deserialization(self, test_domain):
         test_domain.config["lenient_deserialization"] = True
 
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             order_id = Identifier(identifier=True)
 
-        class PlaceOrder(BaseCommand):
+        class PlaceOrder(Command, part_of=Order):
             order_id = Identifier(identifier=True)
             name = String()
 
         test_domain.register(Order)
-        test_domain.register(PlaceOrder, part_of=Order)
+        test_domain.register(PlaceOrder)
         test_domain.init(traverse=False)
 
         with test_domain.domain_context():

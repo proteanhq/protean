@@ -2,8 +2,8 @@ from enum import Enum
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
+from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 from protean.ir.diagnostics import DiagnosticCode
@@ -15,26 +15,26 @@ class UserStatus(Enum):
     ARCHIVED = "ARCHIVED"
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event):
     user_id: Identifier(required=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
 
 
-class UserActivated(BaseEvent):
+class UserActivated(Event):
     user_id: Identifier(required=True)
 
 
-class UserRenamed(BaseEvent):
+class UserRenamed(Event):
     user_id: Identifier(required=True)
     name: String(required=True, max_length=50)
 
 
-class UserArchived(BaseEvent):
+class UserArchived(Event):
     user_id: Identifier(required=True)
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     user_id: Identifier(identifier=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
@@ -65,7 +65,7 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-class Email(BaseAggregate):
+class Email(Aggregate):
     email_id: Identifier(identifier=True)
 
     @apply
@@ -75,7 +75,7 @@ class Email(BaseAggregate):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
+    test_domain.register(User)
     test_domain.register(UserRegistered, part_of=User)
     test_domain.register(UserActivated, part_of=User)
     test_domain.register(UserRenamed, part_of=User)

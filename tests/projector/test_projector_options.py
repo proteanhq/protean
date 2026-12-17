@@ -1,24 +1,22 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector
+from protean import Aggregate, Projection, Projector
 from protean.exceptions import IncorrectUsageError
 
 
-class DummyAggregate1(BaseAggregate):
+class DummyAggregate1(Aggregate):
     pass
 
 
-class DummyAggregate2(BaseAggregate):
+class DummyAggregate2(Aggregate):
     pass
 
 
-class DummyProjector(BaseProjector):
+class DummyProjector(Projector):
     pass
 
 
-class DummyProjection(BaseProjection):
+class DummyProjection(Projection):
     pass
 
 
@@ -44,12 +42,14 @@ class TestProjectorForOption:
         self,
         test_domain,
     ):
-        @test_domain.projector(
+        class DummyProjectorViaAnnotation(
+            Projector,
             projector_for=DummyProjection,
             stream_categories=["dummy_stream_1", "dummy_stream_2"],
-        )
-        class DummyProjectorViaAnnotation(BaseProjector):
+        ):
             pass
+
+        test_domain.register(DummyProjectorViaAnnotation)
 
         assert DummyProjectorViaAnnotation.meta_.projector_for == DummyProjection
 
@@ -121,14 +121,16 @@ class TestTransientRetryOptions:
         ]
 
     def test_retry_options_via_annotation(self, test_domain):
-        @test_domain.projector(
+        class DummyProjectorWithRetry(
+            Projector,
             projector_for=DummyProjection,
             stream_categories=["dummy_stream_1"],
             retries=3,
             backoff="linear",
-        )
-        class DummyProjectorWithRetry(BaseProjector):
+        ):
             pass
+
+        test_domain.register(DummyProjectorWithRetry)
 
         assert DummyProjectorWithRetry.meta_.retries == 3
         assert DummyProjectorWithRetry.meta_.backoff == "linear"

@@ -1,25 +1,23 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.upcaster import BaseUpcaster
+from protean import Aggregate, Event, Upcaster
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields import Float, Identifier, String
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     order_id = Identifier(identifier=True)
     status = String(default="draft")
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event):
     __version__ = 2
     order_id = Identifier(required=True)
     amount = Float(required=True)
     currency = String(default="USD")
 
 
-class UpcastOrderPlacedV1ToV2(BaseUpcaster):
+class UpcastOrderPlacedV1ToV2(Upcaster):
     def upcast(self, data: dict) -> dict:
         data["currency"] = "USD"
         return data
@@ -62,11 +60,17 @@ class TestUpcasterRegistrationWithDecorator:
         test_domain.register(Order, event_sourced=True)
         test_domain.register(OrderPlaced, part_of=Order)
 
-        @test_domain.upcaster(event_type=OrderPlaced, from_version=1, to_version=2)
-        class MyUpcaster(BaseUpcaster):
+        class MyUpcaster(
+            Upcaster,
+            event_type=OrderPlaced,
+            from_version=1,
+            to_version=2,
+        ):
             def upcast(self, data: dict) -> dict:
                 data["currency"] = "USD"
                 return data
+
+        test_domain.register(MyUpcaster)
 
         test_domain.init(traverse=False)
 
@@ -177,4 +181,4 @@ class TestUpcasterValidation:
 
     def test_base_upcaster_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError):
-            BaseUpcaster()
+            Upcaster()

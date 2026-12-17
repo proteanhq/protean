@@ -1,44 +1,42 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import NotSupportedError
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command):
     user_id: Identifier()
     email: String()
 
 
-class ChangeAddress(BaseCommand):
+class ChangeAddress(Command, part_of=User):
     user_id: Identifier()
     full_address: String()
 
 
 def test_that_a_handler_is_recorded_against_command_handler(test_domain):
-    class UserCommandHandlers(BaseCommandHandler):
+    class UserCommandHandlers(CommandHandler, part_of=User):
         @handle(Register)
         def register(self, command: Register) -> None:
             pass
 
     test_domain.register(User)
     test_domain.register(Register, part_of=User)
-    test_domain.register(UserCommandHandlers, part_of=User)
+    test_domain.register(UserCommandHandlers)
     test_domain.init(traverse=False)
 
     assert Register.__type__ in UserCommandHandlers._handlers
 
 
 def test_that_multiple_handlers_can_be_recorded_against_command_handler(test_domain):
-    class UserCommandHandlers(BaseCommandHandler):
+    class UserCommandHandlers(CommandHandler, part_of=User):
         @handle(Register)
         def register(self, event: Register) -> None:
             pass
@@ -49,8 +47,8 @@ def test_that_multiple_handlers_can_be_recorded_against_command_handler(test_dom
 
     test_domain.register(User)
     test_domain.register(Register, part_of=User)
-    test_domain.register(ChangeAddress, part_of=User)
-    test_domain.register(UserCommandHandlers, part_of=User)
+    test_domain.register(ChangeAddress)
+    test_domain.register(UserCommandHandlers)
     test_domain.init(traverse=False)
 
     assert set(UserCommandHandlers._handlers) == {
@@ -73,7 +71,7 @@ def test_that_multiple_handlers_can_be_recorded_against_command_handler(test_dom
 def test_that_multiple_handlers_cannot_be_recorded_against_the_same_command(
     test_domain,
 ):
-    class UserCommandHandlers(BaseCommandHandler):
+    class UserCommandHandlers(CommandHandler, part_of=User):
         @handle(Register)
         def register(self, event: Register) -> None:
             pass
@@ -84,7 +82,7 @@ def test_that_multiple_handlers_cannot_be_recorded_against_the_same_command(
 
     test_domain.register(User)
     test_domain.register(Register, part_of=User)
-    test_domain.register(UserCommandHandlers, part_of=User)
+    test_domain.register(UserCommandHandlers)
 
     with pytest.raises(NotSupportedError) as exc:
         test_domain.init(traverse=False)

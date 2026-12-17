@@ -2,58 +2,56 @@ import re
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import Identifier, String, Text
 from protean.utils.mixins import handle
 
 
-class UnknownCommand(BaseCommand):
+class UnknownCommand(Command):
     foo: String()
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command):
     user_id: Identifier()
     email: String()
 
 
-class ChangeAddress(BaseCommand):
+class ChangeAddress(Command):
     user_id: Identifier()
     full_address: String()
 
 
-class UserCommandHandlers(BaseCommandHandler):
+class UserCommandHandlers(CommandHandler):
     @handle(Register)
     def register(self, _: Register) -> None:
         pass
 
 
-class AdminUserCommandHandlers(BaseCommandHandler):
+class AdminUserCommandHandlers(CommandHandler):
     @handle(Register)
     def register(self, _: Register) -> None:
         pass
 
 
-class Post(BaseAggregate):
+class Post(Aggregate, event_sourced=True):
     topic: String()
     content: Text()
 
 
-class Create(BaseCommand):
+class Create(Command, part_of=Post):
     id: Identifier()
     topic: String()
     content: Text()
 
 
-class PostCommandHandler(BaseCommandHandler):
+class PostCommandHandler(CommandHandler, part_of=Post):
     @handle(Create)
     def create_new_post(self, _: Create):
         pass
@@ -64,9 +62,9 @@ def test_retrieving_handler_by_command(test_domain):
     test_domain.register(Register, part_of=User)
     test_domain.register(ChangeAddress, part_of=User)
     test_domain.register(UserCommandHandlers, part_of=User)
-    test_domain.register(Post, event_sourced=True)
-    test_domain.register(Create, part_of=Post)
-    test_domain.register(PostCommandHandler, part_of=Post)
+    test_domain.register(Post)
+    test_domain.register(Create)
+    test_domain.register(PostCommandHandler)
     test_domain.init(traverse=False)
 
     assert test_domain.command_handler_for(Register()) == UserCommandHandlers
@@ -133,7 +131,7 @@ def test_dispatching_an_unhandled_command_leaves_the_handler_map_unchanged(
 ):
     """Dispatching an unhandled command adds no key to the handler map (#2448)."""
 
-    class AddressCommandHandlers(BaseCommandHandler):
+    class AddressCommandHandlers(CommandHandler, part_of=User):
         @handle(ChangeAddress)
         def change_address(self, _: ChangeAddress) -> None:
             pass
@@ -142,7 +140,7 @@ def test_dispatching_an_unhandled_command_leaves_the_handler_map_unchanged(
     test_domain.register(Register, part_of=User)
     test_domain.register(ChangeAddress, part_of=User)
     test_domain.register(UserCommandHandlers, part_of=User)
-    test_domain.register(AddressCommandHandlers, part_of=User)
+    test_domain.register(AddressCommandHandlers)
     test_domain.init(traverse=False)
 
     with pytest.raises(

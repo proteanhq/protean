@@ -4,7 +4,7 @@ from typing import Annotated
 import pytest
 from pydantic import Field
 
-from protean.core.projection import BaseProjection
+from protean import Projection
 from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
@@ -14,14 +14,14 @@ from protean.utils import _fully_qualified_name
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME
 
 
-class Person(BaseProjection):
+class Person(Projection):
     person_id: str = Field(json_schema_extra={"identifier": True})
     first_name: str
     last_name: str | None = None
     age: int = 21
 
 
-class PersonExplicitID(BaseProjection):
+class PersonExplicitID(Projection):
     ssn: Annotated[str, Field(max_length=36)] = Field(
         json_schema_extra={"identifier": True},
     )
@@ -30,7 +30,7 @@ class PersonExplicitID(BaseProjection):
     age: int = 21
 
 
-class AbstractPerson(BaseProjection):
+class AbstractPerson(Projection, abstract=True):
     age: int = 5
 
 
@@ -39,7 +39,7 @@ class BuildingStatus(StrEnum):
     DONE = "DONE"
 
 
-class Building(BaseProjection):
+class Building(Projection):
     building_id: str = Field(json_schema_extra={"identifier": True})
     name: Annotated[str, Field(max_length=50)] | None = None
     floors: int | None = None
@@ -57,14 +57,14 @@ class Building(BaseProjection):
         return cls(building_id=building_id, name=name, floors=floors, status=status)
 
 
-class OrderedPerson(BaseProjection):
+class OrderedPerson(Projection, order_by=("first_name",)):
     person_id: str = Field(json_schema_extra={"identifier": True})
     first_name: str
     last_name: str | None = None
     age: int = 21
 
 
-class PersonWithoutId(BaseProjection):
+class PersonWithoutId(Projection):
     first_name: str
     last_name: str | None = None
 
@@ -73,16 +73,16 @@ class PersonWithoutId(BaseProjection):
 def register_elements(test_domain):
     test_domain.register(Person)
     test_domain.register(PersonExplicitID)
-    test_domain.register(AbstractPerson, abstract=True)
+    test_domain.register(AbstractPerson)
     test_domain.register(Building)
-    test_domain.register(OrderedPerson, order_by=("first_name",))
+    test_domain.register(OrderedPerson)
     test_domain.init(traverse=False)
 
 
 class TestProjectionStructure:
     def test_base_projection_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError) as exc:
-            BaseProjection()
+            Projection()
         assert "cannot be instantiated" in str(exc.value)
 
     def test_projection_has_container_fields(self):
@@ -120,8 +120,7 @@ class TestProjectionRegistration:
         # ``__pydantic_init_subclass__`` skips ``__track_id_field()`` while the
         # inherited ``meta_.abstract`` is True at class creation.
         # ``_derive_element_class`` triggers id tracking again when it clears the flag.
-        @test_domain.projection(abstract=True)
-        class AbstractBase:
+        class AbstractBase(Projection, abstract=True):
             age: int = 0
 
         class ConcreteView(AbstractBase):
@@ -187,7 +186,7 @@ class TestProjectionInitialization:
 
 class TestProjectionFactory:
     def test_base_projection_has_no_defaults_hook(self):
-        assert hasattr(BaseProjection, "defaults") is False
+        assert hasattr(Projection, "defaults") is False
 
     def test_build_sets_done_for_four_floors(self):
         building = Building.build(building_id="B1", name="Tower", floors=4)
@@ -357,17 +356,17 @@ class TestProjectionMeta:
         assert Person.meta_.cache is None
 
     def test_cache_overrides_provider(self, test_domain):
-        class CachedPerson(BaseProjection):
+        class CachedPerson(Projection, cache="default"):
             person_id: str = Field(json_schema_extra={"identifier": True})
             first_name: str
 
-        test_domain.register(CachedPerson, cache="default")
+        test_domain.register(CachedPerson)
         assert CachedPerson.meta_.database is None
 
     def test_error_without_provider_or_cache(self, test_domain):
-        class NoProviderPerson(BaseProjection):
+        class NoProviderPerson(Projection, database=None, cache=None):
             person_id: str = Field(json_schema_extra={"identifier": True})
             first_name: str
 
         with pytest.raises(NotSupportedError):
-            test_domain.register(NoProviderPerson, database=None, cache=None)
+            test_domain.register(NoProviderPerson)

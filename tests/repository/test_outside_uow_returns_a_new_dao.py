@@ -1,9 +1,8 @@
-from protean import UnitOfWork
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, UnitOfWork
 from protean.fields import String
 
 
-class Note(BaseAggregate):
+class Note(Aggregate):
     body = String(max_length=100)
 
 

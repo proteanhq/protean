@@ -2,36 +2,33 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, CommandHandler, Event
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command, part_of=User):
     user_id: Identifier(identifier=True)
     email: String()
 
 
-class Activate(BaseCommand):
+class Activate(Command, part_of=User):
     user_id: Identifier(identifier=True)
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event, part_of=User):
     user_id: Identifier(identifier=True)
 
 
-class RegisterHandler(BaseCommandHandler):
+class RegisterHandler(CommandHandler, part_of=User):
     @handle(Register)
     def handle_register(self, command: Register):
         User(id=command.user_id, email=command.email, name="Test")
@@ -40,10 +37,10 @@ class RegisterHandler(BaseCommandHandler):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(Activate, part_of=User)
-    test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(RegisterHandler, part_of=User)
+    test_domain.register(Register)
+    test_domain.register(Activate)
+    test_domain.register(UserRegistered)
+    test_domain.register(RegisterHandler)
     test_domain.init(traverse=False)
 
 

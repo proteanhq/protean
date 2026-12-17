@@ -1,24 +1,23 @@
 from unittest import mock
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.application_service import BaseApplicationService, use_case
-from protean.core.event import BaseEvent
+from protean import Aggregate, ApplicationService, Event
+from protean.core.application_service import use_case
 from protean.fields import Identifier, String
 from protean.utils.globals import current_domain
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of=User):
     user_id: Identifier()
     email: String()
     name: String()
 
 
-class UserApplicationServices(BaseApplicationService):
+class UserApplicationServices(ApplicationService, part_of=User):
     @use_case
     def register_user(self, email: str, name: str) -> Identifier:
         user = User(email=email, name=name)
@@ -32,8 +31,8 @@ class UserApplicationServices(BaseApplicationService):
 @mock.patch("protean.utils.mixins.UnitOfWork.__exit__")
 def test_that_method_is_enclosed_in_uow(mock_exit, mock_enter, test_domain):
     test_domain.register(User)
-    test_domain.register(UserApplicationServices, part_of=User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(UserApplicationServices)
+    test_domain.register(Registered)
     test_domain.init(traverse=False)
 
     mock_parent = mock.Mock()

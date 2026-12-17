@@ -12,56 +12,55 @@ from functools import wraps
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.fields import DateTime, Float, HasMany, HasOne, Integer, Reference, String
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     placed_on: DateTime(default=datetime.now)
     line_items = HasMany("tests.repository.test_persistence_order.OrderItem")
     summary = HasOne("tests.repository.test_persistence_order.OrderSummary")
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity, part_of=Order):
     product: String(max_length=100)
     qty: Integer(default=1)
     order = Reference(Order)
 
 
-class OrderSummary(BaseEntity):
+class OrderSummary(Entity, part_of=Order):
     total: Float(default=0.0)
     order = Reference(Order)
 
 
-class Company(BaseAggregate):
+class Company(Aggregate):
     name: String(max_length=100)
     departments = HasMany("tests.repository.test_persistence_order.Department")
 
 
-class Department(BaseEntity):
+class Department(Entity, part_of=Company):
     name: String(max_length=100)
     employees = HasMany("tests.repository.test_persistence_order.Employee")
     company = Reference(Company)
 
 
-class Employee(BaseEntity):
+class Employee(Entity, part_of=Department):
     name: String(max_length=100)
     department = Reference(Department)
 
 
-class Shipment(BaseAggregate):
+class Shipment(Aggregate):
     tracking_id: String(max_length=50)
     manifest = HasOne("tests.repository.test_persistence_order.Manifest")
 
 
-class Manifest(BaseEntity):
+class Manifest(Entity, part_of=Shipment):
     description: String(max_length=200, default="")
     parcels = HasMany("tests.repository.test_persistence_order.Parcel")
     shipment = Reference(Shipment)
 
 
-class Parcel(BaseEntity):
+class Parcel(Entity, part_of=Manifest):
     weight: Float(default=1.0)
     manifest = Reference(Manifest)
 
@@ -69,16 +68,16 @@ class Parcel(BaseEntity):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderItem, part_of=Order)
-    test_domain.register(OrderSummary, part_of=Order)
+    test_domain.register(OrderItem)
+    test_domain.register(OrderSummary)
 
     test_domain.register(Company)
-    test_domain.register(Department, part_of=Company)
-    test_domain.register(Employee, part_of=Department)
+    test_domain.register(Department)
+    test_domain.register(Employee)
 
     test_domain.register(Shipment)
-    test_domain.register(Manifest, part_of=Shipment)
-    test_domain.register(Parcel, part_of=Manifest)
+    test_domain.register(Manifest)
+    test_domain.register(Parcel)
 
     test_domain.init(traverse=False)
 

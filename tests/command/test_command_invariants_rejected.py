@@ -7,8 +7,7 @@ services. A command takes rules on its data as field constraints and
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
+from protean import Aggregate, Command
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Identifier, String
@@ -17,7 +16,7 @@ from protean.fields.validators import MinLengthValidator
 HINT = "field constraints and `validators=[...]`"
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email = String()
 
 
@@ -33,8 +32,7 @@ def test_a_post_invariant_on_a_decorated_command_raises(test_domain):
 
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_is_set`") as exc:
 
-        @test_domain.command(part_of=User)
-        class Register:
+        class Register(Command, part_of=User):
             user_id = Identifier(identifier=True)
             name = String()
 
@@ -42,6 +40,8 @@ def test_a_post_invariant_on_a_decorated_command_raises(test_domain):
             def name_is_set(self):
                 if not self.name:
                     raise ValidationError({"name": ["is required"]})
+
+        test_domain.register(Register)
 
     assert str(exc.value).startswith("Command `Register` declares invariant")
 
@@ -51,8 +51,7 @@ def test_a_pre_invariant_on_a_decorated_command_raises(test_domain):
 
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_is_set`"):
 
-        @test_domain.command(part_of=User)
-        class Register:
+        class Register(Command, part_of=User):
             user_id = Identifier(identifier=True)
             name = String()
 
@@ -61,11 +60,13 @@ def test_a_pre_invariant_on_a_decorated_command_raises(test_domain):
                 if not self.name:
                     raise ValidationError({"name": ["is required"]})
 
+        test_domain.register(Register)
+
 
 def test_an_invariant_inherited_from_a_mixin_raises_and_names_the_subclass():
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_must_be_long`"):
 
-        class Register(NameMustBeLong, BaseCommand):
+        class Register(NameMustBeLong, Command):
             user_id = Identifier(identifier=True)
             name = String()
 
@@ -77,10 +78,11 @@ def test_an_invariant_inherited_from_a_mixin_raises_on_a_decorated_command(test_
         IncorrectUsageError, match="`Register`.*`name_must_be_long`"
     ) as exc:
 
-        @test_domain.command(part_of=User)
-        class Register(NameMustBeLong):
+        class Register(NameMustBeLong, Command, part_of=User):
             user_id = Identifier(identifier=True)
             name = String()
+
+        test_domain.register(Register)
 
     assert HINT in str(exc.value)
     assert test_domain.registry.commands == {}
@@ -89,7 +91,7 @@ def test_an_invariant_inherited_from_a_mixin_raises_on_a_decorated_command(test_
 def test_a_subclassed_command_raises_at_class_definition():
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_is_set`"):
 
-        class Register(BaseCommand):
+        class Register(Command):
             user_id = Identifier(identifier=True)
             name = String()
 
@@ -102,7 +104,7 @@ def test_a_subclassed_command_raises_at_class_definition():
 def test_an_invariant_wrapped_in_classmethod_or_staticmethod_raises(wrapper):
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_is_set`"):
 
-        class Register(BaseCommand):
+        class Register(Command):
             user_id = Identifier(identifier=True)
             name = String()
 
@@ -120,16 +122,17 @@ def test_an_inherited_invariant_wrapped_in_classmethod_or_staticmethod_raises(
 
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_is_set`"):
 
-        @test_domain.command(part_of=User)
-        class Register(Mixin):
+        class Register(Mixin, Command, part_of=User):
             user_id = Identifier(identifier=True)
             name = String()
+
+        test_domain.register(Register)
 
 
 def test_the_message_points_to_field_constraints_and_validators():
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class Register(BaseCommand):
+        class Register(Command):
             name = String()
 
             @invariant.post
@@ -143,10 +146,11 @@ def test_the_message_points_to_field_constraints_and_validators():
 def test_a_command_with_a_field_validator_registers_and_validates(test_domain):
     test_domain.register(User)
 
-    @test_domain.command(part_of=User)
-    class Register:
+    class Register(Command, part_of=User):
         user_id = Identifier(identifier=True)
         name = String(validators=[MinLengthValidator(3)])
+
+    test_domain.register(Register)
 
     test_domain.init(traverse=False)
 

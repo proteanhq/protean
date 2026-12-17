@@ -1,10 +1,10 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Date
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     ordered_on: Date()
 
 

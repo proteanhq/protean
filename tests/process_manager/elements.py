@@ -1,12 +1,9 @@
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Command, Event, ProcessManager
 from protean.fields import Float, Identifier, String
 from protean.utils.mixins import handle
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer_id: Identifier()
     total: Float()
     status: String(default="new")
@@ -20,7 +17,7 @@ class Order(BaseAggregate):
         return order
 
 
-class Payment(BaseAggregate):
+class Payment(Aggregate):
     order_id: Identifier()
     amount: Float()
     status: String(default="pending")
@@ -42,7 +39,7 @@ class Payment(BaseAggregate):
         return payment
 
 
-class Shipping(BaseAggregate):
+class Shipping(Aggregate):
     order_id: Identifier()
     status: String(default="pending")
 
@@ -53,38 +50,38 @@ class Shipping(BaseAggregate):
         return shipping
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event):
     order_id: Identifier()
     customer_id: Identifier()
     total: Float()
 
 
-class PaymentConfirmed(BaseEvent):
+class PaymentConfirmed(Event):
     payment_id: Identifier()
     order_id: Identifier()
     amount: Float()
 
 
-class PaymentFailed(BaseEvent):
+class PaymentFailed(Event):
     payment_id: Identifier()
     order_id: Identifier()
     reason: String()
 
 
-class ShipmentDelivered(BaseEvent):
+class ShipmentDelivered(Event):
     order_id: Identifier()
 
 
-class RequestPayment(BaseCommand):
+class RequestPayment(Command):
     order_id: Identifier()
     amount: Float()
 
 
-class CancelOrder(BaseCommand):
+class CancelOrder(Command):
     order_id: Identifier()
 
 
-class OrderFulfillmentPM(BaseProcessManager):
+class OrderFulfillmentPM(ProcessManager):
     order_id: Identifier()
     payment_id: Identifier()
     status: String(default="new")

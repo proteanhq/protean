@@ -1,14 +1,11 @@
 from datetime import datetime
 
-from protean import current_domain
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Aggregate, Event, Projection, Projector, current_domain
+from protean.core.projector import on
 from protean.fields import DateTime, Float, Identifier, String
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
 
@@ -19,38 +16,38 @@ class User(BaseAggregate):
         return user
 
 
-class Registered(BaseEvent):
+class Registered(Event):
     user_id: Identifier()
     email: String()
     name: String()
 
 
-class LoggedIn(BaseEvent):
+class LoggedIn(Event):
     user_id: Identifier()
 
 
-class LoggedOut(BaseEvent):
+class LoggedOut(Event):
     user_id: Identifier()
 
 
-class Token(BaseProjection):
+class Token(Projection):
     key: Identifier(identifier=True)
     id: Identifier(required=True)
     email: String(required=True)
 
 
-class FullUser(BaseProjection):
+class FullUser(Projection):
     email: String(identifier=True)
     name: String()
 
 
-class NewUserReport(BaseProjection):
+class NewUserReport(Projection):
     email: String(identifier=True)
     name: String()
     registered_at: DateTime(default=datetime.now)
 
 
-class TokenProjector(BaseProjector):
+class TokenProjector(Projector):
     @on(LoggedIn)
     def on_logged_in(self, event: LoggedIn):
         token = Token(id=event.user_id, email=event.email, key=event.key)
@@ -65,7 +62,7 @@ class TokenProjector(BaseProjector):
         current_domain.repository_for(Token)._dao.delete(token)
 
 
-class FullUserProjector(BaseProjector):
+class FullUserProjector(Projector):
     @on(Registered)
     def on_registered(self, event: Registered):
         pass
@@ -79,13 +76,13 @@ class FullUserProjector(BaseProjector):
         pass
 
 
-class NewUserProjector(BaseProjector):
+class NewUserProjector(Projector):
     @on(Registered)
     def on_registered(self, event: Registered):
         pass
 
 
-class Transaction(BaseAggregate):
+class Transaction(Aggregate):
     user_id: Identifier()
     amount: Float()
     at: DateTime(default=datetime.now)
@@ -97,19 +94,19 @@ class Transaction(BaseAggregate):
         return transaction
 
 
-class Transacted(BaseEvent):
+class Transacted(Event):
     user_id: Identifier()
     amount: Float()
     at: DateTime(default=datetime.now)
 
 
-class Balances(BaseProjection):
+class Balances(Projection):
     user_id: Identifier(identifier=True)
     name: String()
     balance: Float()
 
 
-class TransactionProjector(BaseProjector):
+class TransactionProjector(Projector):
     @on(Registered)
     def on_registered(self, event: Registered):
         balance = Balances(user_id=event.user_id, name=event.name, balance=0)

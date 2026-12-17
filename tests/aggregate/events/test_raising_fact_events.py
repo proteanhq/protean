@@ -1,30 +1,29 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Identifier, String
 
 
-class User(BaseAggregate):
+class User(Aggregate, fact_events=True):
     name: String(max_length=50, required=True)
     email: String(required=True)
     status: String(choices=["ACTIVE", "ARCHIVED"])
 
 
-class Member(BaseAggregate):
+class Member(Aggregate, fact_events=True):
     name: String(max_length=50, required=True)
 
 
-class MemberJoined(BaseEvent):
+class MemberJoined(Event, part_of=Member):
     member_id: Identifier(required=True)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, fact_events=True)
-    test_domain.register(Member, fact_events=True)
-    test_domain.register(MemberJoined, part_of=Member)
+    test_domain.register(User)
+    test_domain.register(Member)
+    test_domain.register(MemberJoined)
     test_domain.init(traverse=False)
 
 

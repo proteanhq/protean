@@ -8,11 +8,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Identifier, String
 from protean.utils import Processing
@@ -28,19 +24,19 @@ runs: list[str] = []
 handled_events: list[str] = []
 
 
-class Tagged(BaseEvent):
+class Tagged(Event):
     item_id: Identifier(required=True)
 
 
-class Item(BaseAggregate):
+class Item(Aggregate):
     name: String(max_length=50)
 
 
-class TagItem(BaseCommand):
+class TagItem(Command, part_of=Item):
     item_id: Identifier(identifier=True)
 
 
-class ItemHandlers(BaseCommandHandler):
+class ItemHandlers(CommandHandler, part_of=Item):
     @handle(TagItem)
     def tag(self, command: TagItem) -> set[str]:
         runs.append(command.item_id)
@@ -50,7 +46,7 @@ class ItemHandlers(BaseCommandHandler):
         return {command.item_id}
 
 
-class ItemEvents(BaseEventHandler):
+class ItemEvents(EventHandler, part_of=Item):
     @handle(Tagged)
     def on_tagged(self, event: Tagged) -> None:
         handled_events.append(event.item_id)
@@ -66,9 +62,9 @@ def register_elements(test_domain):
 
     test_domain.register(Item)
     test_domain.register(Tagged, part_of=Item)
-    test_domain.register(TagItem, part_of=Item)
-    test_domain.register(ItemHandlers, part_of=Item)
-    test_domain.register(ItemEvents, part_of=Item)
+    test_domain.register(TagItem)
+    test_domain.register(ItemHandlers)
+    test_domain.register(ItemEvents)
     test_domain.init(traverse=False)
 
     # An inactive store skips result serialization, so these tests would pass

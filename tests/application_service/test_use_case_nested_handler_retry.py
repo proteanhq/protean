@@ -9,28 +9,26 @@ from unittest.mock import patch
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.application_service import BaseApplicationService, use_case
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, ApplicationService, Command, CommandHandler
+from protean.core.application_service import use_case
 from protean.exceptions import ExpectedVersionError
 from protean.fields import Identifier, String
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     name: String(max_length=50)
 
 
-class WriteAccount(BaseCommand):
+class WriteAccount(Command, part_of=Account):
     account_id: Identifier(required=True)
 
 
 inner_runs = 0
 
 
-class AccountHandlers(BaseCommandHandler):
+class AccountHandlers(CommandHandler, part_of=Account):
     @handle(WriteAccount)
     def write(self, command: WriteAccount) -> None:
         global inner_runs
@@ -42,7 +40,7 @@ class AccountHandlers(BaseCommandHandler):
         )
 
 
-class AccountService(BaseApplicationService):
+class AccountService(ApplicationService, part_of=Account):
     @use_case
     def write(self, account_id: str) -> None:
         current_domain.process(WriteAccount(account_id=account_id), asynchronous=False)
@@ -60,9 +58,9 @@ def register_elements(test_domain):
     global inner_runs
     inner_runs = 0
     test_domain.register(Account)
-    test_domain.register(WriteAccount, part_of=Account)
-    test_domain.register(AccountHandlers, part_of=Account)
-    test_domain.register(AccountService, part_of=Account)
+    test_domain.register(WriteAccount)
+    test_domain.register(AccountHandlers)
+    test_domain.register(AccountService)
     test_domain.init(traverse=False)
 
 

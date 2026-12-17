@@ -3,30 +3,29 @@ from uuid import uuid4
 import pytest
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Entity, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, ValueObject
+from protean.fields import HasMany
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Location(BaseValueObject):
+class Location(ValueObject):
     latitude: float = 0.0
     longitude: float = 0.0
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: str = ""
     city: str = ""
-    location = ValueObject(Location)
+    location = ValueObjectField(Location)
 
 
-class Shop(BaseEntity):
+class Shop(Entity):
     name: str = ""
-    address = ValueObject(Address)
+    address = ValueObjectField(Address)
 
 
-class Mall(BaseAggregate):
+class Mall(Aggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),

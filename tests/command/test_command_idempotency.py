@@ -3,9 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import DuplicateCommandError
 from protean.fields import Identifier, String
 from protean.utils.idempotency import IdempotencyStore
@@ -15,18 +13,18 @@ from tests.shared import REDIS_URI
 REDIS_IDEMPOTENCY_URL = f"{REDIS_URI}/5"
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command, part_of=User):
     user_id: Identifier(identifier=True)
     email: String()
 
 
-class UserCommandHandlers(BaseCommandHandler):
+class UserCommandHandlers(CommandHandler, part_of=User):
     @handle(Register)
     def register(self, command: Register):
         # The tests read the key from this result to show the handler can access it.
@@ -39,8 +37,8 @@ class UserCommandHandlers(BaseCommandHandler):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(UserCommandHandlers, part_of=User)
+    test_domain.register(Register)
+    test_domain.register(UserCommandHandlers)
     test_domain.init(traverse=False)
 
 

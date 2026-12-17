@@ -3,18 +3,17 @@ from uuid import uuid4
 import pytest
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
-from protean.fields import HasMany, HasOne, Reference, ValueObject
+from protean import Aggregate, Entity, ValueObject
+from protean.fields import HasMany, HasOne, Reference
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: str = ""
     city: str = ""
 
 
-class Invoice(BaseAggregate):
+class Invoice(Aggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
@@ -22,10 +21,10 @@ class Invoice(BaseAggregate):
     number: str = ""
     line_items = HasMany("tests.repository.test_association_crud.LineItem")
     billing = HasOne("tests.repository.test_association_crud.BillingInfo")
-    shipping_address = ValueObject(Address)
+    shipping_address = ValueObjectField(Address)
 
 
-class LineItem(BaseEntity):
+class LineItem(Entity, part_of=Invoice):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
@@ -35,7 +34,7 @@ class LineItem(BaseEntity):
     invoice = Reference("tests.repository.test_association_crud.Invoice")
 
 
-class BillingInfo(BaseEntity):
+class BillingInfo(Entity, part_of=Invoice):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),
@@ -48,8 +47,8 @@ class BillingInfo(BaseEntity):
 def register_elements(test_domain):
     test_domain.register(Address)
     test_domain.register(Invoice)
-    test_domain.register(LineItem, part_of=Invoice)
-    test_domain.register(BillingInfo, part_of=Invoice)
+    test_domain.register(LineItem)
+    test_domain.register(BillingInfo)
     test_domain.init(traverse=False)
 
 

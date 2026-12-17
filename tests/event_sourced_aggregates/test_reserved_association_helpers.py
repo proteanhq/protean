@@ -3,57 +3,56 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
+from protean import Aggregate, Entity, Event
+from protean.core.aggregate import apply
 from protean.domain import Domain
 from protean.fields import HasMany, Identifier, String
 from protean.ir.builder import IRBuilder
 from protean.ir.diff import classify_changes, diff_ir
 
 
-class CartOpened(BaseEvent):
+class CartOpened(Event):
     cart_id: Identifier(required=True)
 
 
-class ItemAdded(BaseEvent):
+class ItemAdded(Event):
     """A retired event whose handler still calls ``add_items`` for the removed ``items`` association."""
 
     cart_id: Identifier(required=True)
     name: String(required=True)
 
 
-class ItemRemoved(BaseEvent):
+class ItemRemoved(Event):
     cart_id: Identifier(required=True)
     name: String(required=True)
 
 
-class ItemLookedUp(BaseEvent):
+class ItemLookedUp(Event):
     cart_id: Identifier(required=True)
     name: String(required=True)
 
 
-class ItemsFiltered(BaseEvent):
+class ItemsFiltered(Event):
     cart_id: Identifier(required=True)
     name: String(required=True)
 
 
-class GhostAdded(BaseEvent):
+class GhostAdded(Event):
     cart_id: Identifier(required=True)
     name: String(required=True)
 
 
-class AddOnAdded(BaseEvent):
+class AddOnAdded(Event):
     cart_id: Identifier(required=True)
     name: String(required=True)
 
 
-class NestedItemAdded(BaseEvent):
+class NestedItemAdded(Event):
     cart_id: Identifier(required=True)
     name: String(required=True)
 
 
-class CartItem(BaseEntity):
+class CartItem(Entity):
     name: String(max_length=50)
 
 
@@ -62,7 +61,7 @@ class CartItem(BaseEntity):
 helper_results: list = []
 
 
-class Cart(BaseAggregate):
+class Cart(Aggregate, event_sourced=True, reserved=["items", "add_on"]):
     cart_id: Identifier(identifier=True)
 
     @apply
@@ -106,7 +105,7 @@ class Cart(BaseAggregate):
         helper_results.append(self.add_items(CartItem(name=event.name)))
 
 
-class LiveCart(BaseAggregate):
+class LiveCart(Aggregate, event_sourced=True):
     """A cart that still has its ``items`` association."""
 
     cart_id: Identifier(identifier=True)
@@ -115,7 +114,7 @@ class LiveCart(BaseAggregate):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Cart, event_sourced=True, reserved=["items", "add_on"])
+    test_domain.register(Cart)
     for event_cls in (
         CartOpened,
         ItemAdded,
@@ -127,7 +126,7 @@ def register_elements(test_domain):
         NestedItemAdded,
     ):
         test_domain.register(event_cls, part_of=Cart)
-    test_domain.register(LiveCart, event_sourced=True)
+    test_domain.register(LiveCart)
     test_domain.register(CartItem, part_of=LiveCart)
     test_domain.init(traverse=False)
     helper_results.clear()
@@ -304,18 +303,21 @@ def _basket_domain(with_items: bool):
     if not with_items:
         options["reserved"] = ["items"]
 
-    @domain.event(part_of="Basket")
-    class BasketOpened:
+    class BasketOpened(Event, part_of="Basket"):
         basket_id = Identifier(required=True)
 
-    @domain.event(part_of="Basket")
-    class BasketItemAdded:
+    domain.register(BasketOpened)
+
+    class BasketItemAdded(Event, part_of="Basket"):
         basket_id = Identifier(required=True)
         name = String(required=True)
 
-    @domain.entity(part_of="Basket")
-    class BasketItem:
+    domain.register(BasketItemAdded)
+
+    class BasketItem(Entity, part_of="Basket"):
         name = String()
+
+    domain.register(BasketItem)
 
     @domain.aggregate(**options)
     class Basket:

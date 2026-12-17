@@ -1,20 +1,18 @@
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.upcaster import BaseUpcaster
+from protean import Aggregate, Event, Upcaster
 from protean.fields import String
 from protean.utils import DomainObjects
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name = String(max_length=100)
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event):
     __version__ = 2
     name = String()
 
 
-class UpcastOrderPlacedV1ToV2(BaseUpcaster):
+class UpcastOrderPlacedV1ToV2(Upcaster):
     def upcast(self, data):
         return data
 
@@ -91,21 +89,17 @@ class TestMalformedChainReportedByCheck:
         test_domain.register(Order, event_sourced=True)
         test_domain.register(OrderPlaced, part_of=Order)
 
-        class UpcastA(BaseUpcaster):
+        class UpcastA(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
             def upcast(self, data):
                 return data
 
-        class UpcastB(BaseUpcaster):
+        class UpcastB(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
             def upcast(self, data):
                 return data
 
         # Two upcasters for one event and one ``from_version`` make the chain malformed.
-        test_domain.upcaster(
-            UpcastA, event_type=OrderPlaced, from_version=1, to_version=2
-        )
-        test_domain.upcaster(
-            UpcastB, event_type=OrderPlaced, from_version=1, to_version=2
-        )
+        test_domain.register(UpcastA)
+        test_domain.register(UpcastB)
 
         result = test_domain.check(traverse=False)
 
@@ -133,20 +127,16 @@ class TestMalformedChainReportedByCheck:
         test_domain.register(Order, event_sourced=True)
         test_domain.register(OrderPlaced, part_of=Order)
 
-        class UpcastA(BaseUpcaster):
+        class UpcastA(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
             def upcast(self, data):
                 return data
 
-        class UpcastB(BaseUpcaster):
+        class UpcastB(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
             def upcast(self, data):
                 return data
 
-        test_domain.upcaster(
-            UpcastA, event_type=OrderPlaced, from_version=1, to_version=2
-        )
-        test_domain.upcaster(
-            UpcastB, event_type=OrderPlaced, from_version=1, to_version=2
-        )
+        test_domain.register(UpcastA)
+        test_domain.register(UpcastB)
 
         first = [
             e
@@ -165,13 +155,16 @@ class TestMalformedChainReportedByCheck:
         test_domain.register(Order, event_sourced=True)
         test_domain.register(OrderPlaced, part_of=Order)
 
-        class UpcastByName(BaseUpcaster):
+        class UpcastByName(
+            Upcaster,
+            event_type="OrderPlaced",
+            from_version=1,
+            to_version=2,
+        ):
             def upcast(self, data):
                 return data
 
-        test_domain.upcaster(
-            UpcastByName, event_type="OrderPlaced", from_version=1, to_version=2
-        )
+        test_domain.register(UpcastByName)
 
         result = test_domain.check(traverse=False)
 
@@ -189,13 +182,16 @@ class TestMalformedChainReportedByCheck:
         # ``AttributeError``.
         test_domain.register(Order, event_sourced=True)
 
-        class UpcastByName(BaseUpcaster):
+        class UpcastByName(
+            Upcaster,
+            event_type="Nonexistent",
+            from_version=1,
+            to_version=2,
+        ):
             def upcast(self, data):
                 return data
 
-        test_domain.upcaster(
-            UpcastByName, event_type="Nonexistent", from_version=1, to_version=2
-        )
+        test_domain.register(UpcastByName)
 
         result = test_domain.check(traverse=False)
 

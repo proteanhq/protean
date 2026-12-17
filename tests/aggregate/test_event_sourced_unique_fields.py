@@ -1,6 +1,6 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Identifier, String
 
@@ -9,9 +9,10 @@ class TestEventSourcedAggregateRefusesUniqueField:
     def test_decorator_raises_for_unique_field(self, test_domain):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @test_domain.aggregate(event_sourced=True)
-            class Account(BaseAggregate):
+            class Account(Aggregate, event_sourced=True):
                 email = String(unique=True, max_length=50)
+
+            test_domain.register(Account)
 
         message = str(exc.value)
         assert "`Account.email` declares `unique=True`" in message
@@ -19,48 +20,51 @@ class TestEventSourcedAggregateRefusesUniqueField:
         assert "cannot check a value across aggregates" in message
 
     def test_register_raises_for_unique_field(self, test_domain):
-        class Account(BaseAggregate):
+        class Account(Aggregate, event_sourced=True):
             email = String(unique=True, max_length=50)
 
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(Account, event_sourced=True)
+            test_domain.register(Account)
 
         assert "`Account.email` declares `unique=True`" in str(exc.value)
 
     def test_annotated_unique_field_raises(self, test_domain):
-        class Account(BaseAggregate):
+        class Account(Aggregate, event_sourced=True):
             email: String(unique=True, max_length=50)
 
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(Account, event_sourced=True)
+            test_domain.register(Account)
 
         assert "`Account.email` declares `unique=True`" in str(exc.value)
 
 
 class TestEventSourcedAggregateAcceptsIdentifier:
     def test_explicit_identifier_is_accepted(self, test_domain):
-        @test_domain.aggregate(event_sourced=True)
-        class Account(BaseAggregate):
+        class Account(Aggregate, event_sourced=True):
             code = String(identifier=True, max_length=20)
             name = String(max_length=50)
+
+        test_domain.register(Account)
 
         test_domain.init(traverse=False)
 
         assert Account.meta_.is_event_sourced is True
 
     def test_auto_identifier_is_accepted(self, test_domain):
-        @test_domain.aggregate(event_sourced=True)
-        class Account(BaseAggregate):
+        class Account(Aggregate, event_sourced=True):
             name = String(max_length=50)
+
+        test_domain.register(Account)
 
         test_domain.init(traverse=False)
 
         assert Account.meta_.is_event_sourced is True
 
     def test_identifier_field_type_is_accepted(self, test_domain):
-        @test_domain.aggregate(event_sourced=True)
-        class Account(BaseAggregate):
+        class Account(Aggregate, event_sourced=True):
             account_id = Identifier(identifier=True)
+
+        test_domain.register(Account)
 
         test_domain.init(traverse=False)
 
@@ -69,9 +73,10 @@ class TestEventSourcedAggregateAcceptsIdentifier:
 
 class TestStoredAggregateKeepsUniqueCheck:
     def test_second_save_of_same_value_raises(self, test_domain):
-        @test_domain.aggregate
-        class Account(BaseAggregate):
+        class Account(Aggregate):
             email = String(unique=True, max_length=50)
+
+        test_domain.register(Account)
 
         test_domain.init(traverse=False)
 

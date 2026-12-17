@@ -1,17 +1,13 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.entity import BaseEntity, invariant
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Command, Entity, Event, Projection, Query, ValueObject
+from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import HasOne, Identifier, String, ValueObject
+from protean.fields import HasOne, Identifier, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Email(BaseValueObject):
+class Email(ValueObject):
     address: String(required=True)
 
     @invariant.post(code="EMAIL_MALFORMED")
@@ -20,82 +16,82 @@ class Email(BaseValueObject):
             raise ValidationError({"address": ["is malformed"]})
 
 
-class Street(BaseValueObject):
+class Street(ValueObject):
     line: String(required=True)
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     city: String(required=True)
-    street = ValueObject(Street)
+    street = ValueObjectField(Street)
 
 
-class Profile(BaseEntity):
+class Profile(Entity):
     address: String()
-    email = ValueObject(Email)
+    email = ValueObjectField(Email)
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     address: String()
-    email = ValueObject(Email)
-    home = ValueObject(Address)
+    email = ValueObjectField(Email)
+    home = ValueObjectField(Address)
     profile = HasOne(Profile)
 
 
-class Register(BaseCommand):
+class Register(Command, part_of=User):
     address: String()
-    email = ValueObject(Email)
+    email = ValueObjectField(Email)
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of=User):
     address: String()
-    email = ValueObject(Email)
+    email = ValueObjectField(Email)
 
 
-class UserCard(BaseProjection):
+class UserCard(Projection):
     user_id = Identifier(identifier=True)
 
 
-class FindUser(BaseQuery):
+class FindUser(Query, part_of=UserCard):
     address: String()
-    email = ValueObject(Email)
+    email = ValueObjectField(Email)
 
 
-class Contact(BaseValueObject):
+class Contact(ValueObject):
     address: String()
-    email = ValueObject(Email, required=True)
+    email = ValueObjectField(Email, required=True)
 
 
-class ChangeEmail(BaseCommand):
+class ChangeEmail(Command, part_of=User):
     address: String()
-    email = ValueObject(Email, required=True)
-    home = ValueObject(Address)
+    email = ValueObjectField(Email, required=True)
+    home = ValueObjectField(Address)
 
 
-class EmailChanged(BaseEvent):
+class EmailChanged(Event, part_of=User):
     address: String()
-    email = ValueObject(Email, required=True)
-    home = ValueObject(Address)
+    email = ValueObjectField(Email, required=True)
+    home = ValueObjectField(Address)
 
 
-class FindByEmail(BaseQuery):
+class FindByEmail(Query, part_of=UserCard):
     address: String()
-    email = ValueObject(Email, required=True)
+    email = ValueObjectField(Email, required=True)
 
 
-class NamedContact(BaseValueObject):
-    email = ValueObject("Email", required=True)
+class NamedContact(ValueObject):
+    email = ValueObjectField("Email", required=True)
 
 
-class NamedChangeEmail(BaseCommand):
-    email = ValueObject("Email", required=True)
+class NamedChangeEmail(Command, part_of=User):
+    email = ValueObjectField("Email", required=True)
 
 
-class NamedEmailChanged(BaseEvent):
-    email = ValueObject("Email", required=True)
+class NamedEmailChanged(Event, part_of=User):
+    email = ValueObjectField("Email", required=True)
 
 
-class NamedFindByEmail(BaseQuery):
-    email = ValueObject("Email", required=True)
+class NamedFindByEmail(Query, part_of=UserCard):
+    email = ValueObjectField("Email", required=True)
 
 
 @pytest.fixture(autouse=True)
@@ -105,18 +101,18 @@ def register_elements(test_domain):
     test_domain.register(Address)
     test_domain.register(User)
     test_domain.register(Profile, part_of=User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Register)
+    test_domain.register(Registered)
     test_domain.register(UserCard)
-    test_domain.register(FindUser, part_of=UserCard)
+    test_domain.register(FindUser)
     test_domain.register(Contact)
-    test_domain.register(ChangeEmail, part_of=User)
-    test_domain.register(EmailChanged, part_of=User)
-    test_domain.register(FindByEmail, part_of=UserCard)
+    test_domain.register(ChangeEmail)
+    test_domain.register(EmailChanged)
+    test_domain.register(FindByEmail)
     test_domain.register(NamedContact)
-    test_domain.register(NamedChangeEmail, part_of=User)
-    test_domain.register(NamedEmailChanged, part_of=User)
-    test_domain.register(NamedFindByEmail, part_of=UserCard)
+    test_domain.register(NamedChangeEmail)
+    test_domain.register(NamedEmailChanged)
+    test_domain.register(NamedFindByEmail)
     test_domain.init(traverse=False)
 
 
@@ -251,7 +247,7 @@ def test_value_object_inside_a_value_object_built_by_the_caller():
 
 def test_unbound_descriptor_keeps_the_inner_keys():
     with pytest.raises(ValidationError) as exc:
-        ValueObject(Email)._load({"adress": "a@b.c"})
+        ValueObjectField(Email)._load({"adress": "a@b.c"})
 
     assert exc.value.messages == {
         "address": ["is required"],

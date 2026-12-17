@@ -1,7 +1,7 @@
 import pytest
 
+from protean import Query
 from protean.core.entity import invariant
-from protean.core.query import BaseQuery
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Identifier, String
 from protean.fields.validators import MinLengthValidator
@@ -23,14 +23,15 @@ def test_a_post_invariant_on_a_decorated_query_raises(test_domain):
         IncorrectUsageError, match="`GetOrders`.*`customer_is_set`"
     ) as exc:
 
-        @test_domain.query(part_of=OrderSummary)
-        class GetOrders:
+        class GetOrders(Query, part_of=OrderSummary):
             customer_id = Identifier()
 
             @invariant.post
             def customer_is_set(self):
                 if not self.customer_id:
                     raise ValidationError({"customer_id": ["is required"]})
+
+        test_domain.register(GetOrders)
 
     assert str(exc.value).startswith("Query `GetOrders` declares invariant")
 
@@ -40,13 +41,14 @@ def test_a_pre_invariant_on_a_decorated_query_raises(test_domain):
 
     with pytest.raises(IncorrectUsageError, match="`GetOrders`.*`customer_is_set`"):
 
-        @test_domain.query(part_of=OrderSummary)
-        class GetOrders:
+        class GetOrders(Query, part_of=OrderSummary):
             customer_id = Identifier()
 
             @invariant.pre
             def customer_is_set(self):
                 pass
+
+        test_domain.register(GetOrders)
 
 
 def test_an_invariant_inherited_from_a_mixin_raises_and_names_the_subclass():
@@ -54,7 +56,7 @@ def test_an_invariant_inherited_from_a_mixin_raises_and_names_the_subclass():
         IncorrectUsageError, match="`GetOrders`.*`customer_must_be_set`"
     ):
 
-        class GetOrders(CustomerMustBeSet, BaseQuery):
+        class GetOrders(CustomerMustBeSet, Query):
             customer_id = Identifier()
 
 
@@ -65,9 +67,10 @@ def test_an_invariant_inherited_from_a_mixin_raises_on_a_decorated_query(test_do
         IncorrectUsageError, match="`GetOrders`.*`customer_must_be_set`"
     ) as exc:
 
-        @test_domain.query(part_of=OrderSummary)
-        class GetOrders(CustomerMustBeSet):
+        class GetOrders(CustomerMustBeSet, Query, part_of=OrderSummary):
             customer_id = Identifier()
+
+        test_domain.register(GetOrders)
 
     assert "validators=" not in str(exc.value)
     assert test_domain.registry.queries == {}
@@ -76,7 +79,7 @@ def test_an_invariant_inherited_from_a_mixin_raises_on_a_decorated_query(test_do
 def test_a_subclassed_query_raises_at_class_definition():
     with pytest.raises(IncorrectUsageError, match="`GetOrders`.*`customer_is_set`"):
 
-        class GetOrders(BaseQuery):
+        class GetOrders(Query):
             customer_id = Identifier()
 
             @invariant.post
@@ -87,7 +90,7 @@ def test_a_subclassed_query_raises_at_class_definition():
 def test_the_message_leaves_out_the_command_and_event_hint():
     with pytest.raises(IncorrectUsageError) as exc:
 
-        class GetOrders(BaseQuery):
+        class GetOrders(Query):
             customer_id = Identifier()
 
             @invariant.post
@@ -103,9 +106,10 @@ def test_the_message_leaves_out_the_command_and_event_hint():
 def test_a_query_with_a_field_validator_registers_and_validates(test_domain):
     test_domain.register(OrderSummary)
 
-    @test_domain.query(part_of=OrderSummary)
-    class GetOrders:
+    class GetOrders(Query, part_of=OrderSummary):
         status = String(validators=[MinLengthValidator(3)])
+
+    test_domain.register(GetOrders)
 
     test_domain.init(traverse=False)
 

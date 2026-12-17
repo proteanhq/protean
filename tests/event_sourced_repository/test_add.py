@@ -2,19 +2,19 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
+from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event):
     id: Identifier(required=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     id: Identifier(identifier=True)
     email: String()
     name: String()
@@ -34,7 +34,7 @@ class User(BaseAggregate):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
+    test_domain.register(User)
     test_domain.register(UserRegistered, part_of=User)
     test_domain.init(traverse=False)
 

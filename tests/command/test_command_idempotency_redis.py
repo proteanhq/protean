@@ -8,9 +8,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import DuplicateCommandError
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
@@ -25,18 +23,18 @@ pytestmark = pytest.mark.redis
 call_counter = 0
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command, part_of=User):
     user_id: Identifier(identifier=True)
     email: String()
 
 
-class UserCommandHandlers(BaseCommandHandler):
+class UserCommandHandlers(CommandHandler, part_of=User):
     @handle(Register)
     def register(self, command: Register):
         global call_counter
@@ -51,8 +49,8 @@ def register_elements(test_domain):
     test_domain._idempotency_store = None
 
     test_domain.register(User)
-    test_domain.register(Register, part_of=User)
-    test_domain.register(UserCommandHandlers, part_of=User)
+    test_domain.register(Register)
+    test_domain.register(UserCommandHandlers)
     test_domain.init(traverse=False)
 
     yield
@@ -147,12 +145,12 @@ class TestFailureRecovery:
         test_domain._idempotency_store = None
 
         # A second handler for Register would fail with the multiple-handlers error.
-        class Activate(BaseCommand):
+        class Activate(Command, part_of=User):
             user_id: Identifier(identifier=True)
 
         fail_once = {"should_fail": True}
 
-        class ActivateHandlers(BaseCommandHandler):
+        class ActivateHandlers(CommandHandler, part_of=User):
             @handle(Activate)
             def activate(self, command: Activate):
                 if fail_once["should_fail"]:
@@ -160,8 +158,8 @@ class TestFailureRecovery:
                     raise RuntimeError("Transient error")
                 return {"user_id": command.user_id, "status": "success"}
 
-        test_domain.register(Activate, part_of=User)
-        test_domain.register(ActivateHandlers, part_of=User)
+        test_domain.register(Activate)
+        test_domain.register(ActivateHandlers)
         test_domain.init(traverse=False)
 
         identifier = str(uuid4())
@@ -233,13 +231,13 @@ class TestFullFlowIntegration:
         test_domain.config["idempotency"]["error_ttl"] = 1
         test_domain._idempotency_store = None
 
-        class UpdateEmail(BaseCommand):
+        class UpdateEmail(Command, part_of=User):
             user_id: Identifier(identifier=True)
             email: String()
 
         fail_flag = {"should_fail": True}
 
-        class UpdateEmailHandlers(BaseCommandHandler):
+        class UpdateEmailHandlers(CommandHandler, part_of=User):
             @handle(UpdateEmail)
             def update_email(self, command: UpdateEmail):
                 if fail_flag["should_fail"]:
@@ -247,8 +245,8 @@ class TestFullFlowIntegration:
                     raise RuntimeError("DB connection lost")
                 return {"email": command.email, "status": "updated"}
 
-        test_domain.register(UpdateEmail, part_of=User)
-        test_domain.register(UpdateEmailHandlers, part_of=User)
+        test_domain.register(UpdateEmail)
+        test_domain.register(UpdateEmailHandlers)
         test_domain.init(traverse=False)
 
         identifier = str(uuid4())
@@ -275,18 +273,18 @@ class TestFullFlowIntegration:
         assert result == result2
 
     def test_idempotency_key_passed_to_external_service(self, test_domain):
-        class ChargePayment(BaseCommand):
+        class ChargePayment(Command, part_of=User):
             user_id: Identifier(identifier=True)
             amount: String()
 
-        class ChargePaymentHandlers(BaseCommandHandler):
+        class ChargePaymentHandlers(CommandHandler, part_of=User):
             @handle(ChargePayment)
             def charge(self, command: ChargePayment):
                 key = command._metadata.headers.idempotency_key
                 return {"amount": command.amount, "external_key": key}
 
-        test_domain.register(ChargePayment, part_of=User)
-        test_domain.register(ChargePaymentHandlers, part_of=User)
+        test_domain.register(ChargePayment)
+        test_domain.register(ChargePaymentHandlers)
         test_domain.init(traverse=False)
 
         identifier = str(uuid4())

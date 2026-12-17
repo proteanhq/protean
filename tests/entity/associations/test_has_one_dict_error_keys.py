@@ -1,17 +1,18 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity, invariant
-from protean.core.value_object import BaseValueObject, value_object_from_entity
+from protean import Aggregate, Entity, ValueObject
+from protean.core.entity import invariant
+from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import HasOne, String, ValueObject
+from protean.fields import HasOne, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Email(BaseValueObject):
+class Email(ValueObject):
     address: String(required=True)
 
 
-class Badge(BaseEntity):
+class Badge(Entity):
     code: String(required=True)
 
     @invariant.post(code="BADGE_LOWERCASE")
@@ -20,7 +21,7 @@ class Badge(BaseEntity):
             raise ValidationError({"code": ["is lowercase"]})
 
 
-class Medal(BaseEntity):
+class Medal(Entity):
     code: String(required=True)
 
     @invariant.post(code="BADGE_LOWERCASE")
@@ -29,15 +30,15 @@ class Medal(BaseEntity):
             raise ValidationError({"code": ["is lowercase"]})
 
 
-class Profile(BaseEntity):
+class Profile(Entity):
     code: String()
-    email = ValueObject(Email)
+    email = ValueObjectField(Email)
     badge = HasOne(Medal)
 
 
-class User(BaseAggregate):
+class User(Aggregate, fact_events=True):
     code: String()
-    email = ValueObject(Email)
+    email = ValueObjectField(Email)
     badge = HasOne(Badge)
     profile = HasOne(Profile)
 
@@ -45,7 +46,7 @@ class User(BaseAggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Email)
-    test_domain.register(User, fact_events=True)
+    test_domain.register(User)
     test_domain.register(Profile, part_of=User)
     test_domain.register(Badge, part_of=User)
     test_domain.register(Medal, part_of=Profile)

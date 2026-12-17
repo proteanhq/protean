@@ -1,20 +1,19 @@
 import pytest
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.projection import BaseProjection
+from protean import Aggregate, Projection
 from protean.core.queryset import ReadOnlyQuerySet
 from protean.exceptions import NotSupportedError
 
 
-class PersonProjection(BaseProjection):
+class PersonProjection(Projection):
     person_id: str = Field(json_schema_extra={"identifier": True})
     first_name: str
     last_name: str | None = None
     age: int = 21
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     first_name: str
     last_name: str | None = None
     age: int = 21

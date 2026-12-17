@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from protean.core.subscriber import BaseSubscriber
+from protean import Subscriber
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
 from protean.utils import fqn
@@ -24,7 +24,7 @@ MESSAGE_ID = "msg-1"
 PAYLOAD = {"data": {}, "metadata": {"headers": {"id": MESSAGE_ID}}}
 
 
-class Forward(BaseSubscriber):
+class Forward(Subscriber):
     calls: list[dict] = []
 
     def __call__(self, payload: dict) -> None:
@@ -32,25 +32,25 @@ class Forward(BaseSubscriber):
         current_domain.brokers["default"].publish(OUT, {"n": 1})
 
 
-class ForwardNothing(BaseSubscriber):
+class ForwardNothing(Subscriber):
     calls: list[dict] = []
 
     def __call__(self, payload: dict) -> None:
         type(self).calls.append(payload)
 
 
-class ForwardInner(BaseSubscriber):
+class ForwardInner(Subscriber):
     def __call__(self, payload: dict) -> None:
         current_domain.brokers["default"].publish(OUT, {"inner": 1})
 
 
-class ForwardTwo(BaseSubscriber):
+class ForwardTwo(Subscriber):
     def __call__(self, payload: dict) -> None:
         current_domain.brokers["default"].publish(OUT, {"n": 1})
         current_domain.brokers["default"].publish(OUT, {"n": 2})
 
 
-class Outer(BaseSubscriber):
+class Outer(Subscriber):
     """Publish one message and hand the payload to ``ForwardInner``."""
 
     calls: list[dict] = []
@@ -61,7 +61,7 @@ class Outer(BaseSubscriber):
         dispatch_to_subscriber(ForwardInner, payload)
 
 
-class OuterOnSecondary(BaseSubscriber):
+class OuterOnSecondary(Subscriber):
     """``Outer`` with its marker in the ``secondary`` database."""
 
     def __call__(self, payload: dict) -> None:
@@ -69,14 +69,14 @@ class OuterOnSecondary(BaseSubscriber):
         dispatch_to_subscriber(ForwardInner, payload)
 
 
-class AroundSecondary(BaseSubscriber):
+class AroundSecondary(Subscriber):
     """Hand the payload to ``OuterOnSecondary``."""
 
     def __call__(self, payload: dict) -> None:
         dispatch_to_subscriber(OuterOnSecondary, payload)
 
 
-class Echo(BaseSubscriber):
+class Echo(Subscriber):
     """Publish the payload it receives back to its own stream."""
 
     calls: list[dict] = []
@@ -86,17 +86,17 @@ class Echo(BaseSubscriber):
         current_domain.brokers["default"].publish(IN, payload)
 
 
-class ForwardToSecondary(BaseSubscriber):
+class ForwardToSecondary(Subscriber):
     def __call__(self, payload: dict) -> None:
         current_domain.brokers["secondary"].publish(OUT, {"to": "secondary"})
 
 
-class ForwardThroughDomainBrokers(BaseSubscriber):
+class ForwardThroughDomainBrokers(Subscriber):
     def __call__(self, payload: dict) -> None:
         current_domain.brokers.publish(OUT, {"via": "domain"})
 
 
-class ForwardATimestamp(BaseSubscriber):
+class ForwardATimestamp(Subscriber):
     def __call__(self, payload: dict) -> None:
         current_domain.brokers["default"].publish(
             OUT, {"at": datetime(2026, 12, 12, 17, 0, tzinfo=UTC)}

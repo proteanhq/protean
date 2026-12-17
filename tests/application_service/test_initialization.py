@@ -1,16 +1,15 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.application_service import BaseApplicationService
+from protean import Aggregate, ApplicationService
 from protean.exceptions import NotSupportedError
 from protean.utils import _fully_qualified_name
 
 
-class DummyAggregate(BaseAggregate):
+class DummyAggregate(Aggregate):
     pass
 
 
-class DummyApplicationService(BaseApplicationService):
+class DummyApplicationService(ApplicationService):
     def do_application_process(self):
         print("Performing application process...")
 
@@ -18,7 +17,7 @@ class DummyApplicationService(BaseApplicationService):
 class TestApplicationServiceInitialization:
     def test_that_base_application_service_class_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError):
-            BaseApplicationService()
+            ApplicationService()
 
     def test_that_application_service_can_be_instantiated(self, test_domain):
         test_domain.register(DummyAggregate)
@@ -39,10 +38,11 @@ class TestApplicationServiceRegistration:
     def test_that_application_service_can_be_registered_via_annotations(
         self, test_domain
     ):
-        @test_domain.application_service(part_of=DummyAggregate)
-        class AnnotatedApplicationService:
+        class AnnotatedApplicationService(ApplicationService, part_of=DummyAggregate):
             def special_method(self):
                 pass
+
+        test_domain.register(AnnotatedApplicationService)
 
         assert (
             _fully_qualified_name(AnnotatedApplicationService)

@@ -2,32 +2,31 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.upcaster import BaseUpcaster
+from protean import Aggregate, Event, Upcaster
 from protean.exceptions import IncorrectUsageError
 from protean.fields import String
 from protean.fields.basic import Identifier
 from protean.utils.eventing import Message
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     order_id = Identifier(identifier=True)
 
 
 class TestVersionOption:
     def test_version_option_sets_version(self, test_domain):
-        @test_domain.event(part_of=Order, version=3)
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order, version=3):
             order_id = Identifier(identifier=True)
+
+        test_domain.register(OrderPlaced)
 
         assert OrderPlaced.__version__ == 3
 
     def test_version_option_via_register(self, test_domain):
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order, version=2):
             order_id = Identifier(identifier=True)
 
-        test_domain.register(OrderPlaced, part_of=Order, version=2)
+        test_domain.register(OrderPlaced)
 
         assert OrderPlaced.__version__ == 2
 
@@ -38,16 +37,18 @@ class TestVersionOption:
         `_derive_element_class` changes in place.
         """
 
-        @test_domain.event(part_of=Order, version=3)
-        class OrderPlaced:
+        class OrderPlaced(Event, part_of=Order, version=3):
             order_id = Identifier(identifier=True)
+
+        test_domain.register(OrderPlaced)
 
         assert OrderPlaced.__version__ == 3
 
     def test_version_option_feeds_type_string(self, test_domain):
-        @test_domain.event(part_of=Order, version=4)
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order, version=4):
             order_id = Identifier(identifier=True)
+
+        test_domain.register(OrderPlaced)
 
         test_domain.register(Order)
         test_domain.init(traverse=False)
@@ -55,24 +56,27 @@ class TestVersionOption:
         assert OrderPlaced.__type__ == "Test.OrderPlaced.v4"
 
     def test_class_attribute_still_works(self, test_domain):
-        @test_domain.event(part_of=Order)
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order):
             __version__ = 5
             order_id = Identifier(identifier=True)
+
+        test_domain.register(OrderPlaced)
 
         assert OrderPlaced.__version__ == 5
 
     def test_default_version_is_one(self, test_domain):
-        @test_domain.event(part_of=Order)
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order):
             order_id = Identifier(identifier=True)
+
+        test_domain.register(OrderPlaced)
 
         assert OrderPlaced.__version__ == 1
 
     def test_version_option_reflected_in_instance_metadata(self, test_domain):
-        @test_domain.event(part_of=Order, version=6)
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order, version=6):
             order_id = Identifier(identifier=True)
+
+        test_domain.register(OrderPlaced)
 
         test_domain.register(Order)
         test_domain.init(traverse=False)
@@ -85,66 +89,71 @@ class TestVersionOptionRejected:
     def test_both_forms_raise(self, test_domain):
         with pytest.raises(IncorrectUsageError, match="declares its version twice"):
 
-            @test_domain.event(part_of=Order, version=2)
-            class OrderPlaced(BaseEvent):
+            class OrderPlaced(Event, part_of=Order, version=2):
                 __version__ = 2
                 order_id = Identifier(identifier=True)
 
+            test_domain.register(OrderPlaced)
+
     def test_both_forms_raise_via_register(self, test_domain):
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order, version=2):
             __version__ = 2
             order_id = Identifier(identifier=True)
 
         with pytest.raises(IncorrectUsageError, match="declares its version twice"):
-            test_domain.register(OrderPlaced, part_of=Order, version=2)
+            test_domain.register(OrderPlaced)
 
     @pytest.mark.parametrize("bad", [0, -1, "3", 1.0])
     def test_invalid_version_option_raises(self, test_domain, bad):
         with pytest.raises(IncorrectUsageError, match="must be a positive integer"):
 
-            @test_domain.event(part_of=Order, version=bad)
-            class OrderPlaced(BaseEvent):
+            class OrderPlaced(Event, part_of=Order, version=bad):
                 order_id = Identifier(identifier=True)
+
+            test_domain.register(OrderPlaced)
 
     def test_boolean_version_option_rejected(self, test_domain):
         """`bool` is a subclass of `int` but is never a valid version."""
         with pytest.raises(IncorrectUsageError, match="must be a positive integer"):
 
-            @test_domain.event(part_of=Order, version=True)
-            class OrderPlaced(BaseEvent):
+            class OrderPlaced(Event, part_of=Order, version=True):
                 order_id = Identifier(identifier=True)
+
+            test_domain.register(OrderPlaced)
 
     @pytest.mark.parametrize("bad", [0, -1, True])
     def test_invalid_class_attribute_still_rejected(self, test_domain, bad):
         with pytest.raises(IncorrectUsageError, match="must be a positive integer"):
 
-            @test_domain.event(part_of=Order)
-            class OrderPlaced(BaseEvent):
+            class OrderPlaced(Event, part_of=Order):
                 __version__ = bad
                 order_id = Identifier(identifier=True)
+
+            test_domain.register(OrderPlaced)
 
 
 class TestVersionOptionWithUpcaster:
     def test_upcaster_chain_off_version_option_event(self, test_domain):
         """The upcaster's `to_version` matches the `vN` in the type string."""
 
-        @test_domain.event(part_of=Order, version=2)
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order, version=2):
             order_id = Identifier(identifier=True)
             currency = String(default="USD")
 
-        class UpcastOrderPlaced(BaseUpcaster):
+        test_domain.register(OrderPlaced)
+
+        class UpcastOrderPlaced(
+            Upcaster,
+            event_type=OrderPlaced,
+            from_version=1,
+            to_version=2,
+        ):
             def upcast(self, data: dict) -> dict:
                 data.setdefault("currency", "EUR")
                 return data
 
         test_domain.register(Order)
-        test_domain.register(
-            UpcastOrderPlaced,
-            event_type=OrderPlaced,
-            from_version=1,
-            to_version=2,
-        )
+        test_domain.register(UpcastOrderPlaced)
         test_domain.init(traverse=False)
 
         assert OrderPlaced.__type__ == "Test.OrderPlaced.v2"

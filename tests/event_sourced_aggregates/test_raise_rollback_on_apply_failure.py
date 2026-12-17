@@ -2,49 +2,49 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply, atomic_change
+from protean import Aggregate, Event
+from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
-from protean.core.event import BaseEvent
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Boolean, Float, Identifier, String
 
 
-class WalletOpened(BaseEvent):
+class WalletOpened(Event):
     wallet_id: Identifier(required=True)
 
 
-class AmountSet(BaseEvent):
+class AmountSet(Event):
     wallet_id: Identifier(required=True)
     amount: Float(required=True)
 
 
-class NoteAdded(BaseEvent):
+class NoteAdded(Event):
     wallet_id: Identifier(required=True)
     note: String(required=True)
 
 
-class WalletLocked(BaseEvent):
+class WalletLocked(Event):
     wallet_id: Identifier(required=True)
 
 
-class LabelChanged(BaseEvent):
+class LabelChanged(Event):
     wallet_id: Identifier(required=True)
     label: String(required=True)
 
 
-class Unhandled(BaseEvent):
+class Unhandled(Event):
     wallet_id: Identifier(required=True)
 
 
-class ChainStarted(BaseEvent):
+class ChainStarted(Event):
     wallet_id: Identifier(required=True)
 
 
-class ChainThenForbid(BaseEvent):
+class ChainThenForbid(Event):
     wallet_id: Identifier(required=True)
 
 
-class WalletAborted(BaseEvent):
+class WalletAborted(Event):
     wallet_id: Identifier(required=True)
 
 
@@ -52,7 +52,7 @@ class Abort(BaseException):
     pass
 
 
-class Wallet(BaseAggregate):
+class Wallet(Aggregate, event_sourced=True):
     wallet_id: Identifier(identifier=True)
     amount: Float(min_value=0.01)
     note: String(max_length=50)
@@ -117,7 +117,7 @@ class Wallet(BaseAggregate):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Wallet, event_sourced=True)
+    test_domain.register(Wallet)
     test_domain.register(WalletOpened, part_of=Wallet)
     test_domain.register(AmountSet, part_of=Wallet)
     test_domain.register(NoteAdded, part_of=Wallet)

@@ -16,46 +16,49 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Event,
+    ProcessManager,
+    Projection,
+    Projector,
+)
+from protean.core.projector import on
 from protean.exceptions import ValidationError
 from protean.fields import Identifier, String
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer = String()
 
 
-class PlaceOrder(BaseCommand):
+class PlaceOrder(Command, part_of=Order):
     order_id = Identifier(identifier=True)
     customer = String()
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id = Identifier()
     customer = String()
 
 
-class Reservation(BaseAggregate):
+class Reservation(Aggregate):
     order_id = Identifier()
 
 
-class ReserveStock(BaseCommand):
+class ReserveStock(Command, part_of=Reservation):
     order_id = Identifier(identifier=True)
 
 
-class StockReserved(BaseEvent):
+class StockReserved(Event, part_of=Reservation):
     order_id = Identifier()
 
 
-class OrderCommandHandler(BaseCommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> None:
         order = Order(id=command.order_id, customer=command.customer)
@@ -63,7 +66,7 @@ class OrderCommandHandler(BaseCommandHandler):
         current_domain.repository_for(Order).add(order)
 
 
-class ReservationCommandHandler(BaseCommandHandler):
+class ReservationCommandHandler(CommandHandler, part_of=Reservation):
     @handle(ReserveStock)
     def reserve(self, command: ReserveStock) -> None:
         reservation = Reservation(order_id=command.order_id)
@@ -71,7 +74,7 @@ class ReservationCommandHandler(BaseCommandHandler):
         current_domain.repository_for(Reservation).add(reservation)
 
 
-class FulfillmentSaga(BaseProcessManager):
+class FulfillmentSaga(ProcessManager):
     order_id = Identifier()
     status = String(default="new")
 
@@ -90,7 +93,7 @@ class FulfillmentSaga(BaseProcessManager):
         self.status = "reserved"
 
 
-class ExplodingSaga(BaseProcessManager):
+class ExplodingSaga(ProcessManager):
     """An order saga whose second step raises an error. A test checks that the error reaches the caller."""
 
     order_id = Identifier()
@@ -107,12 +110,16 @@ class ExplodingSaga(BaseProcessManager):
         raise ValidationError({"stock": ["boom"]})
 
 
-class OrderView(BaseProjection):
+class OrderView(Projection):
     order_id = Identifier(identifier=True)
     status = String()
 
 
-class OrderViewProjector(BaseProjector):
+class OrderViewProjector(
+    Projector,
+    projector_for=OrderView,
+    aggregates=[Order, Reservation],
+):
     """Create the order view on OrderPlaced and update it on StockReserved.
 
     The update's ``get()`` raises ObjectNotFoundError if the nested event's
@@ -135,13 +142,13 @@ class OrderViewProjector(BaseProjector):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(PlaceOrder)
+    test_domain.register(OrderPlaced)
     test_domain.register(Reservation)
-    test_domain.register(ReserveStock, part_of=Reservation)
-    test_domain.register(StockReserved, part_of=Reservation)
-    test_domain.register(OrderCommandHandler, part_of=Order)
-    test_domain.register(ReservationCommandHandler, part_of=Reservation)
+    test_domain.register(ReserveStock)
+    test_domain.register(StockReserved)
+    test_domain.register(OrderCommandHandler)
+    test_domain.register(ReservationCommandHandler)
     test_domain.init(traverse=False)
 
 
@@ -192,9 +199,7 @@ class TestReentrantCascade:
 
     def test_projector_create_before_update_ordering(self, test_domain):
         test_domain.register(OrderView)
-        test_domain.register(
-            OrderViewProjector, projector_for=OrderView, aggregates=[Order, Reservation]
-        )
+        test_domain.register(OrderViewProjector)
         _register_saga(test_domain, FulfillmentSaga)
 
         order_id = str(uuid4())

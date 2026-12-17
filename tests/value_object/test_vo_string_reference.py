@@ -14,11 +14,11 @@ from typing import get_args
 import pytest
 from pydantic import Field, computed_field
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.value_object import BaseValueObject, value_object_from_entity
+from protean import Aggregate, Event, ValueObject
+from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ConfigurationError, ValidationError
-from protean.fields import List, String, ValueObject
+from protean.fields import List, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import attributes, fields
 
 from . import vo_cross_module_address
@@ -32,11 +32,11 @@ from .vo_cross_module_geo import Geo as CrossModuleGeo
 
 
 def test_optional_descriptor_names_a_value_object_defined_later(test_domain):
-    class Address(BaseValueObject):
+    class Address(ValueObject):
         city = String()
-        geo = ValueObject("Geo")
+        geo = ValueObjectField("Geo")
 
-    class Geo(BaseValueObject):
+    class Geo(ValueObject):
         lat = String()
 
     test_domain.register(Address)
@@ -50,11 +50,11 @@ def test_optional_descriptor_names_a_value_object_defined_later(test_domain):
 
 
 def test_required_descriptor_names_a_value_object_defined_later(test_domain):
-    class Address(BaseValueObject):
+    class Address(ValueObject):
         city = String()
-        geo = ValueObject("Geo", required=True)
+        geo = ValueObjectField("Geo", required=True)
 
-    class Geo(BaseValueObject):
+    class Geo(ValueObject):
         lat = String()
 
     test_domain.register(Address)
@@ -69,11 +69,11 @@ def test_required_descriptor_names_a_value_object_defined_later(test_domain):
 
 
 def test_same_module_string_annotation_names_a_value_object(test_domain):
-    class Address(BaseValueObject):
+    class Address(ValueObject):
         city = String()
         geo: "Geo | None" = None
 
-    class Geo(BaseValueObject):
+    class Geo(ValueObject):
         lat = String()
 
     test_domain.register(Address)
@@ -114,8 +114,8 @@ def test_required_descriptor_names_a_value_object_from_another_module(test_domai
 
 
 def test_descriptor_names_a_value_object_by_fully_qualified_name(test_domain):
-    class Address(BaseValueObject):
-        geo = ValueObject("tests.value_object.vo_cross_module_geo.Geo")
+    class Address(ValueObject):
+        geo = ValueObjectField("tests.value_object.vo_cross_module_geo.Geo")
 
     test_domain.register(Address)
     test_domain.register(CrossModuleGeo)
@@ -125,13 +125,13 @@ def test_descriptor_names_a_value_object_by_fully_qualified_name(test_domain):
 
 
 def test_chain_of_names_resolves_in_any_order(test_domain):
-    class Outer(BaseValueObject):
-        address = ValueObject("Address")
+    class Outer(ValueObject):
+        address = ValueObjectField("Address")
 
-    class Address(BaseValueObject):
-        geo = ValueObject("Geo")
+    class Address(ValueObject):
+        geo = ValueObjectField("Geo")
 
-    class Geo(BaseValueObject):
+    class Geo(ValueObject):
         lat = String()
 
     test_domain.register(Outer)
@@ -144,16 +144,16 @@ def test_chain_of_names_resolves_in_any_order(test_domain):
 
 
 def test_embedding_aggregate_builds_shadow_fields_from_resolved_class(test_domain):
-    class Address(BaseValueObject):
+    class Address(ValueObject):
         city = String()
-        geo = ValueObject("Geo")
+        geo = ValueObjectField("Geo")
 
-    class Geo(BaseValueObject):
+    class Geo(ValueObject):
         lat = String()
 
-    class Customer(BaseAggregate):
+    class Customer(Aggregate):
         name = String()
-        addr = ValueObject(Address)
+        addr = ValueObjectField(Address)
 
     test_domain.register(Address)
     test_domain.register(Geo)
@@ -174,12 +174,12 @@ def test_embedding_aggregate_builds_shadow_fields_from_resolved_class(test_domai
 
 
 def test_value_object_without_string_reference_keeps_its_fields(test_domain):
-    class Geo(BaseValueObject):
+    class Geo(ValueObject):
         lat = String()
 
-    class Address(BaseValueObject):
+    class Address(ValueObject):
         city = String()
-        geo = ValueObject(Geo)
+        geo = ValueObjectField(Geo)
 
     container_fields = fields(Address)
     geo_field = container_fields["geo"]
@@ -195,9 +195,9 @@ def test_value_object_without_string_reference_keeps_its_fields(test_domain):
 
 
 def test_unknown_name_in_descriptor_fails_init(test_domain):
-    class Address(BaseValueObject):
+    class Address(ValueObject):
         city = String()
-        geo = ValueObject("Unknown")
+        geo = ValueObjectField("Unknown")
 
     test_domain.register(Address)
 
@@ -208,7 +208,7 @@ def test_unknown_name_in_descriptor_fails_init(test_domain):
 
 
 def test_unknown_name_in_string_annotation_fails_init(test_domain):
-    class Address(BaseValueObject):
+    class Address(ValueObject):
         city = String()
         geo: "Unknown | None" = None  # noqa: F821
 
@@ -223,7 +223,7 @@ def test_unknown_name_in_string_annotation_fails_init(test_domain):
 
 
 def test_unknown_name_report_leaves_out_builtin_names(test_domain):
-    class Address(BaseValueObject):
+    class Address(ValueObject):
         geo: "list[Unknown] | None" = None  # noqa: F821
 
     test_domain.register(Address)
@@ -236,7 +236,7 @@ def test_unknown_name_report_leaves_out_builtin_names(test_domain):
 
 
 def test_unknown_name_report_leaves_out_module_names(test_domain):
-    class Address(BaseValueObject):
+    class Address(ValueObject):
         geo: "CrossModuleGeo | Unknown | None" = None  # noqa: F821
 
     test_domain.register(Address)
@@ -249,10 +249,10 @@ def test_unknown_name_report_leaves_out_module_names(test_domain):
 
 
 def test_unknown_name_report_leaves_out_names_local_to_the_function(test_domain):
-    class Local(BaseValueObject):
+    class Local(ValueObject):
         lat = String()
 
-    class Address(BaseValueObject):
+    class Address(ValueObject):
         geo: "Local | Unknown | None" = None  # noqa: F821
 
     test_domain.register(Address)
@@ -267,7 +267,7 @@ def test_unknown_name_report_leaves_out_names_local_to_the_function(test_domain)
 def test_unknown_name_in_a_class_from_an_unloaded_module_fails_init(test_domain):
     address_cls = type(
         "Address",
-        (BaseValueObject,),
+        (ValueObject,),
         {
             "__module__": "not_a_loaded_module",
             "__annotations__": {"geo": "Unknown | None"},
@@ -283,11 +283,11 @@ def test_unknown_name_in_a_class_from_an_unloaded_module_fails_init(test_domain)
 
 
 def test_unknown_name_in_an_embedded_value_object_is_reported_on_it(test_domain):
-    class Outer(BaseValueObject):
-        address = ValueObject("Address")
+    class Outer(ValueObject):
+        address = ValueObjectField("Address")
 
-    class Address(BaseValueObject):
-        geo = ValueObject("Unknown")
+    class Address(ValueObject):
+        geo = ValueObjectField("Unknown")
 
     test_domain.register(Outer)
     test_domain.register(Address)
@@ -300,8 +300,8 @@ def test_unknown_name_in_an_embedded_value_object_is_reported_on_it(test_domain)
 
 
 def test_second_init_reports_an_unknown_name_once(test_domain):
-    class Address(BaseValueObject):
-        geo = ValueObject("Unknown")
+    class Address(ValueObject):
+        geo = ValueObjectField("Unknown")
 
     test_domain.register(Address)
 
@@ -330,7 +330,7 @@ def test_init_after_the_module_supplies_an_unknown_name_succeeds(
 
 
 def test_computed_field_naming_an_unknown_type_fails_init(test_domain):
-    class Address(BaseValueObject):
+    class Address(ValueObject):
         city = String()
 
         @computed_field
@@ -346,24 +346,24 @@ def test_computed_field_naming_an_unknown_type_fails_init(test_domain):
     assert "`Address` names an undefined type" in str(exc.value)
 
 
-def _geo_class() -> type[BaseValueObject]:
-    class Geo(BaseValueObject):
+def _geo_class() -> type[ValueObject]:
+    class Geo(ValueObject):
         lat = String()
 
     return Geo
 
 
-def _other_geo_class() -> type[BaseValueObject]:
-    class Geo(BaseValueObject):
+def _other_geo_class() -> type[ValueObject]:
+    class Geo(ValueObject):
         lng = String()
 
     return Geo
 
 
 def test_name_shared_by_two_value_objects_fails_init(test_domain):
-    class Address(BaseValueObject):
+    class Address(ValueObject):
         city = String()
-        geo = ValueObject("Geo")
+        geo = ValueObjectField("Geo")
 
     test_domain.register(Address)
     test_domain.register(_geo_class())
@@ -382,8 +382,8 @@ def test_registered_value_object_wins_over_a_local_class_with_the_same_name(
     class Geo:
         lat: str
 
-    class Address(BaseValueObject):
-        geo = ValueObject("Geo")
+    class Address(ValueObject):
+        geo = ValueObjectField("Geo")
 
     registered_geo = _geo_class()
     test_domain.register(Address)
@@ -404,13 +404,13 @@ def test_registered_value_object_wins_over_a_local_class_with_the_same_name(
 def test_descriptor_naming_a_class_that_is_not_a_value_object_fails_init(
     test_domain, target
 ):
-    class Owner(BaseAggregate):
+    class Owner(Aggregate):
         name = String()
 
     DT = datetime  # noqa: F841
 
-    class Address(BaseValueObject):
-        held_by = ValueObject("Owner" if target == "aggregate" else "DT")
+    class Address(ValueObject):
+        held_by = ValueObjectField("Owner" if target == "aggregate" else "DT")
 
     test_domain.register(Owner)
     test_domain.register(Address)
@@ -423,15 +423,15 @@ def test_descriptor_naming_a_class_that_is_not_a_value_object_fails_init(
 
 
 def test_unregistered_value_object_embedded_in_an_aggregate_resolves(test_domain):
-    class Address(BaseValueObject):
+    class Address(ValueObject):
         city = String()
-        geo = ValueObject("Geo")
+        geo = ValueObjectField("Geo")
 
-    class Geo(BaseValueObject):
+    class Geo(ValueObject):
         lat = String()
 
-    class Customer(BaseAggregate):
-        addr = ValueObject(Address)
+    class Customer(Aggregate):
+        addr = ValueObjectField(Address)
 
     test_domain.register(Geo)
     test_domain.register(Customer)
@@ -447,8 +447,8 @@ def test_descriptor_naming_an_alias_over_value_objects_fails_init(test_domain, a
     other_geo_cls = _other_geo_class()
     GeoAlias = list[geo_cls] if alias == "list" else geo_cls | other_geo_cls  # noqa: F841
 
-    class Address(BaseValueObject):
-        geo = ValueObject("GeoAlias", required=True)
+    class Address(ValueObject):
+        geo = ValueObjectField("GeoAlias", required=True)
 
     test_domain.register(Address)
 
@@ -459,11 +459,11 @@ def test_descriptor_naming_an_alias_over_value_objects_fails_init(test_domain, a
 
 
 def test_descriptor_annotation_keeps_its_default_after_init(test_domain):
-    class Geo(BaseValueObject):
+    class Geo(ValueObject):
         lat = String()
 
-    class Address(BaseValueObject):
-        geo: ValueObject("Geo", required=True) = Geo(lat="1")
+    class Address(ValueObject):
+        geo: ValueObjectField("Geo", required=True) = Geo(lat="1")
 
     test_domain.register(Geo)
     test_domain.register(Address)
@@ -473,10 +473,10 @@ def test_descriptor_annotation_keeps_its_default_after_init(test_domain):
 
 
 def test_descriptor_annotation_keeps_its_alias_after_init(test_domain):
-    class Address(BaseValueObject):
-        geo: ValueObject("Geo") = Field(None, alias="g")
+    class Address(ValueObject):
+        geo: ValueObjectField("Geo") = Field(None, alias="g")
 
-    class Geo(BaseValueObject):
+    class Geo(ValueObject):
         lat = String()
 
     test_domain.register(Geo)
@@ -487,8 +487,8 @@ def test_descriptor_annotation_keeps_its_alias_after_init(test_domain):
 
 
 def test_field_typed_as_the_value_object_base_class_passes_init(test_domain):
-    class Holder(BaseValueObject):
-        payload: BaseValueObject | None = None
+    class Holder(ValueObject):
+        payload: ValueObject | None = None
 
     test_domain.register(Holder)
     test_domain.init(traverse=False)
@@ -497,15 +497,15 @@ def test_field_typed_as_the_value_object_base_class_passes_init(test_domain):
 
 
 def test_unregistered_value_object_in_an_aggregate_list_resolves(test_domain):
-    class Address(BaseValueObject):
+    class Address(ValueObject):
         city = String()
-        geo = ValueObject("Geo")
+        geo = ValueObjectField("Geo")
 
-    class Geo(BaseValueObject):
+    class Geo(ValueObject):
         lat = String()
 
-    class Customer(BaseAggregate):
-        addresses = List(content_type=ValueObject(Address))
+    class Customer(Aggregate):
+        addresses = List(content_type=ValueObjectField(Address))
 
     test_domain.register(Geo)
     test_domain.register(Customer)
@@ -518,16 +518,16 @@ def test_unregistered_value_object_in_an_aggregate_list_resolves(test_domain):
 def test_complete_value_object_rebuilds_after_the_value_object_it_embeds(
     test_domain,
 ):
-    class Geo(BaseValueObject):
+    class Geo(ValueObject):
         lat = String()
 
-    class Address(BaseValueObject):
-        geo = ValueObject("Geo")
+    class Address(ValueObject):
+        geo = ValueObjectField("Geo")
 
-    class Outer(BaseValueObject):
+    class Outer(ValueObject):
         address: Address | None = None
 
-    class Geo(BaseValueObject):  # noqa: F811
+    class Geo(ValueObject):  # noqa: F811
         lng = String()
 
     test_domain.register(Geo)
@@ -540,16 +540,16 @@ def test_complete_value_object_rebuilds_after_the_value_object_it_embeds(
 
 
 def test_value_object_naming_a_rebuilt_value_object_rebuilds_after_it(test_domain):
-    class Geo(BaseValueObject):
+    class Geo(ValueObject):
         lat = String()
 
-    class Outer(BaseValueObject):
-        address = ValueObject("Address")
+    class Outer(ValueObject):
+        address = ValueObjectField("Address")
 
-    class Address(BaseValueObject):
-        geo = ValueObject("Geo")
+    class Address(ValueObject):
+        geo = ValueObjectField("Geo")
 
-    class Geo(BaseValueObject):  # noqa: F811
+    class Geo(ValueObject):  # noqa: F811
         lng = String()
 
     test_domain.register(Outer)
@@ -562,24 +562,24 @@ def test_value_object_naming_a_rebuilt_value_object_rebuilds_after_it(test_domai
 
 
 def test_elements_embedding_a_rebuilt_value_object_rebuild(test_domain):
-    class Geo(BaseValueObject):
+    class Geo(ValueObject):
         lat = String()
 
-    class Address(BaseValueObject):
-        geo = ValueObject("Geo")
+    class Address(ValueObject):
+        geo = ValueObjectField("Geo")
 
-    class Geo(BaseValueObject):  # noqa: F811
+    class Geo(ValueObject):  # noqa: F811
         lng = String()
 
-    class Customer(BaseAggregate):
+    class Customer(Aggregate):
         address: Address | None = None
 
-    class Moved(BaseEvent):
+    class Moved(Event, part_of=Customer):
         address: Address | None = None
 
     test_domain.register(Geo)
     test_domain.register(Customer)
-    test_domain.register(Moved, part_of=Customer)
+    test_domain.register(Moved)
     test_domain.init(traverse=False)
 
     for cls in (Customer, Moved):
@@ -588,27 +588,27 @@ def test_elements_embedding_a_rebuilt_value_object_rebuild(test_domain):
 
 
 def test_value_object_projected_from_an_entity_rebuilds(test_domain):
-    class Geo(BaseValueObject):
+    class Geo(ValueObject):
         lat = String()
 
-    class Address(BaseValueObject):
-        geo = ValueObject("Geo")
+    class Address(ValueObject):
+        geo = ValueObjectField("Geo")
 
-    class Geo(BaseValueObject):  # noqa: F811
+    class Geo(ValueObject):  # noqa: F811
         lng = String()
 
-    class Customer(BaseAggregate):
+    class Customer(Aggregate):
         name = String()
-        address = ValueObject(Address)
+        address = ValueObjectField(Address)
 
     CustomerValueObject = value_object_from_entity(Customer)
 
-    class Registered(BaseEvent):
-        customer = ValueObject(CustomerValueObject)
+    class Registered(Event, part_of=Customer):
+        customer = ValueObjectField(CustomerValueObject)
 
     test_domain.register(Geo)
     test_domain.register(Customer)
-    test_domain.register(Registered, part_of=Customer)
+    test_domain.register(Registered)
     test_domain.init(traverse=False)
 
     projected = CustomerValueObject(name="a", address={"geo": {"lng": "2"}})
@@ -618,8 +618,8 @@ def test_value_object_projected_from_an_entity_rebuilds(test_domain):
 def test_descriptor_name_found_later_in_the_module_as_a_plain_class_fails_init(
     test_domain, monkeypatch
 ):
-    class Address(BaseValueObject):
-        geo = ValueObject("LaterGeo", required=True)
+    class Address(ValueObject):
+        geo = ValueObjectField("LaterGeo", required=True)
 
     class LaterGeo:
         pass
@@ -636,7 +636,7 @@ def test_descriptor_name_found_later_in_the_module_as_a_plain_class_fails_init(
 def test_annotation_found_later_in_the_module_as_a_plain_class_fails_init(
     test_domain, monkeypatch
 ):
-    class Address(BaseValueObject):
+    class Address(ValueObject):
         geo: "LaterGeo"
 
     class LaterGeo:

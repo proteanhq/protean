@@ -13,8 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.subscriber import BaseSubscriber
+from protean import Aggregate, Subscriber
 from protean.domain import Processing
 from protean.exceptions import ConfigurationError, InsufficientDataError
 from protean.fields import String
@@ -31,11 +30,11 @@ STREAM = "payments"
 MESSAGE_ID = "billing::payment-42-0"
 
 
-class Receipt(BaseAggregate):
+class Receipt(Aggregate):
     reference = String(max_length=50)
 
 
-class RecordReceipt(BaseSubscriber):
+class RecordReceipt(Subscriber, stream=STREAM, idempotent=True):
     calls: list[dict] = []
 
     def __call__(self, payload: dict) -> None:
@@ -45,14 +44,14 @@ class RecordReceipt(BaseSubscriber):
         )
 
 
-class AuditReceipt(BaseSubscriber):
+class AuditReceipt(Subscriber):
     calls: list[dict] = []
 
     def __call__(self, payload: dict) -> None:
         type(self).calls.append(payload)
 
 
-class SaveThenFail(BaseSubscriber):
+class SaveThenFail(Subscriber):
     calls: list[dict] = []
 
     def __call__(self, payload: dict) -> None:
@@ -63,7 +62,7 @@ class SaveThenFail(BaseSubscriber):
         raise RuntimeError("downstream failure")
 
 
-class SeesItsMarker(BaseSubscriber):
+class SeesItsMarker(Subscriber):
     marked_during_call: list[bool] = []
 
     def __call__(self, payload: dict) -> None:
@@ -73,7 +72,7 @@ class SeesItsMarker(BaseSubscriber):
         )
 
 
-class RecordingErrors(BaseSubscriber):
+class RecordingErrors(Subscriber):
     calls: list[dict] = []
     errors: list[Exception] = []
 
@@ -185,7 +184,7 @@ class TestMarkerStorage:
     def test_marker_tables_exist_for_every_named_provider(self, test_domain):
         test_domain.config["databases"]["other"] = {"provider": "memory"}
         test_domain.register(Receipt)
-        test_domain.register(RecordReceipt, stream=STREAM, idempotent=True)
+        test_domain.register(RecordReceipt)
         test_domain.register(
             AuditReceipt, stream=STREAM, idempotent=True, database="other"
         )

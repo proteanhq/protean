@@ -1,9 +1,6 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Event, EventHandler, ProcessManager
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
@@ -73,20 +70,20 @@ def test_handle_decorator_preserves_end_attribute(test_domain):
 
 
 def test_handle_decorator_backward_compat_with_event_handlers(test_domain):
-    class UserRegistered(BaseEvent):
+    class UserRegistered(Event):
         user_id: Identifier()
 
-    class User(BaseAggregate):
+    class User(Aggregate):
         name: String()
 
-    class UserEventHandlers(BaseEventHandler):
+    class UserEventHandlers(EventHandler, part_of=User):
         @handle(UserRegistered)
         def on_registered(self, event: UserRegistered) -> None:
             pass
 
     test_domain.register(User)
     test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(UserEventHandlers, part_of=User)
+    test_domain.register(UserEventHandlers)
     test_domain.init(traverse=False)
 
     assert UserRegistered.__type__ in UserEventHandlers._handlers
@@ -109,10 +106,10 @@ def test_handlers_recorded_in_process_manager(test_domain):
 
 
 def test_handle_with_dict_correlate():
-    class SomeEvent(BaseEvent):
+    class SomeEvent(Event):
         ext_order_id: Identifier()
 
-    class DictCorrelatePM(BaseProcessManager):
+    class DictCorrelatePM(ProcessManager):
         my_order_id: Identifier()
 
         @handle(SomeEvent, start=True, correlate={"my_order_id": "ext_order_id"})

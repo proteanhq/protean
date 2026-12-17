@@ -4,9 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, Event
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 from protean.utils import Processing, fqn
@@ -20,25 +18,25 @@ from protean.utils.eventing import (
 from protean.utils.globals import g
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Login(BaseCommand):
+class Login(Command, part_of=User):
     user_id: Identifier(identifier=True)
 
 
-class LoggedIn(BaseEvent):
+class LoggedIn(Event, part_of=User):
     user_id: Identifier(identifier=True)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(Login, part_of=User)
-    test_domain.register(LoggedIn, part_of=User)
+    test_domain.register(Login)
+    test_domain.register(LoggedIn)
     test_domain.init(traverse=False)
 
 
@@ -70,11 +68,11 @@ class TestMetadataVersion:
         assert command._metadata.domain.version == 1
 
     def test_overridden_version(self, test_domain):
-        class Logout(BaseCommand):
+        class Logout(Command, part_of=User):
             __version__ = 2
             user_id: Identifier(identifier=True)
 
-        test_domain.register(Logout, part_of=User)
+        test_domain.register(Logout)
         test_domain.init(traverse=False)
 
         command = Logout(user_id=str(uuid4()))
@@ -82,9 +80,10 @@ class TestMetadataVersion:
         assert Logout.__type__ == "Test.Logout.v2"
 
     def test_version_option(self, test_domain):
-        @test_domain.command(part_of=User, version=3)
-        class Logout(BaseCommand):
+        class Logout(Command, part_of=User, version=3):
             user_id: Identifier(identifier=True)
+
+        test_domain.register(Logout)
 
         test_domain.init(traverse=False)
 
@@ -94,10 +93,11 @@ class TestMetadataVersion:
     def test_version_option_and_class_attribute_conflict(self, test_domain):
         with pytest.raises(IncorrectUsageError, match="declares its version twice"):
 
-            @test_domain.command(part_of=User, version=2)
-            class Login(BaseCommand):
+            class Login(Command, part_of=User, version=2):
                 __version__ = 2
                 user_id: Identifier(identifier=True)
+
+            test_domain.register(Login)
 
 
 class TestMetadataAsynchronous:

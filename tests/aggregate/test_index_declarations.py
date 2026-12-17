@@ -5,12 +5,8 @@ The DDL rendering tests are in ``tests/adapters``.
 
 import pytest
 
-from protean import Index, Q
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.entity import BaseEntity
+from protean import Aggregate, DatabaseModel, Entity, Index, Projection, Q
 from protean.core.index import RENDERED_INDEX_DIALECTS, RawIndex
-from protean.core.projection import BaseProjection
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, Integer, String
 
@@ -58,13 +54,15 @@ class TestIndexAPI:
 
 class TestIndexDecoratorOption:
     def test_indexes_stored_on_meta(self, test_domain):
-        @test_domain.aggregate(
-            indexes=[Index("status", "priority"), Index("message_id", unique=True)]
-        )
-        class Job(BaseAggregate):
+        class Job(
+            Aggregate,
+            indexes=[Index("status", "priority"), Index("message_id", unique=True)],
+        ):
             status = String(max_length=32)
             priority = Integer()
             message_id = String(max_length=64)
+
+        test_domain.register(Job)
 
         test_domain.init(traverse=False)
 
@@ -73,40 +71,48 @@ class TestIndexDecoratorOption:
         assert Job.meta_.indexes[1].unique is True
 
     def test_default_is_empty(self, test_domain):
-        @test_domain.aggregate
-        class Plain(BaseAggregate):
+        class Plain(Aggregate):
             name = String(max_length=32)
+
+        test_domain.register(Plain)
 
         test_domain.init(traverse=False)
         assert Plain.meta_.indexes == ()
 
     def test_indexes_supported_on_entities(self, test_domain):
-        @test_domain.aggregate
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             name = String(max_length=32)
 
-        @test_domain.entity(part_of=Order, indexes=[Index("sku", unique=True)])
-        class Item(BaseEntity):
+        test_domain.register(Order)
+
+        class Item(Entity, part_of=Order, indexes=[Index("sku", unique=True)]):
             sku = String(max_length=64)
+
+        test_domain.register(Item)
 
         test_domain.init(traverse=False)
         assert len(Item.meta_.indexes) == 1
 
     def test_indexes_supported_on_projections(self, test_domain):
-        @test_domain.projection(indexes=[Index("status"), Index("ref", unique=True)])
-        class OrderView(BaseProjection):
+        class OrderView(
+            Projection,
+            indexes=[Index("status"), Index("ref", unique=True)],
+        ):
             id = Identifier(identifier=True)
             status = String(max_length=32)
             ref = String(max_length=64)
+
+        test_domain.register(OrderView)
 
         test_domain.init(traverse=False)
         assert len(OrderView.meta_.indexes) == 2
 
     def test_projection_index_validates_fields(self, test_domain):
-        @test_domain.projection(indexes=[Index("ghost")])
-        class BadView(BaseProjection):
+        class BadView(Projection, indexes=[Index("ghost")]):
             id = Identifier(identifier=True)
             status = String(max_length=32)
+
+        test_domain.register(BadView)
 
         with pytest.raises(IncorrectUsageError, match="unknown"):
             test_domain.init(traverse=False)
@@ -119,43 +125,48 @@ class TestIndexValidation:
     """
 
     def test_unknown_field_rejected(self, test_domain):
-        @test_domain.aggregate(indexes=[Index("nonexistent")])
-        class Job(BaseAggregate):
+        class Job(Aggregate, indexes=[Index("nonexistent")]):
             status = String(max_length=32)
+
+        test_domain.register(Job)
 
         with pytest.raises(IncorrectUsageError, match="unknown"):
             test_domain.init(traverse=False)
 
     def test_desc_must_be_subset_of_fields(self, test_domain):
-        @test_domain.aggregate(indexes=[Index("status", desc=("priority",))])
-        class Job(BaseAggregate):
+        class Job(Aggregate, indexes=[Index("status", desc=("priority",))]):
             status = String(max_length=32)
             priority = Integer()
+
+        test_domain.register(Job)
 
         with pytest.raises(IncorrectUsageError, match="desc"):
             test_domain.init(traverse=False)
 
     def test_unknown_include_field_rejected(self, test_domain):
-        @test_domain.aggregate(indexes=[Index("status", include=("ghost",))])
-        class Job(BaseAggregate):
+        class Job(Aggregate, indexes=[Index("status", include=("ghost",))]):
             status = String(max_length=32)
+
+        test_domain.register(Job)
 
         with pytest.raises(IncorrectUsageError, match="include"):
             test_domain.init(traverse=False)
 
     def test_non_index_entry_rejected(self, test_domain):
-        @test_domain.aggregate(indexes=["status"])
-        class Job(BaseAggregate):
+        class Job(Aggregate, indexes=["status"]):
             status = String(max_length=32)
+
+        test_domain.register(Job)
 
         with pytest.raises(IncorrectUsageError, match="Index"):
             test_domain.init(traverse=False)
 
     @pytest.mark.parametrize("indexes", [Index("status"), False, 0, "", set()])
     def test_indexes_must_be_a_list(self, test_domain, indexes):
-        @test_domain.aggregate(indexes=indexes)
-        class Job(BaseAggregate):
+        class Job(Aggregate, indexes=indexes):
             status = String(max_length=32)
+
+        test_domain.register(Job)
 
         with pytest.raises(IncorrectUsageError, match="must be a list"):
             test_domain.init(traverse=False)
@@ -176,41 +187,45 @@ class TestRawIndexOnDomainElementRefused:
     def test_aggregate(self, test_domain):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @test_domain.aggregate(indexes=[self.RAW])
-            class Order(BaseAggregate):
+            class Order(Aggregate, indexes=[self.RAW]):
                 name = String(max_length=32)
+
+            test_domain.register(Order)
 
         self._assert_names_the_database_model(exc, "Order")
 
     def test_entity(self, test_domain):
-        @test_domain.aggregate
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             name = String(max_length=32)
+
+        test_domain.register(Order)
 
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @test_domain.entity(part_of=Order, indexes=[Index("sku"), self.RAW])
-            class Item(BaseEntity):
+            class Item(Entity, part_of=Order, indexes=[Index("sku"), self.RAW]):
                 sku = String(max_length=64)
+
+            test_domain.register(Item)
 
         self._assert_names_the_database_model(exc, "Item")
 
     def test_projection(self, test_domain):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @test_domain.projection(indexes=[self.RAW])
-            class OrderView(BaseProjection):
+            class OrderView(Projection, indexes=[self.RAW]):
                 id = Identifier(identifier=True)
                 name = String(max_length=32)
+
+            test_domain.register(OrderView)
 
         self._assert_names_the_database_model(exc, "OrderView")
 
     def test_register(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate, indexes=[self.RAW]):
             name = String(max_length=32)
 
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(Order, indexes=[self.RAW])
+            test_domain.register(Order)
 
         self._assert_names_the_database_model(exc, "Order")
 
@@ -218,25 +233,29 @@ class TestRawIndexOnDomainElementRefused:
     def test_a_raw_index_outside_a_list(self, test_domain, wrap):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @test_domain.aggregate(indexes=wrap(self.RAW))
-            class Order(BaseAggregate):
+            class Order(Aggregate, indexes=wrap(self.RAW)):
                 name = String(max_length=32)
+
+            test_domain.register(Order)
 
         self._assert_names_the_database_model(exc, "Order")
 
     def test_portable_indexes_pass_init_on_every_element(self, test_domain):
-        @test_domain.aggregate(indexes=[Index("status")])
-        class Order(BaseAggregate):
+        class Order(Aggregate, indexes=[Index("status")]):
             status = String(max_length=32)
 
-        @test_domain.entity(part_of=Order, indexes=[Index("sku")])
-        class Item(BaseEntity):
+        test_domain.register(Order)
+
+        class Item(Entity, part_of=Order, indexes=[Index("sku")]):
             sku = String(max_length=64)
 
-        @test_domain.projection(indexes=[Index("status")])
-        class OrderView(BaseProjection):
+        test_domain.register(Item)
+
+        class OrderView(Projection, indexes=[Index("status")]):
             id = Identifier(identifier=True)
             status = String(max_length=32)
+
+        test_domain.register(OrderView)
 
         test_domain.init(traverse=False)
 
@@ -249,41 +268,47 @@ class TestDatabaseModelIndexes:
     """A database model's ``indexes`` holds only raw SQL indexes."""
 
     def test_raw_index_stored_on_model_meta(self, test_domain):
-        @test_domain.aggregate
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             tags = String(max_length=32)
+
+        test_domain.register(Order)
 
         raw = Index.from_sql(
             "postgresql", "CREATE INDEX ix_tags ON orders USING gin (tags)"
         )
 
-        @test_domain.database_model(part_of=Order, indexes=[raw])
-        class OrderModel(BaseDatabaseModel):
+        class OrderModel(DatabaseModel, part_of=Order, indexes=[raw]):
             pass
+
+        test_domain.register(OrderModel)
 
         assert list(OrderModel.meta_.indexes) == [raw]
 
     def test_default_is_empty(self, test_domain):
-        @test_domain.aggregate
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             status = String(max_length=32)
 
-        @test_domain.database_model(part_of=Order)
-        class OrderModel(BaseDatabaseModel):
+        test_domain.register(Order)
+
+        class OrderModel(DatabaseModel, part_of=Order):
             pass
+
+        test_domain.register(OrderModel)
 
         assert OrderModel.meta_.indexes == ()
 
     def test_portable_index_refused(self, test_domain):
-        @test_domain.aggregate
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             status = String(max_length=32)
+
+        test_domain.register(Order)
 
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @test_domain.database_model(part_of=Order, indexes=[Index("status")])
-            class OrderModel(BaseDatabaseModel):
+            class OrderModel(DatabaseModel, part_of=Order, indexes=[Index("status")]):
                 pass
+
+            test_domain.register(OrderModel)
 
         message = str(exc.value)
         assert "OrderModel" in message
@@ -300,24 +325,28 @@ class TestDatabaseModelIndexes:
         ],
     )
     def test_indexes_must_be_a_list(self, test_domain, indexes):
-        @test_domain.aggregate
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             status = String(max_length=32)
+
+        test_domain.register(Order)
 
         with pytest.raises(IncorrectUsageError, match="must be a list"):
 
-            @test_domain.database_model(part_of=Order, indexes=indexes)
-            class OrderModel(BaseDatabaseModel):
+            class OrderModel(DatabaseModel, part_of=Order, indexes=indexes):
                 pass
 
+            test_domain.register(OrderModel)
+
     def test_indexes_of_none_means_no_index(self, test_domain):
-        @test_domain.aggregate
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             status = String(max_length=32)
 
-        @test_domain.database_model(part_of=Order, indexes=None)
-        class OrderModel(BaseDatabaseModel):
+        test_domain.register(Order)
+
+        class OrderModel(DatabaseModel, part_of=Order, indexes=None):
             pass
+
+        test_domain.register(OrderModel)
 
         test_domain.init(traverse=False)
 
@@ -332,13 +361,15 @@ class TestRawIndexDialectValidation:
     """
 
     def _register(self, test_domain, raw):
-        @test_domain.aggregate
-        class Job(BaseAggregate):
+        class Job(Aggregate):
             status = String(max_length=32)
 
-        @test_domain.database_model(part_of=Job, indexes=[raw])
-        class JobModel(BaseDatabaseModel):
+        test_domain.register(Job)
+
+        class JobModel(DatabaseModel, part_of=Job, indexes=[raw]):
             pass
+
+        test_domain.register(JobModel)
 
         return JobModel
 
@@ -407,17 +438,20 @@ class TestRawIndexDialectAgainstDatabaseType:
     """A raw index names a dialect that the model's ``database_type`` applies."""
 
     def _register(self, test_domain, database_type, dialect):
-        @test_domain.aggregate
-        class Job(BaseAggregate):
+        class Job(Aggregate):
             status = String(max_length=32)
 
-        @test_domain.database_model(
+        test_domain.register(Job)
+
+        class JobModel(
+            DatabaseModel,
             part_of=Job,
             database_type=database_type,
             indexes=[Index.from_sql(dialect, "CREATE INDEX x ON job (status)")],
-        )
-        class JobModel(BaseDatabaseModel):
+        ):
             pass
+
+        test_domain.register(JobModel)
 
         return JobModel
 

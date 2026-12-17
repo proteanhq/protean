@@ -11,10 +11,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Aggregate, Event, Projection, Projector
+from protean.core.projector import on
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, ObjectNotFoundError
 from protean.fields import Identifier, Integer, String
@@ -34,20 +32,20 @@ from protean.utils.globals import current_domain
 from tests.shared import FrozenClock, provider_adapter
 
 
-class Product(BaseAggregate):
+class Product(Aggregate):
     name = String()
 
 
-class ReviewApproved(BaseEvent):
+class ReviewApproved(Event):
     product_id = Identifier()
 
 
-class ProductStats(BaseProjection):
+class ProductStats(Projection):
     product_id = Identifier(identifier=True)
     total_reviews = Integer(default=0)
 
 
-class RatingProjector(BaseProjector):
+class RatingProjector(Projector):
     """Count the approved reviews of a product by adding one per event, which is not idempotent."""
 
     @on(ReviewApproved)
@@ -226,7 +224,12 @@ class TestConsumeIdempotency:
             test_domain._infrastructure.initialize_processed_messages()
 
 
-class FlakyProjector(BaseProjector):
+class FlakyProjector(
+    Projector,
+    projector_for=ProductStats,
+    aggregates=[Product],
+    idempotent=True,
+):
     """Writes the read model, then crashes before commit on its first delivery."""
 
     _failed = {"done": False}
@@ -311,12 +314,7 @@ class TestConsumeIdempotencyRelational:
         test_domain.register(Product)
         test_domain.register(ReviewApproved, part_of=Product)
         test_domain.register(ProductStats)
-        test_domain.register(
-            FlakyProjector,
-            projector_for=ProductStats,
-            aggregates=[Product],
-            idempotent=True,
-        )
+        test_domain.register(FlakyProjector)
         test_domain.init(traverse=False)
         _create_tables(test_domain)
 

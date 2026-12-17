@@ -1,27 +1,26 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields import String
 from protean.fields.basic import Identifier
 from protean.utils.reflection import fields
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class UserLoggedIn(BaseEvent):
+class UserLoggedIn(Event, part_of=User):
     user_id: Identifier(identifier=True)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
-    test_domain.register(UserLoggedIn, part_of=User)
+    test_domain.register(User)
+    test_domain.register(UserLoggedIn)
     test_domain.init(traverse=False)
 
 
@@ -38,11 +37,11 @@ def test_event_definition_without_aggregate_or_stream(test_domain):
 
 
 def test_that_abstract_events_can_be_defined_without_aggregate_or_stream(test_domain):
-    class AbstractEvent(BaseEvent):
+    class AbstractEvent(Event, abstract=True):
         foo: String()
 
     try:
-        test_domain.register(AbstractEvent, abstract=True)
+        test_domain.register(AbstractEvent)
     except Exception:
         pytest.fail(
             "Abstract events should be definable without being associated with an aggregate or a stream"
@@ -50,10 +49,10 @@ def test_that_abstract_events_can_be_defined_without_aggregate_or_stream(test_do
 
 
 def test_that_abstract_events_cannot_be_instantiated(test_domain):
-    class AbstractEvent(BaseEvent):
+    class AbstractEvent(Event, abstract=True):
         foo: String()
 
-    test_domain.register(AbstractEvent, abstract=True)
+    test_domain.register(AbstractEvent)
     test_domain.init(traverse=False)
 
     with pytest.raises(NotSupportedError) as exc:
@@ -65,10 +64,10 @@ def test_that_abstract_events_cannot_be_instantiated(test_domain):
 
 
 def test_that_abstract_events_cannot_be_built_with_model_construct(test_domain):
-    class AbstractEvent(BaseEvent):
+    class AbstractEvent(Event, abstract=True):
         foo: String()
 
-    test_domain.register(AbstractEvent, abstract=True)
+    test_domain.register(AbstractEvent)
     test_domain.init(traverse=False)
 
     with pytest.raises(NotSupportedError) as exc:
@@ -80,10 +79,10 @@ def test_that_abstract_events_cannot_be_built_with_model_construct(test_domain):
 
 
 def test_that_truthy_abstract_flag_also_refuses_instantiation(test_domain):
-    class AbstractEvent(BaseEvent):
+    class AbstractEvent(Event, abstract=1):
         foo: String()
 
-    test_domain.register(AbstractEvent, abstract=1)
+    test_domain.register(AbstractEvent)
     test_domain.init(traverse=False)
 
     with pytest.raises(NotSupportedError) as exc:
@@ -95,14 +94,14 @@ def test_that_truthy_abstract_flag_also_refuses_instantiation(test_domain):
 
 
 def test_that_concrete_subclass_of_abstract_event_can_be_instantiated(test_domain):
-    class AbstractEvent(BaseEvent):
+    class AbstractEvent(Event, abstract=True):
         foo: String()
 
-    class ConcreteEvent(AbstractEvent):
+    class ConcreteEvent(AbstractEvent, part_of=User):
         bar: String()
 
-    test_domain.register(AbstractEvent, abstract=True)
-    test_domain.register(ConcreteEvent, part_of=User)
+    test_domain.register(AbstractEvent)
+    test_domain.register(ConcreteEvent)
     test_domain.init(traverse=False)
 
     event = ConcreteEvent(foo="foo-value", bar="bar-value")
@@ -125,26 +124,26 @@ class TestPublishedOption:
         assert UserLoggedIn.meta_.published is False
 
     def test_published_true_is_accepted(self, test_domain):
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=User, published=True):
             order_id: Identifier(identifier=True)
 
-        test_domain.register(OrderPlaced, part_of=User, published=True)
+        test_domain.register(OrderPlaced)
 
         assert OrderPlaced.meta_.published is True
 
     def test_published_false_is_accepted(self, test_domain):
-        class InternalEvent(BaseEvent):
+        class InternalEvent(Event, part_of=User, published=False):
             data: String()
 
-        test_domain.register(InternalEvent, part_of=User, published=False)
+        test_domain.register(InternalEvent)
 
         assert InternalEvent.meta_.published is False
 
     def test_invalid_published_raises_error(self, test_domain):
-        class BadEvent(BaseEvent):
+        class BadEvent(Event, part_of=User, published="yes"):
             data: String()
 
         with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(BadEvent, part_of=User, published="yes")
+            test_domain.register(BadEvent)
 
         assert "invalid `published` option" in exc.value.args[0]

@@ -2,9 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, String
 from protean.ir.diagnostics import DiagnosticCode
@@ -14,22 +12,22 @@ from protean.utils.mixins import handle
 counter = 0
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command):
     user_id: Identifier(identifier=True)
     email: String()
 
 
-class Login(BaseCommand):
+class Login(Command):
     user_id: Identifier()
 
 
-class UserCommandHandlers(BaseCommandHandler):
+class UserCommandHandlers(CommandHandler):
     @handle(Register)
     def register(self, event: Register) -> None:
         global counter

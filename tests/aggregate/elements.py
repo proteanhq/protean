@@ -1,8 +1,6 @@
 from datetime import datetime
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.repository import BaseRepository
+from protean import Aggregate, Entity, Repository
 from protean.fields import (
     Auto,
     DateTime,
@@ -15,32 +13,32 @@ from protean.fields import (
 )
 
 
-class Role(BaseAggregate):
+class Role(Aggregate):
     name: String(max_length=15, required=True)
     created_on: DateTime(default=datetime.today())
 
 
-class RoleClone(BaseAggregate):
+class RoleClone(Aggregate):
     name: String(max_length=15, required=True)
     created_on: DateTime(default=datetime.today())
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)
 
 
-class PersonRepository(BaseRepository):
+class PersonRepository(Repository):
     pass
 
 
-class PersonAutoSSN(BaseAggregate):
+class PersonAutoSSN(Aggregate):
     ssn: Auto(identifier=True)
     name: String(max_length=25)
 
 
-class PersonExplicitID(BaseAggregate):
+class PersonExplicitID(Aggregate):
     ssn: String(max_length=36, identifier=True)
     name: String(max_length=25)
 
@@ -49,7 +47,7 @@ class SubclassRole(Role):
     pass
 
 
-class AbstractRole(BaseAggregate):
+class AbstractRole(Aggregate):
     foo: String(max_length=25)
 
 
@@ -57,44 +55,44 @@ class ConcreteRole(AbstractRole):
     bar: String(max_length=25)
 
 
-class Post(BaseAggregate):
+class Post(Aggregate):
     content: Text(required=True)
     comments = HasMany("tests.aggregate.elements.Comment")
     author = Reference("tests.aggregate.elements.Author")
 
 
-class Comment(BaseEntity):
+class Comment(Entity):
     content: Text()
     added_on: DateTime()
 
     post = Reference("tests.aggregate.elements.Post")
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     email: String(required=True, max_length=255, unique=True, identifier=True)
     password: String(required=True, max_length=255)
     username: String(max_length=255, unique=True)
     author = HasOne("tests.aggregate.elements.Author")
 
 
-class Author(BaseEntity):
+class Author(Entity):
     first_name: String(required=True, max_length=25)
     last_name: String(max_length=25)
     account = Reference("tests.aggregate.elements.Account")
 
 
-class Profile(BaseEntity):
+class Profile(Entity):
     about_me: Text()
     account = Reference("tests.aggregate.elements.Account")
 
 
-class AccountWithId(BaseAggregate):
+class AccountWithId(Aggregate):
     email: String(required=True, max_length=255, unique=True)
     password: String(required=True, max_length=255)
     username: String(max_length=255, unique=True)
     author = HasOne("tests.aggregate.elements.Author")
 
 
-class ProfileWithAccountId(BaseEntity):
+class ProfileWithAccountId(Entity):
     about_me: Text()
     account = Reference("tests.aggregate.elements.AccountWithId")

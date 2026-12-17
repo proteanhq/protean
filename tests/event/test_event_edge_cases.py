@@ -1,21 +1,20 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.exceptions import IncorrectUsageError
 from protean.ir.diagnostics import DiagnosticCode
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name: str | None = None
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event):
     order_id: str | None = None
     name: str | None = None
 
 
-class UnregisteredEvent(BaseEvent):
+class UnregisteredEvent(Event):
     data: str | None = None
 
 

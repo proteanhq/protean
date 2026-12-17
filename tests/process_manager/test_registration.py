@@ -1,6 +1,6 @@
 import pytest
 
-from protean.core.process_manager import BaseProcessManager
+from protean import ProcessManager
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields import Identifier, String
 from protean.utils import _fully_qualified_name
@@ -31,7 +31,7 @@ def register_elements(test_domain):
 
 def test_base_process_manager_cannot_be_instantiated():
     with pytest.raises(NotSupportedError):
-        BaseProcessManager()
+        ProcessManager()
 
 
 def test_registering_a_process_manager_manually(test_domain):
@@ -52,13 +52,13 @@ def test_registering_a_process_manager_manually(test_domain):
 
 
 def test_registering_a_process_manager_via_decorator(test_domain):
-    @test_domain.process_manager(
+    class SimplePM(
+        ProcessManager,
         stream_categories=[
             "test::order",
             "test::payment",
-        ]
-    )
-    class SimplePM:
+        ],
+    ):
         order_id: Identifier()
         status: String(default="new")
 
@@ -67,23 +67,22 @@ def test_registering_a_process_manager_via_decorator(test_domain):
             self.order_id = event.order_id
             self.status = "started"
 
+    test_domain.register(SimplePM)
+
     test_domain.init(traverse=False)
 
     assert _fully_qualified_name(SimplePM) in test_domain.registry.process_managers
 
 
 def test_process_manager_requires_at_least_one_start_handler(test_domain):
-    class BadPM(BaseProcessManager):
+    class BadPM(ProcessManager, stream_categories=["test::order"]):
         order_id: Identifier()
 
         @handle(OrderPlaced, correlate="order_id")
         def on_order_placed(self, event: OrderPlaced) -> None:
             pass
 
-    test_domain.register(
-        BadPM,
-        stream_categories=["test::order"],
-    )
+    test_domain.register(BadPM)
 
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.init(traverse=False)
@@ -92,17 +91,14 @@ def test_process_manager_requires_at_least_one_start_handler(test_domain):
 
 
 def test_process_manager_requires_correlate_on_handlers(test_domain):
-    class BadPM(BaseProcessManager):
+    class BadPM(ProcessManager, stream_categories=["test::order"]):
         order_id: Identifier()
 
         @handle(OrderPlaced, start=True)
         def on_order_placed(self, event: OrderPlaced) -> None:
             pass
 
-    test_domain.register(
-        BadPM,
-        stream_categories=["test::order"],
-    )
+    test_domain.register(BadPM)
 
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.init(traverse=False)
@@ -111,17 +107,14 @@ def test_process_manager_requires_correlate_on_handlers(test_domain):
 
 
 def test_process_manager_handler_must_target_events(test_domain):
-    class BadPM(BaseProcessManager):
+    class BadPM(ProcessManager, stream_categories=["test::order"]):
         order_id: Identifier()
 
         @handle("not_a_class", start=True, correlate="order_id")
         def on_something(self, event) -> None:
             pass
 
-    test_domain.register(
-        BadPM,
-        stream_categories=["test::order"],
-    )
+    test_domain.register(BadPM)
 
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.init(traverse=False)
@@ -149,7 +142,7 @@ def test_process_manager_options(test_domain):
 
 
 def test_process_manager_stream_categories_inferred_from_events(test_domain):
-    class InferredPM(BaseProcessManager):
+    class InferredPM(ProcessManager):
         order_id: Identifier()
 
         @handle(OrderPlaced, start=True, correlate="order_id")
@@ -180,14 +173,14 @@ def test_process_manager_appears_in_registry(test_domain):
 
 
 def test_abstract_process_manager_cannot_be_instantiated(test_domain):
-    class AbstractPM(BaseProcessManager):
+    class AbstractPM(ProcessManager, abstract=True):
         some_field: String()
 
         @handle(OrderPlaced, start=True, correlate="order_id")
         def on_order(self, event: OrderPlaced) -> None:
             pass
 
-    test_domain.register(AbstractPM, abstract=True)
+    test_domain.register(AbstractPM)
 
     with pytest.raises(NotSupportedError) as exc:
         AbstractPM(some_field="test")
@@ -198,28 +191,28 @@ def test_abstract_process_manager_cannot_be_instantiated(test_domain):
 
 
 def test_unprefixed_stream_categories_get_the_domain_name_prefix(test_domain):
-    class UnprefixedPM(BaseProcessManager):
+    class UnprefixedPM(ProcessManager, stream_categories=["order", "custom::stream"]):
         order_id: Identifier()
 
         @handle(OrderPlaced, start=True, correlate="order_id")
         def on_order_placed(self, event: OrderPlaced) -> None:
             self.order_id = event.order_id
 
-    test_domain.register(UnprefixedPM, stream_categories=["order", "custom::stream"])
+    test_domain.register(UnprefixedPM)
     test_domain.init(traverse=False)
 
     assert UnprefixedPM.meta_.stream_categories == ["test::order", "custom::stream"]
 
 
 def test_aggregates_option_sets_stream_categories(test_domain):
-    class AggregatesPM(BaseProcessManager):
+    class AggregatesPM(ProcessManager, aggregates=[Order, Payment]):
         order_id: Identifier()
 
         @handle(OrderPlaced, start=True, correlate="order_id")
         def on_order_placed(self, event: OrderPlaced) -> None:
             self.order_id = event.order_id
 
-    test_domain.register(AggregatesPM, aggregates=[Order, Payment])
+    test_domain.register(AggregatesPM)
     test_domain.init(traverse=False)
 
     assert AggregatesPM.meta_.stream_categories == ["test::order", "test::payment"]

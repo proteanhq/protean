@@ -1,17 +1,16 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
+from protean import Aggregate, Command
 from protean.fields import Identifier, String
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()

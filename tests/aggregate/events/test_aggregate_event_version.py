@@ -2,9 +2,7 @@ from enum import Enum
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
+from protean import Aggregate, Entity, Event
 from protean.fields import HasOne, Identifier, String
 
 
@@ -14,7 +12,7 @@ class UserStatus(Enum):
     ARCHIVED = "ARCHIVED"
 
 
-class Account(BaseEntity):
+class Account(Entity):
     password_hash: String(max_length=512)
 
     def change_password(self, password):
@@ -22,12 +20,12 @@ class Account(BaseEntity):
         self.raise_(PasswordChanged(account_id=self.id, user_id=self.user_id))
 
 
-class PasswordChanged(BaseEvent):
+class PasswordChanged(Event):
     account_id: Identifier(required=True)
     user_id: Identifier(required=True)
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     name: String(max_length=50, required=True)
     email: String(required=True)
     status: String(choices=UserStatus, default=UserStatus.INACTIVE.value)
@@ -54,17 +52,17 @@ class User(BaseAggregate):
         self.raise_(UserRenamed(user_id=self.id, name=name))
 
 
-class UserRegistered(BaseEvent):
+class UserRegistered(Event, part_of=User):
     user_id: Identifier(required=True)
     name: String(max_length=50, required=True)
     email: String(required=True)
 
 
-class UserActivated(BaseEvent):
+class UserActivated(Event, part_of=User):
     user_id: Identifier(required=True)
 
 
-class UserRenamed(BaseEvent):
+class UserRenamed(Event, part_of=User):
     user_id: Identifier(required=True)
     name: String(required=True, max_length=50)
 
@@ -73,9 +71,9 @@ class UserRenamed(BaseEvent):
 def register_elements(test_domain):
     test_domain.register(User)
     test_domain.register(Account, part_of=User)
-    test_domain.register(UserRegistered, part_of=User)
-    test_domain.register(UserActivated, part_of=User)
-    test_domain.register(UserRenamed, part_of=User)
+    test_domain.register(UserRegistered)
+    test_domain.register(UserActivated)
+    test_domain.register(UserRenamed)
     test_domain.register(PasswordChanged, part_of=User)
     test_domain.init(traverse=False)
 

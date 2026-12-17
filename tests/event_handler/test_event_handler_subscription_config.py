@@ -1,5 +1,4 @@
-from protean.core.aggregate import BaseAggregate
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, EventHandler
 from protean.fields import Identifier, String
 from protean.server.subscription.profiles import (
     SubscriptionProfile,
@@ -7,75 +6,84 @@ from protean.server.subscription.profiles import (
 )
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     order_id: Identifier(identifier=True)
     customer_name: String()
 
 
 class TestEventHandlerSubscriptionDefaults:
     def test_default_subscription_type_is_none(self, test_domain):
-        @test_domain.event_handler(part_of=Order)
-        class OrderEventHandler(BaseEventHandler):
+        class OrderEventHandler(EventHandler, part_of=Order):
             pass
+
+        test_domain.register(OrderEventHandler)
 
         assert OrderEventHandler.meta_.subscription_type is None
 
     def test_default_subscription_profile_is_none(self, test_domain):
-        @test_domain.event_handler(part_of=Order)
-        class OrderEventHandler(BaseEventHandler):
+        class OrderEventHandler(EventHandler, part_of=Order):
             pass
+
+        test_domain.register(OrderEventHandler)
 
         assert OrderEventHandler.meta_.subscription_profile is None
 
     def test_default_subscription_config_is_empty_dict(self, test_domain):
-        @test_domain.event_handler(part_of=Order)
-        class OrderEventHandler(BaseEventHandler):
+        class OrderEventHandler(EventHandler, part_of=Order):
             pass
+
+        test_domain.register(OrderEventHandler)
 
         assert OrderEventHandler.meta_.subscription_config == {}
 
 
 class TestEventHandlerSubscriptionTypeOption:
     def test_subscription_type_stream_via_decorator(self, test_domain):
-        @test_domain.event_handler(
+        class OrderEventHandler(
+            EventHandler,
             part_of=Order,
             subscription_type=SubscriptionType.STREAM,
-        )
-        class OrderEventHandler(BaseEventHandler):
+        ):
             pass
+
+        test_domain.register(OrderEventHandler)
 
         assert OrderEventHandler.meta_.subscription_type == SubscriptionType.STREAM
 
     def test_subscription_type_event_store_via_decorator(self, test_domain):
-        @test_domain.event_handler(
+        class AllEventsHandler(
+            EventHandler,
             stream_category="$all",
             subscription_type=SubscriptionType.EVENT_STORE,
-        )
-        class AllEventsHandler(BaseEventHandler):
+        ):
             pass
+
+        test_domain.register(AllEventsHandler)
 
         assert AllEventsHandler.meta_.subscription_type == SubscriptionType.EVENT_STORE
 
     def test_subscription_type_via_register(self, test_domain):
-        class OrderEventHandler(BaseEventHandler):
-            pass
-
-        test_domain.register(
-            OrderEventHandler,
+        class OrderEventHandler(
+            EventHandler,
             part_of=Order,
             subscription_type=SubscriptionType.STREAM,
-        )
+        ):
+            pass
+
+        test_domain.register(OrderEventHandler)
         assert OrderEventHandler.meta_.subscription_type == SubscriptionType.STREAM
 
 
 class TestEventHandlerSubscriptionProfileOption:
     def test_subscription_profile_production(self, test_domain):
-        @test_domain.event_handler(
+        class OrderEventHandler(
+            EventHandler,
             part_of=Order,
             subscription_profile=SubscriptionProfile.PRODUCTION,
-        )
-        class OrderEventHandler(BaseEventHandler):
+        ):
             pass
+
+        test_domain.register(OrderEventHandler)
 
         assert (
             OrderEventHandler.meta_.subscription_profile
@@ -83,42 +91,50 @@ class TestEventHandlerSubscriptionProfileOption:
         )
 
     def test_subscription_profile_fast(self, test_domain):
-        @test_domain.event_handler(
+        class FastOrderHandler(
+            EventHandler,
             part_of=Order,
             subscription_profile=SubscriptionProfile.FAST,
-        )
-        class FastOrderHandler(BaseEventHandler):
+        ):
             pass
+
+        test_domain.register(FastOrderHandler)
 
         assert FastOrderHandler.meta_.subscription_profile == SubscriptionProfile.FAST
 
     def test_subscription_profile_batch(self, test_domain):
-        @test_domain.event_handler(
+        class BatchOrderHandler(
+            EventHandler,
             part_of=Order,
             subscription_profile=SubscriptionProfile.BATCH,
-        )
-        class BatchOrderHandler(BaseEventHandler):
+        ):
             pass
+
+        test_domain.register(BatchOrderHandler)
 
         assert BatchOrderHandler.meta_.subscription_profile == SubscriptionProfile.BATCH
 
     def test_subscription_profile_debug(self, test_domain):
-        @test_domain.event_handler(
+        class DebugOrderHandler(
+            EventHandler,
             part_of=Order,
             subscription_profile=SubscriptionProfile.DEBUG,
-        )
-        class DebugOrderHandler(BaseEventHandler):
+        ):
             pass
+
+        test_domain.register(DebugOrderHandler)
 
         assert DebugOrderHandler.meta_.subscription_profile == SubscriptionProfile.DEBUG
 
     def test_subscription_profile_projection(self, test_domain):
-        @test_domain.event_handler(
+        class ProjectionBuilder(
+            EventHandler,
             stream_category="$all",
             subscription_profile=SubscriptionProfile.PROJECTION,
-        )
-        class ProjectionBuilder(BaseEventHandler):
+        ):
             pass
+
+        test_domain.register(ProjectionBuilder)
 
         assert (
             ProjectionBuilder.meta_.subscription_profile
@@ -126,14 +142,14 @@ class TestEventHandlerSubscriptionProfileOption:
         )
 
     def test_subscription_profile_via_register(self, test_domain):
-        class OrderEventHandler(BaseEventHandler):
-            pass
-
-        test_domain.register(
-            OrderEventHandler,
+        class OrderEventHandler(
+            EventHandler,
             part_of=Order,
             subscription_profile=SubscriptionProfile.PRODUCTION,
-        )
+        ):
+            pass
+
+        test_domain.register(OrderEventHandler)
         assert (
             OrderEventHandler.meta_.subscription_profile
             == SubscriptionProfile.PRODUCTION
@@ -142,12 +158,14 @@ class TestEventHandlerSubscriptionProfileOption:
 
 class TestEventHandlerSubscriptionConfigOption:
     def test_subscription_config_via_decorator(self, test_domain):
-        @test_domain.event_handler(
+        class OrderEventHandler(
+            EventHandler,
             part_of=Order,
             subscription_config={"messages_per_tick": 50, "max_retries": 5},
-        )
-        class OrderEventHandler(BaseEventHandler):
+        ):
             pass
+
+        test_domain.register(OrderEventHandler)
 
         assert OrderEventHandler.meta_.subscription_config == {
             "messages_per_tick": 50,
@@ -155,18 +173,19 @@ class TestEventHandlerSubscriptionConfigOption:
         }
 
     def test_subscription_config_via_register(self, test_domain):
-        class OrderEventHandler(BaseEventHandler):
-            pass
-
-        test_domain.register(
-            OrderEventHandler,
+        class OrderEventHandler(
+            EventHandler,
             part_of=Order,
             subscription_config={"messages_per_tick": 25},
-        )
+        ):
+            pass
+
+        test_domain.register(OrderEventHandler)
         assert OrderEventHandler.meta_.subscription_config == {"messages_per_tick": 25}
 
     def test_subscription_config_with_various_options(self, test_domain):
-        @test_domain.event_handler(
+        class ConfiguredHandler(
+            EventHandler,
             part_of=Order,
             subscription_config={
                 "messages_per_tick": 100,
@@ -177,9 +196,10 @@ class TestEventHandlerSubscriptionConfigOption:
                 "enable_dlq": True,
                 "position_update_interval": 10,
             },
-        )
-        class ConfiguredHandler(BaseEventHandler):
+        ):
             pass
+
+        test_domain.register(ConfiguredHandler)
 
         config = ConfiguredHandler.meta_.subscription_config
         assert config["messages_per_tick"] == 100
@@ -191,26 +211,30 @@ class TestEventHandlerSubscriptionConfigOption:
         assert config["position_update_interval"] == 10
 
     def test_subscription_config_with_origin_stream(self, test_domain):
-        @test_domain.event_handler(
+        class FilteredHandler(
+            EventHandler,
             part_of=Order,
             subscription_config={"origin_stream": "inventory"},
-        )
-        class FilteredHandler(BaseEventHandler):
+        ):
             pass
+
+        test_domain.register(FilteredHandler)
 
         assert FilteredHandler.meta_.subscription_config["origin_stream"] == "inventory"
 
 
 class TestEventHandlerCombinedSubscriptionOptions:
     def test_all_subscription_options_together(self, test_domain):
-        @test_domain.event_handler(
+        class OrderEventHandler(
+            EventHandler,
             part_of=Order,
             subscription_type=SubscriptionType.STREAM,
             subscription_profile=SubscriptionProfile.PRODUCTION,
             subscription_config={"messages_per_tick": 100, "enable_dlq": True},
-        )
-        class OrderEventHandler(BaseEventHandler):
+        ):
             pass
+
+        test_domain.register(OrderEventHandler)
 
         assert OrderEventHandler.meta_.subscription_type == SubscriptionType.STREAM
         assert (
@@ -223,13 +247,15 @@ class TestEventHandlerCombinedSubscriptionOptions:
         }
 
     def test_subscription_options_with_explicit_stream_category(self, test_domain):
-        @test_domain.event_handler(
+        class CustomStreamHandler(
+            EventHandler,
             stream_category="custom::orders",
             subscription_profile=SubscriptionProfile.PROJECTION,
             subscription_type=SubscriptionType.EVENT_STORE,
-        )
-        class CustomStreamHandler(BaseEventHandler):
+        ):
             pass
+
+        test_domain.register(CustomStreamHandler)
 
         assert CustomStreamHandler.meta_.stream_category == "custom::orders"
         assert (
@@ -243,12 +269,14 @@ class TestEventHandlerCombinedSubscriptionOptions:
     def test_subscription_options_with_stream_category_from_part_of(self, test_domain):
         test_domain.register(Order)
 
-        @test_domain.event_handler(
+        class OrderHandler(
+            EventHandler,
             part_of=Order,
             subscription_profile=SubscriptionProfile.PRODUCTION,
-        )
-        class OrderHandler(BaseEventHandler):
+        ):
             pass
+
+        test_domain.register(OrderHandler)
 
         assert OrderHandler.meta_.stream_category == "test::order"
         assert OrderHandler.meta_.subscription_profile == SubscriptionProfile.PRODUCTION
@@ -260,16 +288,19 @@ class TestEventHandlerSubscriptionInheritance:
     def test_subscription_options_not_inherited_by_subclass(self, test_domain):
         """Subscription options are not automatically inherited by subclasses."""
 
-        @test_domain.event_handler(
+        class BaseOrderHandler(
+            EventHandler,
             part_of=Order,
             subscription_profile=SubscriptionProfile.PRODUCTION,
-        )
-        class BaseOrderHandler(BaseEventHandler):
+        ):
             pass
 
-        @test_domain.event_handler(part_of=Order)
-        class DerivedOrderHandler(BaseEventHandler):
+        test_domain.register(BaseOrderHandler)
+
+        class DerivedOrderHandler(EventHandler, part_of=Order):
             pass
+
+        test_domain.register(DerivedOrderHandler)
 
         assert (
             BaseOrderHandler.meta_.subscription_profile
@@ -280,21 +311,24 @@ class TestEventHandlerSubscriptionInheritance:
 
 class TestEventHandlerMissingSubscriptionOptions:
     def test_event_handler_without_subscription_options(self, test_domain):
-        @test_domain.event_handler(part_of=Order)
-        class SimpleHandler(BaseEventHandler):
+        class SimpleHandler(EventHandler, part_of=Order):
             pass
+
+        test_domain.register(SimpleHandler)
 
         assert SimpleHandler.meta_.subscription_type is None
         assert SimpleHandler.meta_.subscription_profile is None
         assert SimpleHandler.meta_.subscription_config == {}
 
     def test_event_handler_with_partial_options(self, test_domain):
-        @test_domain.event_handler(
+        class PartialHandler(
+            EventHandler,
             part_of=Order,
             subscription_profile=SubscriptionProfile.FAST,
-        )
-        class PartialHandler(BaseEventHandler):
+        ):
             pass
+
+        test_domain.register(PartialHandler)
 
         assert PartialHandler.meta_.subscription_type is None
         assert PartialHandler.meta_.subscription_profile == SubscriptionProfile.FAST

@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain, Entity, ValueObject
 from protean.fields import (
     Boolean,
     Date,
@@ -26,9 +26,9 @@ from protean.fields import (
     Reference,
     String,
     Text,
-    ValueObject,
 )
 from protean.fields import Decimal as DecimalField
+from protean.fields import ValueObject as ValueObjectField
 from protean.ir.builder import IRBuilder
 from protean.utils.reflection import attributes, declared_fields
 
@@ -41,15 +41,15 @@ def _build_domain(typed: bool) -> tuple[Domain, dict[str, type]]:
     """
     domain = Domain(name="Parity")
 
-    @domain.value_object
-    class Money:
+    class Money(ValueObject):
         amount: int = Integer(required=True)
         currency: str | None = String(max_length=3)
 
+    domain.register(Money)
+
     if typed:
 
-        @domain.aggregate
-        class Cart:
+        class Cart(Aggregate):
             s: str | None = String()
             t: str | None = Text()
             i: str | None = Identifier()
@@ -60,22 +60,24 @@ def _build_domain(typed: bool) -> tuple[Domain, dict[str, type]]:
             dt: datetime | None = DateTime()
             dec: Decimal | None = DecimalField()
             tags: list[str] = List(content_type=String())
-            prices: list[Money] = List(content_type=ValueObject(Money))
+            prices: list[Money] = List(content_type=ValueObjectField(Money))
             extra: dict[str, Any] = Dict()
-            total: Money | None = ValueObject(Money)
+            total: Money | None = ValueObjectField(Money)
             entries: list["Entry"] = HasMany("Entry")
             note: "Note | None" = HasOne("Note")
 
-        @domain.entity(part_of=Cart)
-        class Entry:
+        domain.register(Cart)
+
+        class Entry(Entity, part_of=Cart):
             sku: str = String(required=True)
             parts: list["Part"] = HasMany("Part")
             cart: "Cart | None" = Reference("Cart")
 
+        domain.register(Entry)
+
     else:
 
-        @domain.aggregate
-        class Cart:  # type: ignore[no-redef]
+        class Cart(Aggregate):  # type: ignore[no-redef]
             s = String()
             t = Text()
             i = Identifier()
@@ -86,25 +88,30 @@ def _build_domain(typed: bool) -> tuple[Domain, dict[str, type]]:
             dt = DateTime()
             dec = DecimalField()
             tags = List(content_type=String())
-            prices = List(content_type=ValueObject(Money))
+            prices = List(content_type=ValueObjectField(Money))
             extra = Dict()
-            total = ValueObject(Money)
+            total = ValueObjectField(Money)
             entries = HasMany("Entry")
             note = HasOne("Note")
 
-        @domain.entity(part_of=Cart)
-        class Entry:  # type: ignore[no-redef]
+        domain.register(Cart)
+
+        class Entry(Entity, part_of=Cart):  # type: ignore[no-redef]
             sku = String(required=True)
             parts = HasMany("Part")
             cart = Reference("Cart")
 
-    @domain.entity(part_of=Cart)
-    class Note:
+        domain.register(Entry)
+
+    class Note(Entity, part_of=Cart):
         text: str | None = String()
 
-    @domain.entity(part_of=Entry)
-    class Part:
+    domain.register(Note)
+
+    class Part(Entity, part_of=Entry):
         code: str | None = String()
+
+    domain.register(Part)
 
     domain.init(traverse=False)
     return domain, {"Cart": Cart, "Entry": Entry, "Note": Note, "Part": Part}

@@ -1,15 +1,15 @@
-from protean.core.event import BaseEvent
+from protean import Event
 from protean.fields import Identifier, String
 from protean.utils.reflection import has_id_field, id_field
 
 
-class Registered(BaseEvent):
+class Registered(Event):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class EmailSent(BaseEvent):
+class EmailSent(Event):
     to: String()
     subject: String()
     content: String()

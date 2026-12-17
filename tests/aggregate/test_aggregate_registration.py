@@ -1,6 +1,6 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import ConfigurationError
 from protean.fields import String
 from protean.utils import _fully_qualified_name
@@ -8,7 +8,7 @@ from protean.utils import _fully_qualified_name
 
 class TestAggregateRegistration:
     def test_manual_registration_of_aggregate(self, test_domain):
-        class User(BaseAggregate):
+        class User(Aggregate):
             name: String(max_length=50)
 
         test_domain.register(User)
@@ -16,25 +16,27 @@ class TestAggregateRegistration:
         assert _fully_qualified_name(User) in test_domain.registry.aggregates
 
     def test_settings_in_manual_registration(self, test_domain):
-        class User(BaseAggregate):
+        class User(Aggregate, database="foobar"):
             name: String(max_length=50)
 
-        test_domain.register(User, database="foobar")
+        test_domain.register(User)
 
         assert User.meta_.database == "foobar"
         assert "database_model" not in dict(User.meta_)
 
     def test_setting_provider_in_decorator_based_registration(self, test_domain):
-        @test_domain.aggregate(database="foobar")
-        class User(BaseAggregate):
+        class User(Aggregate, database="foobar"):
             name: String(max_length=50)
+
+        test_domain.register(User)
 
         assert User.meta_.database == "foobar"
 
     def test_additional_options_in_decorator_based_registration(self, test_domain):
-        @test_domain.aggregate(database="foobar")
-        class Cat:
+        class Cat(Aggregate, database="foobar"):
             name: String(max_length=50)
+
+        test_domain.register(Cat)
 
         assert Cat.meta_.database == "foobar"
 
@@ -47,11 +49,11 @@ class TestDatabaseModelOptionIsRejected:
     """
 
     def test_manual_registration_with_database_model_raises(self, test_domain):
-        class User(BaseAggregate):
+        class User(Aggregate, database_model="UserModel"):
             name: String(max_length=50)
 
         with pytest.raises(ConfigurationError) as exc:
-            test_domain.register(User, database_model="UserModel")
+            test_domain.register(User)
 
         assert "Unknown option" in str(exc.value)
         assert "database_model" in str(exc.value)
@@ -59,9 +61,10 @@ class TestDatabaseModelOptionIsRejected:
     def test_decorator_registration_with_database_model_raises(self, test_domain):
         with pytest.raises(ConfigurationError) as exc:
 
-            @test_domain.aggregate(database="foobar", database_model="UserModel")
-            class User:
+            class User(Aggregate, database="foobar", database_model="UserModel"):
                 name: String(max_length=50)
+
+            test_domain.register(User)
 
         assert "Unknown option" in str(exc.value)
         assert "database_model" in str(exc.value)

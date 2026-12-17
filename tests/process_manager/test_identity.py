@@ -2,24 +2,22 @@ import operator
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Event, ProcessManager
 from protean.exceptions import ConfigurationError
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 from protean.utils.reflection import declared_fields
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name = String()
 
 
-class Placed(BaseEvent):
+class Placed(Event, part_of=Order):
     order_id = Identifier(required=True)
 
 
-class WithBase(BaseProcessManager):
+class WithBase(ProcessManager, aggregates=[Order]):
     order_id = Identifier()
     state = String(default="new")
 
@@ -35,11 +33,11 @@ class DecoratorOnly:
     def on_placed(self, event: Placed) -> None: ...
 
 
-class ChildOfWithBase(WithBase):
+class ChildOfWithBase(WithBase, aggregates=[Order]):
     pass
 
 
-class OldShape(BaseProcessManager):
+class OldShape(ProcessManager):
     """A process manager whose ``id`` field receives the correlation value.
 
     Its transitions match those that an earlier decorator-form process manager wrote.
@@ -56,8 +54,8 @@ class OldShape(BaseProcessManager):
 @pytest.fixture
 def pm_classes(test_domain):
     test_domain.register(Order)
-    test_domain.register(Placed, part_of=Order)
-    with_base = test_domain.register(WithBase, aggregates=[Order])
+    test_domain.register(Placed)
+    with_base = test_domain.register(WithBase)
     decorator_only = test_domain.process_manager(aggregates=[Order])(DecoratorOnly)
     test_domain.init(traverse=False)
     return [with_base, decorator_only]
@@ -79,20 +77,23 @@ class TestDeclaredFields:
     def test_auto_add_id_field_is_not_an_option(self, test_domain, value):
         with pytest.raises(ConfigurationError) as exc:
 
-            @test_domain.process_manager(aggregates=[Order], auto_add_id_field=value)
-            class WithOption:
+            class WithOption(
+                ProcessManager,
+                aggregates=[Order],
+                auto_add_id_field=value,
+            ):
                 order_id = Identifier()
+
+            test_domain.register(WithOption)
 
         assert "auto_add_id_field" in str(exc.value)
 
     def test_register_rejects_auto_add_id_field(self, test_domain):
-        class Registered(BaseProcessManager):
+        class Registered(ProcessManager, aggregates=[Order], auto_add_id_field=False):
             order_id = Identifier()
 
         with pytest.raises(ConfigurationError) as exc:
-            test_domain.register(
-                Registered, aggregates=[Order], auto_add_id_field=False
-            )
+            test_domain.register(Registered)
 
         assert "auto_add_id_field" in str(exc.value)
 
@@ -111,7 +112,7 @@ class TestStartedInstanceEquality:
             assert a != c
 
     def test_a_child_class_is_not_equal_to_its_parent(self, test_domain, pm_classes):
-        test_domain.register(ChildOfWithBase, aggregates=[Order])
+        test_domain.register(ChildOfWithBase)
         test_domain.init(traverse=False)
 
         parent = pm_classes[0]._load_or_create("o-1", is_start=True)
@@ -203,7 +204,7 @@ class TestStreamWrittenWithAnIdField:
     def test_class_keyword_rejects_auto_add_id_field(self):
         with pytest.raises(ConfigurationError) as exc:
 
-            class Keyworded(BaseProcessManager, auto_add_id_field=False):
+            class Keyworded(ProcessManager, auto_add_id_field=False):
                 order_id = Identifier()
 
         assert "auto_add_id_field" in str(exc.value)

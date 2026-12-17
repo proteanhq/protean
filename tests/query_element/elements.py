@@ -1,41 +1,39 @@
 from typing import Any
 
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.value_object import BaseValueObject
+from protean import Projection, Query, ValueObject
 from protean.fields import Float, Identifier, Integer, String
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
     customer_name = String(max_length=100)
     status = String(max_length=20)
     total_amount = Float()
 
 
-class ProductSearch(BaseProjection):
+class ProductSearch(Projection):
     product_id = Identifier(identifier=True)
     name = String(max_length=200)
     category = String(max_length=50)
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     amount = Float(required=True)
     currency = String(max_length=3, default="USD")
 
 
-class GetOrdersByCustomer(BaseQuery):
+class GetOrdersByCustomer(Query):
     customer_id = Identifier(required=True)
     status = String()
     page = Integer(default=1)
     page_size = Integer(default=20)
 
 
-class GetOrderById(BaseQuery):
+class GetOrderById(Query):
     order_id = Identifier(required=True)
 
 
-class GetOrdersPage(BaseQuery):
+class GetOrdersPage(Query):
     """A page of a customer's orders.
 
     The query sets a missing page size from the page number during construction.

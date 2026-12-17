@@ -10,9 +10,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Event, ProcessManager
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Float, Identifier, String
 from protean.utils.eventing import Message
@@ -20,7 +18,7 @@ from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     customer_id: Identifier()
     total: Float()
 
@@ -33,13 +31,13 @@ class Order(BaseAggregate):
         return order
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier()
     customer_id: Identifier()
     total: Float()
 
 
-class StockReserved(BaseEvent):
+class StockReserved(Event):
     """Stock was reserved for an order in the Inventory domain."""
 
     __version__ = 1
@@ -49,7 +47,7 @@ class StockReserved(BaseEvent):
     quantity: Float()
 
 
-class PaymentSucceeded(BaseEvent):
+class PaymentSucceeded(Event):
     """A payment for an order succeeded in the Payments domain."""
 
     __version__ = 1
@@ -58,7 +56,14 @@ class PaymentSucceeded(BaseEvent):
     amount: Float()
 
 
-class CrossDomainPM(BaseProcessManager):
+class CrossDomainPM(
+    ProcessManager,
+    stream_categories=[
+        "test::order",
+        "inventory::inventory_item",
+        "payments::payment",
+    ],
+):
     order_id: Identifier()
     reservation_id: Identifier()
     payment_id: Identifier()
@@ -84,17 +89,10 @@ class CrossDomainPM(BaseProcessManager):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(OrderPlaced)
 
     # The stream categories include the other domains' streams.
-    test_domain.register(
-        CrossDomainPM,
-        stream_categories=[
-            "test::order",
-            "inventory::inventory_item",
-            "payments::payment",
-        ],
-    )
+    test_domain.register(CrossDomainPM)
 
     test_domain.register_external_event(StockReserved, "Inventory.StockReserved.v1")
     test_domain.register_external_event(
@@ -151,7 +149,7 @@ class TestHandlersForWithExternalEvents:
         assert CrossDomainPM in handlers
 
     def test_handlers_for_unregistered_external_event(self, test_domain):
-        class UnhandledExternalEvent(BaseEvent):
+        class UnhandledExternalEvent(Event):
             some_field: Identifier()
 
         test_domain.register_external_event(

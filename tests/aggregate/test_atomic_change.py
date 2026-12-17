@@ -1,6 +1,7 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate, atomic_change
+from protean import Aggregate
+from protean.core.aggregate import atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
 from protean.fields import Integer
@@ -8,7 +9,7 @@ from protean.fields import Integer
 
 class TestAtomicChange:
     def test_atomic_change_context_manager(self, test_domain):
-        class TestAggregate(BaseAggregate):
+        class TestAggregate(Aggregate):
             pass
 
         test_domain.register(TestAggregate)
@@ -22,7 +23,7 @@ class TestAtomicChange:
         assert aggregate._disable_invariant_checks is False
 
     def test_validation_is_not_triggered_within_context_manager(self, test_domain):
-        class TestAggregate(BaseAggregate):
+        class TestAggregate(Aggregate):
             value1: Integer()
             value2: Integer()
 

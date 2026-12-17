@@ -1,4 +1,4 @@
-from protean.core.query import BaseQuery
+from protean import Query
 from protean.fields import String
 from protean.utils import DomainObjects
 
@@ -39,9 +39,10 @@ class TestQueryDecoratorRegistration:
     def test_query_registered_via_decorator(self, test_domain):
         test_domain.register(OrderSummary)
 
-        @test_domain.query(part_of=OrderSummary)
-        class FindActiveOrders:
+        class FindActiveOrders(Query, part_of=OrderSummary):
             status = String(default="active")
+
+        test_domain.register(FindActiveOrders)
 
         test_domain.init(traverse=False)
 
@@ -51,10 +52,10 @@ class TestQueryDecoratorRegistration:
     def test_abstract_query_via_decorator_without_parens(self, test_domain):
         """@domain.query without parens is valid for abstract queries when registered with abstract=True."""
 
-        class AbstractSearchQuery(BaseQuery):
+        class AbstractSearchQuery(Query, abstract=True):
             keyword = String()
 
-        test_domain.register(AbstractSearchQuery, abstract=True)
+        test_domain.register(AbstractSearchQuery)
         test_domain.init(traverse=False)
 
         assert AbstractSearchQuery.meta_.abstract is True

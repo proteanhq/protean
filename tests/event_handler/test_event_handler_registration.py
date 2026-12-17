@@ -1,28 +1,26 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
 from protean.fields import Identifier, String
 from protean.utils import _fully_qualified_name
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
 
 
-class Registered(BaseEvent):
+class Registered(Event):
     user_id: Identifier()
     email: String()
 
 
 def test_registering_an_event_handler_manually(test_domain):
-    class UserEventHandlers(BaseEventHandler):
+    class UserEventHandlers(EventHandler, part_of=User):
         pass
 
     try:
-        test_domain.register(UserEventHandlers, part_of=User)
+        test_domain.register(UserEventHandlers)
     except Exception:
         pytest.fail("Failed to register an Event Handler manually")
 
@@ -34,9 +32,10 @@ def test_registering_an_event_handler_manually(test_domain):
 def test_registering_an_event_handler_via_annotation(test_domain):
     try:
 
-        @test_domain.event_handler(part_of=User)
-        class UserEventHandlers(BaseEventHandler):
+        class UserEventHandlers(EventHandler, part_of=User):
             pass
+
+        test_domain.register(UserEventHandlers)
 
     except Exception:
         pytest.fail("Failed to register an Event Handler via annotation")

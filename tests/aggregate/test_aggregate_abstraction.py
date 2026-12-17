@@ -1,5 +1,6 @@
 import pytest
 
+from protean import Aggregate
 from protean.exceptions import NotSupportedError
 from protean.fields import String
 from protean.utils.reflection import declared_fields
@@ -26,13 +27,13 @@ class TestAggregateAbstraction:
         assert concrete_role.foo == "Titan"
 
     def test_that_abstract_entities_can_be_created_with_annotations(self, test_domain):
-        @test_domain.aggregate(abstract=True)
-        class CustomBaseClass:
+        class CustomBaseClass(Aggregate, abstract=True):
             foo: String(max_length=25)
 
-        @test_domain.aggregate
-        class ConcreateSubclass(CustomBaseClass):
+        class ConcreateSubclass(CustomBaseClass, Aggregate):
             bar: String(max_length=25)
+
+        test_domain.register(ConcreateSubclass)
 
         assert all(key in declared_fields(ConcreateSubclass) for key in ["foo", "bar"])
 

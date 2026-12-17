@@ -1,14 +1,13 @@
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.fields import Date, Float, HasMany, Integer, String
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     ordered_on: Date()
     items = HasMany("OrderItem")
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity):
     product_id: String(max_length=50)
     quantity: Integer()
     price: Float()

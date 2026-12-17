@@ -2,13 +2,13 @@
 
 import pytest
 
+from protean import ValueObject
 from protean.core.entity import invariant
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Integer
 
 
-class Base(BaseValueObject):
+class Base(ValueObject):
     n: Integer()
 
     @invariant.post

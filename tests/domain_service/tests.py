@@ -2,29 +2,28 @@ from unittest import mock
 
 import pytest
 
+from protean import Aggregate, DomainService
 from protean.core import domain_service
-from protean.core.aggregate import BaseAggregate
-from protean.core.domain_service import BaseDomainService
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.utils import _fully_qualified_name
 
 
-class Aggregate1(BaseAggregate):
+class Aggregate1(Aggregate):
     pass
 
 
-class Aggregate2(BaseAggregate):
+class Aggregate2(Aggregate):
     pass
 
 
-class perform_something(BaseDomainService):
+class perform_something(DomainService):
     def __call__(self):
         print("Performing complex process...")
 
 
 def test_that_base_domain_service_class_cannot_be_instantiated():
     with pytest.raises(NotSupportedError):
-        BaseDomainService()
+        DomainService()
 
 
 def test_that_domain_service_can_be_instantiated(test_domain):
@@ -40,10 +39,10 @@ def test_that_domain_service_needs_to_be_associated_with_at_least_2_aggregates(
 ):
     with pytest.raises(IncorrectUsageError):
 
-        class bad_domain_service(BaseDomainService):
+        class bad_domain_service(DomainService, part_of=[Aggregate1]):
             pass
 
-        test_domain.register(bad_domain_service, part_of=[Aggregate1])
+        test_domain.register(bad_domain_service)
 
 
 def test_that_domain_service_is_a_callable_class(test_domain):
@@ -62,10 +61,11 @@ def test_that_domain_service_can_be_registered_with_domain(test_domain):
 
 
 def test_that_domain_service_can_be_registered_via_annotations(test_domain):
-    @test_domain.domain_service(part_of=[Aggregate1, Aggregate2])
-    class AnnotatedDomainService:
+    class AnnotatedDomainService(DomainService, part_of=[Aggregate1, Aggregate2]):
         def special_method(self):
             pass
+
+    test_domain.register(AnnotatedDomainService)
 
     assert (
         _fully_qualified_name(AnnotatedDomainService)
@@ -74,17 +74,20 @@ def test_that_domain_service_can_be_registered_via_annotations(test_domain):
 
 
 def test_that_domain_service_is_associated_with_aggregates(test_domain):
-    @test_domain.aggregate
-    class Aggregate3:
+    class Aggregate3(Aggregate):
         pass
 
-    @test_domain.aggregate
-    class Aggregate4:
+    test_domain.register(Aggregate3)
+
+    class Aggregate4(Aggregate):
         pass
 
-    @test_domain.domain_service(part_of=[Aggregate3, Aggregate4])
-    class do_something:
+    test_domain.register(Aggregate4)
+
+    class do_something(DomainService, part_of=[Aggregate3, Aggregate4]):
         pass
+
+    test_domain.register(do_something)
 
     assert _fully_qualified_name(do_something) in test_domain.registry.domain_services
     assert (

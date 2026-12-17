@@ -1,25 +1,23 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Entity, ValueObject
 from protean.exceptions import ConfigurationError
 from protean.fields import Float, HasMany, String
 
 
-class Product(BaseAggregate):
+class Product(Aggregate):
     name: String()
 
 
-class TierPrice(BaseValueObject):
+class TierPrice(ValueObject):
     amount: Float(required=True)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     lines = HasMany("Line")
 
 
-class Line(BaseEntity):
+class Line(Entity, part_of=Order):
     sku: String()
 
 
@@ -60,7 +58,7 @@ def test_misspelled_aggregate_name_fails_init(test_domain):
 
 def test_entity_name_fails_init(test_domain):
     test_domain.register(Order)
-    test_domain.register(Line, part_of=Order)
+    test_domain.register(Line)
     test_domain.register(TierPrice, part_of="Line")
 
     with pytest.raises(ConfigurationError) as exc:

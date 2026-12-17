@@ -3,28 +3,27 @@ from typing import Annotated
 import pytest
 from pydantic import Field
 
+from protean import Aggregate, Entity, Projection, ValueObject
 from protean.core import entity as entity_module
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity, _init_context
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
+from protean.core.entity import _init_context
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Identifier, String, ValueObject
+from protean.fields import HasMany, Identifier, String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class PlainId(BaseEntity):
+class PlainId(Entity):
     id: str = "fixed"
     name: str | None = None
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: String(max_length=50)
 
 
-class Shop(BaseAggregate):
+class Shop(Aggregate):
     name: String(max_length=5)
     city: String(max_length=5)
-    address = ValueObject(Address, required=True)
+    address = ValueObjectField(Address, required=True)
 
 
 @pytest.fixture(autouse=True)
@@ -36,13 +35,13 @@ def register_elements(test_domain):
 
 class TestAutoIdInjection:
     def test_identifier_in_a_double_quoted_string_annotation_skips_the_auto_id(self):
-        class DoubleQuotedIdentifier(BaseEntity):
+        class DoubleQuotedIdentifier(Entity):
             code: 'Annotated[str, Field(json_schema_extra={"identifier": True})]'
 
         assert list(DoubleQuotedIdentifier.model_fields) == ["code"]
 
     def test_identifier_in_a_single_quoted_string_annotation_skips_the_auto_id(self):
-        class SingleQuotedIdentifier(BaseEntity):
+        class SingleQuotedIdentifier(Entity):
             code: "Annotated[str, Field(json_schema_extra={'identifier': True})]"
 
         assert list(SingleQuotedIdentifier.model_fields) == ["code"]
@@ -104,7 +103,7 @@ _SAME_NAMED_METHODS = {
     and callable(obj)
     and getattr(obj, "__module__", None) == entity_module.__name__
     and not isinstance(obj, type)
-    and name not in vars(BaseEntity)
+    and name not in vars(Entity)
 }
 
 
@@ -123,15 +122,15 @@ class TestSubclassMethodsDoNotReplaceHelpers:
     def test_aggregate_and_entity_build_and_update_normally(self, test_domain):
         line_cls = type(
             "ShadowingLine",
-            (BaseEntity,),
+            (Entity,),
             {"sku": String(max_length=10), **_SAME_NAMED_METHODS},
         )
         order_cls = type(
             "ShadowingOrder",
-            (BaseAggregate,),
+            (Aggregate,),
             {
                 "name": String(max_length=10),
-                "address": ValueObject(Address),
+                "address": ValueObjectField(Address),
                 "lines": HasMany(line_cls),
                 **_SAME_NAMED_METHODS,
             },
@@ -155,10 +154,10 @@ class TestSubclassMethodsDoNotReplaceHelpers:
     def test_projection_builds_normally(self, test_domain):
         view_cls = type(
             "ShadowingView",
-            (BaseProjection,),
+            (Projection,),
             {
                 "view_id": Identifier(identifier=True),
-                "address": ValueObject(Address),
+                "address": ValueObjectField(Address),
                 **_SAME_NAMED_METHODS,
             },
         )

@@ -1,18 +1,16 @@
 from unittest import mock
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
 
 
-class Registered(BaseEvent):
+class Registered(Event, part_of=User):
     user_id: Identifier()
     email: String()
 
@@ -21,7 +19,7 @@ def dummy(*args):
     pass
 
 
-class UserEventHandlers(BaseEventHandler):
+class UserEventHandlers(EventHandler):
     @handle(Registered)
     def send_email_notification(self, event: Registered) -> None:
         dummy(self, event)
@@ -32,7 +30,7 @@ class UserEventHandlers(BaseEventHandler):
 @mock.patch("protean.utils.mixins.UnitOfWork.__exit__")
 def test_that_method_is_enclosed_in_uow(mock_exit, mock_dummy, mock_enter, test_domain):
     test_domain.register(User)
-    test_domain.register(Registered, part_of=User)
+    test_domain.register(Registered)
     test_domain.init(traverse=False)
 
     mock_parent = mock.Mock()

@@ -1,11 +1,10 @@
 from datetime import datetime
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.fields import DateTime, HasMany, HasOne, Integer, Reference, String, Text
 
 
-class Post(BaseAggregate):
+class Post(Aggregate):
     title: String(required=True, max_length=1000)
     slug: String(required=True, max_length=1024)
     content: Text(required=True)
@@ -15,25 +14,25 @@ class Post(BaseAggregate):
     comments = HasMany("tests.repository.child_entities.Comment")
 
 
-class PostMeta(BaseEntity):
+class PostMeta(Entity):
     likes: Integer(default=0)
 
     post = Reference(Post)
 
 
-class Comment(BaseEntity):
+class Comment(Entity):
     content: Text(required=True)
     commented_at: DateTime(default=datetime.now)
 
     post = Reference(Post)
 
 
-class Team(BaseAggregate):
+class Team(Aggregate):
     name: String(required=True, max_length=100)
     members = HasMany("tests.repository.child_entities.Member")
 
 
-class Member(BaseEntity):
+class Member(Entity):
     name: String(required=True, max_length=100)
     score: Integer(default=0)
 

@@ -1,27 +1,25 @@
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Aggregate, Event, Projection, Projector
+from protean.core.projector import on
 from protean.fields import Identifier, String
 from protean.server import Engine
 
 
-class Return(BaseAggregate):
+class Return(Aggregate, stream_category="all_orders"):
     reason = String()
 
 
-class ReturnRequested(BaseEvent):
+class ReturnRequested(Event, part_of=Return):
     return_id = Identifier(required=True)
 
 
-class ReturnReport(BaseProjection):
+class ReturnReport(Projection):
     return_id = Identifier(identifier=True)
 
 
 received: list[str] = []
 
 
-class ReturnReportProjector(BaseProjector):
+class ReturnReportProjector(Projector):
     @on(ReturnRequested)
     def on_requested(self, event: ReturnRequested) -> None:
         received.append(event.return_id)
@@ -57,8 +55,8 @@ def test_a_category_derived_from_aggregates_is_not_prefixed_twice(test_domain):
 def test_a_bare_category_reads_the_aggregate_with_that_category(test_domain):
     received.clear()
     test_domain.config["event_processing"] = "async"
-    test_domain.register(Return, stream_category="all_orders")
-    test_domain.register(ReturnRequested, part_of=Return)
+    test_domain.register(Return)
+    test_domain.register(ReturnRequested)
     _register(test_domain, stream_categories=["all_orders"])
     test_domain.init(traverse=False)
 

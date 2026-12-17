@@ -2,29 +2,29 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
+from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Identifier, Integer, String
 from protean.utils import fqn
 
 
-class AccountCreated(BaseEvent):
+class AccountCreated(Event):
     account_id: Identifier()
     owner: String()
 
 
-class FundsDeposited(BaseEvent):
+class FundsDeposited(Event):
     account_id: Identifier()
     amount: Integer()
 
 
-class FundsWithdrawn(BaseEvent):
+class FundsWithdrawn(Event):
     account_id: Identifier()
     amount: Integer()
 
 
-class Account(BaseAggregate):
+class Account(Aggregate, event_sourced=True):
     account_id: Identifier(identifier=True)
     owner: String()
     balance: Integer(default=0)
@@ -51,7 +51,7 @@ class Account(BaseAggregate):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(Account, event_sourced=True)
+    test_domain.register(Account)
     test_domain.register(AccountCreated, part_of=Account)
     test_domain.register(FundsDeposited, part_of=Account)
     test_domain.register(FundsWithdrawn, part_of=Account)

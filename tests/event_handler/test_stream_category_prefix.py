@@ -1,45 +1,42 @@
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
-from protean.core.subscriber import BaseSubscriber
+from protean import Aggregate, Event, EventHandler, Subscriber
 from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.utils.mixins import handle
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name = String()
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event):
     order_id = Identifier(required=True)
     client_id = Identifier()
 
 
-class Return(BaseAggregate):
+class Return(Aggregate, stream_category="all_orders"):
     reason = String()
 
 
-class ReturnRequested(BaseEvent):
+class ReturnRequested(Event, part_of=Return):
     return_id = Identifier(required=True)
 
 
 received: list[str] = []
 
 
-class ReportHandler(BaseEventHandler):
+class ReportHandler(EventHandler):
     @handle("$any")
     def record(self, event):
         received.append(event.return_id)
 
 
-class OrderHandler(BaseEventHandler):
+class OrderHandler(EventHandler):
     @handle(OrderPlaced)
     def on_placed(self, event: OrderPlaced) -> None:
         pass
 
 
-class ExternalSubscriber(BaseSubscriber):
+class ExternalSubscriber(Subscriber, stream="payments"):
     def __call__(self, payload: dict) -> None:
         pass
 
@@ -91,7 +88,7 @@ def test_a_string_part_of_resolves_to_the_prefixed_aggregate_category(test_domai
 
 
 def test_a_subscriber_stream_is_not_prefixed(test_domain):
-    test_domain.register(ExternalSubscriber, stream="payments")
+    test_domain.register(ExternalSubscriber)
 
     assert ExternalSubscriber.meta_.stream == "payments"
 
@@ -99,8 +96,8 @@ def test_a_subscriber_stream_is_not_prefixed(test_domain):
 def test_a_bare_category_reads_the_aggregate_with_that_category(test_domain):
     received.clear()
     test_domain.config["event_processing"] = "async"
-    test_domain.register(Return, stream_category="all_orders")
-    test_domain.register(ReturnRequested, part_of=Return)
+    test_domain.register(Return)
+    test_domain.register(ReturnRequested)
     test_domain.register(ReportHandler, stream_category="all_orders")
     test_domain.init(traverse=False)
 

@@ -6,16 +6,15 @@ from unittest.mock import patch
 
 import pytest
 
-from protean import current_domain
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector, on
+from protean import Projection, Projector, current_domain
+from protean.core.projector import on
 from protean.exceptions import TransactionError
 from protean.fields import Identifier, String
 
 from .elements import Registered, User
 
 
-class UserReport(BaseProjection):
+class UserReport(Projection):
     user_id: Identifier(identifier=True)
     name: String()
 
@@ -38,7 +37,12 @@ class TestProjectorTransientRetry:
     ):
         attempts = 0
 
-        class ReportProjector(BaseProjector):
+        class ReportProjector(
+            Projector,
+            projector_for=UserReport,
+            aggregates=[User],
+            retries=2,
+        ):
             @on(Registered)
             def on_registered(self, event: Registered):
                 nonlocal attempts
@@ -46,12 +50,7 @@ class TestProjectorTransientRetry:
                 if attempts == 1:
                     raise ConnectionError("transient")
 
-        test_domain.register(
-            ReportProjector,
-            projector_for=UserReport,
-            aggregates=[User],
-            retries=2,
-        )
+        test_domain.register(ReportProjector)
         test_domain.init(traverse=False)
 
         ReportProjector._handle(_event())
@@ -64,7 +63,7 @@ class TestProjectorTransientRetry:
         test_domain.config["server"]["transient_retry"]["enabled"] = True
         attempts = 0
 
-        class ReportProjector(BaseProjector):
+        class ReportProjector(Projector, projector_for=UserReport, aggregates=[User]):
             @on(Registered)
             def on_registered(self, event: Registered):
                 nonlocal attempts
@@ -72,9 +71,7 @@ class TestProjectorTransientRetry:
                 if attempts == 1:
                     raise ConnectionError("transient")
 
-        test_domain.register(
-            ReportProjector, projector_for=UserReport, aggregates=[User]
-        )
+        test_domain.register(ReportProjector)
         test_domain.init(traverse=False)
 
         ReportProjector._handle(_event())
@@ -92,7 +89,13 @@ class TestProjectorTransientRetry:
         # ``retry_exceptions`` lists it.
         attempts = 0
 
-        class ReportProjector(BaseProjector):
+        class ReportProjector(
+            Projector,
+            projector_for=UserReport,
+            aggregates=[User],
+            retries=4,
+            retry_exceptions=["protean.exceptions.TransactionError"],
+        ):
             @on(Registered)
             def on_registered(self, event: Registered):
                 nonlocal attempts
@@ -100,13 +103,7 @@ class TestProjectorTransientRetry:
                 if attempts == 1:
                     raise TransactionError("duplicate key")
 
-        test_domain.register(
-            ReportProjector,
-            projector_for=UserReport,
-            aggregates=[User],
-            retries=4,
-            retry_exceptions=["protean.exceptions.TransactionError"],
-        )
+        test_domain.register(ReportProjector)
         test_domain.init(traverse=False)
 
         ReportProjector._handle(_event())
@@ -121,19 +118,19 @@ class TestProjectorTransientRetry:
         """``TransactionError`` is outside the default transient set, so it propagates."""
         attempts = 0
 
-        class ReportProjector(BaseProjector):
+        class ReportProjector(
+            Projector,
+            projector_for=UserReport,
+            aggregates=[User],
+            retries=4,
+        ):
             @on(Registered)
             def on_registered(self, event: Registered):
                 nonlocal attempts
                 attempts += 1
                 raise TransactionError("duplicate key")
 
-        test_domain.register(
-            ReportProjector,
-            projector_for=UserReport,
-            aggregates=[User],
-            retries=4,
-        )
+        test_domain.register(ReportProjector)
         test_domain.init(traverse=False)
 
         with pytest.raises(TransactionError):
@@ -147,7 +144,13 @@ class TestProjectorTransientRetry:
         """Each attempt runs in a fresh Unit of Work, so a failed attempt's write rolls back."""
         attempts = 0
 
-        class ReportProjector(BaseProjector):
+        class ReportProjector(
+            Projector,
+            projector_for=UserReport,
+            aggregates=[User],
+            retries=3,
+            retry_exceptions=["protean.exceptions.TransactionError"],
+        ):
             @on(Registered)
             def on_registered(self, event: Registered):
                 nonlocal attempts
@@ -158,13 +161,7 @@ class TestProjectorTransientRetry:
                     raise TransactionError("failure after a partial write")
                 repo.add(UserReport(user_id=event.user_id, name=event.name))
 
-        test_domain.register(
-            ReportProjector,
-            projector_for=UserReport,
-            aggregates=[User],
-            retries=3,
-            retry_exceptions=["protean.exceptions.TransactionError"],
-        )
+        test_domain.register(ReportProjector)
         test_domain.init(traverse=False)
 
         ReportProjector._handle(_event())

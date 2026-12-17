@@ -8,12 +8,12 @@ from uuid import uuid4
 import pytest
 from pydantic import Field
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 
 from .child_entities import Comment, Post, PostMeta
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     id: str = Field(
         json_schema_extra={"identifier": True},
         default_factory=lambda: str(uuid4()),

@@ -1,37 +1,35 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.entity import BaseEntity
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Command, Entity, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Float, HasMany, HasOne, Identifier, String, ValueObject
+from protean.fields import Float, HasMany, HasOne, Identifier, String
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import declared_fields
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     amount: Float(required=True)
     currency: String(max_length=3, default="USD")
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: String(required=True, max_length=200)
     city: String(required=True, max_length=100)
     postal_code: String(required=True, max_length=20)
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
     account = HasOne("Account")
     addresses = HasMany("UserAddress")
 
 
-class Account(BaseEntity):
+class Account(Entity):
     password_hash: String()
 
 
-class UserAddress(BaseEntity):
+class UserAddress(Entity):
     street: String()
     city: String()
     state: String()
@@ -44,7 +42,7 @@ def test_commands_cannot_hold_associations():
         match="Commands and Events can only contain basic field types",
     ):
 
-        class Register(BaseCommand):
+        class Register(Command):
             email: String()
             name: String()
             account = HasOne(Account)
@@ -52,15 +50,15 @@ def test_commands_cannot_hold_associations():
 
 class TestCommandsWithValueObjects:
     def test_command_with_optional_vo(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             order_id: Identifier(identifier=True)
 
-        class PlaceOrder(BaseCommand):
+        class PlaceOrder(Command, part_of=Order):
             order_id: Identifier(identifier=True)
-            total = ValueObject(Money)
+            total = ValueObjectField(Money)
 
         test_domain.register(Order)
-        test_domain.register(PlaceOrder, part_of=Order)
+        test_domain.register(PlaceOrder)
         test_domain.init(traverse=False)
 
         cmd = PlaceOrder(order_id="ORD-1")
@@ -75,15 +73,15 @@ class TestCommandsWithValueObjects:
         assert cmd.total.currency == "USD"
 
     def test_command_with_required_vo(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             order_id: Identifier(identifier=True)
 
-        class PlaceOrder(BaseCommand):
+        class PlaceOrder(Command, part_of=Order):
             order_id: Identifier(identifier=True)
-            total = ValueObject(Money, required=True)
+            total = ValueObjectField(Money, required=True)
 
         test_domain.register(Order)
-        test_domain.register(PlaceOrder, part_of=Order)
+        test_domain.register(PlaceOrder)
         test_domain.init(traverse=False)
 
         cmd = PlaceOrder(
@@ -93,19 +91,19 @@ class TestCommandsWithValueObjects:
         assert cmd.total.amount == 149.99
 
     def test_command_with_required_vo_declared_as_annotation(self, test_domain):
-        class Email(BaseValueObject):
+        class Email(ValueObject):
             address: String(max_length=254, required=True)
 
-        class Customer(BaseAggregate):
+        class Customer(Aggregate, event_sourced=True):
             name: String(max_length=50)
 
-        class RegisterCustomer(BaseCommand):
+        class RegisterCustomer(Command, part_of=Customer):
             name: String(max_length=50)
-            email: ValueObject(Email, required=True)
+            email: ValueObjectField(Email, required=True)
 
-        test_domain.register(Customer, event_sourced=True)
+        test_domain.register(Customer)
         test_domain.register(Email)
-        test_domain.register(RegisterCustomer, part_of=Customer)
+        test_domain.register(RegisterCustomer)
         test_domain.init(traverse=False)
 
         cmd = RegisterCustomer(name="Alice", email=Email(address="alice@example.com"))
@@ -113,19 +111,19 @@ class TestCommandsWithValueObjects:
 
     @pytest.fixture
     def create_account(self, test_domain):
-        class Profile(BaseValueObject):
+        class Profile(ValueObject):
             bio: String(max_length=200)
 
-        class Profiled(BaseAggregate):
+        class Profiled(Aggregate, event_sourced=True):
             name: String(max_length=50)
 
-        class CreateAccount(BaseCommand):
+        class CreateAccount(Command, part_of=Profiled):
             name: String(max_length=50)
-            profile: ValueObject(Profile)
+            profile: ValueObjectField(Profile)
 
-        test_domain.register(Profiled, event_sourced=True)
+        test_domain.register(Profiled)
         test_domain.register(Profile)
-        test_domain.register(CreateAccount, part_of=Profiled)
+        test_domain.register(CreateAccount)
         test_domain.init(traverse=False)
         return CreateAccount, Profile
 
@@ -141,17 +139,17 @@ class TestCommandsWithValueObjects:
         assert cmd.profile == Profile(bio="Hello")
 
     def test_command_with_multiple_vos(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             order_id: Identifier(identifier=True)
 
-        class PlaceOrder(BaseCommand):
+        class PlaceOrder(Command, part_of=Order):
             order_id: Identifier(identifier=True)
-            total = ValueObject(Money, required=True)
-            shipping_address = ValueObject(Address, required=True)
-            billing_address = ValueObject(Address)
+            total = ValueObjectField(Money, required=True)
+            shipping_address = ValueObjectField(Address, required=True)
+            billing_address = ValueObjectField(Address)
 
         test_domain.register(Order)
-        test_domain.register(PlaceOrder, part_of=Order)
+        test_domain.register(PlaceOrder)
         test_domain.init(traverse=False)
 
         addr = Address(street="123 Main St", city="SF", postal_code="94102")
@@ -164,16 +162,16 @@ class TestCommandsWithValueObjects:
         assert cmd.billing_address is None
 
     def test_command_vo_serializes_to_nested_dict(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             order_id: Identifier(identifier=True)
 
-        class PlaceOrder(BaseCommand):
+        class PlaceOrder(Command, part_of=Order):
             order_id: Identifier(identifier=True)
-            total = ValueObject(Money, required=True)
-            shipping_address = ValueObject(Address)
+            total = ValueObjectField(Money, required=True)
+            shipping_address = ValueObjectField(Address)
 
         test_domain.register(Order)
-        test_domain.register(PlaceOrder, part_of=Order)
+        test_domain.register(PlaceOrder)
         test_domain.init(traverse=False)
 
         cmd = PlaceOrder(
@@ -192,15 +190,15 @@ class TestCommandsWithValueObjects:
         }
 
     def test_command_vo_has_no_shadow_fields(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             order_id: Identifier(identifier=True)
 
-        class PlaceOrder(BaseCommand):
+        class PlaceOrder(Command, part_of=Order):
             order_id: Identifier(identifier=True)
-            total = ValueObject(Money)
+            total = ValueObjectField(Money)
 
         test_domain.register(Order)
-        test_domain.register(PlaceOrder, part_of=Order)
+        test_domain.register(PlaceOrder)
         test_domain.init(traverse=False)
 
         df = declared_fields(PlaceOrder)
@@ -210,15 +208,15 @@ class TestCommandsWithValueObjects:
         assert "total_currency" not in df
 
     def test_command_vo_from_dict(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             order_id: Identifier(identifier=True)
 
-        class PlaceOrder(BaseCommand):
+        class PlaceOrder(Command, part_of=Order):
             order_id: Identifier(identifier=True)
-            total = ValueObject(Money, required=True)
+            total = ValueObjectField(Money, required=True)
 
         test_domain.register(Order)
-        test_domain.register(PlaceOrder, part_of=Order)
+        test_domain.register(PlaceOrder)
         test_domain.init(traverse=False)
 
         cmd = PlaceOrder(

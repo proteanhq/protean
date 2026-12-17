@@ -2,11 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.fields import Identifier, String
 from protean.utils import Processing
 from protean.utils.globals import current_domain
@@ -16,23 +12,23 @@ event_counter1 = 0
 event_counter2 = 0
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     user_id: Identifier(identifier=True)
     name: String()
 
 
-class LoginCommand(BaseCommand):
+class LoginCommand(Command, part_of=User):
     user_id: Identifier()
     name: String()
     password: String()
 
 
-class UserRegisteredEvent(BaseEvent):
+class UserRegisteredEvent(Event, part_of=User):
     user_id: Identifier()
     name: String()
 
 
-class UserCommandHandler(BaseCommandHandler):
+class UserCommandHandler(CommandHandler, part_of=User):
     @handle(LoginCommand)
     def login(self, command):
         user = User(user_id=command.user_id, name="Test User")
@@ -43,7 +39,7 @@ class UserCommandHandler(BaseCommandHandler):
         return {"token": f"token-{command.user_id}"}
 
 
-class UserEventHandler1(BaseEventHandler):
+class UserEventHandler1(EventHandler, part_of=User):
     @handle(UserRegisteredEvent)
     def on_user_registered(self, event):
         global event_counter1
@@ -51,7 +47,7 @@ class UserEventHandler1(BaseEventHandler):
         return "This should be ignored"
 
 
-class UserEventHandler2(BaseEventHandler):
+class UserEventHandler2(EventHandler, part_of=User):
     @handle(UserRegisteredEvent)
     def on_user_registered_again(self, event):
         global event_counter2
@@ -70,11 +66,11 @@ def reset_counters():
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(User)
-    test_domain.register(LoginCommand, part_of=User)
-    test_domain.register(UserRegisteredEvent, part_of=User)
-    test_domain.register(UserCommandHandler, part_of=User)
-    test_domain.register(UserEventHandler1, part_of=User)
-    test_domain.register(UserEventHandler2, part_of=User)
+    test_domain.register(LoginCommand)
+    test_domain.register(UserRegisteredEvent)
+    test_domain.register(UserCommandHandler)
+    test_domain.register(UserEventHandler1)
+    test_domain.register(UserEventHandler2)
     test_domain.init(traverse=False)
 
 

@@ -1,45 +1,45 @@
 from enum import Enum
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity, invariant
+from protean import Aggregate, Entity
+from protean.core.entity import invariant
 from protean.exceptions import ValidationError
 from protean.fields import Auto, HasOne, Integer, String
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     account_number: String(max_length=50, required=True)
 
 
-class AbstractPerson(BaseAggregate):
+class AbstractPerson(Aggregate):
     age: Integer(default=5)
 
 
-class ConcretePerson(BaseEntity):
+class ConcretePerson(Entity):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
 
 
-class Person(BaseEntity):
+class Person(Entity):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
 
 
-class PersonAutoSSN(BaseEntity):
+class PersonAutoSSN(Entity):
     ssn: Auto(identifier=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
 
 
-class PersonExplicitID(BaseEntity):
+class PersonExplicitID(Entity):
     ssn: String(max_length=36, identifier=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
 
 
-class Relative(BaseEntity):
+class Relative(Entity):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
@@ -50,13 +50,13 @@ class Adult(Person):
     pass
 
 
-class NotAPerson(BaseEntity):
+class NotAPerson(Entity):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
 
 
-class DbPerson(BaseEntity):
+class DbPerson(Entity):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
@@ -66,7 +66,7 @@ class SqlPerson(Person):
     pass
 
 
-class OrderedPerson(BaseEntity):
+class OrderedPerson(Entity):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50)
     age: Integer(default=21)
@@ -81,11 +81,11 @@ class BuildingStatus(Enum):
     DONE = "DONE"
 
 
-class Area(BaseAggregate):
+class Area(Aggregate):
     name: String(max_length=50)
 
 
-class Building(BaseEntity):
+class Building(Entity):
     name: String(max_length=50)
     floors: Integer()
     status: String(choices=BuildingStatus)

@@ -4,27 +4,26 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event
 from protean.fields import Date, DateTime, Identifier, String
 from protean.utils.eventing import Message
 from tests.event.elements import Person, PersonAdded
 
 
-class PersonWithDates(BaseAggregate):
+class PersonWithDates(Aggregate):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     registered_at: DateTime()
 
 
-class PersonRegisteredWithDate(BaseEvent):
+class PersonRegisteredWithDate(Event, part_of=PersonWithDates):
     id: Identifier(required=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     registered_at: DateTime()
 
 
-class PersonScheduled(BaseEvent):
+class PersonScheduled(Event, part_of=PersonWithDates):
     id: Identifier(required=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
@@ -36,8 +35,8 @@ def register_elements(test_domain):
     test_domain.register(Person)
     test_domain.register(PersonAdded, part_of=Person)
     test_domain.register(PersonWithDates)
-    test_domain.register(PersonRegisteredWithDate, part_of=PersonWithDates)
-    test_domain.register(PersonScheduled, part_of=PersonWithDates)
+    test_domain.register(PersonRegisteredWithDate)
+    test_domain.register(PersonScheduled)
     test_domain.init(traverse=False)
 
 

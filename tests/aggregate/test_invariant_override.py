@@ -5,13 +5,13 @@ A plain method that shadows an inherited invariant raises at registration.
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Integer
 
 
-class Base(BaseAggregate):
+class Base(Aggregate):
     n: Integer()
 
     @invariant.post
@@ -172,7 +172,7 @@ class TestInvariantOverride:
             def to_dict(self):
                 pass
 
-        class Child(BaseAggregate, Exporting):
+        class Child(Aggregate, Exporting):
             n: Integer()
 
         test_domain.register(Child)
@@ -239,12 +239,12 @@ class TestInvariantOverride:
 
 class TestEventSourcedInvariantOverride:
     def test_reconstitution_registers_the_override(self, test_domain):
-        class Child(Base):
+        class Child(Base, event_sourced=True):
             @invariant.pre
             def n_rule(self):
                 pass
 
-        test_domain.register(Child, event_sourced=True)
+        test_domain.register(Child)
         test_domain.init(traverse=False)
 
         aggregate = Child._create_for_reconstitution()

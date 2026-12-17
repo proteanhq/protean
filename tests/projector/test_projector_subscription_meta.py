@@ -3,29 +3,26 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.projection import BaseProjection
-from protean.core.projector import BaseProjector
+from protean import Aggregate, Event, Projection, Projector
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name: String(max_length=50)
 
 
-class OrderPlaced(BaseEvent):
+class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(identifier=True)
     name: String()
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id: Identifier(identifier=True)
     name: String(max_length=50)
 
 
-class OrderProjector(BaseProjector):
+class OrderProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
     @handle(OrderPlaced)
     def on_order_placed(self, event):
         pass
@@ -34,13 +31,9 @@ class OrderProjector(BaseProjector):
 @pytest.fixture(autouse=True)
 def register(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(OrderPlaced)
     test_domain.register(OrderSummary)
-    test_domain.register(
-        OrderProjector,
-        projector_for=OrderSummary,
-        aggregates=[Order],
-    )
+    test_domain.register(OrderProjector)
     test_domain.init(traverse=False)
 
 
@@ -57,84 +50,90 @@ class TestDefaultSubscriptionMeta:
 
 class TestSubscriptionMetaViaDecorator:
     def test_subscription_type_via_decorator(self, test_domain):
-        @test_domain.projector(
+        class StreamProjector(
+            Projector,
             projector_for=OrderSummary,
             aggregates=[Order],
             subscription_type="stream",
-        )
-        class StreamProjector(BaseProjector):
+        ):
             @handle(OrderPlaced)
             def on_order_placed(self, event):
                 pass
+
+        test_domain.register(StreamProjector)
 
         assert StreamProjector.meta_.subscription_type == "stream"
 
     def test_subscription_profile_via_decorator(self, test_domain):
-        @test_domain.projector(
+        class FastProjector(
+            Projector,
             projector_for=OrderSummary,
             aggregates=[Order],
             subscription_profile="fast",
-        )
-        class FastProjector(BaseProjector):
+        ):
             @handle(OrderPlaced)
             def on_order_placed(self, event):
                 pass
+
+        test_domain.register(FastProjector)
 
         assert FastProjector.meta_.subscription_profile == "fast"
 
     def test_subscription_config_via_decorator(self, test_domain):
-        @test_domain.projector(
+        class ConfiguredProjector(
+            Projector,
             projector_for=OrderSummary,
             aggregates=[Order],
             subscription_config={"batch_size": 100},
-        )
-        class ConfiguredProjector(BaseProjector):
+        ):
             @handle(OrderPlaced)
             def on_order_placed(self, event):
                 pass
+
+        test_domain.register(ConfiguredProjector)
 
         assert ConfiguredProjector.meta_.subscription_config == {"batch_size": 100}
 
 
 class TestSubscriptionMetaViaRegister:
     def test_subscription_type_via_register(self, test_domain):
-        class RegProjector(BaseProjector):
-            @handle(OrderPlaced)
-            def on_order_placed(self, event):
-                pass
-
-        test_domain.register(
-            RegProjector,
+        class RegProjector(
+            Projector,
             projector_for=OrderSummary,
             aggregates=[Order],
             subscription_type="event_store",
-        )
+        ):
+            @handle(OrderPlaced)
+            def on_order_placed(self, event):
+                pass
+
+        test_domain.register(RegProjector)
         assert RegProjector.meta_.subscription_type == "event_store"
 
     def test_subscription_profile_via_register(self, test_domain):
-        class RegProjector2(BaseProjector):
-            @handle(OrderPlaced)
-            def on_order_placed(self, event):
-                pass
-
-        test_domain.register(
-            RegProjector2,
+        class RegProjector2(
+            Projector,
             projector_for=OrderSummary,
             aggregates=[Order],
             subscription_profile="backfill",
-        )
-        assert RegProjector2.meta_.subscription_profile == "backfill"
-
-    def test_subscription_config_via_register(self, test_domain):
-        class RegProjector3(BaseProjector):
+        ):
             @handle(OrderPlaced)
             def on_order_placed(self, event):
                 pass
 
-        test_domain.register(
-            RegProjector3,
+        test_domain.register(RegProjector2)
+        assert RegProjector2.meta_.subscription_profile == "backfill"
+
+    def test_subscription_config_via_register(self, test_domain):
+        class RegProjector3(
+            Projector,
             projector_for=OrderSummary,
             aggregates=[Order],
             subscription_config={"max_retries": 3},
-        )
+        ):
+            @handle(OrderPlaced)
+            def on_order_placed(self, event):
+                pass
+
+        test_domain.register(RegProjector3)
         assert RegProjector3.meta_.subscription_config == {"max_retries": 3}

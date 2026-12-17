@@ -4,10 +4,8 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate, apply
-from protean.core.command import BaseCommand
-from protean.core.command_handler import BaseCommandHandler
-from protean.core.event import BaseEvent
+from protean import Aggregate, Command, CommandHandler, Event
+from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, ObjectNotFoundError
 from protean.fields import Identifier, String
@@ -18,41 +16,41 @@ from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
-class Register(BaseCommand):
+class Register(Command):
     user_id = Identifier()
     email = String()
     name = String()
     password_hash = String()
 
 
-class ChangeAddress(BaseCommand):
+class ChangeAddress(Command):
     user_id = Identifier()
     address = String()
 
 
-class ChangeName(BaseCommand):
+class ChangeName(Command):
     user_id = Identifier()
     name = String()
 
 
-class Registered(BaseEvent):
+class Registered(Event):
     user_id = Identifier()
     email = String()
     name = String()
     password_hash = String()
 
 
-class AddressChanged(BaseEvent):
+class AddressChanged(Event):
     user_id = Identifier()
     address = String()
 
 
-class NameChanged(BaseEvent):
+class NameChanged(Event):
     user_id = Identifier()
     name = String()
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     user_id = Identifier(identifier=True)
     email = String()
     name = String()
@@ -102,7 +100,7 @@ class User(BaseAggregate):
         self.name = event.name
 
 
-class UserCommandHandler(BaseCommandHandler):
+class UserCommandHandler(CommandHandler, part_of=User):
     @handle(Register)
     def register_user(self, command: Register) -> None:
         user = User.register(command)
@@ -125,14 +123,14 @@ class UserCommandHandler(BaseCommandHandler):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    test_domain.register(User, event_sourced=True)
+    test_domain.register(User)
     test_domain.register(Register, part_of=User)
     test_domain.register(Registered, part_of=User)
     test_domain.register(ChangeAddress, part_of=User)
     test_domain.register(AddressChanged, part_of=User)
     test_domain.register(ChangeName, part_of=User)
     test_domain.register(NameChanged, part_of=User)
-    test_domain.register(UserCommandHandler, part_of=User)
+    test_domain.register(UserCommandHandler)
     test_domain.init(traverse=False)
 
 

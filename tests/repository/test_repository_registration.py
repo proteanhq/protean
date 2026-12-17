@@ -1,8 +1,7 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
-from protean.core.repository import BaseRepository, repository_factory
+from protean import Aggregate, Entity, Repository
+from protean.core.repository import repository_factory
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -18,15 +17,15 @@ from .elements import Person, PersonRepository
 class TestRepositoryInitialization:
     def test_that_base_repository_class_cannot_be_instantiated(self):
         with pytest.raises(NotSupportedError):
-            BaseRepository()
+            Repository()
 
     def test_that_repository_can_be_instantiated(self, test_domain):
         repo = test_domain.repository_for(Person)
         assert repo is not None
 
     def test_that_base_repository_has_no_delete_or_remove_method(self):
-        assert not hasattr(BaseRepository, "delete")
-        assert not hasattr(BaseRepository, "remove")
+        assert not hasattr(Repository, "delete")
+        assert not hasattr(Repository, "remove")
 
 
 class TestRepositoryRegistration:
@@ -40,10 +39,11 @@ class TestRepositoryRegistration:
     def test_that_repository_can_be_registered_via_annotations_with_part_of_parameter(
         self, test_domain
     ):
-        @test_domain.repository(part_of=Person)
-        class AnnotatedRepository:
+        class AnnotatedRepository(Repository, part_of=Person):
             def special_method(self):
                 pass
+
+        test_domain.register(AnnotatedRepository)
 
         assert (
             _fully_qualified_name(AnnotatedRepository)
@@ -55,10 +55,11 @@ class TestRepositoryRegistration:
     ):
         with pytest.raises(IncorrectUsageError):
 
-            @test_domain.repository
-            class AnnotatedRepository:
+            class AnnotatedRepository(Repository):
                 def special_method(self):
                     pass
+
+            test_domain.register(AnnotatedRepository)
 
     def test_that_repository_can_be_retrieved_from_domain_by_its_part_of(
         self, test_domain
@@ -76,16 +77,18 @@ class TestRepositoryRegistration:
     def test_that_repositories_can_only_be_associated_with_an_aggregate(
         self, test_domain
     ):
-        @test_domain.entity(part_of=Person)
-        class Comment(BaseEntity):
+        class Comment(Entity, part_of=Person):
             body: String(max_length=500)
+
+        test_domain.register(Comment)
 
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @test_domain.repository(part_of=Comment)
-            class CommentRepository:
+            class CommentRepository(Repository, part_of=Comment):
                 def special_method(self):
                     pass
+
+            test_domain.register(CommentRepository)
 
         assert (
             exc.value.args[0]
@@ -93,14 +96,16 @@ class TestRepositoryRegistration:
         )
 
     def test_retrieving_custom_repository(self, test_domain):
-        @test_domain.aggregate
-        class GenericUser:
+        class GenericUser(Aggregate):
             name: String()
 
-        @test_domain.repository(part_of=GenericUser)
-        class GenericUserRepository:
+        test_domain.register(GenericUser)
+
+        class GenericUserRepository(Repository, part_of=GenericUser):
             def special_method(self):
                 pass
+
+        test_domain.register(GenericUserRepository)
 
         assert isinstance(
             test_domain.repository_for(GenericUser), GenericUserRepository
@@ -124,40 +129,50 @@ class TestRepositoryRegistration:
         }
         test_domain._initialize()
 
-        @test_domain.aggregate
-        class User:
+        class User(Aggregate):
             name: String()
 
-        @test_domain.repository(part_of=User, database_type="memory")
-        class UserMemoryRepository:
+        test_domain.register(User)
+
+        class UserMemoryRepository(Repository, part_of=User, database_type="memory"):
             def special_method(self):
                 pass
 
-        @test_domain.repository(part_of=User, database_type="elasticsearch")
-        class UserElasticRepository:
+        test_domain.register(UserMemoryRepository)
+
+        class UserElasticRepository(
+            Repository,
+            part_of=User,
+            database_type="elasticsearch",
+        ):
             def special_method(self):
                 pass
+
+        test_domain.register(UserElasticRepository)
 
         assert isinstance(test_domain.repository_for(User), UserMemoryRepository)
 
         # Declaring User again on the ``secondary`` database selects that database's repository.
-        @test_domain.aggregate(database="secondary")
-        class User:
+        class User(Aggregate, database="secondary"):
             name: String()
+
+        test_domain.register(User)
 
         assert isinstance(test_domain.repository_for(User), UserElasticRepository)
 
     def test_init_rejects_a_repository_bound_to_an_unknown_database_type(
         self, test_domain
     ):
-        @test_domain.aggregate
-        class User:
+        class User(Aggregate):
             name: String()
 
-        @test_domain.repository(part_of=User, database_type="UNKNOWN")
-        class CustomUserRepository:
+        test_domain.register(User)
+
+        class CustomUserRepository(Repository, part_of=User, database_type="UNKNOWN"):
             def special_method(self):
                 pass
+
+        test_domain.register(CustomUserRepository)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -172,16 +187,18 @@ class TestRepositoryOnEventSourcedAggregate:
     def test_registering_a_repository_for_an_event_sourced_aggregate_raises(
         self, test_domain
     ):
-        @test_domain.aggregate(event_sourced=True)
-        class Account:
+        class Account(Aggregate, event_sourced=True):
             name: String()
+
+        test_domain.register(Account)
 
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @test_domain.repository(part_of=Account)
-            class AccountRepository:
+            class AccountRepository(Repository, part_of=Account):
                 def find_active(self):
                     return []
+
+            test_domain.register(AccountRepository)
 
         assert exc.value.code == "USAGE_REPOSITORY_ON_EVENT_SOURCED_AGGREGATE"
         assert exc.value.location == "Domain.register"
@@ -195,14 +212,16 @@ class TestRepositoryOnEventSourcedAggregate:
     def test_a_string_part_of_naming_an_event_sourced_aggregate_raises_at_init(
         self, test_domain
     ):
-        @test_domain.aggregate(event_sourced=True)
-        class Account:
+        class Account(Aggregate, event_sourced=True):
             name: String()
 
-        @test_domain.repository(part_of="Account")
-        class AccountRepository:
+        test_domain.register(Account)
+
+        class AccountRepository(Repository, part_of="Account"):
             def find_active(self):
                 return []
+
+        test_domain.register(AccountRepository)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -219,15 +238,15 @@ class TestRepositoryOnEventSourcedAggregate:
     def test_a_repository_registered_before_the_aggregate_raises_at_init(
         self, test_domain
     ):
-        class Account(BaseAggregate):
+        class Account(Aggregate, event_sourced=True):
             name: String()
 
-        class AccountRepository(BaseRepository):
+        class AccountRepository(Repository, part_of=Account):
             def find_active(self):
                 return []
 
-        test_domain.register(AccountRepository, part_of=Account)
-        test_domain.register(Account, event_sourced=True)
+        test_domain.register(AccountRepository)
+        test_domain.register(Account)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -240,11 +259,12 @@ class TestRepositoryOnEventSourcedAggregate:
         )
 
     def test_an_auto_constructed_repository_is_not_refused(self, test_domain):
-        @test_domain.aggregate(event_sourced=True)
-        class Account:
+        class Account(Aggregate, event_sourced=True):
             name: String()
 
-        class AccountRepository(BaseRepository):
+        test_domain.register(Account)
+
+        class AccountRepository(Repository):
             pass
 
         repository_cls = repository_factory(
@@ -254,14 +274,16 @@ class TestRepositoryOnEventSourcedAggregate:
         assert repository_cls.meta_.part_of is Account
 
     def test_a_repository_for_a_state_based_aggregate_is_returned(self, test_domain):
-        @test_domain.aggregate
-        class Account:
+        class Account(Aggregate):
             name: String()
 
-        @test_domain.repository(part_of=Account)
-        class AccountRepository:
+        test_domain.register(Account)
+
+        class AccountRepository(Repository, part_of=Account):
             def find_active(self):
                 return []
+
+        test_domain.register(AccountRepository)
 
         test_domain.init(traverse=False)
 
@@ -270,14 +292,16 @@ class TestRepositoryOnEventSourcedAggregate:
     def test_a_string_part_of_naming_a_state_based_aggregate_is_returned(
         self, test_domain
     ):
-        @test_domain.aggregate
-        class Account:
+        class Account(Aggregate):
             name: String()
 
-        @test_domain.repository(part_of="Account")
-        class AccountRepository:
+        test_domain.register(Account)
+
+        class AccountRepository(Repository, part_of="Account"):
             def find_active(self):
                 return []
+
+        test_domain.register(AccountRepository)
 
         test_domain.init(traverse=False)
 

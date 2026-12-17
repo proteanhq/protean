@@ -1,25 +1,23 @@
 import pytest
 
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.query_handler import BaseQueryHandler
+from protean import Projection, Query, QueryHandler
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields import Float, Identifier, String
 from protean.utils import DomainObjects
 from protean.utils.mixins import handle, read
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
     customer_name = String(max_length=100)
     total_amount = Float()
 
 
-class GetOrdersByCustomer(BaseQuery):
+class GetOrdersByCustomer(Query):
     customer_id = Identifier(required=True)
 
 
-class OrderSummaryQueryHandler(BaseQueryHandler):
+class OrderSummaryQueryHandler(QueryHandler):
     @read(GetOrdersByCustomer)
     def get_by_customer(self, query):
         return []
@@ -54,17 +52,18 @@ class TestQueryHandlerRegistration:
         with pytest.raises(
             NotSupportedError, match="BaseQueryHandler cannot be instantiated"
         ):
-            BaseQueryHandler()
+            QueryHandler()
 
     def test_query_handler_registered_via_domain_decorator(self, test_domain):
         test_domain.register(OrderSummary)
         test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
 
-        @test_domain.query_handler(part_of=OrderSummary)
-        class MyQueryHandler(BaseQueryHandler):
+        class MyQueryHandler(QueryHandler, part_of=OrderSummary):
             @read(GetOrdersByCustomer)
             def get_by_customer(self, query):
                 return []
+
+        test_domain.register(MyQueryHandler)
 
         test_domain.init(traverse=False)
 
@@ -75,12 +74,12 @@ class TestQueryHandlerRegistration:
         test_domain.register(OrderSummary)
         test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
 
-        class MisusedQueryHandler(BaseQueryHandler):
+        class MisusedQueryHandler(QueryHandler, part_of=OrderSummary):
             @handle(GetOrdersByCustomer)
             def get_by_customer(self, query):
                 return []
 
-        test_domain.register(MisusedQueryHandler, part_of=OrderSummary)
+        test_domain.register(MisusedQueryHandler)
 
         with pytest.raises(IncorrectUsageError, match="@read"):
             test_domain.init(traverse=False)

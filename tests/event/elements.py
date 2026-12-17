@@ -1,19 +1,16 @@
-from protean.core.aggregate import BaseAggregate
-from protean.core.application_service import BaseApplicationService
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
+from protean import Aggregate, ApplicationService, Command, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Identifier, Integer, String
 from protean.utils.globals import current_domain
 
 
-class PersonCommand(BaseCommand):
+class PersonCommand(Command):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)
 
 
-class Person(BaseAggregate):
+class Person(Aggregate):
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)
@@ -31,14 +28,14 @@ class Person(BaseAggregate):
         return newcomer
 
 
-class PersonAdded(BaseEvent):
+class PersonAdded(Event):
     id: Identifier(required=True)
     first_name: String(max_length=50, required=True)
     last_name: String(max_length=50, required=True)
     age: Integer(default=21)
 
 
-class PersonService(BaseApplicationService):
+class PersonService(ApplicationService):
     @classmethod
     def add(cls, command: PersonCommand):
         with UnitOfWork():

@@ -1,13 +1,12 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event_sourced_repository import BaseEventSourcedRepository
+from protean import Aggregate, EventSourcedRepository
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Integer, String
 from protean.utils import DomainObjects
 
 
-class User(BaseAggregate):
+class User(Aggregate, event_sourced=True):
     name: String()
     age: Integer()
 
@@ -15,7 +14,7 @@ class User(BaseAggregate):
 def test_that_event_sourced_repository_is_returned_for_event_sourced_aggregate(
     test_domain,
 ):
-    test_domain.register(User, event_sourced=True)
+    test_domain.register(User)
 
     assert (
         test_domain.repository_for(User).element_type
@@ -26,7 +25,7 @@ def test_that_event_sourced_repository_is_returned_for_event_sourced_aggregate(
 def test_that_a_custom_repository_cannot_be_associated_with_event_sourced_aggregates(
     test_domain,
 ):
-    class CustomUserRepository(BaseEventSourcedRepository):
+    class CustomUserRepository(EventSourcedRepository):
         pass
 
     with pytest.raises(IncorrectUsageError) as exc:
@@ -41,37 +40,37 @@ def test_that_a_custom_repository_cannot_be_associated_with_event_sourced_aggreg
 def test_that_an_event_sourced_repository_can_only_be_associated_with_an_event_sourced_aggregate(
     test_domain,
 ):
-    class CustomAggregate(BaseAggregate):
+    class CustomAggregate(Aggregate):
         pass
 
-    class CustomRepository(BaseEventSourcedRepository):
+    class CustomRepository(EventSourcedRepository, part_of=CustomAggregate):
         pass
 
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.register(CustomAggregate)
-        test_domain.register(CustomRepository, part_of=CustomAggregate)
+        test_domain.register(CustomRepository)
 
     assert exc.value.args[0] == (
         "Repository `CustomRepository` can only be associated with an Event Sourced Aggregate"
     )
 
 
-class Account(BaseAggregate):
+class Account(Aggregate):
     name: String()
 
 
-class Ledger(BaseAggregate):
+class Ledger(Aggregate, event_sourced=True):
     name: String()
 
 
-def _another_account_aggregate() -> type[BaseAggregate]:
-    class Account(BaseAggregate):
+def _another_account_aggregate() -> type[Aggregate]:
+    class Account(Aggregate):
         name: String()
 
     return Account
 
 
-class AccountESRepository(BaseEventSourcedRepository):
+class AccountESRepository(EventSourcedRepository):
     def find_es_custom(self):
         return []
 
@@ -113,7 +112,7 @@ class TestRegisteredEventSourcedRepositoryIsReturned:
         self, test_domain
     ):
         test_domain.register(Account, event_sourced=True)
-        test_domain.register(Ledger, event_sourced=True)
+        test_domain.register(Ledger)
         test_domain.register(AccountESRepository, part_of=Account)
         test_domain.init(traverse=False)
 
@@ -123,23 +122,23 @@ class TestRegisteredEventSourcedRepositoryIsReturned:
         assert repo.meta_.part_of is Ledger
 
     def test_the_last_registered_repository_is_returned(self, test_domain):
-        class AccountAuditRepository(BaseEventSourcedRepository):
+        class AccountAuditRepository(EventSourcedRepository, part_of=Account):
             pass
 
         test_domain.register(Account, event_sourced=True)
         test_domain.register(AccountESRepository, part_of=Account)
-        test_domain.register(AccountAuditRepository, part_of=Account)
+        test_domain.register(AccountAuditRepository)
         test_domain.init(traverse=False)
 
         assert isinstance(test_domain.repository_for(Account), AccountAuditRepository)
 
     def test_a_class_registered_again_keeps_its_place(self, test_domain):
-        class AccountAuditRepository(BaseEventSourcedRepository):
+        class AccountAuditRepository(EventSourcedRepository, part_of=Account):
             pass
 
         test_domain.register(Account, event_sourced=True)
         test_domain.register(AccountESRepository, part_of=Account)
-        test_domain.register(AccountAuditRepository, part_of=Account)
+        test_domain.register(AccountAuditRepository)
         test_domain.register(AccountESRepository, part_of=Account)
         test_domain.init(traverse=False)
 

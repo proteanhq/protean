@@ -3,10 +3,8 @@ from uuid import uuid4
 
 import pytest
 
+from protean import Aggregate, Command, Event
 from protean._deprecation import ProteanDeprecationWarning
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.event import BaseEvent
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -16,13 +14,13 @@ from protean.fields import String
 from protean.fields.basic import Identifier
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     id: Identifier(identifier=True)
     email: String()
     name: String()
 
 
-class Register(BaseCommand):
+class Register(Command):
     user_id: Identifier(identifier=True)
     email: String()
     name: String()
@@ -41,11 +39,11 @@ def test_command_definition_without_aggregate_or_stream(test_domain):
 
 
 def test_that_abstract_commands_can_be_defined_without_aggregate_or_stream(test_domain):
-    class AbstractCommand(BaseCommand):
+    class AbstractCommand(Command, abstract=True):
         foo: String()
 
     try:
-        test_domain.register(AbstractCommand, abstract=True)
+        test_domain.register(AbstractCommand)
     except Exception:
         pytest.fail(
             "Abstract commands should be definable without being associated with an aggregate or a stream"
@@ -53,10 +51,10 @@ def test_that_abstract_commands_can_be_defined_without_aggregate_or_stream(test_
 
 
 def test_that_abstract_commands_cannot_be_instantiated(test_domain):
-    class AbstractCommand(BaseCommand):
+    class AbstractCommand(Command, abstract=True):
         foo: String()
 
-    test_domain.register(AbstractCommand, abstract=True)
+    test_domain.register(AbstractCommand)
     test_domain.init(traverse=False)
 
     with pytest.raises(NotSupportedError) as exc:
@@ -68,10 +66,10 @@ def test_that_abstract_commands_cannot_be_instantiated(test_domain):
 
 
 def test_that_truthy_abstract_flag_also_refuses_command_instantiation(test_domain):
-    class AbstractCommand(BaseCommand):
+    class AbstractCommand(Command, abstract=1):
         foo: String()
 
-    test_domain.register(AbstractCommand, abstract=1)
+    test_domain.register(AbstractCommand)
     test_domain.init(traverse=False)
 
     with pytest.raises(NotSupportedError) as exc:
@@ -83,15 +81,15 @@ def test_that_truthy_abstract_flag_also_refuses_command_instantiation(test_domai
 
 
 def test_that_concrete_subclass_of_abstract_command_can_be_instantiated(test_domain):
-    class AbstractCommand(BaseCommand):
+    class AbstractCommand(Command, abstract=True):
         foo: String()
 
-    class ConcreteCommand(AbstractCommand):
+    class ConcreteCommand(AbstractCommand, part_of=User):
         bar: String()
 
     test_domain.register(User)
-    test_domain.register(AbstractCommand, abstract=True)
-    test_domain.register(ConcreteCommand, part_of=User)
+    test_domain.register(AbstractCommand)
+    test_domain.register(ConcreteCommand)
     test_domain.init(traverse=False)
 
     command = ConcreteCommand(foo="foo-value", bar="bar-value")
@@ -154,39 +152,40 @@ class TestRemovedPublishedOption:
     def test_decorator_raises_for_published(self, test_domain):
         with pytest.raises(ConfigurationError, match="Unknown option.*published"):
 
-            @test_domain.command(part_of=User, published=True)
-            class Approve(BaseCommand):
+            class Approve(Command, part_of=User, published=True):
                 user_id: Identifier(identifier=True)
 
+            test_domain.register(Approve)
+
     def test_register_raises_for_published(self, test_domain):
-        class Suspend(BaseCommand):
+        class Suspend(Command, part_of=User, published=True):
             user_id: Identifier(identifier=True)
 
         with pytest.raises(ConfigurationError, match="Unknown option.*published"):
-            test_domain.register(Suspend, part_of=User, published=True)
+            test_domain.register(Suspend)
 
     def test_direct_command_call_raises_for_published(self, test_domain):
-        class Reinstate(BaseCommand):
+        class Reinstate(Command, part_of=User, published=True):
             user_id: Identifier(identifier=True)
 
         with pytest.raises(ConfigurationError, match="Unknown option.*published"):
-            test_domain.command(Reinstate, part_of=User, published=True)
+            test_domain.register(Reinstate)
 
     def test_falsy_published_raises(self, test_domain):
-        class Archive(BaseCommand):
+        class Archive(Command, part_of=User, published=False):
             user_id: Identifier(identifier=True)
 
         with pytest.raises(ConfigurationError, match="Unknown option.*published"):
-            test_domain.register(Archive, part_of=User, published=False)
+            test_domain.register(Archive)
 
     def test_command_without_published_registers_with_no_warning(self, test_domain):
         with warnings.catch_warnings():
             warnings.simplefilter("error", ProteanDeprecationWarning)
 
-            class Activate(BaseCommand):
+            class Activate(Command, part_of=User):
                 user_id: Identifier(identifier=True)
 
-            test_domain.register(Activate, part_of=User)
+            test_domain.register(Activate)
 
         assert getattr(Activate.meta_, "published", None) is None
         assert Activate.meta_.part_of == User
@@ -195,10 +194,10 @@ class TestRemovedPublishedOption:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
 
-            class OrderPlaced(BaseEvent):
+            class OrderPlaced(Event, part_of=User, published=True):
                 order_id: Identifier(identifier=True)
 
-            test_domain.register(OrderPlaced, part_of=User, published=True)
+            test_domain.register(OrderPlaced)
 
         assert not any(isinstance(w.message, ProteanDeprecationWarning) for w in caught)
         assert OrderPlaced.meta_.published is True

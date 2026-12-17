@@ -1,41 +1,39 @@
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.event_handler import BaseEventHandler
+from protean import Aggregate, Event, EventHandler
 from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     email: String()
     name: String()
 
 
-class Registered(BaseEvent):
+class Registered(Event):
     user_id: Identifier()
     email: String()
 
 
-class AddressChanged(BaseEvent):
+class AddressChanged(Event, part_of=User):
     user_id: Identifier()
     full_address: String()
 
 
 def test_that_a_handler_is_recorded_against_event_handler(test_domain):
-    class UserEventHandlers(BaseEventHandler):
+    class UserEventHandlers(EventHandler, part_of=User):
         @handle(Registered)
         def send_email_notification(self, event: Registered) -> None:
             pass
 
     test_domain.register(User)
     test_domain.register(Registered, part_of=User)
-    test_domain.register(UserEventHandlers, part_of=User)
+    test_domain.register(UserEventHandlers)
     test_domain.init(traverse=False)
 
     assert Registered.__type__ in UserEventHandlers._handlers
 
 
 def test_that_multiple_handlers_can_be_recorded_against_event_handler(test_domain):
-    class UserEventHandlers(BaseEventHandler):
+    class UserEventHandlers(EventHandler, part_of=User):
         @handle(Registered)
         def send_email_notification(self, event: Registered) -> None:
             pass
@@ -46,8 +44,8 @@ def test_that_multiple_handlers_can_be_recorded_against_event_handler(test_domai
 
     test_domain.register(User)
     test_domain.register(Registered, part_of=User)
-    test_domain.register(AddressChanged, part_of=User)
-    test_domain.register(UserEventHandlers, part_of=User)
+    test_domain.register(AddressChanged)
+    test_domain.register(UserEventHandlers)
     test_domain.init(traverse=False)
 
     assert set(UserEventHandlers._handlers) == {
@@ -68,7 +66,7 @@ def test_that_multiple_handlers_can_be_recorded_against_event_handler(test_domai
 
 
 def test_that_multiple_handlers_can_be_recorded_against_the_same_event(test_domain):
-    class UserEventHandlers(BaseEventHandler):
+    class UserEventHandlers(EventHandler, part_of=User):
         @handle(Registered)
         def send_email_notification(self, event: Registered) -> None:
             pass
@@ -79,7 +77,7 @@ def test_that_multiple_handlers_can_be_recorded_against_the_same_event(test_doma
 
     test_domain.register(User)
     test_domain.register(Registered, part_of=User)
-    test_domain.register(UserEventHandlers, part_of=User)
+    test_domain.register(UserEventHandlers)
     test_domain.init(traverse=False)
 
     # Both methods handle `Registered`, so the map holds one key.

@@ -11,18 +11,18 @@ one entry per attempt.
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.core.entity import _init_context
 from protean.exceptions import NotSupportedError, ValidationError
 from protean.fields import Identifier, String
 
 
-class Widget(BaseAggregate):
+class Widget(Aggregate):
     widget_id: Identifier(identifier=True)
     name: String(required=True, max_length=15)
 
 
-class AbstractWidget(BaseAggregate):
+class AbstractWidget(Aggregate, abstract=True):
     widget_id: Identifier(identifier=True)
     name: String()
 
@@ -30,7 +30,7 @@ class AbstractWidget(BaseAggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Widget)
-    test_domain.register(AbstractWidget, abstract=True)
+    test_domain.register(AbstractWidget)
     test_domain.init(traverse=False)
 
 

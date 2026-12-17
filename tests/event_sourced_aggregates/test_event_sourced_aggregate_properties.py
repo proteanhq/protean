@@ -2,11 +2,11 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Integer, String
 
 
-class User(BaseAggregate):
+class User(Aggregate):
     name: String()
     age: Integer()
 
@@ -33,10 +33,10 @@ class TestEventSourcedAggregateEquivalence:
     def test_event_sourced_aggregate_equivalence_with_different_element(
         self, test_domain
     ):
-        class Person(User):
+        class Person(User, event_sourced=True):
             pass
 
-        test_domain.register(Person, event_sourced=True)
+        test_domain.register(Person)
         test_domain.init(traverse=False)
 
         identifier = str(uuid4())

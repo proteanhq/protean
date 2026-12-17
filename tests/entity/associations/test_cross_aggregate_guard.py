@@ -1,27 +1,26 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 from protean.exceptions import IncorrectUsageError
 from protean.fields import HasMany, HasOne, Integer, Reference, String
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     name: String(max_length=100)
     items = HasMany("OrderItem")
 
 
-class OrderItem(BaseEntity):
+class OrderItem(Entity):
     sku: String(max_length=50)
     order = Reference(Order)
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     name: String(max_length=100)
     addresses = HasMany("Address")
 
 
-class Address(BaseEntity):
+class Address(Entity):
     city: String(max_length=100)
     customer = Reference(Customer)
 
@@ -33,7 +32,7 @@ class TestCrossAggregateHasManyGuard:
 
         domain = Domain(__name__, "Tests")
 
-        class Invoice(BaseAggregate):
+        class Invoice(Aggregate):
             total: Integer()
             # OrderItem belongs to Order, so Invoice cannot hold it.
             line_items = HasMany("OrderItem")
@@ -61,7 +60,7 @@ class TestCrossAggregateHasOneGuard:
 
         domain = Domain(__name__, "Tests")
 
-        class Warehouse(BaseAggregate):
+        class Warehouse(Aggregate):
             name: String(max_length=100)
             # Address belongs to Customer, so Warehouse cannot hold it.
             primary_address = HasOne("Address")
@@ -89,11 +88,11 @@ class TestCrossAggregateNestedEntityGuard:
 
         domain = Domain(__name__, "Tests")
 
-        class Team(BaseAggregate):
+        class Team(Aggregate):
             name: String(max_length=100)
             players = HasMany("Player")
 
-        class Player(BaseEntity):
+        class Player(Entity, part_of=Team):
             name: String(max_length=100)
             # Address belongs to Customer, so Player in the Team cluster cannot hold it.
             home_address = HasOne("Address")
@@ -101,7 +100,7 @@ class TestCrossAggregateNestedEntityGuard:
 
         try:
             domain.register(Team)
-            domain.register(Player, part_of=Team)
+            domain.register(Player)
             domain.register(Customer)
             domain.register(Address, part_of=Customer)
 
@@ -116,7 +115,7 @@ class TestCrossAggregateNestedEntityGuard:
 
         domain = Domain(__name__, "Tests")
 
-        class Shipment(BaseAggregate):
+        class Shipment(Aggregate):
             name: String(max_length=100)
             # OrderItem belongs to Order, so Shipment cannot hold it.
             contents = HasMany("OrderItem")

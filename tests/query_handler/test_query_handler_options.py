@@ -1,34 +1,31 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.query_handler import BaseQueryHandler
+from protean import Aggregate, Projection, Query, QueryHandler
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Float, Identifier, String
 from protean.utils.mixins import read
 
 
-class OrderSummary(BaseProjection):
+class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
     customer_name = String(max_length=100)
     total_amount = Float()
 
 
-class ProductCatalog(BaseProjection):
+class ProductCatalog(Projection):
     product_id = Identifier(identifier=True)
     name = String(max_length=200)
 
 
-class GetOrdersByCustomer(BaseQuery):
+class GetOrdersByCustomer(Query):
     customer_id = Identifier(required=True)
 
 
-class SearchProducts(BaseQuery):
+class SearchProducts(Query, part_of=ProductCatalog):
     keyword = String(required=True)
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     order_id = Identifier(identifier=True)
     customer_name = String(max_length=100)
 
@@ -41,7 +38,7 @@ class TestPartOfValidation:
         ):
             test_domain.register(OrderSummary)
 
-            class NoPartOfHandler(BaseQueryHandler):
+            class NoPartOfHandler(QueryHandler):
                 @read(GetOrdersByCustomer)
                 def get_by_customer(self, query):
                     return []
@@ -53,7 +50,7 @@ class TestPartOfValidation:
         test_domain.register(OrderSummary)
         test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
 
-        class WrongPartOfHandler(BaseQueryHandler):
+        class WrongPartOfHandler(QueryHandler, part_of=Order):
             @read(GetOrdersByCustomer)
             def get_by_customer(self, query):
                 return []
@@ -62,18 +59,18 @@ class TestPartOfValidation:
             IncorrectUsageError,
             match="can only be associated with a Projection; `Order` is an Aggregate",
         ):
-            test_domain.register(WrongPartOfHandler, part_of=Order)
+            test_domain.register(WrongPartOfHandler)
 
     def test_string_part_of_resolves_to_projection(self, test_domain):
         test_domain.register(OrderSummary)
         test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
 
-        class StringPartOfHandler(BaseQueryHandler):
+        class StringPartOfHandler(QueryHandler, part_of="OrderSummary"):
             @read(GetOrdersByCustomer)
             def get_by_customer(self, query):
                 return []
 
-        test_domain.register(StringPartOfHandler, part_of="OrderSummary")
+        test_domain.register(StringPartOfHandler)
         test_domain.init(traverse=False)
 
         assert StringPartOfHandler.meta_.part_of == OrderSummary
@@ -84,15 +81,15 @@ class TestQueryProjectionMismatch:
         test_domain.register(OrderSummary)
         test_domain.register(ProductCatalog)
         test_domain.register(GetOrdersByCustomer, part_of=OrderSummary)
-        test_domain.register(SearchProducts, part_of=ProductCatalog)
+        test_domain.register(SearchProducts)
 
-        class MismatchedHandler(BaseQueryHandler):
+        class MismatchedHandler(QueryHandler, part_of=OrderSummary):
             # SearchProducts belongs to ProductCatalog. This handler belongs to OrderSummary.
             @read(SearchProducts)
             def search(self, query):
                 return []
 
-        test_domain.register(MismatchedHandler, part_of=OrderSummary)
+        test_domain.register(MismatchedHandler)
 
         with pytest.raises(
             IncorrectUsageError,
@@ -105,16 +102,16 @@ class TestValidateDomainCatchesUnregisteredProjection:
     def test_query_handler_with_unregistered_projection(self, test_domain):
         from protean.utils import DomainObjects, fqn
 
-        class GhostProjection(BaseProjection):
+        class GhostProjection(Projection):
             item_id = Identifier(identifier=True)
             name = String(max_length=100)
 
         # With no ``@read`` methods, the handler passes ``_setup_query_handlers``.
-        class EmptyHandler(BaseQueryHandler):
+        class EmptyHandler(QueryHandler, part_of=GhostProjection):
             pass
 
         test_domain.register(GhostProjection)
-        test_domain.register(EmptyHandler, part_of=GhostProjection)
+        test_domain.register(EmptyHandler)
 
         del test_domain.registry._elements[DomainObjects.PROJECTION.value][
             fqn(GhostProjection)
@@ -134,12 +131,12 @@ class TestHandlerMethodValidation:
         class NotAQuery:
             pass
 
-        class BadTargetHandler(BaseQueryHandler):
+        class BadTargetHandler(QueryHandler, part_of=OrderSummary):
             @read(NotAQuery)
             def bad_method(self, query):
                 return []
 
-        test_domain.register(BadTargetHandler, part_of=OrderSummary)
+        test_domain.register(BadTargetHandler)
 
         with pytest.raises(
             IncorrectUsageError,
@@ -150,20 +147,20 @@ class TestHandlerMethodValidation:
     def test_query_must_have_part_of(self, test_domain):
         test_domain.register(OrderSummary)
 
-        class OrphanQuery(BaseQuery):
+        class OrphanQuery(Query, abstract=True):
             """Abstract query with no part_of."""
 
             value = String()
 
         # The factory raises for a query with no part_of unless it is abstract.
-        test_domain.register(OrphanQuery, abstract=True)
+        test_domain.register(OrphanQuery)
 
-        class BadHandler(BaseQueryHandler):
+        class BadHandler(QueryHandler, part_of=OrderSummary):
             @read(OrphanQuery)
             def handle(self, query):
                 return []
 
-        test_domain.register(BadHandler, part_of=OrderSummary)
+        test_domain.register(BadHandler)
 
         with pytest.raises(
             IncorrectUsageError,

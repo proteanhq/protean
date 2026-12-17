@@ -3,9 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
+from protean import Aggregate, Event, ProcessManager
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Dict, Identifier, List, String
 from protean.utils.globals import current_domain
@@ -23,7 +21,7 @@ from .elements import (
 )
 
 
-class Ticket(BaseAggregate):
+class Ticket(Aggregate):
     title: String()
 
     @classmethod
@@ -33,11 +31,11 @@ class Ticket(BaseAggregate):
         return ticket
 
 
-class TicketOpened(BaseEvent):
+class TicketOpened(Event, part_of=Ticket):
     ticket_id: Identifier()
 
 
-class TicketPM(BaseProcessManager):
+class TicketPM(ProcessManager, stream_categories=["test::ticket"]):
     """The workflow of a support ticket. Its handler leaves the explicit identifier field unset."""
 
     ticket_id: Identifier(identifier=True)
@@ -65,8 +63,8 @@ def register_elements(test_domain):
         stream_categories=["test::order", "test::payment", "test::shipping"],
     )
     test_domain.register(Ticket)
-    test_domain.register(TicketOpened, part_of=Ticket)
-    test_domain.register(TicketPM, stream_categories=["test::ticket"])
+    test_domain.register(TicketOpened)
+    test_domain.register(TicketPM)
     test_domain.init(traverse=False)
 
 

@@ -2,22 +2,21 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.domain_service import BaseDomainService
+from protean import Aggregate, DomainService
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.utils import clone_class
 
 
-class Aggregate1(BaseAggregate):
+class Aggregate1(Aggregate):
     pass
 
 
-class Aggregate2(BaseAggregate):
+class Aggregate2(Aggregate):
     pass
 
 
-class BaseService(BaseDomainService):
+class BaseService(DomainService):
     @invariant.post
     def n_rule(self):
         pass
@@ -32,7 +31,7 @@ def register_aggregates(test_domain):
     test_domain.register(Aggregate2)
 
 
-class StrictService(BaseDomainService):
+class StrictService(DomainService, part_of=[Aggregate1, Aggregate2]):
     @invariant.post
     def n_rule(self):
         raise ValidationError({"n": ["base: rejected"]})
@@ -42,13 +41,13 @@ class StrictService(BaseDomainService):
 
 
 def test_post_override_runs_in_place_of_the_base_invariant(test_domain):
-    class Child(StrictService):
+    class Child(StrictService, part_of=[Aggregate1, Aggregate2]):
         @invariant.post
         def n_rule(self):
             pass
 
-    test_domain.register(StrictService, part_of=[Aggregate1, Aggregate2])
-    test_domain.register(Child, part_of=[Aggregate1, Aggregate2])
+    test_domain.register(StrictService)
+    test_domain.register(Child)
 
     assert Child(Aggregate1(), Aggregate2())() == "done"
     with pytest.raises(ValidationError) as exc:
@@ -57,7 +56,7 @@ def test_post_override_runs_in_place_of_the_base_invariant(test_domain):
 
 
 def test_invariants_are_registered_in_name_order(test_domain):
-    class Child(BaseService):
+    class Child(BaseService, part_of=[Aggregate1, Aggregate2]):
         @invariant.post
         def z_rule(self):
             pass
@@ -66,30 +65,30 @@ def test_invariants_are_registered_in_name_order(test_domain):
         def a_rule(self):
             pass
 
-    test_domain.register(Child, part_of=[Aggregate1, Aggregate2])
+    test_domain.register(Child)
 
     assert list(Child._invariants["post"]) == ["a_rule", "n_rule", "z_rule"]
 
 
 def test_pre_override_replaces_the_base_post_invariant(test_domain):
-    class Child(BaseService):
+    class Child(BaseService, part_of=[Aggregate1, Aggregate2]):
         @invariant.pre
         def n_rule(self):
             pass
 
-    test_domain.register(Child, part_of=[Aggregate1, Aggregate2])
+    test_domain.register(Child)
 
     assert Child._invariants["pre"]["n_rule"] is vars(Child)["n_rule"]
     assert "n_rule" not in Child._invariants["post"]
 
 
 def test_plain_method_shadowing_an_invariant_raises(test_domain):
-    class Child(BaseService):
+    class Child(BaseService, part_of=[Aggregate1, Aggregate2]):
         def n_rule(self):
             pass
 
     with pytest.raises(IncorrectUsageError) as exc:
-        test_domain.register(Child, part_of=[Aggregate1, Aggregate2])
+        test_domain.register(Child)
 
     message = str(exc.value)
     assert "Child" in message
@@ -100,11 +99,11 @@ def test_plain_method_shadowing_an_invariant_raises(test_domain):
 def test_subclass_of_a_registered_service_keeps_the_invariant(test_domain):
     test_domain.register(BaseService, part_of=[Aggregate1, Aggregate2])
 
-    class Child(BaseService):
+    class Child(BaseService, part_of=[Aggregate1, Aggregate2]):
         def process(self):
             pass
 
-    test_domain.register(Child, part_of=[Aggregate1, Aggregate2])
+    test_domain.register(Child)
 
     assert set(Child._invariants["post"]) == {"n_rule"}
 
@@ -112,12 +111,12 @@ def test_subclass_of_a_registered_service_keeps_the_invariant(test_domain):
 def test_plain_method_shadowing_a_registered_service_invariant_raises(test_domain):
     test_domain.register(BaseService, part_of=[Aggregate1, Aggregate2])
 
-    class Child(BaseService):
+    class Child(BaseService, part_of=[Aggregate1, Aggregate2]):
         def n_rule(self):
             pass
 
     with pytest.raises(IncorrectUsageError) as exc:
-        test_domain.register(Child, part_of=[Aggregate1, Aggregate2])
+        test_domain.register(Child)
 
     assert "`BaseService`" in str(exc.value)
 

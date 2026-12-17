@@ -1,16 +1,16 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, ValueObject
 from protean.exceptions import NotSupportedError, ValidationError
-from protean.fields import String, ValueObject
+from protean.fields import String
+from protean.fields import ValueObject as ValueObjectField
 
 
-class Email(BaseValueObject):
+class Email(ValueObject):
     address: String(required=True, max_length=254)
 
 
-class PhoneNumber(BaseValueObject):
+class PhoneNumber(ValueObject):
     number: String(required=True, max_length=20)
     country_code: String(max_length=5)
 
@@ -18,14 +18,14 @@ class PhoneNumber(BaseValueObject):
 class TestBaseValueObjectInstantiation:
     def test_direct_instantiation_raises(self):
         with pytest.raises(NotSupportedError, match="cannot be instantiated"):
-            BaseValueObject()
+            ValueObject()
 
 
 class TestRequiredValueObjectDescriptor:
     def test_required_vo_descriptor(self, test_domain):
-        class Contact(BaseAggregate):
+        class Contact(Aggregate):
             name: String(required=True, max_length=100)
-            email = ValueObject(Email, required=True)
+            email = ValueObjectField(Email, required=True)
 
         test_domain.register(Email)
         test_domain.register(Contact)
@@ -39,9 +39,9 @@ class TestRequiredValueObjectDescriptor:
         assert contact.email.address == "alice@example.com"
 
     def test_required_vo_descriptor_inside_a_value_object(self):
-        class Contact(BaseValueObject):
-            email = ValueObject(Email, required=True)
-            phone = ValueObject(PhoneNumber)
+        class Contact(ValueObject):
+            email = ValueObjectField(Email, required=True)
+            phone = ValueObjectField(PhoneNumber)
 
         with pytest.raises(ValidationError) as exc:
             Contact()

@@ -2,9 +2,7 @@ import warnings
 
 import pytest
 
-from protean import apply
-from protean.core.aggregate import BaseAggregate
-from protean.core.event import BaseEvent
+from protean import Aggregate, Event, apply
 from protean.exceptions import ConfigurationError, ProteanDeprecationWarning
 from protean.fields import Identifier, String
 
@@ -21,18 +19,18 @@ def _capture(order, *events):
 
 class TestDeprecatedEventRaiseWarning:
     def test_raising_a_deprecated_event_warns(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             name = String()
 
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(
+            Event,
+            part_of=Order,
+            deprecated={"since": "0.15", "removal": "0.18.0"},
+        ):
             order_id = Identifier(identifier=True)
 
         test_domain.register(Order)
-        test_domain.register(
-            OrderPlaced,
-            part_of=Order,
-            deprecated={"since": "0.15", "removal": "0.18.0"},
-        )
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         order = Order(name="foo")
@@ -44,14 +42,14 @@ class TestDeprecatedEventRaiseWarning:
         assert "0.18.0" in message
 
     def test_deprecated_event_warns_once_per_type_not_per_instance(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             name = String()
 
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order, deprecated={"since": "0.15"}):
             order_id = Identifier(identifier=True)
 
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order, deprecated={"since": "0.15"})
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         order = Order(name="foo")
@@ -65,14 +63,14 @@ class TestDeprecatedEventRaiseWarning:
         assert len(warns) == 1
 
     def test_non_deprecated_event_does_not_warn(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             name = String()
 
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order):
             order_id = Identifier(identifier=True)
 
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         order = Order(name="foo")
@@ -81,23 +79,23 @@ class TestDeprecatedEventRaiseWarning:
         assert warns == []
 
     def test_warning_names_successor_when_superseded_by_is_a_class(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             name = String()
 
-        class OrderConfirmed(BaseEvent):
+        class OrderConfirmed(Event, part_of=Order):
             order_id = Identifier(identifier=True)
 
-        class OrderPlaced(BaseEvent):
-            order_id = Identifier(identifier=True)
-
-        test_domain.register(Order)
-        test_domain.register(OrderConfirmed, part_of=Order)
-        test_domain.register(
-            OrderPlaced,
+        class OrderPlaced(
+            Event,
             part_of=Order,
             deprecated={"since": "0.15", "removal": "0.18.0"},
             superseded_by=OrderConfirmed,
-        )
+        ):
+            order_id = Identifier(identifier=True)
+
+        test_domain.register(Order)
+        test_domain.register(OrderConfirmed)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         order = Order(name="foo")
@@ -107,19 +105,19 @@ class TestDeprecatedEventRaiseWarning:
         assert "Use `OrderConfirmed` instead." in str(warns[0].message)
 
     def test_warning_names_successor_when_superseded_by_is_a_string(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             name = String()
 
-        class OrderPlaced(BaseEvent):
-            order_id = Identifier(identifier=True)
-
-        test_domain.register(Order)
-        test_domain.register(
-            OrderPlaced,
+        class OrderPlaced(
+            Event,
             part_of=Order,
             deprecated={"since": "0.15"},
             superseded_by="OrderConfirmed",
-        )
+        ):
+            order_id = Identifier(identifier=True)
+
+        test_domain.register(Order)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         order = Order(name="foo")
@@ -129,14 +127,14 @@ class TestDeprecatedEventRaiseWarning:
         assert "Use `OrderConfirmed` instead." in str(warns[0].message)
 
     def test_warning_without_removal_omits_removal_clause(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             name = String()
 
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order, deprecated={"since": "0.15"}):
             order_id = Identifier(identifier=True)
 
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order, deprecated={"since": "0.15"})
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         order = Order(name="foo")
@@ -148,11 +146,11 @@ class TestDeprecatedEventRaiseWarning:
     def test_event_sourced_replay_does_not_warn(self, test_domain):
         """Replay runs `_apply` and never `raise_`, so loading history emits no warning."""
 
-        class MoneyDeposited(BaseEvent):
+        class MoneyDeposited(Event):
             account_id = Identifier(identifier=True)
             amount = String()
 
-        class Account(BaseAggregate):
+        class Account(Aggregate, event_sourced=True):
             account_id = Identifier(identifier=True)
             balance = String()
 
@@ -160,7 +158,7 @@ class TestDeprecatedEventRaiseWarning:
             def on_deposit(self, event: MoneyDeposited):
                 self.balance = event.amount
 
-        test_domain.register(Account, event_sourced=True)
+        test_domain.register(Account)
         test_domain.register(
             MoneyDeposited,
             part_of=Account,
@@ -187,14 +185,14 @@ class TestDeprecatedEventRaiseWarning:
     def test_string_shorthand_deprecated_is_normalized_not_crashed(self, test_domain):
         """A bare string would make the raise-time warning call `.get()` on a `str`."""
 
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             name = String()
 
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order, deprecated="0.15"):
             order_id = Identifier(identifier=True)
 
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order, deprecated="0.15")
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         assert OrderPlaced.meta_.deprecated == {"since": "0.15"}
@@ -208,31 +206,31 @@ class TestDeprecatedEventRaiseWarning:
 
 class TestSupersededByOption:
     def test_superseded_by_defaults_to_none(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             name = String()
 
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order):
             order_id = Identifier(identifier=True)
 
         test_domain.register(Order)
-        test_domain.register(OrderPlaced, part_of=Order)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         assert OrderPlaced.meta_.superseded_by is None
 
     def test_superseded_by_is_stored_on_meta(self, test_domain):
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             name = String()
 
-        class OrderConfirmed(BaseEvent):
+        class OrderConfirmed(Event, part_of=Order):
             order_id = Identifier(identifier=True)
 
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order, superseded_by=OrderConfirmed):
             order_id = Identifier(identifier=True)
 
         test_domain.register(Order)
-        test_domain.register(OrderConfirmed, part_of=Order)
-        test_domain.register(OrderPlaced, part_of=Order, superseded_by=OrderConfirmed)
+        test_domain.register(OrderConfirmed)
+        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         assert OrderPlaced.meta_.superseded_by is OrderConfirmed
@@ -240,10 +238,10 @@ class TestSupersededByOption:
     def test_superseded_by_rejects_non_class_non_string(self, test_domain):
         """Registration stops a non-serializable value before it reaches the IR or the warning text."""
 
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             name = String()
 
-        class OrderPlaced(BaseEvent):
+        class OrderPlaced(Event, part_of=Order, superseded_by={"not": "valid"}):
             order_id = Identifier(identifier=True)
 
         test_domain.register(Order)
@@ -251,6 +249,4 @@ class TestSupersededByOption:
             ConfigurationError,
             match="`superseded_by` must be an Event class or a name string",
         ):
-            test_domain.register(
-                OrderPlaced, part_of=Order, superseded_by={"not": "valid"}
-            )
+            test_domain.register(OrderPlaced)

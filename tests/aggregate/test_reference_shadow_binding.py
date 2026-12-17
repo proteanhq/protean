@@ -2,22 +2,22 @@
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.fields import Identifier, Reference, String
 from protean.utils.reflection import attributes
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     name = String(max_length=50)
 
 
-class Buyer(BaseAggregate):
+class Buyer(Aggregate):
     buyer_key = Identifier(identifier=True)
     name = String(max_length=50)
 
 
 def _order_cls(target):
-    class Order(BaseAggregate):
+    class Order(Aggregate):
         buyer = Reference(target)
 
     return Order
@@ -70,7 +70,7 @@ def _assert_bound_and_round_trips(test_domain, order_cls):
 
 
 def test_reference_with_referenced_as_binds_custom_shadow_name(test_domain):
-    class Order(BaseAggregate):
+    class Order(Aggregate):
         buyer = Reference(Customer, referenced_as="customer_ref")
 
     test_domain.register(Customer)
@@ -91,7 +91,7 @@ def test_reference_with_referenced_as_binds_custom_shadow_name(test_domain):
 
 
 def test_reference_to_target_with_custom_identifier(test_domain):
-    class Order(BaseAggregate):
+    class Order(Aggregate):
         buyer = Reference(Buyer)
 
     test_domain.register(Buyer)
