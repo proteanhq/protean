@@ -65,8 +65,8 @@ class _ReferenceField(Field):
     def _cast_to_type(self, value: Any) -> Any:
         """Return ``value`` without validation.
 
-        ``Reference.__set__`` sets the value after it checks the referenced entity's
-        type and identity.
+        The shadow value is stored unchecked: an identifier carries no class to
+        check against the target.
         """
         return value
 
@@ -88,15 +88,13 @@ class Reference(FieldCacheMixin, Field):
     The entity also gets a shadow attribute that holds the referenced entity's
     identifier. Its name is ``referenced_as`` when set, else
     ``<field>_<identifier field>``. Assigning an unsaved entity, whose identifier is
-    ``None``, raises ``ValueError``.
+    ``None``, raises ``ValueError``. Assigning an object that is not an instance of
+    the resolved ``to_cls``, or passing one to the entity's constructor, raises
+    ``ValidationError``.
 
     Args:
         to_cls: The target entity class, or its name.
         **kwargs: Options passed on to ``Field``.
-
-    Raises:
-        ValidationError: When the assigned object is not an instance of the
-            resolved ``to_cls``.
     """
 
     #: The paired ``_ReferenceField`` clears it on reset. Nothing reads it. The
@@ -214,13 +212,20 @@ class Reference(FieldCacheMixin, Field):
 
     @override
     def __set__(self, instance: Any, value: Any) -> None:
+        # The type check runs before ``_load``, so a validator never sees an object
+        # of the wrong class. A falsy object such as ``0`` is checked too. Only the
+        # field's empty values reset the link.
+        if (
+            value not in self.empty_values
+            # An unresolved ``to_cls`` is a string, and ``isinstance`` cannot take it.
+            and isinstance(self.to_cls, type)
+            and not isinstance(value, self.to_cls)
+        ):
+            raise _wrong_type_error(self.field_name, self.to_cls)
+
         value = self._load(value)
 
         if value:
-            # An unresolved ``to_cls`` is a string, and ``isinstance`` cannot take it.
-            if isinstance(self.to_cls, type) and not isinstance(value, self.to_cls):
-                raise _wrong_type_error(self.field_name, self.to_cls)
-
             id_fld = id_field(value)
             assert id_fld is not None
             assert id_fld.field_name is not None

@@ -3,7 +3,8 @@ import pytest
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, HasOne, Integer, String
+from protean.fields import HasMany, HasOne, Integer, Reference, String
+from protean.utils.reflection import fields
 
 
 class University(BaseAggregate):
@@ -25,12 +26,23 @@ class Library(BaseAggregate):
     name: String(max_length=50)
 
 
+def _reads_departments(value):
+    # Only a ``University`` has ``departments``.
+    value.departments
+
+
+class Book(BaseEntity):
+    title: String(max_length=50)
+    university = Reference("University", validators=[_reads_departments])
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(University)
     test_domain.register(Department, part_of=University)
     test_domain.register(Dean, part_of=Department)
     test_domain.register(Library)
+    test_domain.register(Book, part_of=Library)
     test_domain.init(traverse=False)
 
 
@@ -204,3 +216,63 @@ class TestWrongClassAssignedToReference:
 
         assert department.university is None
         assert getattr(department, "university_id", None) is None
+
+    def test_failed_set_writes_nothing(self):
+        university = University(name="MIT")
+        department = Department(name="Computer Science", university=university)
+        department.state_.mark_saved()
+
+        # The descriptor call skips the entity's undo-on-failure wrapper.
+        with pytest.raises(ValidationError):
+            fields(Department)["university"].__set__(
+                department, Library(name="Central")
+            )
+
+        assert department.university is university
+        assert department.university_id == university.id
+        assert not department.state_.is_changed
+
+
+class TestWrongClassAssignedToDeclaredReference:
+    # ``Book.university`` is declared with a name and a validator, and its target
+    # is neither the root nor the owner of ``Book``.
+
+    def test_object_of_another_aggregate_in_constructor_raises_validation_error(self):
+        with pytest.raises(ValidationError) as exc:
+            Book(title="SICP", university=Library(name="Central"))
+
+        assert exc.value.messages == UNIVERSITY_TYPE_ERROR
+
+    def test_object_of_another_aggregate_in_assignment_raises_validation_error(self):
+        book = Book(title="SICP")
+
+        with pytest.raises(ValidationError) as exc:
+            book.university = Library(name="Central")
+
+        assert exc.value.messages == UNIVERSITY_TYPE_ERROR
+
+    def test_falsy_value_raises_validation_error(self):
+        university = University(name="MIT")
+        book = Book(title="SICP", university=university)
+
+        with pytest.raises(ValidationError) as exc:
+            book.university = 0
+
+        assert exc.value.messages == UNIVERSITY_TYPE_ERROR
+        assert book.university is university
+
+    def test_empty_string_resets_the_link(self):
+        book = Book(title="SICP", university=University(name="MIT"))
+
+        book.university = ""
+
+        assert book.university is None
+
+    def test_object_of_the_target_class_is_accepted(self):
+        university = University(name="MIT")
+        book = Book(title="SICP")
+
+        book.university = university
+
+        assert book.university is university
+        assert book.university_id == university.id
