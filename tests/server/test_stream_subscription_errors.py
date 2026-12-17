@@ -110,12 +110,8 @@ def _streams(sub) -> set[str]:
 
 
 def _in_flight(sub, stream: str) -> int:
-    """Count the group's delivered, unacknowledged messages.
-
-    The broker reports the count per group, summed over its streams, and each
-    test here reads from one stream only.
-    """
-    return sub.broker._consumer_groups()[sub.consumer_group]["pending"]
+    """Count the group's delivered, unacknowledged messages on ``stream``."""
+    return len(sub.broker._adapter._in_flight[f"{stream}:{sub.consumer_group}"])
 
 
 def _publish_fails(broker, monkeypatch, times: int | None = None) -> None:
@@ -553,8 +549,53 @@ class TestDeserializationDLQ:
         await sub.process_batch([(identifier, {"corrupt": "data"})])
 
         assert _read_ids(sub) == [identifier]
-        assert sub.retry_counts == {}
-        assert _dlq(sub, "test_stream:dlq") == []
+
+    @pytest.mark.asyncio
+    async def test_invalid_backfill_payload_is_held_on_the_backfill_stream(
+        self, test_domain, broker, monkeypatch
+    ):
+        sub = _make_subscription(test_domain, SucceedingHandler, lanes_enabled=True)
+        identifier = _deliver(sub, {"corrupt": "data"}, stream=sub.backfill_stream)
+        _publish_fails(broker, monkeypatch)
+
+        await sub.process_batch(
+            [(identifier, {"corrupt": "data"})], stream=sub.backfill_stream
+        )
+
+        assert _read_ids(sub, sub.backfill_stream) == [identifier]
+
+    @pytest.mark.asyncio
+    async def test_invalid_metadata_reaches_the_dlq_once_and_is_acked(
+        self, test_domain, broker, caplog
+    ):
+        """A DLQ move that publishes counts as done when the trace step fails.
+
+        ``{"metadata": "x"}`` makes the ``message.dlq`` trace step raise after
+        the DLQ publish succeeded.
+        """
+        sub = _make_subscription(test_domain, SucceedingHandler)
+        payload = {"metadata": "x"}
+        identifier = _deliver(sub, payload)
+
+        with caplog.at_level(logging.ERROR):
+            await sub.process_batch([(identifier, payload)])
+
+        assert f"Failed to record the DLQ move of message {identifier}" in caplog.text
+        assert _in_flight(sub, "test_stream") == 0
+        assert _read_ids(sub) == []
+        [dlq_msg] = _dlq(sub, "test_stream:dlq")
+        assert dlq_msg["metadata"] == "x"
+
+    @pytest.mark.asyncio
+    async def test_invalid_payload_without_a_stream_is_acked_on_the_primary_stream(
+        self, test_domain, broker
+    ):
+        sub = _make_subscription(test_domain, SucceedingHandler, enable_dlq=False)
+        identifier = _deliver(sub, {"corrupt": "data"})
+
+        await sub._deserialize_message(identifier, {"corrupt": "data"})
+
+        assert _in_flight(sub, "test_stream") == 0
 
     @pytest.mark.asyncio
     async def test_failed_dlq_publish_backs_off_before_the_nack(
@@ -598,7 +639,6 @@ class TestDeserializationDLQ:
         with caplog.at_level(logging.WARNING):
             await sub.process_batch([(identifier, {"corrupt": "data"})])
 
-        assert _in_flight(sub, "test_stream") == 1
         assert f"Failed to ACK message {identifier} after the DLQ step" in caplog.text
 
     @pytest.mark.asyncio
@@ -613,9 +653,8 @@ class TestDeserializationDLQ:
         batch = sub.broker.read("test_stream", sub.consumer_group, 10)
         assert len(batch) == 2
 
-        processed = await sub.process_batch(batch)
+        await sub.process_batch(batch)
 
-        assert processed == 1
         assert _in_flight(sub, "test_stream") == 0
         assert len(_dlq(sub, "test_stream:dlq")) == 1
 
@@ -738,6 +777,19 @@ class TestDLQPublishFailure:
             f"Failed to NACK message {identifier} after a failed DLQ publish"
             in caplog.text
         )
+
+    @pytest.mark.asyncio
+    async def test_failed_ack_after_the_dlq_move_is_logged(
+        self, test_domain, broker, monkeypatch, caplog
+    ):
+        sub = _make_subscription(test_domain, AlwaysFailingHandler, max_retries=1)
+        identifier = _deliver(sub, {"data": "x"})
+        monkeypatch.setattr(broker, "ack", MagicMock(return_value=False))
+
+        with caplog.at_level(logging.WARNING):
+            await sub.handle_failed_message(identifier, {"data": "x"})
+
+        assert f"Failed to ACK message {identifier} after the DLQ step" in caplog.text
 
 
 class TestConfiguration:

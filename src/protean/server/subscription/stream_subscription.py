@@ -477,9 +477,9 @@ class StreamSubscription(BaseSubscription):
 
         ``process_batch`` calls this once per message, after the handler result
         is known. The breaker counts a handler failure once, even when the
-        message then goes to the DLQ. ``process_batch`` settles a deserialization
-        failure before the handler runs, so the failure never reaches this
-        method and does not advance the breaker.
+        message then goes to the DLQ. ``process_batch`` acks or nacks a message
+        that fails to deserialize before the handler runs, so the failure never
+        reaches this method and does not advance the breaker.
 
         Args:
             is_successful: The handler outcome for the message, independent of
@@ -708,7 +708,7 @@ class StreamSubscription(BaseSubscription):
         for identifier, payload in messages:
             message = await self._deserialize_message(identifier, payload, stream)
             if not message:
-                continue  # Deserialization failed, and the entry is already settled
+                continue  # Deserialization failed, and the entry is already acked or nacked
 
             assert message.metadata is not None, "Message metadata cannot be None"
             message_type = message.metadata.headers.type or "unknown"
@@ -755,13 +755,15 @@ class StreamSubscription(BaseSubscription):
     async def _deserialize_message(
         self, identifier: str, payload: dict[str, Any], stream: str | None = None
     ) -> Message | None:
-        """Deserialize a broker entry, or settle the entry when it cannot be.
+        """Deserialize a broker entry, or ack or nack the entry when it cannot be.
 
         Returns:
-            The message. ``None`` when deserialization fails: the entry then
-            goes to the DLQ when it is on and is acked. When the DLQ publish
-            fails, the entry is nacked after ``retry_delay_seconds`` and stays
-            unacked.
+            The message, or ``None`` when deserialization fails. On a failure
+            with the DLQ on, the entry is published to the DLQ and then acked.
+            With the DLQ off, the entry is acked and dropped. When the DLQ
+            publish fails, the entry is nacked after ``retry_delay_seconds`` and
+            stays pending for redelivery. A failed ack is logged, and the entry
+            then stays pending.
         """
         stream = stream or self._default_stream
         try:
@@ -896,8 +898,8 @@ class StreamSubscription(BaseSubscription):
     ) -> None:
         """Move a message that has used all its retries to the DLQ, then ack it.
 
-        The DLQ move happens only when the DLQ is on. The ack clears the retry
-        count. When the DLQ publish fails, the message is not acked and keeps its
+        The DLQ move happens only when the DLQ is on. The retry count is cleared
+        after the ack call, also when the ack fails. When the DLQ publish fails, the message is not acked and keeps its
         retry count. It is nacked instead, so the broker redelivers it and the
         DLQ move runs again. The message is never lost unnoticed.
 
@@ -922,15 +924,17 @@ class StreamSubscription(BaseSubscription):
     ) -> None:
         """Ack the entry when ``moved`` is true, else back off and nack it.
 
-        ``moved`` is the result of ``move_to_dlq``. The ack also clears the
-        entry's retry count.
+        ``moved`` is the result of ``move_to_dlq``. After the ack call, the
+        entry's retry count is cleared, also when the ack fails and the entry
+        stays pending. A nack keeps the retry count.
         """
         assert self.broker is not None, "Broker not initialized"
         if not moved:
             # The DLQ publish failed, so the message is held for redelivery and
-            # not acked. As on the retry path, the method backs off first. A DLQ
-            # that is down then gets retried at the retry pace. The stream poll
-            # loop reads pending messages again with no delay between polls.
+            # not acked. As on the retry path, the method sleeps first. The stream
+            # poll loop reads pending messages again with no delay between polls,
+            # so without the sleep a DLQ that is down would see a publish attempt
+            # on every poll.
             await asyncio.sleep(self.retry_delay_seconds)
             nack_result = self.broker.nack(stream, identifier, self.consumer_group)
             if not nack_result:
@@ -977,42 +981,54 @@ class StreamSubscription(BaseSubscription):
         try:
             dlq_message = self._create_dlq_message(identifier, payload, stream)
             self.broker.publish(dlq_target, dlq_message)
-            logger.info(f"Moved message {identifier} to DLQ stream {dlq_target}")
-
-            metrics = get_domain_metrics(self.engine.domain)
-            metrics.subscription_dlq_routed.add(
-                1,
-                {
-                    "subscription": self.subscriber_class_name,
-                    "handler": self.subscriber_class_name,
-                    "stream": stream,
-                },
-            )
-
-            msg_metadata = payload.get("metadata") or {}
-            message_type = msg_metadata.get("headers", {}).get("type", "unknown")
-            domain_meta = msg_metadata.get("domain") or {}
-            self.engine.emitter.emit(
-                event="message.dlq",
-                stream=stream,
-                message_id=identifier,
-                message_type=message_type,
-                status="error",
-                handler=self.subscriber_class_name,
-                metadata={
-                    "dlq_stream": dlq_target,
-                    "retry_count": self.retry_counts.get(
-                        self._retry_key(stream, identifier), self.max_retries
-                    ),
-                },
-                worker_id=self.subscription_id,
-                correlation_id=domain_meta.get("correlation_id"),
-                causation_id=domain_meta.get("causation_id"),
-            )
-            return True
         except Exception:  # a failed DLQ move returns False to the caller; logged
             logger.exception(f"Failed to move message {identifier} to DLQ")
             return False
+
+        logger.info(f"Moved message {identifier} to DLQ stream {dlq_target}")
+        # The message is on the DLQ from here on. A metric or trace failure, such
+        # as one from a malformed ``metadata`` value, must not report the move as
+        # failed: the caller would nack and publish a second DLQ copy.
+        try:
+            self._record_dlq_move(identifier, payload, stream, dlq_target)
+        except Exception:  # observability only; the move succeeded and stays True
+            logger.exception(f"Failed to record the DLQ move of message {identifier}")
+        return True
+
+    def _record_dlq_move(
+        self, identifier: str, payload: dict[str, Any], stream: str, dlq_target: str
+    ) -> None:
+        """Count the DLQ move in the domain metrics and emit ``message.dlq``."""
+        metrics = get_domain_metrics(self.engine.domain)
+        metrics.subscription_dlq_routed.add(
+            1,
+            {
+                "subscription": self.subscriber_class_name,
+                "handler": self.subscriber_class_name,
+                "stream": stream,
+            },
+        )
+
+        msg_metadata = payload.get("metadata") or {}
+        message_type = msg_metadata.get("headers", {}).get("type", "unknown")
+        domain_meta = msg_metadata.get("domain") or {}
+        self.engine.emitter.emit(
+            event="message.dlq",
+            stream=stream,
+            message_id=identifier,
+            message_type=message_type,
+            status="error",
+            handler=self.subscriber_class_name,
+            metadata={
+                "dlq_stream": dlq_target,
+                "retry_count": self.retry_counts.get(
+                    self._retry_key(stream, identifier), self.max_retries
+                ),
+            },
+            worker_id=self.subscription_id,
+            correlation_id=domain_meta.get("correlation_id"),
+            causation_id=domain_meta.get("causation_id"),
+        )
 
     def _create_dlq_message(
         self, identifier: str, payload: dict[str, Any], stream: str | None = None
