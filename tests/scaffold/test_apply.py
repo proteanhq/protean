@@ -545,6 +545,47 @@ def test_two_files_that_differ_only_in_case_read_as_case_sensitive(tmp_path):
     assert _entry_folds_case(tmp_path) is False
 
 
+def test_hard_linked_case_spellings_read_as_case_sensitive(tmp_path):
+    if _tmp_folds_case(tmp_path):
+        pytest.skip("tmp_path folds case")
+    (tmp_path / "Foo").write_text("x\n")
+    try:
+        os.link(tmp_path / "Foo", tmp_path / "fOO")
+    except OSError:
+        pytest.skip("hard links are unavailable")
+
+    # The two spellings share an inode, and the listing shows both.
+    assert _entry_folds_case(tmp_path) is False
+
+
+def test_a_probe_file_that_cannot_be_removed_is_reported(tmp_path, monkeypatch):
+    real_unlink = os.unlink
+
+    def refuse_unlink(path, *args, **kwargs):
+        if os.path.basename(path).startswith(".CaseProbe-"):
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", refuse_unlink)
+    with pytest.raises(ApplyError) as excinfo:
+        _probe_folds_case(tmp_path)
+
+    (probe,) = tmp_path.iterdir()
+    assert str(probe) in str(excinfo.value)
+
+
+def test_a_probe_file_already_removed_is_ignored(tmp_path, monkeypatch):
+    real_unlink = os.unlink
+
+    def unlink_twice(path, *args, **kwargs):
+        real_unlink(path, *args, **kwargs)
+        real_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", unlink_twice)
+    assert _probe_folds_case(tmp_path) is _tmp_folds_case(tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_missing_project_directory_is_refused_and_creates_nothing(tmp_path):
     # The applier never creates a project, so parent creation must not build a whole
     # tree under a mistyped path.

@@ -79,18 +79,25 @@ def _entry_folds_case(directory: Path) -> bool | None:
     # that does not exist proves nothing.
     try:
         with os.scandir(directory) as entries:
-            for entry in entries:
-                name = entry.name
-                if (
-                    name.isascii()
-                    and name != name.swapcase()
-                    and not name.startswith(_PROBE_PREFIX)
-                ):
-                    folds = _same_entry(directory, name)
-                    if folds is not None:
-                        return folds
+            names = [entry.name for entry in entries]
     except OSError:
         return None
+    cased = [
+        name
+        for name in names
+        if name.isascii()
+        and name != name.swapcase()
+        and not name.startswith(_PROBE_PREFIX)
+    ]
+    # A case-folding directory cannot list two spellings of one name. Hard links
+    # can make two such spellings one inode on a case-sensitive filesystem.
+    listed = set(names)
+    if any(name.swapcase() in listed for name in cased):
+        return False
+    for name in cased:
+        folds = _same_entry(directory, name)
+        if folds is not None:
+            return folds
     return None
 
 
@@ -98,9 +105,11 @@ def _probe_folds_case(directory: Path) -> bool:
     """Return whether *directory* folds case, judged by a temporary probe file.
 
     Creates a probe file with a cased name in *directory*, checks its flipped
-    name and removes the probe file. A probe file that cannot be removed stays
-    in *directory*. Returns ``True`` when the probe file cannot be created or
-    read, so the duplicate guard stays on.
+    name and removes the probe file. Returns ``True`` when the probe file
+    cannot be created or read, so the duplicate guard stays on.
+
+    Raises:
+        ApplyError: The probe file cannot be removed.
     """
     try:
         fd, probe = tempfile.mkstemp(prefix=_PROBE_PREFIX, dir=directory)
@@ -111,8 +120,15 @@ def _probe_folds_case(directory: Path) -> bool:
     try:
         return _same_entry(directory, os.path.basename(probe)) is not False
     finally:
-        with contextlib.suppress(OSError):
+        try:
             os.unlink(probe)
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            raise ApplyError(
+                f"apply could not remove its case probe file {probe}: {exc}. "
+                "Remove the file and run apply again."
+            ) from exc
 
 
 class ApplyError(Exception):
@@ -135,8 +151,7 @@ def apply_plan(project_path: str, plan: ChangePlan) -> tuple[str, ...]:
     checks. It does so for a plan with two or more operations, when the
     resolved root has no cased letter and the check cannot list the root or
     finds no readable entry whose ASCII name has a letter. An entry whose name
-    starts with the probe prefix does not count. A probe file that cannot be
-    removed stays in the root. When a write fails partway, the applier deletes
+    starts with the probe prefix does not count. When a write fails partway, the applier deletes
     the files and directories it created. The error names any path the applier
     cannot remove. The applier never removes a directory that existed before.
     It creates any missing directory on the way to a target, such as the
@@ -156,8 +171,9 @@ def apply_plan(project_path: str, plan: ChangePlan) -> tuple[str, ...]:
             an operation other than a create, or a target already exists.
             It also raises for a path or content that is not a string. It
             raises for an absolute path and for a path outside the project
-            root. It raises when two operations write one path. When a write
-            fails partway, it raises after the rollback.
+            root. It raises when two operations write one path, and when the
+            case check cannot remove its probe file. When a write fails
+            partway, it raises after the rollback.
     """
     root = Path(project_path)
     # The parent walk creates missing directories, so without this check a
