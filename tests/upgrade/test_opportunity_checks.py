@@ -558,6 +558,26 @@ class TestDefaultSanitizeDetector:
         )
         assert _detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS) == []
 
+    @pytest.mark.skipif(
+        sys.version_info < (3, 15), reason="dict unpacking in a comprehension"
+    )
+    def test_a_dict_unpacking_comprehension_target_shadows_the_factory(self):
+        src = (
+            "from protean.fields import String\n"
+            "specs = {**String() for String in factories}\n"
+        )
+        assert _detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS) == []
+
+    @pytest.mark.skipif(
+        sys.version_info < (3, 15), reason="dict unpacking in a comprehension"
+    )
+    def test_a_dict_unpacking_comprehension_without_shadowing_is_flagged(self):
+        src = (
+            "from protean.fields import String\n"
+            "specs = {**String(max_length=n) for n in sizes}\n"
+        )
+        assert len(_detect_default_sanitize(trees(src), self.OWNS, NO_DEFAULTS)) == 1
+
     def test_a_reassigned_name_is_no_longer_the_factory(self):
         # `String = make_factory()` rebinds the name, so the later call is not
         # Protean's factory.

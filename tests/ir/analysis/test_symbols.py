@@ -1,4 +1,5 @@
 import ast
+import sys
 from pathlib import Path
 from textwrap import dedent
 
@@ -722,6 +723,16 @@ class TestComprehensionScope:
             tmp_path,
             ["names = [Closed async for Closed in rows]", "return Closed"],
             is_async=True,
+        )
+
+        assert resolved == [None, "acme.events.Closed"]
+
+    @pytest.mark.skipif(
+        sys.version_info < (3, 15), reason="dict unpacking in a comprehension"
+    )
+    def test_a_dict_unpacking_comprehension_follows_the_same_rule(self, tmp_path):
+        resolved = self._resolved_closed_uses(
+            tmp_path, ["names = {**Closed for Closed in rows}", "return Closed"]
         )
 
         assert resolved == [None, "acme.events.Closed"]
