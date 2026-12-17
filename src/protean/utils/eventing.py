@@ -615,7 +615,19 @@ class BaseMessageType(
             if other._metadata and other._metadata.headers
             else None
         )
-        return self_id == other_id and self.payload == other.payload
+        if self_id != other_id:
+            return False
+        # Comparing the JSON text that ``__hash__`` hashes keeps equal messages
+        # hashing equal. Dict equality would match ``1.0`` to ``1`` and ``-0.0``
+        # to ``0.0``, which JSON writes differently.
+        try:
+            return json.dumps(self.payload, sort_keys=True) == json.dumps(
+                other.payload, sort_keys=True
+            )
+        except TypeError:
+            # ``hash()`` raises on a payload JSON cannot encode, so dict
+            # equality breaks no hash contract, and ``==`` must not raise.
+            return self.payload == other.payload
 
     @override
     def __hash__(self) -> int:
