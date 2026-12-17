@@ -251,6 +251,15 @@ class TestWrongClassAssignedToDeclaredReference:
 
         assert exc.value.messages == UNIVERSITY_TYPE_ERROR
 
+    def test_wrong_class_is_reported_with_another_fields_error(self):
+        with pytest.raises(ValidationError) as exc:
+            Book(title="x" * 60, university=Library(name="Central"))
+
+        assert exc.value.messages == {
+            "title": ["String should have at most 50 characters"],
+            **UNIVERSITY_TYPE_ERROR,
+        }
+
     def test_falsy_value_raises_validation_error(self):
         university = University(name="MIT")
         book = Book(title="SICP", university=university)

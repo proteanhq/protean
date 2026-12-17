@@ -211,10 +211,15 @@ class Reference(FieldCacheMixin, Field):
         return current_domain.repository_for(self.to_cls).find_by(**{key: value})
 
     @override
-    def __set__(self, instance: Any, value: Any) -> None:
-        # The type check runs before ``_load``, so a validator never sees an object
-        # of the wrong class. A falsy object such as ``0`` is checked too. Only the
-        # field's empty values reset the link.
+    def _load(self, value: Any) -> Any:
+        """Return ``value`` after ``Field._load``.
+
+        Raises:
+            ValidationError: ``value`` is neither an empty value nor an instance of
+                the resolved ``to_cls``. The check runs before the validators.
+        """
+        # A falsy object such as ``0`` is checked too. Only the field's empty values
+        # skip the check.
         if (
             value not in self.empty_values
             # An unresolved ``to_cls`` is a string, and ``isinstance`` cannot take it.
@@ -223,6 +228,10 @@ class Reference(FieldCacheMixin, Field):
         ):
             raise _wrong_type_error(self.field_name, self.to_cls)
 
+        return super()._load(value)
+
+    @override
+    def __set__(self, instance: Any, value: Any) -> None:
         value = self._load(value)
 
         if value:
