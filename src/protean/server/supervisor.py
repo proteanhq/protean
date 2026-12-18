@@ -8,7 +8,6 @@ import logging.handlers
 import math
 import multiprocessing
 import os
-import pickle
 import queue
 import re
 import signal
@@ -610,7 +609,7 @@ class _WorkerQueueHandler(logging.handlers.QueueHandler):
         if not (hasattr(record, "_logger") and isinstance(event_dict, dict)):
             return cast(logging.LogRecord, super().prepare(record))
         record = copy.copy(record)
-        record.msg = _picklable(event_dict)
+        record.msg = _transport_safe(event_dict)
         record.args = None
         record.exc_info = None
         record.exc_text = None
@@ -619,33 +618,47 @@ class _WorkerQueueHandler(logging.handlers.QueueHandler):
 
 
 # Deep enough for the nested values a log call carries. Below this depth a value
-# is checked whole.
-_PICKLABLE_MAX_DEPTH = 10
+# becomes its ``repr()``.
+_TRANSPORT_MAX_DEPTH = 10
+
+# Values of these types unpickle in any process. Each converter also turns a
+# subclass, such as a str Enum from a domain module, into the base type, the
+# way ``json.dumps`` writes it. bool comes before int because bool subclasses int.
+_TRANSPORT_LEAF_TYPES: tuple[tuple[type, Any], ...] = (
+    (bool, bool),
+    (str, str.__str__),
+    (int, int.__int__),
+    (float, float.__float__),
+    (bytes, bytes.__bytes__),
+)
 
 
-def _picklable(value: Any, depth: int = 0) -> Any:
-    """Return *value* with each part that fails a pickle round trip as its ``repr()``.
+def _transport_safe(value: Any, depth: int = 0) -> Any:
+    """Return *value* built only from types that the supervisor can always unpickle.
 
-    A ``dict``, ``list`` or ``tuple`` keeps its structure: only the failing keys
-    and items become strings.
+    A ``dict``, ``list`` or ``tuple`` keeps its structure. ``None`` and a
+    ``str``, ``int``, ``float``, ``bool`` or ``bytes`` leaf stays a value of that
+    builtin type. Any other key or leaf becomes its ``repr()``, as the JSON and
+    console renderers would write it.
     """
-    if depth < _PICKLABLE_MAX_DEPTH:
+    # The worker can import a class that the supervisor cannot, such as one from
+    # a path that domain discovery added to the worker's sys.path. The supervisor
+    # would then fail to unpickle the record and lose the event.
+    if value is None:
+        return None
+    for leaf_type, convert in _TRANSPORT_LEAF_TYPES:
+        if isinstance(value, leaf_type):
+            return convert(value)
+    if depth < _TRANSPORT_MAX_DEPTH:
         if isinstance(value, dict):
             return {
-                _picklable(key, depth + 1): _picklable(item, depth + 1)
+                _transport_safe(key, depth + 1): _transport_safe(item, depth + 1)
                 for key, item in value.items()
             }
         if isinstance(value, (list, tuple)):
-            items = [_picklable(item, depth + 1) for item in value]
+            items = [_transport_safe(item, depth + 1) for item in value]
             return items if isinstance(value, list) else tuple(items)
-    try:
-        # A value can pickle and still fail to unpickle, such as an exception
-        # whose __init__ takes more than one argument.
-        # The copy also detaches a mutable leaf, such as a bytearray, from the
-        # caller: the queue pickles the record later, in its feeder thread.
-        return pickle.loads(pickle.dumps(value))
-    except Exception:  # noqa: BLE001 - pickle raises several types for a refused value
-        return _safe_repr(value)
+    return _safe_repr(value)
 
 
 def _safe_repr(value: Any) -> str:
