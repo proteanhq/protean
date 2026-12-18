@@ -9,6 +9,7 @@ from protean import Aggregate, Projection, ValueObject
 from protean.exceptions import ValidationError
 from protean.fields import Identifier, field
 from protean.fields import ValueObject as ValueObjectField
+from protean.port.dao import HoldBack
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
@@ -318,6 +319,36 @@ class TestBulkWrites:
         assert [item.id for item in claimed] == [red.id]
         assert test_domain.repository_for(Swatch).get(red.id).color is Color.GREEN
         assert test_domain.repository_for(Swatch).get(blue.id).color is Color.BLUE
+
+    @pytest.mark.requires_any(
+        DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
+    )
+    def test_claim_with_hold_back_by_a_member(self, test_domain, saved):
+        red, blue = saved
+        dao = test_domain.repository_for(Swatch)._dao
+        hold_back = HoldBack(
+            group_by=("size",),
+            applies=Q(size__isnull=False),
+            holds=Q(color__in=["red", "blue", "green"]),
+            order=("id",),
+            lane_of=lambda row: 0,
+        )
+
+        claimed = dao.claim(
+            Q(color=Color.RED), {"color": Color.GREEN}, limit=5, hold_back=hold_back
+        )
+
+        assert [item.id for item in claimed] == [red.id]
+        assert claimed[0].color is Color.GREEN
+        assert test_domain.repository_for(Swatch).get(blue.id).color is Color.BLUE
+
+    def test_fetch_by_a_member(self, test_domain, saved):
+        red, _ = saved
+        dao = test_domain.repository_for(Swatch)._dao
+
+        items = dao.fetch(Q(color=Color.RED) | Q(ref=uuid.UUID(int=0))).items
+
+        assert [item.id for item in items] == [red.id]
 
     def test_delete_all_by_a_member(self, test_domain, saved):
         _, blue = saved

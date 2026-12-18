@@ -481,7 +481,7 @@ class DAO:
         """
         return dao_read.fetch(
             self,
-            criteria,
+            self.query._stored_form_q(criteria),
             offset=offset,
             limit=limit,
             order_by=order_by,
@@ -614,14 +614,16 @@ class DAO:
             return []
 
         order = _order_keys(order_by)
+        criteria = self.query._stored_form_q(criteria)
         if _uses_adapter_operation(self, DatabaseCapabilities.NATIVE_CLAIM):
             adapter = cast(NativeClaimPort, self._adapter)
-            criteria = self.query._stored_form_q(criteria)
             claim_fields = self.query._stored_form_values(claim_fields)
             with self._write_scope() as session:
                 return adapter.claim(
                     session, criteria, claim_fields, limit, order, hold_back
                 )
+        # The portable claim converts ``claim_fields`` when it writes them, and
+        # sets the unconverted values on the entities it returns.
         return portable_claim(self, criteria, claim_fields, limit, order, hold_back)
 
     def delete_top(
