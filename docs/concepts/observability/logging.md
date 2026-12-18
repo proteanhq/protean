@@ -324,7 +324,7 @@ queue overhead.
 ## Two layers of wide events
 
 Protean emits wide events at **two** layers, deliberately kept as separate
-loggers so operators can route and sample them independently:
+loggers so operators can route them independently:
 
 | Logger | Answers | Emitted from |
 |--------|---------|-------------|
@@ -349,13 +349,14 @@ rejected. Operational concerns differ:
   problems with different alerting rules. Routing them under one logger
   name would force operators to re-split them by regex at ingestion time.
 - HTTP requests are often higher-cardinality than domain operations
-  (scanners, bots, rate-limit probes). Two loggers let operators sample
-  aggressively at the HTTP layer and keep every domain handler event.
+  (scanners, bots, rate-limit probes). Two loggers let operators send HTTP
+  events to their own sink or drop them at ingestion.
 
-Because `protean.access.http` is nested under `protean.access` in the Python
-logger hierarchy, filters attached to the parent (like the tail sampling
-filter) naturally apply to both. The split doesn't cost operators a second
-place to configure sampling.
+One `[logging.sampling]` section configures sampling for both loggers.
+`Domain.configure_logging` attaches the tail sampling filter to
+`protean.access` and to `protean.access.http`, because Python does not run a
+parent logger's filters for a child's records. The split doesn't cost
+operators a second place to configure sampling.
 
 See the [HTTP wide events guide](../../guides/fastapi/http-wide-events.md)
 for the full field schema of `access.http_completed`, and the

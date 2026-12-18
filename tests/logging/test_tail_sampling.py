@@ -1,3 +1,4 @@
+import json
 import logging
 import time
 from collections.abc import Iterator
@@ -7,10 +8,18 @@ from uuid import uuid4
 
 import pytest
 import structlog
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
 
 from protean import Aggregate, Command, CommandHandler, Domain
 from protean.fields import Identifier, String
-from protean.utils.logging import TailSamplingFilter, TailSamplingProcessor
+from protean.integrations.fastapi import DomainContextMiddleware
+from protean.utils import logging as protean_logging
+from protean.utils.logging import (
+    TailSamplingFilter,
+    TailSamplingProcessor,
+    http_access_logger,
+)
 from protean.utils.mixins import handle
 
 
@@ -284,6 +293,21 @@ class TestTailSamplingProcessor:
         assert out["sampling_rule"] == "random"
         assert out["sampling_rate"] == 0.05
 
+    def test_stdlib_record_from_formatter_passes_through(self):
+        # ``ProcessorFormatter`` marks a stdlib record with ``_record``. A drop
+        # here would raise ``DropEvent`` out of the logging call.
+        proc = TailSamplingProcessor(default_rate=0.0)
+        event = {
+            "logger": "protean.access.custom",
+            "level": "info",
+            "event": "custom",
+            "_record": object(),
+            "_from_structlog": False,
+        }
+        out = proc(None, "info", event)
+        assert out is event
+        assert "sampling_decision" not in out
+
     def test_random_drop_raises_drop_event(self):
         proc = TailSamplingProcessor(default_rate=0.0)
         event = {
@@ -338,6 +362,10 @@ class TestCriticalStreamGlobMatching:
 
     def test_empty_message_type_never_matches(self):
         assert not self._keeps(["Pay*"], "")
+
+    def test_non_string_message_type_never_matches(self):
+        assert not self._keeps(["Pay*"], 123)  # type: ignore[arg-type]
+        assert not self._keeps(["Pay*"], b"Payment")  # type: ignore[arg-type]
 
     def test_empty_patterns_skip_the_rule(self):
         assert not self._keeps([], "PaymentProcessed")
@@ -541,10 +569,11 @@ def _clear_root_logger() -> None:
 
 
 def _clear_access_logger() -> None:
-    access = logging.getLogger("protean.access")
-    for f in list(access.filters):
-        if isinstance(f, TailSamplingFilter):
-            access.removeFilter(f)
+    for name in ("protean.access", "protean.access.http"):
+        access = logging.getLogger(name)
+        for f in list(access.filters):
+            if isinstance(f, TailSamplingFilter):
+                access.removeFilter(f)
 
 
 @pytest.mark.no_test_domain
@@ -575,11 +604,12 @@ class TestDomainConfigureLoggingWiresSampling:
         )
         domain.configure_logging()
 
-        access = logging.getLogger("protean.access")
-        installed = [f for f in access.filters if isinstance(f, TailSamplingFilter)]
-        assert len(installed) == 1
-        assert installed[0].default_rate == 0.1
-        assert installed[0].critical_streams == ("Payment*",)
+        for name in ("protean.access", "protean.access.http"):
+            access = logging.getLogger(name)
+            installed = [f for f in access.filters if isinstance(f, TailSamplingFilter)]
+            assert len(installed) == 1
+            assert installed[0].default_rate == 0.1
+            assert installed[0].critical_streams == ("Payment*",)
 
     def test_sampling_disabled_does_not_install_filter(self):
         domain = Domain(
@@ -589,8 +619,9 @@ class TestDomainConfigureLoggingWiresSampling:
         )
         domain.configure_logging()
 
-        access = logging.getLogger("protean.access")
-        assert not any(isinstance(f, TailSamplingFilter) for f in access.filters)
+        for name in ("protean.access", "protean.access.http"):
+            access = logging.getLogger(name)
+            assert not any(isinstance(f, TailSamplingFilter) for f in access.filters)
 
     def test_repeated_configure_does_not_duplicate_filter(self):
         domain = Domain(
@@ -601,6 +632,193 @@ class TestDomainConfigureLoggingWiresSampling:
         domain.configure_logging()
         domain.configure_logging()
 
-        access = logging.getLogger("protean.access")
-        installed = [f for f in access.filters if isinstance(f, TailSamplingFilter)]
-        assert len(installed) == 1
+        for name in ("protean.access", "protean.access.http"):
+            access = logging.getLogger(name)
+            installed = [f for f in access.filters if isinstance(f, TailSamplingFilter)]
+            assert len(installed) == 1
+
+
+def _sampled_http_domain(name: str, sampling: dict | None) -> Domain:
+    config: dict = {"logging": {"sampling": sampling}} if sampling else {}
+    domain = Domain(root_path=str(Path(__file__).parent), name=name, config=config)
+    domain.init(traverse=False)
+    domain.configure_logging(level="INFO", format="json")
+    return domain
+
+
+def _http_app(domain: Domain) -> FastAPI:
+    app = FastAPI()
+    app.add_middleware(DomainContextMiddleware, route_domain_map={"/": domain})
+
+    @app.get("/ping")
+    def ping():
+        return {"ok": True}
+
+    @app.get("/boom")
+    def boom():
+        raise RuntimeError("boom")
+
+    @app.get("/missing")
+    def missing():
+        raise HTTPException(status_code=404)
+
+    return app
+
+
+def _http_lines(output: str, event: str) -> list[dict]:
+    lines = []
+    for line in output.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        payload = json.loads(line)
+        if payload.get("event") == event:
+            lines.append(payload)
+    return lines
+
+
+@pytest.mark.no_test_domain
+class TestHttpWideEventSampling:
+    # ``configure_logging`` creates the root handler on the stream that capsys
+    # installs, so capsys sees the rendered output of each record.
+
+    def setup_method(self) -> None:
+        structlog.reset_defaults()
+        _clear_root_logger()
+        _clear_access_logger()
+
+    def teardown_method(self) -> None:
+        _clear_root_logger()
+        _clear_access_logger()
+        structlog.reset_defaults()
+
+    def test_zero_rate_drops_http_wide_event_and_request_succeeds(self, capsys):
+        domain = _sampled_http_domain(
+            "HttpSamplingZero", {"enabled": True, "default_rate": 0.0}
+        )
+        client = TestClient(_http_app(domain))
+
+        response = client.get("/ping")
+
+        assert response.status_code == 200
+        captured = capsys.readouterr()
+        assert _http_lines(captured.out + captured.err, "access.http_completed") == []
+
+    def test_full_rate_keeps_one_http_wide_event(self, capsys):
+        domain = _sampled_http_domain(
+            "HttpSamplingFull", {"enabled": True, "default_rate": 1.0}
+        )
+        client = TestClient(_http_app(domain))
+
+        response = client.get("/ping")
+
+        assert response.status_code == 200
+        captured = capsys.readouterr()
+        events = _http_lines(captured.out + captured.err, "access.http_completed")
+        assert len(events) == 1
+        assert events[0]["sampling_decision"] == "kept"
+        assert events[0]["sampling_rule"] == "random"
+
+    def test_direct_emission_at_zero_rate_does_not_raise(self, capsys):
+        _sampled_http_domain(
+            "HttpSamplingDirect", {"enabled": True, "default_rate": 0.0}
+        )
+
+        http_access_logger.info(
+            "access.http_completed",
+            extra={"status": "ok", "http_status": 200, "path": "/ping"},
+        )
+
+        captured = capsys.readouterr()
+        assert _http_lines(captured.out + captured.err, "access.http_completed") == []
+
+    def test_error_kept_at_zero_rate(self, capsys):
+        domain = _sampled_http_domain(
+            "HttpSamplingError",
+            {"enabled": True, "default_rate": 0.0, "always_keep_errors": True},
+        )
+        client = TestClient(_http_app(domain), raise_server_exceptions=False)
+
+        response = client.get("/boom")
+
+        assert response.status_code == 500
+        captured = capsys.readouterr()
+        events = _http_lines(captured.out + captured.err, "access.http_failed")
+        assert len(events) == 1
+        assert events[0]["sampling_rule"] == "error"
+
+    def test_sampling_disabled_emits_http_wide_event(self, capsys):
+        domain = _sampled_http_domain("HttpSamplingOff", None)
+        client = TestClient(_http_app(domain))
+
+        response = client.get("/ping")
+
+        assert response.status_code == 200
+        captured = capsys.readouterr()
+        events = _http_lines(captured.out + captured.err, "access.http_completed")
+        assert len(events) == 1
+        assert "sampling_decision" not in events[0]
+
+    def test_client_error_dropped_at_zero_rate(self, capsys):
+        domain = _sampled_http_domain(
+            "HttpSamplingClientError", {"enabled": True, "default_rate": 0.0}
+        )
+        client = TestClient(_http_app(domain))
+
+        response = client.get("/missing")
+
+        assert response.status_code == 404
+        captured = capsys.readouterr()
+        assert _http_lines(captured.out + captured.err, "access.http_completed") == []
+
+    def test_error_dropped_at_zero_rate_without_keep_errors(self, capsys):
+        domain = _sampled_http_domain(
+            "HttpSamplingErrorDropped",
+            {"enabled": True, "default_rate": 0.0, "always_keep_errors": False},
+        )
+        client = TestClient(_http_app(domain), raise_server_exceptions=False)
+
+        response = client.get("/boom")
+
+        assert response.status_code == 500
+        captured = capsys.readouterr()
+        assert _http_lines(captured.out + captured.err, "access.http_failed") == []
+
+    def test_partial_rate_draws_once_per_event(self, capsys, monkeypatch):
+        # The filter keeps on the first draw. A second draw would return 0.9 and
+        # drop the event.
+        draws = iter([0.4, 0.9])
+
+        class _Draws:
+            @staticmethod
+            def random() -> float:
+                return next(draws)
+
+        domain = _sampled_http_domain(
+            "HttpSamplingHalf", {"enabled": True, "default_rate": 0.5}
+        )
+        monkeypatch.setattr(protean_logging, "random", _Draws)
+        client = TestClient(_http_app(domain))
+
+        response = client.get("/ping")
+
+        assert response.status_code == 200
+        captured = capsys.readouterr()
+        events = _http_lines(captured.out + captured.err, "access.http_completed")
+        assert len(events) == 1
+        assert events[0]["sampling_rule"] == "random"
+        assert events[0]["sampling_rate"] == 0.5
+
+    def test_other_nested_access_logger_does_not_raise(self, capsys):
+        # Only the two access loggers carry the filter. A record on another
+        # logger under ``protean.access`` reaches the output unsampled.
+        _sampled_http_domain(
+            "HttpSamplingNested", {"enabled": True, "default_rate": 0.0}
+        )
+
+        logging.getLogger("protean.access.custom").info("custom.event")
+
+        captured = capsys.readouterr()
+        events = _http_lines(captured.out + captured.err, "custom.event")
+        assert len(events) == 1
+        assert "sampling_decision" not in events[0]

@@ -71,8 +71,11 @@ compute accurate throughput, `actual_count = sampled_count / sampling_rate`:
 | `sampling_rule` | `str` | `"error"`, `"slow"`, `"critical_stream"`, or `"random"`. |
 | `sampling_rate` | `float` | `1.0` for always-kept rules; `default_rate` for `"random"`. |
 
-Sampling only affects the `protean.access` logger (and its nested loggers
-like `protean.access.http`). No other logger is filtered.
+Sampling applies to the `protean.access` and `protean.access.http` loggers.
+A stdlib record on any other logger, including one nested under
+`protean.access`, reaches the handlers unsampled. A `structlog.get_logger()`
+event on `protean.access` or a logger under it is sampled in the structlog
+chain.
 
 See [Logging concepts → Tail sampling](../concepts/observability/logging.md#tail-sampling-keep-what-matters-at-scale)
 for the design rationale.
@@ -386,8 +389,8 @@ exceptions.
 
 One wide event per HTTP request processed by
 [`DomainContextMiddleware`](../guides/fastapi/http-wide-events.md). Nested
-under `protean.access` so tail sampling attached to the parent namespace
-applies automatically.
+under `protean.access`. `Domain.configure_logging` attaches the tail sampling
+filter to this logger as well as to `protean.access`.
 
 #### `access.http_completed`
 
