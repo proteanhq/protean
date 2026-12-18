@@ -82,6 +82,16 @@ class Site(ValueObject):
     geo = ValueObjectField(Geo)
 
 
+class Label(ValueObject):
+    name: str = ""
+    ref: str = field(default_factory=make_ref, init=False)
+
+    def __init__(self, **kwargs):
+        if isinstance(kwargs.get("name"), str):
+            kwargs["name"] = kwargs["name"].strip().upper()
+        super().__init__(**kwargs)
+
+
 class Tags(ValueObject):
     items: list[int] = field(default_factory=list)
 
@@ -121,6 +131,7 @@ def register_elements(test_domain):
     test_domain.register(Money)
     test_domain.register(Geo)
     test_domain.register(Site)
+    test_domain.register(Label)
     test_domain.register(PlaceOrder, part_of=Order)
     test_domain.register(OrderPlaced, part_of=Order)
     test_domain.register(OrderById, part_of=OrderSummary)
@@ -280,6 +291,24 @@ class TestReplace:
 
         with rebuilding(), pytest.raises(TypeError):
             site.replace(geo={"lat": 2.0, "ref": "FORGED"})
+
+    def test_replace_runs_the_class_initializer(self):
+        label = Label._rebuild_from_values(name="A", ref="KEPT")
+
+        replaced = label.replace(name="  b ")
+
+        assert replaced.name == "B"
+        assert replaced.ref == "KEPT"
+
+    def test_replace_through_a_class_initializer_refuses_the_field(self):
+        with pytest.raises(TypeError):
+            Label(name="a").replace(ref="x")
+
+    def test_the_exemption_ends_with_the_replace_call(self):
+        Label(name="a").replace(name="b")
+
+        with pytest.raises(TypeError):
+            Label(name="c", ref="x")
 
     def test_replace_takes_the_items_of_an_iterator(self):
         tags = Tags(items=[0])
