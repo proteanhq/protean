@@ -252,9 +252,9 @@ elasticsearch = "protean.adapters.database.elasticsearch:register"
 Each entry point maps a provider name to a `register()` function. The function
 is called on first access and registers the provider class path with
 `protean.infra.databases`, the `AdapterRegistry` for database
-providers. A `register()` function for a provider with optional
-dependencies imports them inside `try/except`, so it silently skips
-registering that provider when those dependencies are not installed.
+providers. The SQLAlchemy and Elasticsearch modules import their libraries
+at the top. When a provider's extra is not installed, loading its entry point
+raises `ImportError`, and Protean skips that entry point.
 
 ### Third-Party Providers
 

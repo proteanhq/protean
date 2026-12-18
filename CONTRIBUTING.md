@@ -28,7 +28,7 @@ you. The contributions below are genuinely valuable and actively wanted.
    through a public port contract and are verified by a conformance suite.
    Adapters live in their own packages, owned by their authors, rather than in
    the core. See
-   [Building Adapters](https://docs.proteanhq.com/reference/adapters/building-adapters/).
+   [Write an Adapter](https://docs.proteanhq.com/guides/write-an-adapter/).
 4. **Improve documentation.** Corrections and clarifications are welcome. Open
    an [issue](https://github.com/proteanhq/protean/issues) that names the page
    and the fix.

@@ -9,7 +9,8 @@ import re
 import subprocess
 import sys
 import tomllib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from typing import Any
 
 import pytest
 
@@ -217,6 +218,15 @@ def test_conformance_run_skips_exactly_the_flags_the_example_leaves_out(
             assert skip_line.search(conformance_run.stdout), flag.name
 
 
+def test_every_declared_sub_protocol_flag_has_a_conformance_check(domain):
+    declared = provider_adapter(domain).capabilities
+    sub_protocol_flags = {DatabaseCapabilities[flag] for _, flag in _SUB_PROTOCOLS}
+
+    assert {flag for flag in sub_protocol_flags if flag in declared} == set(
+        _DECLARED_FLAG_TESTS
+    )
+
+
 def test_conformance_run_executes_the_tests_the_declared_flags_gate(
     conformance_run, domain
 ):
@@ -280,7 +290,51 @@ def test_example_implements_every_port_member():
     assert RawQueryDatabasePort in cls.__mro__
 
 
-def test_example_forwards_every_member_including_the_defaults():
+class _RecordingDelegate:
+    """Wraps a memory database and records the name of each member read on it."""
+
+    def __init__(self, target: MemoryDatabase) -> None:
+        self.target = target
+        self.calls: list[str] = []
+
+    def __getattr__(self, name: str) -> Any:
+        value = getattr(self.target, name)
+        if not callable(value):
+            self.calls.append(name)
+            return value
+
+        def record(*args: Any, **kwargs: Any) -> Any:
+            self.calls.append(name)
+            return value(*args, **kwargs)
+
+        return record
+
+
+# Each provider member, with a call that reaches it on the adapter. A call
+# takes the adapter and the memory database the adapter delegates to.
+_MEMBER_CALLS: dict[str, Callable[[Any, MemoryDatabase], object]] = {
+    "capabilities": lambda adapter, _: adapter.capabilities,
+    "get_session": lambda adapter, _: adapter.get_session(),
+    "new_session": lambda adapter, _: adapter.new_session(),
+    "commit": lambda adapter, memory: adapter.commit(memory.new_session()),
+    "rollback": lambda adapter, memory: adapter.rollback(memory.new_session()),
+    "flush": lambda adapter, memory: adapter.flush(memory.new_session()),
+    "get_connection": lambda adapter, _: adapter.get_connection(),
+    "ping": lambda adapter, _: adapter.ping(),
+    "health": lambda adapter, _: adapter.health(),
+    "close": lambda adapter, _: adapter.close(),
+    "create_schema": lambda adapter, _: adapter.create_schema(),
+    "drop_schema": lambda adapter, _: adapter.drop_schema(),
+    "dao_for": lambda adapter, memory: adapter.dao_for(
+        Customer, memory.model_for(Customer)
+    ),
+    "model_for": lambda adapter, _: adapter.model_for(Customer),
+    "raw": lambda adapter, _: adapter.raw('{"name": "Ada"}'),
+    "clear": lambda adapter, _: adapter.clear(),
+}
+
+
+def test_every_port_member_has_a_forwarding_check():
     # The constructor sets these three, and the lookup mixin implements the
     # two lookup members.
     inherited = {"name", "domain", "config", "get_lookup", "get_lookups"}
@@ -292,21 +346,37 @@ def test_example_forwards_every_member_including_the_defaults():
     } | set(DatabasePort.__annotations__)
     assert {"flush", "close", "create_schema", "drop_schema", "raw"} <= members
 
+    # The class sets database_type itself and forwards every other member.
+    assert members - inherited - {"database_type"} == set(_MEMBER_CALLS)
     missing = sorted(
         members - inherited - set(vars(delegating_provider.DelegatingDatabase))
     )
     assert missing == []
 
 
-def test_saved_aggregate_is_read_back_through_the_delegate(domain):
+@pytest.mark.parametrize("member", sorted(_MEMBER_CALLS))
+def test_example_forwards_the_member_to_the_delegate(domain, monkeypatch, member):
+    adapter = provider_adapter(domain)
+    memory = adapter._delegate
+    recorder = _RecordingDelegate(memory)
+    monkeypatch.setattr(adapter, "_delegate", recorder)
+
+    _MEMBER_CALLS[member](adapter, memory)
+
+    assert recorder.calls == [member]
+
+
+def test_saved_aggregate_is_stored_in_the_delegate(domain):
     repo = domain.repository_for(Customer)
     repo.add(Customer(id="c-1", name="Ada"))
 
+    stored = provider_adapter(domain)._delegate._databases
+    assert [list(rows) for rows in stored.values()] == [["c-1"]]
     customer = repo.get("c-1")
     assert (customer.id, customer.name) == ("c-1", "Ada")
 
 
-def test_raw_query_goes_through_the_delegate(domain):
+def test_raw_query_through_the_database_service_returns_the_matching_rows(domain):
     domain.repository_for(Customer).add(Customer(id="c-1", name="Ada"))
 
     results = domain.databases["default"].raw('{"name": "Ada"}')
@@ -339,10 +409,11 @@ def test_page_says_what_a_schema_migrations_adapter_implements():
         "`metadata`",
         "`schema_migrator(directory)`",
         "`SchemaMigrator`",
-        "`init",
-        "`migrate",
-        "`upgrade",
-        "`downgrade",
+        "- `init(domain_path)`",
+        "- `migrate(message)`",
+        '- `upgrade(revision="head", sql=False)`',
+        "- `downgrade(revision, sql=False)`",
+        "- `check()`",
     ):
         assert member in section, member
 
@@ -378,6 +449,24 @@ def test_listing_links_to_the_guide(listing, link):
     assert link in (REPO_ROOT / listing).read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize(
+    ("page", "link"),
+    [
+        ("docs/api/ports/database.md", "(../../guides/write-an-adapter/database.md)"),
+        (
+            "docs/reference/migration/v0-19.md",
+            "(../../guides/write-an-adapter/database.md#declare-capabilities)",
+        ),
+        (
+            "docs/reference/migration/v0-19.md",
+            "(../../guides/write-an-adapter/event-store.md)",
+        ),
+    ],
+)
+def test_page_links_to_the_guide_that_replaced_a_retired_page(page, link):
+    assert link in (REPO_ROOT / page).read_text(encoding="utf-8")
+
+
 def test_section_index_states_the_registry_facts():
     text = " ".join(
         (DOCS / "guides" / "write-an-adapter" / "index.md")
@@ -385,7 +474,8 @@ def test_section_index_states_the_registry_facts():
         .split()
     )
 
-    assert "`ConfigurationError`" in text
+    assert "raises `ConfigurationError` and names each missing member" in text
+    assert "replaces a class registered earlier under the same name" in text
     assert "logs a warning" in text
     assert "tests/conformance/database/" in text
 

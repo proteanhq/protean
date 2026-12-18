@@ -92,7 +92,7 @@ class DelegatingDatabase(RegisterLookupMixin, RawQueryDatabasePort):
     def raw(self, query: Any, data: Any = None) -> Any:
         return self._delegate.raw(query, data)
 
-    # Test harness
+    # Deletes every record, for `protean db truncate` and test runs
     def clear(self) -> None:
         self._delegate.clear()
 
