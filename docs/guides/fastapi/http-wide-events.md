@@ -188,9 +188,10 @@ HTTP requests can have much higher volume than domain operations
 (scanners, health checks, bots). `Domain.configure_logging` applies the
 [tail sampling config](../server/logging.md#control-wide-event-volume-with-tail-sampling)
 to the `protean.access.http` logger as well as to `protean.access`. The framework
-sets no `status` and no `message_type` on an HTTP wide event, so the slow and
-critical-stream rules do not match it. The error rule keeps every 5xx and
-unhandled exception, and `default_rate` samples the rest.
+sets no `status` and no `message_type` on an HTTP wide event. The slow and
+critical-stream rules match it only when the app binds one of those fields
+with `bind_event_context()`. With `always_keep_errors` on, the error rule
+keeps every 5xx and unhandled exception. `default_rate` samples the rest.
 
 A common production shape:
 
@@ -199,8 +200,8 @@ A common production shape:
 enabled = true
 default_rate = 0.01          # keep 1% of happy-path requests
 always_keep_errors = true    # all 5xx and unhandled exceptions
-always_keep_slow = true      # any handler over the threshold
-critical_streams = ["*.Payment*", "*.Auth*"]
+always_keep_slow = true      # domain handlers over the threshold
+critical_streams = ["*.Payment*", "*.Auth*"]  # domain message types
 ```
 
 Combined with `[logging.http].exclude_paths` for liveness probes, this config

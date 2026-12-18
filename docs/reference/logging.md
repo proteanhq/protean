@@ -71,8 +71,9 @@ compute accurate throughput, `actual_count = sampled_count / sampling_rate`:
 | `sampling_rule` | `str` | `"error"`, `"slow"`, `"critical_stream"`, or `"random"`. |
 | `sampling_rate` | `float` | `1.0` for always-kept rules; `default_rate` for `"random"`. |
 
-Sampling only affects the `protean.access` logger (and its nested loggers
-like `protean.access.http`). No other logger is filtered.
+Sampling applies to the `protean.access` and `protean.access.http` loggers.
+A record on any other logger, including one nested under `protean.access`,
+reaches the handlers unsampled.
 
 See [Logging concepts → Tail sampling](../concepts/observability/logging.md#tail-sampling-keep-what-matters-at-scale)
 for the design rationale.

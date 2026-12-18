@@ -3144,8 +3144,7 @@ class Domain:
         # The access loggers are stdlib loggers, so their wide events need a
         # sampling filter of their own. Python skips a parent logger's filters
         # for a child's records, so ``protean.access.http`` gets its own copy.
-        # Without it, ``TailSamplingProcessor`` in the handler chain would raise
-        # ``DropEvent`` out of the logging call.
+        # Without it, HTTP wide events would reach the handlers unsampled.
         if sampling_kwargs:
             for logger in (access_logger, http_access_logger):
                 if not any(isinstance(f, TailSamplingFilter) for f in logger.filters):

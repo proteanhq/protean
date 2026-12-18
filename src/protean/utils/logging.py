@@ -517,13 +517,13 @@ def _get_slow_handler_threshold() -> float:
 _ERROR_LEVEL_NAMES: frozenset[str] = frozenset({"error", "critical", "fatal"})
 
 
-def _match_critical_stream(message_type: str, patterns: Iterable[str]) -> bool:
+def _match_critical_stream(message_type: Any, patterns: Iterable[str]) -> bool:
     """Return whether ``message_type`` matches any ``fnmatch`` glob in ``patterns``.
 
     Matching is case-sensitive, so a pattern such as ``"Payment*"`` never matches a
-    message type that differs only in case.
+    message type that differs only in case. A non-string message type never matches.
     """
-    if not message_type:
+    if not isinstance(message_type, str) or not message_type:
         return False
     return any(fnmatch.fnmatchcase(message_type, pattern) for pattern in patterns)
 
@@ -531,8 +531,9 @@ def _match_critical_stream(message_type: str, patterns: Iterable[str]) -> bool:
 class TailSamplingProcessor:
     """Sample the wide events of ``protean.access`` in the structlog chain.
 
-    Events from any other logger pass through unchanged, and so does an event that
-    already carries ``sampling_decision``. Each other ``protean.access`` event gets
+    Events from any other logger pass through unchanged. So does a stdlib record
+    that ``ProcessorFormatter`` runs through the chain, and an event that already
+    carries ``sampling_decision``. Each other ``protean.access`` event gets
     ``sampling_decision``, ``sampling_rule`` and ``sampling_rate``, or the processor
     raises :class:`structlog.DropEvent` to drop it. The processor applies the first
     rule that matches:
@@ -576,11 +577,11 @@ class TailSamplingProcessor:
         ):
             return event_dict
 
-        # ``TailSamplingFilter`` has already sampled a stdlib record that
-        # ``ProcessorFormatter`` renders through its ``foreign_pre_chain``. A second
-        # sample here would draw ``random()`` again and could turn the filter's
-        # ``kept`` into a drop.
-        if "sampling_decision" in event_dict:
+        # ``ProcessorFormatter`` also runs this processor on stdlib records, and
+        # marks each one with ``_record``. ``TailSamplingFilter`` samples those on
+        # the logger. A ``DropEvent`` raised here would escape the logging call,
+        # because a handler's ``emit`` catches only ``Exception``.
+        if "_record" in event_dict or "sampling_decision" in event_dict:
             return event_dict
 
         status = event_dict.get("status")
