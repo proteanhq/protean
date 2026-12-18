@@ -170,8 +170,7 @@ class LoyaltyEventHandler(EventHandler, part_of=Order):
             return  # Already processed
 
         loyalty.add_points(int(event.total))
-        # Assign a new list: an in-place append is not tracked as a change
-        loyalty.processed_events = [*loyalty.processed_events, event_id]
+        loyalty.processed_events.append(event_id)
         repo.add(loyalty)
 
 

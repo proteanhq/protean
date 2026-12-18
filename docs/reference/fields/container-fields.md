@@ -152,8 +152,9 @@ In [5]: len(retrieved_order.customer.addresses)
 Out[5]: 2
 ```
 
-To change the list, assign a new list to the field, then save the aggregate
-through its repository. The change is stored only when you save.
+To change the list, call a list method such as `append()` on the field, or
+assign a new list to it. Then save the aggregate through its repository. The
+change is stored only when you save.
 
 ```python
 --8<-- "guides/domain-definition/fields/container-fields/004/domain.py:add_address"
@@ -170,9 +171,44 @@ In [7]: len(domain.repository_for(Order).get(order.id).customer.addresses)
 Out[7]: 3
 ```
 
-Protean does not track an in-place change, such as `append()`, to a `List`
-field. A save can skip a stored entity with no other change, and then the
-in-place change is not stored. Assign a new list instead.
+On an aggregate or an entity, an in-place change, such as `append()` on a
+`List` field or `d["key"] = value` on a `Dict` field, counts as an assignment
+to the field. It runs the field's rules and the entity's invariants, and it
+marks the entity changed. A change to a list or dict nested inside the field's
+value counts the same way. A projection, a value object and a process manager
+hold a plain list or dict, and an in-place change to it runs no check.
+
+When a rule or an invariant refuses the change, the call raises
+`ValidationError` and the field keeps its value from before the call:
+
+```python
+# fragment
+class Basket(Aggregate):
+    items: List(content_type=String, max_length=2)
+
+
+basket = Basket(items=["apple", "pear"])
+basket.items.append("plum")  # raises ValidationError, items stays two long
+```
+
+A list or dict that the field no longer holds, because the field was assigned
+a new value or the item was removed from the field's value, is a plain value.
+Protean does not mark the entity changed when it changes.
+
+Protean does not track these changes:
+
+- A call through a `heapq` function, such as `heapq.heappush(order.tags,
+  "rush")`, which writes the list's storage directly.
+- A change to a `list` or `dict` subclass nested in the value, such as an
+  `OrderedDict`, or to a list or dict inside a tuple.
+
+To mark the entity changed after such a call, assign the field its own value,
+as in `order.tags = order.tags`. That assignment runs the same checks as any
+other assignment: the `frozen` check, the field's validation and the invariants.
+
+Each in-place call copies the field's whole value and runs its checks. A loop
+of many calls on a long list takes longer than one assignment of the final
+list.
 
 ## `Dict`
 
@@ -221,10 +257,10 @@ event = UserEvent(name="UserRegistered", payload={"joined_at": datetime.now()})
 # which is not a JSON type"]}
 ```
 
-The check runs when you build the object and when you assign the field. A
-change made inside the stored dict or list, such as `user.payload["at"] =
-datetime.now()`, is not checked. On a SQL database, a save that writes the
-entity then raises `TransactionError`. Its message holds the `TypeError` that names the type.
+The check runs when you build the object and when you assign the field. On an
+entity or aggregate, it also runs on a change made inside the stored dict or
+list. `user.payload["at"] = datetime.now()` raises the same `ValidationError`
+and leaves the dict unchanged.
 
 `Dict(max_length=1)` refuses a dict with two keys, and a list value with two
 items. `min_length` sets the fewest keys or items. Each count applies to the top
@@ -253,7 +289,8 @@ range or a generator is stored as a list. A set has no fixed order, so sort it
 before you store it.
 
 The check runs on a bare annotation, an annotation with a default and an
-annotation with `field()`. It runs on build and on assignment, as for `Dict()`.
+annotation with `field()`. It runs on build, on assignment and, on an entity or
+aggregate, on a change inside the stored value, as for `Dict()`.
 An untyped `List()` field keeps unchecked content, also when it is annotated
 `items: list[Any] = List()`.
 

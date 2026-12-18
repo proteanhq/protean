@@ -73,6 +73,7 @@ from protean.fields.legal_types import (
     check_annotation,
     refuse_pydantic_default,
 )
+from protean.fields.tracked import is_dict, is_list
 from protean.fields.validators import PatternValidator
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
@@ -3058,9 +3059,9 @@ def _json_children(v: Any, path: _JsonPath) -> list[tuple[Any, _JsonPath]]:
         if type(v) is int:
             _require_writable_int(v, path)
         return []
-    if type(v) is list:
+    if is_list(v):
         return [(item, (path, f"[{index}]")) for index, item in enumerate(v)]
-    if type(v) is dict:
+    if is_dict(v):
         return [(item, (path, _json_key_step(path, key))) for key, item in v.items()]
     raise PydanticCustomError(
         "json_value",

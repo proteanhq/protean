@@ -68,6 +68,7 @@ from protean.fields.spec import (
     resolve_fieldspecs,
 )
 from protean.fields.tempdata import AssociationCache, HasManyChanges, HasOneChanges
+from protean.fields.tracked import bind, bind_fields, is_tracked
 from protean.integrations.logging import (
     SECURITY_EVENT_INVARIANT_FAILED,
     log_security_event,
@@ -163,6 +164,10 @@ class _EntitySnapshot(NamedTuple):
 
     entity: Any
     values: dict[str, Any]
+    # Maps the id of each list or dict copied into ``values`` to the field's
+    # container it was copied from. ``None`` when ``values`` holds the
+    # containers themselves.
+    origin: dict[int, Any] | None
     fields_set: set[str]
     root: Any
     owner: Any
@@ -172,26 +177,34 @@ class _EntitySnapshot(NamedTuple):
     changes: dict[str, HasManyChanges | HasOneChanges]
 
 
-def _copy_containers(value: Any) -> Any:
+def _copy_containers(value: Any, origin: dict[int, Any] | None = None) -> Any:
     """Copy nested lists and dicts, sharing the values inside them.
 
     A snapshot has to survive in-place changes such as ``tags.append(...)``,
     which a plain ``dict(__dict__)`` copy would share with the live entity.
+    With ``origin``, records each copy of a field's list or dict against the
+    container it was copied from.
     """
     if isinstance(value, list):
-        return [_copy_containers(item) for item in value]
-    if isinstance(value, dict):
-        return {key: _copy_containers(item) for key, item in value.items()}
-    return value
+        copied: Any = [_copy_containers(item, origin) for item in value]
+    elif isinstance(value, dict):
+        copied = {key: _copy_containers(item, origin) for key, item in value.items()}
+    else:
+        return value
+    if origin is not None and is_tracked(value):
+        origin[id(copied)] = value
+    return copied
 
 
-def _copy_values(entity: Any, values: dict[str, Any]) -> dict[str, Any]:
+def _copy_values(
+    entity: Any, values: dict[str, Any], origin: dict[int, Any] | None = None
+) -> dict[str, Any]:
     # An association's list in ``__dict__`` is the same object as the one in
     # the fields cache, and ``_restore_entities`` relies on that, so it is not
     # copied here.
     associations = association_fields(entity)
     return {
-        name: value if name in associations else _copy_containers(value)
+        name: value if name in associations else _copy_containers(value, origin)
         for name, value in values.items()
     }
 
@@ -206,13 +219,15 @@ def _snapshot_entity(entity: Any, copy_containers: bool = True) -> _EntitySnapsh
     """
     state = entity._state
     cache = state.fields_cache
+    origin: dict[int, Any] | None = {} if copy_containers else None
     return _EntitySnapshot(
         entity=entity,
         values=(
-            _copy_values(entity, entity.__dict__)
+            _copy_values(entity, entity.__dict__, origin)
             if copy_containers
             else dict(entity.__dict__)
         ),
+        origin=origin,
         fields_set=set(entity.__pydantic_fields_set__),
         root=entity._root,
         owner=entity._owner,
@@ -262,6 +277,10 @@ def _restore_entities(snapshots: list[_EntitySnapshot]) -> None:
         entity = snapshot.entity
         entity.__dict__.clear()
         entity.__dict__.update(_copy_values(entity, snapshot.values))
+        # Each list and dict of a field takes back the container that held it
+        # when the snapshot was taken, so a reference taken before the change
+        # follows its own item.
+        bind_fields(entity, reuse=snapshot.values, origin=snapshot.origin)
         object.__setattr__(entity, "__pydantic_fields_set__", set(snapshot.fields_set))
         entity._root = snapshot.root
         entity._owner = snapshot.owner
@@ -736,6 +755,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         _attach_association_methods(self)
         _raise_post_init_invariants(self)
 
+        bind_fields(self)
         self._initialized = True
 
     def _discover_invariants(self) -> None:
@@ -984,12 +1004,24 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
             refuse_frozen_assignment(self, name)
+            if (
+                is_tracked(value)
+                and value._take_write_back()
+                and value is self.__dict__.get(name)
+            ):
+                # ``tags += [...]`` ends by assigning the field its own list.
+                # The ``+=`` call already checked the change, and a second
+                # check would take the changed value for the value before the
+                # change.
+                self._state.mark_changed()
+                return
             target, snapshots = _precheck_model_field(self, name, value)
 
             try:
                 super().__setattr__(name, value)
             except PydanticValidationError as e:
                 raise validation_error_from_pydantic(e, type(self)) from e
+            self.__dict__[name] = bind(self.__dict__[name], self, name)
 
             # A failed post-check undoes this one assignment.
             with _undo_on_failure(snapshots):
@@ -1169,7 +1201,30 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 copy.deepcopy(private, memo),
             )
 
+        bind_fields(new_obj)
         return new_obj
+
+    @override
+    def __copy__(self) -> Self:
+        copied = super().__copy__()
+        # A shallow copy shares the field's lists and dicts, which belong to
+        # this entity, so a change through the copy would assign this entity.
+        bind_fields(copied)
+        return copied
+
+    @override
+    def model_copy(
+        self, *, update: Mapping[str, Any] | None = None, deep: bool = False
+    ) -> Self:
+        copied = super().model_copy(update=update, deep=deep)
+        bind_fields(copied)
+        return copied
+
+    @override
+    def __setstate__(self, state: dict[Any, Any]) -> None:
+        super().__setstate__(state)
+        # Unpickling skips ``model_post_init``.
+        bind_fields(self)
 
     @override
     def __repr__(self) -> str:

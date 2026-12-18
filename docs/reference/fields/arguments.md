@@ -404,9 +404,10 @@ The check runs before the identifier check, a `transitions` check, Pydantic
 validation and the invariants.
 
 An aggregate, an entity, a projection and a process manager refuse the write.
-They refuse `del` on the field with the same `ValidationError`. The check
-covers assignment only. A change made in place, such as `tags.append(...)` on
-a frozen `list` field, passes.
+They refuse `del` on the field with the same `ValidationError`. On an
+aggregate or an entity, an in-place change to a frozen `list` or `dict` field,
+such as `tags.append(...)`, counts as an assignment and raises the same error.
+A change made in place to a frozen `set` field passes.
 
 On an event-sourced aggregate, an `@apply` handler of that aggregate sets a
 frozen field on the aggregate or on its child entities, on the live path and

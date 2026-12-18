@@ -4,6 +4,7 @@ import pytest
 
 from protean import Aggregate
 from protean.fields import List, String
+from protean.fields.tracked import _TrackedDict
 from protean.port.database import DatabaseCapabilities
 
 
@@ -38,5 +39,10 @@ def test_free_form_list_round_trips_item_types(test_domain, history):
 
     loaded = repo.get(journal.id).history
     assert loaded == history
-    # ``True == 1``, so the item types need their own check.
-    assert [type(item) for item in loaded] == [type(item) for item in history]
+    # ``True == 1``, so the item types need their own check. A dict item loads
+    # as the field's tracked dict, which subclasses ``dict``.
+    assert [_kind(item) for item in loaded] == [type(item) for item in history]
+
+
+def _kind(item):
+    return dict if type(item) is _TrackedDict else type(item)
