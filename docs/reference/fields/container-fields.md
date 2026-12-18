@@ -152,8 +152,9 @@ In [5]: len(retrieved_order.customer.addresses)
 Out[5]: 2
 ```
 
-To change the list, assign a new list to the field, then save the aggregate
-through its repository. The change is stored only when you save.
+To change the list, call a list method such as `append()` on the field, or
+assign a new list to it. Then save the aggregate through its repository. The
+change is stored only when you save.
 
 ```python
 --8<-- "guides/domain-definition/fields/container-fields/004/domain.py:add_address"
@@ -170,9 +171,27 @@ In [7]: len(domain.repository_for(Order).get(order.id).customer.addresses)
 Out[7]: 3
 ```
 
-Protean does not track an in-place change, such as `append()`, to a `List`
-field. A save can skip a stored entity with no other change, and then the
-in-place change is not stored. Assign a new list instead.
+An in-place change, such as `append()` on a `List` field or `d["key"] = value`
+on a `Dict` field, counts as an assignment to the field. It runs the field's
+rules and the entity's invariants, and it marks the entity changed. A change to
+a list or dict nested inside the field's value counts the same way.
+
+When a rule or an invariant refuses the change, the call raises
+`ValidationError` and the field keeps its value from before the call:
+
+```python
+# fragment
+class Basket(Aggregate):
+    items: List(content_type=String, max_length=2)
+
+
+basket = Basket(items=["apple", "pear"])
+basket.items.append("plum")  # raises ValidationError, items stays two long
+```
+
+A list or dict that the field no longer holds, because the field was assigned
+a new value or the item was removed from the field's value, is a plain value.
+Protean does not mark the entity changed when it changes.
 
 ## `Dict`
 

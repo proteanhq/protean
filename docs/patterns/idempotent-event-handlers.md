@@ -177,11 +177,6 @@ identifiers:
 --8<-- "patterns/idempotent-event-handlers/001/domain.py:processed_events"
 ```
 
-The handler assigns a new list instead of calling `append()` on the stored
-one. Protean tracks a change to a `List` field when you assign it. An in-place
-`append()` on its own is not seen as a change, so saving an aggregate whose only
-change is the append does not store it.
-
 The `processed_events` list is a bounded collection of recently processed
 event IDs. For high-volume aggregates, prune entries older than a retention
 window (e.g., keep only the last 1000 or entries from the last 24 hours).

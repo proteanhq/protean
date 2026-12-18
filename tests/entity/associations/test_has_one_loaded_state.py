@@ -204,8 +204,7 @@ def test_saving_a_loaded_post_with_no_summary_keeps_the_version(test_domain):
     assert repo.get(post.id)._version == 0
 
 
-def test_an_in_place_append_to_a_loaded_summary_is_not_stored(test_domain, stored_post):
-    # TODO(#2637): invert this test once in-place changes are tracked.
+def test_an_in_place_append_to_a_loaded_summary_is_stored(test_domain, stored_post):
     repo = test_domain.repository_for(Post)
     loaded = repo.get(stored_post.id)
     loaded.summary.tags.append("b")
@@ -213,14 +212,13 @@ def test_an_in_place_append_to_a_loaded_summary_is_not_stored(test_domain, store
     repo.add(loaded)
 
     reloaded = repo.get(stored_post.id)
-    assert reloaded.summary.tags == ["a"]
-    assert reloaded._version == 0
+    assert reloaded.summary.tags == ["a", "b"]
+    assert reloaded._version == 1
 
 
-def test_an_in_place_change_to_a_loaded_summary_dict_is_not_stored(
+def test_an_in_place_change_to_a_loaded_summary_dict_is_stored(
     test_domain, stored_post
 ):
-    # TODO(#2637): invert this test once in-place changes are tracked.
     repo = test_domain.repository_for(Post)
     loaded = repo.get(stored_post.id)
     loaded.summary.prefs["z"] = 2
@@ -228,8 +226,8 @@ def test_an_in_place_change_to_a_loaded_summary_dict_is_not_stored(
     repo.add(loaded)
 
     reloaded = repo.get(stored_post.id)
-    assert reloaded.summary.prefs == {"k": 1}
-    assert reloaded._version == 0
+    assert reloaded.summary.prefs == {"k": 1, "z": 2}
+    assert reloaded._version == 1
 
 
 def test_an_in_place_append_is_stored_when_a_summary_field_is_assigned(

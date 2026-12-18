@@ -65,6 +65,7 @@ from protean.fields.spec import (
     resolve_fieldspecs,
 )
 from protean.fields.tempdata import AssociationCache, HasManyChanges, HasOneChanges
+from protean.fields.tracked import bind, bind_fields, is_tracked
 from protean.integrations.logging import (
     SECURITY_EVENT_INVARIANT_FAILED,
     log_security_event,
@@ -257,8 +258,17 @@ def _restore_entities(snapshots: list[_EntitySnapshot]) -> None:
     """
     for snapshot in snapshots:
         entity = snapshot.entity
+        # A list or dict field keeps its container, so a reference to it
+        # follows the restored value.
+        containers = dict(entity.__dict__)
+        containers.update(
+            (name, value)
+            for name, value in snapshot.values.items()
+            if is_tracked(value)
+        )
         entity.__dict__.clear()
         entity.__dict__.update(_copy_values(entity, snapshot.values))
+        bind_fields(entity, reuse=containers)
         object.__setattr__(entity, "__pydantic_fields_set__", set(snapshot.fields_set))
         entity._root = snapshot.root
         entity._owner = snapshot.owner
@@ -721,6 +731,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         _attach_association_methods(self)
         _raise_post_init_invariants(self)
 
+        bind_fields(self)
         self._initialized = True
 
     def _discover_invariants(self) -> None:
@@ -970,11 +981,15 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
             refuse_frozen_assignment(self, name)
             target, snapshots = _precheck_model_field(self, name, value)
+            # ``tags += [...]`` assigns the field its own container, which keeps
+            # its identity. Any other value gets a new container.
+            reuse = value if value is self.__dict__.get(name) else None
 
             try:
                 super().__setattr__(name, value)
             except PydanticValidationError as e:
                 raise validation_error_from_pydantic(e, type(self)) from e
+            self.__dict__[name] = bind(self.__dict__[name], self, name, reuse)
 
             # A failed post-check undoes this one assignment.
             with _undo_on_failure(snapshots):
@@ -1151,6 +1166,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 copy.deepcopy(private, memo),
             )
 
+        bind_fields(new_obj)
         return new_obj
 
     @override
