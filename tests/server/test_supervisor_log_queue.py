@@ -222,6 +222,17 @@ class TestWorkerQueueRendersGetLoggerEventsOnce:
             "items": [2, repr(callback)],
         }
 
+    def test_queued_event_is_detached_from_a_mutable_value(self):
+        payload = bytearray(b"before")
+        configure_logging(level="INFO", format="json")
+        q: queue.Queue = queue.Queue(-1)
+        _install_worker_log_queue(q)
+
+        get_logger("app.worker").info("order.placed", payload=payload)
+        payload[:] = b"after"
+
+        assert q.get_nowait().msg["payload"] == bytearray(b"before")
+
     def test_unpicklable_key_becomes_its_repr(self):
         key = TwoArgError(1, 2)
         configure_logging(level="INFO", format="json")

@@ -641,10 +641,11 @@ def _picklable(value: Any, depth: int = 0) -> Any:
     try:
         # A value can pickle and still fail to unpickle, such as an exception
         # whose __init__ takes more than one argument.
-        pickle.loads(pickle.dumps(value))
+        # The copy also detaches a mutable leaf, such as a bytearray, from the
+        # caller: the queue pickles the record later, in its feeder thread.
+        return pickle.loads(pickle.dumps(value))
     except Exception:  # noqa: BLE001 - pickle raises several types for a refused value
         return _safe_repr(value)
-    return value
 
 
 def _safe_repr(value: Any) -> str:
