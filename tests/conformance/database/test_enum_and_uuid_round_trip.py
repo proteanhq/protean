@@ -25,6 +25,9 @@ class Size(enum.Enum):
     HUGE = 3
 
 
+PINNED = uuid.UUID("7d9c2f0e-4b1a-4c3e-9f6d-2a8b5e1c0d47")
+
+
 class Tag(ValueObject):
     color: Color | None = None
     ref: uuid.UUID | None = None
@@ -39,6 +42,7 @@ class Swatch(Aggregate):
     refs: list[uuid.UUID] = field(default_factory=list)
     tag = ValueObjectField(Tag)
     fit: Size | None = field(default=None, choices=[Size.SMALL, Size.LARGE])
+    pinned: uuid.UUID | None = field(default=None, choices=[PINNED])
 
 
 class Palette(Projection):
@@ -114,6 +118,16 @@ class TestRoundTrip:
         repo.add(swatch)
 
         assert repo.get(swatch.id).fit is Size.LARGE
+
+    def test_a_uuid_of_declared_choices_loads(self, test_domain):
+        repo = test_domain.repository_for(Swatch)
+        swatch = make_swatch(pinned=PINNED)
+        repo.add(swatch)
+
+        loaded = repo.get(swatch.id)
+
+        assert type(loaded.pinned) is uuid.UUID
+        assert loaded.pinned == PINNED
 
     def test_a_member_outside_the_choices_is_refused(self):
         with pytest.raises(ValidationError) as exc:
@@ -275,6 +289,34 @@ class TestBulkWrites:
         loaded = test_domain.repository_for(Swatch).get(red.id)
         assert loaded.color is Color.GREEN
         assert loaded.ref == ref
+        assert test_domain.repository_for(Swatch).get(blue.id).color is Color.BLUE
+
+    def test_count_by_a_member(self, test_domain, saved):
+        dao = test_domain.repository_for(Swatch)._dao
+
+        assert dao.count(Q(color=Color.RED)) == 1
+
+    def test_delete_top_by_a_member(self, test_domain, saved):
+        _, blue = saved
+        dao = test_domain.repository_for(Swatch)._dao
+
+        deleted = dao.delete_top(Q(size=Size.SMALL), limit=5)
+
+        assert deleted == 1
+        remaining = dao.query.all().items
+        assert [item.id for item in remaining] == [blue.id]
+
+    @pytest.mark.requires_any(
+        DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
+    )
+    def test_claim_by_a_member_writes_a_member(self, test_domain, saved):
+        red, blue = saved
+        dao = test_domain.repository_for(Swatch)._dao
+
+        claimed = dao.claim(Q(color=Color.RED), {"color": Color.GREEN}, limit=5)
+
+        assert [item.id for item in claimed] == [red.id]
+        assert test_domain.repository_for(Swatch).get(red.id).color is Color.GREEN
         assert test_domain.repository_for(Swatch).get(blue.id).color is Color.BLUE
 
     def test_delete_all_by_a_member(self, test_domain, saved):

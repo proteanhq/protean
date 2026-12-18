@@ -159,6 +159,8 @@ class Swatch(Aggregate):
     colors: list[Color] = field(default_factory=list)
     sizes: list[Size] = field(default_factory=list)
     refs: list[uuid.UUID] = field(default_factory=list)
+    maybe_refs: list[uuid.UUID | None] = field(default_factory=list)
+    refs_by_key: dict[str, uuid.UUID | None] = field(default_factory=dict)
 
 
 class Tag(ValueObject):
@@ -247,6 +249,16 @@ class TestStoredForm:
         assert serialize_custom_value(fields(Swatch)["refs"], [refs[0].hex]) == [
             str(refs[0])
         ]
+
+    def test_nullable_uuid_items_take_the_canonical_text(self):
+        ref = uuid.uuid4()
+
+        assert serialize_custom_value(
+            fields(Swatch)["maybe_refs"], [str(ref).upper(), None]
+        ) == [str(ref), None]
+        assert serialize_custom_value(
+            fields(Swatch)["refs_by_key"], {"a": ref.hex}
+        ) == {"a": str(ref)}
 
     def test_tuple_items_are_converted(self):
         assert serialize_custom_value(

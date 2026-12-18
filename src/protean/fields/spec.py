@@ -33,7 +33,7 @@ from typing import (
     overload,
     override,
 )
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from annotated_types import MinLen
 from pydantic import (
@@ -888,17 +888,7 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
         validators.append(BeforeValidator(_parse_utc_datetime_each))
         validators.append(AfterValidator(_utc_datetime_each))
 
-    # A ``choices`` field on an Enum annotation checks a ``Literal`` of members,
-    # which refuses a member's value. A store hands the value back on load, so
-    # the before-validator turns it into its member first.
-    if (
-        spec.choices is not None
-        and isinstance(spec.python_type, type)
-        and issubclass(spec.python_type, Enum)
-    ):
-        validators.append(
-            BeforeValidator(functools.partial(_enum_member, spec.python_type))
-        )
+    validators.extend(_stored_choice_validators(spec))
 
     # Before, not after: Pydantic's lax mode has already turned a bool into
     # ``1`` or ``1.0`` by the time an after-validator sees it.
@@ -2797,6 +2787,25 @@ def _is_numeric_literal(tp: Any) -> bool:
     )
 
 
+def _stored_choice_validators(spec: FieldSpec) -> list[Any]:
+    """Return the before-validators that turn a stored value back into a choice.
+
+    A ``choices`` field on an Enum or ``UUID`` annotation checks a ``Literal``
+    of members or UUID objects, which refuses the member's value or the text a
+    store hands back on load.
+    """
+    if spec.choices is None:
+        return []
+    if isinstance(spec.python_type, type) and issubclass(spec.python_type, Enum):
+        return [BeforeValidator(functools.partial(_enum_member, spec.python_type))]
+    if spec.python_type is UUID and all(
+        isinstance(choice, UUID)
+        for choice in _choice_values(spec.choices, spec.python_type)
+    ):
+        return [BeforeValidator(_uuid_from_text)]
+    return []
+
+
 def _enum_member(enum_cls: type[Enum], v: Any) -> Any:
     """Return the member of ``enum_cls`` whose value is ``v``, or ``v`` when none is."""
     if isinstance(v, enum_cls):
@@ -2805,6 +2814,16 @@ def _enum_member(enum_cls: type[Enum], v: Any) -> Any:
         return enum_cls(v)
     except ValueError:
         return v
+
+
+def _uuid_from_text(v: Any) -> Any:
+    """Return the ``UUID`` that ``v`` spells, or ``v`` when it is no UUID text."""
+    if isinstance(v, str):
+        try:
+            return UUID(v)
+        except ValueError:
+            return v
+    return v
 
 
 def _reject_bool(v: Any) -> Any:

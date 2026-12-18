@@ -491,7 +491,7 @@ class DAO:
 
     def count(self, criteria: Q) -> int:
         """Return the number of rows that match ``criteria``."""
-        return dao_read.count(self, criteria)
+        return dao_read.count(self, self.query._stored_form_q(criteria))
 
     def raw(self, query: Any, data: Any = None) -> ResultSet:
         """Run ``query`` through the adapter's ``raw`` and return the entities.
@@ -616,6 +616,8 @@ class DAO:
         order = _order_keys(order_by)
         if _uses_adapter_operation(self, DatabaseCapabilities.NATIVE_CLAIM):
             adapter = cast(NativeClaimPort, self._adapter)
+            criteria = self.query._stored_form_q(criteria)
+            claim_fields = self.query._stored_form_values(claim_fields)
             with self._write_scope() as session:
                 return adapter.claim(
                     session, criteria, claim_fields, limit, order, hold_back
@@ -653,6 +655,7 @@ class DAO:
 
         if _uses_adapter_operation(self, DatabaseCapabilities.BOUNDED_DELETE):
             adapter = cast(BoundedDeletePort, self._adapter)
+            criteria = self.query._stored_form_q(criteria)
             with self._write_scope() as session:
                 return adapter.delete_top(session, criteria, limit, order_by)
         return portable_delete_top(self, criteria, limit, order_by)

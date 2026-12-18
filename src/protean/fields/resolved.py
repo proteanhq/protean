@@ -468,7 +468,7 @@ def _holds_uuid(field_obj: ResolvedField) -> bool:
     """Return whether the field holds a ``UUID``, alone, as a list item or as a dict value."""
     if _without_optional(field_obj._python_type) is uuid.UUID:
         return True
-    return field_obj.content_type is uuid.UUID
+    return _without_optional(field_obj.content_type) is uuid.UUID
 
 
 def _stored_form(value: Any, *, canonical_uuid_text: bool) -> Any:
