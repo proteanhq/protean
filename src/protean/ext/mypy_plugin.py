@@ -26,11 +26,14 @@ from mypy.nodes import (
     AssignmentStmt,
     Block,
     CallExpr,
+    ClassDef,
     Decorator,
     EllipsisExpr,
     Expression,
     ExpressionStmt,
     FuncDef,
+    Import,
+    ImportFrom,
     MemberExpr,
     NameExpr,
     OverloadedFuncDef,
@@ -830,11 +833,18 @@ def _init_false_field_names(ctx: ClassDefContext) -> set[str]:
 
 
 def _statement_bindings(stmt: Statement) -> set[str]:
-    """Return the names a class-body statement assigns or defines."""
+    """Return the names a class-body statement binds at runtime."""
     if isinstance(stmt, AssignmentStmt):
+        # A bare annotation such as ``field: Any`` binds nothing.
+        if isinstance(stmt.rvalue, TempNode) and stmt.rvalue.no_rhs:
+            return set()
         return {lv.name for lv in stmt.lvalues if isinstance(lv, NameExpr)}
-    if isinstance(stmt, (FuncDef, Decorator, OverloadedFuncDef)):
+    if isinstance(stmt, (FuncDef, Decorator, OverloadedFuncDef, ClassDef)):
         return {stmt.name}
+    if isinstance(stmt, Import):
+        return {alias or name.split(".")[0] for name, alias in stmt.ids}
+    if isinstance(stmt, ImportFrom):
+        return {alias or name for name, alias in stmt.names}
     return set()
 
 

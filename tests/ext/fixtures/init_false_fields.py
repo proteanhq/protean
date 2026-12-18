@@ -153,3 +153,22 @@ class BoundQualified:
 
 
 BoundQualified(note="a")  # qualified class binding keeps
+
+
+@domain.aggregate
+class DeclaredOnly:
+    field: Any
+    status: str = field(init=False, default="x")
+
+
+DeclaredOnly(field="a", status="y")  # annotation-only name passes
+
+
+@domain.aggregate
+class ImportedInClass:
+    from types import SimpleNamespace as field
+
+    note: Any = field(init=False)
+
+
+ImportedInClass(note="a")  # class import keeps
