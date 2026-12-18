@@ -86,6 +86,13 @@ class TypingSpellings(Aggregate):
     typing_union: Union[typing.Dict[str, Any], typing.List[Any]] | None = None  # noqa: UP006, UP007 - the typing spelling is the case under test
 
 
+class QuotedSpellings(Aggregate):
+    meta: dict[str, "Any"] | None = None
+    typing_dict: typing.Dict[str, "Any"] | None = None  # noqa: UP006 - the typing spelling is the case under test
+    declared: dict[str, "Any"] = field(default_factory=dict)
+    rows: list["dict[str, Any]"] | None = None
+
+
 class OtherTypes(Aggregate):
     prices: dict[str, Decimal] = field(default_factory=dict)
     moments: list[datetime] = field(default_factory=list)
@@ -178,6 +185,7 @@ def register_elements(test_domain):
         FactoryForms,
         OptionalFactoryForms,
         TypingSpellings,
+        QuotedSpellings,
         OtherTypes,
         DictDeclared,
         ChildForms,
@@ -469,6 +477,41 @@ class TestSpellings:
         assert exc_info.value.messages == {
             name: [f"Value at '{path}' is of type datetime, which is not a JSON type"]
         }
+
+    @pytest.mark.parametrize(
+        "name, content, path",
+        [
+            ("meta", {"placed": datetime(2026, 1, 1)}, "placed"),
+            ("typing_dict", {"placed": datetime(2026, 1, 1)}, "placed"),
+            ("declared", {"placed": datetime(2026, 1, 1)}, "placed"),
+            ("rows", [{"placed": datetime(2026, 1, 1)}], "[0].placed"),
+        ],
+    )
+    def test_each_quoted_spelling_is_checked_on_build(self, name, content, path):
+        with pytest.raises(ValidationError) as exc_info:
+            QuotedSpellings(**{name: content})
+
+        assert exc_info.value.messages == {
+            name: [f"Value at '{path}' is of type datetime, which is not a JSON type"]
+        }
+
+    @pytest.mark.parametrize(
+        "name, good, bad",
+        [
+            ("meta", {"ok": 1}, {"placed": datetime(2026, 1, 1)}),
+            ("typing_dict", {"ok": 1}, {"placed": datetime(2026, 1, 1)}),
+            ("declared", {"ok": 1}, {"placed": datetime(2026, 1, 1)}),
+            ("rows", [{"ok": 1}], [{"placed": datetime(2026, 1, 1)}]),
+        ],
+    )
+    def test_each_quoted_spelling_is_checked_on_assignment(self, name, good, bad):
+        instance = QuotedSpellings(**{name: good})
+
+        with pytest.raises(ValidationError) as exc_info:
+            setattr(instance, name, bad)
+
+        assert list(exc_info.value.messages) == [name]
+        assert getattr(instance, name) == good
 
     def test_deferred_field_declaration_is_checked(self):
         with pytest.raises(ValidationError) as exc_info:
