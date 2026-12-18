@@ -92,9 +92,12 @@ assignment is also undone when an invariant fails with an error other than
 `ValidationError`, such as a `TypeError` from comparing `None`.
 
 A change made to a `List` or `Dict` field in place, such as
-`self.tags.append("x")` or `self.tags += ["x"]`, alters the existing value
-before Protean sees an assignment, so a failed check cannot undo it. To make
-the change undoable, assign a new value: `self.tags = [*self.tags, "x"]`.
+`self.tags.append("x")` or `self.tags += ["x"]`, counts as an assignment of the
+changed value. When a check fails, the call raises `ValidationError` and the
+field keeps its value from before the call. A change made in place to a `set`
+field alters the existing value before Protean sees an assignment, so a failed
+check cannot undo it. To make that change undoable, assign a new value:
+`self.labels = self.labels | {"x"}`.
 Inside an `atomic_change` block, in-place changes are undone as well, because
 the block keeps a copy of every field from block entry.
 

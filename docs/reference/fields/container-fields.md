@@ -171,10 +171,12 @@ In [7]: len(domain.repository_for(Order).get(order.id).customer.addresses)
 Out[7]: 3
 ```
 
-An in-place change, such as `append()` on a `List` field or `d["key"] = value`
-on a `Dict` field, counts as an assignment to the field. It runs the field's
-rules and the entity's invariants, and it marks the entity changed. A change to
-a list or dict nested inside the field's value counts the same way.
+On an aggregate or an entity, an in-place change, such as `append()` on a
+`List` field or `d["key"] = value` on a `Dict` field, counts as an assignment
+to the field. It runs the field's rules and the entity's invariants, and it
+marks the entity changed. A change to a list or dict nested inside the field's
+value counts the same way. A projection, a value object and a process manager
+hold a plain list or dict, and an in-place change to it runs no check.
 
 When a rule or an invariant refuses the change, the call raises
 `ValidationError` and the field keeps its value from before the call:
