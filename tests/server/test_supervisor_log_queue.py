@@ -5,9 +5,11 @@ import logging.handlers
 import multiprocessing
 import pickle
 import queue
+import shutil
 import signal
 import subprocess
 import sys
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -26,6 +28,8 @@ from protean.utils.logging import (
     configure_logging,
     get_logger,
 )
+
+WORKER_ONLY_PAYLOAD = Path(__file__).parent / "worker_only_payload.py"
 
 
 class TwoArgError(Exception):
@@ -253,9 +257,7 @@ class TestWorkerQueueRendersGetLoggerEventsOnce:
     def test_value_from_a_worker_only_import_root_crosses_to_another_process(
         self, tmp_path, monkeypatch
     ):
-        (tmp_path / "worker_only_payload.py").write_text(
-            "class Payload:\n    def __repr__(self):\n        return 'Payload()'\n"
-        )
+        shutil.copyfile(WORKER_ONLY_PAYLOAD, tmp_path / "worker_only_payload.py")
         monkeypatch.syspath_prepend(str(tmp_path))
         from worker_only_payload import Payload
 

@@ -113,8 +113,10 @@ flowchart LR
 `ProcessorFormatter` runs `foreign_pre_chain` on stdlib records only. A
 `get_logger()` event arrives already processed by the structlog processor
 chain. Both chains apply, in this order, correlation injection, OpenTelemetry
-trace context (when telemetry is enabled), caller-supplied processors, tail
-sampling, and redaction. The structlog chain also adds the call site's
+trace context (when telemetry is enabled), caller-supplied processors, and
+redaction. The structlog chain runs tail sampling before redaction.
+`TailSamplingFilter` samples stdlib records on the `protean.access` loggers,
+before any handler sees them. The structlog chain also adds the call site's
 `filename`, `lineno` and `func_name`. The renderer then writes each event once.
 As a result, the stdlib call
 `logger.error("db.query_failed", extra={"stmt": stmt})` and the structlog call
