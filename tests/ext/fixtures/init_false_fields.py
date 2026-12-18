@@ -1,7 +1,6 @@
 """Fixture: an ``init=False`` field is not a constructor keyword.
 
-The class sets the field in its own methods, so a call that passes it is an
-error and a call that omits it is not.
+A call that passes the field is an error, and a call that omits it is not.
 """
 
 from enum import Enum
@@ -18,6 +17,9 @@ FLAG = False
 class helpers:
     @staticmethod
     def field(**kwargs: Any) -> Any: ...
+
+
+def userfield(**kwargs: Any) -> Any: ...
 
 
 class OrderStatus(Enum):
@@ -70,6 +72,28 @@ Restored(name="b")  # restored keeps
 
 
 @domain.aggregate
+class Extended(Redeclared):
+    extra: str = field(max_length=50)
+
+
+Extended(extra="e", name="b")  # grandchild passes
+
+
+@domain.aggregate
+class Labelled:
+    label: str = field(max_length=50)
+    status: OrderStatus = field(default=OrderStatus.DRAFT)
+
+
+@domain.aggregate
+class Combined(Invoice, Labelled):
+    pass
+
+
+Combined(label="a", status=OrderStatus.PLACED)  # nearest parent passes
+
+
+@domain.aggregate
 class Kept:
     label: str = field(max_length=50, init=True)
     note: str = field(max_length=50)
@@ -78,6 +102,15 @@ class Kept:
 
 
 Kept(label="a", note="b", flagged="c", other="d")  # kept keywords
+
+
+@domain.aggregate
+class Bound:
+    field = staticmethod(userfield)
+    note: str = field(init=False)
+
+
+Bound(note="a")  # class binding keeps
 
 
 @domain.aggregate
@@ -94,3 +127,12 @@ class Stamped:
 
 
 Stamped(id="y")  # identifier passes
+
+
+@domain.aggregate
+class StampedChild(Stamped):
+    note: str = field(max_length=50)
+
+
+StampedChild(id="y")  # inherited identifier passes
+StampedChild(note="y")  # inherited identifier omits

@@ -17,6 +17,7 @@ from tests.ext.test_typed_dispatch import _parse_pyright_report
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 _TEST_CONFIG = Path(__file__).parent / "mypy_plugin_test_config.ini"
+_REPO_ROOT = Path(__file__).parents[2]
 
 # An explicit --config-file stops mypy_api from reading the project's
 # [tool.mypy]. These tests check reveal_type output and base injection on
@@ -430,6 +431,7 @@ _CLASS_KEYWORD_FIXTURE_FILES = [
     "class_keywords_wrong.py",
     "class_keywords_init.py",
     "init_false_fields.py",
+    "init_false_user_field.py",
 ]
 
 _NO_PLUGIN_CONFIG = Path(__file__).parent / "typed_dispatch_mypy_no_plugin_config.ini"
@@ -683,14 +685,18 @@ class TestDaemonRecheck:
 
 _INIT_FALSE = "init_false_fields.py"
 
-# Each call that passes an ``init=False`` field, with the class mypy names.
+# Each call that passes an ``init=False`` field, with the class and keyword
+# mypy names.
 _INIT_FALSE_PASSING_CALLS = {
-    "# class form passes": "Order",
-    "# decorator form passes": "Invoice",
-    "# subclass passes": "Shipment",
-    "# redeclared passes": "Redeclared",
-    "# qualified passes": "Qualified",
-    "# identifier passes": "Stamped",
+    "# class form passes": ("Order", "status"),
+    "# decorator form passes": ("Invoice", "status"),
+    "# subclass passes": ("Shipment", "status"),
+    "# redeclared passes": ("Redeclared", "name"),
+    "# grandchild passes": ("Extended", "name"),
+    "# nearest parent passes": ("Combined", "status"),
+    "# qualified passes": ("Qualified", "code"),
+    "# identifier passes": ("Stamped", "id"),
+    "# inherited identifier passes": ("StampedChild", "id"),
 }
 
 
@@ -700,10 +706,11 @@ class TestInitFalseFields:
     @pytest.mark.parametrize("marker", list(_INIT_FALSE_PASSING_CALLS))
     def test_call_passing_the_field_is_reported(self, marker: str) -> None:
         errors = _errors_on(_INIT_FALSE, marker)
+        class_name, keyword = _INIT_FALSE_PASSING_CALLS[marker]
         assert len(errors) == 1, errors
-        assert f'for "{_INIT_FALSE_PASSING_CALLS[marker]}"' in errors[0]
-        assert "Unexpected keyword argument" in errors[0]
-        assert errors[0].endswith("[call-arg]")
+        assert errors[0].endswith(
+            f'Unexpected keyword argument "{keyword}" for "{class_name}"  [call-arg]'
+        )
 
     def test_no_other_line_is_reported(self) -> None:
         _notes, errors = _run_mypy_class_keywords()[_INIT_FALSE]
@@ -720,11 +727,17 @@ class TestInitFalseFields:
             "# decorator form omits",
             "# subclass omits",
             "# kept keywords",
+            "# class binding keeps",
             "# restored keeps",
+            "# inherited identifier omits",
         ],
     )
     def test_call_omitting_the_field_is_clean(self, marker: str) -> None:
         assert _errors_on(_INIT_FALSE, marker) == []
+
+    def test_user_function_named_field_keeps_the_keyword(self) -> None:
+        _notes, errors = _run_mypy_class_keywords()["init_false_user_field.py"]
+        assert errors == []
 
     def test_declaration_with_transitions_is_clean(self) -> None:
         lines = (FIXTURES_DIR / _INIT_FALSE).read_text().splitlines()
@@ -738,6 +751,46 @@ class TestInitFalseFields:
         assert [e for e in errors if int(e.split(":")[1]) in declarations] == []
 
 
+# ``a`` reaches ``field`` through ``b``, and ``b`` imports ``a``, so mypy
+# defers ``A`` until ``b`` is analyzed.
+_CYCLE_MODULES = {
+    "__init__.py": "",
+    "b.py": "from protean.fields import field as field\nfrom cyc.a import A as A\n",
+    "a.py": (
+        "from protean import Aggregate\n"
+        "{import_line}\n\n\n"
+        "class A(Aggregate):\n"
+        '    s: str = {callee}(init=False, default="x")\n\n\n'
+        'A(s="y")\n'
+    ),
+}
+
+
+class TestInitFalseFieldsInImportCycle:
+    @pytest.mark.parametrize("b_first", [True, False])
+    @pytest.mark.parametrize(
+        ("import_line", "callee"),
+        [("from cyc.b import field", "field"), ("import cyc.b as b", "b.field")],
+    )
+    def test_call_passing_the_field_is_reported(
+        self, tmp_path: Path, b_first: bool, import_line: str, callee: str
+    ) -> None:
+        package = tmp_path / "cyc"
+        package.mkdir()
+        for name, text in _CYCLE_MODULES.items():
+            (package / name).write_text(
+                text.format(import_line=import_line, callee=callee)
+            )
+        order = ["b.py", "a.py"] if b_first else ["a.py", "b.py"]
+        stdout, _stderr, _status = mypy_api.run(
+            [*_MYPY_FLAGS, *(str(package / name) for name in order)]
+        )
+        assert stdout.strip().endswith(
+            'a.py:9: error: Unexpected keyword argument "s" for "A"  [call-arg]'
+        ), stdout
+        assert stdout.count(": error:") == 1, stdout
+
+
 @lru_cache(maxsize=1)
 def _pyright_init_false_errors() -> list[tuple[int, str]]:
     pyright = shutil.which("pyright")
@@ -747,6 +800,7 @@ def _pyright_init_false_errors() -> list[tuple[int, str]]:
         [pyright, "--outputjson", str(FIXTURES_DIR / _INIT_FALSE)],
         capture_output=True,
         text=True,
+        cwd=_REPO_ROOT,
         check=False,
     )
     report = _parse_pyright_report(proc.stdout)
@@ -770,11 +824,19 @@ def _pyright_errors_on(marker: str) -> list[str]:
 
 
 class TestInitFalseFieldsPyright:
-    """pyright in standard mode reads the class-form aggregate of the fixture."""
+    """pyright in standard mode reads the ``init=False`` fixture."""
+
+    def test_fixture_imports_resolve(self) -> None:
+        # Without Protean, pyright reports no error on the calls below either.
+        assert [
+            m for _, m in _pyright_init_false_errors() if "could not be resolved" in m
+        ] == []
 
     # TODO(#2559): pyright reads the transform on Pydantic's metaclass, which
     # does not list ``field``, so it keeps the ``init=False`` field as a keyword.
-    @pytest.mark.xfail(strict=True, reason="pyright reads Pydantic's transform")
+    @pytest.mark.xfail(
+        strict=True, raises=AssertionError, reason="pyright reads Pydantic's transform"
+    )
     def test_call_passing_the_field_is_reported(self) -> None:
         errors = _pyright_errors_on("# class form passes")
         assert errors == ['No parameter named "status"']

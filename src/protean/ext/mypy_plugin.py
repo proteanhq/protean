@@ -12,7 +12,7 @@ import contextlib
 import os
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import override
 
 from mypy.mro import calculate_mro
@@ -193,8 +193,8 @@ DECORATOR_BASE_CLASS_MAP: dict[str, str] = {
 
 _BASE_CLASS_FQNS: frozenset[str] = frozenset(DECORATOR_BASE_CLASS_MAP.values())
 
-# ``field()``, the only factory that takes ``init``. mypy resolves each
-# re-export, such as ``protean.fields.field``, to this name.
+# ``field()``, the one factory whose ``init`` the plugin reads. mypy resolves
+# each re-export, such as ``protean.fields.field``, to this name.
 _FIELD_FUNCTION_FULLNAME = "protean.fields.spec.field"
 
 # Elements from these decorators get an ``id`` field at runtime.
@@ -648,6 +648,8 @@ _FRAMEWORK_PREFIXES = ("protean.", "pydantic.", "builtins.")
 # ``TypeInfo.metadata`` key and flag that mark an ``__init__`` this plugin built.
 _METADATA_KEY = "protean"
 _SYNTHESIZED_INIT = "synthesized_init"
+# Metadata key for the names a class declares with ``field(init=False)``.
+_INIT_FALSE_NAMES = "init_false_names"
 
 # ``NameExpr.fullname`` is not resolved at MRO time, so a field factory is
 # matched on its short name, such as ``String``.
@@ -769,8 +771,8 @@ def _synthesize_init(
     fields = _factory_fields(ctx)
     _add_annotation_only_fields(ctx, fields)
     _add_plain_annotation_fields(ctx, fields)
-    # The class's own methods set an ``init=False`` field, so it is no keyword,
-    # also when a parent's ``__init__`` takes the same name.
+    # An ``init=False`` field in the class body is no keyword. Its name joins
+    # ``own_names`` below, so a parent's keyword of that name is dropped too.
     excluded = _init_false_field_names(ctx)
     fields = [field for field in fields if field[0] not in excluded]
 
@@ -785,7 +787,8 @@ def _synthesize_init(
             # dataclass transform on its base, built from its fields alone.
             info.names["__init__"] = SymbolTableNode(MDEF, init_sym.node)
             return
-        inherited = _generated_init_keywords(info)
+        inherited, inherited_excluded = _generated_init_keywords(info)
+        excluded |= inherited_excluded - {name for name, _ in fields}
     own_names = {name for name, _ in fields} | excluded
     fields = [
         (name, field_type) for name, field_type in inherited if name not in own_names
@@ -798,6 +801,8 @@ def _synthesize_init(
                 str_type = ctx.api.named_type("builtins.str", [])
                 fields.insert(0, ("id", str_type))
 
+    # A subclass reads these to drop the names from the keywords it inherits.
+    info.metadata.setdefault(_METADATA_KEY, {})[_INIT_FALSE_NAMES] = sorted(excluded)
     _install_synthesized_init(ctx, info, fields)
 
 
@@ -807,26 +812,44 @@ def _init_false_field_names(ctx: ClassDefContext) -> set[str]:
     A non-literal ``init`` keeps the field, because the plugin cannot evaluate it.
     """
     names: set[str] = set()
+    class_names = _class_body_bindings(ctx)
     for stmt in ctx.cls.defs.body:
         if (
             isinstance(stmt, AssignmentStmt)
             and len(stmt.lvalues) == 1
             and isinstance(stmt.lvalues[0], NameExpr)
             and isinstance(stmt.rvalue, CallExpr)
-            and _is_field_function(ctx, stmt.rvalue.callee)
             and not _get_call_kwarg_bool(stmt.rvalue, "init", default=True)
+            and _is_field_function(ctx, stmt.rvalue.callee, class_names)
         ):
             names.add(stmt.lvalues[0].name)
     return names
 
 
-def _is_field_function(ctx: ClassDefContext, callee: Expression) -> bool:
+def _class_body_bindings(ctx: ClassDefContext) -> set[str]:
+    """Return the names the class body assigns or defines."""
+    names: set[str] = set()
+    for stmt in ctx.cls.defs.body:
+        if isinstance(stmt, AssignmentStmt):
+            names.update(lv.name for lv in stmt.lvalues if isinstance(lv, NameExpr))
+        elif isinstance(stmt, (FuncDef, Decorator, OverloadedFuncDef)):
+            names.add(stmt.name)
+    return names
+
+
+def _is_field_function(
+    ctx: ClassDefContext, callee: Expression, class_names: set[str]
+) -> bool:
     """Tell whether *callee* names Protean's ``field()``, under any import.
 
     Resolves the written name, so a user's own function named ``field`` does
-    not count.
+    not count, nor does a name the class body binds itself.
     """
     if isinstance(callee, NameExpr):
+        # The class body is not analyzed yet, so its own bindings are not in
+        # the scope that ``lookup_qualified`` reads.
+        if callee.name in class_names:
+            return False
         written: str | None = callee.name
     elif isinstance(callee, MemberExpr):
         written = get_member_expr_fullname(callee)
@@ -843,21 +866,42 @@ def _is_field_function(ctx: ClassDefContext, callee: Expression) -> bool:
 
 
 def _declares_own_init(ctx: ClassDefContext, info: TypeInfo) -> bool:
-    """Return whether the class itself, not a parent, defines ``__init__``."""
+    """Return whether the class itself, not a parent, defines ``__init__``.
+
+    An ``__init__`` this plugin built on an earlier pass does not count.
+    """
+    synthesized = _synthesized_init_node(info)
     # The class body is not analyzed yet when this hook runs, so an ``__init__``
     # written in it shows up only as a statement, not in ``info.names``.
     if any(
         isinstance(stmt, (FuncDef, Decorator, OverloadedFuncDef))
         and stmt.name == "__init__"
+        and stmt is not synthesized
         for stmt in ctx.cls.defs.body
     ):
         return True
     if "__init__" in info.names:
         existing = info.names["__init__"]
         # An ``__init__`` inherited from a parent is recorded on the parent's info.
-        if existing.node and getattr(existing.node, "info", None) is info:
+        if (
+            existing.node
+            and existing.node is not synthesized
+            and getattr(existing.node, "info", None) is info
+        ):
             return True
     return False
+
+
+def _synthesized_init_node(info: TypeInfo) -> FuncDef | None:
+    """Return the ``__init__`` this plugin built for *info* on an earlier pass.
+
+    mypy runs the hook again on a class it defers, for example in an import
+    cycle, and the ``__init__`` is rebuilt from what that pass resolves.
+    """
+    if not info.metadata.get(_METADATA_KEY, {}).get(_SYNTHESIZED_INIT):
+        return None
+    sym = info.names.get("__init__")
+    return sym.node if sym is not None and isinstance(sym.node, FuncDef) else None
 
 
 def _factory_fields(ctx: ClassDefContext) -> list[tuple[str, Type]]:
@@ -1008,6 +1052,9 @@ def _install_synthesized_init(
     func.is_static = False
     func.set_line(ctx.cls)
 
+    previous = _synthesized_init_node(info)
+    if previous is not None:
+        ctx.cls.defs.body = [stmt for stmt in ctx.cls.defs.body if stmt is not previous]
     info.names["__init__"] = SymbolTableNode(MDEF, func)
     # dmypy merges a rechecked module into the old tree and repoints only the
     # nodes it finds in the tree. Outside the class body, ``func.info`` would
@@ -1065,23 +1112,37 @@ def _is_generated_init(parent: TypeInfo, init_sym: SymbolTableNode) -> bool:
     )
 
 
-def _generated_init_keywords(info: TypeInfo) -> list[tuple[str, Type]]:
+def _generated_init_keywords(
+    info: TypeInfo,
+) -> tuple[list[tuple[str, Type]], set[str]]:
     """Return the keywords of every parent ``__init__`` built from fields.
 
     Walks the MRO below the framework classes, so a class with two parents
-    takes the fields of both. A name keeps its type from the nearest parent
-    that declares it.
+    takes the fields of both. The nearest parent that declares a name decides
+    it: it gives the keyword its type, or, with ``init=False``, drops it. The
+    second item holds the dropped names.
     """
     keywords: dict[str, Type] = {}
+    excluded: set[str] = set()
+    for entry, init_sym in _generated_parent_inits(info):
+        dropped = entry.metadata.get(_METADATA_KEY, {}).get(_INIT_FALSE_NAMES, [])
+        excluded.update(name for name in dropped if name not in keywords)
+        for name, arg_type in _init_keywords(init_sym):
+            if name not in excluded:
+                keywords.setdefault(name, arg_type)
+    return list(keywords.items()), excluded
+
+
+def _generated_parent_inits(
+    info: TypeInfo,
+) -> Iterator[tuple[TypeInfo, SymbolTableNode]]:
+    """Yield each parent below the framework classes with an ``__init__`` built from fields."""
     for entry in info.mro[1:]:
         if entry.fullname.startswith(_FRAMEWORK_PREFIXES):
             break
         init_sym = entry.names.get("__init__")
-        if init_sym is None or not _is_generated_init(entry, init_sym):
-            continue
-        for name, arg_type in _init_keywords(init_sym):
-            keywords.setdefault(name, arg_type)
-    return list(keywords.items())
+        if init_sym is not None and _is_generated_init(entry, init_sym):
+            yield entry, init_sym
 
 
 def _init_keywords(init_sym: SymbolTableNode) -> list[tuple[str, Type]]:
