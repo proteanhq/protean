@@ -229,6 +229,64 @@ the message then names the mixin. It skips a name that starts with `_`, a
 find yet. It also skips the `id` field that Protean adds, and the classes that
 Protean builds itself, such as a fact event.
 
+## Enum and UUID fields
+
+An Enum field holds the Enum member, and a `uuid.UUID` field holds a `UUID`
+object. Pydantic converts a raw value when it builds an instance:
+
+```python
+--8<-- "guides/domain-definition/fields/defining-fields/007/domain.py:full"
+```
+
+```python
+# fragment
+shipment = Shipment(
+    status="packed",
+    priority=2,
+    tracking_ref="6f1c1f3e-2b4a-4c55-9a0e-3d2b7f9c8e10",
+)
+shipment.status              # ShipmentStatus.PACKED
+shipment.priority            # Priority.HIGH
+type(shipment.tracking_ref)  # <class 'uuid.UUID'>
+```
+
+A value outside the Enum, or a string that is not a UUID, raises
+`ValidationError`.
+
+`to_dict()` writes the member's value and the UUID as lowercase hyphenated
+text, so `json.dumps()` accepts the result. A list or a dict writes each item
+the same way.
+
+Each database adapter stores the member's value and the UUID, and loads them
+back as the member and a `UUID` object:
+
+| Field | SQL column | Elasticsearch mapping |
+|---|---|---|
+| An Enum whose values are all `str` | the column of a `str` field | `keyword` |
+| An Enum whose values are all `int` | `INTEGER` | `integer` |
+| A `uuid.UUID` field | UUID | `keyword` |
+
+A UUID column holds 32 hex digits in `CHAR(32)` on SQLite, MySQL and MariaDB.
+It is `UUID` on PostgreSQL and `UNIQUEIDENTIFIER` on SQL Server. The memory
+adapter and Elasticsearch hold the lowercase hyphenated text. On PostgreSQL, a
+`list[E]` field with an Enum `E` stores an array of the member values' type. A
+`list[uuid.UUID]` field stores a `VARCHAR` array.
+
+A filter takes the member, the UUID or the stored value.
+`filter(priority=Priority.HIGH)` and `filter(priority=2)` match the same rows.
+Protean rewrites UUID text in its lowercase hyphenated form, so
+`filter(tracking_ref=ref)` and `filter(tracking_ref=str(ref).upper())` match
+the same rows. A field inside a `Q` object follows the same rules.
+
+A filter compares stored values. A member of another Enum with the same value
+matches the same rows. A text lookup, such as `startswith` or `icontains`, on a
+`uuid.UUID` field that is not an identifier raises `NotImplementedError`.
+
+On MySQL, MariaDB and SQL Server, an Enum field with `str` values has a column
+with no length. Such a column cannot be unique or part of an `Index`, and an
+Enum field takes no `max_length`. To index the field, annotate it with `str`
+and list the values in `field(choices=[...], max_length=...)`.
+
 ## Mixing styles
 
 All three styles can coexist in a single class. Each field is processed

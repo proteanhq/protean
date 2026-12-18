@@ -55,7 +55,7 @@ from protean.exceptions import (
 from protean.fields.association import _ReferenceField
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import _ShadowField
-from protean.fields.resolved import ResolvedField
+from protean.fields.resolved import ResolvedField, enum_value_type
 from protean.infra.database import owns
 from protean.infra.registry import databases
 from protean.port.dao import BoundedDeletePort, DAOPort, LookupPort
@@ -172,6 +172,35 @@ def _max_length(field_obj: ResolvedField) -> int | None:
     return None
 
 
+def _es_resolved_field_mapping(
+    field_obj: ResolvedField,
+) -> "elasticsearch_dsl.Field | None":
+    """Return the Elasticsearch field for a ``ResolvedField``."""
+    if field_obj.identifier:
+        return Keyword()
+    if field_obj.increment:
+        return ESInteger()
+
+    python_type = _resolve_python_type(field_obj)
+
+    # The document holds an Enum member's value. An Enum with ``str`` values
+    # is no ``str`` type, so it takes the ``keyword`` fallback below.
+    if enum_value_type(python_type) is int:
+        return ESInteger()
+
+    if _needs_wildcard_subfield(field_obj):
+        return Text(fields={"keyword": _wildcard_field_class()()})
+
+    if python_type in (_datetime, _date):
+        return ESDate()
+
+    # ``ESObject(enabled=False)`` breaks the serialization of plain values.
+    if python_type in (dict, list):
+        return None
+
+    return _PYTHON_TYPE_TO_ES.get(python_type, Keyword)()
+
+
 def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
     """Return the Elasticsearch field for a Protean field.
 
@@ -182,23 +211,7 @@ def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
         return _es_field_mapping_for(field_obj.field_obj)
 
     if isinstance(field_obj, ResolvedField):
-        if field_obj.identifier:
-            return Keyword()
-        if field_obj.increment:
-            return ESInteger()
-        if _needs_wildcard_subfield(field_obj):
-            return Text(fields={"keyword": _wildcard_field_class()()})
-
-        python_type = _resolve_python_type(field_obj)
-
-        if python_type in (_datetime, _date):
-            return ESDate()
-
-        # ``ESObject(enabled=False)`` breaks the serialization of plain values.
-        if python_type in (dict, list):
-            return None
-
-        return _PYTHON_TYPE_TO_ES.get(python_type, Keyword)()
+        return _es_resolved_field_mapping(field_obj)
 
     if isinstance(field_obj, _ReferenceField):
         return Keyword()

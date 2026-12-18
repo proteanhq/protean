@@ -3,6 +3,7 @@
 import decimal
 import types as _types
 import typing
+import uuid
 from datetime import date, datetime
 from enum import Enum
 from typing import Any
@@ -167,6 +168,9 @@ class ResolvedField:
             return str(value)
         if isinstance(value, Enum):
             return value.value
+        # ``str()`` gives the lowercase hyphenated RFC 4122 text.
+        if isinstance(value, uuid.UUID):
+            return str(value)
         if isinstance(value, (list, tuple)):
             return [self.as_dict(item) for item in value]
         if isinstance(value, dict):
@@ -407,17 +411,92 @@ def custom_field_declaration(field_info: Any) -> tuple[Any, Any]:
     return annotation, PydanticField(**kwargs)
 
 
+def enum_value_type(python_type: Any) -> type | None:
+    """Return ``str`` or ``int`` for an Enum class whose values all have that type.
+
+    It returns ``None`` for any other type. The field check refuses an Enum
+    annotation whose values are not all ``str`` or all ``int``, so the adapters
+    read the column type of an Enum field from it.
+    """
+    if not (isinstance(python_type, type) and issubclass(python_type, Enum)):
+        return None
+    # Iterating a ``Flag`` skips its zero-valued and composite members.
+    kinds = {type(member.value) for member in python_type.__members__.values()}
+    if kinds in ({str}, {int}):
+        (kind,) = kinds
+        return kind
+    return None
+
+
 def serialize_custom_value(field_obj: Any, value: Any) -> Any:
-    """Return the stored form of a value held by a custom field.
+    """Return the form in which a data store holds ``value`` of ``field_obj``.
 
-    A ``Custom`` field holds an instance of a type the store cannot handle. The
-    persistence path and query filters hand the adapter the ``as_dict`` result
-    instead. Any other field's value is returned untouched.
+    The persistence path and query filters hand the adapter this form, so every
+    adapter receives the same plain value.
 
-    ``field_obj`` may be the shadow attribute of one field of an embedded value
-    object. The kind is then read from the real field, ``field_obj.field_obj``.
+    * A ``Custom`` field gives the ``as_dict`` result of its value.
+    * An identifier field gives ``value`` unchanged.
+    * Any other field gives an Enum member's value and a ``UUID``'s RFC 4122
+      text, and converts each item of a list or tuple and each value of a dict
+      the same way. A filter string becomes the same canonical text when it
+      parses as a UUID and the field holds a ``uuid.UUID``, alone, as a list
+      item or as a dict value.
+    * Any other value, and the value of a field that is not a
+      ``ResolvedField``, such as a link to another entity, comes back unchanged.
+
+    For the shadow attribute of one field of an embedded value object, the real
+    field, ``field_obj.field_obj``, decides the form.
     """
     source = getattr(field_obj, "field_obj", field_obj)
     if getattr(source, "field_kind", None) == "custom":
         return source.as_dict(value)
+    if not isinstance(source, ResolvedField) or source.identifier:
+        return value
+    return _stored_form(value, canonical_uuid_text=_holds_uuid(source))
+
+
+def holds_one_uuid(field_obj: Any) -> bool:
+    """Return whether ``field_obj`` is a field that holds one ``uuid.UUID`` and is not an identifier."""
+    return (
+        isinstance(field_obj, ResolvedField)
+        and not field_obj.identifier
+        and _without_optional(field_obj._python_type) is uuid.UUID
+    )
+
+
+def _holds_uuid(field_obj: ResolvedField) -> bool:
+    """Return whether the field holds a ``UUID``, alone, as a list item or as a dict value."""
+    if _without_optional(field_obj._python_type) is uuid.UUID:
+        return True
+    return _without_optional(field_obj.content_type) is uuid.UUID
+
+
+def _stored_form(value: Any, *, canonical_uuid_text: bool) -> Any:
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if isinstance(value, str) and canonical_uuid_text:
+        # A SQL ``GUID`` column parses a filter string, so an uppercase or
+        # unhyphenated UUID matches there. The memory and Elasticsearch stores
+        # compare the text, so they need the one form the write path stores.
+        try:
+            return str(uuid.UUID(value))
+        except ValueError:
+            return value
+    if isinstance(value, list):
+        return [
+            _stored_form(item, canonical_uuid_text=canonical_uuid_text)
+            for item in value
+        ]
+    if isinstance(value, tuple):
+        return tuple(
+            _stored_form(item, canonical_uuid_text=canonical_uuid_text)
+            for item in value
+        )
+    if isinstance(value, dict):
+        return {
+            key: _stored_form(item, canonical_uuid_text=canonical_uuid_text)
+            for key, item in value.items()
+        }
     return value

@@ -1,11 +1,14 @@
 # The ``from_entity()`` method of every adapter calls ``_entity_to_dict`` and
 # has no conversion code of its own.
 
+import enum
+import uuid
+
 import pytest
 
 from protean import Aggregate, Entity, ValueObject
 from protean.core.database_model import _entity_to_dict
-from protean.fields import HasMany, Integer, String
+from protean.fields import HasMany, Integer, String, field
 from protean.fields import ValueObject as ValueObjectField
 
 
@@ -33,6 +36,17 @@ class PersonWithVO(Aggregate):
 class UserWithReferencedAs(Aggregate):
     name = String(max_length=50, referenced_as="full_name")
     age = Integer(default=21, referenced_as="years")
+
+
+class Color(enum.Enum):
+    RED = "red"
+    BLUE = "blue"
+
+
+class Swatch(Aggregate):
+    id: uuid.UUID = field(identifier=True, default_factory=uuid.uuid4)
+    color: Color | None = None
+    ref: uuid.UUID | None = None
 
 
 class TestEntityToDictBasic:
@@ -121,3 +135,31 @@ class TestEntityToDictWithReference:
         assert result["quantity"] == 3
         assert "order_id" in result
         assert result["order_id"] == order.id
+
+
+class TestEntityToDictEnumAndUuid:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        test_domain.register(Swatch)
+        test_domain.init(traverse=False)
+
+    def test_gives_the_member_value_and_the_uuid_text(self, test_domain):
+        ref = uuid.uuid4()
+        swatch = Swatch(color=Color.RED, ref=ref)
+
+        result = _entity_to_dict(
+            test_domain.repository_for(Swatch)._database_model, swatch
+        )
+
+        assert result["color"] == "red"
+        assert result["ref"] == str(ref)
+
+    def test_the_identifier_entry_is_the_object_the_aggregate_holds(self, test_domain):
+        swatch = Swatch(ref=uuid.uuid4())
+
+        result = _entity_to_dict(
+            test_domain.repository_for(Swatch)._database_model, swatch
+        )
+
+        assert type(swatch.id) is uuid.UUID
+        assert result["id"] is swatch.id

@@ -114,6 +114,9 @@ aggregate. Each Protean field type is mapped to an appropriate
 | `String`, `Text` or annotated `str` with `max_length` up to 8191 | `keyword` | Exact match, sortable, aggregatable |
 | `String`, `Text` or annotated `str` with no `max_length` or one over 8191 | `text` with a `wildcard` sub-field named `keyword` | Holds a value of any length. A field with `choices` maps to `keyword` |
 | `Identifier` / `Auto` | `keyword` | Identity fields |
+| An Enum whose values are all `str` | `keyword` | Holds the member's value, with no `max_length` |
+| An Enum whose values are all `int` | `integer` | Holds the member's value |
+| `uuid.UUID` | `keyword` | Holds the lowercase hyphenated text |
 | `Integer` | `integer` | |
 | `Float` | `float` | |
 | `Boolean` | `boolean` | |

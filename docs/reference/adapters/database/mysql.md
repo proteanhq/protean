@@ -194,7 +194,8 @@ cannot create a `VARCHAR` without a length. A `TEXT` column cannot be a key
 column without an index prefix length either, so a key on a `String` field with
 `max_length=None` raises the same error. A `ValueObjectList(..., pickled=True)`
 is stored as a BLOB, which has the same problem, so `unique=True` on one
-raises too.
+raises too. An Enum field with `str` values takes no `max_length`, so it
+becomes a `TEXT` column and cannot be a key column.
 
 The cap applies to a declared [`Index`](../../domain-elements/indexes.md) too,
 and InnoDB measures the whole key, so a composite index is the sum of its string
@@ -224,7 +225,12 @@ measured against both servers:
 | a `DOUBLE` or `REAL` column | `DOUBLE` | 8 |
 | `DateTime` | `DATETIME(6)` | 8 |
 | `Decimal(precision, scale)` | `DECIMAL` | 4 per 9 digits |
-| A UUID, string or integer identifier, and any reference to one | `CHAR(32)`, `VARCHAR(255)` or `INT` | 128, 1020 or 4 |
+| A `uuid.UUID` field, a UUID identifier, or a reference to one | `CHAR(32)` | 128 |
+| A string identifier, or a reference to one | `VARCHAR(255)` | 1020 |
+| An integer identifier, or a reference to one | `INT` | 4 |
+
+An Enum field whose member values are all `int` or all `str` is measured as a
+field of that value type, because its column holds the member's value.
 
 The check counts a type missing from this table as zero bytes instead of
 guessing its width. So a key that goes over the limit because of such a type

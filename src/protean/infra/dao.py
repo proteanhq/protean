@@ -481,7 +481,7 @@ class DAO:
         """
         return dao_read.fetch(
             self,
-            criteria,
+            self.query._stored_form_q(criteria),
             offset=offset,
             limit=limit,
             order_by=order_by,
@@ -491,7 +491,7 @@ class DAO:
 
     def count(self, criteria: Q) -> int:
         """Return the number of rows that match ``criteria``."""
-        return dao_read.count(self, criteria)
+        return dao_read.count(self, self.query._stored_form_q(criteria))
 
     def raw(self, query: Any, data: Any = None) -> ResultSet:
         """Run ``query`` through the adapter's ``raw`` and return the entities.
@@ -536,6 +536,10 @@ class DAO:
 
         The caller already holds the adapter's ``claim_lock()``.
         """
+        # The adapter compares and writes the stored form, as a filter and a
+        # save do.
+        criteria = self.query._stored_form_q(criteria)
+        values = self.query._stored_form_values(values)
         with self._write_scope() as session:
             return self._adapter.update_all(session, criteria, values)
 
@@ -555,6 +559,8 @@ class DAO:
         Raises:
             Exception: The adapter's error, logged and re-raised.
         """
+        if criteria is not None:
+            criteria = self.query._stored_form_q(criteria)
         return dao_write.delete_all(self, criteria)
 
     def claim(
@@ -608,12 +614,16 @@ class DAO:
             return []
 
         order = _order_keys(order_by)
+        criteria = self.query._stored_form_q(criteria)
         if _uses_adapter_operation(self, DatabaseCapabilities.NATIVE_CLAIM):
             adapter = cast(NativeClaimPort, self._adapter)
+            claim_fields = self.query._stored_form_values(claim_fields)
             with self._write_scope() as session:
                 return adapter.claim(
                     session, criteria, claim_fields, limit, order, hold_back
                 )
+        # The portable claim converts ``claim_fields`` when it writes them, and
+        # sets the unconverted values on the entities it returns.
         return portable_claim(self, criteria, claim_fields, limit, order, hold_back)
 
     def delete_top(
@@ -647,6 +657,7 @@ class DAO:
 
         if _uses_adapter_operation(self, DatabaseCapabilities.BOUNDED_DELETE):
             adapter = cast(BoundedDeletePort, self._adapter)
+            criteria = self.query._stored_form_q(criteria)
             with self._write_scope() as session:
                 return adapter.delete_top(session, criteria, limit, order_by)
         return portable_delete_top(self, criteria, limit, order_by)
