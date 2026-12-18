@@ -352,10 +352,11 @@ rejected. Operational concerns differ:
   (scanners, bots, rate-limit probes). Two loggers let operators sample
   aggressively at the HTTP layer and keep every domain handler event.
 
-Because `protean.access.http` is nested under `protean.access` in the Python
-logger hierarchy, filters attached to the parent (like the tail sampling
-filter) naturally apply to both. The split doesn't cost operators a second
-place to configure sampling.
+One `[logging.sampling]` section configures sampling for both loggers.
+`Domain.configure_logging` attaches the tail sampling filter to
+`protean.access` and to `protean.access.http`, because Python does not run a
+parent logger's filters for a child's records. The split doesn't cost
+operators a second place to configure sampling.
 
 See the [HTTP wide events guide](../../guides/fastapi/http-wide-events.md)
 for the full field schema of `access.http_completed`, and the

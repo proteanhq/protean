@@ -143,7 +143,7 @@ Without this mirror, `bind_event_context(user_id=...)` called from a FastAPI
 endpoint would reach the domain-layer wide event but never the HTTP wide event,
 and nothing would report the gap.
 
-The nesting of logger names is deliberate: `protean.access.http` is a child of `protean.access` in Python's logger hierarchy, so a filter attached to `protean.access` (like the tail sampling filter) automatically applies to both. This is why the tail sampling filter's namespace match uses `startswith("protean.access.")` rather than an exact match.
+The nesting of logger names is deliberate: `protean.access.http` is a child of `protean.access` in Python's logger hierarchy, so a handler on `protean.access` receives the records of both. Python does not run a parent logger's filters for a child's records, so `Domain.configure_logging` attaches the tail sampling filter to each of the two loggers (see the [Amendment](#amendment-december-2026-sampling-filter-on-both-access-loggers)). The filter's namespace match uses `startswith("protean.access.")` rather than an exact match, so one filter class serves both loggers.
 
 ### 5. Tail sampling: opt-in, rule-ordered, annotated
 
@@ -353,6 +353,10 @@ CloudWatch). Competing with log aggregator products is out of scope.
 **Single unified `protean.access` logger for HTTP and domain events.** Considered and rejected because operators need independent routing and sampling rules for the two layers. A user-agent 4xx rate limit hit and a domain-level handler failure are different problems with different operational responses. If one logger name carried both, operators would have to re-split them with regex at ingestion time.
 
 **Per-call-site redaction flags.** Rejected. Any pattern that relies on developers remembering to redact in every new log call will eventually fail, and the failure mode is a data leak. Pipeline-level redaction with unioned defaults is the only approach that stays correct under real-world refactoring.
+
+## Amendment (December 2026): sampling filter on both access loggers
+
+Decision point 4 first said a filter attached to `protean.access` applies to `protean.access.http` too. Python runs a logger's filters only for records logged on that logger, so HTTP wide events reached the root handlers unsampled, and the structlog `TailSamplingProcessor` raised `DropEvent` out of the request. `Domain.configure_logging` now attaches a `TailSamplingFilter` to both loggers (#2673). The two-layer decision is unchanged.
 
 ## References
 

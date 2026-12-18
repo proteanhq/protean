@@ -386,8 +386,8 @@ exceptions.
 
 One wide event per HTTP request processed by
 [`DomainContextMiddleware`](../guides/fastapi/http-wide-events.md). Nested
-under `protean.access` so tail sampling attached to the parent namespace
-applies automatically.
+under `protean.access`. `Domain.configure_logging` attaches the tail sampling
+filter to this logger as well as to `protean.access`.
 
 #### `access.http_completed`
 
