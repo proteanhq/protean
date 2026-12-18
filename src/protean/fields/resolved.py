@@ -1,10 +1,11 @@
 """Field metadata read after Pydantic builds a class, and Pydantic error helpers."""
 
+import base64
 import decimal
 import types as _types
 import typing
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from enum import Enum
 from typing import Any
 
@@ -21,6 +22,7 @@ from protean.fields.base import (
     flatten_field_messages,
     merge_field_messages,
 )
+from protean.fields.canonical_json import canonical_json
 
 _ERROR_MESSAGES: dict[str, str] = {
     "unique": "{entity_name} with {field_name} '{value}' is already present.",
@@ -142,7 +144,12 @@ class ResolvedField:
         return None
 
     def as_dict(self, value: Any) -> Any:
-        """Return ``value`` in a JSON-compatible form."""
+        """Return ``value`` in its JSON form.
+
+        Each type has one form at every position: a field value, a list or set
+        item, a dict value and a value object's field. A set writes as a list
+        ordered by each item's RFC 8785 canonical JSON text.
+        """
         if value is None:
             return None
         # A value object's ``to_dict()`` turns datetimes and nested values into
@@ -151,31 +158,16 @@ class ResolvedField:
             return value.to_dict()
         if hasattr(value, "model_dump"):
             return value.model_dump()
-        if isinstance(value, datetime):
-            # The message metadata timestamps also use ISO 8601 with a ``T``
-            # separator. The format keeps the naive or aware state and the UTC
-            # offset. The instant round-trips unchanged. A named zone becomes its
-            # fixed offset.
-            return value.isoformat()
-        # ``datetime`` subclasses ``date``, so this check follows the datetime
-        # check. An unconverted ``date`` makes ``json.dumps`` raise, as in checksum
-        # computation.
-        if isinstance(value, date):
-            return value.isoformat()
-        # A string keeps a ``Decimal`` exact in JSON and event payloads, which a
-        # binary float would round.
-        if isinstance(value, decimal.Decimal):
-            return str(value)
-        if isinstance(value, Enum):
-            return value.value
-        # ``str()`` gives the lowercase hyphenated RFC 4122 text.
-        if isinstance(value, uuid.UUID):
-            return str(value)
         if isinstance(value, (list, tuple)):
             return [self.as_dict(item) for item in value]
+        if isinstance(value, (set, frozenset)):
+            # The key is the text of the item's JSON form, so an Enum sorts by
+            # its value and a value object by its ``to_dict()`` object. The order
+            # stays the same across processes, whatever the hash seed.
+            return sorted((self.as_dict(item) for item in value), key=canonical_json)
         if isinstance(value, dict):
             return {k: self.as_dict(v) for k, v in value.items()}
-        return value
+        return _scalar_json_form(value)
 
     def get_attribute_name(self) -> str:
         """Return the name the field takes in the data store."""
@@ -190,6 +182,67 @@ class ResolvedField:
         msg = _ERROR_MESSAGES.get(key, f"Validation failed: {key}")
         msg = msg.format(**kwargs)
         raise ValidationError({self.field_name: [msg]})
+
+
+def _scalar_json_form(value: Any) -> Any:
+    """Return the JSON form of a value that is no container and no element."""
+    if isinstance(value, datetime):
+        # The message metadata timestamps also use ISO 8601 with a ``T``
+        # separator. The format keeps the naive or aware state and the UTC
+        # offset. The instant round-trips unchanged. A named zone becomes its
+        # fixed offset.
+        return value.isoformat()
+    # ``datetime`` subclasses ``date``, so this check follows the datetime
+    # check. An unconverted ``date`` makes ``json.dumps`` raise, as in checksum
+    # computation.
+    if isinstance(value, date):
+        return value.isoformat()
+    # The text keeps microseconds and the UTC offset when the value has them.
+    if isinstance(value, time):
+        return value.isoformat()
+    if isinstance(value, timedelta):
+        return _iso_duration(value)
+    # Standard base64 with padding, as RFC 4648 section 4 defines it.
+    if isinstance(value, bytes):
+        return base64.b64encode(value).decode("ascii")
+    # A string keeps a ``Decimal`` exact in JSON and event payloads, which a
+    # binary float would round.
+    if isinstance(value, decimal.Decimal):
+        return str(value)
+    if isinstance(value, Enum):
+        return value.value
+    # ``str()`` gives the lowercase hyphenated RFC 4122 text.
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    return value
+
+
+def _iso_duration(value: timedelta) -> str:
+    """Return ``value`` as an ISO 8601 duration in days, hours, minutes and seconds.
+
+    The form is ``[-]P[<d>D][T[<h>H][<m>M][<s>[.<f>]S]]``. A negative duration
+    writes a minus sign and then the parts of its absolute value. Zero parts are
+    left out, and a zero duration writes ``PT0S``. Years, months and weeks are
+    never written, because a month and a year have no fixed length.
+    """
+    sign = "-" if value < timedelta(0) else ""
+    value = abs(value)
+    hours, rest = divmod(value.seconds, 3600)
+    minutes, seconds = divmod(rest, 60)
+    time_part = ""
+    if hours:
+        time_part += f"{hours}H"
+    if minutes:
+        time_part += f"{minutes}M"
+    if seconds or value.microseconds:
+        fraction = (
+            f".{value.microseconds:06d}".rstrip("0") if value.microseconds else ""
+        )
+        time_part += f"{seconds}{fraction}S"
+    day_part = f"{value.days}D" if value.days else ""
+    if not day_part and not time_part:
+        return "PT0S"
+    return f"{sign}P{day_part}{'T' + time_part if time_part else ''}"
 
 
 def _without_optional(python_type: Any) -> Any:

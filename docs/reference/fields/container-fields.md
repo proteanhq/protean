@@ -174,6 +174,30 @@ Protean does not track an in-place change, such as `append()`, to a `List`
 field. A save can skip a stored entity with no other change, and then the
 in-place change is not stored. Assign a new list instead.
 
+## Sets
+
+A field annotated `set[T]` holds a Python `set`, as in
+`tags: set[str] = field(default_factory=set)`. `to_dict()` writes the set as a
+list. Protean writes each item in its
+[JSON form](simple-fields.md#json-forms), and then orders the items by the
+RFC 8785 canonical JSON text of that form. Canonical JSON text has sorted
+object keys, no whitespace and one fixed spelling for each number. The texts
+compare as Python strings.
+The list therefore comes out in the same order in every process, whatever the
+hash seed. An empty set writes `[]`.
+
+In the table below, the first set is the value of a `set[float | None]` field.
+The second is the value of a `set[Money]` field, where the value object `Money`
+has the fields `amount: int` and `currency: str`.
+
+| Set | Canonical texts | `to_dict()` |
+|---|---|---|
+| `{None, 10.0, 9.0, 2.5}` | `null`, `10`, `9`, `2.5` | `[10.0, 2.5, 9.0, None]` |
+| `{Money(amount=10, currency="USD"), Money(amount=9, currency="EUR")}` | `{"amount":10,"currency":"USD"}`, `{"amount":9,"currency":"EUR"}` | `[{"amount": 10, "currency": "USD"}, {"amount": 9, "currency": "EUR"}]` |
+
+An Enum member sorts by its value, a `UUID` by its text, and a value object by
+its `to_dict()` object. The constructor reads the list back as a set.
+
 ## `Dict`
 
 A field that represents a dictionary.

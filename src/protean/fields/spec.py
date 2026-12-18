@@ -1,6 +1,8 @@
 """``FieldSpec``, a field declaration, and its translation into Pydantic annotations."""
 
 import ast
+import base64
+import binascii
 import contextlib
 import copy
 import datetime as _dt
@@ -874,27 +876,12 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     ):
         validators.append(BeforeValidator(_coerce_to_str))
 
-    # A datetime value is held UTC-aware, a naive one read as UTC. The
-    # before-validator parses a string and runs ahead of a ``choices`` field's
-    # ``Literal`` check. On a field without choices, the after-validator
-    # converts a value Pydantic parses itself, such as a timestamp. Class
-    # creation refuses a choice that is not a datetime. A spec resolved outside
-    # a class keeps such choices, such as ISO strings, and gets no parse, so a
-    # string value still matches them.
-    if spec.python_type is _dt.datetime:
-        if spec.choices is None or all(
-            isinstance(choice, _dt.datetime)
-            for choice in _choice_values(spec.choices, spec.python_type)
-        ):
-            validators.append(BeforeValidator(_parse_utc_datetime))
-        validators.append(AfterValidator(_utc_datetime))
-    elif _is_datetime_list(spec.python_type):
-        # The validators go on the list, because adapters and the IR read the
-        # element type and expect a plain ``datetime``.
-        validators.append(BeforeValidator(_parse_utc_datetime_each))
-        validators.append(AfterValidator(_utc_datetime_each))
-
+    validators.extend(_datetime_validators(spec))
     validators.extend(_stored_choice_validators(spec))
+
+    # ``bytes`` has one text form, base64, so a string never reads as UTF-8.
+    if base64_reader := _base64_reader(spec.python_type):
+        validators.append(BeforeValidator(base64_reader))
 
     # Before, not after: Pydantic's lax mode has already turned a bool into
     # ``1`` or ``1.0`` by the time an after-validator sees it.
@@ -923,6 +910,30 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
         # also resolves to ``list[Any]`` and keeps its unchecked content.
         validators.append(json_check)
 
+    return validators
+
+
+def _datetime_validators(spec: FieldSpec) -> list[Any]:
+    validators: list[Any] = []
+    # A datetime value is held UTC-aware, a naive one read as UTC. The
+    # before-validator parses a string and runs ahead of a ``choices`` field's
+    # ``Literal`` check. On a field without choices, the after-validator
+    # converts a value Pydantic parses itself, such as a timestamp. Class
+    # creation refuses a choice that is not a datetime. A spec resolved outside
+    # a class keeps such choices, such as ISO strings, and gets no parse, so a
+    # string value still matches them.
+    if spec.python_type is _dt.datetime:
+        if spec.choices is None or all(
+            isinstance(choice, _dt.datetime)
+            for choice in _choice_values(spec.choices, spec.python_type)
+        ):
+            validators.append(BeforeValidator(_parse_utc_datetime))
+        validators.append(AfterValidator(_utc_datetime))
+    elif _is_datetime_list(spec.python_type):
+        # The validators go on the list, because adapters and the IR read the
+        # element type and expect a plain ``datetime``.
+        validators.append(BeforeValidator(_parse_utc_datetime_each))
+        validators.append(AfterValidator(_utc_datetime_each))
     return validators
 
 
@@ -1737,6 +1748,8 @@ _FACTORY_TYPES: tuple[type, ...] = (
     decimal.Decimal,
     _dt.date,
     _dt.datetime,
+    # No factory declares ``bytes``. Its spec carries the base64 reader.
+    bytes,
 )
 
 _EMBEDDABLE_ELEMENTS = (
@@ -2851,6 +2864,60 @@ def _uuid_from_text(v: Any) -> Any:
         except ValueError:
             return v
     return v
+
+
+def _base64_reader(python_type: Any) -> Callable[[Any], Any] | None:
+    """Return the base64 reader for a ``bytes`` type, or ``None`` for any other type.
+
+    The types are ``bytes``, ``list[bytes]``, ``set[bytes]`` and a ``dict``
+    with ``bytes`` values, each with or without ``| None``.
+    """
+    tp = _split_optional(python_type)[0]
+    if tp is bytes:
+        return _decode_base64
+    args = get_args(tp)
+    origin = get_origin(tp)
+    if (origin is list or origin is set) and len(args) == 1:
+        return _decode_base64_each if _split_optional(args[0])[0] is bytes else None
+    if origin is dict and len(args) == 2:
+        return _decode_base64_values if _split_optional(args[1])[0] is bytes else None
+    return None
+
+
+def _decode_base64(v: Any) -> Any:
+    """Return the bytes a string spells in strict standard base64.
+
+    Any other value is returned unchanged, so Pydantic checks it.
+    """
+    if not isinstance(v, str):
+        return v
+    try:
+        return base64.b64decode(v, validate=True)
+    except binascii.Error as exc:
+        # Pydantic's own base64 check gives this text.
+        raise PydanticCustomError(
+            "base64_decode", "Base64 decoding error: '{error}'", {"error": str(exc)}
+        ) from exc
+
+
+def _decode_base64_each(v: Any) -> Any:
+    """Apply :func:`_decode_base64` to each item of an iterable Pydantic accepts as a list.
+
+    The items come back as a list. Any other value is returned unchanged.
+    """
+    if not _is_list_input(v):
+        return v
+    return [_decode_base64(item) for item in v]
+
+
+def _decode_base64_values(v: Any) -> Any:
+    """Apply :func:`_decode_base64` to each value of a mapping.
+
+    Any other value is returned unchanged.
+    """
+    if not isinstance(v, Mapping):
+        return v
+    return {key: _decode_base64(item) for key, item in v.items()}
 
 
 def _reject_bool(v: Any) -> Any:

@@ -32,7 +32,9 @@ serialization path these tests cover.
 
 from __future__ import annotations
 
-from datetime import UTC, timedelta, timezone
+import json
+import uuid
+from datetime import UTC, time, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 from typing import Any
@@ -56,6 +58,7 @@ from protean.fields import (
     Status,
     String,
     Text,
+    field,
 )
 from protean.fields import (
     Decimal as DecimalField,
@@ -155,6 +158,35 @@ class OpenCart(Command, domain=serialization_domain, part_of="Cart"):
     opened_at = DateTime()
 
 
+class Slot(ValueObject, domain=serialization_domain):
+    starts: time | None = None
+
+
+class Schedule(Aggregate, domain=serialization_domain):
+    """An aggregate with a field of each type whose JSON form is text or a list."""
+
+    ref: uuid.UUID | None = None
+    starts: time | None = None
+    wait: timedelta | None = None
+    blob: bytes | None = None
+    tags: set[str] = field(default_factory=set)
+    refs: list[uuid.UUID] = field(default_factory=list)
+    times: list[time] = field(default_factory=list)
+    waits: list[timedelta] = field(default_factory=list)
+    blobs: list[bytes] = field(default_factory=list)
+    ref_set: set[uuid.UUID] = field(default_factory=set)
+    named_waits: dict[str, timedelta] = field(default_factory=dict)
+    slot: Slot | None = None
+
+
+class Scheduled(Event, domain=serialization_domain, part_of="Schedule"):
+    ref: uuid.UUID | None = None
+    starts: time | None = None
+    wait: timedelta | None = None
+    blob: bytes | None = None
+    tags: set[str] = field(default_factory=set)
+
+
 init_without_logging(serialization_domain)
 
 
@@ -194,6 +226,13 @@ timezones = st.sampled_from(
 )
 datetimes = st.datetimes(timezones=timezones)
 identifiers = st.uuids().map(str)
+uuids = st.uuids()
+# A naive time and the fixed offsets of ``timezones`` both round-trip.
+times = st.times(timezones=timezones)
+# The full range, negative, zero and microsecond durations included.
+durations = st.timedeltas()
+# Non-UTF-8 bytes and ``b""`` included.
+blobs = st.binary(max_size=32)
 statuses = st.sampled_from([p.value for p in Priority])
 string_lists = st.lists(strings, max_size=5)
 int_lists = st.lists(integers, max_size=5)
@@ -232,6 +271,35 @@ def scalars_st(draw: st.DrawFn) -> Scalars:
         a_str_list=draw(string_lists),
         an_int_list=draw(int_lists),
         a_dict=draw(dicts),
+    )
+
+
+@st.composite
+def schedule_st(draw: st.DrawFn) -> Schedule:
+    return Schedule(
+        ref=draw(optional(uuids)),
+        starts=draw(optional(times)),
+        wait=draw(optional(durations)),
+        blob=draw(optional(blobs)),
+        tags=draw(st.sets(st.text(min_size=1, max_size=16), max_size=5)),
+        refs=draw(st.lists(uuids, max_size=3)),
+        times=draw(st.lists(times, max_size=3)),
+        waits=draw(st.lists(durations, max_size=3)),
+        blobs=draw(st.lists(blobs, max_size=3)),
+        ref_set=draw(st.sets(uuids, max_size=3)),
+        named_waits=draw(st.dictionaries(strings, durations, max_size=3)),
+        slot=draw(optional(st.builds(Slot, starts=optional(times)))),
+    )
+
+
+@st.composite
+def scheduled_st(draw: st.DrawFn) -> Scheduled:
+    return Scheduled(
+        ref=draw(optional(uuids)),
+        starts=draw(optional(times)),
+        wait=draw(optional(durations)),
+        blob=draw(optional(blobs)),
+        tags=draw(st.sets(st.text(min_size=1, max_size=16), max_size=5)),
     )
 
 
@@ -283,11 +351,13 @@ def _payload(data: dict[str, Any]) -> dict[str, Any]:
 
 def assert_value_object_roundtrip(vo: Any) -> None:
     serialized = vo.to_dict()
+    json.dumps(serialized)
     assert type(vo)(**serialized) == vo
 
 
 def assert_entity_roundtrip(obj: Any) -> None:
     serialized = obj.to_dict()
+    json.dumps(serialized)
     rebuilt = type(obj)(**serialized)
     assert rebuilt.to_dict() == serialized
     # Equality on entities compares the id, so this checks that the id survives.
@@ -303,5 +373,6 @@ def assert_message_roundtrip(msg: Any) -> None:
     ``rebuilt == msg`` would assert ``None == None`` and pass vacuously.
     """
     serialized = msg.to_dict()
+    json.dumps(serialized)
     rebuilt = type(msg)(**serialized)
     assert _payload(rebuilt.to_dict()) == _payload(serialized)

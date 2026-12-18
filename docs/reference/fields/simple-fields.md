@@ -436,3 +436,59 @@ transition events, restore the stored state without the check.
 Refer to the [Status Transitions](../../guides/domain-behavior/status-transitions.md)
 guide for detailed usage patterns including `atomic_change` and event-sourced
 aggregates.
+
+## JSON forms
+
+`to_dict()` writes each type in one JSON form. The form is the same for a field
+value, a list item, a set item, a dict value and a value object's field. Event
+and command payloads carry the same forms. The constructor reads each form back,
+so `Order(**order.to_dict())` rebuilds equal field values.
+
+| Python type | JSON form | Example |
+|---|---|---|
+| `str`, `int`, `float`, `bool` | The value itself | `42` |
+| `decimal.Decimal` | Its text | `"10.50"` |
+| `datetime.date` | ISO 8601 date | `"2024-05-09"` |
+| `datetime.datetime` | ISO 8601 date and time, with the UTC offset when the value has one | `"2024-05-09T17:12:11.373300+00:00"` |
+| `datetime.time` | ISO 8601 time, with microseconds and the UTC offset when the value has them | `"10:30:00"`, `"10:30:00.000500+05:30"` |
+| `datetime.timedelta` | ISO 8601 duration in days, hours, minutes and seconds | `"P1DT2H3M4.5S"` |
+| `uuid.UUID` | RFC 4122 text, lowercase with hyphens | `"12345678-1234-5678-1234-567812345678"` |
+| `bytes` | Standard base64 with padding (RFC 4648, section 4) | `"AP9oaQ=="` |
+| An Enum | The member's value | `"HIGH"` |
+
+### Duration form
+
+A `timedelta` writes as `[-]P[<d>D][T[<h>H][<m>M][<s>[.<f>]S]]`. A negative
+duration writes a minus sign before `P`, then the parts of its absolute value.
+Protean leaves out each zero part, and a zero duration writes `PT0S`. The
+seconds fraction keeps up to six digits, with trailing zeros removed. Protean
+never writes years, months or weeks, because a month and a year have no fixed
+length.
+
+| `timedelta` | JSON form |
+|---|---|
+| `timedelta(hours=2)` | `"PT2H"` |
+| `timedelta(days=1, hours=2, minutes=3, seconds=4.5)` | `"P1DT2H3M4.5S"` |
+| `timedelta(days=-1, seconds=3600)` | `"-PT23H"` |
+| `timedelta(0)` | `"PT0S"` |
+| `timedelta(microseconds=1)` | `"PT0.000001S"` |
+
+### Base64 text for `bytes`
+
+A `bytes` field reads a `str` as strict standard base64. A `bytes` item of a
+`list` or a `set`, and a `bytes` value of a `dict`, read the same way. A
+`bytes` value stays as it is.
+
+```python
+# fragment
+class Attachment(Aggregate):
+    content: bytes
+
+
+Attachment(content="AP9oaQ==").content  # b"\x00\xffhi"
+Attachment(content="AP9o*Q==")
+# ValidationError: {'content': ["Base64 decoding error: 'Only base64 data is allowed'"]}
+```
+
+The error text after `Base64 decoding error:` is the reason Python's
+`base64.b64decode()` gives for the text.
