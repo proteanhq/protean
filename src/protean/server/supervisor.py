@@ -9,6 +9,7 @@ import math
 import multiprocessing
 import os
 import pickle
+import queue
 import re
 import signal
 import sys
@@ -23,6 +24,9 @@ from protean.integrations.logging import ProteanRedactionFilter, _keep_record_co
 from protean.utils.logging import (
     _PROTEAN_ROOT_FILTERS,
     _add_redaction_filter_if_uncovered,
+    _build_processor_formatter,
+    _build_shared_processors,
+    _detect_env,
     _install_root_filter,
     _move_redaction_filter_last,
 )
@@ -534,13 +538,19 @@ def _build_queue_listener(
 
     The listener copies the root logger's current handlers, so worker records use
     the supervisor's formatters. When the root has no handlers, the listener uses
-    a stdout ``StreamHandler`` at INFO, so worker logs stay visible.
+    a stdout ``StreamHandler`` at INFO with a ``ProcessorFormatter``, so worker
+    logs stay visible and a ``get_logger()`` event renders as a log line.
     """
     root = logging.getLogger()
     handlers = list(root.handlers)
     if not handlers:
         fallback = logging.StreamHandler(sys.stdout)
         fallback.setLevel(logging.INFO)
+        fallback.setFormatter(
+            _build_processor_formatter(
+                _detect_env(), "auto", _build_shared_processors()
+            )
+        )
         handlers = [fallback]
     return _WorkerRecordListener(queue, *handlers, respect_handler_level=True)
 
@@ -555,6 +565,25 @@ class _WorkerRecordListener(logging.handlers.QueueListener):
     listener sets a context flag that makes those filters keep the ids already on
     the record.
     """
+
+    @override
+    def dequeue(self, block: bool) -> Any:
+        try:
+            return super().dequeue(block)
+        except (queue.Empty, EOFError, OSError):
+            raise
+        except Exception as exc:  # noqa: BLE001 - unpickling can raise any type
+            # A record that fails to unpickle would end the listener thread, and
+            # every later worker record would be lost.
+            return logging.makeLogRecord(
+                {
+                    "name": __name__,
+                    "levelno": logging.ERROR,
+                    "levelname": "ERROR",
+                    "msg": "A worker log record could not be read: %r",
+                    "args": (exc,),
+                }
+            )
 
     @override
     def handle(self, record: logging.LogRecord) -> None:
@@ -581,9 +610,7 @@ class _WorkerQueueHandler(logging.handlers.QueueHandler):
         if not (hasattr(record, "_logger") and isinstance(event_dict, dict)):
             return cast(logging.LogRecord, super().prepare(record))
         record = copy.copy(record)
-        record.msg = {
-            _picklable(key): _picklable(value) for key, value in event_dict.items()
-        }
+        record.msg = _picklable(event_dict)
         record.args = None
         record.exc_info = None
         record.exc_text = None
@@ -591,13 +618,40 @@ class _WorkerQueueHandler(logging.handlers.QueueHandler):
         return record
 
 
-def _picklable(value: Any) -> Any:
-    """Return *value*, or its ``repr()`` when it does not pickle."""
+# Deep enough for the nested values a log call carries. Below this depth a value
+# is checked whole.
+_PICKLABLE_MAX_DEPTH = 10
+
+
+def _picklable(value: Any, depth: int = 0) -> Any:
+    """Return *value* with each part that fails a pickle round trip as its ``repr()``.
+
+    A ``dict``, ``list`` or ``tuple`` keeps its structure: only the failing keys
+    and items become strings.
+    """
+    if depth < _PICKLABLE_MAX_DEPTH:
+        if isinstance(value, dict):
+            return {
+                _picklable(key, depth + 1): _picklable(item, depth + 1)
+                for key, item in value.items()
+            }
+        if isinstance(value, (list, tuple)):
+            items = [_picklable(item, depth + 1) for item in value]
+            return items if isinstance(value, list) else tuple(items)
     try:
-        pickle.dumps(value)
+        # A value can pickle and still fail to unpickle, such as an exception
+        # whose __init__ takes more than one argument.
+        pickle.loads(pickle.dumps(value))
     except Exception:  # noqa: BLE001 - pickle raises several types for a refused value
-        return repr(value)
+        return _safe_repr(value)
     return value
+
+
+def _safe_repr(value: Any) -> str:
+    try:
+        return repr(value)
+    except Exception:  # noqa: BLE001 - a user __repr__ can raise any type
+        return f"<unrepresentable {type(value).__qualname__}>"
 
 
 def _install_worker_log_queue(

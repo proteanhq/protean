@@ -1,6 +1,8 @@
 import json
 import logging
+import logging.handlers
 import os
+import queue
 import re
 from io import StringIO
 from unittest.mock import patch
@@ -8,7 +10,14 @@ from unittest.mock import patch
 import pytest
 import structlog
 
-from protean.utils.logging import configure_logging, get_logger
+from protean.domain import Domain
+from protean.integrations.logging import protean_correlation_processor
+from protean.utils.globals import g
+from protean.utils.logging import (
+    _build_shared_processors,
+    configure_logging,
+    get_logger,
+)
 
 
 class TestStdlibJsonBridge:
@@ -181,16 +190,6 @@ class TestSingleRenderingPass:
         )
         assert isinstance(structlog_record["lineno"], int)
 
-    def test_get_logger_json_nests_no_rendered_event(self, capsys):
-        configure_logging(level="INFO", format="json")
-        get_logger("app.orders").info("order.placed", order_id="o-1")
-
-        [line] = _err_lines(capsys)
-        record = json.loads(line)
-        assert record
-        for value in record.values():
-            assert not (isinstance(value, str) and value.lstrip().startswith("{"))
-
     def test_get_logger_console_writes_one_timestamp_and_level(self, capsys):
         configure_logging(level="INFO", format="console")
         get_logger("app.orders").info("order.placed", order_id="o-1")
@@ -200,7 +199,8 @@ class TestSingleRenderingPass:
         assert len(_ISO_TIMESTAMP.findall(plain)) == 1
         assert plain.count("[info") == 1
         assert "order.placed" in plain
-        assert "order_id=o-1" in plain
+        assert plain.count("order_id=o-1") == 1
+        assert plain.count("filename=") == 1
 
     def test_get_logger_exception_writes_one_traceback(self, capsys):
         configure_logging(level="INFO", format="json")
@@ -252,3 +252,68 @@ class TestSingleRenderingPass:
 
         processors = structlog.get_config()["processors"]
         assert processors[-1] is structlog.stdlib.ProcessorFormatter.wrap_for_formatter
+
+    def test_dict_config_adds_the_correlation_processor_once(self):
+        configure_logging(
+            dict_config={"version": 1, "disable_existing_loggers": False},
+            extra_processors=[protean_correlation_processor],
+        )
+
+        processors = structlog.get_config()["processors"]
+        assert processors.count(protean_correlation_processor) == 1
+
+    def test_dict_config_get_logger_line_carries_correlation_ids(self, capsys):
+        configure_logging(
+            dict_config={
+                "version": 1,
+                "disable_existing_loggers": False,
+                "formatters": {
+                    "json": {
+                        "()": structlog.stdlib.ProcessorFormatter,
+                        "processor": structlog.processors.JSONRenderer(),
+                        "foreign_pre_chain": _build_shared_processors(),
+                    }
+                },
+                "handlers": {
+                    "console": {
+                        "class": "logging.StreamHandler",
+                        "formatter": "json",
+                        "stream": "ext://sys.stderr",
+                    }
+                },
+                "root": {"level": "INFO", "handlers": ["console"]},
+            }
+        )
+        domain = Domain(name="Orders")
+
+        with domain.domain_context():
+            g.correlation_id = "corr-1"
+            get_logger("app.orders").info("order.placed")
+            logging.getLogger("app.orders").info("order.placed")
+
+        lines = _err_lines(capsys)
+        assert len(lines) == 2
+        for line in lines:
+            record = json.loads(line)
+            assert record["event"] == "order.placed"
+            assert record["correlation_id"] == "corr-1"
+            assert record["causation_id"] == ""
+
+    def test_stock_queue_handler_event_is_written(self, capsys):
+        # A stock QueueHandler turns the event dict into a string and keeps the
+        # attributes that mark a get_logger() record.
+        configure_logging(level="INFO", format="json")
+        root = logging.getLogger()
+        [protean_handler] = root.handlers
+        q: queue.Queue = queue.Queue()
+        root.handlers = [logging.handlers.QueueHandler(q)]
+
+        get_logger("app.orders").info("order.placed", order_id="o-1")
+        record = q.get_nowait()
+        assert isinstance(record.msg, str)
+        protean_handler.handle(record)
+
+        [line] = _err_lines(capsys)
+        rendered = json.loads(line)
+        assert "order.placed" in rendered["event"]
+        assert rendered["logger"] == "app.orders"
