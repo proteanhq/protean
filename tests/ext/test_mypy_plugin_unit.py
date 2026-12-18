@@ -742,7 +742,8 @@ class TestParentInit:
 
         info = MagicMock()
         info.mro = [MagicMock(), *entries]
-        return [name for name, _ in _generated_init_keywords(info)]
+        keywords, _ = _generated_init_keywords(info)
+        return [name for name, _ in keywords]
 
     def test_generated_keywords_come_from_every_generated_parent(self):
         from mypy.nodes import ARG_NAMED_OPT, ARG_POS, MDEF, SymbolTableNode
@@ -777,6 +778,28 @@ class TestParentInit:
             synthesized=True,
         )
         assert self._generated(mixin, handmade, base) == []
+
+    def test_nearer_init_false_name_drops_a_farther_keyword(self):
+        from mypy.nodes import ARG_NAMED_OPT, ARG_POS
+
+        from protean.ext.mypy_plugin import _generated_init_keywords
+
+        child = self._entry(
+            "app.Child",
+            self._init([ARG_POS, ARG_NAMED_OPT], ["self", "extra"]),
+            synthesized=True,
+        )
+        child.metadata["protean"]["init_false_names"] = ["name"]
+        parent = self._entry(
+            "app.Parent",
+            self._init([ARG_POS, ARG_NAMED_OPT], ["self", "name"]),
+            synthesized=True,
+        )
+        info = MagicMock()
+        info.mro = [MagicMock(), child, parent]
+        keywords, excluded = _generated_init_keywords(info)
+        assert [name for name, _ in keywords] == ["extra"]
+        assert excluded == {"name"}
 
     def test_keywords_follow_the_signature(self):
         from mypy.nodes import ARG_NAMED_OPT, ARG_POS
