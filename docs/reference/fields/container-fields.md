@@ -203,7 +203,8 @@ Protean does not track these changes:
   `OrderedDict`, or to a list or dict inside a tuple.
 
 To mark the entity changed after such a call, assign the field its own value,
-as in `order.tags = order.tags`. That assignment runs only the `frozen` check.
+as in `order.tags = order.tags`. That assignment runs the same checks as any
+other assignment: the `frozen` check, the field's validation and the invariants.
 
 Each in-place call copies the field's whole value and runs its checks. A loop
 of many calls on a long list takes longer than one assignment of the final
