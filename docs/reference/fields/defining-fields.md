@@ -89,10 +89,12 @@ Two declarations lift the rule for a field whose empty value is valid:
 `items = List(content_type=ValueObject(Money))` for a list of value objects
 that may be empty, and `HasMany` for child entities.
 
-An error in a list or set item names the item at the start of its message. A
-list item is named by its position, as in
+An error that Pydantic reports on a list or set item names the item at the
+start of its message. A list item is named by its position, as in
 `item 1: String should have at least 1 character`. A set item is named by its
-value, as in `item '': String should have at least 1 character`.
+value, as in `item '': String should have at least 1 character`. A field
+validator's error, such as the boolean check on a `list[int]`, sits on the
+whole field and names no item.
 
 A `str` field with no `| None` and the default `""` raises
 `IncorrectUsageError` when Protean creates the class. Declare it as
