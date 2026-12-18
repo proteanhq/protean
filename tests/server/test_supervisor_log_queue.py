@@ -10,12 +10,26 @@ from unittest.mock import MagicMock, patch
 import pytest
 import structlog
 
+from protean.domain import Domain
 from protean.server.supervisor import (
     Supervisor,
     _build_queue_listener,
     _install_worker_log_queue,
+    _WorkerQueueHandler,
 )
-from protean.utils.logging import configure_logging, get_logger
+from protean.utils.globals import g
+from protean.utils.logging import (
+    _build_shared_processors,
+    configure_logging,
+    get_logger,
+)
+
+
+class TwoArgError(Exception):
+    """An exception that pickles and then fails to unpickle."""
+
+    def __init__(self, a, b):
+        super().__init__(f"{a}/{b}")
 
 
 @pytest.fixture(autouse=True)
@@ -73,6 +87,9 @@ class TestBuildQueueListener:
 
             assert len(listener.handlers) == 1
             assert isinstance(listener.handlers[0], logging.StreamHandler)
+            assert isinstance(
+                listener.handlers[0].formatter, structlog.stdlib.ProcessorFormatter
+            )
         finally:
             root.handlers = saved
 
@@ -114,8 +131,11 @@ class TestWorkerQueueRendersGetLoggerEventsOnce:
             monkeypatch.delenv(name, raising=False)
         structlog.reset_defaults()
 
-    def _send(self, log) -> dict:
-        configure_logging(level="INFO", format="json")
+    def _send(self, log, configure=None) -> dict:
+        if configure is None:
+            configure_logging(level="INFO", format="json")
+        else:
+            configure()
         supervisor_formatter = logging.getLogger().handlers[0].formatter
         q: queue.Queue = queue.Queue(-1)
         _install_worker_log_queue(q)
@@ -171,6 +191,177 @@ class TestWorkerQueueRendersGetLoggerEventsOnce:
         assert rendered["event"] == "order.placed"
         assert rendered["order_id"] == "o-1"
         assert rendered["logger"] == "app.worker"
+
+    def test_get_logger_exception_crosses_the_queue(self):
+        def log():
+            try:
+                raise ValueError("boom")
+            except ValueError:
+                get_logger("app.worker").exception("order.failed")
+
+        rendered = self._send(log)
+
+        assert rendered["event"] == "order.failed"
+        assert rendered["exception"].count("Traceback (most recent call last)") == 1
+        assert "ValueError: boom" in rendered["exception"]
+
+    def test_dict_keeps_its_structure_around_an_unpicklable_leaf(self):
+        def callback():
+            return None
+
+        rendered = self._send(
+            lambda: get_logger("app.worker").info(
+                "order.placed",
+                details={"ok": 1, "bad": callback, "items": [2, callback]},
+            )
+        )
+
+        assert rendered["details"] == {
+            "ok": 1,
+            "bad": repr(callback),
+            "items": [2, repr(callback)],
+        }
+
+    def test_unpicklable_key_becomes_its_repr(self):
+        key = TwoArgError(1, 2)
+        configure_logging(level="INFO", format="json")
+        q: queue.Queue = queue.Queue(-1)
+        _install_worker_log_queue(q)
+
+        get_logger("app.worker").info("order.placed", details={key: "v"})
+
+        queued = q.get_nowait()
+        assert queued.msg["details"] == {repr(key): "v"}
+
+    def test_value_whose_repr_raises_is_named_by_type(self):
+        class Opaque:
+            def __reduce__(self):
+                raise TypeError("no pickling")
+
+            def __repr__(self):
+                raise RuntimeError("no repr")
+
+        rendered = self._send(
+            lambda: get_logger("app.worker").info("order.placed", thing=Opaque())
+        )
+
+        assert rendered["thing"] == (
+            "<unrepresentable TestWorkerQueueRendersGetLoggerEventsOnce."
+            "test_value_whose_repr_raises_is_named_by_type.<locals>.Opaque>"
+        )
+
+    def test_value_that_fails_to_unpickle_crosses_a_multiprocessing_queue(self):
+        configure_logging(level="INFO", format="json")
+        supervisor_formatter = logging.getLogger().handlers[0].formatter
+        q: multiprocessing.Queue = multiprocessing.Queue(-1)
+        _install_worker_log_queue(q)
+        error = TwoArgError(1, 2)
+
+        get_logger("app.worker").error("order.failed", error=error)
+
+        record = q.get(timeout=5)
+        rendered = json.loads(supervisor_formatter.format(record))
+        assert rendered["event"] == "order.failed"
+        assert rendered["error"] == repr(error)
+
+    def test_dict_config_get_logger_record_carries_correlation_ids(self):
+        def configure():
+            configure_logging(
+                dict_config={
+                    "version": 1,
+                    "disable_existing_loggers": False,
+                    "formatters": {
+                        "json": {
+                            "()": structlog.stdlib.ProcessorFormatter,
+                            "processor": structlog.processors.JSONRenderer(),
+                            "foreign_pre_chain": _build_shared_processors(),
+                        }
+                    },
+                    "handlers": {
+                        "console": {
+                            "class": "logging.StreamHandler",
+                            "formatter": "json",
+                        }
+                    },
+                    "root": {"level": "INFO", "handlers": ["console"]},
+                }
+            )
+
+        def log():
+            with Domain(name="Orders").domain_context():
+                g.correlation_id = "corr-1"
+                get_logger("app.worker").info("order.placed")
+
+        rendered = self._send(log, configure)
+
+        assert rendered["event"] == "order.placed"
+        assert rendered["correlation_id"] == "corr-1"
+
+
+class TestWorkerQueueHandlerPrepare:
+    def _record(self, msg, **attrs) -> logging.LogRecord:
+        return logging.makeLogRecord({"msg": msg, "args": None, **attrs})
+
+    def test_dict_msg_without_logger_attribute_is_formatted_to_a_string(self):
+        handler = _WorkerQueueHandler(queue.Queue())
+
+        prepared = handler.prepare(self._record({"event": "x"}))
+
+        assert prepared.msg == "{'event': 'x'}"
+
+    def test_str_msg_with_logger_attribute_is_formatted_with_its_args(self):
+        handler = _WorkerQueueHandler(queue.Queue())
+
+        prepared = handler.prepare(
+            self._record(
+                "order %s",
+                args=("o-1",),
+                _logger=logging.getLogger("app"),
+                _name="info",
+            )
+        )
+
+        assert prepared.msg == "order o-1"
+
+
+class TestWorkerRecordListenerSurvivesABadRecord:
+    def test_listener_writes_an_error_and_keeps_reading(self):
+        class _FailsOnce(queue.Queue):
+            def __init__(self):
+                super().__init__()
+                self.failed = False
+
+            def get(self, block=True, timeout=None):
+                if not self.failed:
+                    self.failed = True
+                    super().get(block, timeout)
+                    raise TypeError("cannot unpickle")
+                return super().get(block, timeout)
+
+        captured: list[logging.LogRecord] = []
+
+        class _CapturingHandler(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                captured.append(record)
+
+        root = logging.getLogger()
+        saved = list(root.handlers)
+        q = _FailsOnce()
+        try:
+            root.handlers = [_CapturingHandler(level=logging.DEBUG)]
+            listener = _build_queue_listener(q)
+            q.put(logging.makeLogRecord({"msg": "lost", "levelno": logging.INFO}))
+            q.put(logging.makeLogRecord({"msg": "kept", "levelno": logging.INFO}))
+            listener.start()
+            listener.stop()
+        finally:
+            root.handlers = saved
+
+        assert [r.getMessage() for r in captured] == [
+            "A worker log record could not be read: TypeError('cannot unpickle')",
+            "kept",
+        ]
+        assert captured[0].levelno == logging.ERROR
 
 
 class TestSupervisorLogQueueLifecycle:

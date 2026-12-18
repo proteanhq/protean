@@ -25,6 +25,7 @@ from protean.integrations.logging import (
     ProteanCorrelationFilter,
     ProteanRedactionFilter,
     make_redaction_processor,
+    protean_correlation_processor,
 )
 from protean.utils.globals import current_domain, g
 
@@ -228,8 +229,9 @@ def configure_logging(
             ``myapp.log`` and ``myapp_error.log``. ``None`` means ``"protean"``.
         max_bytes: Size in bytes at which a log file rotates.
         backup_count: Number of rotated log files to keep.
-        extra_processors: Structlog processors to insert before the renderer, such
-            as correlation-context injection. The redaction processor runs after
+        extra_processors: Structlog processors to insert before
+            ``ProcessorFormatter.wrap_for_formatter``, such as correlation-context
+            injection. The redaction processor runs after
             them.
         per_logger: Level names by logger name, such as
             ``{"protean.server.engine": "WARNING", "myapp.orders": "DEBUG"}``.
@@ -251,7 +253,7 @@ def configure_logging(
             they write. This includes a filter that a ``dict_config`` declares.
     """
     # The redaction processor goes after the caller's processors. It then masks a
-    # sensitive field that any of them adds before the renderer runs.
+    # sensitive field that any of them adds.
     if redact:
         redaction_proc = make_redaction_processor(redact)
         extra_processors = [*list(extra_processors or []), redaction_proc]
@@ -307,8 +309,13 @@ def _configure_from_dict(
     extra_processors: list[Any] | None,
 ) -> None:
     logging.config.dictConfig(dict_config)
-    # A stdlib dictConfig leaves structlog unset, and get_logger() output would be
-    # malformed.
+    # A stdlib dictConfig leaves structlog unset, and get_logger() would print to
+    # stdout past the dict's handlers. ProcessorFormatter skips foreign_pre_chain
+    # for a get_logger() event, so the correlation ids that the filter below writes
+    # on the record never reach it: the structlog chain adds them instead.
+    extra_processors = list(extra_processors or [])
+    if protean_correlation_processor not in extra_processors:
+        extra_processors.insert(0, protean_correlation_processor)
     _setup_structlog(extra_processors=extra_processors)
     # Every log record carries correlation_id and causation_id, as under
     # Domain.configure_logging().
@@ -897,11 +904,10 @@ def configure_for_testing() -> None:
 def _build_shared_processors(
     extra_processors: list[Any] | None = None,
 ) -> list[Any]:
-    """Build the shared processor chain used by both stdlib and structlog paths.
+    """Build the ``foreign_pre_chain`` that prepares a ``logging.getLogger()`` record.
 
-    This chain runs on every log event — whether it originated from a stdlib
-    ``logging.getLogger()`` call or a structlog ``get_logger()`` call — before
-    the final renderer produces output.
+    ``ProcessorFormatter`` runs it on stdlib records only. A ``get_logger()`` event
+    arrives already processed by the chain that ``_setup_structlog`` configures.
     """
     processors: list[Any] = [
         structlog.stdlib.add_logger_name,
@@ -935,6 +941,26 @@ def _build_renderer(env: str, format: str) -> Any:
     )
 
 
+class _ProteanProcessorFormatter(structlog.stdlib.ProcessorFormatter):
+    """A ``ProcessorFormatter`` that also writes a stringified ``get_logger()`` event.
+
+    The stock ``QueueHandler.prepare()`` turns the event dict in ``record.msg``
+    into a string and keeps the ``_logger`` and ``_name`` attributes that
+    ``wrap_for_formatter`` set. ``ProcessorFormatter`` would then call ``.copy()``
+    on the string and drop the event. This formatter renders such a record as a
+    ``logging.getLogger()`` record, with the string as its ``event``.
+    """
+
+    @override
+    def format(self, record: logging.LogRecord) -> str:
+        if hasattr(record, "_logger") and not isinstance(record.msg, dict):
+            attrs = dict(vars(record))
+            attrs.pop("_logger")
+            attrs.pop("_name", None)
+            record = logging.makeLogRecord(attrs)
+        return super().format(record)
+
+
 def _build_processor_formatter(
     env: str,
     format: str,
@@ -946,7 +972,7 @@ def _build_processor_formatter(
     events (pre-processed by structlog's chain ending in ``wrap_for_formatter``)
     converge here for a single rendering pass.  This avoids double-encoding.
     """
-    return structlog.stdlib.ProcessorFormatter(
+    return _ProteanProcessorFormatter(
         processors=[
             structlog.stdlib.ProcessorFormatter.remove_processors_meta,
             _build_renderer(env, format),

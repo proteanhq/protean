@@ -87,6 +87,8 @@ class TestLogFormatFlag:
         import structlog
 
         change_working_directory_to("test7")
+        # The structlog chain checked below then comes from this invocation.
+        structlog.reset_defaults()
 
         with patch("protean.cli.Engine") as MockEngine:
             mock_engine = MockEngine.return_value
@@ -107,6 +109,10 @@ class TestLogFormatFlag:
             formatter = logging.getLogger().handlers[0].formatter
             assert isinstance(
                 formatter.processors[-1], structlog.processors.JSONRenderer
+            )
+            processors = structlog.get_config()["processors"]
+            assert (
+                processors[-1] is structlog.stdlib.ProcessorFormatter.wrap_for_formatter
             )
 
     def test_log_format_invalid_value(self):
