@@ -530,13 +530,16 @@ class TestSpellings:
         }
 
 
-def test_a_change_inside_the_stored_value_is_not_checked():
+def test_a_change_inside_the_stored_value_is_checked():
     instance = FactoryForms(meta={"ok": 1})
-    moment = datetime.now()
 
-    instance.meta["at"] = moment
+    with pytest.raises(ValidationError) as exc:
+        instance.meta["at"] = datetime.now()
 
-    assert instance.meta == {"ok": 1, "at": moment}
+    assert exc.value.messages == {
+        "meta": ["Value at 'at' is of type datetime, which is not a JSON type"]
+    }
+    assert instance.meta == {"ok": 1}
 
 
 BAD_CONTENT = {"placed": datetime(2026, 1, 1)}

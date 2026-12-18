@@ -289,7 +289,8 @@ range or a generator is stored as a list. A set has no fixed order, so sort it
 before you store it.
 
 The check runs on a bare annotation, an annotation with a default and an
-annotation with `field()`. It runs on build and on assignment, as for `Dict()`.
+annotation with `field()`. It runs on build, on assignment and, on an entity or
+aggregate, on a change inside the stored value, as for `Dict()`.
 An untyped `List()` field keeps unchecked content, also when it is annotated
 `items: list[Any] = List()`.
 
