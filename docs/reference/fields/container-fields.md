@@ -234,6 +234,32 @@ level of the value only.
 same rule, and so does each dict in a nested `List(content_type=List(...))`.
 The list itself may be passed as a tuple or a generator, as for any `List`.
 
+Four free-form JSON annotations follow the same rule and give the same error
+message:
+
+- `dict[str, Any]` holds an object.
+- `list[Any]` holds an array. Each item must be JSON content.
+- `list[dict[str, Any]]` holds an array of objects. Pydantic refuses an item
+  that is not a dict.
+- `dict[str, Any] | list[Any]` holds either, as `Dict()` does. The field
+  refuses a set or a tuple as the whole value.
+
+Each form may add `| None`, and then the field also holds `None`. The list forms
+accept a tuple or a generator as the whole value and store it as a list. The
+check runs on a bare annotation, an annotation with a default and an annotation
+with `field()`. The check runs on build and on assignment, as for `Dict()`.
+
+```python
+# fragment
+class Order(Aggregate):
+    meta: dict[str, Any] = field(default_factory=dict)
+
+
+Order(meta={"placed": datetime.now()})
+# ValidationError: {'meta': ["Value at 'placed' is of type datetime,
+# which is not a JSON type"]}
+```
+
 ### Dict of Value Objects
 
 A `Dict` field can hold a string-keyed `code → value object` map with

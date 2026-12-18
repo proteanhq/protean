@@ -1,9 +1,10 @@
+from datetime import datetime
 from uuid import uuid4
 
 import pytest
 
 from protean import Aggregate, Command, CommandHandler, Event
-from protean.exceptions import IncorrectUsageError
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Identifier, String
 from protean.utils.eventing import Message
 from protean.utils.mixins import handle
@@ -233,3 +234,32 @@ class TestSerializationRoundTrip:
 
         restored = Message.deserialize(msg_dict)
         assert restored.metadata.extensions == {}
+
+
+class TestNonJsonExtensions:
+    def test_enricher_returning_a_datetime_raises(self, test_domain):
+        def add_time(command):
+            return {"at": datetime.now()}
+
+        test_domain.register_command_enricher(add_time)
+        command = Register(user_id=str(uuid4()), email="a@b.com")
+
+        with pytest.raises(ValidationError) as exc_info:
+            test_domain._enrich_command(command, asynchronous=True)
+
+        assert exc_info.value.messages == {
+            "extensions": [
+                "Value at 'at' is of type datetime, which is not a JSON type"
+            ]
+        }
+
+    def test_enricher_returning_a_string_succeeds(self, test_domain):
+        def add_time(command):
+            return {"at": "noon"}
+
+        test_domain.register_command_enricher(add_time)
+        command = Register(user_id=str(uuid4()), email="a@b.com")
+
+        enriched = test_domain._enrich_command(command, asynchronous=True)
+
+        assert enriched._metadata.extensions == {"at": "noon"}
