@@ -67,9 +67,9 @@ dependency to the framework internals. The same edit would produce a diff too
 large to review.
 
 The chosen path is a **pipeline bridge**. `_setup_stdlib_logging` in `src/protean/utils/logging.py` installs a `structlog.stdlib.ProcessorFormatter` on every
-stdlib handler (console + rotating file). Stdlib `LogRecord` objects pass
-through the same shared processor chain as structlog events via the formatter's
-`foreign_pre_chain`. Both kinds of record reach a single renderer:
+stdlib handler (console + rotating file). The formatter's `foreign_pre_chain`
+adds the shared fields to a stdlib `LogRecord`. A structlog event gets the same
+fields from structlog's own processor chain. Both kinds of record reach a single renderer:
 `JSONRenderer` in production and staging, `ConsoleRenderer` with Rich
 tracebacks in development. As a result, the output has the same shape whether a
 call site uses `logging.getLogger()` or `get_logger()`, and the diff stays
