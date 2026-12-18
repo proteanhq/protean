@@ -12,12 +12,12 @@ def make_ref() -> str:
 
 
 class Address(ValueObject):
-    street: str = ""
+    street: str = field(default="", min_length=0)
     ref: str = field(default_factory=make_ref, init=False)
 
 
 class LineItem(Entity):
-    sku: str = ""
+    sku: str = field(default="", min_length=0)
     checked: bool = field(default=False, init=False)
 
 

@@ -78,12 +78,12 @@ class Geo(ValueObject):
 
 
 class Site(ValueObject):
-    city: str = ""
+    city: str = field(default="", min_length=0)
     geo = ValueObjectField(Geo)
 
 
 class Label(ValueObject):
-    name: str = ""
+    name: str = field(default="", min_length=0)
     ref: str = field(default_factory=make_ref, init=False)
 
     def __init__(self, **kwargs):
