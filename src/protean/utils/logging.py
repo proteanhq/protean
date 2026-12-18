@@ -73,9 +73,9 @@ _ACCESS_LOGGER_NAME = "protean.access"
 _ACCESS_LOGGER_PREFIX = _ACCESS_LOGGER_NAME + "."
 
 access_logger = logging.getLogger(_ACCESS_LOGGER_NAME)
-# The FastAPI middleware logs its HTTP wide events here. Because the name is nested
-# under ``protean.access``, tail sampling filters attached to the parent logger
-# propagate naturally.
+# The FastAPI middleware logs its HTTP wide events here. Python does not run a
+# parent logger's filters for a child's records, so ``Domain.configure_logging``
+# attaches the sampling filter to this logger too.
 http_access_logger = logging.getLogger(_ACCESS_LOGGER_NAME + ".http")
 perf_logger = logging.getLogger("protean.perf")
 
@@ -616,7 +616,8 @@ class TailSamplingFilter(logging.Filter):
     """Sample the wide events of ``protean.access`` as stdlib records.
 
     Applies the rules of :class:`TailSamplingProcessor`. Protean attaches the filter
-    to the ``protean.access`` logger, so it runs before any handler sees the record.
+    to the ``protean.access`` and ``protean.access.http`` loggers, so it runs before
+    any handler sees the record.
     Records outside the ``protean.access`` namespace are never dropped and get no
     sampling fields.
 

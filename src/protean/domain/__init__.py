@@ -144,6 +144,7 @@ from protean.utils.logging import (
     _move_redaction_filter_last,
     access_logger,
     configure_logging,
+    http_access_logger,
 )
 from protean.utils.projection_rebuilder import (
     rebuild_all_projections,
@@ -3140,12 +3141,15 @@ class Domain:
         # goes back to the end, on the root logger and on each root handler.
         _move_redaction_filter_last()
 
-        # ``access_logger`` is a stdlib logger, so its wide events never reach
-        # the structlog processors and need their own sampling filter.
-        if sampling_kwargs and not any(
-            isinstance(f, TailSamplingFilter) for f in access_logger.filters
-        ):
-            access_logger.addFilter(TailSamplingFilter(**sampling_kwargs))
+        # The access loggers are stdlib loggers, so their wide events need a
+        # sampling filter of their own. Python skips a parent logger's filters
+        # for a child's records, so ``protean.access.http`` gets its own copy.
+        # Without it, ``TailSamplingProcessor`` in the handler chain would raise
+        # ``DropEvent`` out of the logging call.
+        if sampling_kwargs:
+            for logger in (access_logger, http_access_logger):
+                if not any(isinstance(f, TailSamplingFilter) for f in logger.filters):
+                    logger.addFilter(TailSamplingFilter(**sampling_kwargs))
 
 
 # The helpers below are module functions, because a subclass of ``Domain``

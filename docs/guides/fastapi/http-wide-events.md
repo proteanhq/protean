@@ -185,11 +185,10 @@ for how the IDs propagate across services.
 ## Combine with tail sampling
 
 HTTP requests can have much higher volume than domain operations
-(scanners, health checks, bots). The `protean.access.http` logger is
-nested under `protean.access`, so any
+(scanners, health checks, bots). `Domain.configure_logging` applies the
 [tail sampling config](../server/logging.md#control-wide-event-volume-with-tail-sampling)
-you enable on `protean.access` automatically applies to HTTP wide
-events too.
+to the `protean.access.http` logger as well as to `protean.access`. HTTP
+wide events follow the same sampling rules as the domain wide events.
 
 A common production shape:
 
