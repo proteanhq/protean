@@ -356,7 +356,7 @@ CloudWatch). Competing with log aggregator products is out of scope.
 
 ## Amendment (December 2026): sampling filter on both access loggers
 
-Decision point 4 first said a filter attached to `protean.access` applies to `protean.access.http` too. Python runs a logger's filters only for records logged on that logger, so HTTP wide events reached the root handlers unsampled, and the structlog `TailSamplingProcessor` raised `DropEvent` out of the request. `Domain.configure_logging` now attaches a `TailSamplingFilter` to both loggers. `TailSamplingProcessor` also returns unchanged every stdlib record that `ProcessorFormatter` runs through `foreign_pre_chain`. A record on another logger under `protean.access` then reaches the handlers unsampled, and no logging call raises `DropEvent` (#2673). The two-layer decision is unchanged.
+Decision point 4 first said a filter attached to `protean.access` applies to `protean.access.http` too. Python runs a logger's filters only for records logged on that logger, so HTTP wide events reached the root handlers unsampled, and the structlog `TailSamplingProcessor` raised `DropEvent` out of the request. `Domain.configure_logging` now attaches a `TailSamplingFilter` to both loggers. `TailSamplingProcessor` also returns unchanged every stdlib record that `ProcessorFormatter` runs through `foreign_pre_chain`. A stdlib record on another logger under `protean.access` then reaches the handlers unsampled, and no logging call raises `DropEvent` (#2673). The two-layer decision is unchanged.
 
 ## References
 
