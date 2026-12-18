@@ -993,11 +993,9 @@ def _setup_stdlib_logging(
 ) -> None:
     """Replace the root handlers with handlers that render through structlog.
 
-    Every stdlib handler is given a ``structlog.stdlib.ProcessorFormatter``
-    so that ``logging.getLogger()`` records flow through the same processor
-    chain as ``get_logger()`` events.  This guarantees uniform output shape
-    (JSON in production, colored console in development) regardless of
-    whether the call site uses stdlib or structlog.
+    Every handler gets a ``structlog.stdlib.ProcessorFormatter`` with one
+    renderer, which writes ``logging.getLogger()`` records and ``get_logger()``
+    events alike: JSON in production, colored console in development.
     """
     root = logging.getLogger()
     root.setLevel(numeric_level)
