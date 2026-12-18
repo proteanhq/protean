@@ -1204,8 +1204,9 @@ def field(
             ``dict[str, Any] | list[Any]``, it counts the keys of a dict value
             and the items of a list value.
         min_length: The fewest characters a string allows, the fewest items a
-            list or set holds, or the fewest keys a dict holds. Unlike a
-            required string, a required collection accepts an empty value.
+            list or set holds, or the fewest keys a dict holds. With no
+            ``min_length``, a ``str`` with no ``| None`` refuses ``""``, and a
+            list, set or dict with no default refuses an empty value.
         min_value: The lowest value allowed.
         max_value: The highest value allowed.
         greater_than: A value the field's value must be greater than.

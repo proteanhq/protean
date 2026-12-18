@@ -461,8 +461,10 @@ they count items. On a `dict`, they count keys. On the free-form
 of a list value. `tags: list[str] = field(max_length=2)` refuses three tags,
 and the error is keyed on `tags`.
 
-A required `str` field also gets `min_length=1`. A required collection field
-gets no such bound, so it accepts an empty value.
+A `str` field declared by its annotation with no `| None` also gets
+`min_length=1`, with or without a default. So does a `list`, `set` or `dict`
+field declared by its annotation with no default. A `String()` field gets
+`min_length=1` only when it is required, and a `List()` field gets none.
 
 The IR records the counts of a collection field as `max_length` and
 `min_length`. The generated JSON Schema writes them as `maxItems` and `minItems`
@@ -520,9 +522,10 @@ In [1]: Product(sku="abc", quantity=1, unit_price=Decimal("9.99"))
 ValidationError: {'sku': ["String should match pattern '[A-Z]{3}-\\d{3}'"]}
 ```
 
-A `None` value skips the check. A required `str` field refuses an empty
-string before the check runs, because it also gets `min_length=1`. On an
-optional field, an empty string goes through the check. When
+A `None` value skips the check. A `str` field with no `| None`, or a required
+`String()` field, refuses an empty string before the check runs, because it
+also gets `min_length=1`. A `str | None` field, an optional `String()` field
+and a field with `field(min_length=0)` pass an empty string to the check. When
 the field sanitizes its value, the check runs on the sanitized value. A
 `pattern` that is not a string, such as a compiled `re.Pattern`, or that does
 not compile, raises `IncorrectUsageError` when Protean creates the class. So

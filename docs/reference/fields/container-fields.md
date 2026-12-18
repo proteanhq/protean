@@ -101,7 +101,7 @@ Out[2]:
 
 In [3]: user2 = User(email="jane.doe@gmail.com", roles=[1, 2])
 ...
-ValidationError: {'roles': ['Input should be a valid string', 'Input should be a valid string']}
+ValidationError: {'roles': ['item 0: Input should be a valid string', 'item 1: Input should be a valid string']}
 ```
 
 ### List of Value Objects
