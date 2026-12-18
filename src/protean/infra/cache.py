@@ -543,7 +543,7 @@ class Caches(MutableMapping[str, Cache]):
         assert self._caches is not None
 
         if provider_name not in self._caches:
-            configured = sorted(self._caches.keys())
+            configured = sorted(str(name) for name in self._caches)
             raise ConfigurationError(
                 f"No cache configured with name '{provider_name}'. "
                 f"Configured caches: {', '.join(configured) or 'none'}"

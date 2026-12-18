@@ -489,19 +489,34 @@ class TestTheContainerBuildsCachesOnFirstUse:
     def test_get_connection_lists_every_configured_cache(self):
         domain = Domain(name="Test")
         domain.config["caches"] = {
+            "zeta": {"provider": "memory"},
             "default": {"provider": "memory"},
-            "secondary": {"provider": "memory"},
+            "alpha": {"provider": "memory"},
         }
         caches = Caches(domain)
 
         with pytest.raises(ConfigurationError) as exc:
             caches.get_connection("missing")
 
-        message = str(exc.value)
-        configured = list(caches)
-        assert len(configured) > 1
-        expected = ", ".join(sorted(configured))
-        assert f"Configured caches: {expected}" in message
+        assert str(exc.value) == (
+            "No cache configured with name 'missing'. "
+            "Configured caches: alpha, default, zeta"
+        )
+
+    def test_get_connection_reports_non_string_cache_names(self):
+        domain = Domain(name="Test")
+        domain.config["caches"] = {
+            1: {"provider": "memory"},
+            "default": {"provider": "memory"},
+        }
+        caches = Caches(domain)
+
+        with pytest.raises(ConfigurationError) as exc:
+            caches.get_connection("missing")
+
+        assert str(exc.value) == (
+            "No cache configured with name 'missing'. Configured caches: 1, default"
+        )
 
     def test_get_connection_reports_no_configured_caches(self):
         domain = Domain(name="Test")
