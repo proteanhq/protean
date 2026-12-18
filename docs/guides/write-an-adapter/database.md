@@ -172,14 +172,14 @@ A `SchemaMigrator`, from `protean.port.database`, has five methods:
   list when they agree, and writes nothing to the database.
 
 With `sql=True`, `upgrade` and `downgrade` print the SQL and do not connect.
-Each method raises `ConfigurationError` when the migration tool reports an
-error. For `SCHEMA_MIGRATIONS`, the conformance suite checks `metadata` and
+`migrate`, `upgrade`, `downgrade` and `check` raise `ConfigurationError`
+when the migration tool reports an error. For `SCHEMA_MIGRATIONS`, the conformance suite checks `metadata` and
 `init`. Test the other migrator methods in the adapter's own tests.
 
 ## Write the adapter
 
-Protean's database adapters live in `src/protean/adapters/database/`, one
-module per database. The provider class subclasses `RegisterLookupMixin` and
+Protean's built-in database adapters live in
+`src/protean/adapters/database/`. The provider class subclasses `RegisterLookupMixin` and
 then `DatabasePort`, or the sub-protocol for the flags it declares. It sets
 `name`, `domain` and `config` in its constructor. The PostgreSQL provider
 builds its SQLAlchemy engine in the constructor, and its `get_connection()`
@@ -205,8 +205,9 @@ database's lookup classes, because the memory DAO evaluates every filter:
 Your adapter defines a lookup class for each lookup name and registers it
 with `@YourDatabase.register_lookup` instead.
 
-End the module with a typed assignment of the class to `DatabasePort`, and
-one to each sub-protocol it subclasses, as the built-in providers do. When
+End the module with a typed assignment of the class to `DatabasePort`, as
+the built-in providers do. The example adds one to `RawQueryDatabasePort`,
+the sub-protocol it subclasses. When
 the class leaves a member abstract, mypy reports an error on these lines:
 
 ```python
