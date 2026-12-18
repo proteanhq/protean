@@ -12,7 +12,10 @@ a built-in ``list`` or ``dict``.
 """
 
 import copy
+import dis
+import sys
 from collections.abc import Callable, Iterable
+from types import FrameType
 from typing import Any, Self, SupportsIndex, override
 
 _Operation = Callable[[Any, Callable[[Any], Any]], Any]
@@ -82,6 +85,30 @@ def _same(value: Any) -> Any:
     return value
 
 
+def _write_back_site(frame: FrameType) -> tuple[FrameType, int] | None:
+    """Return ``frame`` and the offset of the store that ends its augmented assignment.
+
+    Returns ``None`` when ``frame`` is not running an augmented assignment,
+    as for a direct ``__iadd__`` call, or when the statement stores the result
+    to a local name.
+    """
+    instructions = dis.get_instructions(frame.f_code)
+    for instruction in instructions:
+        if instruction.offset == frame.f_lasti:
+            break
+    else:
+        return None
+    if instruction.opname != "BINARY_OP":
+        return None
+    # Python puts the result in place on the stack, then stores it.
+    for instruction in instructions:
+        if instruction.opname in ("STORE_ATTR", "STORE_SUBSCR"):
+            return frame, instruction.offset
+        if instruction.opname != "SWAP":
+            return None
+    return None
+
+
 class _Tracked:
     """The binding of a container to its entity and field."""
 
@@ -94,25 +121,26 @@ class _Tracked:
     _owner: Any
     _field: str
     _top: Any
-    # Set by ``+=``, ``*=`` and ``|=`` after the change passed its checks.
-    # Python then assigns the container back to where it was read from, and
-    # that assignment takes the flag instead of checking the change again.
-    _write_back: bool
+    # Set by ``+=``, ``*=`` and ``|=`` after the change passed its checks,
+    # when the statement ends by storing the container to an attribute or an
+    # item. It holds the frame that runs the statement and the offset of that
+    # store, so only that store takes it instead of checking the change again.
+    _write_back: tuple[FrameType, int] | None
 
-    def _set_write_back(self, pending: bool) -> None:
+    def _set_write_back(self, site: tuple[FrameType, int] | None) -> None:
         # The slot is declared on the subclasses, because ``list`` and
         # ``dict`` cannot share a base that declares one.
-        object.__setattr__(self, "_write_back", pending)
+        object.__setattr__(self, "_write_back", site)
 
-    def _changed_in_place(self) -> Self:
-        self._set_write_back(True)
+    def _changed_in_place(self, frame: FrameType) -> Self:
+        self._set_write_back(_write_back_site(frame))
         return self
 
     def _take_write_back(self) -> bool:
-        """Return whether the last call was ``+=``, ``*=`` or ``|=``, and clear it."""
-        pending = getattr(self, "_write_back", False)
-        self._set_write_back(False)
-        return pending
+        """Return whether this store ends a ``+=``, ``*=`` or ``|=`` on the container, and clear it."""
+        site = getattr(self, "_write_back", None)
+        self._set_write_back(None)
+        return site is not None and site[0].f_lasti == site[1]
 
     def _bound_to(self, owner: Any, field: str) -> bool:
         return getattr(self, "_owner", None) is owner and self._field == field
@@ -133,7 +161,7 @@ class _Tracked:
         A container that no longer belongs to its field runs ``operation`` on
         itself, as a built-in ``list`` or ``dict`` would.
         """
-        self._set_write_back(False)
+        self._set_write_back(None)
         owner = getattr(self, "_owner", None)
         if owner is None or owner.__dict__.get(self._field) is not self._top:
             return operation(self, _same)
@@ -219,12 +247,12 @@ class _TrackedList(_Tracked, list[Any]):
     @override
     def __iadd__(self, items: Iterable[Any]) -> Self:
         self.extend(items)
-        return self._changed_in_place()
+        return self._changed_in_place(sys._getframe(1))
 
     @override
     def __imul__(self, count: SupportsIndex) -> Self:
         self._change(lambda c, prepare: list.__imul__(c, count))
-        return self._changed_in_place()
+        return self._changed_in_place(sys._getframe(1))
 
     @override
     def __setitem__(self, index: Any, value: Any) -> None:
@@ -305,7 +333,7 @@ class _TrackedDict(_Tracked, dict[Any, Any]):
     @override
     def __ior__(self, other: Any) -> Self:
         self.update(other)
-        return self._changed_in_place()
+        return self._changed_in_place(sys._getframe(1))
 
 
 def _written_back(container: Any, key: Any, value: Any) -> bool:

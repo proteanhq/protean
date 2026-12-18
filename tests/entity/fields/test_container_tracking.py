@@ -348,6 +348,25 @@ class TestFailedChange:
         assert exc.value.messages == {"tags": ["locked"]}
         assert guarded.state_.is_changed is False
 
+    def test_self_assignment_after_augmenting_a_local_alias_runs_the_checks(self):
+        guarded = _loaded(PreGuarded, tags=["a"])
+        held = guarded.tags
+        held += ["x"]
+
+        with pytest.raises(ValidationError) as exc:
+            guarded.tags = guarded.tags
+
+        assert exc.value.messages == {"tags": ["locked"]}
+
+    def test_self_assignment_after_a_direct_iadd_call_runs_the_checks(self):
+        guarded = _loaded(PreGuarded, tags=["a"])
+        guarded.tags.__iadd__(["x"])
+
+        with pytest.raises(ValidationError) as exc:
+            guarded.tags = guarded.tags
+
+        assert exc.value.messages == {"tags": ["locked"]}
+
     def test_setting_an_item_to_itself_is_a_change(self):
         post = _loaded(Post, tags=["a"])
 
