@@ -46,8 +46,8 @@ A field can state its type as a plain Python annotation:
 
 A bare annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or
 `datetime` builds a field with the checks of the matching field function. So
-does a `list` of one of these types, or a `dict` with `str` keys and values of
-one of these types. `born_on: date` declares the same field as
+does a `list` or `set` of one of these types, or a `dict` with `str` keys and
+values of one of these types. `born_on: date` declares the same field as
 `born_on: Date(required=True)`. A bare `int` or `float` field refuses `True`
 and `False`.
 
