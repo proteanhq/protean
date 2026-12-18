@@ -98,5 +98,5 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
 !!! seealso "See also"
     - [Adapters Reference](../../reference/adapters/index.md): Provider-specific
       configuration and field types.
-    - [Custom Databases](../../reference/adapters/database/custom-databases.md):
-      Building your own database adapter.
+    - [Write a Database Adapter](../write-an-adapter/database.md):
+      Add a database adapter to Protean.

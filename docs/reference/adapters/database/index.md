@@ -276,8 +276,8 @@ provider = "dynamodb"
 database_uri = "dynamodb://localhost:8000"
 ```
 
-See [Building Custom Database Adapters](./custom-databases.md) for a complete
-guide.
+[Write a Database Adapter](../../../guides/write-an-adapter/database.md) shows how to add a
+database adapter to Protean.
 
 ## Required Lookups
 
@@ -397,7 +397,7 @@ it or remove tables from it.
 - Configure a specific provider: [Memory](./memory.md),
   [SQLite](./sqlite.md), [PostgreSQL](./postgresql.md), [MSSQL](./mssql.md),
   [Elasticsearch](./elasticsearch.md)
-- [Build a custom database adapter](./custom-databases.md) for other
+- [Write a database adapter](../../../guides/write-an-adapter/database.md) for other
   technologies
 - [Test adapter conformance](../../testing/conformance.md) against the generic
   test suite

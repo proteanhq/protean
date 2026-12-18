@@ -70,7 +70,7 @@ Databases, brokers, event stores, and caches plug in through a public port
 contract and are verified by a conformance suite. Adapters live in their own
 packages, owned by their authors, rather than in the core, so you can extend
 Protean without touching it. See
-[Building Adapters](../reference/adapters/building-adapters.md) to get started.
+[Write an Adapter](../guides/write-an-adapter/index.md) to get started.
 
 ### Improve documentation
 

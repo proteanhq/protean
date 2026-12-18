@@ -1,0 +1,291 @@
+# Write a Database Adapter
+
+To add a database adapter to Protean, you implement the database Ports,
+register the adapter and run the database conformance suite against it. The
+worked example is `DelegatingDatabase`, an adapter that passes every call to
+the memory database. Each member forwards its call in one statement, so you
+can see the shape of the adapter and replace each delegate call with a call
+to your database's client.
+
+---
+
+## What does the adapter implement?
+
+A database adapter implements four Ports, each a `typing.Protocol`:
+
+- `DatabasePort`, in `protean.port.database`, is the provider. It holds the
+  connection settings of one database, returns sessions and builds a DAO and
+  a database model for each entity.
+- `DAOPort`, in `protean.port.dao`, is the data access object (DAO). It reads
+  and writes the rows of one entity class.
+- `DatabaseModelPort`, in `protean.port.database`, is the database model. It
+  converts an entity to a storage record and back.
+- `LookupPort`, in `protean.port.dao`, is one comparison in a filter, such as
+  `exact` or `icontains`.
+
+Protean wraps the provider in its `Database` service, which
+`domain.databases[<name>]` returns, and wraps each DAO in its `DAO` service.
+Repositories and the query API call the services. The services open and end
+sessions and check capabilities before they call the adapter.
+
+The provider implements these members:
+
+- `capabilities`, a property that returns the behaviours the database supports
+- `get_session` and `new_session`, which return a session that a Unit of Work
+  holds or a new session for one standalone operation
+- `commit` and `rollback`, which end a session's transaction
+- `get_connection`, which returns the database's native client
+- `ping` and `health`, for connection checks
+- `dao_for` and `model_for`, which build the DAO and the database model of an
+  entity
+- `clear`, which deletes every record, for test runs only
+
+`flush`, `close`, `create_schema` and `drop_schema` have defaults that do
+nothing. Override `flush` when the database runs a session's writes before
+the commit, and `close` when the provider holds connections. Override
+`create_schema` and `drop_schema` when the database keeps tables or indices.
+
+The provider class also sets `database_type`, a short name for the database,
+such as `"postgresql"`. A repository or a database model that a user
+registers with `database_type="..."` serves only the providers with that
+`database_type`. `Domain.init()` raises `ConfigurationError` when a
+repository or a database model names a `database_type` that no registered
+adapter has.
+
+The constructor takes `(name, domain, config)`, where `name` is the
+database's name in the domain configuration and `config` is its
+`[databases.<name>]` table. The Protocol's constructor does not store them,
+so the adapter sets `name`, `domain` and `config` itself.
+
+`dao_for(entity_cls, model_cls)` returns a new DAO for the entity. The DAO's
+constructor takes `(provider, entity_cls, database_model_cls)` and sets those
+three attributes and `schema_name`, the table or index that holds the
+entity's rows. Each DAO member that touches stored rows takes the session as
+its first argument. The DAO runs the operation in that session and leaves
+the session open. It never commits, rolls back or closes it. The DAO of a
+store with no transactions ignores the session and writes at once, as the
+Elasticsearch adapter does.
+
+`model_for(entity_cls, model_cls=None)` returns the database model class for
+the entity. It builds a model from the entity's fields when `model_cls` is
+`None`, and adds the adapter's internals to a model the user defined. It
+caches the class for each entity. The model class subclasses the
+`DatabaseModel` base, importable from `protean`, and implements
+`from_entity`. The base implements `to_entity` and `to_records`, and its
+`_entity_to_dict()` helper converts an entity's value objects, shadow fields
+and associations to a flat dictionary for `from_entity`.
+
+Each lookup class subclasses `LookupPort`. Its constructor sets `source`,
+`target` and `database_model_cls`, and its `lookup_name` is the name a filter
+uses after `__`. The provider class subclasses `RegisterLookupMixin`, from
+`protean.utils.query`, before the Port. The mixin implements `get_lookup` and
+`get_lookups`, and its `register_lookup` class method registers a lookup
+class on the provider. Every provider registers the [required
+lookups](../../reference/adapters/database/index.md#required-lookups). The
+database registry raises `ConfigurationError` for a provider class that
+lacks one of them.
+
+The [`DatabasePort` reference](../../api/ports/database.md) lists each
+member's signature and what it returns or raises, for the four Ports and
+their sub-protocols.
+
+## Declare capabilities
+
+The `capabilities` property returns a `DatabaseCapabilities` flag. Each flag
+is a behaviour, such as `OPTIMISTIC_LOCKING`: a write with a stale version
+raises and writes nothing. The flags are independent, so a provider can
+declare any combination of them. Named sets, such as `RELATIONAL`, combine
+the flags most providers of one kind declare.
+
+Some flags need a sub-protocol. A provider that declares one of these flags
+subclasses the sub-protocol, or its DAO class does, as this table shows:
+
+| Flag | Sub-protocol | Subclassed by | Members |
+|------|--------------|---------------|---------|
+| `RAW_QUERIES` | `RawQueryDatabasePort` | Provider | `raw(query, data=None)` |
+| `RAW_QUERIES` | `RawQueryDAOPort` | DAO | `raw(session, query, data=None)` |
+| `SCHEMA_MIGRATIONS` | `SchemaMigrationDatabasePort` | Provider | `metadata`, `schema_migrator(directory)` |
+| `NATIVE_CLAIM` | `NativeClaimPort` | DAO | `claim` |
+| `FILTERED_CLAIM_CANDIDATES` | `ClaimCandidatesPort` | DAO | `claim_candidates` |
+| `BOUNDED_DELETE` | `BoundedDeletePort` | DAO | `delete_top` |
+| `INSERT_IF_ABSENT` | `InsertIfAbsentPort` | DAO | `insert_if_absent`, `update_if_absent` |
+
+`Domain.init()` raises `ConfigurationError` when a provider declares
+`RAW_QUERIES` or `SCHEMA_MIGRATIONS` and does not subclass the provider's
+sub-protocol. The `DAO` service raises `ConfigurationError` when it is built
+for an entity whose DAO class does not subclass the DAO sub-protocol of a
+declared flag. For `NATIVE_CLAIM`, `FILTERED_CLAIM_CANDIDATES`,
+`BOUNDED_DELETE` and `INSERT_IF_ABSENT`, the `DAO` service calls the DAO's
+member only when the provider declares the flag. Without the flag, the
+service runs a portable claim, delete or check-then-write that works on
+every database.
+
+Declare only the flags the database supports. The conformance suite runs the
+tests a flag gates only when the adapter declares that flag, so a flag the
+database does not support fails those tests.
+
+The example's `capabilities` property, in the next section, returns the
+memory database's flags: `IN_MEMORY`, `BOUNDED_DELETE` and
+`INSERT_IF_ABSENT`. `IN_MEMORY` includes `RAW_QUERIES`, so the example
+subclasses `RawQueryDatabasePort`. Its `dao_for` returns the memory
+database's DAO, which subclasses `RawQueryDAOPort`, `BoundedDeletePort` and
+`InsertIfAbsentPort`. The memory database does not declare `TRANSACTIONS`,
+`SCHEMA_MANAGEMENT`, `CONNECTION_POOLING`, `SCHEMA_MIGRATIONS`,
+`NATIVE_JSON`, `NATIVE_ARRAY`, `NATIVE_CLAIM` or
+`FILTERED_CLAIM_CANDIDATES`, so the conformance suite skips their tests.
+[Database Capabilities](../../reference/adapters/database/index.md#database-capabilities)
+describes every flag and which built-in provider declares it.
+
+### Support schema migrations
+
+The `protean db init`, `migrate`, `upgrade`, `downgrade` and `check`
+commands work only with a provider that declares `SCHEMA_MIGRATIONS`.
+`RELATIONAL` does not include the flag, so a provider adds it to the set it
+returns:
+
+```python
+# fragment
+@property
+def capabilities(self) -> DatabaseCapabilities:
+    return DatabaseCapabilities.RELATIONAL | DatabaseCapabilities.SCHEMA_MIGRATIONS
+```
+
+A provider that declares the flag subclasses `SchemaMigrationDatabasePort`
+and implements two members:
+
+- `metadata`, a property that returns the SQLAlchemy `MetaData` holding every
+  table the provider owns
+- `schema_migrator(directory)`, which returns a `SchemaMigrator` that keeps
+  its history in `directory`
+
+A `SchemaMigrator`, from `protean.port.database`, has five methods:
+
+- `init(domain_path)` creates the migrations folder. It raises
+  `ConfigurationError` when the folder exists and is not empty.
+- `migrate(message)` writes a migration from the change between the domain's
+  tables and the database, and returns the file's path. It returns `None`
+  and writes no file when they do not differ.
+- `upgrade(revision="head", sql=False)` applies migrations up to `revision`.
+- `downgrade(revision, sql=False)` reverts migrations down to `revision`.
+- `check()` returns one line per difference between the database and the
+  domain's tables, such as `add_column order.discount`. It returns an empty
+  list when they agree, and writes nothing to the database.
+
+With `sql=True`, `upgrade` and `downgrade` print the SQL and do not connect.
+Each method raises `ConfigurationError` when the migration tool reports an
+error. For `SCHEMA_MIGRATIONS`, the conformance suite checks `metadata` and
+`init`. Test the other migrator methods in the adapter's own tests.
+
+## Write the adapter
+
+Protean's database adapters live in `src/protean/adapters/database/`, one
+module per database. The provider class subclasses `RegisterLookupMixin` and
+then `DatabasePort`, or the sub-protocol for the flags it declares. It sets
+`name`, `domain` and `config` in its constructor. The PostgreSQL provider
+builds its SQLAlchemy engine in the constructor, and its `get_connection()`
+returns a SQLAlchemy session. Each member keeps the signature the Port gives it. The
+example forwards every call to the memory database:
+
+```python
+--8<-- "guides/write-an-adapter/database/delegating_provider/__init__.py:class"
+```
+
+The example sets `database_type = "memory"` because its delegate is the
+memory database. The memory database's raw queries take a JSON filter, and
+the raw-query tests in the conformance suite pick that query language by
+`database_type`. Your adapter sets its own database's name.
+
+Register the lookups after the class. The example registers the memory
+database's lookup classes, because the memory DAO evaluates every filter:
+
+```python
+--8<-- "guides/write-an-adapter/database/delegating_provider/__init__.py:lookups"
+```
+
+Your adapter defines a lookup class for each lookup name and registers it
+with `@YourDatabase.register_lookup` instead.
+
+End the module with a typed assignment of the class to `DatabasePort`, and
+one to each sub-protocol it subclasses, as the built-in providers do. When
+the class leaves a member abstract, mypy reports an error on these lines:
+
+```python
+--8<-- "guides/write-an-adapter/database/delegating_provider/__init__.py:port-check"
+```
+
+## Register it with an entry point
+
+A `register()` function adds the adapter to the database registry,
+`protean.infra.databases`, under the name a domain configuration uses as
+`provider`:
+
+```python
+--8<-- "guides/write-an-adapter/database/delegating_provider/__init__.py:register"
+```
+
+Protean calls `register()` through an entry point in the `protean.databases`
+group the first time it looks up a database name. Add the entry-point line
+to the `[project.entry-points."protean.databases"]` table in Protean's
+`pyproject.toml`:
+
+```toml
+--8<-- "guides/write-an-adapter/database/entry-points.toml"
+```
+
+After you edit `pyproject.toml`, run `uv sync --all-extras --all-groups`.
+The installed package then lists the new entry point.
+
+The example module also calls `register()` when it is imported, so a test
+run can load it with `-p delegating_provider`. Leave that call out of your
+adapter.
+
+The PostgreSQL provider needs an optional extra, the `sqlalchemy` library.
+Its module imports the library at the top, so loading the entry point raises
+`ImportError` when the extra is not installed, and Protean skips that entry
+point. A domain that names the provider then fails as for any unknown name.
+
+## Run the conformance suite
+
+The database conformance suite checks the adapter against the Ports and
+against each flag it declares. Run it from a source checkout of Protean. The
+suite is in `tests/conformance/database/`. The wheel that
+`pip install protean` fetches does not include the `tests/` folder.
+
+```shell
+protean test test-adapter --port database --provider <name>
+```
+
+`<name>` is the name `register()` uses. The command prints a row for the
+tests that need no flag and a row for each flag the adapter declares. Each
+flag the adapter does not declare shows as `SKIP (not declared)`. When the
+database needs a connection URI or other settings, pass `--uri` or
+`--config`. The suite deletes every record after each test, so point it only
+at a test database.
+
+The command finds the adapter through its entry point, so the adapter must be
+installed. The example is not installed, so its test run puts the example's
+folder on `PYTHONPATH` and loads the module as a pytest plugin:
+
+```shell
+PYTHONPATH=docs_src/guides/write-an-adapter/database \
+    python -m pytest tests/conformance/database -p delegating_provider \
+    --port database --adapter delegating_memory
+```
+
+[Adapter Conformance Testing](../../reference/testing/conformance.md#cli-protean-test-test-adapter)
+lists every option of the command.
+
+## Configure it in `domain.toml`
+
+A domain selects the adapter by its registered name in a
+`[databases.<name>]` table. Every domain has a `default` database:
+
+```toml
+--8<-- "guides/write-an-adapter/database/domain.toml"
+```
+
+Protean passes the whole table, `provider` included, to the adapter's
+constructor as `config`. The adapter reads its own settings from it, such as
+the `database_uri` the PostgreSQL provider reads.
+[Configuration](../../reference/adapters/database/index.md#configuration)
+lists the options of the built-in providers.

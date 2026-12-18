@@ -223,10 +223,11 @@ in detail.
 
 ### Write an Adapter
 
-- [Write an Adapter](./guides/write-an-adapter/index.md): Add an adapter to Protean itself. The section has guides for event stores, caches and brokers.
+- [Write an Adapter](./guides/write-an-adapter/index.md): Add an adapter to Protean itself. The section has guides for event stores, caches, brokers and databases.
 - [Write an Event-Store Adapter](./guides/write-an-adapter/event-store.md): Implement `EventStorePort`, register the adapter, and run the event-store conformance suite.
 - [Write a Cache Adapter](./guides/write-an-adapter/cache.md): Implement `CachePort`, register the adapter, and run the cache conformance suite.
 - [Write a Broker Adapter](./guides/write-an-adapter/broker.md): Implement `BrokerPort`, register the adapter, and run the broker conformance suite.
+- [Write a Database Adapter](./guides/write-an-adapter/database.md): Implement the database Ports, register the adapter, and run the database conformance suite.
 
 ---
 
@@ -314,7 +315,6 @@ dependencies.
 - [MySQL](./reference/adapters/database/mysql.md): SQLAlchemy and PyMySQL adapter for MySQL and MariaDB.
 - [MSSQL](./reference/adapters/database/mssql.md): SQLAlchemy and pyodbc adapter for Microsoft SQL Server.
 - [Elasticsearch](./reference/adapters/database/elasticsearch.md): Document store adapter for search and analytics.
-- [Custom Database Adapters](./reference/adapters/database/custom-databases.md): Build your own database adapter with entry-point registration.
 
 ### Brokers
 
@@ -458,4 +458,3 @@ Design reasoning and internal architecture for contributors and advanced users.
 - [Testing Protean](./community/contributing/testing.md): Test strategy, fixtures, and running the suite.
 - [Writing Docstrings and Comments](./community/contributing/docstrings.md): When Protean code gets a docstring or a comment, how each reads, and the ruff rules that check them.
 - [Mutation Testing](./community/contributing/mutation-testing.md): Find under-asserted code paths with `make mutation` and close them with new tests.
-- [Building Adapters](./reference/adapters/building-adapters.md): Overview of creating custom adapters for databases, brokers, event stores, and caches with links to per-port guides.

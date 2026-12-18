@@ -318,7 +318,7 @@ need by what you're trying to accomplish.
 | Write an event-store adapter                    | [Write an Event-Store Adapter](./guides/write-an-adapter/event-store.md) |
 | Write a cache adapter                           | [Write a Cache Adapter](./guides/write-an-adapter/cache.md) |
 | Write a broker adapter                          | [Write a Broker Adapter](./guides/write-an-adapter/broker.md) |
-| Build a custom database adapter                 | [Custom Databases](./reference/adapters/database/custom-databases.md) |
+| Write a database adapter                        | [Write a Database Adapter](./guides/write-an-adapter/database.md) |
 | Check what capabilities a database supports     | [Database Capabilities](./reference/adapters/database/index.md#database-capabilities) |
 | Test a custom adapter for conformance           | [Conformance Testing](./reference/testing/conformance.md) |
 

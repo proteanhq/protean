@@ -1,0 +1,409 @@
+"""Import the example's ``delegating_provider`` package by name from ``sys.path``.
+
+The database registry stores an adapter by its dotted import path.
+"""
+
+import importlib
+import os
+import re
+import subprocess
+import sys
+import tomllib
+from collections.abc import Iterator
+
+import pytest
+
+from tests.docs.support import (
+    DOCS,
+    DOCS_SRC,
+    REPO_ROOT,
+    domain_from_config,
+    outcome_counts,
+)
+
+_EXAMPLE = DOCS_SRC / "guides" / "write-an-adapter" / "database"
+if str(_EXAMPLE) not in sys.path:
+    sys.path.insert(0, str(_EXAMPLE))
+
+import delegating_provider
+
+from protean import Aggregate
+from protean.adapters.database.memory import MemoryDatabase
+from protean.domain import Domain
+from protean.fields import String
+from protean.infra.registry import databases
+from protean.port.dao import REQUIRED_LOOKUPS
+from protean.port.database import (
+    DatabaseCapabilities,
+    DatabasePort,
+    RawQueryDatabasePort,
+)
+from tests.shared import provider_adapter
+from tests.support.snippets import extract_toml_blocks
+
+pytestmark = pytest.mark.no_test_domain
+
+# Importing the example registers it, and every xdist worker imports this
+# module at collection. Other tests read the registry's list of names, so the
+# name is removed here and registered only while this module's tests run.
+databases._paths.pop("delegating_memory", None)
+
+# The suite runs in under a minute. The limit stops a run that hangs.
+_CONFORMANCE_TIMEOUT = 300
+
+_PAGE = DOCS / "guides" / "write-an-adapter" / "database.md"
+
+# The retired pages, built from parts so that this file does not match its own
+# search.
+_RETIRED_PAGES = ["custom" + "-databases", "building" + "-adapters"]
+
+# Every guide under docs/guides/write-an-adapter/ has these sections, in this
+# order.
+_SECTIONS = [
+    "What does the adapter implement?",
+    "Declare capabilities",
+    "Write the adapter",
+    "Register it with an entry point",
+    "Run the conformance suite",
+    "Configure it in `domain.toml`",
+]
+
+# For each flag that unlocks a sub-protocol and that the memory database
+# declares, a node id prefix that matches only tests needing the flag, from
+# the markers in tests/conformance/database/.
+_DECLARED_FLAG_TESTS = {
+    DatabaseCapabilities.RAW_QUERIES: "test_raw_queries.py::TestRawQueries::",
+    DatabaseCapabilities.BOUNDED_DELETE: (
+        "test_bulk_operations.py::TestDeleteTop::"
+        "test_a_bounded_delete_provider_runs_the_dao_delete_top"
+    ),
+    DatabaseCapabilities.INSERT_IF_ABSENT: (
+        "test_save_if_absent.py::TestSaveIfAbsentBesideALiveWriter::"
+    ),
+}
+
+# Each sub-protocol the page names, with the flag that unlocks it.
+_SUB_PROTOCOLS = [
+    ("RawQueryDatabasePort", "RAW_QUERIES"),
+    ("RawQueryDAOPort", "RAW_QUERIES"),
+    ("SchemaMigrationDatabasePort", "SCHEMA_MIGRATIONS"),
+    ("NativeClaimPort", "NATIVE_CLAIM"),
+    ("ClaimCandidatesPort", "FILTERED_CLAIM_CANDIDATES"),
+    ("BoundedDeletePort", "BOUNDED_DELETE"),
+    ("InsertIfAbsentPort", "INSERT_IF_ABSENT"),
+]
+
+
+def _run_conformance_suite() -> subprocess.CompletedProcess[str]:
+    """Run the database suite against the example, as a contributor would."""
+    pythonpath = [str(_EXAMPLE)]
+    if os.environ.get("PYTHONPATH"):
+        pythonpath.append(os.environ["PYTHONPATH"])
+    # The outer run's pytest and xdist settings must not reach the child run.
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith("PYTEST_") and name != "PROTEAN_ENV"
+    }
+    env["PYTHONPATH"] = os.pathsep.join(pythonpath)
+    try:
+        return _run_pytest(env)
+    except subprocess.TimeoutExpired as exc:
+        # pytest shows the exception message and not its attributes, so the
+        # output the child wrote so far goes into the message.
+        output = _text(exc.stdout) + _text(exc.stderr)
+        raise TimeoutError(
+            f"The conformance run took longer than {_CONFORMANCE_TIMEOUT}s. "
+            f"Output so far:\n{output}"
+        ) from exc
+
+
+def _text(stream: str | bytes | None) -> str:
+    if isinstance(stream, bytes):
+        return stream.decode(errors="replace")
+    return stream or ""
+
+
+def _run_pytest(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "tests/conformance/database",
+            "-p",
+            "delegating_provider",
+            "--port",
+            "database",
+            "--adapter",
+            "delegating_memory",
+            "-p",
+            "no:cacheprovider",
+            "-p",
+            "no:randomly",
+            "-q",
+            "-rA",
+        ],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=_CONFORMANCE_TIMEOUT,
+    )
+
+
+def _section(heading: str) -> str:
+    text = _PAGE.read_text(encoding="utf-8")
+    return text.split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
+
+
+class Customer(Aggregate):
+    name = String(max_length=50, required=True)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def registered_example() -> Iterator[None]:
+    delegating_provider.register()
+    yield
+    databases._paths.pop("delegating_memory", None)
+
+
+@pytest.fixture(scope="module")
+def conformance_run() -> subprocess.CompletedProcess[str]:
+    return _run_conformance_suite()
+
+
+@pytest.fixture
+def domain(tmp_path) -> Iterator[Domain]:
+    domain = domain_from_config(
+        "guides/write-an-adapter/database/domain.toml", tmp_path
+    )
+    domain.register(Customer)
+    try:
+        domain.init(traverse=False)
+        with domain.domain_context():
+            yield domain
+    finally:
+        # Customer belongs to one live domain at a time, so a failed init must
+        # release it too
+        domain.close()
+
+
+def test_conformance_suite_passes_against_the_example(conformance_run):
+    output = conformance_run.stdout + conformance_run.stderr
+
+    assert conformance_run.returncode == 0, output
+    counts = outcome_counts(conformance_run)
+    assert counts.get("passed", 0) > 0, output
+    assert "failed" not in counts and "errors" not in counts, output
+
+
+def test_conformance_run_skips_exactly_the_flags_the_example_leaves_out(
+    conformance_run, domain
+):
+    declared = provider_adapter(domain).capabilities
+
+    # Iterating a Flag yields its single flags only, not composites like
+    # BASIC_STORAGE.
+    for flag in DatabaseCapabilities:
+        # Whole words, so that FILTER does not match FILTERED_CLAIM_CANDIDATES
+        skip_line = re.compile(rf"delegating_memory does not declare {flag.name}\b")
+        if flag in declared:
+            assert not skip_line.search(conformance_run.stdout), flag.name
+        else:
+            # The suite reports a flag the example does not declare as a skip.
+            # Seeing that line shows the check above reads the real skip text.
+            assert skip_line.search(conformance_run.stdout), flag.name
+
+
+def test_conformance_run_executes_the_tests_the_declared_flags_gate(
+    conformance_run, domain
+):
+    declared = provider_adapter(domain).capabilities
+
+    for flag, prefix in _DECLARED_FLAG_TESTS.items():
+        assert flag in declared, flag.name
+        passed_line = f"PASSED tests/conformance/database/{prefix}"
+        assert passed_line in conformance_run.stdout, flag.name
+
+
+def test_example_declares_the_memory_database_flags(domain):
+    adapter = provider_adapter(domain)
+
+    assert adapter.capabilities == (
+        DatabaseCapabilities.IN_MEMORY
+        | DatabaseCapabilities.BOUNDED_DELETE
+        | DatabaseCapabilities.INSERT_IF_ABSENT
+    )
+    assert adapter.capabilities == adapter._delegate.capabilities
+
+
+def test_domain_toml_builds_the_example_adapter(domain):
+    adapter = provider_adapter(domain)
+
+    assert isinstance(adapter, delegating_provider.DelegatingDatabase)
+    assert isinstance(adapter._delegate, MemoryDatabase)
+
+
+def test_adapter_stores_its_name_domain_and_config(domain):
+    adapter = provider_adapter(domain)
+
+    assert adapter.name == "default"
+    assert adapter.domain is domain
+    assert adapter.config["provider"] == "delegating_memory"
+
+
+def test_entry_point_names_the_register_function():
+    path = _EXAMPLE / "entry-points.toml"
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+
+    target = data["project"]["entry-points"]["protean.databases"]["delegating_memory"]
+    assert target == "delegating_provider:register"
+
+    module_name, attribute = target.split(":")
+    resolved = getattr(importlib.import_module(module_name), attribute)
+    assert resolved is delegating_provider.register
+
+
+def test_registry_loads_the_example_class():
+    provider_cls = databases.get("delegating_memory")
+
+    assert provider_cls is delegating_provider.DelegatingDatabase
+    assert set(provider_cls.get_lookups()) >= REQUIRED_LOOKUPS
+
+
+def test_example_implements_every_port_member():
+    cls = delegating_provider.DelegatingDatabase
+
+    assert cls.__abstractmethods__ == frozenset()
+    assert RawQueryDatabasePort in cls.__mro__
+
+
+def test_example_forwards_every_member_including_the_defaults():
+    # The constructor sets these three, and the lookup mixin implements the
+    # two lookup members.
+    inherited = {"name", "domain", "config", "get_lookup", "get_lookups"}
+    members = {
+        name
+        for cls in (DatabasePort, RawQueryDatabasePort)
+        for name in vars(cls)
+        if not name.startswith("_")
+    } | set(DatabasePort.__annotations__)
+    assert {"flush", "close", "create_schema", "drop_schema", "raw"} <= members
+
+    missing = sorted(
+        members - inherited - set(vars(delegating_provider.DelegatingDatabase))
+    )
+    assert missing == []
+
+
+def test_saved_aggregate_is_read_back_through_the_delegate(domain):
+    repo = domain.repository_for(Customer)
+    repo.add(Customer(id="c-1", name="Ada"))
+
+    customer = repo.get("c-1")
+    assert (customer.id, customer.name) == ("c-1", "Ada")
+
+
+def test_raw_query_goes_through_the_delegate(domain):
+    domain.repository_for(Customer).add(Customer(id="c-1", name="Ada"))
+
+    results = domain.databases["default"].raw('{"name": "Ada"}')
+    assert [row["name"] for row in results] == ["Ada"]
+
+
+def test_page_has_the_guide_sections_in_order():
+    text = _PAGE.read_text(encoding="utf-8")
+
+    headings = re.findall(r"^## (.+)$", text, flags=re.MULTILINE)
+    assert headings == _SECTIONS
+
+
+@pytest.mark.parametrize(("port", "flag"), _SUB_PROTOCOLS)
+def test_page_names_each_sub_protocol_with_its_flag(port, flag):
+    rows = [
+        line
+        for line in _section("Declare capabilities").splitlines()
+        if line.startswith("|") and f"`{port}`" in line
+    ]
+
+    assert rows, port
+    assert any(f"`{flag}`" in row for row in rows), port
+
+
+def test_page_says_what_a_schema_migrations_adapter_implements():
+    section = _section("Declare capabilities")
+
+    for member in (
+        "`metadata`",
+        "`schema_migrator(directory)`",
+        "`SchemaMigrator`",
+        "`init",
+        "`migrate",
+        "`upgrade",
+        "`downgrade",
+    ):
+        assert member in section, member
+
+
+def test_each_toml_block_on_the_page_includes_one_example_file():
+    blocks = extract_toml_blocks(_PAGE.read_text(encoding="utf-8"))
+    assert blocks
+
+    includes = sorted(block.source.strip() for block in blocks)
+    assert includes == [
+        '--8<-- "guides/write-an-adapter/database/domain.toml"',
+        '--8<-- "guides/write-an-adapter/database/entry-points.toml"',
+    ]
+
+
+def test_conformance_section_shows_the_cli_command_and_the_source_checkout():
+    section = _section("Run the conformance suite")
+
+    assert "protean test test-adapter --port database --provider <name>" in section
+    assert "source checkout" in section
+
+
+@pytest.mark.parametrize(
+    ("listing", "link"),
+    [
+        ("mkdocs.yml", "guides/write-an-adapter/database.md"),
+        ("docs/contents.md", "(./guides/write-an-adapter/database.md)"),
+        ("docs/guides/write-an-adapter/index.md", "(database.md)"),
+        ("docs/how-do-i.md", "(./guides/write-an-adapter/database.md)"),
+    ],
+)
+def test_listing_links_to_the_guide(listing, link):
+    assert link in (REPO_ROOT / listing).read_text(encoding="utf-8")
+
+
+def test_section_index_states_the_registry_facts():
+    text = " ".join(
+        (DOCS / "guides" / "write-an-adapter" / "index.md")
+        .read_text(encoding="utf-8")
+        .split()
+    )
+
+    assert "`ConfigurationError`" in text
+    assert "logs a warning" in text
+    assert "tests/conformance/database/" in text
+
+
+def test_no_page_or_test_links_to_the_retired_pages():
+    folders = [DOCS, DOCS_SRC, REPO_ROOT / "tests"]
+    paths = [REPO_ROOT / "mkdocs.yml"] + [
+        path
+        for folder in folders
+        for path in folder.rglob("*")
+        if path.suffix in {".md", ".py", ".toml", ".yml"} and path.is_file()
+    ]
+    assert len(paths) > 1
+
+    found = [
+        (str(path.relative_to(REPO_ROOT)), page)
+        for path in paths
+        for page in _RETIRED_PAGES
+        if page in path.read_text(encoding="utf-8")
+    ]
+    assert found == []

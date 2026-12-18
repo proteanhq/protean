@@ -474,7 +474,7 @@ pip install -e ./protean
 
 Install your adapter's package in the same environment. Its `register()`
 function adds the provider to `protean.infra.registry.databases`, as
-[Custom Databases](../adapters/database/custom-databases.md) shows.
+[Write a Database Adapter](../../guides/write-an-adapter/database.md#register-it-with-an-entry-point) shows.
 
 ### 3. Run the conformance suite
 
@@ -549,5 +549,5 @@ The custom type needs a meaningful `__eq__` (the harness compares with `==`) and
 ## Related pages
 
 - Learn about [database capabilities](../adapters/database/index.md#database-capabilities)
-- Build a [custom database adapter](../adapters/database/custom-databases.md)
+- Write a [database adapter](../../guides/write-an-adapter/database.md)
 - Understand the [pytest plugin](./pytest-plugin.md) for application testing

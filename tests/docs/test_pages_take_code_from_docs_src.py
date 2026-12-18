@@ -154,6 +154,7 @@ PAGES = (
     "guides/testing/query-shape-tests.md",
     "guides/write-an-adapter/broker.md",
     "guides/write-an-adapter/cache.md",
+    "guides/write-an-adapter/database.md",
     "guides/write-an-adapter/event-store.md",
     "index.md",
     "patterns/aggregate-state-machines.md",
@@ -204,7 +205,6 @@ PAGES = (
     "reference/adapters/broker/redis.md",
     "reference/adapters/cache/index.md",
     "reference/adapters/cache/redis.md",
-    "reference/adapters/database/custom-databases.md",
     "reference/adapters/database/elasticsearch.md",
     "reference/adapters/database/index.md",
     "reference/adapters/database/memory.md",
@@ -420,6 +420,10 @@ GUIDE_TOML_INCLUDES = {
     "guides/write-an-adapter/cache.md": [
         "guides/write-an-adapter/cache/domain.toml",
         "guides/write-an-adapter/cache/entry-points.toml",
+    ],
+    "guides/write-an-adapter/database.md": [
+        "guides/write-an-adapter/database/domain.toml",
+        "guides/write-an-adapter/database/entry-points.toml",
     ],
     "guides/write-an-adapter/event-store.md": [
         "guides/write-an-adapter/event-store/domain.toml",
