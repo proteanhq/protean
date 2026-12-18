@@ -321,12 +321,12 @@ class TestResolvedFieldAsDict:
     def test_as_dict_with_set_of_enum_members_sorts_by_value(self):
         class Size(Enum):
             # Member order and name order both differ from value order.
-            SMALL = "s"
-            LARGE = "l"
-            MEDIUM = "m"
+            SMALL = "a"
+            LARGE = "c"
+            MEDIUM = "b"
 
         rf = self._make_field()
-        assert rf.as_dict({Size.SMALL, Size.LARGE, Size.MEDIUM}) == ["l", "m", "s"]
+        assert rf.as_dict({Size.SMALL, Size.LARGE, Size.MEDIUM}) == ["a", "b", "c"]
 
     def test_as_dict_with_set_of_uuids_sorts_by_text(self):
         rf = self._make_field()

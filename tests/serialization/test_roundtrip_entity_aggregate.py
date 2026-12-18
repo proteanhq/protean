@@ -11,7 +11,7 @@ from tests.serialization.strategies import (
     schedule_st,
 )
 
-# The fields whose JSON form is text or a list, compared one by one because
+# The fields whose JSON form is text, a list or an object, compared one by one because
 # aggregate equality compares only the id.
 SCHEDULE_FIELDS = (
     "ref",
