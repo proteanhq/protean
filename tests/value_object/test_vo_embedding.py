@@ -15,14 +15,14 @@ from protean.utils.reflection import (
 
 
 class Address(ValueObject):
-    street: str = ""
-    city: str = ""
-    zip_code: str = ""
+    street: str = field(default="", min_length=0)
+    city: str = field(default="", min_length=0)
+    zip_code: str = field(default="", min_length=0)
 
 
 class Customer(Aggregate):
     id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
-    name: str = ""
+    name: str = field(default="", min_length=0)
     billing_address = ValueObjectField(Address)
 
 
@@ -32,14 +32,14 @@ class Location(ValueObject):
 
 
 class ShippingAddress(ValueObject):
-    street: str = ""
-    city: str = ""
+    street: str = field(default="", min_length=0)
+    city: str = field(default="", min_length=0)
     location = ValueObjectField(Location)
 
 
 class Store(Aggregate):
     id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
-    name: str = ""
+    name: str = field(default="", min_length=0)
     shipping_address = ValueObjectField(ShippingAddress)
 
 
@@ -59,12 +59,12 @@ class Inner(ValueObject):
 
 
 class Outer(ValueObject):
-    label: str = ""
+    label: str = field(default="", min_length=0)
     point = ValueObjectField(Inner)
 
 
 class Venue(ValueObject):
-    street: str = ""
+    street: str = field(default="", min_length=0)
     city: str | None = "Unknown"
 
 

@@ -340,7 +340,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         try:
             super().__init__(**values.kwargs)
         except PydanticValidationError as e:
-            collected_errors, collected_codes = pydantic_errors_and_codes(e)
+            collected_errors, collected_codes = pydantic_errors_and_codes(e, type(self))
         finally:
             # ``model_post_init`` pops this call's entry on a successful init.
             # When Pydantic validation raises before it runs, the entry is left
@@ -391,7 +391,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             try:
                 super().__setattr__(name, value)
             except PydanticValidationError as e:
-                raise validation_error_from_pydantic(e) from e
+                raise validation_error_from_pydantic(e, type(self)) from e
 
             # Mark projection as changed so repository persists updates
             self._state.mark_changed()

@@ -1,4 +1,5 @@
 import datetime
+import typing
 from enum import Enum
 from unittest.mock import MagicMock
 
@@ -155,6 +156,16 @@ class TestResolvedFieldContentType:
         field_info.metadata = []
 
         rf = ResolvedField("items", field_info, list)
+        assert rf.content_type is None
+
+    def test_content_type_typing_list_without_item_returns_none(self):
+        field_info = MagicMock()
+        field_info.json_schema_extra = None
+        field_info.is_required.return_value = False
+        field_info.default = None
+        field_info.metadata = []
+
+        rf = ResolvedField("items", field_info, typing.List)  # noqa: UP006
         assert rf.content_type is None
 
 
@@ -319,3 +330,37 @@ class TestConvertPydanticErrors:
 
         errors = convert_pydantic_errors(exc_info.value)
         assert any("bad value" in msg for msgs in errors.values() for msg in msgs)
+
+    def test_a_tuple_item_error_names_no_item(self):
+        from pydantic import BaseModel
+        from pydantic import ValidationError as PydanticValidationError
+
+        class M(BaseModel):
+            pair: tuple[int, int]
+
+        with pytest.raises(PydanticValidationError) as exc_info:
+            M(pair=(1, "x"))
+
+        errors = convert_pydantic_errors(exc_info.value, M)
+        assert errors == {
+            "pair": [
+                "Input should be a valid integer, unable to parse string as an integer"
+            ]
+        }
+
+    def test_an_aliased_list_item_error_names_no_item(self):
+        from pydantic import BaseModel, Field
+        from pydantic import ValidationError as PydanticValidationError
+
+        class M(BaseModel):
+            scores: list[int] = Field(alias="points")
+
+        with pytest.raises(PydanticValidationError) as exc_info:
+            M(points=[1, "x"])
+
+        errors = convert_pydantic_errors(exc_info.value, M)
+        assert errors == {
+            "points": [
+                "Input should be a valid integer, unable to parse string as an integer"
+            ]
+        }

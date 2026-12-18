@@ -143,8 +143,8 @@ tags: list[str] = field(default_factory=list)
 
 The metaclass builds a FieldSpec with the checks of the matching field
 function from a plain annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or
-`datetime`. A `list` of one of these types and a `dict` with `str` keys and
-values of one of these types build a FieldSpec too. So `score: float = 0.0`
+`datetime`. A `list` or `set` of one of these types and a `dict` with `str`
+keys and values of one of these types build a FieldSpec too. So `score: float = 0.0`
 declares the same field as `score = Float(default=0.0)`. A bare `str` sets no
 `max_length`, and `String()` sets it to 255. The metaclass leaves a bare
 annotation of any other legal type, such as an Enum or a value object, to

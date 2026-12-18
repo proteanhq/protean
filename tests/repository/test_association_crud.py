@@ -8,13 +8,13 @@ from protean.fields import ValueObject as ValueObjectField
 
 
 class Address(ValueObject):
-    street: str = ""
-    city: str = ""
+    street: str = field(default="", min_length=0)
+    city: str = field(default="", min_length=0)
 
 
 class Invoice(Aggregate):
     id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
-    number: str = ""
+    number: str = field(default="", min_length=0)
     line_items = HasMany("tests.repository.test_association_crud.LineItem")
     billing = HasOne("tests.repository.test_association_crud.BillingInfo")
     shipping_address = ValueObjectField(Address)
@@ -22,7 +22,7 @@ class Invoice(Aggregate):
 
 class LineItem(Entity, part_of=Invoice):
     id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
-    description: str = ""
+    description: str = field(default="", min_length=0)
     amount: float = 0.0
     invoice = Reference("tests.repository.test_association_crud.Invoice")
 

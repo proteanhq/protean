@@ -655,7 +655,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         try:
             super().__init__(**values.kwargs)
         except PydanticValidationError as e:
-            collected_errors, collected_codes = pydantic_errors_and_codes(e)
+            collected_errors, collected_codes = pydantic_errors_and_codes(e, type(self))
             # ``model_post_init`` did not run, so the descriptor fields were
             # never validated. Validate them here so every failing field
             # reports at once.
@@ -974,7 +974,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             try:
                 super().__setattr__(name, value)
             except PydanticValidationError as e:
-                raise validation_error_from_pydantic(e) from e
+                raise validation_error_from_pydantic(e, type(self)) from e
 
             # A failed post-check undoes this one assignment.
             with _undo_on_failure(snapshots):

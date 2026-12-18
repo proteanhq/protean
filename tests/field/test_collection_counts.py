@@ -123,7 +123,7 @@ class TestCountsBoundTheValue:
 
         assert list(exc.value.messages) == [name]
 
-    def test_a_required_list_without_min_length_accepts_an_empty_list(
+    def test_a_required_list_without_min_length_refuses_an_empty_list(
         self, test_domain
     ):
         class Shelf(Aggregate):
@@ -132,7 +132,10 @@ class TestCountsBoundTheValue:
         test_domain.register(Shelf)
         test_domain.init(traverse=False)
 
-        assert Shelf(items=[]).items == []
+        with pytest.raises(ValidationError) as exc:
+            Shelf(items=[])
+
+        assert list(exc.value.messages) == ["items"]
 
     def test_a_default_factory_over_the_count_fails_on_the_instance(self, test_domain):
         class Shelf(Aggregate):
@@ -210,10 +213,12 @@ class TestCountsInTheJsonSchema:
         assert properties["tags"]["maxItems"] == 2
         assert properties["tags"]["minItems"] == 1
 
-    def test_a_dict_writes_max_properties(self, properties):
+    def test_a_dict_with_no_default_writes_max_properties_and_a_floor_of_one(
+        self, properties
+    ):
         stock = _schema_of(properties["stock"])
         assert stock["maxProperties"] == 1
-        assert "minProperties" not in stock
+        assert stock["minProperties"] == 1
 
     def test_a_dict_writes_min_properties(self, test_domain):
         test_domain.register(Crate)

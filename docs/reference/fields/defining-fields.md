@@ -46,10 +46,10 @@ A field can state its type as a plain Python annotation:
 
 A bare annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or
 `datetime` builds a field with the checks of the matching field function. So
-does a `list` of one of these types, or a `dict` with `str` keys and values of
-one of these types. `born_on: date` declares the same field as
-`born_on: Date(required=True)`. A required bare `str` field refuses `""`. A bare `int`
-or `float` field refuses `True` and `False`.
+does a `list` or `set` of one of these types, or a `dict` with `str` keys and
+values of one of these types. `born_on: date` declares the same field as
+`born_on: Date(required=True)`. A bare `int` or `float` field refuses `True`
+and `False`.
 
 A bare `str` field has no `max_length`. `String()` sets `max_length` to 255, so
 `name: str` accepts a value that `name: String(required=True)` refuses.
@@ -68,6 +68,42 @@ A field is required unless it has a default:
   A SQL database stores a required field in a `NOT NULL` column, so saving
   `None` in `notes` fails there. Declare `notes: str | None = None` to store
   `None`.
+
+A field declared by its annotation refuses an empty value:
+
+- A `str` field with no `| None` refuses `""`, with or without a default.
+  `notes: str | None` accepts `""`.
+- Each item of a `list[str]` or `set[str]` refuses `""`. `list[str | None]`
+  accepts `""` as an item.
+- A `list`, `set` or `dict` field with no default refuses `[]`, `set()` or
+  `{}`. `tags: list[str] | None = None` has a default, so it accepts `[]`.
+
+Two declarations lift the rule for a field whose empty value is valid:
+
+- `caption: str = field(min_length=0)` accepts `""`, and
+  `slots: list[str] = field(min_length=0)` accepts `[]`. The items of `slots`
+  still refuse `""`.
+- `tags: list[str] = field(default_factory=list)` accepts `[]`.
+
+`field()` does not declare a collection of value objects. Declare
+`items = List(content_type=ValueObject(Money))` for a list of value objects
+that may be empty, and `HasMany` for child entities.
+
+An error that Pydantic reports on a list or set item names the item at the
+start of its message. A list item is named by its position, as in
+`item 1: String should have at least 1 character`. A set item is named by its
+value, as in `item '': String should have at least 1 character`. A field
+validator's error, such as the boolean check on a `list[int]`, sits on the
+whole field and names no item.
+
+A `str` field with no `| None` and the default `""` raises
+`IncorrectUsageError` when Protean creates the class. Declare it as
+`nick: str = field(default="", min_length=0)`. A `str` field with no
+`| None` and no `min_length` raises the same error when it declares
+`max_length=0` or the choice `""`. A `list`, `set` or `dict` field with no
+default and no `min_length` raises it when it declares `max_length=0`.
+A field function such as `String()` keeps its own rule: it refuses `""` only
+with `required=True`.
 
 `field()` takes two keyword arguments for the default:
 

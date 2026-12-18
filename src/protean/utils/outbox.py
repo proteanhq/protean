@@ -21,7 +21,7 @@ from protean.exceptions import (
     DeserializationError,
     ValidationError,
 )
-from protean.fields import Auto
+from protean.fields import Auto, field
 from protean.infra.dao import _earlier_than
 from protean.port.dao import HoldBack
 from protean.utils import (
@@ -152,7 +152,8 @@ class Outbox(BaseAggregate):
     message_id: Annotated[str, Field(max_length=255)]
     stream_name: Annotated[str, Field(max_length=255)]
     type: Annotated[str, Field(max_length=255)]
-    data: dict[str, Any]
+    # An event with no fields writes ``{}``.
+    data: dict[str, Any] = field(min_length=0)
     metadata_: Metadata
     # The creation timestamp takes real UTC and not the injectable clock. A
     # default_factory runs at field-definition time with no ``now`` argument and

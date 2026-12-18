@@ -1327,8 +1327,8 @@ def _declare(ir_field: IRField) -> str:
         if ir_field.max_length is not None:
             return f"Text(required=True, max_length={ir_field.max_length})"
         return "Text(required=True)"
-    # Both forms build a required ``String`` with the ``min_length=1`` floor,
-    # so each refuses ``""``.
+    # Both generated forms, a bare ``str`` and a required ``String(max_length=N)``,
+    # refuse ``""``.
     if ir_field.type == "String" and ir_field.max_length is not None:
         return f"str = String(max_length={ir_field.max_length}, required=True)"
     return _BASE_ANNOTATION[ir_field.type]

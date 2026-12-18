@@ -111,7 +111,7 @@ class BaseCommand(BaseMessageType):
         try:
             super().__init__(**kwargs)
         except PydanticValidationError as e:
-            raise validation_error_from_pydantic(e) from e
+            raise validation_error_from_pydantic(e, type(self)) from e
 
         self._build_metadata(incoming_metadata, rebuild=rebuild)
 

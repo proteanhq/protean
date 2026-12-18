@@ -1,0 +1,323 @@
+"""Framework-built copies, the IR emitter and the outbox under the empty-value rule."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from protean import Aggregate, Command, Entity, Event, value_object_from_entity
+from protean.domain import Domain
+from protean.exceptions import ValidationError
+from protean.fields import List, String, field
+from protean.scaffold.model_parser import ModelEmitError, emit_model, parse_model
+from tests.field.empty_value_future_note import (
+    FutureLine,
+    FutureMaybeOrder,
+    FutureNote,
+    FutureOrder,
+)
+
+
+class TestFactEventCopies:
+    def test_fact_event_holds_the_empty_values_its_source_accepts(self, test_domain):
+        class Photo(Aggregate, fact_events=True):
+            caption: str = field(min_length=0)
+            nick: str = field(default="", min_length=0)
+            slots: list[str] = field(min_length=0)
+            title = String(default="")
+
+        test_domain.register(Photo)
+        test_domain.init(traverse=False)
+        photo = Photo(caption="", slots=[])
+        test_domain.repository_for(Photo).add(photo)
+
+        [message] = test_domain.event_store.read(
+            f"{Photo.meta_.stream_category}-fact-{photo.id}"
+        )
+        fact = message.to_domain_object()
+
+        assert (fact.caption, fact.nick, fact.slots, fact.title) == ("", "", [], "")
+
+    def test_fact_event_of_a_required_list_factory_holds_an_empty_item(
+        self, test_domain
+    ):
+        class Calendar(Aggregate, fact_events=True):
+            slots = List(content_type=String, required=True)
+
+        test_domain.register(Calendar)
+        test_domain.init(traverse=False)
+        calendar = Calendar(slots=["a", ""])
+        test_domain.repository_for(Calendar).add(calendar)
+
+        [message] = test_domain.event_store.read(
+            f"{Calendar.meta_.stream_category}-fact-{calendar.id}"
+        )
+
+        assert message.to_domain_object().slots == ["a", ""]
+
+    def test_slots_and_its_fact_event_copy_carry_content_type_string(self, test_domain):
+        class Calendar(Aggregate, fact_events=True):
+            slots: list[str]
+
+        test_domain.register(Calendar)
+        test_domain.init(traverse=False)
+
+        cluster = next(iter(test_domain.to_ir()["clusters"].values()))
+        fact = next(e for e in cluster["events"].values() if e.get("is_fact_event"))
+
+        assert cluster["aggregate"]["fields"]["slots"]["content_type"] == "String"
+        assert fact["fields"]["slots"]["content_type"] == "String"
+
+
+class TestACopyKeepsTheSourceFloor:
+    @pytest.fixture
+    def note_cls(self, test_domain):
+        class Note(Aggregate, fact_events=True):
+            body: str
+            code: str = field(min_length=3)
+            slots: list[str]
+            meta: dict[str, Any]
+
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+        return Note
+
+    _VALID = {"body": "b", "code": "abc", "slots": ["a"], "meta": {"a": 1}}
+    _EMPTY = [
+        ({"body": ""}, "String should have at least 1 character"),
+        ({"code": "x"}, "String should have at least 3 characters"),
+        ({"slots": []}, "List should have at least 1 item after validation, not 0"),
+        (
+            {"meta": {}},
+            "Dictionary should have at least 1 item after validation, not 0",
+        ),
+    ]
+
+    @pytest.mark.parametrize("change, message", _EMPTY)
+    def test_the_fact_event_refuses_what_the_source_refuses(
+        self, note_cls, change, message
+    ):
+        fact_cls = note_cls._fact_event_cls
+
+        with pytest.raises(ValidationError) as exc:
+            fact_cls(**{**self._VALID, **change})
+
+        [name] = change
+        assert exc.value.messages == {name: [message]}
+
+    @pytest.mark.parametrize("change, message", _EMPTY)
+    def test_the_value_object_refuses_what_the_source_refuses(
+        self, note_cls, change, message
+    ):
+        NoteValue = value_object_from_entity(note_cls)
+
+        with pytest.raises(ValidationError) as exc:
+            NoteValue(**{**self._VALID, **change})
+
+        [name] = change
+        assert exc.value.messages == {name: [message]}
+
+    def test_the_fact_event_ir_carries_the_source_min_length(self, test_domain):
+        class Note(Aggregate, fact_events=True):
+            body: str
+            code: str = field(min_length=3)
+            caption: str = field(min_length=0)
+
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+
+        cluster = next(iter(test_domain.to_ir()["clusters"].values()))
+        fact = next(e for e in cluster["events"].values() if e.get("is_fact_event"))
+
+        assert fact["fields"]["body"]["min_length"] == 1
+        assert fact["fields"]["code"]["min_length"] == 3
+        assert fact["fields"]["caption"]["min_length"] == 0
+
+
+class TestValueObjectFromEntity:
+    def test_the_value_object_accepts_the_empty_values_its_entity_accepts(
+        self, test_domain
+    ):
+        class Album(Aggregate):
+            name: str
+
+        class Track(Entity, part_of=Album):
+            caption: str = field(min_length=0)
+            nick: str = field(default="", min_length=0)
+            slots: list[str] = field(min_length=0)
+            title = String(default="")
+            labels = List(content_type=String, required=True)
+
+        test_domain.register(Album)
+        test_domain.register(Track)
+        test_domain.init(traverse=False)
+        TrackValue = value_object_from_entity(Track)
+
+        value = TrackValue(caption="", nick="", slots=[], title="", labels=["a", ""])
+
+        assert (value.caption, value.nick, value.slots, value.title) == (
+            "",
+            "",
+            [],
+            "",
+        )
+        assert value.labels == ["a", ""]
+
+
+def _note_domain(allow_empty: bool) -> Domain:
+    domain = Domain(name="Ordering", root_path=".")
+
+    class Order(Aggregate):
+        name = String(max_length=100, required=True)
+
+    class CreateOrder(Command, part_of=Order):
+        name = String(max_length=100, required=True)
+
+    if allow_empty:
+
+        class OrderNoted(Event, part_of=Order):
+            order_id = String(max_length=None, required=True)
+            note: str = field(min_length=0)
+
+    else:
+
+        class OrderNoted(Event, part_of=Order):
+            order_id = String(max_length=None, required=True)
+            note: str
+
+    for cls in (Order, CreateOrder, OrderNoted):
+        domain.register(cls)
+    domain.init(traverse=False)
+    return domain
+
+
+def _cluster_fqn(ir: dict) -> str:
+    return next(iter(ir["clusters"]))
+
+
+@pytest.mark.no_test_domain
+class TestTheEventModelEmitter:
+    def test_note_with_min_length_zero_raises_naming_min_length_zero(self):
+        ir = _note_domain(allow_empty=True).to_ir()
+
+        with pytest.raises(ModelEmitError) as exc:
+            emit_model(ir, _cluster_fqn(ir))
+
+        assert "min_length=0" in str(exc.value)
+
+    def test_note_round_trips_as_required_with_no_min_length(self):
+        ir = _note_domain(allow_empty=False).to_ir()
+        fqn = _cluster_fqn(ir)
+        event = next(iter(ir["clusters"][fqn]["events"].values()))
+
+        parsed = parse_model(emit_model(ir, fqn))["event"]["fields"]["note"]
+
+        assert event["fields"]["note"]["min_length"] == 1
+        assert parsed["required"] is True
+        assert "min_length" not in parsed
+
+
+@pytest.mark.no_test_domain
+class TestTheOutbox:
+    def test_an_event_with_no_fields_writes_an_empty_data_dict(self):
+        domain = Domain(name="Test")
+        domain.config["enable_outbox"] = True
+        domain.config["server"]["default_subscription_type"] = "stream"
+
+        class Door(Aggregate):
+            name: str
+
+            def ring(self) -> None:
+                self.raise_(DoorRang())
+
+        class DoorRang(Event, part_of=Door):
+            pass
+
+        domain.register(Door)
+        domain.register(DoorRang)
+        domain.init(traverse=False)
+
+        with domain.domain_context():
+            door = Door(name="front")
+            door.ring()
+            domain.repository_for(Door).add(door)
+
+            records = domain._get_outbox_repo("default").find_unprocessed()
+
+            assert [r.type for r in records] == [DoorRang.__type__]
+            assert records[0].data == {}
+        domain.close()
+
+
+class TestPostponedAnnotations:
+    NONE_VALUES = {"lines": None, "picks": None, "kept": None, "first": None}
+
+    @pytest.fixture
+    def note_cls(self, test_domain):
+        test_domain.register(FutureNote)
+        test_domain.init(traverse=False)
+        return FutureNote
+
+    @pytest.mark.parametrize(
+        "values, name",
+        [({"body": "", "slots": ["a"]}, "body"), ({"body": "b", "slots": []}, "slots")],
+    )
+    def test_an_empty_body_or_slots_raises(self, note_cls, values, name):
+        with pytest.raises(ValidationError) as exc:
+            note_cls(**values)
+
+        assert list(exc.value.messages) == [name]
+
+    def test_a_list_of_a_class_declared_later_refuses_the_empty_list(self, test_domain):
+        test_domain.register(FutureOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            FutureOrder(lines=[])
+
+        assert list(exc.value.messages) == ["lines"]
+        assert FutureOrder(lines=[FutureLine(sku="a")]).lines == [FutureLine(sku="a")]
+
+    @pytest.mark.parametrize("name", ["lines", "picks", "kept"])
+    def test_an_optional_list_of_a_class_declared_later_refuses_the_empty_list(
+        self, test_domain, name
+    ):
+        test_domain.register(FutureMaybeOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            FutureMaybeOrder(**{**self.NONE_VALUES, name: []})
+
+        assert exc.value.messages == {
+            name: ["List should have at least 1 item after validation, not 0"]
+        }
+
+    def test_an_optional_list_or_item_of_a_class_declared_later_holds_none(
+        self, test_domain
+    ):
+        test_domain.register(FutureMaybeOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+
+        order = FutureMaybeOrder(**self.NONE_VALUES)
+
+        assert [order.lines, order.picks, order.kept, order.first] == [None] * 4
+
+
+@pytest.mark.no_test_domain
+@pytest.mark.parametrize("seed", ["0", "1", "42"])
+def test_a_set_item_error_names_the_item_by_value_under_any_hash_seed(seed):
+    result = subprocess.run(
+        [sys.executable, str(Path(__file__).with_name("empty_value_set_item_seed.py"))],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONHASHSEED": seed},
+        check=True,
+    )
+
+    assert result.stdout.strip() == "item '': String should have at least 1 character"
