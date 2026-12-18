@@ -29,6 +29,10 @@ class Person(Projection):
     name: String(required=True)
 
 
+class PersonWithMissingCache(Projection, cache="missing"):
+    key: Identifier(identifier=True)
+
+
 class KeyValueCache(CachePort):
     """Implements only `CachePort` and records the TTL each `put` received."""
 
@@ -64,6 +68,13 @@ class KeyValueCache(CachePort):
 
     def delete(self, key: str) -> None:
         self.store.pop(key, None)
+
+
+class KeyErrorConnectionCache(KeyValueCache):
+    """Raises the adapter's own `KeyError` from `get_connection`."""
+
+    def get_connection(self) -> object:
+        raise KeyError("adapter failure")
 
 
 class TTLWithoutGetTTL(KeyValueCache):
@@ -455,8 +466,83 @@ class TestTheContainerBuildsCachesOnFirstUse:
         assert caches.get_connection() is caches["default"]._adapter._db._values
 
     def test_get_connection_names_an_unknown_cache(self, caches):
-        with pytest.raises(AssertionError, match="No Provider registered with name"):
+        with pytest.raises(ConfigurationError) as exc:
             caches.get_connection("missing")
+
+        message = str(exc.value)
+        configured = list(caches)
+        assert "'missing'" in message
+        assert len(configured) > 0
+        for name in configured:
+            assert name in message
+
+    def test_get_connection_preserves_an_adapter_key_error(self):
+        domain = Domain(name="Test")
+        caches = Caches(domain)
+        caches["default"] = Cache(
+            KeyErrorConnectionCache("default", domain, {"provider": "key_error"})
+        )
+
+        with pytest.raises(KeyError, match="adapter failure"):
+            caches.get_connection()
+
+    def test_get_connection_lists_every_configured_cache(self):
+        domain = Domain(name="Test")
+        domain.config["caches"] = {
+            "zeta": {"provider": "memory"},
+            "default": {"provider": "memory"},
+            "alpha": {"provider": "memory"},
+        }
+        caches = Caches(domain)
+
+        with pytest.raises(ConfigurationError) as exc:
+            caches.get_connection("missing")
+
+        assert str(exc.value) == (
+            "No cache configured with name 'missing'. "
+            "Configured caches: alpha, default, zeta"
+        )
+
+    def test_get_connection_reports_non_string_cache_names(self):
+        domain = Domain(name="Test")
+        domain.config["caches"] = {
+            1: {"provider": "memory"},
+            "default": {"provider": "memory"},
+        }
+        caches = Caches(domain)
+
+        with pytest.raises(ConfigurationError) as exc:
+            caches.get_connection("missing")
+
+        assert str(exc.value) == (
+            "No cache configured with name 'missing'. Configured caches: 1, default"
+        )
+
+    def test_get_connection_reports_no_configured_caches(self):
+        domain = Domain(name="Test")
+        domain.config["caches"] = {}
+        caches = Caches(domain)
+
+        with pytest.raises(ConfigurationError) as exc:
+            caches.get_connection("missing")
+
+        assert str(exc.value) == (
+            "No cache configured with name 'missing'. Configured caches: none"
+        )
+
+    def test_connection_for_names_an_unknown_projection_cache(self):
+        domain = Domain(name="Test")
+        domain.register(PersonWithMissingCache)
+        domain.init(traverse=False)
+        try:
+            with pytest.raises(ConfigurationError) as exc:
+                domain.connection_for(PersonWithMissingCache)
+        finally:
+            domain.close()
+
+        message = str(exc.value)
+        assert "'missing'" in message
+        assert "default" in message
 
     def test_cache_for_builds_the_caches_and_registers_the_projection(self, caches):
         cache = caches.cache_for(Person)

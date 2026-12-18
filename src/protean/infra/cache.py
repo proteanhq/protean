@@ -532,17 +532,23 @@ class Caches(MutableMapping[str, Cache]):
             raise
 
     def get_connection(self, provider_name: str = "default") -> object:
-        """Return the native client of the cache named `provider_name`."""
+        """Return the native client of the cache named `provider_name`.
+
+        Raises:
+            ConfigurationError: No cache is configured with that name.
+        """
         if self._caches is None:
             self._initialize()
 
-        try:
-            assert self._caches is not None
-            return self._caches[provider_name].get_connection()
-        except KeyError as exc:
-            raise AssertionError(
-                f"No Provider registered with name {provider_name}"
-            ) from exc
+        assert self._caches is not None
+
+        if provider_name not in self._caches:
+            configured = sorted(str(name) for name in self._caches)
+            raise ConfigurationError(
+                f"No cache configured with name '{provider_name}'. "
+                f"Configured caches: {', '.join(configured) or 'none'}"
+            )
+        return self._caches[provider_name].get_connection()
 
     def cache_for(self, projection_cls: "type[BaseProjection]") -> Cache:
         """Return the cache of `projection_cls` and register the projection with it."""

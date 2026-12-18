@@ -2858,6 +2858,12 @@ class Domain:
         Args:
             projection_cls: A registered projection class.
 
+        Raises:
+            ConfigurationError: The projection's database or cache is not
+                configured.
+            IncorrectUsageError: ``projection_cls`` is a string or a
+                non-projection element.
+
         Example::
 
             conn = domain.connection_for(OrderSummary)
