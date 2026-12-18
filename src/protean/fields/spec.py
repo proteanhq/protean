@@ -1427,11 +1427,12 @@ def _check_bounds_form(owner: str, name: str, options: Mapping[str, Any]) -> Non
 
 
 def _check_counts(owner: str, name: str, spec: FieldSpec) -> None:
-    """Raise when ``max_length`` or ``min_length`` is not a count, or the two leave no length.
+    """Raise when ``max_length`` or ``min_length`` is not a count, or the limits leave no length.
 
     Raises:
-        IncorrectUsageError: A limit is not an ``int`` of zero or more, or
-            ``min_length`` is above ``max_length``.
+        IncorrectUsageError: A limit is not an ``int`` of zero or more,
+            ``min_length`` is above ``max_length``, or the floor of 1 on an
+            annotated field refuses ``max_length=0`` or a ``""`` choice.
     """
     for keyword in _LENGTH_KEYWORDS:
         count = getattr(spec, keyword)
@@ -1711,9 +1712,9 @@ def _check_pattern(declarer: str, pattern: Any) -> None:
         ) from exc
 
 
-# A bare annotation of one of these types, alone, in a ``list`` or as the value
-# of a ``str``-keyed ``dict``, builds a spec with the checks of the matching
-# factory. A bare ``str`` sets no ``max_length``, where ``String()`` sets 255.
+# A bare annotation of one of these types, alone, in a ``list`` or ``set``, or
+# as the value of a ``str``-keyed ``dict``, builds a spec with the checks of the
+# matching factory. A bare ``str`` sets no ``max_length``, where ``String()`` sets 255.
 _FACTORY_TYPES: tuple[type, ...] = (
     str,
     int,
