@@ -112,7 +112,7 @@ class BaseOrderCommandHandler(
     pass
 
 
-class DerivedOrderCommandHandler(CommandHandler, part_of=Order):
+class DerivedOrderCommandHandler(BaseOrderCommandHandler, part_of=Order):
     pass
 
 

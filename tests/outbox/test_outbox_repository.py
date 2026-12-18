@@ -4,6 +4,7 @@ import pytest
 
 from protean.utils.eventing import DomainMeta, Metadata
 from protean.utils.outbox import Outbox, OutboxRepository, OutboxStatus
+from tests.shared import FrozenClock
 
 
 class OutboxRepositoryForOutbox(OutboxRepository, part_of=Outbox):
@@ -394,14 +395,14 @@ class TestFindUnprocessedBoundaryConditions:
         assert [m.message_id for m in found] == ["external-pending"]
 
     def test_lock_free_at_exact_expiry_instant_is_reclaimable(
-        self, outbox_repo, sample_metadata, monkeypatch
+        self, test_domain, outbox_repo, sample_metadata
     ):
         """At the exact ``locked_until`` instant a PROCESSING row is reclaimable, matching ``Outbox._is_locked``.
 
         The claim path (``_eligibility_criteria``) must use ``locked_until__lte``,
         not ``__lt``, so it agrees with the aggregate's ``now < locked_until``
-        (locked) at the boundary. Now is frozen to exactly ``locked_until`` so the
-        equality case is exercised deterministically.
+        (locked) at the boundary. The domain clock is frozen to exactly
+        ``locked_until``, so the test checks the equality case.
         """
         fixed = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
         msg = Outbox.create_message(
@@ -416,12 +417,7 @@ class TestFindUnprocessedBoundaryConditions:
         msg.locked_until = fixed
         outbox_repo.add(msg)
 
-        class _FrozenDatetime(datetime):
-            @classmethod
-            def now(cls, tz=None):
-                return fixed
-
-        monkeypatch.setattr("protean.utils.outbox.datetime", _FrozenDatetime)
+        test_domain.clock = FrozenClock(fixed)
 
         found = outbox_repo.find_unprocessed()
 

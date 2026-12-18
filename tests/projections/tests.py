@@ -374,10 +374,9 @@ class TestEquivalence:
         assert person1 != person2
         assert person2 != person1
 
-        person3 = Person(person_id=12345, first_name="John", last_name="Doe")
-        assert (
-            person1 == person3
-        )  # Because it's the same record even though attributes differ
+        # Same record even though attributes differ
+        person3 = Person(person_id=12345, first_name="Jane", last_name="Smith")
+        assert person1 == person3
         assert person3 == person1
 
     def test_that_two_entities_of_different_types_are_different_even_with_same_id(self):

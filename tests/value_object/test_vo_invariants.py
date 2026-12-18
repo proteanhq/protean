@@ -16,9 +16,24 @@ class Balance(ValueObject):
             raise ValidationError({"balance": ["Balance cannot be negative for USD"]})
 
 
+class NotedBalance(ValueObject):
+    """A `Balance` with two optional fields that fail validation on their own."""
+
+    currency: String(max_length=3, required=True)
+    amount: Float(required=True)
+    note: String(max_length=5)
+    label: String(max_length=5)
+
+    @invariant.post
+    def check_balance_is_positive_if_currency_is_USD(self):
+        if self.amount < 0 and self.currency == "USD":
+            raise ValidationError({"balance": ["Balance cannot be negative for USD"]})
+
+
 @pytest.fixture(autouse=True)
 def register_vo(test_domain):
     test_domain.register(Balance)
+    test_domain.register(NotedBalance)
 
 
 def test_vo_invariant_raises_error_on_initialization(test_domain):
@@ -30,11 +45,15 @@ def test_vo_invariant_raises_error_on_initialization(test_domain):
 
 class TestFieldValidationsBeforeInvariants:
     def test_field_validation_errors_prevent_invariant_checks(self, test_domain):
-        # Currency too long (max_length=3) with data that would fail invariant
         with pytest.raises(ValidationError) as exc:
-            Balance(currency="USDT", amount=-100.0)
+            NotedBalance(currency="USD", amount=-100.0)
+        assert "balance" in exc.value.messages
 
-        assert "currency" in exc.value.messages
+        # Note too long (max_length=5), with currency and amount that fail the invariant
+        with pytest.raises(ValidationError) as exc:
+            NotedBalance(currency="USD", amount=-100.0, note="too long")
+
+        assert "note" in exc.value.messages
         assert "balance" not in exc.value.messages
 
     def test_required_field_missing_prevents_invariant_checks(self, test_domain):
@@ -60,9 +79,12 @@ class TestFieldValidationsBeforeInvariants:
         assert "cannot be negative for USD" in exc.value.messages["balance"][0]
 
     def test_multiple_field_errors_collected_before_invariant_check(self, test_domain):
+        # Currency and amount fail the invariant, and two other fields fail validation
         with pytest.raises(ValidationError) as exc:
-            Balance(currency="USDT", amount="invalid")
+            NotedBalance(
+                currency="USD", amount=-100.0, note="too long", label="too long"
+            )
 
-        assert "currency" in exc.value.messages
-        assert "amount" in exc.value.messages
+        assert "note" in exc.value.messages
+        assert "label" in exc.value.messages
         assert "balance" not in exc.value.messages

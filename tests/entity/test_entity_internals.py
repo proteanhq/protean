@@ -1,5 +1,3 @@
-import copy
-
 import pytest
 
 from protean import Aggregate, Entity, Event, ValueObject
@@ -115,9 +113,13 @@ class TestEntityDeepCopy:
         test_domain.init(traverse=False)
 
         order = Order(name="Test")
-        copied = copy.deepcopy(order)
-        assert copied.name == "Test"
+        assert order._root is order
+
+        copied = order.__deepcopy__()
         assert copied is not order
+        assert copied == order
+        assert copied.name == "Test"
+        assert copied._root is copied
 
     def test_deepcopy_memo_prevents_infinite_loop(self, test_domain):
         test_domain.register(Order)

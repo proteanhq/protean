@@ -146,7 +146,7 @@ class BaseOrderHandler(
     pass
 
 
-class DerivedOrderHandler(EventHandler, part_of=Order):
+class DerivedOrderHandler(BaseOrderHandler, part_of=Order):
     pass
 
 
