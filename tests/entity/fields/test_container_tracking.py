@@ -8,11 +8,11 @@ from typing import Any
 
 import pytest
 
-from protean import Aggregate
+from protean import Aggregate, Entity
 from protean.core.aggregate import atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Dict, List, String, field
+from protean.fields import Dict, HasMany, List, String, field
 
 
 class Post(Aggregate):
@@ -39,10 +39,42 @@ class Guarded(Aggregate):
             raise ValidationError({"tags": ["x is not allowed"]})
 
 
+class PreGuarded(Aggregate):
+    tags: list[str] = field(default_factory=list)
+
+    @invariant.pre
+    def locked_after_x(self):
+        if "x" in self.tags:
+            raise ValidationError({"tags": ["locked"]})
+
+
+class GuardedMeta(Aggregate):
+    meta: dict[str, Any] = field(default_factory=dict)
+
+    @invariant.post
+    def refuses_x(self):
+        if self.meta.get("e", {}).get("d") == "x":
+            raise ValidationError({"meta": ["x is not allowed"]})
+
+
+class Shelf(Aggregate):
+    books = HasMany("Book")
+
+    @invariant.post
+    def refuses_x(self):
+        if any("x" in book.tags for book in self.books):
+            raise ValidationError({"tags": ["x is not allowed"]})
+
+
+class Book(Entity):
+    tags: list[str] = field(default_factory=list)
+
+
 @pytest.fixture(autouse=True)
 def register(test_domain):
-    for element in (Post, Capped, Frozen, Guarded):
+    for element in (Post, Capped, Frozen, Guarded, PreGuarded, GuardedMeta, Shelf):
         test_domain.register(element)
+    test_domain.register(Book, part_of=Shelf)
     test_domain.init(traverse=False)
 
 
@@ -62,6 +94,7 @@ _LIST_CHANGES = {
     "pop_index": lambda c: c.pop(0),
     "clear": lambda c: c.clear(),
     "sort": lambda c: c.sort(reverse=True),
+    "sort_key": lambda c: c.sort(key=lambda item: -ord(item)),
     "reverse": lambda c: c.reverse(),
     "iadd": lambda c: c.__iadd__(["z"]),
     "imul": lambda c: c.__imul__(2),
@@ -174,6 +207,48 @@ class TestNestedContainers:
 
         assert post.meta == {"tags": [{"k": 0}, {"k": 2}]}
 
+    @pytest.mark.parametrize(
+        "change",
+        [
+            pytest.param(lambda meta: meta.__setitem__("n", meta["n"]), id="same"),
+            pytest.param(lambda meta: meta.update({"n": meta["n"]}), id="update"),
+            pytest.param(lambda meta: meta["n"].__ior__({"z": 1}), id="ior"),
+        ],
+    )
+    def test_putting_a_nested_dict_back_keeps_it_live(self, change):
+        post = _loaded(Post, meta={"n": {"x": 1}})
+        held = post.meta["n"]
+
+        change(post.meta)
+        held["w"] = 2
+
+        assert post.meta["n"] is held
+        assert post.meta["n"]["w"] == 2
+
+    def test_augmented_assignment_on_a_nested_value_keeps_it_live(self):
+        post = _loaded(Post, meta={"n": {"x": 1}, "l": [1]})
+        held_dict, held_list = post.meta["n"], post.meta["l"]
+
+        post.meta["n"] |= {"z": 1}
+        post.meta["l"] += [2]
+        held_dict["w"] = 2
+        held_list.append(3)
+
+        assert post.meta == {"n": {"x": 1, "z": 1, "w": 2}, "l": [1, 2, 3]}
+        assert post.state_.is_changed is True
+
+    def test_pop_returns_the_nested_container_and_detaches_it(self):
+        post = _loaded(Post, meta={"l": [{"k": 1}]})
+        held = post.meta["l"][0]
+
+        popped = post.meta["l"].pop(0)
+        post.state_.mark_saved()
+        popped["k"] = 2
+
+        assert popped is held
+        assert post.meta == {"l": []}
+        assert post.state_.is_changed is False
+
     def test_a_replaced_nested_container_is_detached(self):
         post = _loaded(Post, meta={"email": {"daily": False}})
         old = post.meta["email"]
@@ -208,6 +283,78 @@ class TestFailedChange:
         assert guarded.tags == ["a"]
         assert guarded.tags is tags
         assert guarded.state_.is_changed is False
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            pytest.param(lambda c: c.insert(0, "x"), id="insert"),
+            pytest.param(lambda c: c.extend(["x"]), id="extend"),
+            pytest.param(lambda c: c.__iadd__(["x"]), id="iadd"),
+            pytest.param(lambda c: c.__setitem__(0, "x"), id="set_index"),
+            pytest.param(lambda c: c.__setitem__(slice(0, 1), ["x"]), id="set_slice"),
+        ],
+    )
+    def test_every_method_refused_by_an_invariant_changes_nothing(self, change):
+        guarded = _loaded(Guarded, tags=["a"])
+        tags = guarded.tags
+
+        with pytest.raises(ValidationError):
+            change(guarded.tags)
+
+        assert guarded.tags == ["a"]
+        assert guarded.tags is tags
+        assert guarded.state_.is_changed is False
+
+    def test_a_refused_nested_change_changes_nothing(self):
+        guarded = _loaded(GuardedMeta, meta={"e": {"d": "a"}})
+        held = guarded.meta["e"]
+
+        with pytest.raises(ValidationError) as exc:
+            guarded.meta["e"]["d"] = "x"
+
+        assert exc.value.messages == {"meta": ["x is not allowed"]}
+        assert guarded.meta == {"e": {"d": "a"}}
+        assert guarded.meta["e"] is held
+        assert guarded.state_.is_changed is False
+
+    def test_a_refused_change_on_a_child_changes_nothing(self):
+        shelf = Shelf(books=[Book(tags=["a"])])
+        book = shelf.books[0]
+        book.state_.mark_saved()
+
+        with pytest.raises(ValidationError) as exc:
+            book.tags.append("x")
+
+        assert exc.value.messages == {"tags": ["x is not allowed"]}
+        assert book.tags == ["a"]
+        assert book.state_.is_changed is False
+
+    def test_augmented_assignment_checks_the_change_once(self):
+        guarded = _loaded(PreGuarded, tags=["a"])
+        tags = guarded.tags
+
+        guarded.tags += ["x"]
+
+        assert guarded.tags == ["a", "x"]
+        assert guarded.tags is tags
+        assert guarded.state_.is_changed is True
+
+    def test_the_operation_runs_once(self):
+        post = _loaded(Post, tags=["c", "a", "b"])
+        tags = post.tags
+        calls = []
+
+        def key(item):
+            calls.append(item)
+            if len(calls) > 3:
+                raise ValueError("the key ran a second time")
+            return item
+
+        post.tags.sort(key=key)
+
+        assert post.tags == ["a", "b", "c"]
+        assert post.tags is tags
+        assert len(calls) == 3
 
     def test_frozen_field_refuses_the_change(self):
         frozen = _loaded(Frozen, tags=["a"])
@@ -263,6 +410,7 @@ class TestAtomicChange:
 
     def test_failed_block_restores_the_list_and_keeps_it_tracked(self):
         guarded = _loaded(Guarded, tags=["a"])
+        tags = guarded.tags
 
         with pytest.raises(ValidationError):
             with atomic_change(guarded):
@@ -272,8 +420,9 @@ class TestAtomicChange:
         assert guarded.tags == ["a"]
         assert guarded.state_.is_changed is False
 
-        guarded.tags.append("c")
+        tags.append("c")
 
+        assert guarded.tags is tags
         assert guarded.tags == ["a", "c"]
         assert guarded.state_.is_changed is True
 
@@ -314,6 +463,48 @@ class TestDetachedContainers:
         assert first.state_.is_changed is False
         assert second.state_.is_changed is True
 
+    def test_a_shallow_copy_holds_its_own_lists(self):
+        first = _loaded(Post, tags=["a"], meta={"e": {"d": 1}})
+
+        second = copy.copy(first)
+        second.tags.append("x")
+        second.meta["e"]["d"] = 2
+
+        assert first.tags == ["a"]
+        assert first.meta == {"e": {"d": 1}}
+        assert second.tags == ["a", "x"]
+
+    def test_model_copy_with_an_update_tracks_the_new_value(self):
+        first = _loaded(Post, tags=["a"], meta={"e": 1})
+
+        second = first.model_copy(update={"tags": ["b"]})
+        second.state_.mark_saved()
+        second.tags.append("x")
+        second.meta["f"] = 2
+
+        assert second.tags == ["b", "x"]
+        assert first.meta == {"e": 1}
+        assert second.state_.is_changed is True
+
+    def test_an_unpickled_entity_tracks_its_lists(self):
+        post = pickle.loads(pickle.dumps(_loaded(Post, tags=["a"])))
+
+        post.tags.append("b")
+
+        assert post.tags == ["a", "b"]
+        assert post.state_.is_changed is True
+
+    def test_a_container_built_from_the_type_is_a_plain_value(self):
+        post = _loaded(Post, tags=["a"], meta={"a": 1})
+
+        built = type(post.tags)(["q"])
+        built.append("z")
+        keys = type(post.meta).fromkeys(["x"])
+
+        assert built == ["q", "z"]
+        assert keys == {"x": None}
+        assert post.state_.is_changed is False
+
 
 class TestSerialization:
     def test_to_dict_and_json_match_built_in_values(self):
@@ -348,6 +539,6 @@ class TestSerialization:
 
 class TestLoadedEntity:
     def test_building_an_entity_does_not_mark_it_changed(self):
-        post = _loaded(Post, tags=["a"], meta={"e": {}})
+        post = Post(tags=["a"], meta={"e": {}})
 
         assert post.state_.is_changed is False

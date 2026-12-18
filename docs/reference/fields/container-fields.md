@@ -195,6 +195,20 @@ A list or dict that the field no longer holds, because the field was assigned
 a new value or the item was removed from the field's value, is a plain value.
 Protean does not mark the entity changed when it changes.
 
+Protean does not track these changes:
+
+- A call through a `heapq` function, such as `heapq.heappush(order.tags,
+  "rush")`, which writes the list's storage directly.
+- A change to a `list` or `dict` subclass nested in the value, such as an
+  `OrderedDict`, or to a list or dict inside a tuple.
+
+To mark the entity changed after such a call, assign the field its own value,
+as in `order.tags = order.tags`. That assignment runs only the `frozen` check.
+
+Each in-place call copies the field's whole value and runs its checks. A loop
+of many calls on a long list takes longer than one assignment of the final
+list.
+
 ## `Dict`
 
 A field that represents a dictionary.

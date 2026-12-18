@@ -69,9 +69,9 @@ def _stored_shelf(app):
     shelf = app.Shelf(
         name="s",
         tags=["a"],
-        attrs={"k": 1},
-        books=[app.Book(title="b", tags=["a"], attrs={"k": 1})],
-        sign=app.Sign(text="t", tags=["a"], attrs={"k": 1}),
+        attrs={"k": 1, "n": {"m": 1}},
+        books=[app.Book(title="b", tags=["a"], attrs={"k": 1, "n": {"m": 1}})],
+        sign=app.Sign(text="t", tags=["a"], attrs={"k": 1, "n": {"m": 1}}),
     )
     repo = app.domain.repository_for(app.Shelf)
     repo.add(shelf)
@@ -100,12 +100,26 @@ class TestChangeInPlaceIsSaved:
         _ENTITIES[where](shelf).attrs["j"] = 2
         repo.add(shelf)
 
-        assert _ENTITIES[where](repo.get(shelf.id)).attrs == {"k": 1, "j": 2}
+        assert _ENTITIES[where](repo.get(shelf.id)).attrs == {
+            "k": 1,
+            "n": {"m": 1},
+            "j": 2,
+        }
+
+    @pytest.mark.parametrize("where", list(_ENTITIES))
+    def test_nested_dict_item_assignment_is_saved(self, app, where):
+        repo, shelf = _stored_shelf(app)
+        _ENTITIES[where](shelf).attrs["n"]["m"] = 2
+        repo.add(shelf)
+
+        assert _ENTITIES[where](repo.get(shelf.id)).attrs == {"k": 1, "n": {"m": 2}}
 
     @pytest.mark.parametrize(
         "change",
         [
-            pytest.param(lambda prefs: prefs["email"].update(daily=True), id="dict"),
+            pytest.param(
+                lambda prefs: prefs["email"].__setitem__("daily", True), id="dict"
+            ),
             pytest.param(
                 lambda prefs: prefs["tags"][0].__setitem__("k", 2), id="list_of_dicts"
             ),

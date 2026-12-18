@@ -980,16 +980,20 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
             refuse_frozen_assignment(self, name)
+            if is_tracked(value) and value is self.__dict__.get(name):
+                # ``tags += [...]`` ends by assigning the field its own list.
+                # The ``+=`` call already checked the change, and a second
+                # check would take the changed value for the value before the
+                # change.
+                self._state.mark_changed()
+                return
             target, snapshots = _precheck_model_field(self, name, value)
-            # ``tags += [...]`` assigns the field its own container, which keeps
-            # its identity. Any other value gets a new container.
-            reuse = value if value is self.__dict__.get(name) else None
 
             try:
                 super().__setattr__(name, value)
             except PydanticValidationError as e:
                 raise validation_error_from_pydantic(e, type(self)) from e
-            self.__dict__[name] = bind(self.__dict__[name], self, name, reuse)
+            self.__dict__[name] = bind(self.__dict__[name], self, name)
 
             # A failed post-check undoes this one assignment.
             with _undo_on_failure(snapshots):
@@ -1168,6 +1172,28 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         bind_fields(new_obj)
         return new_obj
+
+    @override
+    def __copy__(self) -> Self:
+        copied = super().__copy__()
+        # A shallow copy shares the field's lists and dicts, which belong to
+        # this entity, so a change through the copy would assign this entity.
+        bind_fields(copied)
+        return copied
+
+    @override
+    def model_copy(
+        self, *, update: Mapping[str, Any] | None = None, deep: bool = False
+    ) -> Self:
+        copied = super().model_copy(update=update, deep=deep)
+        bind_fields(copied)
+        return copied
+
+    @override
+    def __setstate__(self, state: dict[Any, Any]) -> None:
+        super().__setstate__(state)
+        # Unpickling skips ``model_post_init``.
+        bind_fields(self)
 
     @override
     def __repr__(self) -> str:

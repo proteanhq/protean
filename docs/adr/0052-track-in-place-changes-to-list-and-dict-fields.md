@@ -32,20 +32,37 @@ nested at any depth. A change to a nested value had the same faults.
    field's type, limits, choices and validators, the `frozen` flag and the
    entity's invariants. When a check fails, the call raises what the
    assignment raises and the container keeps its value from before the call.
-   Inside an `atomic_change` block, Protean runs the invariants when the block exits. The error appears on the line that caused it.
-3. Protean tracks every method that changes the container. On a list these are
+   The error appears on the line that made the change. Inside an
+   `atomic_change` block, Protean runs the invariants when the block exits.
+   `tags += [...]` is one change, checked once.
+3. Protean tracks the methods that change the container. On a list these are
    `append`, `extend`, `insert`, `remove`, `pop`, `clear`, `sort`, `reverse`,
    `+=`, `*=`, and setting or deleting an index or a slice. On a dict these are
    setting or deleting a key, `update`, `setdefault`, `pop`, `popitem`, `clear`
-   and `|=`. A method left out would lose its change without an error.
-4. Protean tracks lists and dicts nested at every depth of the field's value.
-   Protean checks a change to a nested value as an assignment to the field that holds it. Free-form JSON holds nested values. With top-level tracking alone, Protean would lose their changes.
+   and `|=`. A function that calls one of these methods, such as
+   `bisect.insort` or `random.shuffle`, is tracked too. A function that writes
+   the built-in list's storage directly bypasses tracking: the `heapq`
+   functions, and calling `__init__` on the field's value. Such a call does
+   not mark the entity changed. An assignment of the field afterwards marks
+   it.
+4. Protean tracks the lists and dicts nested at every depth of the field's
+   value, inside other lists and dicts. Protean checks a change to a nested
+   value as an assignment to the field that holds it. Free-form JSON holds
+   nested values, and with top-level tracking alone their changes would be
+   lost. A subclass of `list` or `dict` nested in the value, such as an
+   `OrderedDict` inside a `dict[str, Any]` field, keeps its type, and Protean
+   does not track its changes. The same holds for a list or dict inside a
+   tuple.
 5. A list or dict that the field no longer holds is a plain value. This covers
    the old value after an assignment, an item removed from the field's value,
-   and a copy. Protean does not mark the entity changed when it changes. Protean copies a list assigned from another entity's field, so two entities never share a container.
+   and a copy. Protean does not mark the entity changed when it changes.
+   Protean copies a list assigned from another entity's field, so two entities
+   never share a container.
 6. The change ships with no setting and no deprecation period. A call that
-   breaks a rule raises in the next minor release, with a migration entry, as
-   ADR-0004 allows for a fix to a lost write.
+   breaks a rule raises in the next minor release, with a migration entry.
+   ADR-0004 allows this under "Exception: Silent Correctness Bug": the old
+   behaviour accepted a value the entity's own checks refuse, and behaviour
+   that accepts invalid state always falls under that exception.
 
 ## Consequences
 
@@ -54,7 +71,8 @@ nested at any depth. A change to a nested value had the same faults.
 - `order.tags.append("rush")` followed by a save stores the change.
 - An in-place change that breaks a field rule or an invariant raises on the
   line that made it.
-- A caller that holds the field's list sees every later change, also after a call that raised.
+- A caller that holds a list or dict the field still holds sees every later
+  change, also after a call that raised.
 
 **Negative:**
 
@@ -63,15 +81,17 @@ nested at any depth. A change to a nested value had the same faults.
   than the same loop on a built-in list. `atomic_change` defers only the
   invariants.
 - An in-place call that breaks a rule now raises.
+- An invariant that changes a list or dict field in place runs the invariants
+  again, as an assignment inside an invariant does.
 - Tracking covers the `List` and `Dict` fields of entities and aggregates. An
   in-place change to a `set` field or to a projection's list field is lost,
   and a value object's list accepts an in-place change.
 
 ## Alternatives Considered
 
-- **Refuse an in-place change with an error.** Rejected: a list of child
-  entities records its own changes (ADR-0050, decision 8), so
-  `order.items.append(...)` would work and `order.tags.append(...)` would
-  raise.
+- **Refuse an in-place change with an error.** Rejected: ADR-0050, decision 8,
+  decides that a list of child entities records its own changes. With a
+  refusal, `order.items.append(...)` would work and `order.tags.append(...)`
+  would raise.
 - **Compare each field with its loaded value at save.** Rejected: a broken
   rule would raise at the save, away from the line that caused it.

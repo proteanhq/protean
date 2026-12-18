@@ -15,7 +15,7 @@ import copy
 from collections.abc import Callable, Iterable
 from typing import Any, Self, SupportsIndex, override
 
-_Operation = Callable[[Any], Any]
+_Operation = Callable[[Any, Callable[[Any], Any]], Any]
 
 
 def is_list(value: Any) -> bool:
@@ -33,38 +33,53 @@ def is_tracked(value: Any) -> bool:
     return isinstance(value, _Tracked)
 
 
-def plain(value: Any, memo: dict[int, Any] | None = None) -> Any:
+class _Copier:
+    """One walk of ``plain`` over a value, with the copies it has made."""
+
+    def __init__(self, memo: dict[int, Any], origin: dict[int, Any] | None) -> None:
+        self.memo = memo
+        self.origin = origin
+        self.pending: list[tuple[Any, Any]] = []
+
+    def copy_of(self, item: Any) -> Any:
+        if not (is_list(item) or is_dict(item)):
+            return item
+        copied = self.memo.get(id(item))
+        if copied is None:
+            copied = [] if is_list(item) else {}
+            self.memo[id(item)] = copied
+            if self.origin is not None:
+                self.origin[id(copied)] = item
+            self.pending.append((item, copied))
+        return copied
+
+
+def plain(
+    value: Any,
+    memo: dict[int, Any] | None = None,
+    origin: dict[int, Any] | None = None,
+) -> Any:
     """Copy the lists and dicts in ``value`` into built-in ones, sharing every other value.
 
     ``memo`` maps the id of each list or dict in ``value`` to its copy, so a
-    container that appears twice is copied once.
+    container that appears twice is copied once. ``origin`` maps the id of
+    each copy back to the list or dict it was copied from.
     """
-    if not (is_list(value) or is_dict(value)):
-        return value
-    if memo is None:
-        memo = {}
+    copier = _Copier({} if memo is None else memo, origin)
+    result = copier.copy_of(value)
     # The walk keeps its own stack, so deeply nested JSON content does not
     # reach Python's recursion limit.
-    pending: list[tuple[Any, Any]] = []
-
-    def copy_of(item: Any) -> Any:
-        if not (is_list(item) or is_dict(item)):
-            return item
-        copied = memo.get(id(item))
-        if copied is None:
-            copied = [] if is_list(item) else {}
-            memo[id(item)] = copied
-            pending.append((item, copied))
-        return copied
-
-    result = copy_of(value)
-    while pending:
-        source, copied = pending.pop()
+    while copier.pending:
+        source, copied = copier.pending.pop()
         if isinstance(copied, list):
-            copied.extend(copy_of(item) for item in source)
+            copied.extend(map(copier.copy_of, source))
         else:
-            copied.update((key, copy_of(item)) for key, item in source.items())
+            copied.update((key, copier.copy_of(item)) for key, item in source.items())
     return result
+
+
+def _same(value: Any) -> Any:
+    return value
 
 
 class _Tracked:
@@ -74,48 +89,58 @@ class _Tracked:
 
     # The entity and field the container belongs to, and the container that
     # is the field's value. ``_top`` is the container itself at the top level.
+    # An instance built directly, such as by ``type(tags)()``, has none of
+    # them set.
     _owner: Any
     _field: str
     _top: Any
 
     def _bound_to(self, owner: Any, field: str) -> bool:
-        return self._owner is owner and self._field == field
+        return getattr(self, "_owner", None) is owner and self._field == field
 
     def _change(self, operation: _Operation) -> Any:
         """Run ``operation`` as an assignment of the changed value to the field.
 
-        ``operation`` takes a list or dict and changes it in place with the
-        built-in methods. It runs first on a copy of the field's value, which
-        goes through the field's assignment. Only when that passes does it run
-        on this container, so a failed check leaves the container unchanged.
-        Returns what ``operation`` returned on the copy.
+        ``operation`` takes a list or dict and a function that prepares a
+        value to put in it, and changes the list or dict in place with the
+        built-in methods. When this container belongs to its field, the
+        operation runs once, on a copy of the field's value, and the copy goes
+        through the field's assignment. When the assignment raises, this
+        container is unchanged. When it passes, this container and every list
+        or dict nested in the field's value take the validated value. Returns
+        what ``operation`` returned, with a copied list or dict replaced by
+        the one it was copied from.
+
+        A container that no longer belongs to its field runs ``operation`` on
+        itself, as a built-in ``list`` or ``dict`` would.
         """
-        owner = self._owner
-        top = self._top
-        if owner is None or owner.__dict__.get(self._field) is not top:
-            return operation(self)
+        owner = getattr(self, "_owner", None)
+        if owner is None or owner.__dict__.get(self._field) is not self._top:
+            return operation(self, _same)
         memo: dict[int, Any] = {}
-        candidate = plain(top, memo)
+        origin: dict[int, Any] = {}
+        candidate = plain(self._top, memo, origin)
         target = memo.get(id(self))
         if target is None:
             # The container was taken out of the field's value.
-            return operation(self)
+            return operation(self, _same)
 
-        result = operation(target)
+        # A list or dict from the field's value maps to its copy, so the
+        # candidate holds one copy where the field held one container.
+        result = operation(target, lambda value: plain(value, memo))
         setattr(owner, self._field, candidate)
 
-        # The assignment bound a new container. Running the operation here too
-        # keeps each nested container at its new position, so a reference to
-        # one stays live after the call.
-        operation(self)
+        # The assignment bound a new container. Each container of the old
+        # value takes the place its copy holds in the candidate, so a
+        # reference to one stays live after the call.
         owner.__dict__[self._field] = bind(
-            owner.__dict__[self._field], owner, self._field, reuse=top
+            owner.__dict__[self._field],
+            owner,
+            self._field,
+            reuse=candidate,
+            origin=origin,
         )
-        return result
-
-
-def _copy_each(items: Iterable[Any]) -> list[Any]:
-    return [plain(item) for item in items]
+        return origin.get(id(result), result)
 
 
 class _TrackedList(_Tracked, list[Any]):
@@ -138,60 +163,62 @@ class _TrackedList(_Tracked, list[Any]):
 
     @override
     def append(self, item: Any) -> None:
-        item = plain(item)
-        self._change(lambda c: list.append(c, item))
+        self._change(lambda c, prepare: list.append(c, prepare(item)))
 
     @override
     def extend(self, items: Iterable[Any]) -> None:
-        new = _copy_each(items)
-        self._change(lambda c: list.extend(c, new))
+        new = list(items)
+        self._change(lambda c, prepare: list.extend(c, map(prepare, new)))
 
     @override
     def insert(self, index: SupportsIndex, item: Any) -> None:
-        item = plain(item)
-        self._change(lambda c: list.insert(c, index, item))
+        self._change(lambda c, prepare: list.insert(c, index, prepare(item)))
 
     @override
     def remove(self, item: Any) -> None:
-        self._change(lambda c: list.remove(c, item))
+        self._change(lambda c, prepare: list.remove(c, item))
 
     @override
     def pop(self, index: SupportsIndex = -1) -> Any:
-        return self._change(lambda c: list.pop(c, index))
+        return self._change(lambda c, prepare: list.pop(c, index))
 
     @override
     def clear(self) -> None:
-        self._change(list.clear)
+        self._change(lambda c, prepare: list.clear(c))
 
     @override
     def sort(
         self, *, key: Callable[[Any], Any] | None = None, reverse: bool = False
     ) -> None:
-        self._change(lambda c: list.sort(c, key=key, reverse=reverse))
+        self._change(lambda c, prepare: list.sort(c, key=key, reverse=reverse))
 
     @override
     def reverse(self) -> None:
-        self._change(list.reverse)
+        self._change(lambda c, prepare: list.reverse(c))
 
     @override
     def __iadd__(self, items: Iterable[Any]) -> Self:
-        new = _copy_each(items)
-        self._change(lambda c: list.extend(c, new))
+        self.extend(items)
         return self
 
     @override
     def __imul__(self, count: SupportsIndex) -> Self:
-        self._change(lambda c: list.__imul__(c, count))
+        self._change(lambda c, prepare: list.__imul__(c, count))
         return self
 
     @override
     def __setitem__(self, index: Any, value: Any) -> None:
-        value = _copy_each(value) if isinstance(index, slice) else plain(value)
-        self._change(lambda c: list.__setitem__(c, index, value))
+        if isinstance(index, slice):
+            new = list(value)
+            self._change(
+                lambda c, prepare: list.__setitem__(c, index, map(prepare, new))
+            )
+        elif not _holds(self, index, value):
+            self._change(lambda c, prepare: list.__setitem__(c, index, prepare(value)))
 
     @override
     def __delitem__(self, index: Any) -> None:
-        self._change(lambda c: list.__delitem__(c, index))
+        self._change(lambda c, prepare: list.__delitem__(c, index))
 
 
 class _TrackedDict(_Tracked, dict[Any, Any]):
@@ -215,52 +242,75 @@ class _TrackedDict(_Tracked, dict[Any, Any]):
 
     @override
     def __setitem__(self, key: Any, value: Any) -> None:
-        value = plain(value)
-        self._change(lambda c: dict.__setitem__(c, key, value))
+        if not _holds(self, key, value):
+            self._change(lambda c, prepare: dict.__setitem__(c, key, prepare(value)))
 
     @override
     def __delitem__(self, key: Any) -> None:
-        self._change(lambda c: dict.__delitem__(c, key))
+        self._change(lambda c, prepare: dict.__delitem__(c, key))
 
     @override
     def update(self, *args: Any, **kwargs: Any) -> None:
-        new = {key: plain(item) for key, item in dict(*args, **kwargs).items()}
-        self._change(lambda c: dict.update(c, new))
+        new = dict(*args, **kwargs)
+        self._change(
+            lambda c, prepare: dict.update(
+                c, {key: prepare(item) for key, item in new.items()}
+            )
+        )
 
     @override
     def setdefault(self, key: Any, default: Any = None) -> Any:
         if key not in self:
-            default = plain(default)
-            self._change(lambda c: dict.setdefault(c, key, default))
+            self._change(lambda c, prepare: dict.setdefault(c, key, prepare(default)))
         # The value in this container, so a change to a returned list or dict
         # reaches the field.
         return dict.__getitem__(self, key)
 
     @override
     def pop(self, key: Any, *default: Any) -> Any:
-        return self._change(lambda c: dict.pop(c, key, *default))
+        return self._change(lambda c, prepare: dict.pop(c, key, *default))
 
     @override
     def popitem(self) -> tuple[Any, Any]:
-        return self._change(dict.popitem)  # type: ignore[no-any-return]
+        if not self:
+            raise KeyError("popitem(): dictionary is empty")
+        # ``dict.popitem`` takes the last key inserted.
+        key = next(reversed(self))
+        return key, self.pop(key)
 
     @override
     def clear(self) -> None:
-        self._change(dict.clear)
+        self._change(lambda c, prepare: dict.clear(c))
 
     @override
     def __ior__(self, other: Any) -> Self:
-        new = {key: plain(item) for key, item in dict(other).items()}
-        self._change(lambda c: dict.update(c, new))
+        self.update(other)
         return self
+
+
+def _holds(container: Any, key: Any, value: Any) -> bool:
+    """Return whether ``container`` already holds ``value`` itself at ``key``.
+
+    ``prefs["n"] |= {...}`` ends by setting the key to the dict already
+    there. The ``|=`` call already checked the change, and a second check
+    would take the changed value for the value before the change.
+    """
+    try:
+        held = (list if isinstance(container, list) else dict).__getitem__(
+            container, key
+        )
+    except (IndexError, KeyError, TypeError):
+        return False
+    return held is value
 
 
 class _Binder:
     """One walk of ``bind`` over a value, with the containers it has built."""
 
-    def __init__(self, owner: Any, field: str) -> None:
+    def __init__(self, owner: Any, field: str, origin: dict[int, Any] | None) -> None:
         self.owner = owner
         self.field = field
+        self.origin = origin
         self.top: Any = None
         # The container built for each list or dict in the value, by id, so a
         # value that appears twice maps to one container.
@@ -268,15 +318,19 @@ class _Binder:
         self.used: set[int] = set()
         self.pending: list[tuple[Any, Any, Any]] = []
 
-    def _reusable(self, old: Any, kind: type[_TrackedList | _TrackedDict]) -> bool:
-        return (
+    def _reusable(self, guide: Any, kind: type[_TrackedList | _TrackedDict]) -> Any:
+        """Return the container ``guide`` stands for when it can be reused, or ``None``."""
+        old = guide if self.origin is None else self.origin.get(id(guide))
+        if (
             type(old) is kind
             and old._bound_to(self.owner, self.field)
             and id(old) not in self.used
-        )
+        ):
+            return old
+        return None
 
-    def container_for(self, item: Any, old: Any) -> Any:
-        """Return the container for ``item``, taking ``old`` when it fits."""
+    def container_for(self, item: Any, guide: Any) -> Any:
+        """Return the container for ``item``, taking the one ``guide`` stands for when it fits."""
         if not (is_list(item) or is_dict(item)):
             return item
         existing = self.built.get(id(item))
@@ -285,45 +339,52 @@ class _Binder:
         kind: type[_TrackedList | _TrackedDict] = (
             _TrackedList if is_list(item) else _TrackedDict
         )
-        if self._reusable(old, kind):
-            container = old
-        else:
-            container, old = kind(), None
+        container = self._reusable(guide, kind)
+        if container is None:
+            container, guide = kind(), None
         self.used.add(id(container))
         self.built[id(item)] = container
         container._owner = self.owner
         container._field = self.field
         container._top = container if self.top is None else self.top
-        self.pending.append((container, item, old))
+        self.pending.append((container, item, guide))
         return container
 
-    def fill(self, container: Any, source: Any, old: Any) -> None:
+    def fill(self, container: Any, source: Any, guide: Any) -> None:
         """Write the containers for ``source``'s items into ``container``."""
         if isinstance(container, list):
-            old_items = list(old) if old is not None else []
+            guides = list(guide) if guide is not None else []
             items = [
-                self.container_for(item, old_items[i] if i < len(old_items) else None)
+                self.container_for(item, guides[i] if i < len(guides) else None)
                 for i, item in enumerate(source)
             ]
             list.__setitem__(container, slice(None), items)
         else:
-            old_values = dict(old) if old is not None else {}
+            guides_by_key = dict(guide) if guide is not None else {}
             values = {
-                key: self.container_for(item, old_values.get(key))
+                key: self.container_for(item, guides_by_key.get(key))
                 for key, item in source.items()
             }
             dict.clear(container)
             dict.update(container, values)
 
 
-def bind(value: Any, owner: Any, field: str, reuse: Any = None) -> Any:
+def bind(
+    value: Any,
+    owner: Any,
+    field: str,
+    reuse: Any = None,
+    origin: dict[int, Any] | None = None,
+) -> Any:
     """Return ``value`` with each list and dict in it bound to ``owner`` and ``field``.
 
-    ``reuse`` is a container bound to the same field, such as the field's value
-    before a change. A list or dict in ``reuse`` takes the new contents at the
-    same index or key when its kind matches, so a reference to it stays live.
-    Every other list or dict becomes a new container. Any other value is
-    returned as it is.
+    ``reuse`` is a value laid out as ``value``. A list or dict of ``value``
+    takes the container found at the same index or key of ``reuse`` when that
+    container is bound to the same field, has the same kind and is not taken
+    yet, so a reference to it stays live. With ``origin``, ``reuse`` holds
+    copies, and ``origin`` maps each copy's id to the container to take. Every
+    other list or dict becomes a new container. Any other value is returned
+    as it is.
     """
     if not (is_list(value) or is_dict(value)):
         return value
@@ -331,7 +392,7 @@ def bind(value: Any, owner: Any, field: str, reuse: Any = None) -> Any:
         # A copy, so filling a reused container never changes a value that
         # is still to be read.
         value = plain(value)
-    binder = _Binder(owner, field)
+    binder = _Binder(owner, field, origin)
     binder.top = binder.container_for(value, reuse)
     # The walk keeps its own stack, so deeply nested JSON content does not
     # reach Python's recursion limit.
