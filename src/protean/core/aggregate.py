@@ -420,7 +420,7 @@ class BaseAggregate(BaseEntity):
 
         metadata = _run_event_enrichers(event, self, metadata)
 
-        event_with_metadata = event.__class__(
+        event_with_metadata = event.__class__._rebuild_from_values(
             **event.payload,
             _expected_version=self._event_position,
             _metadata=metadata,

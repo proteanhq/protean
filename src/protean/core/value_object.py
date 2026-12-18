@@ -40,7 +40,10 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    is_rebuilding,
+    rebuilding,
     refuse_field_call_on_descriptor,
+    refuse_init_false,
     resolve_fieldspecs,
 )
 from protean.ir.diagnostics import DiagnosticCode
@@ -64,6 +67,11 @@ if TYPE_CHECKING:
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
+
+# The ``init=False`` field names that ``replace()`` lets each copy it builds
+# keep, keyed by the copy's ``id()``. An entry lives only while its
+# ``replace()`` call runs, so no other constructor, nested or not, sees it.
+_replace_exemptions: dict[int, frozenset[str]] = {}
 
 # Core schema leaf types whose ``hash`` agrees with ``==`` for every value,
 # across types too (``hash(1) == hash(Decimal("1.0"))``). Pydantic casts a
@@ -473,10 +481,28 @@ class BaseValueObject(
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
             _refuse_positional(type(self))
+        # ``replace()`` exempts the retained top-level fields of the one copy it
+        # builds. Embedded value objects built during validation are other
+        # instances and still refuse them.
+        exempt = _replace_exemptions.get(id(self), frozenset())
+        if not is_rebuilding():
+            refuse_init_false(
+                type(self), {k: v for k, v in kwargs.items() if k not in exempt}
+            )
         try:
             super().__init__(**kwargs)
         except PydanticValidationError as e:
             raise validation_error_from_pydantic(e, type(self)) from e
+
+    @classmethod
+    def _rebuild_from_values(cls, **values: Any) -> Self:
+        """Build an instance from framework-held values, ``init=False`` fields included.
+
+        Every element built during the call, such as an embedded value object,
+        takes its ``init=False`` fields too.
+        """
+        with rebuilding():
+            return cls(**values)
 
     @override
     def model_post_init(self, context: Any, /) -> None:
@@ -554,7 +580,10 @@ class BaseValueObject(
         The invariants run again on the new instance. Passing ``field=None``
         sets the field to ``None``. Only omitted fields keep their values. A key
         in ``kwargs`` that is not a declared field raises
-        ``IncorrectUsageError``.
+        ``IncorrectUsageError``. A key that is an ``init=False`` field raises
+        ``TypeError``, and so does a value that sets an ``init=False`` field of
+        an embedded value object. An omitted ``init=False`` field keeps its
+        value.
         """
         fields = getattr(self, _FIELDS, {})
         unknown = set(kwargs) - set(fields)
@@ -564,11 +593,25 @@ class BaseValueObject(
                 + ", ".join(sorted(unknown))
             )
 
+        refuse_init_false(type(self), kwargs)
+
         new_data: dict[str, Any] = {}
         for fname in fields:
             new_data[fname] = kwargs.get(fname, getattr(self, fname))
 
-        return type(self)(**new_data)
+        # Only the retained top-level ``init=False`` fields of this copy skip
+        # the refusal. A caller's value for an embedded value object is
+        # checked, also when ``replace()`` runs inside a rebuild. The copy goes
+        # through the class's own ``__init__``.
+        cls = type(self)
+        copy = cls.__new__(cls)
+        _replace_exemptions[id(copy)] = frozenset(fields) - set(kwargs)
+        try:
+            with rebuilding(active=False):
+                cls.__init__(copy, **new_data)
+        finally:
+            del _replace_exemptions[id(copy)]
+        return copy
 
     def to_dict(self) -> dict[str, Any]:
         """Return the field values as a dictionary."""

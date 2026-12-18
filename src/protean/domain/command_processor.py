@@ -408,7 +408,7 @@ class CommandProcessor:
                     self._domain._command_enrichers, command, metadata
                 )
 
-            command_with_metadata = command.__class__(
+            command_with_metadata = command.__class__._rebuild_from_values(
                 **command.payload,
                 _metadata=metadata,
             )

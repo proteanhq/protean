@@ -61,7 +61,10 @@ from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
     field,
+    is_rebuilding,
+    rebuilding,
     refuse_field_call_on_descriptor,
+    refuse_init_false,
     resolve_fieldspecs,
 )
 from protean.fields.tempdata import AssociationCache, HasManyChanges, HasOneChanges
@@ -613,6 +616,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
             _refuse_positional(type(self))
+        if not is_rebuilding():
+            refuse_init_false(type(self), kwargs)
         owner = kwargs.pop("_owner", None)
         root = kwargs.pop("_root", None)
         # ``_version`` is a private attribute. ``kwargs`` accepts it for
@@ -684,6 +689,16 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         if collected_errors:
             raise ValidationError(collected_errors, codes=collected_codes)
+
+    @classmethod
+    def _rebuild_from_values(cls, **values: Any) -> Self:
+        """Build an instance from framework-held values, ``init=False`` fields included.
+
+        Every element built during the call, such as an embedded value object,
+        takes its ``init=False`` fields too.
+        """
+        with rebuilding():
+            return cls(**values)
 
     @override
     def model_post_init(self, context: Any, /) -> None:
@@ -1088,7 +1103,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         A ``None`` on an identifier or unique field is dropped, so an
         auto-generated identity field gets its default and passes validation.
-        An explicit ``None`` on any other field is kept.
+        An explicit ``None`` on any other field is kept. The entity takes the
+        value object's value for an ``init=False`` field.
         """
         data = vo.to_dict()
 
@@ -1099,7 +1115,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             ):
                 id_or_unique.add(fname)
 
-        return cls(
+        # The value object carries the values of an entity, ``init=False``
+        # fields included, so the entity is rebuilt from them.
+        return cls._rebuild_from_values(
             **{k: v for k, v in data.items() if not (v is None and k in id_or_unique)}
         )
 

@@ -138,7 +138,9 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
 
                 payload.pop("_version", None)
 
-                fact_event_obj = aggregate._fact_event_cls(**payload)
+                fact_event_obj = aggregate._fact_event_cls._rebuild_from_values(
+                    **payload
+                )
                 aggregate.raise_(fact_event_obj)
 
             uow._add_to_identity_map(aggregate, saved=True)

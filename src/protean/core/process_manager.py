@@ -29,7 +29,14 @@ from protean.fields.resolved import (
     ResolvedField,
     validation_error_from_pydantic,
 )
-from protean.fields.spec import FieldSpec, _FieldDeclaration, resolve_fieldspecs
+from protean.fields.spec import (
+    FieldSpec,
+    _FieldDeclaration,
+    is_rebuilding,
+    rebuilding,
+    refuse_init_false,
+    resolve_fieldspecs,
+)
 from protean.utils import (
     DomainObjects,
     _derive_element_class,
@@ -319,11 +326,23 @@ class BaseProcessManager(
                 f"{self.__class__.__name__} class has been marked abstract"
                 f" and cannot be instantiated"
             )
+        if not is_rebuilding():
+            refuse_init_false(type(self), kwargs)
 
         try:
             super().__init__(**kwargs)
         except ValidationError as e:
             raise validation_error_from_pydantic(e, type(self)) from e
+
+    @classmethod
+    def _rebuild_from_values(cls, **values: Any) -> Self:
+        """Build an instance from framework-held values, ``init=False`` fields included.
+
+        Every element built during the call, such as an embedded value object,
+        takes its ``init=False`` fields too.
+        """
+        with rebuilding():
+            return cls(**values)
 
     def mark_as_complete(self) -> None:
         """End the process for this instance, so it handles no further events."""
@@ -604,11 +623,14 @@ class BaseProcessManager(
         # ``BaseModel.__setattr__`` skips the frozen and transition checks,
         # because the rebuild restores a state the process manager already
         # reached. It also keeps a subclass's own ``__setattr__`` out of the rebuild.
-        for fname, value in list(pm_dict.items()):
-            if value is None:
-                continue
-            with contextlib.suppress(ValidationError):
-                BaseModel.__setattr__(pm, fname, value)
+        # An embedded value object built from a stored dict takes its
+        # ``init=False`` fields, so the assignments run inside ``rebuilding()``.
+        with rebuilding():
+            for fname, value in list(pm_dict.items()):
+                if value is None:
+                    continue
+                with contextlib.suppress(ValidationError):
+                    BaseModel.__setattr__(pm, fname, value)
 
         pm._initialized = True
         return pm

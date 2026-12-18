@@ -423,7 +423,7 @@ class AggregateResult:
                 domain=domain_meta,
             )
 
-            enriched = event.__class__(
+            enriched = event.__class__._rebuild_from_values(
                 **event.payload,
                 _expected_version=i - 1,
                 _metadata=metadata,

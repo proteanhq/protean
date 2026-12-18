@@ -1,5 +1,6 @@
 """The event base class and the factory that registers an event."""
 
+import contextlib
 import logging
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
@@ -11,6 +12,7 @@ from protean.exceptions import (
     NotSupportedError,
 )
 from protean.fields.resolved import validation_error_from_pydantic
+from protean.fields.spec import is_rebuilding, rebuilding, refuse_init_false
 from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
@@ -107,15 +109,20 @@ class BaseEvent(BaseMessageType):
             _refuse_positional(type(self))
         incoming_metadata = kwargs.pop("_metadata", None)
         rebuild = bool(kwargs.pop("_rebuild", False))
+        if not rebuild and not is_rebuilding():
+            refuse_init_false(type(self), kwargs)
         expected_version = kwargs.pop("_expected_version", -1)
         # ``_version`` belongs to the aggregate and is not in the event schema,
         # so the event drops it.
         kwargs.pop("_version", None)
 
-        try:
-            super().__init__(**kwargs)
-        except PydanticValidationError as e:
-            raise validation_error_from_pydantic(e, type(self)) from e
+        # A message rebuilt from the store builds its embedded value objects
+        # from stored values too, ``init=False`` fields included.
+        with rebuilding() if rebuild else contextlib.nullcontext():
+            try:
+                super().__init__(**kwargs)
+            except PydanticValidationError as e:
+                raise validation_error_from_pydantic(e, type(self)) from e
 
         # ``_expected_version`` is a plain attribute outside the event's fields.
         # It is set before ``_initialized`` makes the event immutable.

@@ -143,7 +143,10 @@ class BaseDatabaseModel(Element, OptionsMixin):
                 item_dict[field_name] = cls._get_value(item, referenced_as)
             else:
                 item_dict[attr_name] = cls._get_value(item, attr_name)
-        return cast("BaseEntity | BaseProjection", cls.meta_.part_of(**item_dict))
+        return cast(
+            "BaseEntity | BaseProjection",
+            cls.meta_.part_of._rebuild_from_values(**item_dict),
+        )
 
     @classmethod
     def to_records(cls, items: list[Any], fields: list[str]) -> list[Record]:

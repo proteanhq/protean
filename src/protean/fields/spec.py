@@ -13,6 +13,7 @@ import operator
 import re
 import reprlib
 import sys
+import threading
 import types
 import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -2652,6 +2653,59 @@ def _without_none_arm(node: ast.expr, reader: _AnnotationReader) -> ast.expr:
 
 def _is_none_node(node: ast.expr) -> bool:
     return isinstance(node, ast.Constant) and node.value is None
+
+
+# Set while a framework site rebuilds an element from values it already holds,
+# such as a stored record. Construction is synchronous, so no ``await`` runs
+# while the flag is set.
+_rebuild_flag: threading.local = threading.local()
+
+
+@contextlib.contextmanager
+def rebuilding(active: bool = True) -> Iterator[None]:
+    """Let every constructor run inside the block take ``init=False`` fields.
+
+    With ``active=False`` the constructors in the block refuse them again. The
+    block nests, and on exit the flag returns to its earlier value, also when
+    the block raises.
+    """
+    previous = getattr(_rebuild_flag, "active", False)
+    _rebuild_flag.active = active
+    try:
+        yield
+    finally:
+        _rebuild_flag.active = previous
+
+
+def is_rebuilding() -> bool:
+    """Return whether the current thread runs inside ``rebuilding()``."""
+    return bool(getattr(_rebuild_flag, "active", False))
+
+
+def refuse_init_false(cls: type, kwargs: Mapping[str, Any]) -> None:
+    """Raise when ``kwargs`` names an ``init=False`` field of ``cls``.
+
+    The check ignores ``rebuilding()``, so a caller that honours the flag checks
+    ``is_rebuilding()`` first.
+
+    Raises:
+        TypeError: A key in ``kwargs`` is an ``init=False`` field of ``cls``.
+    """
+    specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    refused = [
+        name
+        for name in kwargs
+        if (spec := specs.get(name)) is not None and not spec.init
+    ]
+    if refused:
+        names = ", ".join(f"`{name}`" for name in refused)
+        noun, verb, pronoun = (
+            ("fields", "have", "them") if len(refused) > 1 else ("field", "has", "it")
+        )
+        raise TypeError(
+            f"{cls.__name__}() got {noun} {names}, which {verb} `init=False`, "
+            f"so the constructor does not take {pronoun}."
+        )
 
 
 def resolve_fieldspecs(cls: type) -> None:

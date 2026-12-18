@@ -368,6 +368,24 @@ A frozen field with `init=False` follows the stricter rule in
 creation, and the message names the field and its class. A subclass inherits
 the flag with the field.
 
+The constructor refuses a field with `init=False`. `Order(status=OrderStatus.PLACED)`
+raises `TypeError`. The message names the class, the field and `init=False`.
+The constructor of every element that declares fields runs this check. A value
+object's `replace()` raises the same `TypeError` for such a field, and for a
+dict that sets the field on an embedded value object. When you leave the field
+out, the copy keeps its current value.
+
+On an entity, an aggregate, a projection or a process manager, a method sets
+the field by assignment. Protean validates the assigned value as it does for
+any other field. On an entity or an aggregate, the assignment also runs the
+invariants. A value object, an event, a command and a query are immutable, so
+the field keeps the value it starts with.
+
+When Protean loads an element from a repository, the event store, a snapshot
+or a cache, it keeps the stored value of the field. The check is off while
+Protean builds the loaded element, and that includes every element built
+inside the load, such as an embedded value object.
+
 ## `frozen`
 
 `frozen=True` refuses every assignment to the field after the element is

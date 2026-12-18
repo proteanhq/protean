@@ -40,6 +40,7 @@ from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    rebuilding,
     refuse_field_call_on_descriptor,
     refuse_frozen,
     refuse_transitions,
@@ -567,6 +568,16 @@ class BaseMessageType(
 
         if not cls.meta_.abstract:
             cls.__track_id_field()
+
+    @classmethod
+    def _rebuild_from_values(cls, **values: Any) -> Self:
+        """Build an instance from framework-held values, ``init=False`` fields included.
+
+        Every element built during the call, such as an embedded value object,
+        takes its ``init=False`` fields too.
+        """
+        with rebuilding():
+            return cls(**values)
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:

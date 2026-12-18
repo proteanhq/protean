@@ -238,3 +238,16 @@ def test_frozen_field_refuses_assignment_after_construction():
         }
         assert account.signup_channel == "web"
         assert example.Account.__protean_field_meta__["signup_channel"].frozen
+
+
+def test_init_false_field_is_refused_by_the_constructor():
+    example = load_example("guides/domain-definition/fields/options/013/domain.py")
+
+    with example.domain.domain_context():
+        with pytest.raises(TypeError) as exc:
+            example.Order(customer="Alice", status=example.OrderStatus.PLACED)
+
+    message = str(exc.value)
+    assert "Order" in message
+    assert "`status`" in message
+    assert "init=False" in message
