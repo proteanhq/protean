@@ -124,6 +124,7 @@ class TestACopyKeepsTheSourceFloor:
         class Note(Aggregate, fact_events=True):
             body: str
             code: str = field(min_length=3)
+            caption: str = field(min_length=0)
 
         test_domain.register(Note)
         test_domain.init(traverse=False)
@@ -133,6 +134,7 @@ class TestACopyKeepsTheSourceFloor:
 
         assert fact["fields"]["body"]["min_length"] == 1
         assert fact["fields"]["code"]["min_length"] == 3
+        assert fact["fields"]["caption"]["min_length"] == 0
 
 
 class TestValueObjectFromEntity:

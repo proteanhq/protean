@@ -2580,7 +2580,9 @@ def _collection_floors(
     floors: dict[str, Any] = {}
     namespace = vars(cls)
     for name, annotation in evaluated.items():
-        if name in field_meta or name in namespace or name.startswith("_"):
+        # ``= ...`` declares no default, as it does for Pydantic.
+        has_default = name in namespace and namespace[name] is not Ellipsis
+        if name in field_meta or has_default or name.startswith("_"):
             continue
         if annotation is _UNRESOLVED:
             declared = own_annots[name]

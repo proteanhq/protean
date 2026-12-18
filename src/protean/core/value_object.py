@@ -757,7 +757,7 @@ def _project_resolved_field(
         return
     annotations[key] = finfo.annotation
     # The copy class builds no field spec, so it takes the source's ``min_length`` here.
-    if value.min_length:
+    if value.min_length is not None:
         annotations[key] = Annotated[
             finfo.annotation, PydanticField(min_length=value.min_length)
         ]

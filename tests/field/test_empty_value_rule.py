@@ -352,6 +352,18 @@ class TestACollectionWithNoDefaultRefusesTheEmptyValue:
         assert "payload" in _messages(Document, payload={})
         assert Document(payload={"a": 1}).payload == {"a": 1}
 
+    def test_a_free_form_dict_declared_with_ellipsis_refuses_the_empty_dict(
+        self, test_domain
+    ):
+        class Document(Aggregate):
+            payload: dict[str, Any] = ...
+
+        test_domain.register(Document)
+        test_domain.init(traverse=False)
+
+        assert "payload" in _messages(Document, payload={})
+        assert Document(payload={"a": 1}).payload == {"a": 1}
+
     def test_a_free_form_dict_or_none_with_no_default_refuses_the_empty_dict(
         self, test_domain
     ):
