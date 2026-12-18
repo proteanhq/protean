@@ -94,6 +94,25 @@ class _Tracked:
     _owner: Any
     _field: str
     _top: Any
+    # Set by ``+=``, ``*=`` and ``|=`` after the change passed its checks.
+    # Python then assigns the container back to where it was read from, and
+    # that assignment takes the flag instead of checking the change again.
+    _write_back: bool
+
+    def _set_write_back(self, pending: bool) -> None:
+        # The slot is declared on the subclasses, because ``list`` and
+        # ``dict`` cannot share a base that declares one.
+        object.__setattr__(self, "_write_back", pending)
+
+    def _changed_in_place(self) -> Self:
+        self._set_write_back(True)
+        return self
+
+    def _take_write_back(self) -> bool:
+        """Return whether the last call was ``+=``, ``*=`` or ``|=``, and clear it."""
+        pending = getattr(self, "_write_back", False)
+        self._set_write_back(False)
+        return pending
 
     def _bound_to(self, owner: Any, field: str) -> bool:
         return getattr(self, "_owner", None) is owner and self._field == field
@@ -114,6 +133,7 @@ class _Tracked:
         A container that no longer belongs to its field runs ``operation`` on
         itself, as a built-in ``list`` or ``dict`` would.
         """
+        self._set_write_back(False)
         owner = getattr(self, "_owner", None)
         if owner is None or owner.__dict__.get(self._field) is not self._top:
             return operation(self, _same)
@@ -146,7 +166,7 @@ class _Tracked:
 class _TrackedList(_Tracked, list[Any]):
     """A ``list`` whose in-place changes assign the field that holds it."""
 
-    __slots__ = ("_field", "_owner", "_top")
+    __slots__ = ("_field", "_owner", "_top", "_write_back")
 
     @override
     def __reduce_ex__(self, protocol: SupportsIndex) -> Any:
@@ -199,12 +219,12 @@ class _TrackedList(_Tracked, list[Any]):
     @override
     def __iadd__(self, items: Iterable[Any]) -> Self:
         self.extend(items)
-        return self
+        return self._changed_in_place()
 
     @override
     def __imul__(self, count: SupportsIndex) -> Self:
         self._change(lambda c, prepare: list.__imul__(c, count))
-        return self
+        return self._changed_in_place()
 
     @override
     def __setitem__(self, index: Any, value: Any) -> None:
@@ -213,7 +233,7 @@ class _TrackedList(_Tracked, list[Any]):
             self._change(
                 lambda c, prepare: list.__setitem__(c, index, map(prepare, new))
             )
-        elif not _holds(self, index, value):
+        elif not _written_back(self, index, value):
             self._change(lambda c, prepare: list.__setitem__(c, index, prepare(value)))
 
     @override
@@ -224,7 +244,7 @@ class _TrackedList(_Tracked, list[Any]):
 class _TrackedDict(_Tracked, dict[Any, Any]):
     """A ``dict`` whose in-place changes assign the field that holds it."""
 
-    __slots__ = ("_field", "_owner", "_top")
+    __slots__ = ("_field", "_owner", "_top", "_write_back")
 
     @override
     def __reduce_ex__(self, protocol: SupportsIndex) -> Any:
@@ -242,7 +262,7 @@ class _TrackedDict(_Tracked, dict[Any, Any]):
 
     @override
     def __setitem__(self, key: Any, value: Any) -> None:
-        if not _holds(self, key, value):
+        if not _written_back(self, key, value):
             self._change(lambda c, prepare: dict.__setitem__(c, key, prepare(value)))
 
     @override
@@ -285,16 +305,18 @@ class _TrackedDict(_Tracked, dict[Any, Any]):
     @override
     def __ior__(self, other: Any) -> Self:
         self.update(other)
-        return self
+        return self._changed_in_place()
 
 
-def _holds(container: Any, key: Any, value: Any) -> bool:
-    """Return whether ``container`` already holds ``value`` itself at ``key``.
+def _written_back(container: Any, key: Any, value: Any) -> bool:
+    """Return whether setting ``key`` to ``value`` ends an augmented assignment.
 
     ``prefs["n"] |= {...}`` ends by setting the key to the dict already
     there. The ``|=`` call already checked the change, and a second check
     would take the changed value for the value before the change.
     """
+    if not (is_tracked(value) and value._take_write_back()):
+        return False
     try:
         held = (list if isinstance(container, list) else dict).__getitem__(
             container, key
@@ -401,13 +423,20 @@ def bind(
     return binder.top
 
 
-def bind_fields(entity: Any, reuse: dict[str, Any] | None = None) -> None:
+def bind_fields(
+    entity: Any,
+    reuse: dict[str, Any] | None = None,
+    origin: dict[int, Any] | None = None,
+) -> None:
     """Bind the list and dict values of ``entity``'s model fields.
 
-    ``reuse`` maps a field name to a container to keep, as ``bind`` does.
+    ``reuse`` maps a field name to a container to keep, and ``origin`` maps
+    copies in ``reuse`` to containers, as ``bind`` does.
     """
     values = entity.__dict__
     for name in type(entity).model_fields:
         value = values.get(name)
         if is_list(value) or is_dict(value):
-            values[name] = bind(value, entity, name, reuse.get(name) if reuse else None)
+            values[name] = bind(
+                value, entity, name, reuse.get(name) if reuse else None, origin
+            )

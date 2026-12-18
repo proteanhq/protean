@@ -339,6 +339,22 @@ class TestFailedChange:
         assert guarded.tags is tags
         assert guarded.state_.is_changed is True
 
+    def test_assigning_the_field_its_own_list_runs_the_checks(self):
+        guarded = _loaded(PreGuarded, tags=["x"])
+
+        with pytest.raises(ValidationError) as exc:
+            guarded.tags = guarded.tags
+
+        assert exc.value.messages == {"tags": ["locked"]}
+        assert guarded.state_.is_changed is False
+
+    def test_setting_an_item_to_itself_is_a_change(self):
+        post = _loaded(Post, tags=["a"])
+
+        post.tags[0] = post.tags[0]
+
+        assert post.state_.is_changed is True
+
     def test_the_operation_runs_once(self):
         post = _loaded(Post, tags=["c", "a", "b"])
         tags = post.tags
@@ -364,6 +380,14 @@ class TestFailedChange:
 
         assert exc.value.messages == {"tags": ["is frozen and cannot be changed"]}
         assert frozen.tags == ["a"]
+
+    def test_frozen_field_refuses_setting_an_item_to_itself(self):
+        frozen = _loaded(Frozen, tags=["a"])
+
+        with pytest.raises(ValidationError) as exc:
+            frozen.tags[0] = frozen.tags[0]
+
+        assert exc.value.messages == {"tags": ["is frozen and cannot be changed"]}
 
     def test_a_dict_field_refuses_a_value_json_cannot_hold(self):
         post = _loaded(Post, attrs={"a": 1})
@@ -424,6 +448,31 @@ class TestAtomicChange:
 
         assert guarded.tags is tags
         assert guarded.tags == ["a", "c"]
+        assert guarded.state_.is_changed is True
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            pytest.param(lambda items: items.reverse(), id="reverse"),
+            pytest.param(lambda items: items.insert(0, {"k": 0}), id="insert"),
+        ],
+    )
+    def test_failed_block_keeps_nested_references_on_their_items(self, change):
+        guarded = _loaded(GuardedMeta, meta={"l": [{"k": 1}, {"k": 2}]})
+        first, second = guarded.meta["l"]
+
+        with pytest.raises(ValidationError):
+            with atomic_change(guarded):
+                change(guarded.meta["l"])
+                guarded.meta["e"] = {"d": "x"}
+
+        assert guarded.meta == {"l": [{"k": 1}, {"k": 2}]}
+        assert guarded.meta["l"][0] is first
+        assert guarded.meta["l"][1] is second
+
+        first["k"] = 5
+
+        assert guarded.meta == {"l": [{"k": 5}, {"k": 2}]}
         assert guarded.state_.is_changed is True
 
 

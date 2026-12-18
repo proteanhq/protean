@@ -161,6 +161,10 @@ class _EntitySnapshot(NamedTuple):
 
     entity: Any
     values: dict[str, Any]
+    # Maps the id of each list or dict copied into ``values`` to the field's
+    # container it was copied from. ``None`` when ``values`` holds the
+    # containers themselves.
+    origin: dict[int, Any] | None
     fields_set: set[str]
     root: Any
     owner: Any
@@ -170,26 +174,34 @@ class _EntitySnapshot(NamedTuple):
     changes: dict[str, HasManyChanges | HasOneChanges]
 
 
-def _copy_containers(value: Any) -> Any:
+def _copy_containers(value: Any, origin: dict[int, Any] | None = None) -> Any:
     """Copy nested lists and dicts, sharing the values inside them.
 
     A snapshot has to survive in-place changes such as ``tags.append(...)``,
     which a plain ``dict(__dict__)`` copy would share with the live entity.
+    With ``origin``, records each copy of a field's list or dict against the
+    container it was copied from.
     """
     if isinstance(value, list):
-        return [_copy_containers(item) for item in value]
-    if isinstance(value, dict):
-        return {key: _copy_containers(item) for key, item in value.items()}
-    return value
+        copied: Any = [_copy_containers(item, origin) for item in value]
+    elif isinstance(value, dict):
+        copied = {key: _copy_containers(item, origin) for key, item in value.items()}
+    else:
+        return value
+    if origin is not None and is_tracked(value):
+        origin[id(copied)] = value
+    return copied
 
 
-def _copy_values(entity: Any, values: dict[str, Any]) -> dict[str, Any]:
+def _copy_values(
+    entity: Any, values: dict[str, Any], origin: dict[int, Any] | None = None
+) -> dict[str, Any]:
     # An association's list in ``__dict__`` is the same object as the one in
     # the fields cache, and ``_restore_entities`` relies on that, so it is not
     # copied here.
     associations = association_fields(entity)
     return {
-        name: value if name in associations else _copy_containers(value)
+        name: value if name in associations else _copy_containers(value, origin)
         for name, value in values.items()
     }
 
@@ -204,13 +216,15 @@ def _snapshot_entity(entity: Any, copy_containers: bool = True) -> _EntitySnapsh
     """
     state = entity._state
     cache = state.fields_cache
+    origin: dict[int, Any] | None = {} if copy_containers else None
     return _EntitySnapshot(
         entity=entity,
         values=(
-            _copy_values(entity, entity.__dict__)
+            _copy_values(entity, entity.__dict__, origin)
             if copy_containers
             else dict(entity.__dict__)
         ),
+        origin=origin,
         fields_set=set(entity.__pydantic_fields_set__),
         root=entity._root,
         owner=entity._owner,
@@ -258,17 +272,12 @@ def _restore_entities(snapshots: list[_EntitySnapshot]) -> None:
     """
     for snapshot in snapshots:
         entity = snapshot.entity
-        # A list or dict field keeps its container, so a reference to it
-        # follows the restored value.
-        containers = dict(entity.__dict__)
-        containers.update(
-            (name, value)
-            for name, value in snapshot.values.items()
-            if is_tracked(value)
-        )
         entity.__dict__.clear()
         entity.__dict__.update(_copy_values(entity, snapshot.values))
-        bind_fields(entity, reuse=containers)
+        # Each list and dict of a field takes back the container that held it
+        # when the snapshot was taken, so a reference taken before the change
+        # follows its own item.
+        bind_fields(entity, reuse=snapshot.values, origin=snapshot.origin)
         object.__setattr__(entity, "__pydantic_fields_set__", set(snapshot.fields_set))
         entity._root = snapshot.root
         entity._owner = snapshot.owner
@@ -980,7 +989,11 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
             refuse_frozen_assignment(self, name)
-            if is_tracked(value) and value is self.__dict__.get(name):
+            if (
+                is_tracked(value)
+                and value._take_write_back()
+                and value is self.__dict__.get(name)
+            ):
                 # ``tags += [...]`` ends by assigning the field its own list.
                 # The ``+=`` call already checked the change, and a second
                 # check would take the changed value for the value before the
