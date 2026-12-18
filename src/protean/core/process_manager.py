@@ -27,7 +27,6 @@ from protean.exceptions import (
 from protean.exceptions import ValidationError as ProteanValidationError
 from protean.fields.resolved import (
     ResolvedField,
-    pydantic_errors_and_codes,
     validation_error_from_pydantic,
 )
 from protean.fields.spec import FieldSpec, _FieldDeclaration, resolve_fieldspecs
@@ -358,10 +357,16 @@ class BaseProcessManager(
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:
-        if name in type(self).model_fields and getattr(self, "_initialized", False):
+        if name not in type(self).model_fields:
+            super().__setattr__(name, value)
+            return
+        if getattr(self, "_initialized", False):
             refuse_frozen_assignment(self, name)
             check_status_assignment(self, name, getattr(self, name, None), value)
-        super().__setattr__(name, value)
+        try:
+            super().__setattr__(name, value)
+        except ValidationError as e:
+            raise validation_error_from_pydantic(e, type(self)) from e
 
     @override
     def __delattr__(self, name: str) -> None:
@@ -536,10 +541,9 @@ class BaseProcessManager(
         for fname, value in defaults.items():
             try:
                 setattr(pm, fname, value)
-            except ValidationError as e:
-                field_errors, field_codes = pydantic_errors_and_codes(e, type(pm))
-                errors.update(field_errors)
-                codes.extend(field_codes)
+            except ProteanValidationError as e:
+                errors.update(cast(dict[str, list[str]], e.messages))
+                codes.extend(e.codes)
 
         # Assignment marks each field as set. A new instance has no fields set
         # by the caller, as ``__init__`` with no arguments leaves it.

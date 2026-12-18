@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -12,7 +13,7 @@ from protean.domain import Domain
 from protean.exceptions import ValidationError
 from protean.fields import List, String, field
 from protean.scaffold.model_parser import ModelEmitError, emit_model, parse_model
-from tests.field.empty_value_future_note import FutureNote
+from tests.field.empty_value_future_note import FutureLine, FutureNote, FutureOrder
 
 
 class TestFactEventCopies:
@@ -64,6 +65,69 @@ class TestFactEventCopies:
 
         assert cluster["aggregate"]["fields"]["slots"]["content_type"] == "String"
         assert fact["fields"]["slots"]["content_type"] == "String"
+
+
+class TestACopyKeepsTheSourceFloor:
+    @pytest.fixture
+    def note_cls(self, test_domain):
+        class Note(Aggregate, fact_events=True):
+            body: str
+            code: str = field(min_length=3)
+            slots: list[str]
+            meta: dict[str, Any]
+
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+        return Note
+
+    _VALID = {"body": "b", "code": "abc", "slots": ["a"], "meta": {"a": 1}}
+    _EMPTY = [
+        ({"body": ""}, "String should have at least 1 character"),
+        ({"code": "x"}, "String should have at least 3 characters"),
+        ({"slots": []}, "List should have at least 1 item after validation, not 0"),
+        (
+            {"meta": {}},
+            "Dictionary should have at least 1 item after validation, not 0",
+        ),
+    ]
+
+    @pytest.mark.parametrize("change, message", _EMPTY)
+    def test_the_fact_event_refuses_what_the_source_refuses(
+        self, note_cls, change, message
+    ):
+        fact_cls = note_cls._fact_event_cls
+
+        with pytest.raises(ValidationError) as exc:
+            fact_cls(**{**self._VALID, **change})
+
+        [name] = change
+        assert exc.value.messages == {name: [message]}
+
+    @pytest.mark.parametrize("change, message", _EMPTY)
+    def test_the_value_object_refuses_what_the_source_refuses(
+        self, note_cls, change, message
+    ):
+        NoteValue = value_object_from_entity(note_cls)
+
+        with pytest.raises(ValidationError) as exc:
+            NoteValue(**{**self._VALID, **change})
+
+        [name] = change
+        assert exc.value.messages == {name: [message]}
+
+    def test_the_fact_event_ir_carries_the_source_min_length(self, test_domain):
+        class Note(Aggregate, fact_events=True):
+            body: str
+            code: str = field(min_length=3)
+
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+
+        cluster = next(iter(test_domain.to_ir()["clusters"].values()))
+        fact = next(e for e in cluster["events"].values() if e.get("is_fact_event"))
+
+        assert fact["fields"]["body"]["min_length"] == 1
+        assert fact["fields"]["code"]["min_length"] == 3
 
 
 class TestValueObjectFromEntity:
@@ -197,6 +261,17 @@ class TestPostponedAnnotations:
             note_cls(**values)
 
         assert list(exc.value.messages) == [name]
+
+    def test_a_list_of_a_class_declared_later_refuses_the_empty_list(self, test_domain):
+        test_domain.register(FutureOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            FutureOrder(lines=[])
+
+        assert list(exc.value.messages) == ["lines"]
+        assert FutureOrder(lines=[FutureLine(sku="a")]).lines == [FutureLine(sku="a")]
 
 
 @pytest.mark.no_test_domain

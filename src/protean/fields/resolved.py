@@ -312,8 +312,10 @@ def convert_pydantic_errors(
     """Return a Pydantic ``ValidationError``'s messages as ``{field: [message]}``.
 
     ``flatten_field_messages`` turns a dict that a field validator raised into dotted
-    keys under the field. When ``model`` is the class that raised, an error inside
-    an item of a list or set field names the item, as in ``item 1: ...``.
+    keys under the field. When ``model`` is the class that raised, an error that
+    Pydantic locates inside an item of a list or set field names the item, as in
+    ``item 1: ...``. A field validator's error, such as the boolean check on a
+    ``list[int]``, sits on the whole field and names no item.
     """
     return pydantic_errors_and_codes(exc, model)[0]
 

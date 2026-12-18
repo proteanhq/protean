@@ -85,10 +85,23 @@ Two declarations lift the rule for a field whose empty value is valid:
   still refuse `""`.
 - `tags: list[str] = field(default_factory=list)` accepts `[]`.
 
+`field()` does not declare a collection of value objects. Declare
+`items = List(content_type=ValueObject(Money))` for a list of value objects
+that may be empty, and `HasMany` for child entities.
+
+An error in a list or set item names the item at the start of its message. A
+list item is named by its position, as in
+`item 1: String should have at least 1 character`. A set item is named by its
+value, as in `item '': String should have at least 1 character`.
+
 A `str` field with no `| None` and the default `""` raises
 `IncorrectUsageError` when Protean creates the class. Declare it as
-`nick: str = field(default="", min_length=0)`. A field function such as
-`String()` keeps its own rule: it refuses `""` only with `required=True`.
+`nick: str = field(default="", min_length=0)`. A `str` field with no
+`| None` and no `min_length` raises the same error when it declares
+`max_length=0` or the choice `""`. A `list`, `set` or `dict` field with no
+default and no `min_length` raises it when it declares `max_length=0`.
+A field function such as `String()` keeps its own rule: it refuses `""` only
+with `required=True`.
 
 `field()` takes two keyword arguments for the default:
 

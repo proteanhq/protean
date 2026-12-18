@@ -89,11 +89,14 @@ Identifier fields are an exception. They are auto-generated when you don't
 provide one. See [Identity](../../reference/domain-elements/identity.md) for
 how identity generation is configured.
 
-A field declared by its annotation is required unless it has a default, and it
-refuses an empty value. `body: str` refuses `""`, and `slots: list[str]`
-refuses `[]` and an item of `""`. When an empty value is valid for a field,
-declare it with `field(min_length=0)`, as in `caption: str = field(min_length=0)`.
-A `list`, `set` or `dict` field also accepts `[]` when it has a default
+A field declared by its annotation is required unless it has a default. A
+`str` field with no `| None` refuses `""`, with or without a default. A
+`list`, `set` or `dict` field with no default refuses an empty value. So
+`body: str` refuses `""`, and `slots: list[str]` refuses `[]` and an item of
+`""`. `notes: str | None` accepts `""`, and `tags: list[str] | None = None`
+accepts `[]`. When an empty value is valid for a field, declare it with
+`field(min_length=0)`, as in `caption: str = field(min_length=0)`. A `list`,
+`set` or `dict` field also accepts an empty value when it has a default
 factory, as in `tags: list[str] = field(default_factory=list)`. See
 [Plain type style](../../reference/fields/defining-fields.md#plain-type-style)
 for the full rule.

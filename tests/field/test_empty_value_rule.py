@@ -1,6 +1,6 @@
 """A required ``str`` or collection refuses an empty value (ADR-0050, decision 2)."""
 
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -34,7 +34,9 @@ class TestAStrWithNoNoneRefusesTheEmptyString:
         test_domain.register(Note)
         test_domain.init(traverse=False)
 
-        assert "body" in _messages(Note, body="")
+        assert _messages(Note, body="") == {
+            "body": ["String should have at least 1 character"]
+        }
 
     def test_nickname_with_a_default_built_with_empty_nickname_raises(
         self, test_domain
@@ -46,7 +48,9 @@ class TestAStrWithNoNoneRefusesTheEmptyString:
         test_domain.init(traverse=False)
 
         assert Member().nickname == "anon"
-        assert "nickname" in _messages(Member, nickname="")
+        assert _messages(Member, nickname="") == {
+            "nickname": ["String should have at least 1 character"]
+        }
 
     def test_nickname_that_sanitizes_to_empty_raises(self, test_domain):
         class Member(Aggregate):
@@ -57,7 +61,8 @@ class TestAStrWithNoNoneRefusesTheEmptyString:
 
         # A comment-only input sanitizes to the empty string. bleach keeps
         # ``<b></b>`` as an allowed tag, so that input is not empty after sanitizing.
-        assert "nickname" in _messages(Member, nickname="<!--nothing-->")
+        assert list(_messages(Member, nickname="<!--nothing-->")) == ["nickname"]
+        assert Member(nickname="<!--x-->Ann").nickname == "Ann"
 
     def test_caption_with_min_length_zero_holds_the_empty_string(self, test_domain):
         class Photo(Aggregate):
@@ -112,8 +117,28 @@ class TestAStrWithNoNoneRefusesTheEmptyString:
         with pytest.raises(ValidationError) as exc:
             note.body = ""
 
-        assert "body" in exc.value.messages
+        assert exc.value.messages == {
+            "body": ["String should have at least 1 character"]
+        }
         assert note.body == "text"
+
+    def test_assigning_the_empty_string_to_a_str_with_a_default_raises(
+        self, test_domain
+    ):
+        class Member(Aggregate):
+            nickname: str = "anon"
+
+        test_domain.register(Member)
+        test_domain.init(traverse=False)
+        member = Member()
+
+        with pytest.raises(ValidationError) as exc:
+            member.nickname = ""
+
+        assert exc.value.messages == {
+            "nickname": ["String should have at least 1 character"]
+        }
+        assert member.nickname == "anon"
 
 
 class TestAnEmptyStringDefault:
@@ -126,6 +151,49 @@ class TestAnEmptyStringDefault:
         message = str(exc.value)
         assert "`nick`" in message
         assert 'field(default="", min_length=0)' in message
+
+    @pytest.mark.parametrize(
+        "declaration",
+        [
+            field(default=""),
+            field(default="", sanitize=True),
+            field(default="", max_length=5),
+        ],
+        ids=["default", "sanitize", "max_length"],
+    )
+    def test_an_empty_default_in_field_raises_naming_the_lift(self, declaration):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Member(Aggregate):
+                nick: str = declaration
+
+        assert "add `min_length=0` to the field" in str(exc.value)
+
+    def test_a_subclass_that_sets_an_inherited_str_to_the_empty_string_raises(self):
+        class Member(Aggregate):
+            nick: str = "anon"
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Guest(Member):
+                nick = ""
+
+        assert "`nick`" in str(exc.value)
+        assert "add `min_length=0` to the field" in str(exc.value)
+
+    def test_a_subclass_that_sets_an_inherited_str_to_another_value_builds(
+        self, test_domain
+    ):
+        class Member(Aggregate):
+            nick: str = "anon"
+
+        class Guest(Member):
+            nick = "guest"
+
+        test_domain.register(Guest)
+        test_domain.init(traverse=False)
+
+        assert Guest().nick == "guest"
 
     def test_nick_with_an_empty_default_and_min_length_zero_holds_the_empty_string(
         self, test_domain
@@ -178,7 +246,9 @@ class TestEachItemOfAListOrSetOfStrRefusesTheEmptyString:
         test_domain.register(Post)
         test_domain.init(traverse=False)
 
-        assert "tags" in _messages(Post, tags={""})
+        assert _messages(Post, tags={""}) == {
+            "tags": ["item '': String should have at least 1 character"]
+        }
 
     def test_tags_built_with_an_empty_item_names_the_item_by_value(self, test_domain):
         class Post(Aggregate):
@@ -282,6 +352,40 @@ class TestACollectionWithNoDefaultRefusesTheEmptyValue:
         assert "payload" in _messages(Document, payload={})
         assert Document(payload={"a": 1}).payload == {"a": 1}
 
+    def test_a_free_form_dict_or_none_with_no_default_refuses_the_empty_dict(
+        self, test_domain
+    ):
+        class Document(Aggregate):
+            payload: dict[str, Any] | None
+
+        test_domain.register(Document)
+        test_domain.init(traverse=False)
+
+        assert "payload" in _messages(Document, payload={})
+        assert Document(payload=None).payload is None
+
+    def test_a_free_form_dict_or_none_with_a_none_default_accepts_the_empty_dict(
+        self, test_domain
+    ):
+        class Document(Aggregate):
+            payload: dict[str, Any] | None = None
+
+        test_domain.register(Document)
+        test_domain.init(traverse=False)
+
+        assert Document(payload={}).payload == {}
+
+    def test_a_class_variable_collection_is_no_field(self, test_domain):
+        class Document(Aggregate):
+            kinds: ClassVar[list[Any]]
+            body: str
+
+        test_domain.register(Document)
+        test_domain.init(traverse=False)
+
+        assert "kinds" not in Document.model_fields
+        assert Document(body="b").body == "b"
+
     def test_a_list_factory_with_required_true_holds_the_empty_list(self, test_domain):
         class Calendar(Aggregate):
             slots = List(content_type=String, required=True)
@@ -291,6 +395,59 @@ class TestACollectionWithNoDefaultRefusesTheEmptyValue:
 
         assert Calendar(slots=[]).slots == []
         assert Calendar(slots=["a", ""]).slots == ["a", ""]
+
+
+class TestAFloorThatRefusesADeclaredValue:
+    @pytest.mark.parametrize(
+        "declaration, conflict",
+        [
+            (field(choices=["", "a"]), 'declares the choice `""`'),
+            (field(max_length=0), "declares `max_length` as 0"),
+        ],
+        ids=["empty choice", "max_length zero"],
+    )
+    def test_a_str_with_no_min_length_raises_naming_the_conflict(
+        self, declaration, conflict
+    ):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Member(Aggregate):
+                rank: str = declaration
+
+        assert conflict in str(exc.value)
+        assert "add `min_length=0`" in str(exc.value)
+
+    def test_a_list_with_no_default_and_max_length_zero_raises(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Member(Aggregate):
+                tags: list[str] = field(max_length=0)
+
+        assert str(exc.value) == (
+            "Field `tags` of `Member` declares `max_length` as 0, and with no "
+            "`min_length` it refuses an empty value. To allow an empty value, "
+            "add `min_length=0`."
+        )
+
+    def test_an_empty_choice_with_min_length_zero_holds_the_empty_string(
+        self, test_domain
+    ):
+        class Member(Aggregate):
+            rank: str = field(choices=["", "a"], min_length=0)
+
+        test_domain.register(Member)
+        test_domain.init(traverse=False)
+
+        assert Member(rank="").rank == ""
+
+    def test_a_string_factory_with_an_empty_choice_builds(self, test_domain):
+        class Member(Aggregate):
+            rank = String(choices=["", "a"], required=True)
+
+        test_domain.register(Member)
+        test_domain.init(traverse=False)
+
+        assert Member(rank="a").rank == "a"
 
 
 class TestTheSliceGeneratorForms:
@@ -394,6 +551,14 @@ _KINDS = [
 ]
 
 
+_MUTABLE_KINDS = [
+    (Holder, {}),
+    (HolderPart, {}),
+    (HolderView, {"holder_id": "h1"}),
+    (HolderFlow, {}),
+]
+
+
 def _kind_id(value) -> str:
     return getattr(value, "__name__", "")
 
@@ -421,6 +586,24 @@ class TestTheRuleHoldsOnEveryElementKind:
     @pytest.mark.parametrize("cls, extra", _KINDS, ids=_kind_id)
     def test_an_empty_slots_raises_naming_slots(self, cls, extra):
         assert list(_messages(cls, body="b", slots=[], **extra)) == ["slots"]
+
+    @pytest.mark.parametrize("cls, extra", _KINDS, ids=_kind_id)
+    def test_an_empty_slot_item_names_item_one(self, cls, extra):
+        assert _messages(cls, body="b", slots=["a", ""], **extra) == {
+            "slots": ["item 1: String should have at least 1 character"]
+        }
+
+    @pytest.mark.parametrize("cls, extra", _MUTABLE_KINDS, ids=_kind_id)
+    def test_assigning_an_empty_slot_item_names_item_one(self, cls, extra):
+        built = cls(body="b", slots=["a"], **extra)
+
+        with pytest.raises(ValidationError) as exc:
+            built.slots = ["a", ""]
+
+        assert exc.value.messages == {
+            "slots": ["item 1: String should have at least 1 character"]
+        }
+        assert built.slots == ["a"]
 
     @pytest.mark.parametrize("cls, extra", _KINDS, ids=_kind_id)
     def test_non_empty_values_build(self, cls, extra):

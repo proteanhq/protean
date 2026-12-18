@@ -11,7 +11,6 @@ from datetime import datetime
 from decimal import Decimal
 from enum import IntEnum, StrEnum
 
-import pydantic
 import pytest
 from pydantic_core import PydanticCustomError
 
@@ -539,8 +538,8 @@ class TestFieldsOutsideTheRule:
 def test_a_process_manager_checks_on_assignment():
     manager = Tagging()
 
-    with pytest.raises(pydantic.ValidationError) as exc_info:
+    with pytest.raises(ValidationError) as exc_info:
         manager.attributes = BAD_CONTENT
 
-    assert BAD_MESSAGE in str(exc_info.value)
+    assert exc_info.value.messages == {"attributes": [BAD_MESSAGE]}
     assert manager.attributes == {}

@@ -756,6 +756,11 @@ def _project_resolved_field(
         annotations[key], namespace[key] = custom_field_declaration(finfo)
         return
     annotations[key] = finfo.annotation
+    # The copy class builds no field spec, so it takes the source's ``min_length`` here.
+    if value.min_length:
+        annotations[key] = Annotated[
+            finfo.annotation, PydanticField(min_length=value.min_length)
+        ]
     if finfo.default is not PydanticUndefined:
         namespace[key] = finfo.default
     elif finfo.default_factory is not None:
