@@ -697,6 +697,7 @@ _INIT_FALSE_PASSING_CALLS = {
     "# qualified passes": ("Qualified", "code"),
     "# identifier passes": ("Stamped", "id"),
     "# inherited identifier passes": ("StampedChild", "id"),
+    "# own name passes": ("SelfNamed", "field"),
 }
 
 
@@ -728,6 +729,7 @@ class TestInitFalseFields:
             "# subclass omits",
             "# kept keywords",
             "# class binding keeps",
+            "# qualified class binding keeps",
             "# restored keeps",
             "# inherited identifier omits",
         ],

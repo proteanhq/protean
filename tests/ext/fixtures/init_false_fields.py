@@ -136,3 +136,20 @@ class StampedChild(Stamped):
 
 StampedChild(id="y")  # inherited identifier passes
 StampedChild(note="y")  # inherited identifier omits
+
+
+@domain.aggregate
+class SelfNamed:
+    field: str = field(init=False, default="x")
+
+
+SelfNamed(field="y")  # own name passes
+
+
+@domain.aggregate
+class BoundQualified:
+    pf = helpers
+    note: str = pf.field(init=False)
+
+
+BoundQualified(note="a")  # qualified class binding keeps

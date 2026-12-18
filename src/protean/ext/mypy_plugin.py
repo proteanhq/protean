@@ -812,7 +812,9 @@ def _init_false_field_names(ctx: ClassDefContext) -> set[str]:
     A non-literal ``init`` keeps the field, because the plugin cannot evaluate it.
     """
     names: set[str] = set()
-    class_names = _class_body_bindings(ctx)
+    # Python evaluates each right-hand side before binding its target, so a
+    # call sees only the class names bound by the statements above it.
+    class_names: set[str] = set()
     for stmt in ctx.cls.defs.body:
         if (
             isinstance(stmt, AssignmentStmt)
@@ -823,18 +825,17 @@ def _init_false_field_names(ctx: ClassDefContext) -> set[str]:
             and _is_field_function(ctx, stmt.rvalue.callee, class_names)
         ):
             names.add(stmt.lvalues[0].name)
+        class_names |= _statement_bindings(stmt)
     return names
 
 
-def _class_body_bindings(ctx: ClassDefContext) -> set[str]:
-    """Return the names the class body assigns or defines."""
-    names: set[str] = set()
-    for stmt in ctx.cls.defs.body:
-        if isinstance(stmt, AssignmentStmt):
-            names.update(lv.name for lv in stmt.lvalues if isinstance(lv, NameExpr))
-        elif isinstance(stmt, (FuncDef, Decorator, OverloadedFuncDef)):
-            names.add(stmt.name)
-    return names
+def _statement_bindings(stmt: Statement) -> set[str]:
+    """Return the names a class-body statement assigns or defines."""
+    if isinstance(stmt, AssignmentStmt):
+        return {lv.name for lv in stmt.lvalues if isinstance(lv, NameExpr)}
+    if isinstance(stmt, (FuncDef, Decorator, OverloadedFuncDef)):
+        return {stmt.name}
+    return set()
 
 
 def _is_field_function(
@@ -843,18 +844,20 @@ def _is_field_function(
     """Tell whether *callee* names Protean's ``field()``, under any import.
 
     Resolves the written name, so a user's own function named ``field`` does
-    not count, nor does a name the class body binds itself.
+    not count, nor does a callee whose first name is in *class_names*.
     """
-    if isinstance(callee, NameExpr):
-        # The class body is not analyzed yet, so its own bindings are not in
-        # the scope that ``lookup_qualified`` reads.
-        if callee.name in class_names:
-            return False
-        written: str | None = callee.name
-    elif isinstance(callee, MemberExpr):
-        written = get_member_expr_fullname(callee)
-    else:
+    root = callee
+    while isinstance(root, MemberExpr):
+        root = root.expr
+    # The class body is not analyzed yet, so its own bindings are not in the
+    # scope that ``lookup_qualified`` reads.
+    if not isinstance(root, NameExpr) or root.name in class_names:
         return False
+    written = (
+        get_member_expr_fullname(callee)
+        if isinstance(callee, MemberExpr)
+        else root.name
+    )
     if written is None:
         return False
     sym = ctx.api.lookup_qualified(written, callee, suppress_errors=True)
