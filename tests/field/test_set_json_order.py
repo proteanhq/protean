@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 import sys
-import textwrap
+from pathlib import Path
 
 import pytest
 
@@ -59,32 +59,9 @@ class TestSetOrder:
         assert (rebuilt.readings, rebuilt.tags) == ({None, 2.5}, {"a", "b"})
 
 
-_SEEDED_SCRIPT = textwrap.dedent(
-    """
-    import json
-
-    from protean import Aggregate, Domain
-    from protean.fields import field
-
-    domain = Domain(name="Seeded")
-
-
-    @domain.aggregate
-    class Tagged(Aggregate):
-        tags: set[str] = field(default_factory=set)
-
-
-    domain.init(traverse=False)
-    with domain.domain_context():
-        tags = {f"tag-{n}" for n in range(20)}
-        print(json.dumps([list(tags), Tagged(tags=tags).to_dict()["tags"]]))
-    """
-)
-
-
 def _run_with_hash_seed(seed: str) -> tuple[list[str], list[str]]:
     result = subprocess.run(
-        [sys.executable, "-c", _SEEDED_SCRIPT],
+        [sys.executable, str(Path(__file__).with_name("set_json_order_seed.py"))],
         env={**os.environ, "PYTHONHASHSEED": seed},
         capture_output=True,
         text=True,
