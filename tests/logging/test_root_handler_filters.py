@@ -29,6 +29,7 @@ from protean.utils.logging import (
     _install_root_filter,
     _move_redaction_filter_last,
     configure_logging,
+    get_logger,
 )
 
 CHILD_LOGGER = "ordering.x"
@@ -215,6 +216,23 @@ class TestRedactionOnChildLoggerRecords:
         assert records[-1].password == "s3cret"  # type: ignore[attr-defined]
         for handler in logging.getLogger().handlers:
             assert _count(handler, ProteanRedactionFilter) == 0
+
+    def test_filter_declared_in_dict_config_masks_get_logger_event(self, test_domain):
+        records: list[logging.LogRecord] = []
+        config = _dict_config(records)
+        config["filters"] = {
+            "red": {"()": lambda: ProteanRedactionFilter(["correlation_id"])}
+        }
+        config["root"]["filters"] = ["red"]
+        with patch.dict("os.environ", {}, clear=True):
+            configure_logging(dict_config=config)
+
+        with test_domain.domain_context():
+            g.correlation_id = "secret-corr-123"
+            get_logger(CHILD_LOGGER).info("order.placed")
+
+        assert records
+        assert records[-1].msg["correlation_id"] == "[REDACTED]"  # type: ignore[index]
 
 
 class TestOTelOnChildLoggerRecords:
