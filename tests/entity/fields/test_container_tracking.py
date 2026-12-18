@@ -3,6 +3,7 @@
 import copy
 import json
 import pickle
+from datetime import datetime
 from typing import Any
 
 import pytest
@@ -216,6 +217,18 @@ class TestFailedChange:
 
         assert exc.value.messages == {"tags": ["is frozen and cannot be changed"]}
         assert frozen.tags == ["a"]
+
+    def test_a_dict_field_refuses_a_value_json_cannot_hold(self):
+        post = _loaded(Post, attrs={"a": 1})
+
+        with pytest.raises(ValidationError) as exc:
+            post.attrs["at"] = datetime(2026, 1, 1)
+
+        assert exc.value.messages == {
+            "attrs": ["Value at 'at' is of type datetime, which is not a JSON type"]
+        }
+        assert post.attrs == {"a": 1}
+        assert post.state_.is_changed is False
 
     def test_a_method_that_raises_changes_nothing(self):
         post = _loaded(Post, tags=["a"])

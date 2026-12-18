@@ -242,10 +242,10 @@ event = UserEvent(name="UserRegistered", payload={"joined_at": datetime.now()})
 # which is not a JSON type"]}
 ```
 
-The check runs when you build the object and when you assign the field. A
-change made inside the stored dict or list, such as `user.payload["at"] =
-datetime.now()`, is not checked. On a SQL database, a save that writes the
-entity then raises `TransactionError`. Its message holds the `TypeError` that names the type.
+The check runs when you build the object and when you assign the field. On an
+entity or aggregate, it also runs on a change made inside the stored dict or
+list. `user.payload["at"] = datetime.now()` raises the same `ValidationError`
+and leaves the dict unchanged.
 
 `Dict(max_length=1)` refuses a dict with two keys, and a list value with two
 items. `min_length` sets the fewest keys or items. Each count applies to the top
