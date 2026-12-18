@@ -2,12 +2,14 @@
 
 The forms are ``dict[str, Any]``, ``list[Any]``, ``list[dict[str, Any]]`` and
 ``dict[str, Any] | list[Any]``, each with or without ``| None``. A value the
-field cannot store as JSON raises ``ValidationError`` keyed on the field name,
-on build and on assignment, with the message ``Dict()`` gives for the same value.
+field cannot store as JSON, inside the value, raises ``ValidationError`` keyed
+on the field name, on build and on assignment, with the message ``Dict()`` gives
+for the same content.
 """
 
 import functools
 import sys
+import typing
 from datetime import UTC, datetime
 from decimal import Decimal
 from enum import IntEnum, StrEnum
@@ -30,7 +32,7 @@ from protean.fields import Dict, Identifier, field
 from protean.fields.spec import _require_json_content, _require_json_content_each
 from protean.utils.mixins import handle
 
-from .deferred_free_form_json import Receipt
+from .deferred_free_form_json import DeferredItem, Receipt
 
 
 class Size(IntEnum):
@@ -77,6 +79,11 @@ class TypingSpellings(Aggregate):
     meta: Optional[dict[str, Any]] = field(default_factory=dict)  # noqa: UP045 - the typing spelling is the case under test
     either: Union[list[Any], dict[str, Any]] = field(default_factory=list)  # noqa: UP007 - the typing spelling is the case under test
     reversed_either: list[Any] | dict[str, Any] | None = None
+    typing_dict: typing.Dict[str, Any] | None = None  # noqa: UP006 - the typing spelling is the case under test
+    typing_list: typing.List[Any] | None = None  # noqa: UP006 - the typing spelling is the case under test
+    typing_rows: list[typing.Dict[str, Any]] | None = None  # noqa: UP006 - the typing spelling is the case under test
+    typing_optional: Optional[typing.Dict[str, Any]] = None  # noqa: UP006, UP045 - the typing spelling is the case under test
+    typing_union: Union[typing.Dict[str, Any], typing.List[Any]] | None = None  # noqa: UP006, UP007 - the typing spelling is the case under test
 
 
 class OtherTypes(Aggregate):
@@ -127,6 +134,41 @@ class Placing(ProcessManager, stream_categories=["test::bare_forms"]):
         pass
 
 
+# The same kinds declared with ``field()``, which builds a spec.
+class FieldItem(Entity, part_of=BareForms):
+    meta: dict[str, Any] = field(default_factory=dict)
+
+
+class FieldDetail(ValueObject):
+    meta: dict[str, Any] = field(default_factory=dict)
+
+
+class FieldPlace(Command, part_of=BareForms):
+    meta: dict[str, Any] = field(default_factory=dict)
+
+
+class FieldPlaced(Event, part_of=BareForms):
+    meta: dict[str, Any] = field(default_factory=dict)
+
+
+class FieldBoard(Projection):
+    board_id: Identifier(identifier=True)
+    meta: dict[str, Any] = field(default_factory=dict)
+
+
+class FindFieldBoards(Query, part_of=FieldBoard):
+    meta: dict[str, Any] = field(default_factory=dict)
+
+
+class FieldPlacing(ProcessManager, stream_categories=["test::bare_forms"]):
+    order_id: Identifier()
+    meta: dict[str, Any] = field(default_factory=dict)
+
+    @handle(FieldPlaced, start=True, correlate="order_id")
+    def on_placed(self, event):
+        pass
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     for element in (
@@ -146,7 +188,15 @@ def register_elements(test_domain):
         Board,
         FindBoards,
         Placing,
+        FieldItem,
+        FieldDetail,
+        FieldPlace,
+        FieldPlaced,
+        FieldBoard,
+        FindFieldBoards,
+        FieldPlacing,
         Receipt,
+        DeferredItem,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
@@ -258,13 +308,18 @@ class TestErrorMessage:
         }
 
     @pytest.mark.parametrize(
-        "payload", [{"placed": datetime(2026, 1, 1)}, [datetime(2026, 1, 1)]]
+        "payload, path",
+        [({"placed": datetime(2026, 1, 1)}, "placed"), ([datetime(2026, 1, 1)], "[0]")],
     )
-    def test_union_form_checks_an_object_and_an_array(self, payload):
+    def test_union_form_checks_an_object_and_an_array(self, payload, path):
         with pytest.raises(ValidationError) as exc_info:
             BareForms(**{**_good(), "payload": payload})
 
-        assert list(exc_info.value.messages) == ["payload"]
+        assert exc_info.value.messages == {
+            "payload": [
+                f"Value at '{path}' is of type datetime, which is not a JSON type"
+            ]
+        }
 
     def test_dict_and_annotation_give_equal_messages(self):
         class Both(Aggregate):
@@ -383,12 +438,45 @@ class TestJsonContentIsAccepted:
 
 
 class TestSpellings:
-    @pytest.mark.parametrize("name", ["meta", "either", "reversed_either"])
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "meta",
+            "either",
+            "reversed_either",
+            "typing_dict",
+            "typing_optional",
+            "typing_union",
+        ],
+    )
     def test_each_spelling_is_checked(self, name):
         with pytest.raises(ValidationError) as exc_info:
             TypingSpellings(**{name: {"placed": datetime.now()}})
 
         assert list(exc_info.value.messages) == [name]
+
+    @pytest.mark.parametrize(
+        "name, content, path",
+        [
+            ("typing_list", [datetime(2026, 1, 1)], "[0]"),
+            ("typing_rows", [{"placed": datetime(2026, 1, 1)}], "[0].placed"),
+        ],
+    )
+    def test_each_typing_list_spelling_is_checked(self, name, content, path):
+        with pytest.raises(ValidationError) as exc_info:
+            TypingSpellings(**{name: content})
+
+        assert exc_info.value.messages == {
+            name: [f"Value at '{path}' is of type datetime, which is not a JSON type"]
+        }
+
+    def test_deferred_field_declaration_is_checked(self):
+        with pytest.raises(ValidationError) as exc_info:
+            DeferredItem(meta={"placed": datetime.now()})
+
+        assert exc_info.value.messages == {
+            "meta": ["Value at 'placed' is of type datetime, which is not a JSON type"]
+        }
 
     def test_deferred_annotation_is_checked(self):
         with pytest.raises(ValidationError) as exc_info:
@@ -422,6 +510,13 @@ BAD_MESSAGE = "Value at 'placed' is of type datetime, which is not a JSON type"
         pytest.param(lambda c: FindBoards(meta=c), id="query"),
         pytest.param(lambda c: Board(board_id="1", meta=c), id="projection"),
         pytest.param(lambda c: Placing(meta=c), id="process_manager"),
+        pytest.param(lambda c: FieldItem(meta=c), id="field_entity"),
+        pytest.param(lambda c: FieldDetail(meta=c), id="field_value_object"),
+        pytest.param(lambda c: FieldPlace(meta=c), id="field_command"),
+        pytest.param(lambda c: FieldPlaced(meta=c), id="field_event"),
+        pytest.param(lambda c: FindFieldBoards(meta=c), id="field_query"),
+        pytest.param(lambda c: FieldBoard(board_id="1", meta=c), id="field_projection"),
+        pytest.param(lambda c: FieldPlacing(meta=c), id="field_process_manager"),
     ],
 )
 def test_every_element_kind_checks_on_build(build):
@@ -437,6 +532,11 @@ def test_every_element_kind_checks_on_build(build):
         pytest.param(lambda: Item(meta={"ok": 1}), id="entity"),
         pytest.param(lambda: Board(board_id="1", meta={"ok": 1}), id="projection"),
         pytest.param(lambda: Placing(meta={"ok": 1}), id="process_manager"),
+        pytest.param(lambda: FieldItem(meta={"ok": 1}), id="field_entity"),
+        pytest.param(
+            lambda: FieldBoard(board_id="1", meta={"ok": 1}), id="field_projection"
+        ),
+        pytest.param(lambda: FieldPlacing(meta={"ok": 1}), id="field_process_manager"),
     ],
 )
 def test_every_mutable_element_kind_checks_on_assignment(build):
@@ -470,7 +570,11 @@ class TestFieldsOutsideTheRule:
         assert instance.prices == {"lamp": Decimal("9.99")}
         assert instance.moments == [moment]
 
+    def test_a_private_name_keeps_its_annotation(self):
+        assert OtherTypes.__annotations__["_cache"] == dict[str, Any] | None
+
     def test_a_private_name_is_not_checked(self):
+        # A control: Pydantic never validates a private attribute.
         instance = OtherTypes()
         moment = datetime(2026, 1, 1)
 

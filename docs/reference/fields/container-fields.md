@@ -234,20 +234,28 @@ level of the value only.
 same rule, and so does each dict in a nested `List(content_type=List(...))`.
 The list itself may be passed as a tuple or a generator, as for any `List`.
 
-Four free-form JSON annotations follow the same rule and give the same error
-message:
+Four free-form JSON annotations check the content inside the value by the same
+rule. A value inside gives the error message `Dict()` gives for it.
 
 - `dict[str, Any]` holds an object.
 - `list[Any]` holds an array. Each item must be JSON content.
 - `list[dict[str, Any]]` holds an array of objects. Pydantic refuses an item
   that is not a dict.
-- `dict[str, Any] | list[Any]` holds either, as `Dict()` does. The field
-  refuses a set or a tuple as the whole value.
+- `dict[str, Any] | list[Any]` holds either. The field refuses a set or a tuple
+  as the whole value, as `Dict()` does.
 
-Each form may add `| None`, and then the field also holds `None`. The list forms
-accept a tuple or a generator as the whole value and store it as a list. The
-check runs on a bare annotation, an annotation with a default and an annotation
-with `field()`. The check runs on build and on assignment, as for `Dict()`.
+The `typing` spellings, such as `Dict[str, Any]`, `List[Any]` and
+`Optional[...]`, get the same check. Each form may add `| None`, and then the
+field also holds `None`.
+
+The list forms take the whole value as a `List` field does. A tuple, a set, a
+range or a generator is stored as a list. A set has no fixed order, so sort it
+before you store it.
+
+The check runs on a bare annotation, an annotation with a default and an
+annotation with `field()`. It runs on build and on assignment, as for `Dict()`.
+An untyped `List()` field keeps unchecked content, also when it is annotated
+`items: list[Any] = List()`.
 
 ```python
 # fragment

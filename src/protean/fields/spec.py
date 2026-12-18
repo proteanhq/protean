@@ -65,7 +65,13 @@ from protean.fields.base import (
     _FieldValidatorError,
     normalize_field_renamed_from,
 )
-from protean.fields.legal_types import check_annotation, refuse_pydantic_default
+from protean.fields.legal_types import (
+    _is_json_dict,
+    _is_json_list,
+    _is_json_union,
+    check_annotation,
+    refuse_pydantic_default,
+)
 from protean.fields.validators import PatternValidator
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
@@ -2855,25 +2861,21 @@ def _untyped_dict_list_depth(spec: FieldSpec) -> int:
     return inner + 1 if inner else 0
 
 
-_JSON_OBJECT = dict[str, Any]
-_JSON_ARRAY = list[Any]
-
-
 def _free_form_json_validator(annotation: Any) -> BeforeValidator | None:
     """Return the JSON content check for a free-form JSON annotation, or ``None``.
 
     The forms are ``dict[str, Any]``, ``list[Any]``, ``list[dict[str, Any]]``
-    and ``dict[str, Any] | list[Any]``, each with or without ``| None``.
+    and ``dict[str, Any] | list[Any]``, in any spelling the legal-type check
+    accepts, each with or without ``| None``.
     """
     tp = _split_optional(annotation)[0]
-    if tp == _JSON_OBJECT:
+    if _is_json_dict(tp):
         return BeforeValidator(_require_json_content)
-    if get_origin(tp) in (Union, types.UnionType) and set(get_args(tp)) == {
-        _JSON_OBJECT,
-        _JSON_ARRAY,
-    }:
+    if get_origin(tp) in (Union, types.UnionType) and _is_json_union(
+        list(get_args(tp))
+    ):
         return BeforeValidator(_require_json_content)
-    if tp == _JSON_ARRAY or tp == list[_JSON_OBJECT]:
+    if _is_json_list(tp):
         return BeforeValidator(functools.partial(_require_json_content_each, depth=1))
     return None
 

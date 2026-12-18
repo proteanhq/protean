@@ -1555,6 +1555,8 @@ class Message(Element, BaseModel, OptionsMixin):
         Raises:
             ValueError: If required CloudEvents attributes are missing
                 or ``specversion`` is not ``"1.0"``.
+            ValidationError: An extension attribute holds a value JSON
+                cannot hold, such as a ``datetime``, ``bytes`` or ``NaN``.
 
         Example, consuming an external CloudEvent in a subscriber::
 
