@@ -31,8 +31,8 @@ sessions and check capabilities before they call the adapter.
 The provider implements these members:
 
 - `capabilities`, a property that returns the behaviours the database supports
-- `get_session` and `new_session`, which return a session that a Unit of Work
-  holds or a new session for one standalone operation
+- `get_session`, which returns the session a Unit of Work holds
+- `new_session`, which returns a new session for one standalone operation
 - `commit` and `rollback`, which end a session's transaction
 - `get_connection`, which returns the database's native client
 - `ping` and `health`, for connection checks
@@ -42,7 +42,7 @@ The provider implements these members:
 
 `flush`, `close`, `create_schema` and `drop_schema` have defaults that do
 nothing. Override `flush` when the database runs a session's writes before
-the commit, and `close` when the provider holds connections. Override
+the commit. Override `close` when the provider holds connections. Override
 `create_schema` and `drop_schema` when the database keeps tables or indices.
 
 The provider class also sets `database_type`, a short name for the database,
@@ -67,20 +67,20 @@ store with no transactions ignores the session and writes at once, as the
 Elasticsearch adapter does.
 
 `model_for(entity_cls, model_cls=None)` returns the database model class for
-the entity. It builds a model from the entity's fields when `model_cls` is
-`None`, and adds the adapter's internals to a model the user defined. It
+the entity. When `model_cls` is `None`, it builds a model from the entity's
+fields. Otherwise it adds the adapter's internals to the user's model. It
 caches the class for each entity. The model class subclasses the
 `DatabaseModel` base, importable from `protean`, and implements
-`from_entity`. The base implements `to_entity` and `to_records`, and its
+`from_entity`. The base implements `to_entity` and `to_records`. Its
 `_entity_to_dict()` helper converts an entity's value objects, shadow fields
 and associations to a flat dictionary for `from_entity`.
 
 Each lookup class subclasses `LookupPort`. Its constructor sets `source`,
-`target` and `database_model_cls`, and its `lookup_name` is the name a filter
+`target` and `database_model_cls`. Its `lookup_name` is the name a filter
 uses after `__`. The provider class subclasses `RegisterLookupMixin`, from
 `protean.utils.query`, before the Port. The mixin implements `get_lookup` and
-`get_lookups`, and its `register_lookup` class method registers a lookup
-class on the provider. Every provider registers the [required
+`get_lookups`. Its `register_lookup` class method registers a lookup class on
+the provider. Every provider registers the [required
 lookups](../../reference/adapters/database/index.md#required-lookups). The
 database registry raises `ConfigurationError` for a provider class that
 lacks one of them.
