@@ -65,7 +65,13 @@ from protean.fields.base import (
     _FieldValidatorError,
     normalize_field_renamed_from,
 )
-from protean.fields.legal_types import check_annotation, refuse_pydantic_default
+from protean.fields.legal_types import (
+    _is_json_dict,
+    _is_json_list,
+    _is_json_union,
+    check_annotation,
+    refuse_pydantic_default,
+)
 from protean.fields.validators import PatternValidator
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
@@ -910,6 +916,12 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
         validators.append(
             BeforeValidator(functools.partial(_require_json_content_each, depth=depth))
         )
+    elif spec._accepts_none is not None and (
+        json_check := _free_form_json_validator(spec.python_type)
+    ):
+        # Only a spec built from an annotation sets ``_accepts_none``. ``List()``
+        # also resolves to ``list[Any]`` and keeps its unchecked content.
+        validators.append(json_check)
 
     return validators
 
@@ -2659,6 +2671,8 @@ def resolve_fieldspecs(cls: type) -> None:
     other legal annotation goes to Pydantic as written. So do a name that starts
     with ``_``, a ``ClassVar``, a name whose class attribute is a descriptor, and
     every bare annotation of a class the framework builds, such as a fact event.
+    A free-form JSON annotation that goes to Pydantic, such as ``dict[str, Any]``,
+    gets the JSON content check that ``Dict()`` runs on build and assignment.
 
     An annotated ``str`` with no ``| None`` refuses ``""``, and so does each
     item of a ``list[str]`` or ``set[str]``. A ``list``, ``set`` or ``dict``
@@ -2719,9 +2733,10 @@ def resolve_fieldspecs(cls: type) -> None:
     resolved_annots = dict(own_annots)
     for name, spec in field_meta.items():
         resolved_annots[name] = spec.resolve_annotated()
-    resolved_annots.update(
-        _collection_floors(cls, own_annots, evaluated, field_meta, reader)
-    )
+    floors = _collection_floors(cls, own_annots, evaluated, field_meta, reader)
+    resolved_annots.update(floors)
+    for name, json_check in _free_form_json_checks(evaluated, field_meta):
+        resolved_annots[name] = Annotated[floors.get(name, evaluated[name]), json_check]
 
     # Pydantic reads a class attribute as a field default. The spec carries the
     # default, so the declarations and plain defaults leave the namespace.
@@ -2738,6 +2753,18 @@ def resolve_fieldspecs(cls: type) -> None:
     if field_meta or overridden & existing.keys():
         inherited = {k: v for k, v in existing.items() if k not in overridden}
         setattr(cls, "__protean_field_meta__", {**inherited, **field_meta})
+
+
+def _free_form_json_checks(
+    evaluated: Mapping[str, Any], field_meta: Mapping[str, FieldSpec]
+) -> Iterator[tuple[str, BeforeValidator]]:
+    """Yield each free-form JSON annotation that goes to Pydantic, with its check."""
+    for name, annotation in evaluated.items():
+        if name in field_meta or name.startswith("_"):
+            continue
+        json_check = _free_form_json_validator(annotation)
+        if json_check is not None:
+            yield name, json_check
 
 
 def _is_datetime_list(tp: Any) -> bool:
@@ -2873,6 +2900,25 @@ def _untyped_dict_list_depth(spec: FieldSpec) -> int:
         return 1
     inner = _untyped_dict_list_depth(content)
     return inner + 1 if inner else 0
+
+
+def _free_form_json_validator(annotation: Any) -> BeforeValidator | None:
+    """Return the JSON content check for a free-form JSON annotation, or ``None``.
+
+    The forms are ``dict[str, Any]``, ``list[Any]``, ``list[dict[str, Any]]``
+    and ``dict[str, Any] | list[Any]``, in any spelling the legal-type check
+    accepts, each with or without ``| None``.
+    """
+    tp = _split_optional(annotation)[0]
+    if _is_json_dict(tp):
+        return BeforeValidator(_require_json_content)
+    if get_origin(tp) in (Union, types.UnionType) and _is_json_union(
+        list(get_args(tp))
+    ):
+        return BeforeValidator(_require_json_content)
+    if _is_json_list(tp):
+        return BeforeValidator(functools.partial(_require_json_content_each, depth=1))
+    return None
 
 
 def _require_json_content_each(v: Any, depth: int = 1) -> Any:

@@ -2452,7 +2452,9 @@ class Domain:
 
         Enrichers run in registration order, and a later enricher can overwrite
         a key an earlier one set. An exception from an enricher propagates, and
-        the event is not appended.
+        the event is not appended. A value in the dict that JSON cannot hold,
+        such as a ``datetime``, makes ``raise_`` raise ``ValidationError`` keyed
+        on ``extensions``.
 
         Args:
             fn: Callable with signature ``(event, aggregate) -> dict[str, Any]``.
@@ -2497,7 +2499,9 @@ class Domain:
 
         Enrichers run in registration order, and a later enricher can overwrite
         a key an earlier one set. An exception from an enricher propagates, and
-        the command is not processed.
+        the command is not processed. A value in the dict that JSON cannot
+        hold, such as a ``datetime``, makes ``process`` raise
+        ``ValidationError`` keyed on ``extensions``.
 
         Args:
             fn: Callable with signature ``(command,) -> dict[str, Any]``.

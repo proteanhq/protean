@@ -58,7 +58,7 @@ def enricher(event: Event, aggregate: Aggregate) -> dict[str, Any]:
 |-------------|-------------|
 | `event`     | The domain event being raised, with its payload fields accessible |
 | `aggregate` | The aggregate instance raising the event |
-| **Returns** | A `dict[str, Any]` merged into `metadata.extensions` |
+| **Returns** | A `dict[str, Any]` of JSON content merged into `metadata.extensions` |
 
 ### Multiple Enrichers
 
@@ -154,6 +154,7 @@ through the event store:
 | Enricher returns `None` | Treated as no-op, extensions unchanged |
 | Enricher returns `{}` | Treated as no-op, extensions unchanged |
 | Enricher raises an exception | Exception propagates; event is not appended / command is not processed |
+| Enricher returns a value JSON cannot hold, such as a `datetime` | `raise_()` or `domain.process()` raises `ValidationError` keyed on `extensions` |
 | No enrichers registered | `extensions` defaults to `{}` |
 | Legacy messages (pre-enrichment) | Deserialize with `extensions: {}` |
 

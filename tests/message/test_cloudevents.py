@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Command, Event, apply
+from protean.exceptions import ValidationError
 from protean.fields import Identifier, String
 from protean.utils.eventing import (
     DomainMeta,
@@ -535,6 +536,23 @@ class TestFromCloudeventValidation:
         }
         with pytest.raises(ValueError, match="Unsupported.*2.0"):
             Message.from_cloudevent(ce)
+
+    def test_raises_on_an_extension_json_cannot_hold(self):
+        ce = {
+            "specversion": "1.0",
+            "id": "evt-001",
+            "type": "com.example.test",
+            "source": "/test",
+            "receivedat": datetime(2026, 1, 1, tzinfo=UTC),
+        }
+        with pytest.raises(ValidationError) as exc_info:
+            Message.from_cloudevent(ce)
+
+        assert exc_info.value.messages == {
+            "extensions": [
+                "Value at 'receivedat' is of type datetime, which is not a JSON type"
+            ]
+        }
 
 
 class TestRoundTrip:

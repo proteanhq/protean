@@ -63,8 +63,9 @@ user context:
 Key concepts:
 
 - **Event enrichers** receive `(event, aggregate)` and return a `dict`
-  of metadata extensions.
-- **Command enrichers** receive `(command,)` and return a `dict`.
+  of metadata extensions. Each value must be JSON content.
+- **Command enrichers** receive `(command,)` and return a `dict` of JSON
+  content.
 - Enrichment data appears in **`metadata.extensions`**, not in the event
   fields. This keeps domain events clean.
 - Multiple enrichers execute in **FIFO order**, with results merged.

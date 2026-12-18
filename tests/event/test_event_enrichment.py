@@ -1,9 +1,10 @@
+from datetime import datetime
 from uuid import uuid4
 
 import pytest
 
 from protean import Aggregate, Event, apply
-from protean.exceptions import IncorrectUsageError
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import String
 from protean.fields.basic import Identifier
 from protean.utils.eventing import Message
@@ -365,3 +366,32 @@ class TestComplexExtensionValues:
             "user": "admin",
             "roles": ["read", "write"],
         }
+
+
+class TestNonJsonExtensions:
+    def test_enricher_returning_a_datetime_raises(self, test_domain):
+        def add_time(event, aggregate):
+            return {"at": datetime.now()}
+
+        test_domain.register_event_enricher(add_time)
+        user = User(id=str(uuid4()), email="a@b.com", name="A")
+
+        with pytest.raises(ValidationError) as exc_info:
+            user.register()
+
+        assert exc_info.value.messages == {
+            "extensions": [
+                "Value at 'at' is of type datetime, which is not a JSON type"
+            ]
+        }
+
+    def test_enricher_returning_a_string_succeeds(self, test_domain):
+        def add_time(event, aggregate):
+            return {"at": "noon"}
+
+        test_domain.register_event_enricher(add_time)
+        user = User(id=str(uuid4()), email="a@b.com", name="A")
+
+        user.register()
+
+        assert user._events[0]._metadata.extensions == {"at": "noon"}
