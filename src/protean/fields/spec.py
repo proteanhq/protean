@@ -24,6 +24,7 @@ from typing import (
     ClassVar,
     ForwardRef,
     Literal,
+    Optional,
     TypeGuard,
     Union,
     final,
@@ -2593,28 +2594,32 @@ def _collection_floors(
     return floors
 
 
-def _names_collection(declared: Any, reader: _AnnotationReader) -> bool:
+def _names_collection(declared: str, reader: _AnnotationReader) -> bool:
     """Return whether a string annotation that does not evaluate names a ``list``, ``set`` or ``dict``.
 
-    ``list[Line]`` and ``list[Line] | None`` name a list. The item may name a
-    class that is declared later, so only the outer name is evaluated.
+    ``list[Line]``, ``list[Line] | None`` and ``Optional[list[Line]]`` name a
+    list. The item may name a class that is declared later, so only the outer
+    name is evaluated.
     """
-    if not isinstance(declared, str):
-        return False
-    try:
-        node = ast.parse(declared, mode="eval").body
-    except SyntaxError:
-        return False
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
-        arms = [node.left, node.right]
-        rest = [arm for arm in arms if not _is_none_node(arm)]
-        if len(rest) != 1:
-            return False
-        node = rest[0]
+    node = _without_none_arm(ast.parse(declared, mode="eval").body, reader)
     if not isinstance(node, ast.Subscript):
         return False
     outer = reader.evaluate(ast.unparse(node.value))
     return outer is not _UNRESOLVED and _is_one_of(outer, (list, set, dict))
+
+
+def _without_none_arm(node: ast.expr, reader: _AnnotationReader) -> ast.expr:
+    """Return ``X`` for ``X | None``, ``Optional[X]`` or ``Union[X, None]``, else ``node``."""
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        arms = [node.left, node.right]
+    elif isinstance(node, ast.Subscript) and reader.evaluate(
+        ast.unparse(node.value)
+    ) in (Optional, Union):
+        arms = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
+    else:
+        return node
+    rest = [arm for arm in arms if not _is_none_node(arm)]
+    return rest[0] if len(rest) == 1 else node
 
 
 def _is_none_node(node: ast.expr) -> bool:

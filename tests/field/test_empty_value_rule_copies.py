@@ -13,7 +13,12 @@ from protean.domain import Domain
 from protean.exceptions import ValidationError
 from protean.fields import List, String, field
 from protean.scaffold.model_parser import ModelEmitError, emit_model, parse_model
-from tests.field.empty_value_future_note import FutureLine, FutureNote, FutureOrder
+from tests.field.empty_value_future_note import (
+    FutureLine,
+    FutureMaybeOrder,
+    FutureNote,
+    FutureOrder,
+)
 
 
 class TestFactEventCopies:
@@ -246,6 +251,8 @@ class TestTheOutbox:
 
 
 class TestPostponedAnnotations:
+    NONE_VALUES = {"lines": None, "picks": None, "kept": None, "first": None}
+
     @pytest.fixture
     def note_cls(self, test_domain):
         test_domain.register(FutureNote)
@@ -272,6 +279,32 @@ class TestPostponedAnnotations:
 
         assert list(exc.value.messages) == ["lines"]
         assert FutureOrder(lines=[FutureLine(sku="a")]).lines == [FutureLine(sku="a")]
+
+    @pytest.mark.parametrize("name", ["lines", "picks", "kept"])
+    def test_an_optional_list_of_a_class_declared_later_refuses_the_empty_list(
+        self, test_domain, name
+    ):
+        test_domain.register(FutureMaybeOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            FutureMaybeOrder(**{**self.NONE_VALUES, name: []})
+
+        assert exc.value.messages == {
+            name: ["List should have at least 1 item after validation, not 0"]
+        }
+
+    def test_an_optional_list_or_item_of_a_class_declared_later_holds_none(
+        self, test_domain
+    ):
+        test_domain.register(FutureMaybeOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+
+        order = FutureMaybeOrder(**self.NONE_VALUES)
+
+        assert [order.lines, order.picks, order.kept, order.first] == [None] * 4
 
 
 @pytest.mark.no_test_domain
