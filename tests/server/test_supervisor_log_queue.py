@@ -1,3 +1,4 @@
+import enum
 import json
 import logging
 import logging.handlers
@@ -5,6 +6,8 @@ import multiprocessing
 import pickle
 import queue
 import signal
+import subprocess
+import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -231,7 +234,48 @@ class TestWorkerQueueRendersGetLoggerEventsOnce:
         get_logger("app.worker").info("order.placed", payload=payload)
         payload[:] = b"after"
 
-        assert q.get_nowait().msg["payload"] == bytearray(b"before")
+        assert q.get_nowait().msg["payload"] == repr(bytearray(b"before"))
+
+    def test_str_enum_value_becomes_a_plain_str(self):
+        class Status(enum.StrEnum):
+            PLACED = "placed"
+
+        configure_logging(level="INFO", format="json")
+        q: queue.Queue = queue.Queue(-1)
+        _install_worker_log_queue(q)
+
+        get_logger("app.worker").info("order.placed", status=Status.PLACED)
+
+        queued = q.get_nowait().msg["status"]
+        assert type(queued) is str
+        assert queued == "placed"
+
+    def test_value_from_a_worker_only_import_root_crosses_to_another_process(
+        self, tmp_path, monkeypatch
+    ):
+        (tmp_path / "worker_only_payload.py").write_text(
+            "class Payload:\n    def __repr__(self):\n        return 'Payload()'\n"
+        )
+        monkeypatch.syspath_prepend(str(tmp_path))
+        from worker_only_payload import Payload
+
+        configure_logging(level="INFO", format="json")
+        q: queue.Queue = queue.Queue(-1)
+        _install_worker_log_queue(q)
+
+        get_logger("app.worker").info("order.placed", payload=Payload())
+
+        # The receiver runs without tmp_path on sys.path, as a supervisor that
+        # did not run domain discovery.
+        receiver = "import pickle, sys; print(pickle.loads(sys.stdin.buffer.read()).msg['payload'])"
+        received = subprocess.run(
+            [sys.executable, "-c", receiver],
+            input=pickle.dumps(q.get_nowait()),
+            capture_output=True,
+            check=True,
+            cwd=tmp_path.parent,
+        )
+        assert received.stdout.decode().strip() == "Payload()"
 
     def test_unpicklable_key_becomes_its_repr(self):
         key = TwoArgError(1, 2)
