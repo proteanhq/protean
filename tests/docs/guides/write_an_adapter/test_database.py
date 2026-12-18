@@ -474,6 +474,7 @@ def test_section_index_states_the_registry_facts():
         .split()
     )
 
+    assert "leaves an abstract method or property of its Port unimplemented" in text
     assert "raises `ConfigurationError` and names each missing member" in text
     assert "replaces a class registered earlier under the same name" in text
     assert "logs a warning" in text

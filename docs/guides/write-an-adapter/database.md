@@ -271,8 +271,11 @@ adapter.
 
 The PostgreSQL provider needs the `postgresql` extra, which installs
 SQLAlchemy, Alembic and psycopg. Its module imports SQLAlchemy at the top.
-When the extra is not installed, loading the entry point raises
-`ImportError`, and Protean skips that entry point. A domain that names the provider then fails as for any unknown name.
+When SQLAlchemy is not installed, loading the entry point raises
+`ImportError`, and Protean skips that entry point. A domain that names the
+provider then fails as for any unknown name. When SQLAlchemy is installed and
+no PostgreSQL driver is, the provider registers, and `domain.init()` raises
+`ConfigurationError` that names the extra to install.
 
 ## Run the conformance suite
 

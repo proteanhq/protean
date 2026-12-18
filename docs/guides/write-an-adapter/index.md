@@ -6,8 +6,9 @@ conformance suites these guides run live there too, under
 `tests/conformance/broker/` and `tests/conformance/database/`.
 
 Each guide registers the adapter class with Protean's adapter registry under a
-provider name. When a registered class leaves a Port member unimplemented, the
-registry raises `ConfigurationError` and names each missing member. An installed
+provider name. When Protean loads a registered class that leaves an abstract
+method or property of its Port unimplemented, the registry raises
+`ConfigurationError` and names each missing member. An installed
 package's entry point replaces a class registered earlier under the same name,
 and Protean logs a warning when it does.
 

@@ -253,8 +253,11 @@ Each entry point maps a provider name to a `register()` function. The function
 is called on first access and registers the provider class path with
 `protean.infra.databases`, the `AdapterRegistry` for database
 providers. The SQLAlchemy and Elasticsearch modules import their libraries
-at the top. When a provider's extra is not installed, loading its entry point
-raises `ImportError`, and Protean skips that entry point.
+at the top. When that library is not installed, loading the entry point
+raises `ImportError`, and Protean skips that entry point. When SQLAlchemy is
+installed and no PostgreSQL driver is, the `postgresql` provider registers,
+and `domain.init()` raises `ConfigurationError` that names the extra to
+install.
 
 ### Third-Party Providers
 
