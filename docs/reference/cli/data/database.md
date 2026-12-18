@@ -174,16 +174,28 @@ The migration of that database and `protean db check` then cover the store's
 so a migration never creates one for it.
 A table in the database that the domain does not declare is left alone: the
 migration does not drop it. On SQLite, the migration changes a column by
-copying the table, because SQLite cannot change most columns in place.
+copying the table, because SQLite cannot change most columns in place. When
+the copy fails, such as on rows that break a new unique constraint, the upgrade
+leaves a table named `_alembic_tmp_<table>` behind. Drop that table before you
+run the upgrade again.
 
 A unique constraint declared with `unique=True` has no name in the model. When
-the migration adds such a constraint to an existing table, or drops it from
-one, the migration names it `<table>_<columns>_key`, such as `product_sku_key`.
-When that name is longer than the database's identifier limit, the migration
-cuts it short and ends it with a hash of the full name. A constraint the
-database already holds keeps its name in the migration that drops it. A table
-the migration creates holds its unique constraints inside the table
-definition, unnamed.
+the migration adds one to an existing table, it names the constraint
+`<table>_<columns>_key`, such as `product_sku_key`, and the downgrade drops the
+constraint by that name. When that name is longer than the database's
+identifier limit, the migration cuts it short and ends it with a hash of the
+full name. When `unique=True` is removed from a field, the migration drops the
+constraint by the name the database reports. A table the migration creates
+holds its unique constraints inside the table definition, unnamed.
+
+The migration misses a unique constraint change in two cases. On SQLite, a
+constraint made inside the table definition has no name in the database, so
+the migration writes no drop for it. On SQL Server, Alembic cannot read unique
+constraints from the database, so the migration writes no change when a field
+gains or loses `unique=True`. On PostgreSQL, a constraint name must differ from
+the name of every table and index in the schema. The upgrade fails when the
+generated name is already taken, such as by table `order` with a unique
+`line_sku` beside table `order_line` with a unique `sku`.
 
 An index declared with `Index.from_sql` for the provider's database goes into
 the migration that creates its table. A named one added to an existing table

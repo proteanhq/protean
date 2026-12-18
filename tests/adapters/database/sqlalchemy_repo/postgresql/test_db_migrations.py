@@ -5,8 +5,10 @@ from collections.abc import Iterator
 import pytest
 import sqlalchemy
 
+from protean.adapters.database.sqlalchemy import _fit_identifier
 from tests.shared import POSTGRES_URI
 from tests.support.migrations import (
+    LONG_UNIQUE_FIELD,
     PRODUCT,
     PRODUCT_WITH_SKU,
     PRODUCT_WITH_UNIQUE_SKU,
@@ -18,6 +20,7 @@ from tests.support.migrations import (
     fresh_database,
     make_project,
     migrate_add_field_and_upgrade,
+    migrate_long_unique_field,
     migrate_unique_sku,
     row_count,
     setup_and_stamp_head,
@@ -103,14 +106,21 @@ class TestUniqueConstraintNames:
         project.run_ok("downgrade", "-1")
 
         assert unique_constraints(database, "product") == {}
+        project.run_ok("upgrade")
+        assert unique_constraints(database, "product") == {"product_sku_key": ["sku"]}
 
     def test_a_field_no_longer_unique_drops_the_constraint(self, project, database):
+        # PostgreSQL names the constraint ``product_sku_key`` itself, so this
+        # test holds with or without the migration naming it.
         migrate_unique_sku(project)
         project.write(PRODUCT_WITH_SKU)
 
         project.run_ok("migrate", "-m", "plain sku")
         project.run_ok("upgrade")
 
+        latest = next(v for v in project.versions() if "plain_sku" in v.name)
+        source = latest.read_text(encoding="utf-8")
+        assert "drop_constraint(op.f('product_sku_key'), 'product'" in source
         assert unique_constraints(database, "product") == {}
         assert_check_is_clean(project)
 
@@ -119,3 +129,16 @@ class TestUniqueConstraintNames:
 
         assert unique_constraints(database, "product") == {"product_sku_key": ["sku"]}
         assert_check_is_clean(project)
+
+    def test_a_long_name_is_cut_to_the_limit(self, project, database):
+        migration = migrate_long_unique_field(project)
+
+        name = _fit_identifier(f"product_{LONG_UNIQUE_FIELD}_key", 63)
+        assert len(name) == 63
+        assert f"create_unique_constraint('{name}'" in migration.read_text(
+            encoding="utf-8"
+        )
+        assert unique_constraints(database, "product") == {name: [LONG_UNIQUE_FIELD]}
+        assert_check_is_clean(project)
+        project.run_ok("downgrade", "-1")
+        assert unique_constraints(database, "product") == {}

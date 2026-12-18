@@ -397,9 +397,9 @@ def _is_primary_key_column(
 def _name_unique_constraints(container: Any, max_length: int) -> None:
     """Name each unnamed unique constraint ``container`` adds or drops.
 
-    The name is ``<table>_<columns>_key``, the name PostgreSQL gives a unique
-    column, shortened with a hash suffix when it is longer than ``max_length``.
-    A drop with no columns to name it from keeps its op unchanged.
+    The name is ``<table>_<columns>_key``, shortened with a hash suffix when it
+    is longer than ``max_length``. A drop whose reverse is not a
+    ``CreateUniqueConstraintOp`` stays unnamed.
     """
     # SQLite alters a constraint only by copying the table, and the copy needs
     # a name for the new constraint. Other databases drop a constraint only by
@@ -420,12 +420,9 @@ def _name_unique_constraints(container: Any, max_length: int) -> None:
             and not isinstance(op.constraint_name, str)
             and isinstance(op._reverse, ops.CreateUniqueConstraintOp)
         ):
-            name = _unique_constraint_name(
+            op.constraint_name = _unique_constraint_name(
                 op.table_name, op._reverse.columns, max_length
             )
-            op.constraint_name = name
-            # ``to_constraint`` and ``reverse`` read the name from here.
-            op._reverse.constraint_name = name
 
 
 def _unique_constraint_name(

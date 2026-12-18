@@ -81,6 +81,14 @@ PRODUCT_WITH_UNIQUE_CODE = (MODELS / "product_with_unique_code.py").read_text(
     encoding="utf-8"
 )
 
+# ``product_<field>_key`` for this field is 64 characters long: one over
+# PostgreSQL's limit, and exactly MySQL's.
+LONG_UNIQUE_FIELD = "stock_keeping_unit_code_long_enough_to_fill_the_name"
+
+PRODUCT_WITH_LONG_UNIQUE_FIELD = (
+    MODELS / "product_with_long_unique_field.py"
+).read_text(encoding="utf-8")
+
 
 def no_change_model(dialect: str) -> str:
     """Return a model with each index kind ``dialect`` supports and custom column types."""
@@ -446,7 +454,7 @@ def columns(url: str, table: str, schema: str | None = None) -> set[str]:
         engine.dispose()
 
 
-def unique_constraints(url: str, table: str) -> dict[str, list[str]]:
+def unique_constraints(url: str, table: str) -> dict[str | None, list[str]]:
     """Return the columns of each unique constraint on ``table``, by name.
 
     The identifier's unique constraint is left out. SQLite reports it unnamed.
@@ -476,6 +484,22 @@ def migrate_unique_sku(project: MigrationsProject) -> Path:
     project.run_ok("migrate", "-m", "unique sku")
     project.run_ok("upgrade")
     return next(v for v in project.versions() if "unique_sku" in v.name)
+
+
+def migrate_long_unique_field(project: MigrationsProject) -> Path:
+    """Bring ``product`` to head, then add a unique field with a long name.
+
+    Returns the migration that adds the field, applied.
+    """
+    project.write(PRODUCT_WITH_SKU)
+    project.run_ok("init")
+    project.run_ok("migrate", "-m", "initial")
+    project.run_ok("upgrade")
+
+    project.write(PRODUCT_WITH_LONG_UNIQUE_FIELD)
+    project.run_ok("migrate", "-m", "long field")
+    project.run_ok("upgrade")
+    return next(v for v in project.versions() if "long_field" in v.name)
 
 
 def assert_check_is_clean(project: MigrationsProject) -> None:

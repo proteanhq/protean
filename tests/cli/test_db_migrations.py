@@ -564,11 +564,18 @@ class TestUniqueConstraintNames:
         project.run_ok("migrate", "-m", "unique code")
         project.run_ok("upgrade")
 
+        latest = next(v for v in project.versions() if "unique_code" in v.name)
+        source = latest.read_text(encoding="utf-8")
+        assert "create_unique_constraint('product_code_key', ['code'])" in source
+        assert "drop_constraint('product_code_key', type_='unique')" in source
         assert unique_constraints(sqlite_url(database), "product") == {
             "product_code_key": ["code"]
         }
+        assert_check_is_clean(project)
 
-    def test_a_database_from_setup_matches_at_head(self, project):
+    def test_a_database_from_setup_matches_at_head(self, project, database):
         setup_and_stamp_head(project, PRODUCT_WITH_UNIQUE_SKU)
 
+        # ``db setup`` leaves the model's constraint unnamed.
+        assert unique_constraints(sqlite_url(database), "product") == {None: ["sku"]}
         assert_check_is_clean(project)
