@@ -1,19 +1,21 @@
 """Run the Protean Engine in several worker processes under one supervisor."""
 
 import contextlib
+import copy
 import importlib.machinery
 import logging
 import logging.handlers
 import math
 import multiprocessing
 import os
+import pickle
 import re
 import signal
 import sys
 import time
 from multiprocessing.process import BaseProcess
 from types import FrameType
-from typing import Any, Optional, override
+from typing import Any, Optional, cast, override
 
 from protean._deprecation import warn_from_registry
 from protean.exceptions import NoDomainException
@@ -563,6 +565,41 @@ class _WorkerRecordListener(logging.handlers.QueueListener):
             _keep_record_context.reset(token)
 
 
+class _WorkerQueueHandler(logging.handlers.QueueHandler):
+    """A ``QueueHandler`` that sends a ``get_logger()`` event dict unrendered.
+
+    The supervisor's ``ProcessorFormatter`` then renders the event once. A
+    ``logging.getLogger()`` record gets the stock ``prepare()``.
+    """
+
+    @override
+    def prepare(self, record: logging.LogRecord) -> logging.LogRecord:
+        # wrap_for_formatter sets _logger and _name, and leaves the event dict in
+        # msg. The stock prepare() would format msg to a string and keep those
+        # attributes, and ProcessorFormatter would then call .copy() on the string.
+        event_dict = record.msg
+        if not (hasattr(record, "_logger") and isinstance(event_dict, dict)):
+            return cast(logging.LogRecord, super().prepare(record))
+        record = copy.copy(record)
+        record.msg = {
+            _picklable(key): _picklable(value) for key, value in event_dict.items()
+        }
+        record.args = None
+        record.exc_info = None
+        record.exc_text = None
+        record.stack_info = None
+        return record
+
+
+def _picklable(value: Any) -> Any:
+    """Return *value*, or its ``repr()`` when it does not pickle."""
+    try:
+        pickle.dumps(value)
+    except Exception:  # noqa: BLE001 - pickle raises several types for a refused value
+        return repr(value)
+    return value
+
+
 def _install_worker_log_queue(
     queue: "multiprocessing.Queue[logging.LogRecord]",
 ) -> None:
@@ -593,7 +630,7 @@ def _install_worker_log_queue(
     for handler in list(root.handlers):
         root.removeHandler(handler)
         handler.close()
-    queue_handler = logging.handlers.QueueHandler(queue)
+    queue_handler = _WorkerQueueHandler(queue)
     root.addHandler(queue_handler)
     for filter_ in list(root.filters):
         if isinstance(filter_, _PROTEAN_ROOT_FILTERS):
