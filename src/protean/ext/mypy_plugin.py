@@ -45,7 +45,6 @@ from mypy.nodes import (
     TempNode,
     TypeInfo,
     Var,
-    get_member_expr_fullname,
 )
 from mypy.plugin import AnalyzeTypeContext, ClassDefContext, FunctionContext, Plugin
 from mypy.types import (
@@ -857,19 +856,15 @@ def _is_field_function(
     not count, nor does a callee whose first name is in *class_names*.
     """
     root = callee
+    members: list[str] = []
     while isinstance(root, MemberExpr):
+        members.insert(0, root.name)
         root = root.expr
     # The class body is not analyzed yet, so its own bindings are not in the
     # scope that ``lookup_qualified`` reads.
     if not isinstance(root, NameExpr) or root.name in class_names:
         return False
-    written = (
-        get_member_expr_fullname(callee)
-        if isinstance(callee, MemberExpr)
-        else root.name
-    )
-    if written is None:
-        return False
+    written = ".".join([root.name, *members])
     sym = ctx.api.lookup_qualified(written, callee, suppress_errors=True)
     return (
         sym is not None

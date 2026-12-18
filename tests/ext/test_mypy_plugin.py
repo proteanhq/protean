@@ -732,6 +732,7 @@ class TestInitFalseFields:
             "# class binding keeps",
             "# qualified class binding keeps",
             "# class import keeps",
+            "# class module import keeps",
             "# restored keeps",
             "# inherited identifier omits",
         ],

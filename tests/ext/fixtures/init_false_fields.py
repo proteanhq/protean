@@ -172,3 +172,13 @@ class ImportedInClass:
 
 
 ImportedInClass(note="a")  # class import keeps
+
+
+@domain.aggregate
+class ModuleImportedInClass:
+    import dataclasses as pf
+
+    note: Any = pf.field(init=False)
+
+
+ModuleImportedInClass(note="a")  # class module import keeps
