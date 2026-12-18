@@ -3,7 +3,6 @@
 import contextlib
 import inspect
 import logging
-import threading
 from collections import defaultdict
 from collections.abc import Callable, Mapping
 from typing import (
@@ -69,9 +68,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# The class and the field names that the next ``__init__`` of that class, on
-# this thread, takes as ``init=False`` values. ``replace()`` sets it.
-_replace_exemption: threading.local = threading.local()
+# The ``init=False`` field names that ``replace()`` lets each copy it builds
+# keep, keyed by the copy's ``id()``. An entry lives only while its
+# ``replace()`` call runs, so no other constructor, nested or not, sees it.
+_replace_exemptions: dict[int, frozenset[str]] = {}
 
 # Core schema leaf types whose ``hash`` agrees with ``==`` for every value,
 # across types too (``hash(1) == hash(Decimal("1.0"))``). Pydantic casts a
@@ -481,14 +481,10 @@ class BaseValueObject(
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
             _refuse_positional(type(self))
-        # ``replace()`` exempts the retained top-level fields of this one call.
-        # Taking the exemption here, before validation, keeps it away from the
-        # embedded value objects that validation builds.
-        exempt: frozenset[str] = frozenset()
-        pending = getattr(_replace_exemption, "pending", None)
-        if pending is not None and pending[0] is type(self):
-            exempt = pending[1]
-            _replace_exemption.pending = None
+        # ``replace()`` exempts the retained top-level fields of the one copy it
+        # builds. Embedded value objects built during validation are other
+        # instances and still refuse them.
+        exempt = _replace_exemptions.get(id(self), frozenset())
         if not is_rebuilding():
             refuse_init_false(
                 type(self), {k: v for k, v in kwargs.items() if k not in exempt}
@@ -603,16 +599,19 @@ class BaseValueObject(
         for fname in fields:
             new_data[fname] = kwargs.get(fname, getattr(self, fname))
 
-        # Only the retained top-level ``init=False`` fields skip the refusal. A
-        # caller's value for an embedded value object is checked, also when
-        # ``replace()`` runs inside a rebuild. The copy goes through the
-        # class's own ``__init__``.
-        with rebuilding(active=False):
-            _replace_exemption.pending = (type(self), frozenset(fields) - set(kwargs))
-            try:
-                return type(self)(**new_data)
-            finally:
-                _replace_exemption.pending = None
+        # Only the retained top-level ``init=False`` fields of this copy skip
+        # the refusal. A caller's value for an embedded value object is
+        # checked, also when ``replace()`` runs inside a rebuild. The copy goes
+        # through the class's own ``__init__``.
+        cls = type(self)
+        copy = cls.__new__(cls)
+        _replace_exemptions[id(copy)] = frozenset(fields) - set(kwargs)
+        try:
+            with rebuilding(active=False):
+                cls.__init__(copy, **new_data)
+        finally:
+            del _replace_exemptions[id(copy)]
+        return copy
 
     def to_dict(self) -> dict[str, Any]:
         """Return the field values as a dictionary."""

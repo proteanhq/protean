@@ -1,3 +1,4 @@
+import contextlib
 import datetime
 import threading
 from enum import Enum
@@ -15,11 +16,13 @@ from protean import (
     ValueObject,
     invariant,
 )
-from protean.exceptions import ValidationError
+from protean.core.value_object import _replace_exemptions
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import HasMany, Identifier, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import is_rebuilding, rebuilding
 from protean.utils.mixins import handle
+from protean.utils.reflection import fields
 
 
 class OrderStatus(Enum):
@@ -92,6 +95,28 @@ class Label(ValueObject):
         super().__init__(**kwargs)
 
 
+class Pin(ValueObject):
+    city: str = field(default="", min_length=0)
+    geo = ValueObjectField(Geo)
+    ref: str = field(default_factory=make_ref, init=False)
+
+    def __init__(self, **kwargs):
+        geo = kwargs.get("geo")
+        if isinstance(geo, Geo):
+            kwargs["geo"] = geo.replace(lat=float(round(geo.lat)))
+        super().__init__(**kwargs)
+
+
+class Probe(ValueObject):
+    name: str = field(default="", min_length=0)
+    ref: str = field(default_factory=make_ref, init=False)
+
+    def __init__(self, **kwargs):
+        if kwargs.get("name") != "probe":
+            Probe(name="probe")
+        super().__init__(**kwargs)
+
+
 class Tags(ValueObject):
     items: list[int] = field(default_factory=list)
 
@@ -132,6 +157,9 @@ def register_elements(test_domain):
     test_domain.register(Geo)
     test_domain.register(Site)
     test_domain.register(Label)
+    test_domain.register(Pin)
+    test_domain.register(Probe)
+    test_domain.register(Tags)
     test_domain.register(PlaceOrder, part_of=Order)
     test_domain.register(OrderPlaced, part_of=Order)
     test_domain.register(OrderById, part_of=OrderSummary)
@@ -257,79 +285,71 @@ class TestOtherElements:
         assert element().ref == "REF-1"
 
 
-class TestReplace:
-    def test_replacing_another_field_keeps_the_init_false_value(self):
-        money = Money._rebuild_from_values(amount=1, ref="KEPT")
+def _kept(cls, **values):
+    return lambda: cls._rebuild_from_values(**values, ref="KEPT")
 
-        replaced = money.replace(amount=2)
 
-        assert replaced.amount == 2
-        assert replaced.ref == "KEPT"
+# Each row is one cell of the input space of ``replace()``: the kind of value
+# object (plain, with an embedded value object, with an initializer that
+# normalises, replaces another value object or builds its own class) and what
+# the call passes (nothing, an ordinary field, an ``init=False`` field, an
+# unknown field, an embedded value as a dict or an instance, an iterator). A
+# row builds a single-use value such as an iterator from a callable.
+# ``test_replace`` runs every row outside and inside ``rebuilding()``.
+REPLACE_CASES = [
+    ("no-change", _kept(Money, amount=1), {}, {"amount": 1, "ref": "KEPT"}),
+    ("other-field", _kept(Money, amount=1), {"amount": 2}, {"amount": 2, "ref": "KEPT"}),
+    ("init-false-field", _kept(Money, amount=1), {"ref": "x"}, (TypeError, "Money() got field `ref`, which has `init=False`")),
+    ("other-and-init-false", _kept(Money, amount=1), {"amount": 2, "ref": "x"}, (TypeError, "`ref`")),
+    ("unknown-field", _kept(Money, amount=1), {"nope": 1}, (IncorrectUsageError, "nope")),
+    ("iterator-value", lambda: Tags(items=[0]), lambda: {"items": iter([1, 2])}, {"items": [1, 2]}),
+    ("initializer-normalises", _kept(Label, name="A"), {"name": "  b "}, {"name": "B", "ref": "KEPT"}),
+    ("initializer-init-false", _kept(Label, name="A"), {"ref": "x"}, (TypeError, "Label() got field `ref`")),
+    ("embedded-dict", lambda: Site(city="Pune", geo=Geo(lat=1.0)), {"geo": {"lat": 2.0}}, {"geo.lat": 2.0, "geo.ref": "REF-1"}),
+    ("embedded-dict-init-false", lambda: Site(city="Pune", geo=Geo(lat=1.0)), {"geo": {"lat": 2.0, "ref": "FORGED"}}, (TypeError, "Geo() got field `ref`, which has `init=False`")),
+    ("embedded-dict-bad-value", lambda: Site(city="Pune", geo=Geo(lat=1.0)), {"geo": {"lat": "north"}}, (ValidationError, "geo.lat")),
+    ("embedded-retained", lambda: Site(city="Pune", geo=Geo._rebuild_from_values(lat=1.0, ref="KEPT")), {"city": "Mumbai"}, {"city": "Mumbai", "geo.ref": "KEPT"}),
+    ("embedded-instance", lambda: Site(city="Pune", geo=Geo(lat=1.0)), {"geo": Geo._rebuild_from_values(lat=2.0, ref="GIVEN")}, {"geo.lat": 2.0, "geo.ref": "GIVEN"}),
+    ("initializer-replaces-embedded", _kept(Pin, city="Pune", geo=Geo(lat=1.4)), {"city": "Mumbai"}, {"city": "Mumbai", "geo.lat": 1.0, "ref": "KEPT"}),
+    ("initializer-replaces-embedded-init-false", _kept(Pin, city="Pune", geo=Geo(lat=1.4)), {"ref": "x"}, (TypeError, "Pin() got field `ref`")),
+    ("initializer-builds-own-class", _kept(Probe, name="a"), {"name": "b"}, {"name": "b", "ref": "KEPT"}),
+    ("initializer-builds-own-class-init-false", _kept(Probe, name="a"), {"ref": "x"}, (TypeError, "Probe() got field `ref`")),
+]  # fmt: skip
 
-    def test_replacing_the_init_false_field_raises_type_error(self):
-        with pytest.raises(TypeError) as exc:
-            Money(amount=1).replace(ref="x")
 
-        assert "Money() got field `ref`, which has `init=False`" in str(exc.value)
+def _attr(obj, path):
+    for name in path.split("."):
+        obj = getattr(obj, name)
+    return obj
 
-    def test_replace_refuses_the_field_inside_a_rebuild(self):
-        money = Money(amount=1)
 
-        with rebuilding(), pytest.raises(TypeError):
-            money.replace(ref="x")
+@pytest.mark.parametrize("inside_rebuild", [False, True], ids=["plain", "rebuild"])
+@pytest.mark.parametrize(
+    "build, kwargs, expected",
+    [case[1:] for case in REPLACE_CASES],
+    ids=[case[0] for case in REPLACE_CASES],
+)
+def test_replace(build, kwargs, expected, inside_rebuild):
+    original = build()
+    kwargs = kwargs() if callable(kwargs) else kwargs
+    before = original.to_dict()
 
-    def test_replace_refuses_the_field_of_an_embedded_value_object(self):
-        site = Site(city="Pune", geo=Geo(lat=1.0))
+    with rebuilding() if inside_rebuild else contextlib.nullcontext():
+        if isinstance(expected, tuple):
+            error, fragment = expected
+            with pytest.raises(error) as exc:
+                original.replace(**kwargs)
+            assert fragment in str(getattr(exc.value, "messages", exc.value))
+        else:
+            replaced = original.replace(**kwargs)
+            assert replaced is not original
+            assert {path: _attr(replaced, path) for path in expected} == expected
 
-        with pytest.raises(TypeError) as exc:
-            site.replace(geo={"lat": 2.0, "ref": "FORGED"})
-
-        assert "Geo() got field `ref`, which has `init=False`" in str(exc.value)
-
-    def test_replace_refuses_the_embedded_field_inside_a_rebuild(self):
-        site = Site(city="Pune", geo=Geo(lat=1.0))
-
-        with rebuilding(), pytest.raises(TypeError):
-            site.replace(geo={"lat": 2.0, "ref": "FORGED"})
-
-    def test_replace_runs_the_class_initializer(self):
-        label = Label._rebuild_from_values(name="A", ref="KEPT")
-
-        replaced = label.replace(name="  b ")
-
-        assert replaced.name == "B"
-        assert replaced.ref == "KEPT"
-
-    def test_replace_through_a_class_initializer_refuses_the_field(self):
+    assert original.to_dict() == before
+    assert _replace_exemptions == {}
+    if "ref" in fields(type(original)):
         with pytest.raises(TypeError):
-            Label(name="a").replace(ref="x")
-
-    def test_the_exemption_ends_with_the_replace_call(self):
-        Label(name="a").replace(name="b")
-
-        with pytest.raises(TypeError):
-            Label(name="c", ref="x")
-
-    def test_replace_takes_the_items_of_an_iterator(self):
-        tags = Tags(items=[0])
-
-        assert tags.replace(items=iter([1, 2])).items == [1, 2]
-
-    def test_replace_builds_an_embedded_value_object_from_a_dict(self):
-        site = Site(city="Pune", geo=Geo(lat=1.0))
-
-        replaced = site.replace(geo={"lat": 2.0})
-
-        assert replaced.geo.lat == 2.0
-        assert replaced.geo.ref == "REF-1"
-
-    def test_replace_reports_a_bad_embedded_value_by_field(self):
-        site = Site(city="Pune", geo=Geo(lat=1.0))
-
-        with pytest.raises(ValidationError) as exc:
-            site.replace(geo={"lat": "north"})
-
-        assert "geo.lat" in exc.value.messages
+            type(original)(ref="x")
 
 
 class TestRebuildFlag:
