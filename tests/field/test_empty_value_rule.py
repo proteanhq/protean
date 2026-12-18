@@ -261,6 +261,21 @@ class TestEachItemOfAListOrSetOfStrRefusesTheEmptyString:
             "tags": ["item '': String should have at least 1 character"]
         }
 
+    def test_a_quoted_item_type_refuses_an_empty_item(self, test_domain):
+        class Board(Aggregate):
+            pinned: list["str"]
+            slots: list["str"] = field(default_factory=list)
+            tags: set["str"] = field(default_factory=set)
+
+        test_domain.register(Board)
+        test_domain.init(traverse=False)
+
+        assert _messages(Board, pinned=[""], slots=[""], tags={""}) == {
+            "pinned": ["item 0: String should have at least 1 character"],
+            "slots": ["item 0: String should have at least 1 character"],
+            "tags": ["item '': String should have at least 1 character"],
+        }
+
     def test_a_list_of_str_or_none_accepts_none_and_empty_items(self, test_domain):
         class Calendar(Aggregate):
             slots: list[str | None]

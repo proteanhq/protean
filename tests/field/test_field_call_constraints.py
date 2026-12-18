@@ -519,17 +519,28 @@ class TestBoolBound:
 
 
 class TestQuotedType:
-    def test_a_rule_on_a_quoted_type_raises_naming_it(self):
+    def test_a_rule_on_a_quoted_type_that_does_not_resolve_raises_naming_it(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Product(Aggregate):
-                code: Optional["str"] = field(max_length=3, default=None)
+                code: Optional["Later"] = field(max_length=3, default=None)  # noqa: F821
 
         assert str(exc.value) == (
             "Field `code` of `Product` declares `max_length`, and its annotation "
-            "holds the quoted type `'str'`. Write the type without quotes, so "
+            "holds the quoted type `'Later'`. Write the type without quotes, so "
             "`max_length` can be checked against it."
         )
+
+    def test_a_rule_on_a_quoted_type_that_resolves_is_checked_against_it(self):
+        class Product(Aggregate):
+            code: Optional["str"] = field(max_length=3, default=None)
+
+        assert Product.__protean_field_meta__["code"].max_length == 3
+
+        with pytest.raises(IncorrectUsageError, match="fits only"):
+
+            class Stock(Aggregate):
+                count: Optional["int"] = field(max_length=3, default=None)
 
     def test_a_keyword_that_fits_any_type_builds(self):
         assert (

@@ -2125,6 +2125,17 @@ def _resolve_strings(
     return _UNRESOLVED
 
 
+def _resolve_nested(annotation: Any, reader: _AnnotationReader) -> Any:
+    """Return the annotation with each reference inside it evaluated, such as ``list[str]`` for ``list["str"]``.
+
+    An annotation with a reference that does not evaluate yet comes back as given.
+    """
+    if annotation is _UNRESOLVED:
+        return annotation
+    resolved = _resolve_strings(annotation, reader)
+    return annotation if resolved is _UNRESOLVED else resolved
+
+
 def _is_function_or_class(value: Any) -> bool:
     return inspect.isroutine(value) or isinstance(value, (type, functools.partial))
 
@@ -2684,7 +2695,10 @@ def resolve_fieldspecs(cls: type) -> None:
     """
     own_annots = inspect.get_annotations(cls)
     reader = _AnnotationReader(cls, own_annots)
-    evaluated = {name: reader.evaluate(value) for name, value in own_annots.items()}
+    evaluated = {
+        name: _resolve_nested(reader.evaluate(value), reader)
+        for name, value in own_annots.items()
+    }
     # The legal-type check runs before the ``field()`` checks, so a refused
     # annotation raises its own message whatever its default.
     _check_legal_annotations(cls, evaluated, reader)
