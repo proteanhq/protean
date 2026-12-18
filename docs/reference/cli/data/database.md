@@ -176,6 +176,11 @@ A table in the database that the domain does not declare is left alone: the
 migration does not drop it. On SQLite, the migration changes a column by
 copying the table, because SQLite cannot change most columns in place.
 
+The migration names each unique constraint it adds or drops
+`<table>_<columns>_key`, such as `product_sku_key`. When that name is longer
+than the database's identifier limit, the migration cuts it short and ends it
+with a hash of the full name.
+
 An index declared with `Index.from_sql` for the provider's database goes into
 the migration that creates its table. A named one added to an existing table
 gets a migration that creates it, and the downgrade drops it. An index declared

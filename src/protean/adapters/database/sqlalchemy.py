@@ -1004,6 +1004,14 @@ def _fit_identifier(name: str, max_length: int) -> str:
     return f"{name[: max_length - len(digest) - 1]}_{digest}"
 
 
+def _max_identifier_length(dialect: typing.Any) -> int:
+    """Return the longest identifier the server of ``dialect`` accepts."""
+    # SQLAlchemy reports 255 for MySQL and MariaDB, and both servers allow 64.
+    if dialect.name in ("mysql", "mariadb") or getattr(dialect, "is_mariadb", False):
+        return _MYSQL_MAX_IDENTIFIER_LENGTH
+    return int(dialect.max_identifier_length)
+
+
 def _null_sort_dialect(
     dialect: typing.Any, options: Mapping[str, typing.Any]
 ) -> str | None:
@@ -1095,12 +1103,7 @@ def _add_null_sort_indexes(model_cls: typing.Any, raw_names: set[str]) -> None:
     entity_cls = model_cls.__dict__["meta_"].part_of
     table = model_cls.__table__
     attr_for = _attribute_map(entity_cls)
-    # SQLAlchemy reports 255 for MySQL and MariaDB, and both servers allow 64.
-    max_length = (
-        _MYSQL_MAX_IDENTIFIER_LENGTH
-        if dialect_name in ("mysql", "mariadb")
-        else engine_dialect.max_identifier_length
-    )
+    max_length = _max_identifier_length(engine_dialect)
 
     def column_for(field_name: str) -> typing.Any:
         return table.c[attr_for.get(field_name, field_name)]

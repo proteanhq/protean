@@ -1,3 +1,4 @@
+import re
 import textwrap
 
 import pytest
@@ -30,11 +31,13 @@ from protean.adapters.database.schema_migrator.autogenerate import (
     _diff_line,
     _drop_primary_key_nullability,
     _index_names,
+    _name_unique_constraints,
     _OwnedTables,
     _qualified,
     configure_options,
     render_item,
 )
+from protean.adapters.database.sqlalchemy import _max_identifier_length
 
 pytestmark = [pytest.mark.sqlite, pytest.mark.no_test_domain]
 
@@ -499,3 +502,102 @@ class TestRenderItem:
         [_, data] = sqlalchemy.inspect(connection).get_columns("event")
         assert isinstance(data["type"], sqlalchemy.JSON)
         assert _compare(context, metadata) == []
+
+
+def unique_ops(table_name, *columns):
+    """Return the create and drop ops of an unnamed unique constraint."""
+    table = Table(
+        table_name,
+        MetaData(),
+        *(Column(name, String(20)) for name in columns),
+        UniqueConstraint(*columns),
+    )
+    [constraint] = [c for c in table.constraints if isinstance(c, UniqueConstraint)]
+    return (
+        ops.AddConstraintOp.from_constraint(constraint),
+        ops.DropConstraintOp.from_constraint(constraint),
+    )
+
+
+class TestNameUniqueConstraints:
+    def test_an_unnamed_constraint_gets_the_table_and_columns(self):
+        create, drop = unique_ops("product", "sku")
+
+        _name_unique_constraints(ops.UpgradeOps(ops=[create]), 63)
+        _name_unique_constraints(ops.DowngradeOps(ops=[drop]), 63)
+
+        assert create.constraint_name == "product_sku_key"
+        assert drop.constraint_name == "product_sku_key"
+        assert drop.to_constraint().name == "product_sku_key"
+
+    def test_a_multi_column_constraint_joins_its_columns(self):
+        create, _ = unique_ops("product", "vendor", "sku")
+
+        _name_unique_constraints(ops.UpgradeOps(ops=[create]), 63)
+
+        assert create.constraint_name == "product_vendor_sku_key"
+
+    @pytest.mark.parametrize("max_length", [63, 64])
+    def test_a_long_name_is_shortened_alike_in_both_directions(self, max_length):
+        create, drop = unique_ops("t" * 40, "c" * 40)
+
+        _name_unique_constraints(ops.UpgradeOps(ops=[create]), max_length)
+        _name_unique_constraints(ops.DowngradeOps(ops=[drop]), max_length)
+
+        assert len(create.constraint_name) == max_length
+        assert re.fullmatch(r"t+_c+_[0-9a-f]{8}", create.constraint_name)
+        assert drop.constraint_name == create.constraint_name
+
+    def test_ops_inside_a_batch_are_named(self):
+        create, drop = unique_ops("product", "sku")
+        upgrade = ops.UpgradeOps(ops=[ops.ModifyTableOps("product", [create])])
+        downgrade = ops.DowngradeOps(ops=[ops.ModifyTableOps("product", [drop])])
+
+        _name_unique_constraints(upgrade, 63)
+        _name_unique_constraints(downgrade, 63)
+
+        assert create.constraint_name == "product_sku_key"
+        assert drop.constraint_name == "product_sku_key"
+
+    def test_a_named_constraint_keeps_its_name(self):
+        create = ops.CreateUniqueConstraintOp("uq_sku", "product", ["sku"])
+        drop = ops.DropConstraintOp("uq_sku", "product", "unique")
+
+        _name_unique_constraints(ops.UpgradeOps(ops=[create, drop]), 63)
+
+        assert create.constraint_name == "uq_sku"
+        assert drop.constraint_name == "uq_sku"
+
+    @pytest.mark.parametrize("type_", ["foreignkey", "check", "primary"])
+    def test_another_kind_of_constraint_is_left_unnamed(self, type_):
+        _, unique_drop = unique_ops("product", "sku")
+        drop = ops.DropConstraintOp(
+            None, "product", type_, _reverse=unique_drop._reverse
+        )
+
+        _name_unique_constraints(ops.UpgradeOps(ops=[drop]), 63)
+
+        assert drop.constraint_name is None
+
+    def test_a_drop_with_no_columns_is_left_unnamed(self):
+        drop = ops.DropConstraintOp(None, "product", "unique")
+
+        _name_unique_constraints(ops.UpgradeOps(ops=[drop]), 63)
+
+        assert drop.constraint_name is None
+
+    def test_an_absent_container_is_left_alone(self):
+        _name_unique_constraints(None, 63)
+
+
+class TestMaxIdentifierLength:
+    def test_mysql_and_mariadb_allow_64(self):
+        from sqlalchemy.dialects import mysql
+
+        dialect = mysql.dialect()
+        assert _max_identifier_length(dialect) == 64
+        dialect.is_mariadb = True
+        assert _max_identifier_length(dialect) == 64
+
+    def test_another_database_uses_the_dialect_limit(self):
+        assert _max_identifier_length(postgresql.dialect()) == 63

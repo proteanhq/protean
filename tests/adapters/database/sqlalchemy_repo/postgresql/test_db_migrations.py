@@ -8,15 +8,21 @@ import sqlalchemy
 from tests.shared import POSTGRES_URI
 from tests.support.migrations import (
     PRODUCT,
+    PRODUCT_WITH_SKU,
+    PRODUCT_WITH_UNIQUE_SKU,
     MigrationsProject,
+    assert_check_is_clean,
     assert_no_change_at_head,
     assert_raw_indexes_migrate,
     columns,
     fresh_database,
     make_project,
     migrate_add_field_and_upgrade,
+    migrate_unique_sku,
     row_count,
+    setup_and_stamp_head,
     table_names,
+    unique_constraints,
 )
 
 pytestmark = [pytest.mark.postgresql, pytest.mark.no_test_domain]
@@ -85,3 +91,31 @@ def test_upgrade_sql_runs_while_the_database_is_unreachable(project):
 
     assert "CREATE TABLE public.product" in result.output
     assert "Upgraded" not in result.output
+
+
+class TestUniqueConstraintNames:
+    def test_the_upgrade_and_downgrade_name_the_constraint(self, project, database):
+        migrate_unique_sku(project)
+
+        assert unique_constraints(database, "product") == {"product_sku_key": ["sku"]}
+        assert_check_is_clean(project)
+
+        project.run_ok("downgrade", "-1")
+
+        assert unique_constraints(database, "product") == {}
+
+    def test_a_field_no_longer_unique_drops_the_constraint(self, project, database):
+        migrate_unique_sku(project)
+        project.write(PRODUCT_WITH_SKU)
+
+        project.run_ok("migrate", "-m", "plain sku")
+        project.run_ok("upgrade")
+
+        assert unique_constraints(database, "product") == {}
+        assert_check_is_clean(project)
+
+    def test_a_database_from_setup_matches_at_head(self, project, database):
+        setup_and_stamp_head(project, PRODUCT_WITH_UNIQUE_SKU)
+
+        assert unique_constraints(database, "product") == {"product_sku_key": ["sku"]}
+        assert_check_is_clean(project)

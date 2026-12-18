@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import re
 import warnings
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import TYPE_CHECKING, Any
 
 from alembic.autogenerate import compare_metadata
@@ -29,6 +29,8 @@ from sqlalchemy.sql.schema import ColumnCollectionConstraint
 
 from protean.adapters.database.sqlalchemy import (
     NULL_SORT_INDEX_INFO_KEY,
+    _fit_identifier,
+    _max_identifier_length,
     _raw_indexes_of,
 )
 from protean.core.index import RawIndex
@@ -216,6 +218,9 @@ class _Comparison:
         )
         _add_missing_indexes(context, self.owned, script, created)
         _drop_stale_sort_indexes(context, self.owned, script)
+        max_length = _max_identifier_length(context.dialect)
+        _name_unique_constraints(script.upgrade_ops, max_length)
+        _name_unique_constraints(script.downgrade_ops, max_length)
         # An empty migration adds a step to the history that does nothing.
         if script.upgrade_ops.is_empty():
             directives[:] = []
@@ -387,6 +392,46 @@ def _is_primary_key_column(
 ) -> bool:
     table = owned.table(schema, table_name)
     return table is not None and column in table.primary_key.columns
+
+
+def _name_unique_constraints(container: Any, max_length: int) -> None:
+    """Name each unnamed unique constraint ``container`` adds or drops.
+
+    The name is ``<table>_<columns>_key``, the name PostgreSQL gives a unique
+    column, shortened with a hash suffix when it is longer than ``max_length``.
+    A drop with no columns to name it from keeps its op unchanged.
+    """
+    # SQLite alters a constraint only by copying the table, and the copy needs
+    # a name for the new constraint. Other databases drop a constraint only by
+    # its name.
+    if container is None:
+        return
+    for op in container.ops:
+        if isinstance(op, ops.ModifyTableOps):
+            _name_unique_constraints(op, max_length)
+        elif isinstance(op, ops.CreateUniqueConstraintOp):
+            if not isinstance(op.constraint_name, str):
+                op.constraint_name = _unique_constraint_name(
+                    op.table_name, op.columns, max_length
+                )
+        elif (
+            isinstance(op, ops.DropConstraintOp)
+            and op.constraint_type == "unique"
+            and not isinstance(op.constraint_name, str)
+            and isinstance(op._reverse, ops.CreateUniqueConstraintOp)
+        ):
+            name = _unique_constraint_name(
+                op.table_name, op._reverse.columns, max_length
+            )
+            op.constraint_name = name
+            # ``to_constraint`` and ``reverse`` read the name from here.
+            op._reverse.constraint_name = name
+
+
+def _unique_constraint_name(
+    table_name: str, columns: Sequence[str], max_length: int
+) -> str:
+    return _fit_identifier(f"{table_name}_{'_'.join(columns)}_key", max_length)
 
 
 def _add_raw_indexes_to_new_tables(
