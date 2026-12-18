@@ -96,22 +96,23 @@ class ViewBasedHandler(QueryHandler, part_of=OrderSummary):
 
 class TestDispatchWithReadView:
     def test_dispatch_with_view_for(self, test_domain):
-        """QueryHandler can use domain.view_for() inside handler methods."""
+        """A query handler method reads the record through ``current_domain.view_for``."""
         test_domain.register(GetOrderSummary)
         test_domain.register(ViewBasedHandler)
         test_domain.init(traverse=False)
 
         repo = test_domain.databases.repository_for(OrderSummary)
-        repo.add(
-            OrderSummary(
-                order_id="order-1",
-                customer_name="Alice",
-                status="shipped",
-                total_amount=100.0,
+        for order_id, customer_name in [("order-1", "Alice"), ("order-2", "Bob")]:
+            repo.add(
+                OrderSummary(
+                    order_id=order_id,
+                    customer_name=customer_name,
+                    status="shipped",
+                    total_amount=100.0,
+                )
             )
-        )
 
-        record = test_domain.dispatch(GetOrderSummary(order_id="order-1"))
+        record = test_domain.dispatch(GetOrderSummary(order_id="order-2"))
         assert isinstance(record, OrderSummary)
-        assert record.order_id == "order-1"
-        assert record.customer_name == "Alice"
+        assert record.order_id == "order-2"
+        assert record.customer_name == "Bob"

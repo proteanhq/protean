@@ -80,9 +80,16 @@ def test_that_registry_exposes_properties():
     assert len(names) > 0
 
     registry = _DomainRegistry()
+    registry.register_element(User)
+    registry.register_element(Role)
+
+    expected = {
+        "aggregates": {"tests.test_registry.User"},
+        "entities": {"tests.test_registry.Role"},
+    }
     for name in names:
         assert hasattr(registry, name), f"Registry has no `{name}` property"
-        assert getattr(registry, name) == {}
+        assert set(getattr(registry, name)) == expected.get(name, set()), name
 
 
 def test_that_registering_an_unknown_element_type_triggers_an_error():

@@ -402,9 +402,11 @@ class TestFindUnprocessedBoundaryConditions:
         The claim path (``_eligibility_criteria``) must use ``locked_until__lte``,
         not ``__lt``, so it agrees with the aggregate's ``now < locked_until``
         (locked) at the boundary. The domain clock is frozen to exactly
-        ``locked_until``, so the test checks the equality case.
+        ``locked_until``, so the test checks the equality case. The instant is
+        in the future, so a lookup that read wall-clock time would leave the
+        row locked and fail the test.
         """
-        fixed = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+        fixed = datetime(2100, 1, 1, 12, 0, 0, tzinfo=UTC)
         msg = Outbox.create_message(
             message_id="reclaim-at-boundary",
             stream_name="s",

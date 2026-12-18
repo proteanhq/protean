@@ -284,7 +284,6 @@ class TestFactEventEnrichment:
     def test_enrichers_run_on_fact_events(self, test_domain):
         """Fact events raised during repository.add() also get enriched."""
         test_domain.register(Order)
-        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         def add_tag(event, aggregate):

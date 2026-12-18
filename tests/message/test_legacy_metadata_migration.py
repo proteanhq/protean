@@ -239,3 +239,5 @@ class TestNormalizeVersionDeserialization:
 
         msg2 = Message.deserialize(raw, validate=False)
         assert msg2.metadata.domain.version == 1
+        assert msg2.metadata.domain.fqn == msg1.metadata.domain.fqn
+        assert msg2.data == msg1.data

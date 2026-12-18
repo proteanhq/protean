@@ -112,14 +112,21 @@ class TestEntityDeepCopy:
         test_domain.register(OrderItem)
         test_domain.init(traverse=False)
 
-        order = Order(name="Test")
+        order = Order(name="Test", items=[OrderItem(product_name="Pen", quantity=1)])
         assert order._root is order
+        assert order.items[0]._root is order
 
         copied = order.__deepcopy__()
         assert copied is not order
         assert copied == order
         assert copied.name == "Test"
         assert copied._root is copied
+
+        assert len(copied.items) == 1
+        copied_item = copied.items[0]
+        assert copied_item is not order.items[0]
+        assert copied_item.product_name == "Pen"
+        assert copied_item._root is copied
 
     def test_deepcopy_memo_prevents_infinite_loop(self, test_domain):
         test_domain.register(Order)

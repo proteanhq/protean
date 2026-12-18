@@ -298,7 +298,7 @@ class TestEventHandlerSubscriptionInheritance:
     """Tests for subscription configuration inheritance behavior."""
 
     def test_subscription_options_not_inherited_by_subclass(self, test_domain):
-        """Subscription options are not automatically inherited by subclasses."""
+        """A subclass does not inherit its base's subscription profile."""
         test_domain.register(BaseOrderHandler)
         test_domain.register(DerivedOrderHandler)
 

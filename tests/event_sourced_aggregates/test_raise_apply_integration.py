@@ -566,9 +566,17 @@ class MemberJoined(Event, part_of="Member"):
     name: String(required=True)
 
 
+# Names of the event classes `Member._apply_handler` received, in order.
+member_applied_event_types: list[str] = []
+
+
 class Member(Aggregate, event_sourced=True, fact_events=True):
     member_id: Identifier(identifier=True)
     name: String(required=True)
+
+    def _apply_handler(self, event):
+        member_applied_event_types.append(type(event).__name__)
+        super()._apply_handler(event)
 
     @classmethod
     def join(cls, member_id, name):
@@ -588,12 +596,14 @@ class TestFactEventExclusion:
         test_domain.register(Member)
         test_domain.register(MemberJoined)
         test_domain.init(traverse=False)
+        member_applied_event_types.clear()
 
     def test_fact_events_do_not_trigger_apply(self, test_domain):
-        """`repository.add()` raises a fact event through `raise_`, which skips `@apply`.
+        """`repository.add()` raises a fact event through `raise_`, which skips `@apply` for fact events.
 
-        `Member` has no `@apply` handler for its fact event, so running one
-        would raise `IncorrectUsageError`.
+        `Member` records each event its `_apply_handler` receives, and has no
+        `@apply` handler for its fact event, so running one would also raise
+        `IncorrectUsageError`.
         """
         member = Member.join(member_id=str(uuid4()), name="John")
         test_domain.repository_for(Member).add(member)
@@ -603,3 +613,4 @@ class TestFactEventExclusion:
         assert len(facts) == 1
         assert facts[0].metadata.headers.type.endswith("MemberFactEvent.v1")
         assert member.name == "John"
+        assert member_applied_event_types == ["MemberJoined"]

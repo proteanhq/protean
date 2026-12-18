@@ -245,7 +245,7 @@ class TestCommandHandlerCombinedSubscriptionOptions:
 
 class TestCommandHandlerSubscriptionInheritance:
     def test_subscription_options_not_inherited_by_subclass(self, test_domain):
-        """Subscription options are not automatically inherited by subclasses."""
+        """A subclass does not inherit its base's subscription profile."""
         test_domain.register(BaseOrderCommandHandler)
         test_domain.register(DerivedOrderCommandHandler)
 

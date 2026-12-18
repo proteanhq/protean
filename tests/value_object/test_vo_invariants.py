@@ -3,7 +3,7 @@ import pytest
 from protean import ValueObject
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, String
+from protean.fields import Float, Integer, String
 
 
 class Balance(ValueObject):
@@ -17,12 +17,12 @@ class Balance(ValueObject):
 
 
 class NotedBalance(ValueObject):
-    """A `Balance` with two optional fields that fail validation on their own."""
+    """`Balance`'s fields and invariant, plus two optional fields the invariant never reads."""
 
     currency: String(max_length=3, required=True)
     amount: Float(required=True)
     note: String(max_length=5)
-    label: String(max_length=5)
+    label: Integer()
 
     @invariant.post
     def check_balance_is_positive_if_currency_is_USD(self):
@@ -79,11 +79,10 @@ class TestFieldValidationsBeforeInvariants:
         assert "cannot be negative for USD" in exc.value.messages["balance"][0]
 
     def test_multiple_field_errors_collected_before_invariant_check(self, test_domain):
-        # Currency and amount fail the invariant, and two other fields fail validation
+        # Currency and amount fail the invariant. `note` fails its length check,
+        # and `label` fails its type check.
         with pytest.raises(ValidationError) as exc:
-            NotedBalance(
-                currency="USD", amount=-100.0, note="too long", label="too long"
-            )
+            NotedBalance(currency="USD", amount=-100.0, note="too long", label="abc")
 
         assert "note" in exc.value.messages
         assert "label" in exc.value.messages
