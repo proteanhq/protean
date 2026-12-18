@@ -303,9 +303,9 @@ class TestFormatSelection:
         assert isinstance(
             handler.formatter.processors[-1], structlog.processors.JSONRenderer
         )
-        assert isinstance(
-            structlog.get_config()["processors"][-1],
-            structlog.processors.JSONRenderer,
+        assert (
+            structlog.get_config()["processors"][-1]
+            is structlog.stdlib.ProcessorFormatter.wrap_for_formatter
         )
 
     def test_console_format_forced_in_production(self):
@@ -316,6 +316,7 @@ class TestFormatSelection:
         assert isinstance(
             handler.formatter.processors[-1], structlog.dev.ConsoleRenderer
         )
-        assert isinstance(
-            structlog.get_config()["processors"][-1], structlog.dev.ConsoleRenderer
+        assert (
+            structlog.get_config()["processors"][-1]
+            is structlog.stdlib.ProcessorFormatter.wrap_for_formatter
         )

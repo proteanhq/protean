@@ -349,7 +349,16 @@ In `conftest.py`:
 
 This sets the root logger to WARNING and removes file handlers. Tests that
 assert on log output with pytest's `caplog` fixture still work because
-structlog writes to stdlib handlers.
+structlog writes to stdlib handlers. A captured `get_logger()` record holds the
+event dict in `record.msg`, so a test reads `record.msg["event"]` and the
+event's fields from that dict:
+
+```python
+# fragment
+[record] = [r for r in caplog.records if r.name == "app.orders"]
+assert record.msg["event"] == "order.placed"
+assert record.msg["order_id"] == "o-1"
+```
 
 ---
 

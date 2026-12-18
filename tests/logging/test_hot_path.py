@@ -53,7 +53,7 @@ def _processor_names() -> list[str]:
 class TestHotPathSuppression:
     def test_level_filter_precedes_the_expensive_processors(self):
         # If a change moves or removes the level filter, a suppressed record also
-        # runs the callsite and render processors.
+        # runs the callsite processor.
         configure_logging(level="INFO", format="json")
         names = _processor_names()
 
@@ -65,7 +65,7 @@ class TestHotPathSuppression:
             "the costly CallsiteParameterAdder must run after the level filter "
             "so it is skipped for dropped records"
         )
-        assert level_idx < names.index("JSONRenderer")
+        assert level_idx < names.index("wrap_for_formatter")
 
     def test_head_filter_drops_below_threshold_records(self):
         # The test sets the level of this logger itself. A change that another

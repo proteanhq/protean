@@ -104,10 +104,10 @@ class TestLogFormatFlag:
             )
 
             assert result.exit_code == 0
-            cfg = structlog.get_config()
-            processors = cfg.get("processors", [])
-            assert len(processors) > 0, "Expected structlog processors"
-            assert isinstance(processors[-1], structlog.processors.JSONRenderer)
+            formatter = logging.getLogger().handlers[0].formatter
+            assert isinstance(
+                formatter.processors[-1], structlog.processors.JSONRenderer
+            )
 
     def test_log_format_invalid_value(self):
         result = runner.invoke(app, ["--log-format", "xml", "server"])

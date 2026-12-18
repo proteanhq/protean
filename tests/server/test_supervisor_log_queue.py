@@ -1,17 +1,21 @@
+import json
 import logging
 import logging.handlers
 import multiprocessing
+import pickle
 import queue
 import signal
 from unittest.mock import MagicMock, patch
 
 import pytest
+import structlog
 
 from protean.server.supervisor import (
     Supervisor,
     _build_queue_listener,
     _install_worker_log_queue,
 )
+from protean.utils.logging import configure_logging, get_logger
 
 
 @pytest.fixture(autouse=True)
@@ -99,6 +103,74 @@ class TestInstallWorkerLogQueue:
         finally:
             root.removeFilter(other_filter)
             root.handlers = saved
+
+
+class TestWorkerQueueRendersGetLoggerEventsOnce:
+    """A worker record crosses the queue and the supervisor's formatter renders it."""
+
+    @pytest.fixture(autouse=True)
+    def _bare_env(self, monkeypatch):
+        for name in ("PROTEAN_ENV", "ENV", "ENVIRONMENT", "PROTEAN_LOG_LEVEL"):
+            monkeypatch.delenv(name, raising=False)
+        structlog.reset_defaults()
+
+    def _send(self, log) -> dict:
+        configure_logging(level="INFO", format="json")
+        supervisor_formatter = logging.getLogger().handlers[0].formatter
+        q: queue.Queue = queue.Queue(-1)
+        _install_worker_log_queue(q)
+
+        log()
+
+        record = q.get_nowait()
+        assert q.empty()
+        # A multiprocessing queue pickles the record on its way to the supervisor.
+        record = pickle.loads(pickle.dumps(record))
+        return json.loads(supervisor_formatter.format(record))
+
+    def test_get_logger_event_renders_flat_with_unpicklable_value(self):
+        def callback():
+            return None
+
+        rendered = self._send(
+            lambda: get_logger("app.worker").info(
+                "order.placed", order_id="o-1", callback=callback
+            )
+        )
+
+        assert rendered["event"] == "order.placed"
+        assert rendered["order_id"] == "o-1"
+        assert rendered["callback"] == repr(callback)
+        assert rendered["logger"] == "app.worker"
+        assert rendered["func_name"] == "<lambda>"
+
+    def test_get_logger_event_leaves_the_worker_record_unchanged(self):
+        configure_logging(level="INFO", format="json")
+        q: queue.Queue = queue.Queue(-1)
+        _install_worker_log_queue(q)
+        seen: list[logging.LogRecord] = []
+        logging.getLogger().handlers[0].addFilter(lambda r: seen.append(r) or True)
+
+        def callback():
+            return None
+
+        get_logger("app.worker").info("order.placed", callback=callback)
+
+        [original] = seen
+        queued = q.get_nowait()
+        assert original.msg["callback"] is callback
+        assert queued.msg["callback"] == repr(callback)
+
+    def test_stdlib_record_renders_flat(self):
+        rendered = self._send(
+            lambda: logging.getLogger("app.worker").info(
+                "order.placed", extra={"order_id": "o-1"}
+            )
+        )
+
+        assert rendered["event"] == "order.placed"
+        assert rendered["order_id"] == "o-1"
+        assert rendered["logger"] == "app.worker"
 
 
 class TestSupervisorLogQueueLifecycle:
