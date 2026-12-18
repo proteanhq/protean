@@ -1,7 +1,5 @@
 """Messages in the legacy format, with flat metadata keys and a string domain version such as "v1", still deserialize."""
 
-import copy
-
 from protean.utils.eventing import Message
 
 
@@ -232,14 +230,14 @@ class TestNormalizeVersionDeserialization:
         assert msg.metadata.domain.version == 1
         assert isinstance(msg.metadata.domain.version, int)
 
-    def test_does_not_mutate_original_dict(self):
-        """Deserialization leaves the caller's original dict fit for a second deserialization."""
+    def test_original_dict_stays_fit_for_second_deserialization(self):
+        """The caller's dict deserializes a second time with the same version."""
         raw = self._make_message_dict("v1")
-        raw_copy = copy.deepcopy(raw)
 
-        Message.deserialize(raw, validate=False)
+        msg1 = Message.deserialize(raw, validate=False)
+        assert msg1.metadata.domain.version == 1
 
-        # Deserialization mutates the metadata dict in place by design, so the
-        # second call reads a fresh copy.
-        msg2 = Message.deserialize(raw_copy, validate=False)
+        msg2 = Message.deserialize(raw, validate=False)
         assert msg2.metadata.domain.version == 1
+        assert msg2.metadata.domain.fqn == msg1.metadata.domain.fqn
+        assert msg2.data == msg1.data

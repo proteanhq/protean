@@ -10,11 +10,13 @@ from opentelemetry.sdk.trace import TracerProvider as SDKTracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from protean import Subscriber
+from protean import Command, CommandHandler, EventHandler, Subscriber
+from protean.fields import Identifier
 from protean.integrations.fastapi import DomainContextMiddleware
 from protean.server import Engine
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain
+from protean.utils.mixins import handle
 from tests.tracing.elements import (
     ConfirmOrder,
     Order,
@@ -367,9 +369,6 @@ class TestBrokerSubscriberCorrelationPropagation:
             assert event_msg.metadata.domain.correlation_id == auto_corr
 
 
-# Chained events carry the root correlation ID and point to the root command. In
-# the sync path, `UoW.commit()` fires the event handlers while
-# `g.message_in_context` still holds the root command.
 class TestEventHandlerCausationChain:
     @pytest.fixture(autouse=True)
     def register_event_handler(self, test_domain):
@@ -408,27 +407,6 @@ class TestEventHandlerCausationChain:
         assert events[0].metadata.domain.causation_id == root_cmd_id
 
     @pytest.mark.eventstore
-    def test_chained_event_causation_points_to_root_command(
-        self, test_domain, order_id
-    ):
-        test_domain.process(
-            PlaceOrder(order_id=order_id, customer="Frank", amount=150.0),
-            asynchronous=False,
-        )
-
-        commands = _read_commands(test_domain, order_id)
-        assert len(commands) >= 1
-        root_cmd_id = commands[0].metadata.headers.id
-
-        events = _read_events(test_domain, order_id)
-        assert len(events) >= 2
-
-        confirmed_event = next(
-            e for e in events if e.metadata.headers.type == OrderConfirmed.__type__
-        )
-        assert confirmed_event.metadata.domain.causation_id == root_cmd_id
-
-    @pytest.mark.eventstore
     def test_chained_events_causation_ids_are_not_self_referential(
         self, test_domain, order_id
     ):
@@ -444,6 +422,82 @@ class TestEventHandlerCausationChain:
             assert (
                 event_msg.metadata.domain.causation_id != event_msg.metadata.headers.id
             )
+
+
+class ConfirmOrderByReference(Command, part_of="Order"):
+    """Confirms an order under a message identity distinct from the order ID."""
+
+    confirmation_id = Identifier(identifier=True)
+    order_id = Identifier(required=True)
+
+
+class ConfirmOrderByReferenceHandler(CommandHandler, part_of=Order):
+    @handle(ConfirmOrderByReference)
+    def confirm(self, command: ConfirmOrderByReference) -> None:
+        repo = current_domain.repository_for(Order)
+        order = repo.get(command.order_id)
+        order.confirm()
+        repo.add(order)
+
+
+class OrderPlacedConfirmByReferenceHandler(EventHandler, part_of=Order):
+    @handle(OrderPlaced)
+    def on_order_placed(self, event: OrderPlaced) -> None:
+        current_domain.process(
+            ConfirmOrderByReference(
+                confirmation_id=f"confirm-{event.order_id}", order_id=event.order_id
+            ),
+            asynchronous=False,
+        )
+
+
+# In the sync path, `UoW.commit()` fires the event handlers while
+# `g.message_in_context` still holds the root command, so the chained command's
+# causation ID is the root command's ID.
+class TestChainedCommandCausation:
+    @pytest.fixture(autouse=True)
+    def register_event_handler(self, test_domain):
+        test_domain.register(ConfirmOrderByReference)
+        test_domain.register(ConfirmOrderByReferenceHandler)
+        test_domain.register(OrderPlacedConfirmByReferenceHandler)
+        test_domain.init(traverse=False)
+
+    @pytest.mark.eventstore
+    def test_chained_event_causation_points_to_chained_command(
+        self, test_domain, order_id
+    ):
+        """`OrderConfirmed` points to the command that produced it.
+
+        That command, `ConfirmOrderByReference`, points to the root `PlaceOrder`.
+        """
+        test_domain.process(
+            PlaceOrder(order_id=order_id, customer="Frank", amount=150.0),
+            asynchronous=False,
+        )
+
+        root_cmds = _read_commands(test_domain, order_id)
+        assert len(root_cmds) == 1
+        root_cmd = root_cmds[0]
+
+        chained_cmds = _read_commands(test_domain, f"confirm-{order_id}")
+        assert len(chained_cmds) == 1
+        chained_cmd = chained_cmds[0]
+        assert chained_cmd.metadata.headers.id != root_cmd.metadata.headers.id
+        assert chained_cmd.metadata.domain.causation_id == root_cmd.metadata.headers.id
+        assert (
+            chained_cmd.metadata.domain.correlation_id
+            == root_cmd.metadata.domain.correlation_id
+        )
+
+        events = _read_events(test_domain, order_id)
+        confirmed_events = [
+            e for e in events if e.metadata.headers.type == OrderConfirmed.__type__
+        ]
+        assert len(confirmed_events) == 1
+        assert (
+            confirmed_events[0].metadata.domain.causation_id
+            == chained_cmd.metadata.headers.id
+        )
 
 
 class TestOtelSpanCorrelationAttributes:

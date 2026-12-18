@@ -71,12 +71,25 @@ def test_fetching_elements_from_registry():
 
 
 def test_that_registry_exposes_properties():
-    # Assert that lowercased, underscored, pluralized methods
-    # are attached to registry for each element type
-    assert all(
+    # The registry exposes a lowercased, underscored, pluralized property for
+    # each element type
+    names = [
         inflection.pluralize(inflection.underscore(element_type.value.lower()))
         for element_type in DomainObjects
-    )
+    ]
+    assert len(names) > 0
+
+    registry = _DomainRegistry()
+    registry.register_element(User)
+    registry.register_element(Role)
+
+    expected = {
+        "aggregates": {"tests.test_registry.User"},
+        "entities": {"tests.test_registry.Role"},
+    }
+    for name in names:
+        assert hasattr(registry, name), f"Registry has no `{name}` property"
+        assert set(getattr(registry, name)) == expected.get(name, set()), name
 
 
 def test_that_registering_an_unknown_element_type_triggers_an_error():

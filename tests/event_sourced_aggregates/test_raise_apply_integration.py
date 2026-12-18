@@ -561,12 +561,56 @@ class TestMissingApplyHandler:
             )
 
 
+class MemberJoined(Event, part_of="Member"):
+    member_id: Identifier(required=True)
+    name: String(required=True)
+
+
+# Names of the event classes `Member._apply_handler` received, in order.
+member_applied_event_types: list[str] = []
+
+
+class Member(Aggregate, event_sourced=True, fact_events=True):
+    member_id: Identifier(identifier=True)
+    name: String(required=True)
+
+    def _apply_handler(self, event):
+        member_applied_event_types.append(type(event).__name__)
+        super()._apply_handler(event)
+
+    @classmethod
+    def join(cls, member_id, name):
+        member = cls._create_new(member_id=member_id)
+        member.raise_(MemberJoined(member_id=member_id, name=name))
+        return member
+
+    @apply
+    def joined(self, event: MemberJoined):
+        self.member_id = event.member_id
+        self.name = event.name
+
+
 class TestFactEventExclusion:
-    def test_fact_events_do_not_trigger_apply(self):
-        """Fact events (auto-generated state snapshots) are excluded from @apply because they have no handlers."""
-        user = User.register(user_id=str(uuid4()), name="John", email="j@example.com")
-        # Fact events end with "FactEvent" in name — they are auto-generated
-        # by the framework and should not look for @apply handlers.
-        # This is tested implicitly: if fact events tried @apply, they'd
-        # get IncorrectUsageError since no handler exists for them.
-        assert len(user._events) == 1  # Only the UserRegistered event
+    @pytest.fixture(autouse=True)
+    def register_member(self, test_domain):
+        test_domain.register(Member)
+        test_domain.register(MemberJoined)
+        test_domain.init(traverse=False)
+        member_applied_event_types.clear()
+
+    def test_fact_events_do_not_trigger_apply(self, test_domain):
+        """`repository.add()` raises a fact event through `raise_`, which skips `@apply` for fact events.
+
+        `Member` records each event its `_apply_handler` receives, and has no
+        `@apply` handler for its fact event, so running one would also raise
+        `IncorrectUsageError`.
+        """
+        member = Member.join(member_id=str(uuid4()), name="John")
+        test_domain.repository_for(Member).add(member)
+
+        category = Member.meta_.stream_category
+        facts = test_domain.event_store.read(f"{category}-fact-{member.member_id}")
+        assert len(facts) == 1
+        assert facts[0].metadata.headers.type.endswith("MemberFactEvent.v1")
+        assert member.name == "John"
+        assert member_applied_event_types == ["MemberJoined"]

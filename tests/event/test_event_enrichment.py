@@ -285,7 +285,6 @@ class TestFactEventEnrichment:
     def test_enrichers_run_on_fact_events(self, test_domain):
         """Fact events raised during repository.add() also get enriched."""
         test_domain.register(Order)
-        test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
         def add_tag(event, aggregate):
@@ -294,10 +293,13 @@ class TestFactEventEnrichment:
         test_domain.register_event_enricher(add_tag)
 
         order = Order(id=str(uuid4()), amount="100")
-        order.raise_(OrderPlaced(order_id=order.id))
+        test_domain.repository_for(Order).add(order)
 
-        # The assertion covers the manually raised event and no fact event.
-        assert order._events[0]._metadata.extensions == {"enriched": True}
+        category = Order.meta_.stream_category
+        messages = test_domain.event_store.read(f"{category}-fact-{order.id}")
+        assert len(messages) == 1
+        assert messages[0].metadata.headers.type.endswith("OrderFactEvent.v1")
+        assert messages[0].metadata.extensions == {"enriched": True}
 
 
 class TestEventSourcedAggregateEnrichment:
