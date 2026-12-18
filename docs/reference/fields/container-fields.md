@@ -198,6 +198,10 @@ has the fields `amount: int` and `currency: str`.
 An Enum member sorts by its value, a `UUID` by its text, and a value object by
 its `to_dict()` object. The constructor reads the list back as a set.
 
+Canonical JSON text has no spelling for NaN or infinity. A `set[float]` field
+accepts both values, and `to_dict()` then raises `ValueError`. A `list[float]`
+field writes them unchanged.
+
 ## `Dict`
 
 A field that represents a dictionary.

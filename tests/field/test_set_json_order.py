@@ -17,16 +17,24 @@ class Money(ValueObject):
     currency: str
 
 
+class Reading(ValueObject):
+    # Declared out of key order, so the canonical text sorts the keys.
+    z: int
+    a: int
+
+
 class Ledger(Aggregate):
     readings: set[float | None] = field(default_factory=set)
     # ``field()`` declares no value object yet, so this one is a bare annotation.
     balances: set[Money] | None = None
     tags: set[str] = field(default_factory=set)
+    samples: set[Reading] | None = None
 
 
 @pytest.fixture(autouse=True)
 def register(test_domain):
     test_domain.register(Money)
+    test_domain.register(Reading)
     test_domain.register(Ledger)
     test_domain.init(traverse=False)
 
@@ -49,6 +57,35 @@ class TestSetOrder:
             {"amount": 10, "currency": "USD"},
             {"amount": 9, "currency": "EUR"},
         ]
+
+    @pytest.mark.parametrize(
+        ("tags", "written"),
+        [
+            # The texts are "a" and "a!" with their quotes, and ``!`` sorts
+            # before the closing quote.
+            pytest.param({"a", "a!"}, ["a!", "a"], id="quote-after-prefix"),
+            # The escaped quote starts with a backslash, which sorts after ``#``.
+            pytest.param({'a"', "a#"}, ["a#", 'a"'], id="escaped-quote"),
+            # The text keeps the character, and does not write ``\u00e9``.
+            pytest.param({"\u00e9", "z"}, ["z", "\u00e9"], id="non-ascii"),
+        ],
+    )
+    def test_strings_sort_by_canonical_text(self, tags, written):
+        assert Ledger(tags=tags).to_dict()["tags"] == written
+
+    def test_numbers_sort_by_ecmascript_number_text(self):
+        # ``1e-06`` writes ``0.000001``, which sorts before ``0.5``.
+        assert Ledger(readings={0.5, 1e-06}).to_dict()["readings"] == [1e-06, 0.5]
+
+    def test_value_object_keys_sort_before_the_objects_compare(self):
+        ledger = Ledger(samples={Reading(z=1, a=2), Reading(z=2, a=1)})
+        assert ledger.to_dict()["samples"] == [{"z": 2, "a": 1}, {"z": 1, "a": 2}]
+
+    @pytest.mark.parametrize("number", [float("nan"), float("inf")])
+    def test_nan_or_infinity_in_a_set_raises_on_to_dict(self, number):
+        ledger = Ledger(readings={number, 1.0})
+        with pytest.raises(ValueError, match="Canonical JSON cannot write"):
+            ledger.to_dict()
 
     def test_empty_set_writes_empty_list(self):
         assert Ledger().to_dict()["tags"] == []

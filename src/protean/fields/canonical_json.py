@@ -32,8 +32,8 @@ def _write(value: Any, parts: list[str]) -> None:
     elif value is False:
         parts.append("false")
     elif isinstance(value, int):
-        # ``int.__repr__`` gives the digits of an ``IntEnum`` member too, whose
-        # ``str()`` may give its name.
+        # ``int.__repr__`` gives the digits of an ``int`` subclass that
+        # overrides ``__str__``.
         parts.append(int.__repr__(value))
     elif isinstance(value, float):
         parts.append(_number_text(value))

@@ -2,7 +2,6 @@
 
 import ast
 import base64
-import binascii
 import contextlib
 import copy
 import datetime as _dt
@@ -1810,10 +1809,16 @@ def _has_factory_type(annotation: Any) -> bool:
     args = get_args(annotation)
     origin = get_origin(annotation)
     if origin is list or origin is set:
-        return len(args) == 1 and args[0] in _FACTORY_TYPES
+        return len(args) == 1 and _is_factory_item(args[0])
     if origin is dict:
-        return len(args) == 2 and args[0] is str and args[1] in _FACTORY_TYPES
+        return len(args) == 2 and args[0] is str and _is_factory_item(args[1])
     return False
+
+
+def _is_factory_item(item: Any) -> bool:
+    # A ``bytes | None`` item builds a spec so that it gets the base64 reader.
+    # Other optional items stay with Pydantic.
+    return item in _FACTORY_TYPES or _split_optional(item)[0] is bytes
 
 
 def _names_embeddable_element(annotation: Any) -> bool:
@@ -2893,7 +2898,9 @@ def _decode_base64(v: Any) -> Any:
         return v
     try:
         return base64.b64decode(v, validate=True)
-    except binascii.Error as exc:
+    except ValueError as exc:
+        # This catches ``binascii.Error``, a ``ValueError`` subclass, and the
+        # plain ``ValueError`` that text with a non-ASCII character raises.
         # Pydantic's own base64 check gives this text.
         raise PydanticCustomError(
             "base64_decode", "Base64 decoding error: '{error}'", {"error": str(exc)}

@@ -21,6 +21,10 @@ class Blob(Aggregate):
     maybe_chunks: list[bytes | None] = field(default_factory=list)
     unique_chunks: set[bytes] = field(default_factory=set)
     named: dict[str, bytes] = field(default_factory=dict)
+    maybe_named: dict[str, bytes | None] = field(default_factory=dict)
+    bare_maybe_chunks: list[bytes | None] | None = None
+    bare_maybe_unique: set[bytes | None] | None = None
+    bare_maybe_named: dict[str, bytes | None] | None = None
     note: str | None = None
 
 
@@ -55,6 +59,32 @@ class TestBase64Text:
 
     def test_dict_values_decode_base64(self):
         assert Blob(data=RAW, named={"a": TEXT}).named == {"a": RAW}
+
+    def test_bare_optional_list_items_decode_base64(self):
+        blob = Blob(data=RAW, bare_maybe_chunks=[TEXT, None])
+        assert blob.bare_maybe_chunks == [RAW, None]
+
+    def test_bare_optional_set_items_decode_base64(self):
+        blob = Blob(data=RAW, bare_maybe_unique={TEXT, None})
+        assert blob.bare_maybe_unique == {RAW, None}
+
+    def test_bare_optional_dict_values_decode_base64(self):
+        blob = Blob(data=RAW, bare_maybe_named={"a": TEXT, "b": None})
+        assert blob.bare_maybe_named == {"a": RAW, "b": None}
+
+    def test_bare_optional_containers_rebuild_from_to_dict_output(self):
+        blob = Blob(
+            data=RAW,
+            bare_maybe_chunks=[RAW, None],
+            bare_maybe_unique={RAW, None},
+            bare_maybe_named={"a": RAW, "b": None},
+        )
+        rebuilt = Blob(**json.loads(json.dumps(blob.to_dict())))
+        assert (
+            rebuilt.bare_maybe_chunks,
+            rebuilt.bare_maybe_unique,
+            rebuilt.bare_maybe_named,
+        ) == ([RAW, None], {RAW, None}, {"a": RAW, "b": None})
 
     def test_to_dict_output_rebuilds_the_bytes(self):
         blob = Blob(data=RAW, chunks=[RAW, b""], named={"a": RAW})
@@ -99,6 +129,42 @@ class TestBase64Errors:
             "named": ["Base64 decoding error: 'Only base64 data is allowed'"]
         }
 
+    def test_non_ascii_text_gives_a_base64_error(self):
+        with pytest.raises(ValidationError) as exc:
+            Blob(data="\u0660")
+
+        reason = "string argument should contain only ASCII characters"
+        assert exc.value.messages == {"data": [f"Base64 decoding error: '{reason}'"]}
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            pytest.param(" AP9oaQ==", id="leading-space"),
+            pytest.param("AP9oaQ==\n", id="trailing-newline"),
+            pytest.param("AP9o-_==", id="url-safe-alphabet"),
+        ],
+    )
+    def test_text_outside_strict_standard_base64_raises(self, text):
+        with pytest.raises(ValidationError) as exc:
+            Blob(data=text)
+
+        assert exc.value.messages == {
+            "data": ["Base64 decoding error: 'Only base64 data is allowed'"]
+        }
+
+    def test_int_value_raises_keyed_on_the_field(self):
+        with pytest.raises(ValidationError) as exc:
+            Blob(data=5)
+
+        assert list(exc.value.messages) == ["data"]
+
+    def test_str_given_to_a_bytes_list_raises_as_no_list(self):
+        with pytest.raises(ValidationError) as exc:
+            Blob(data=RAW, chunks=TEXT)
+
+        [message] = exc.value.messages["chunks"]
+        assert not message.startswith("Base64 decoding error:")
+
 
 class TestValuesTheReaderLeavesAlone:
     def test_bytes_value_is_unchanged(self):
@@ -110,3 +176,7 @@ class TestValuesTheReaderLeavesAlone:
 
     def test_none_stays_none_on_an_optional_field(self):
         assert Blob(data=RAW, maybe=None).maybe is None
+
+    def test_none_dict_value_stays_none(self):
+        blob = Blob(data=RAW, maybe_named={"a": None, "b": TEXT})
+        assert blob.maybe_named == {"a": None, "b": RAW}

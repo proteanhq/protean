@@ -71,7 +71,7 @@ class TestCanonicalJsonNumbers:
 
     @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
     def test_nan_and_infinity_raise(self, value):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Canonical JSON cannot write"):
             canonical_json(value)
 
 
