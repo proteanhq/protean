@@ -84,6 +84,7 @@ with DDD and evolve later.
     [:material-arrow-right-box: Event-Store Adapter](./write-an-adapter/event-store.md)
     [:material-arrow-right-box: Cache Adapter](./write-an-adapter/cache.md)
     [:material-arrow-right-box: Broker Adapter](./write-an-adapter/broker.md)
+    [:material-arrow-right-box: Database Adapter](./write-an-adapter/database.md)
 
 </div>
 

@@ -204,7 +204,7 @@ logger's handlers adds the correlation context (``correlation_id``,
 - Learn about [database capabilities](./index.md#database-capabilities) in
   detail
 - Explore [Elasticsearch](./elasticsearch.md) for search-oriented storage
-- See [Building Custom Database Adapters](./custom-databases.md) to support
+- See [Write a Database Adapter](../../../guides/write-an-adapter/database.md) to support
   other databases
 - Learn about
   [setting up databases for tests](../../../patterns/setting-up-and-tearing-down-database-for-tests.md)

@@ -15,7 +15,7 @@ that declares one of the two flags without subclassing its sub-protocol.
 
 See [Database Adapters](../../reference/adapters/database/index.md) for
 concrete adapter configuration, and
-[Custom Database Adapters](../../reference/adapters/database/custom-databases.md)
+[Write a Database Adapter](../../guides/write-an-adapter/database.md)
 to write one.
 
 ::: protean.port.database.DatabasePort

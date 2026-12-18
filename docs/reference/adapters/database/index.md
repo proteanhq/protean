@@ -252,9 +252,12 @@ elasticsearch = "protean.adapters.database.elasticsearch:register"
 Each entry point maps a provider name to a `register()` function. The function
 is called on first access and registers the provider class path with
 `protean.infra.databases`, the `AdapterRegistry` for database
-providers. A `register()` function for a provider with optional
-dependencies imports them inside `try/except`, so it silently skips
-registering that provider when those dependencies are not installed.
+providers. The SQLAlchemy and Elasticsearch modules import their libraries
+at the top. When that library is not installed, loading the entry point
+raises `ImportError`, and Protean skips that entry point. When SQLAlchemy is
+installed and no PostgreSQL driver is, the `postgresql` provider registers,
+and `domain.init()` raises `ConfigurationError` that names the extra to
+install.
 
 ### Third-Party Providers
 
@@ -276,8 +279,8 @@ provider = "dynamodb"
 database_uri = "dynamodb://localhost:8000"
 ```
 
-See [Building Custom Database Adapters](./custom-databases.md) for a complete
-guide.
+[Write a Database Adapter](../../../guides/write-an-adapter/database.md) shows how to add a
+database adapter to Protean.
 
 ## Required Lookups
 
@@ -397,7 +400,7 @@ it or remove tables from it.
 - Configure a specific provider: [Memory](./memory.md),
   [SQLite](./sqlite.md), [PostgreSQL](./postgresql.md), [MSSQL](./mssql.md),
   [Elasticsearch](./elasticsearch.md)
-- [Build a custom database adapter](./custom-databases.md) for other
+- [Write a database adapter](../../../guides/write-an-adapter/database.md) for other
   technologies
 - [Test adapter conformance](../../testing/conformance.md) against the generic
   test suite

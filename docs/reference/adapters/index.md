@@ -29,7 +29,7 @@ Current implementations:
 Learn more:
 
 - [Database capabilities](./database/index.md#database-capabilities): What each provider can do.
-- [Custom database adapters](./database/custom-databases.md): Writing your own.
+- [Write a Database Adapter](../../guides/write-an-adapter/database.md): Writing your own.
 
 ## Broker
 
@@ -86,7 +86,5 @@ Current Implementations:
 
 !!!tip "Build your own"
     All adapter types support third-party extensions via Python entry points.
-    See [Building Adapters](./building-adapters.md) for an overview, or read
-    [Custom Database Adapters](./database/custom-databases.md) for a detailed
-    guide. [Write a Broker Adapter](../../guides/write-an-adapter/broker.md)
-    shows how to add a broker adapter to Protean.
+    [Write an Adapter](../../guides/write-an-adapter/index.md) has a guide for
+    each port, from the adapter class to the conformance run.

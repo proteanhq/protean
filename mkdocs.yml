@@ -315,6 +315,7 @@ nav:
       - guides/write-an-adapter/event-store.md
       - guides/write-an-adapter/cache.md
       - guides/write-an-adapter/broker.md
+      - guides/write-an-adapter/database.md
 
   - Reference:
     - reference/index.md
@@ -391,7 +392,6 @@ nav:
       - reference/server/hardening.md
     - Adapters:
       - reference/adapters/index.md
-      - Building Adapters: reference/adapters/building-adapters.md
       - Database:
         - reference/adapters/database/index.md
         - reference/adapters/database/memory.md
@@ -400,7 +400,6 @@ nav:
         - reference/adapters/database/mysql.md
         - reference/adapters/database/mssql.md
         - reference/adapters/database/elasticsearch.md
-        - reference/adapters/database/custom-databases.md
       - Brokers:
         - reference/adapters/broker/index.md
         - reference/adapters/broker/inline.md
