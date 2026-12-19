@@ -85,17 +85,19 @@ class TypeManager:
         ``Authentication.UserRegistered.v1``.
 
         Raises:
-            IncorrectUsageError: When another live domain mapped an event with
-                ``register_external_event()`` under another type string.
+            IncorrectUsageError: When this domain or another live domain mapped
+                an event with ``register_external_event()`` under another type
+                string.
         """
         registry = self._domain._domain_registry
         for element_type in [DomainObjects.EVENT, DomainObjects.COMMAND]:
             for element in registry._elements[element_type.value].values():
-                type_string = (
-                    f"{self._domain.camel_case_name}."
-                    f"{element.cls.__name__}."
-                    f"v{element.cls.__version__}"
-                )
+                type_string = _own_type_string(self._domain, element.cls)
+                own_mapping = self._domain._mapped_external.get(element.cls)
+                if own_mapping is not None and own_mapping != type_string:
+                    raise _second_type_string(
+                        element.cls, self._domain, own_mapping, type_string
+                    )
                 for mapper, mapped in _live_mappings(element.cls, self._domain):
                     if mapped != type_string:
                         raise _type_string_conflict(
@@ -264,15 +266,29 @@ class TypeManager:
         The event class is not added to the domain registry.
 
         Raises:
-            IncorrectUsageError: When ``event_cls`` is no event, or when another
-                live domain gave it another type string, through ``init()`` of
-                the domain that holds it or through its own mapping.
+            IncorrectUsageError: When ``event_cls`` is no event. Also when
+                this domain mapped it under another type string, or holds it
+                and gives it another type string at ``init()``. Also when
+                another live domain gave it another type string, through
+                ``init()`` of the domain that holds it or through its own
+                mapping. A refused call changes nothing and leaves a closed
+                domain closed.
         """
         if (
             not issubclass(event_cls, BaseEvent)
             or event_cls.element_type != DomainObjects.EVENT
         ):
             raise IncorrectUsageError(f"Class `{event_cls.__name__}` is not an Event")
+
+        own = self._domain._mapped_external.get(event_cls)
+        if own is None and self._holds(event_cls):
+            # ``close()`` gives the class back its version before registration,
+            # so read the string ``init()`` recorded when there is one.
+            own = _recorded_type_string(self._domain, event_cls) or _own_type_string(
+                self._domain, event_cls
+            )
+        if own is not None and own != type_string:
+            raise _second_type_string(event_cls, self._domain, own, type_string)
 
         held = _held_type_string(event_cls, self._domain)
         others = [held] if held is not None else []
@@ -295,6 +311,18 @@ class TypeManager:
             setattr(event_cls, EXTERNAL_EVENT, mappers)
         if self._domain not in mappers:
             mappers.append(self._domain)
+
+    def _holds(self, event_cls: type) -> bool:
+        """Return whether ``event_cls`` is in this domain's event registry now.
+
+        ``close()`` keeps the registry. Before ``init()``, an event that folder
+        traversal registers at ``init()`` is not in it yet.
+        """
+        registry = self._domain._domain_registry
+        return any(
+            record.cls is event_cls
+            for record in registry._elements[DomainObjects.EVENT.value].values()
+        )
 
     def generate_fact_event_classes(self) -> None:
         """Register a fact event class for each aggregate with ``fact_events`` on."""
@@ -339,10 +367,34 @@ def _held_type_string(event_cls: type, domain: Domain) -> tuple[Domain, str] | N
         or event_cls in holder._mapped_external
     ):
         return None
-    for type_string, cls in holder._type_manager.events_and_commands.items():
-        if cls is event_cls and holder._mapped_external.get(cls) != type_string:
-            return holder, type_string
+    type_string = _recorded_type_string(holder, event_cls)
+    return (holder, type_string) if type_string is not None else None
+
+
+def _recorded_type_string(domain: Domain, cls: type) -> str | None:
+    """Return the type string *domain* recorded at ``init()`` for a class it holds.
+
+    ``close()`` keeps the record, and ``None`` comes back before ``init()``.
+    """
+    for type_string, recorded in domain._type_manager.events_and_commands.items():
+        if recorded is cls and domain._mapped_external.get(cls) != type_string:
+            return type_string
     return None
+
+
+def _own_type_string(domain: Domain, cls: type[BaseCommand | BaseEvent]) -> str:
+    """Return the type string *domain* sets at ``init()`` for a class it holds."""
+    return f"{domain.camel_case_name}.{cls.__name__}.v{cls.__version__}"
+
+
+def _second_type_string(
+    event_cls: type, domain: Domain, first: str, second: str
+) -> IncorrectUsageError:
+    return IncorrectUsageError(
+        f"Domain `{domain.name}` gives `{event_cls.__name__}` the type string "
+        f"`{first}`, so it cannot also give it `{second}`. A domain gives a "
+        f"class one type string."
+    )
 
 
 def _type_string_conflict(

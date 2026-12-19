@@ -872,10 +872,10 @@ class TestReconcileSkipsForeignEvents:
             assert outbox_repo.find_all_by_message_id(foreign_id) == []
 
     def test_foreign_alias_of_a_local_event_is_skipped(self, tmp_path):
-        domain = _make_domain_with(
-            tmp_path,
-            before_init=lambda d: d.register_external_event(Funded, "Other.Funded.v1"),
-        )
+        domain = _make_domain_with(tmp_path)
+        # ``register_external_event`` refuses a second type string for an
+        # event the domain holds, so the test writes the alias into the map.
+        domain._events_and_commands["Other.Funded.v1"] = Funded
         with domain.domain_context():
             alias = Message(
                 data={},
