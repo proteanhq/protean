@@ -238,6 +238,8 @@ measured against both servers:
 | `Float` | `FLOAT` | 4 |
 | a `DOUBLE` or `REAL` column | `DOUBLE` | 8 |
 | `DateTime` | `DATETIME(6)` | 8 |
+| annotated `datetime.time` | `TIME(6)` | 6 |
+| annotated `datetime.timedelta` | `DATETIME(6)` | 8 |
 | `Decimal(precision, scale)` | `DECIMAL` | 4 per 9 digits |
 | A `uuid.UUID` field, a UUID identifier, or a reference to one | `CHAR(32)` | 128 |
 | A string identifier, or a reference to one | `VARCHAR(255)` | 1020 |
@@ -296,7 +298,9 @@ then refuses.
 MySQL's `DATETIME` carries zero fractional-second digits unless the column says
 otherwise, and drops microseconds on write without an error. Protean writes
 microsecond-precision timestamps, so every `DateTime` field maps to
-`DATETIME(6)`.
+`DATETIME(6)`. A `datetime.time` field maps to `TIME(6)` for the same reason.
+A `datetime.timedelta` field maps to `DATETIME(6)`, which holds the duration as
+an offset from 1970-01-01.
 
 A `DateTime` column holds no UTC offset, so Protean converts each value to UTC
 before it writes the value or compares it in a filter. Protean reads a naive

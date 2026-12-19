@@ -238,6 +238,11 @@ Canonical JSON text has no spelling for NaN or infinity. A `set[float]` field
 accepts both values, and `to_dict()` then raises `ValueError`. A `list[float]`
 field writes them unchanged.
 
+A database stores the set as a list, in the column a `list[T]` field takes:
+an `ARRAY` on PostgreSQL, JSON on the other SQL databases and the dynamic
+mapping on Elasticsearch. The stored list has no fixed order. The field loads
+the list back as a `set`.
+
 ## `Dict`
 
 A field that represents a dictionary.
