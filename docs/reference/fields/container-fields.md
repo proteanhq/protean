@@ -210,6 +210,34 @@ Each in-place call copies the field's whole value and runs its checks. A loop
 of many calls on a long list takes longer than one assignment of the final
 list.
 
+## Sets
+
+A field annotated `set[T]` holds a Python `set`, as in
+`tags: set[str] = field(default_factory=set)`. `to_dict()` writes the set as a
+list. Protean writes each item in its
+[JSON form](simple-fields.md#json-forms), and then orders the items by the
+RFC 8785 canonical JSON text of that form. Canonical JSON text has sorted
+object keys, no whitespace and one fixed spelling for each number. The texts
+compare as Python strings.
+The list therefore comes out in the same order in every process, whatever the
+hash seed. An empty set writes `[]`.
+
+In the table below, the first set is the value of a `set[float | None]` field.
+The second is the value of a `set[Money]` field, where the value object `Money`
+has the fields `amount: int` and `currency: str`.
+
+| Set | Canonical texts | `to_dict()` |
+|---|---|---|
+| `{None, 10.0, 9.0, 2.5}` | `null`, `10`, `9`, `2.5` | `[10.0, 2.5, 9.0, None]` |
+| `{Money(amount=10, currency="USD"), Money(amount=9, currency="EUR")}` | `{"amount":10,"currency":"USD"}`, `{"amount":9,"currency":"EUR"}` | `[{"amount": 10, "currency": "USD"}, {"amount": 9, "currency": "EUR"}]` |
+
+An Enum member sorts by its value, a `UUID` by its text, and a value object by
+its `to_dict()` object. The constructor reads the list back as a set.
+
+Canonical JSON text has no spelling for NaN or infinity. A `set[float]` field
+accepts both values, and `to_dict()` then raises `ValueError`. A `list[float]`
+field writes them unchanged.
+
 ## `Dict`
 
 A field that represents a dictionary.
