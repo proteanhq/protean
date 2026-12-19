@@ -457,7 +457,9 @@ shortens a name that is too long for the database and ends it with a hash. The
 database can then serve a sort on the index's fields from the second index.
 Protean skips the second index when its extra key parts would pass the
 database's key limits. MySQL and MariaDB allow 16 key parts and 3072 bytes.
-SQL Server allows 32 key columns and 1700 bytes. PostgreSQL places empty fields
+Protean builds the second index on MySQL 8.0.13 and later. An older MySQL server
+sorts the matching rows itself. SQL Server allows 32 key columns and 1700 bytes.
+PostgreSQL places empty fields
 this way already and gets no second index. Set `null_sort_indexes = false` on
 the database's `[databases.<name>]` block to build only the declared index.
 Sorts then return the same order, and the database sorts the matching rows

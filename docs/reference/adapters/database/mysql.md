@@ -80,13 +80,17 @@ Use the scheme that matches the server. SQLAlchemy reports the dialect as
 provider reads the dialect name to decide how to emit table DDL. Pointing a
 `mysql+pymysql://` URI at a MariaDB server works, but the DDL is written for
 MySQL.
-A sort index is one case. On MySQL it is a functional index, which MariaDB
-refuses, and on MariaDB it reads a generated column. Protean picks the MariaDB
-form when the dialect has connected to a MariaDB server, as it has after
-`Domain.init()`. `protean db upgrade --sql` and `protean db downgrade --sql`
-write SQL without connecting, so with a `mysql+pymysql://` URI they write the
-functional index, and MariaDB refuses that SQL. Use the `mariadb+pymysql://`
-scheme, or set `null_sort_indexes = false`.
+A sort index is one case. On MySQL 8.0.13 and later it is a functional index,
+which MariaDB refuses, and on MariaDB it reads a generated column. A MySQL
+server before 8.0.13 gets no sort index, and the database sorts the matching
+rows itself. Protean picks the MariaDB form when the dialect has connected to a
+MariaDB server, as it has after `Domain.init()`. `protean db upgrade --sql` and
+`protean db downgrade --sql` write SQL without connecting, so with a
+`mysql+pymysql://` URI they write the functional index, and MariaDB refuses
+that SQL. Use the `mariadb+pymysql://` scheme, or set
+`null_sort_indexes = false`. These commands write the MySQL 8.0.13 form because
+they cannot read the server version. Set `null_sort_indexes = false` to write
+SQL for an older MySQL server.
 
 ## Capabilities
 

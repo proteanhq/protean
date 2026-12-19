@@ -896,6 +896,70 @@ class TestSortIndexDialect:
 
         assert _null_sort_dialect(dialect, {"null_sort_indexes": False}) is None
 
+    @pytest.mark.parametrize("version", [(8, 0, 12), (5, 7, 44)])
+    def test_a_mysql_server_before_8_0_13_builds_none(self, version):
+        dialect = SimpleNamespace(
+            name="mysql", is_mariadb=False, server_version_info=version
+        )
+
+        assert _null_sort_dialect(dialect, {}) is None
+
+    @pytest.mark.parametrize("version", [(8, 0, 13), (8, 4, 3), None])
+    def test_mysql_8_0_13_or_an_unknown_version_builds_the_mysql_form(self, version):
+        dialect = SimpleNamespace(
+            name="mysql", is_mariadb=False, server_version_info=version
+        )
+
+        assert _null_sort_dialect(dialect, {}) == "mysql"
+
+    @pytest.mark.parametrize("version", [(5, 5, 5), (10, 3, 0), (11, 4, 2)])
+    def test_mariadb_builds_the_mariadb_form_at_any_version(self, version):
+        dialect = SimpleNamespace(
+            name="mysql", is_mariadb=True, server_version_info=version
+        )
+
+        assert _null_sort_dialect(dialect, {}) == "mariadb"
+
+
+class TestOldMySQLServer:
+    @pytest.mark.parametrize(
+        "version, expected_indexes",
+        [
+            ((8, 0, 12), {"ix_item_seq"}),
+            ((8, 0, 13), {"ix_item_seq", "ix_item_seq_nl"}),
+        ],
+    )
+    def test_the_model_matches_the_server_version(
+        self, version, expected_indexes, monkeypatch
+    ):
+        domain = Domain(
+            name="MySQL sort index versions",
+            config={
+                "databases": {
+                    "default": {
+                        "provider": "mysql",
+                        "database_uri": "mysql+pymysql://protean@localhost:1/protean",
+                    }
+                }
+            },
+        )
+        try:
+            domain.register(Item)
+            domain._init(traverse=False, connect=False)
+            provider = provider_adapter(domain)
+            provider._engine.dialect.server_version_info = version
+
+            def refuse_connection(*_args, **_kwargs):
+                raise AssertionError("Building a model opened a database connection")
+
+            monkeypatch.setattr(provider._engine, "connect", refuse_connection)
+            with domain.domain_context():
+                model = domain.repository_for(Item)._dao.database_model_cls
+
+            assert {index.name for index in model.__table__.indexes} == expected_indexes
+        finally:
+            domain.close()
+
 
 def _differences(domain):
     provider = provider_adapter(domain)
