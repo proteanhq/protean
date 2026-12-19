@@ -31,9 +31,11 @@ Every port in Protean has the same parts:
   an adapter writes. A Port holds no framework logic. A few members have
   default bodies that do nothing.
 - **Capability flags:** a `Flag` enum on which each adapter declares the
-  optional operations and guarantees it supports. An optional feature with its
-  own methods has its own protocol. An adapter class that declares the
-  feature's flag must subclass that protocol.
+  optional operations and guarantees it supports. When an optional feature
+  has its own protocol, an adapter class that declares the feature's flag
+  must subclass that protocol. Schema management has no protocol of its own.
+  Its `create_schema` and `drop_schema` methods sit on the database and event
+  store Ports with default bodies.
 - **Service:** a framework class in `protean.infra` that wraps one adapter and
   builds the framework's features on the Port's operations. Aggregate loading,
   session handling, retries and cache key ownership live in the services.
@@ -199,9 +201,10 @@ specific to its technology.
 - **Built-in adapters:** `inline`, `redis` and `redis_pubsub`
 
 A broker adapter publishes messages to streams and reads them back for
-consumer groups. The `Broker` service retries most adapter calls once after
-an error whose message names a connection problem, and checks the adapter's
-capability flags before a call that needs one.
+consumer groups. The `Broker` service retries a publish, read, `ack` or
+`nack` call once after an error whose message names a connection problem.
+The service checks the adapter's capability flags before a call that needs
+one.
 
 [Write a Broker Adapter](../../guides/write-an-adapter/broker.md) shows how to
 build one. [Brokers](../../reference/adapters/broker/index.md) describes the
