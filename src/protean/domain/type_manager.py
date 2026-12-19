@@ -282,7 +282,11 @@ class TypeManager:
 
         own = self._domain._mapped_external.get(event_cls)
         if own is None and self._holds(event_cls):
-            own = _own_type_string(self._domain, event_cls)
+            # ``close()`` gives the class back its version before registration,
+            # so read the string ``init()`` recorded when there is one.
+            own = _recorded_type_string(self._domain, event_cls) or _own_type_string(
+                self._domain, event_cls
+            )
         if own is not None and own != type_string:
             raise _second_type_string(event_cls, self._domain, own, type_string)
 
@@ -363,9 +367,18 @@ def _held_type_string(event_cls: type, domain: Domain) -> tuple[Domain, str] | N
         or event_cls in holder._mapped_external
     ):
         return None
-    for type_string, cls in holder._type_manager.events_and_commands.items():
-        if cls is event_cls and holder._mapped_external.get(cls) != type_string:
-            return holder, type_string
+    type_string = _recorded_type_string(holder, event_cls)
+    return (holder, type_string) if type_string is not None else None
+
+
+def _recorded_type_string(domain: Domain, cls: type) -> str | None:
+    """Return the type string *domain* recorded at ``init()`` for a class it holds.
+
+    ``close()`` keeps the record, and ``None`` comes back before ``init()``.
+    """
+    for type_string, recorded in domain._type_manager.events_and_commands.items():
+        if recorded is cls and domain._mapped_external.get(cls) != type_string:
+            return type_string
     return None
 
 

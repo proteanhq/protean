@@ -32,6 +32,10 @@ class Packed(Event):
     order_id = Identifier()
 
 
+class Repriced(Event):
+    order_id = Identifier()
+
+
 class Ledger(Aggregate):
     pass
 
@@ -402,6 +406,22 @@ class TestAnotherStringForAHeldEvent:
 
         assert Placed.__type__ == "Shop.Placed.v1"
         assert _keys_for(shop, Placed) == ["Shop.Placed.v1"]
+
+    def test_a_versioned_event_after_close_keeps_its_versioned_string(
+        self, shop: Domain
+    ) -> None:
+        shop.register(Repriced, part_of=Order, version=2)
+        shop.init(traverse=False)
+        shop.close()
+
+        with pytest.raises(IncorrectUsageError, match="cannot also give it"):
+            shop.register_external_event(Repriced, "Shop.Repriced.v1")
+        assert shop._closed is True
+
+        shop.register_external_event(Repriced, "Shop.Repriced.v2")
+
+        assert Repriced.__type__ == "Shop.Repriced.v2"
+        assert _keys_for(shop, Repriced) == ["Shop.Repriced.v2"]
 
     def test_a_mapping_before_registration_raises_at_init(self) -> None:
         domain = Domain(name="Store")
