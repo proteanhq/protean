@@ -680,7 +680,9 @@ class TestAnOperatorChangeInAUnitOfWorkDoesNotOverwriteAClaim:
                 repo.add(claimed)
                 results["claimed"] = claimed.message_id
 
-        with pytest.raises(ExpectedVersionError):
+        with pytest.raises(
+            ExpectedVersionError, match="Row changed by another session"
+        ):
             with UnitOfWork():
                 assert outbox_repo.save_operator_change(
                     row, OutboxStatus.FAILED.value, 1

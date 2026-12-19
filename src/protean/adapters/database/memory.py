@@ -165,8 +165,8 @@ def _refuse_changed_rows(
     """Refuse a commit when a checked row in ``live`` changed or is gone.
 
     Raises:
-        ExpectedVersionError: A row in ``checks`` no longer equals its
-            recorded form in ``live``.
+        ExpectedVersionError: The stored row in ``live`` no longer equals the
+            row ``checks`` recorded for it, or is gone.
     """
     for (schema, identifier), recorded in checks.items():
         stored = live.get(schema, {}).get(identifier)
@@ -231,9 +231,12 @@ class MemorySession:
     #   "delete". The last op per record wins.
     # - ``version_checks``: ``(schema, identifier)`` -> the ``_version`` the
     #   live store must still hold for the commit to apply.
-    # - ``row_checks``: ``(schema, identifier)`` -> the row as this session held
-    #   it before ``DictDAO.update_all`` wrote it. The live store must still
-    #   hold that row for the commit to apply.
+    # - ``row_checks``: ``(schema, identifier)`` -> the row the live store
+    #   must still hold for the commit to apply. ``DictDAO.update_all`` records
+    #   it from ``originals``.
+    # - ``originals``: ``(schema, identifier)`` -> the row the session copy
+    #   held before this session's first write to it. A record whose first
+    #   change is a delete or an insert has none.
     # - ``created``: the ``(schema, identifier)`` of each record this session
     #   inserted.
     # - ``if_absent``: ``(schema, identifier)`` -> a check of whether a live
@@ -277,6 +280,7 @@ class MemorySession:
                 "ops": {},
                 "version_checks": {},
                 "row_checks": {},
+                "originals": {},
                 "created": set(),
                 "if_absent": {},
                 "dropped": set(),
@@ -296,6 +300,7 @@ class MemorySession:
         :meth:`record_version_check` then skips the record, because the live
         store holds no earlier version of it.
         """
+        self._keep_original(schema, identifier)
         self._db["data"][schema][identifier] = record
         self._db["ops"][(schema, identifier)] = "write"
         if is_new:
@@ -305,6 +310,17 @@ class MemorySession:
         """Drop ``identifier`` from the session copy and mark it for the merge."""
         self._db["data"][schema].pop(identifier, None)
         self._db["ops"][(schema, identifier)] = "delete"
+
+    def _keep_original(self, schema: str, identifier: typing.Any) -> None:
+        """Keep the row the session copy holds before this session's first change to it."""
+        key = (schema, identifier)
+        if key in self._db["ops"]:
+            return
+        # A write replaces the row's dict and never changes it in place, so the
+        # kept dict needs no copy.
+        held = self._db["data"][schema].get(identifier)
+        if held is not None:
+            self._db["originals"][key] = held
 
     def record_version_check(
         self, schema: str, identifier: typing.Any, expected_version: int
@@ -322,20 +338,17 @@ class MemorySession:
             return
         self._db["version_checks"].setdefault((schema, identifier), expected_version)
 
-    def record_row_check(
-        self, schema: str, identifier: typing.Any, row: dict[str, typing.Any]
-    ) -> None:
-        """Record the row the live store must still hold for the commit to apply.
+    def record_row_check(self, schema: str, identifier: typing.Any) -> None:
+        """Make the commit apply only while the live store holds the original row.
 
-        The first row recorded for a record wins. The method skips a record
-        this session already wrote without a row check, such as a record it
-        inserted. The session copy of such a record holds this session's own
-        uncommitted write, which the live store does not hold.
+        The original row is the row the session copy held before this
+        session first wrote the record. The method skips a record with no
+        original row, such as a record this session inserted.
         """
         key = (schema, identifier)
-        if key in self._db["ops"] and key not in self._db["row_checks"]:
+        if key not in self._db["originals"]:
             return
-        self._db["row_checks"].setdefault(key, row)
+        self._db["row_checks"][key] = self._db["originals"][key]
 
     def write_if_absent(
         self,
@@ -375,6 +388,7 @@ class MemorySession:
         self._db["ops"].clear()
         self._db["version_checks"].clear()
         self._db["row_checks"].clear()
+        self._db["originals"].clear()
         self._db["created"].clear()
         self._db["if_absent"].clear()
 
@@ -640,7 +654,7 @@ class MemoryDatabase(RegisterLookupMixin, RawQueryDatabasePort):
 
     @override
     def flush(self, session: SessionProtocol) -> None:
-        """Run ``session``'s commit checks and hold the provider lock.
+        """Check ``session``'s recorded versions, rows and unique keys, and hold the provider lock.
 
         The lock stays held until the session commits, rolls back or closes.
 
@@ -1268,13 +1282,12 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         update_count = 0
         with conn._db["lock"]:
             for key in items:
-                item = items[key]
-                # ``item`` is the session copy's own dict, which ``update``
-                # changes in place, so the check keeps a copy.
-                conn.record_row_check(self.schema_name, key, copy.deepcopy(item))
-                item.update(values)
+                # A new dict, because after a commit the live store can hold
+                # the session copy's own dict.
+                item = {**items[key], **values}
                 self._advance_auto_counters(conn, item)
                 conn.write(self.schema_name, key, item)
+                conn.record_row_check(self.schema_name, key)
 
                 update_count += 1
 

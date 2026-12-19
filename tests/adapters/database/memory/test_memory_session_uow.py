@@ -181,6 +181,16 @@ def _change_price(test_domain, product_id: str, price: int) -> None:
     _in_another_session(test_domain, change)
 
 
+def _update_all_in_another_session(test_domain, product_id: str, values) -> None:
+    """Change the row with ``update_all``, which leaves ``_version`` as it is."""
+
+    def change() -> None:
+        dao = test_domain.repository_for(Product)._dao
+        assert dao.update_all(Q(id=product_id), values) == 1
+
+    _in_another_session(test_domain, change)
+
+
 class TestUpdateAllInAUnitOfWork:
     def test_the_exit_refuses_a_row_another_session_changed(self, test_domain):
         product_id = _stored_product(test_domain)
@@ -194,6 +204,33 @@ class TestUpdateAllInAUnitOfWork:
         stored = test_domain.repository_for(Product).get(product_id)
         assert stored.name == "Laptop"
         assert stored.price == 1200
+
+    def test_the_exit_refuses_a_row_whose_version_another_session_kept(
+        self, test_domain
+    ):
+        product_id = _stored_product(test_domain)
+        dao = test_domain.repository_for(Product)._dao
+
+        with pytest.raises(ExpectedVersionError, match=product_id):
+            with UnitOfWork():
+                assert dao.update_all(Q(id=product_id), {"name": "Notebook"}) == 1
+                _update_all_in_another_session(test_domain, product_id, {"price": 99})
+
+        stored = test_domain.repository_for(Product).get(product_id)
+        assert stored.name == "Laptop"
+        assert stored.price == 99
+
+    def test_the_exit_refuses_the_second_of_two_matched_rows(self, test_domain):
+        _stored_product(test_domain)
+        second_id = _stored_product(test_domain)
+        dao = test_domain.repository_for(Product)._dao
+
+        with pytest.raises(ExpectedVersionError, match=second_id):
+            with UnitOfWork():
+                assert dao.update_all(Q(name="Laptop"), {"price": 1100}) == 2
+                _update_all_in_another_session(test_domain, second_id, {"price": 99})
+
+        assert test_domain.repository_for(Product).get(second_id).price == 99
 
     def test_the_exit_refuses_a_row_another_session_deleted(self, test_domain):
         product_id = _stored_product(test_domain)
@@ -258,6 +295,26 @@ class TestUpdateAllInAUnitOfWork:
         assert stored.name == "Notebook"
         assert stored.price == 1100
 
+    def test_the_exit_refuses_a_row_saved_first_that_another_session_changed(
+        self, test_domain
+    ):
+        product_id = _stored_product(test_domain)
+        repo = test_domain.repository_for(Product)
+
+        with pytest.raises(ExpectedVersionError, match=product_id):
+            with UnitOfWork():
+                product = repo.get(product_id)
+                product.price = 1100
+                repo.add(product)
+                assert repo._dao.update_all(Q(id=product_id), {"name": "Notebook"}) == 1
+                _update_all_in_another_session(
+                    test_domain, product_id, {"name": "Netbook"}
+                )
+
+        stored = repo.get(product_id)
+        assert stored.name == "Netbook"
+        assert stored.price == 1000
+
     def test_the_first_recorded_row_wins_over_a_second_update_all(self, test_domain):
         product_id = _stored_product(test_domain)
         dao = test_domain.repository_for(Product)._dao
@@ -271,6 +328,63 @@ class TestUpdateAllInAUnitOfWork:
         stored = test_domain.repository_for(Product).get(product_id)
         assert stored.name == "Laptop"
         assert stored.price == 1200
+
+    def test_a_second_update_all_checks_the_original_row(self, test_domain):
+        product_id = _stored_product(test_domain)
+        dao = test_domain.repository_for(Product)._dao
+
+        # After the other session's change, the live row equals this session's
+        # copy, so only a check against the original row refuses the exit.
+        with pytest.raises(ExpectedVersionError, match=product_id):
+            with UnitOfWork():
+                assert dao.update_all(Q(id=product_id), {"name": "Notebook"}) == 1
+                _update_all_in_another_session(
+                    test_domain, product_id, {"name": "Notebook"}
+                )
+                assert dao.update_all(Q(id=product_id), {"price": 1}) == 1
+
+        stored = test_domain.repository_for(Product).get(product_id)
+        assert stored.name == "Notebook"
+        assert stored.price == 1000
+
+    def test_the_commit_refuses_a_row_changed_after_the_flush(self, test_domain):
+        product_id = _stored_product(test_domain)
+        dao = test_domain.repository_for(Product)._dao
+        provider = provider_adapter(test_domain, "default")
+        session = provider.get_session()
+
+        assert (
+            dao._adapter.update_all(session, Q(id=product_id), {"name": "Notebook"})
+            == 1
+        )
+        provider.flush(session)
+        # The flush holds the lock, which this thread can take again.
+        assert dao.update_all(Q(id=product_id), {"price": 99}) == 1
+
+        with pytest.raises(ExpectedVersionError, match=product_id):
+            provider.commit(session)
+
+        stored = test_domain.repository_for(Product).get(product_id)
+        assert stored.name == "Laptop"
+        assert stored.price == 99
+
+    def test_a_second_update_all_after_a_commit_commits(self, test_domain):
+        product_id = _stored_product(test_domain)
+        dao = test_domain.repository_for(Product)._dao
+        provider = provider_adapter(test_domain, "default")
+        session = provider.get_session()
+
+        assert (
+            dao._adapter.update_all(session, Q(id=product_id), {"name": "Notebook"})
+            == 1
+        )
+        session.commit()
+        assert dao._adapter.update_all(session, Q(id=product_id), {"price": 1}) == 1
+        session.commit()
+
+        stored = test_domain.repository_for(Product).get(product_id)
+        assert stored.name == "Notebook"
+        assert stored.price == 1
 
     def test_the_flush_refuses_and_releases_the_lock(self, test_domain):
         product_id = _stored_product(test_domain)
@@ -304,7 +418,6 @@ class TestUpdateAllInAUnitOfWork:
         _change_price(test_domain, product_id, 1200)
         session.rollback()
 
-        assert session._db["row_checks"] == {}
         session.commit()
         stored = test_domain.repository_for(Product).get(product_id)
         assert stored.name == "Laptop"

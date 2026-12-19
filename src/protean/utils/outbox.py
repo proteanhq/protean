@@ -972,6 +972,11 @@ class OutboxRepository(BaseRepository):
         then finds no row at the read version. A stale discard or retry therefore
         does not overwrite the newer failure.
 
+        Inside a Unit of Work on the memory provider, the write matches rows in
+        the session's copy. A change another session commits before the Unit
+        of Work does makes the flush or commit raise
+        :class:`~protean.exceptions.ExpectedVersionError`.
+
         Returns:
             True if the row was written, False if it changed in the meantime
             (nothing is written then)
