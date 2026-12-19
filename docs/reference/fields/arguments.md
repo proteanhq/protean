@@ -310,22 +310,85 @@ ValidationError: {'email': ['Email does not belong to mydomain.com']}
 
 ## `error_messages`
 
-A dictionary of custom error messages, keyed by error kind such as `required`,
-`invalid`, `unique`, or `invalid_choice`. The field accepts the argument and
-records it, but the simple fields in `protean.fields` do not use it yet: a
-validation error still reports the default message.
+A dictionary of texts that replace the default validation messages. Each key
+is the `field()` argument that declares the check, such as `max_length`,
+`min_value`, `pattern` or `choices`. The text under a key replaces the default
+message of that check only. The keys apply to `field()` and to the scalar
+field functions such as `String()` and `Integer()`.
 
-```python hl_lines="8-10"
+```python hl_lines="8 11"
 --8<-- "guides/domain-definition/fields/options/011/domain.py:full"
 ```
 
-Leaving `doors` out still raises the default message, not the custom one:
-
-```shell hl_lines="3"
-In [1]: Building()
+```shell hl_lines="3 7"
+In [1]: Building(floors=2)
 ...
-ValidationError: {'doors': ['is required']}
+ValidationError: {'name': ['Name the building']}
+
+In [2]: Building(name="Atlantis", floors=0)
+...
+ValidationError: {'floors': ['A building has at least 1 floor']}
 ```
+
+A field takes a key only when it declares the check. The placeholder column
+names the one value a text under the key may write in braces.
+
+| Key | The field declares | Placeholder writes |
+|-----|--------------------|--------------------|
+| `max_length` | `max_length` | `{max_length}`: the limit |
+| `min_length` | `min_length` | `{min_length}`: the limit |
+| `min_value` | `min_value` | `{min_value}`: the bound |
+| `max_value` | `max_value` | `{max_value}`: the bound |
+| `greater_than` | `greater_than` | `{greater_than}`: the bound |
+| `less_than` | `less_than` | `{less_than}`: the bound |
+| `precision` | `precision` | `{precision}`: the digit count |
+| `scale` | `scale` | `{scale}`: the decimal place count |
+| `pattern` | `pattern` | `{pattern}`: the regular expression |
+| `choices` | `choices` | `{choices}`: the Python `repr` of the list |
+| `transitions` | `transitions` | `{transitions}`: the Python `repr` of the map |
+| `unique` | `unique=True` or `identifier=True` | none |
+| `frozen` | `frozen=True` | none |
+| `required` | a required check or an empty-value floor | none |
+| `type` | any field | none |
+
+On a `str`, `max_length` and `min_length` also cover the length check that
+runs after sanitizing. On a list, a set or a dict, they cover the item or key
+count.
+
+Two keys name no single argument:
+
+- **`required`:** covers a missing value, `None`, and an empty value on a field
+  that refuses one. A `str` field with no `| None` refuses an empty string,
+  with or without a default. A `list[str]` or `set[str]` field refuses an
+  empty item. When the field also declares `min_length`, a value shorter than
+  `min_length` takes the `min_length` text. An empty item of a `list[str]` or
+  `set[str]` takes the `required` text whatever bounds the field declares.
+- **`type`:** covers a value that does not convert to the field's type, an item
+  of the wrong type in a collection, and `None` on a field that has no
+  `required` check. On a field with `choices`, a value of the wrong type takes
+  the `type` text, and a value of the right type outside the list takes the
+  `choices` text.
+
+The keys `frozen`, `transitions` and `unique` replace the message of an
+assignment to a frozen field, a refused status move and a duplicate value at
+save. A message that a function in `validators` raises keeps its own text.
+
+The text `"At most {max_length} characters"` reads `At most 50 characters` on a
+field that declares `max_length=50`. Write `{{` and `}}` for a literal brace.
+
+Protean raises `IncorrectUsageError` when the class is created in these cases:
+
+- A key names a check the field does not declare.
+- A text names a placeholder its key does not take.
+- A text does not format, such as one with an unbalanced brace.
+- The `content_type` of a `List()` declares `error_messages`. Declare the texts
+  on the list field, where `required` and `type` cover its items.
+
+A check without a text under its key keeps its default message.
+
+`ValueObject()`, `ValueObjectList()` and the association fields such as
+`HasMany()` and `Reference()` keep the keys of their error codes, such as
+`invalid` and `invalid_content`. Protean does not check those keys.
 
 ## `renamed_from`
 
