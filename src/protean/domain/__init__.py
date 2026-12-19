@@ -1723,11 +1723,14 @@ class Domain:
         the class uses one type string for it.
 
         Raises:
-            IncorrectUsageError: When ``event_cls`` is no event. Also when a
-                live domain that holds ``event_cls`` set another type string at
-                its ``init()``, or a live domain mapped it under another type
-                string. The message names both domains, and ``__type__`` keeps
-                its value.
+            IncorrectUsageError: When ``event_cls`` is no event. Also when
+                this domain mapped ``event_cls`` under another type string, or
+                holds it and gives it another type string at ``init()``. The
+                message names the domain and both strings. Also when a live
+                domain that holds ``event_cls`` set another type string at its
+                ``init()``, or another live domain mapped it under another type
+                string. The message names both domains. In each case
+                ``__type__`` keeps its value, and a closed domain stays closed.
         """
         self._type_manager.register_external_event(event_cls, type_string)
 
