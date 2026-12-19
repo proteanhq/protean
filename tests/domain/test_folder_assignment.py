@@ -364,6 +364,30 @@ class TestAssignment:
         assert trees.module("fa_shop.orders").Order in _records(shop)
         assert trees.module("fa_inner.invoice").Invoice in _records(inner)
 
+    def test_a_nested_domain_leaves_a_class_in_a_claimed_folder_alone(self, trees):
+        trees.copy("nested_claimed")
+        shop = trees.domain("fa_shop", "Shop")
+
+        shop.init()
+
+        billing = links.domains["billing"]
+        trees.domains.append(billing)
+        assert trees.module("fa_shop.orders").Order in _records(shop)
+        assert trees.module("fa_shop.zcart").Cart in _records(shop)
+        assert trees.module("fa_billing.invoice").Invoice in _records(billing)
+
+    def test_a_nested_domain_raises_for_a_class_outside_every_claimed_folder(
+        self, trees
+    ):
+        trees.copy("nested_unclaimed")
+        shop = trees.domain("fa_shop", "Shop")
+
+        with pytest.raises(ConfigurationError) as exc:
+            shop.init()
+
+        trees.domains.append(links.domains["billing"])
+        assert "Domain `Billing` imported `Loose` (fa_loose)" in _message(exc)
+
 
 class TestClaims:
     def test_a_second_domain_on_a_claimed_folder_raises(self, trees):
