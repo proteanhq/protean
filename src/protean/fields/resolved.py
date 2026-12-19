@@ -469,7 +469,15 @@ def pydantic_errors_and_codes(
                 codes.extend(cause.codes)
             continue
         if isinstance(cause, _FieldValidatorError):
-            merge_field_messages(errors, flatten_field_messages(field, cause.messages))
+            prefix = _item_prefix(error, model)
+            messages = flatten_field_messages(field, cause.messages)
+            merge_field_messages(
+                errors,
+                {
+                    key: [prefix + message for message in texts]
+                    for key, texts in messages.items()
+                },
+            )
             codes.extend(cause.codes)
             continue
         msg = error["msg"]

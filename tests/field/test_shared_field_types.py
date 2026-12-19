@@ -6,6 +6,7 @@ with the field's own ``field()``.
 
 import enum
 from typing import Annotated, TypeAliasType
+from uuid import UUID, uuid4
 
 import pytest
 from annotated_types import MinLen
@@ -52,6 +53,10 @@ def is_company_domain(value):
         raise ValueError("Use a company address")
 
 
+def reject_item(value):
+    raise ValidationError({"detail": ["bad item"]}, code="PRT-ITEM")
+
+
 class Light(enum.Enum):
     RED = "RED"
     GREEN = "GREEN"
@@ -60,8 +65,11 @@ class Light(enum.Enum):
 type OrderId = Annotated[str, field(max_length=8)]
 type Email = Annotated[str, field(max_length=254)]
 type CustomerId = str
+type Token = UUID
 type Bag = Annotated[dict, field()]
 type Described = Annotated[str, field(description="Order reference")]
+type Patterned = Annotated[str, field(pattern="[a-z]+")]
+type ValidatedItem = Annotated[str, field(validators=[reject_item])]
 type Checked = Annotated[str, field(validators=[first, third])]
 type Code = Annotated[
     str,
@@ -238,6 +246,30 @@ class TestSharedTypeWithoutOptions:
         messages = _raises_on(customer_cls, "ids", customer_id="c1", ids=[""])
         assert messages["ids"][0].startswith("item 0: ")
 
+    def test_an_optionless_alias_of_a_non_factory_type_builds_a_spec(self):
+        @_registered
+        class Account(Aggregate):
+            token: Token
+
+        token = uuid4()
+        assert Account(token=token).token == token
+        assert Account.model_fields["token"].annotation is UUID
+        assert _fields(Account)["token"]._python_type is UUID
+        assert Account.__protean_field_meta__["token"].shared_type == "Token"
+
+    def test_an_optionless_alias_of_a_value_object_keeps_its_embedding_path(self):
+        class Money(ValueObject):
+            amount: int
+
+        money_alias = TypeAliasType("MoneyAlias", Money)
+
+        @_registered
+        class Order(Aggregate):
+            price: money_alias
+
+        assert Order.model_fields["price"].annotation is Money
+        assert Order(price=Money(amount=2)).price == Money(amount=2)
+
 
 def test_a_shared_dict_raises_the_dict_error():
     with pytest.raises(
@@ -256,6 +288,7 @@ class TestMerge:
             ("max_length", 8, 10),
             ("min_length", 1, 2),
             ("description", "a", "b"),
+            ("description", "Shared", ""),
             ("pattern", "^a", "^b"),
             ("sanitize", True, False),
         ],
@@ -661,6 +694,26 @@ class TestNestedSharedTypes:
         assert "`NarrowEmail`" in message
         assert "`Email`" in message
 
+    @pytest.mark.parametrize(
+        ("inner_text", "outer_text"), [("Inner", ""), ("", "Outer")]
+    )
+    def test_an_explicitly_empty_option_conflicts_at_nested_levels(
+        self, inner_text, outer_text
+    ):
+        inner = TypeAliasType("Inner", Annotated[str, field(description=inner_text)])
+        outer = TypeAliasType("Outer", Annotated[inner, field(description=outer_text)])
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @_registered
+            class Customer(Aggregate):
+                ref: outer
+
+        message = str(exc.value)
+        assert "`description`" in message
+        assert "`Inner`" in message
+        assert "`Outer`" in message
+
     def test_a_shared_type_of_a_list_takes_the_item_options(self):
         @_registered
         class Customer(Aggregate):
@@ -722,6 +775,42 @@ class TestCollectionItems:
     def test_the_item_text_follows_the_prefix(self, annotation, value, expected):
         cls = type("Order", (Aggregate,), {"__annotations__": {"codes": annotation}})
         assert _raises_on(cls, "codes", codes=value) == {"codes": [expected]}
+
+    @pytest.mark.parametrize(
+        ("annotation", "value", "prefix"),
+        [
+            (list[Patterned], ["INVALID"], "item 0: "),
+            (set[Patterned], {"INVALID"}, "item 'INVALID': "),
+            (dict[str, Patterned], {"k": "INVALID"}, "item 'k': "),
+        ],
+        ids=["list", "set", "dict"],
+    )
+    def test_a_pattern_failure_without_custom_text_keeps_the_item_prefix(
+        self, annotation, value, prefix
+    ):
+        cls = type("Order", (Aggregate,), {"__annotations__": {"codes": annotation}})
+        assert _raises_on(cls, "codes", codes=value) == {
+            "codes": [f"{prefix}String should match pattern '[a-z]+'"]
+        }
+
+    @pytest.mark.parametrize(
+        ("annotation", "value", "prefix"),
+        [
+            (list[ValidatedItem], ["x"], "item 0: "),
+            (set[ValidatedItem], {"x"}, "item 'x': "),
+            (dict[str, ValidatedItem], {"k": "x"}, "item 'k': "),
+        ],
+        ids=["list", "set", "dict"],
+    )
+    def test_a_protean_validator_error_keeps_its_key_prefix_and_codes(
+        self, annotation, value, prefix
+    ):
+        cls = type("Order", (Aggregate,), {"__annotations__": {"codes": annotation}})
+        with pytest.raises(ValidationError) as exc:
+            cls(codes=value)
+
+        assert exc.value.messages == {"codes.detail": [f"{prefix}bad item"]}
+        assert exc.value.codes == ["PRT-ITEM"]
 
     def test_the_spec_records_the_item_shared_type(self):
         @_registered

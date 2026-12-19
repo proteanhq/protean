@@ -2645,6 +2645,7 @@ def _merge_shared_options(
     name: str,
     levels: Sequence[_SharedLevel],
     own: Mapping[str, Any],
+    own_passed: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """Return the options of each shared type, innermost first, combined with the field's own.
 
@@ -2662,9 +2663,15 @@ def _merge_shared_options(
         if level.declaration is not None:
             _refuse_field_options(owner, name, level.name, level.declaration)
             _combine_options(
-                owner, name, merged, sources, level.declaration.options, level.name
+                owner,
+                name,
+                merged,
+                sources,
+                level.declaration.options,
+                level.name,
+                level.declaration.passed,
             )
-    _combine_options(owner, name, merged, sources, own, None)
+    _combine_options(owner, name, merged, sources, own, None, own_passed)
     return merged
 
 
@@ -2692,10 +2699,11 @@ def _combine_options(
     sources: dict[str, str],
     options: Mapping[str, Any],
     source: str | None,
+    passed: frozenset[str] = frozenset(),
 ) -> None:
     """Add one level's options to ``merged``. ``source`` is a shared type's name, or ``None`` for the field's own ``field()``."""
     for key, value in options.items():
-        if key in merged and key not in _COMBINED_OPTIONS:
+        if key in sources and key not in _COMBINED_OPTIONS:
             raise _option_conflict(owner, name, key, sources[key], source)
         if key == "validators":
             merged[key] = [*merged.get(key, ()), *value]
@@ -2705,6 +2713,24 @@ def _combine_options(
             merged[key] = {**earlier, **value} if isinstance(earlier, dict) else earlier
         else:
             merged[key] = value
+        sources.setdefault(key, source or "")
+    _record_passed_only_options(owner, name, sources, options, source, passed)
+
+
+def _record_passed_only_options(
+    owner: str,
+    name: str,
+    sources: dict[str, str],
+    options: Mapping[str, Any],
+    source: str | None,
+    passed: frozenset[str],
+) -> None:
+    """Record keywords whose values normalization dropped, and refuse duplicates."""
+    # An explicitly passed default, such as ``description=""``, still counts as
+    # setting the option.
+    for key in sorted(passed - options.keys()):
+        if key in sources and key not in _COMBINED_OPTIONS:
+            raise _option_conflict(owner, name, key, sources[key], source)
         sources.setdefault(key, source or "")
 
 
@@ -2727,9 +2753,10 @@ def _option_conflict(
 def _specs_from_shared_types(
     cls: type, annotations: Mapping[str, Any], uses: Mapping[str, _SharedUse]
 ) -> dict[str, FieldSpec]:
-    """Return the spec of each field whose shared types hold a ``field()`` call, or whose own ``field()`` uses a shared type.
+    """Return the spec of each field that uses a shared type and takes a ``FieldSpec``.
 
-    A plain default becomes the spec's default.
+    An embedded element and a field function used with an optionless shared type
+    keep their existing declaration paths. A plain default becomes the spec's default.
 
     Raises:
         IncorrectUsageError: A field declared with a field function such as
@@ -2739,7 +2766,14 @@ def _specs_from_shared_types(
     namespace = vars(cls)
     for name, use in uses.items():
         value = namespace.get(name, _UNSET)
-        if not isinstance(value, _FieldDeclaration) and not use.declares_options():
+        if (
+            not isinstance(value, _FieldDeclaration)
+            and not use.declares_options()
+            and (
+                isinstance(value, (FieldSpec, FieldBase))
+                or _names_embeddable_element(annotations[name])
+            )
+        ):
             continue
         if isinstance(value, (FieldSpec, FieldBase)):
             raise IncorrectUsageError(
@@ -2760,11 +2794,13 @@ def _spec_from_shared_use(
 ) -> FieldSpec:
     if isinstance(value, _FieldDeclaration):
         own, default, factory = value.options, value.default, value.default_factory
+        own_passed = value.passed
     else:
         # ``= ...`` declares no default, as it does for Pydantic.
         default = _UNSET if value is Ellipsis else value
         own, factory = {}, None
-    options = _merge_shared_options(owner, name, use.levels, own)
+        own_passed = frozenset()
+    options = _merge_shared_options(owner, name, use.levels, own, own_passed)
     declaration = _FieldDeclaration(default, factory, options)
     spec = _spec_from_declaration(owner, name, declaration, annotation)
     if any(level.declaration is not None for level in use.item_levels):
@@ -3558,6 +3594,8 @@ def resolve_fieldspecs(cls: type) -> None:
         _check_init_false(cls.__name__, name, spec)
 
     resolved_annots = dict(own_annots)
+    # A shared type whose base needs no spec still reaches Pydantic expanded.
+    resolved_annots.update({name: evaluated[name] for name in shared_uses})
     for name, spec in field_meta.items():
         resolved_annots[name] = spec.resolve_annotated()
     floors = _collection_floors(cls, own_annots, evaluated, field_meta, reader)
