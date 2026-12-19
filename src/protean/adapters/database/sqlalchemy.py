@@ -383,8 +383,9 @@ class _StoredInterval(sa_types.Interval):
     """An ``Interval`` stored in a given datetime type where no native type exists.
 
     SQLAlchemy emulates an interval as an offset from the epoch in a plain
-    ``DateTime``. That type drops microseconds on MySQL and MariaDB and rounds
-    to about 3 ms on SQL Server.
+    ``DateTime``. That type loses microseconds on MySQL, which rounds them, and
+    on MariaDB, which truncates them. SQL Server rounds the offset to about
+    3 ms.
 
     Args:
         impl: The dialect's datetime type that stores the offset.
@@ -2214,8 +2215,8 @@ def _mysql_column_type(
 
     What differs from the other dialects:
 
-    * ``DATETIME`` and ``TIME`` drop microseconds unless the column declares
-      fractional seconds. An ``Interval`` is stored in a ``DATETIME`` too.
+    * ``DATETIME`` and ``TIME`` lose microseconds unless the column declares
+      fractional seconds. MySQL rounds them and MariaDB truncates them. An ``Interval`` is stored in a ``DATETIME`` too.
     * MySQL cannot create a ``VARCHAR`` without a length, so a ``String`` field
       with no ``max_length`` becomes ``TEXT``. A ``TEXT`` column cannot be a
       primary key or carry a unique constraint without an index prefix length,
