@@ -22,7 +22,8 @@ Reads every message in the store once and reports any violation of its
 internal invariants. It then asks the store for the name of every snapshot
 stream and reads each one that was not among those messages. A store such as
 `sql` keeps snapshots apart from its messages. The check covers a snapshot
-whose aggregate stream holds no events. It mutates nothing and works against any adapter (memory, MessageDB, sql).
+whose aggregate stream holds no events. A snapshot read this way adds nothing
+to the message and stream counts. It mutates nothing and works against any adapter (memory, MessageDB, sql).
 
 ```bash
 protean eventstore verify --domain=my_domain

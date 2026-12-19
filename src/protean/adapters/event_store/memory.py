@@ -192,11 +192,7 @@ class MemoryEventStore(EventStorePort):
     @override
     def snapshot_streams(self) -> list[str]:
         with self._lock:
-            return sorted(
-                name
-                for name, index in self._streams.items()
-                if index and _SNAPSHOT_MARKER in name
-            )
+            return sorted(name for name in self._streams if _SNAPSHOT_MARKER in name)
 
     @override
     def ping(self) -> bool:

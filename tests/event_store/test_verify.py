@@ -663,3 +663,63 @@ def test_a_snapshot_read_apart_from_all_with_an_event_id_is_flagged():
     assert [(v.kind, v.stream) for v in report.violations] == [
         (ViolationKind.DUPLICATE_MESSAGE_ID, "test::user:snapshot-abc")
     ]
+
+
+def test_a_scanned_snapshot_without_an_id_is_reported_once():
+    snapshot = _msg(1, "test::user:snapshot-orphan", 0, data={"_version": 0})
+    del snapshot["id"]
+    store = _ListStore([snapshot])
+
+    report = verify(store)
+
+    assert [(v.kind, v.stream) for v in report.violations] == [
+        (ViolationKind.MALFORMED_MESSAGE, "test::user:snapshot-orphan")
+    ]
+
+
+class _PrunedSnapshotStore(_SnapshotsApartStore):
+    """Lists a snapshot stream that a prune deleted before ``verify`` reads it."""
+
+    def snapshot_streams(self) -> list[str]:
+        return ["test::user:snapshot-abc"]
+
+
+def test_a_listed_snapshot_that_reads_as_none_is_skipped():
+    store = _PrunedSnapshotStore([_msg(1, "test::user-abc", 0)], {})
+
+    report = verify(store)
+
+    assert report.violations == ()
+
+
+class _LateWriteStore(_ListStore):
+    """Writes ``test::user-late`` after the ``$all`` scan has passed it."""
+
+    def get_all_messages(self, position: int = 0, limit: int = 1000) -> list[Any]:
+        rows = super().get_all_messages(position, limit)
+        return [m for m in rows if m["stream_name"] != "test::user-late"]
+
+
+@pytest.mark.parametrize(
+    "version, expected",
+    [
+        (1, []),
+        (3, [(ViolationKind.SNAPSHOT_AHEAD_OF_STREAM, "test::user:snapshot-late")]),
+    ],
+)
+def test_a_snapshot_checks_the_head_of_a_stream_written_after_the_scan(
+    version, expected
+):
+    store = _LateWriteStore(
+        [
+            _msg(1, "test::user-late", 0),
+            _msg(2, "test::user-late", 1),
+            _msg(3, "test::user:snapshot-late", 0, data={"_version": version}),
+        ]
+    )
+
+    report = verify(store)
+
+    assert [(v.kind, v.stream) for v in report.violations] == expected
+    if expected:
+        assert "head position 1 " in report.violations[0].detail

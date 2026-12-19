@@ -1,5 +1,7 @@
 """``verify()`` on the SQL event store, which keeps snapshots out of ``$all``."""
 
+from sqlalchemy import update
+
 from protean.infra.integrity import ViolationKind, verify
 
 
@@ -74,3 +76,17 @@ def test_an_orphan_snapshot_is_caught_beside_a_valid_one(store):
     assert [(v.kind, v.stream) for v in report.violations] == [
         (ViolationKind.SNAPSHOT_AHEAD_OF_STREAM, "user:snapshot-2")
     ]
+
+
+def test_a_snapshots_row_without_the_marker_is_not_listed(store):
+    store.write_message("user:snapshot-1", "SNAPSHOT", {"_version": 0})
+    store.write_message("user:snapshot-2", "SNAPSHOT", {"_version": 0})
+    snapshots = store._snapshots
+    with store._write_engine.begin() as conn:
+        conn.execute(
+            update(snapshots)
+            .where(snapshots.c.stream_name == "user:snapshot-1")
+            .values(stream_name="nomarker")
+        )
+
+    assert store.snapshot_streams() == ["user:snapshot-2"]

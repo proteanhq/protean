@@ -149,3 +149,18 @@ class TestCapabilitiesIsRequired:
         store = _StoreWithCapabilities("Complete", None, {})  # type: ignore[arg-type]
 
         assert EventStorePort in type(store).__mro__
+
+
+@pytest.mark.no_test_domain
+class TestSnapshotStreamsIsRequired:
+    def test_subclass_without_snapshot_streams_cannot_be_instantiated(self):
+        members = {
+            name: getattr(_StoreWithCapabilities, name)
+            for name in EventStorePort.__abstractmethods__
+            if name != "snapshot_streams"
+        }
+        members["__init__"] = _StoreWithCapabilities.__init__
+        store_class = type("_StoreWithoutSnapshotStreams", (EventStorePort,), members)
+
+        with pytest.raises(TypeError, match=r"abstract methods? '?snapshot_streams'?"):
+            store_class("Partial", None, {})

@@ -198,8 +198,7 @@ class MessageDBStore(EventStorePort):
 
     @override
     def snapshot_streams(self) -> list[str]:
-        """Read the names with one SQL ``DISTINCT`` query, without loading the messages."""
-        # The client has no query that lists stream names.
+        # The client lists stream ids within one category only.
         pool = self.get_connection().connection_pool
         conn = pool.get_connection()
         try:

@@ -214,7 +214,7 @@ class EventStorePort(Protocol):
     def snapshot_streams(self) -> list[str]:
         """Return the sorted, unique names of every snapshot stream in the store.
 
-        A snapshot stream is named ``<category>:snapshot-<id>``.
+        A snapshot stream is one whose name holds ``:snapshot-``.
         """
 
     @abstractmethod
