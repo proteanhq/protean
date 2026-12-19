@@ -61,6 +61,7 @@ from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
     field,
+    field_text,
     is_rebuilding,
     rebuilding,
     refuse_field_call_on_descriptor,
@@ -2041,7 +2042,10 @@ def refuse_frozen_assignment(element: Any, field_name: str) -> None:
         return
     if _applying_to(element):
         return
-    raise ValidationError({field_name: ["is frozen and cannot be changed"]})
+    text = field_text(type(element), field_name, "frozen")
+    if text is None:
+        text = "is frozen and cannot be changed"
+    raise ValidationError({field_name: [text]})
 
 
 def _applying_to(element: Any) -> bool:
@@ -2064,7 +2068,8 @@ def check_status_assignment(
     """Raise ``ValidationError`` when the transition map of ``field_name`` forbids ``new_value``.
 
     ``element`` is the instance that holds the field. A field with no map, or
-    with no value yet, accepts any value.
+    with no value yet, accepts any value. The field's ``transitions`` text
+    replaces each default message.
     """
     field_obj = getattr(type(element), _FIELDS, {}).get(field_name)
     if not isinstance(field_obj, ResolvedField) or field_obj.transitions is None:
@@ -2078,12 +2083,15 @@ def check_status_assignment(
 
     target = new_value.value if isinstance(new_value, Enum) else new_value
     current = current_value.value if isinstance(current_value, Enum) else current_value
+    text = field_text(type(element), field_name, "transitions")
 
     if current not in transitions:
         raise ValidationError(
             {
                 field_name: [
-                    (
+                    text
+                    if text is not None
+                    else (
                         f"Invalid status transition from '{current}'. "
                         f"'{current}' is a terminal state with no allowed transitions"
                     )
@@ -2093,7 +2101,9 @@ def check_status_assignment(
 
     allowed = transitions[current]
     if target not in allowed:
-        if current == target:
+        if text is not None:
+            msg = text
+        elif current == target:
             msg = (
                 f"Re-entry into '{current}' is not allowed. "
                 f"If this operation should be idempotent, "

@@ -185,10 +185,16 @@ class ResolvedField:
         """Raise ``ValidationError`` with the ``key`` message, formatted by ``kwargs``.
 
         It takes the arguments of ``Field.fail()``, so
-        ``protean.infra.dao_write._validate_unique()`` calls either one.
+        ``protean.infra.dao_write._validate_unique()`` calls either one. The
+        field's own ``error_messages`` text under ``key`` replaces the default
+        message. It takes no placeholder.
         """
-        msg = _ERROR_MESSAGES.get(key, f"Validation failed: {key}")
-        msg = msg.format(**kwargs)
+        custom = self._error_messages.get(key)
+        if custom is not None:
+            msg = custom.format()
+        else:
+            msg = _ERROR_MESSAGES.get(key, f"Validation failed: {key}")
+            msg = msg.format(**kwargs)
         raise ValidationError({self.field_name: [msg]})
 
 
@@ -344,15 +350,57 @@ def _item_prefix(error: Any, model: type | None) -> str:
     return ""
 
 
+def _is_union_branch(error: Any, model: type | None) -> bool:
+    """Return whether ``error`` sits in one member of a union field such as ``dict | list``.
+
+    Pydantic reports each failing member, and the members share one custom text.
+    """
+    loc = error["loc"]
+    if model is None or len(loc) < 2:
+        return False
+    finfo = getattr(model, "model_fields", {}).get(loc[0])
+    if finfo is None:
+        return False
+    annotation = _sole_member(finfo.annotation)
+    origin = typing.get_origin(annotation)
+    return origin is _types.UnionType or origin is typing.Union
+
+
+def _append_text(
+    errors: dict[str, list[str]],
+    field: str,
+    error: Any,
+    model: type | None,
+    text: str,
+) -> None:
+    message = _item_prefix(error, model) + text
+    messages = errors.setdefault(field, [])
+    if not (_is_union_branch(error, model) and message in messages):
+        messages.append(message)
+
+
 def pydantic_errors_and_codes(
     exc: PydanticValidationError, model: type | None = None
 ) -> tuple[dict[str, list[str]], list[str]]:
-    """Return the ``convert_pydantic_errors`` messages and the validators' codes."""
+    """Return the ``convert_pydantic_errors`` messages and the validators' codes.
+
+    A field's ``error_messages`` text for the failed check replaces the check's
+    default message, after the item prefix.
+    """
+    # ``spec`` imports this module through ``legal_types``.
+    from protean.fields.spec import custom_error_text  # noqa: PLC0415
+
     errors: dict[str, list[str]] = {}
     codes: list[str] = []
     for error in exc.errors():
         field = str(error["loc"][0]) if error["loc"] else "_entity"
         cause = error.get("ctx", {}).get("error")
+        text = custom_error_text(model, error)
+        if text is not None:
+            _append_text(errors, field, error, model, text)
+            if isinstance(cause, _FieldValidatorError):
+                codes.extend(cause.codes)
+            continue
         if isinstance(cause, _FieldValidatorError):
             merge_field_messages(errors, flatten_field_messages(field, cause.messages))
             codes.extend(cause.codes)

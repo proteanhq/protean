@@ -130,13 +130,17 @@ def test_custom_validator_accepts_mydomain_and_rejects_other_domains():
     assert exc.value.messages == {"email": ["Email does not belong to mydomain.com"]}
 
 
-def test_custom_required_message_is_not_used_yet():
+def test_error_messages_replace_the_default_texts():
     example = load_example("guides/domain-definition/fields/options/011/domain.py")
 
-    with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
-        example.Building()
+    with example.domain.domain_context():
+        with pytest.raises(ValidationError) as missing:
+            example.Building(floors=2)
+        with pytest.raises(ValidationError) as too_low:
+            example.Building(name="Atlantis", floors=0)
 
-    assert exc.value.messages == {"doors": ["is required"]}
+    assert missing.value.messages == {"name": ["Name the building"]}
+    assert too_low.value.messages == {"floors": ["A building has at least 1 floor"]}
 
 
 def _stored_order_placed(event_type: str, data: dict) -> dict:
