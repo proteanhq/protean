@@ -968,8 +968,11 @@ def _make_sa_indexes(
 
 # The dialects that sort NULL as the smallest value. A sort on a nullable column
 # puts a NULL-placement key before the column there, and each declared index on
-# a nullable column gains a sort index that holds the same key.
+# a nullable column gains a sort index that holds the same key, except on MySQL
+# before 8.0.13.
 _NULL_SORT_INDEX_DIALECTS = frozenset({"sqlite", "mysql", "mariadb", "mssql"})
+# MySQL before 8.0.13 refuses CREATE INDEX with a functional key part.
+_MYSQL_FUNCTIONAL_KEY_PART_MIN_VERSION = (8, 0, 13)
 # The ``Index.info`` key that marks a sort index.
 NULL_SORT_INDEX_INFO_KEY = "protean_null_sort"
 
@@ -1011,10 +1014,19 @@ def _null_sort_dialect(
 
     ``options`` are the provider's ``_type_options``. A ``mysql+pymysql://``
     URI reports ``mysql`` until its first connection finds a MariaDB server.
+    Protean builds no sort index when a MySQL server reports a version before
+    8.0.13.
     """
     if not options.get("null_sort_indexes", True):
         return None
     name = "mariadb" if getattr(dialect, "is_mariadb", False) else dialect.name
+    server_version_info = getattr(dialect, "server_version_info", None)
+    if (
+        name == "mysql"
+        and server_version_info is not None
+        and server_version_info < _MYSQL_FUNCTIONAL_KEY_PART_MIN_VERSION
+    ):
+        return None
     return name if name in _NULL_SORT_INDEX_DIALECTS else None
 
 
@@ -1082,8 +1094,8 @@ def _add_null_sort_indexes(model_cls: typing.Any, raw_names: set[str]) -> None:
     The sort index puts each nullable column's NULL-placement key before the
     column, so a sort that places NULL last ascending can read the index in
     order. The plain index stays, and filters keep using it. PostgreSQL, a
-    provider with ``null_sort_indexes = false``, and :func:`render_index_ddl`
-    build no sort index.
+    provider with ``null_sort_indexes = false``, a MySQL server before 8.0.13,
+    and :func:`render_index_ddl` build no sort index.
     """
     engine_dialect = model_cls.__dict__["engine"].dialect
     dialect_name = _null_sort_dialect(
