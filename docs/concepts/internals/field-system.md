@@ -331,8 +331,9 @@ when the class is built. Protean leaves that bare annotation to Pydantic, which
 resolves the name later. A name local to the function that declares the
 class does not evaluate either, because the class's module does not hold it.
 Pydantic resolves that name later for a class declared with a class statement.
-A `field()` call with such an annotation raises
-`IncorrectUsageError`, because Protean needs the type to build the field.
+Protean holds a `field()` call with such an annotation until `domain.init()`.
+`domain.init()` resolves the name and builds the field. It raises
+`ConfigurationError` when no class has the name.
 
 ### IDE type checkers and `FieldSpec`
 
