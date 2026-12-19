@@ -411,21 +411,14 @@ class TestAssignment:
     def test_a_nested_domain_raises_for_a_class_the_folder_rules_put_outside(
         self, trees, kind
     ):
-        trees.copy("nested_claimed")
+        trees.copy("nested_stray")
         folder = trees.root / "fa_shop" / "sub"
         if kind == "symlink":
-            target = trees.root / "fa_ext"
-            target.mkdir()
-            folder.symlink_to(target)
+            folder.symlink_to(trees.root / "fa_ext")
         else:
-            folder.mkdir()
+            (trees.root / "fa_ext").rename(folder)
             marker = "domain.toml" if kind == "config" else "pyvenv.cfg"
             (folder / marker).touch()
-        shutil.copy(TREES / "skips" / "plain_aggregate.py", folder / "smod.py")
-        invoice = trees.root / "fa_billing" / "invoice.py"
-        invoice.write_text(
-            "import fa_shop.sub.smod  # noqa: F401\n" + invoice.read_text()
-        )
         shop = trees.domain("fa_shop", "Shop")
 
         try:
