@@ -51,6 +51,7 @@ from elasticsearch.exceptions import ConflictError, NotFoundError
 
 from protean.core.database_model import BaseDatabaseModel
 from protean.core.queryset import Record, ResultSet
+from protean.core.value_object import BaseValueObject
 from protean.exceptions import (
     ConfigurationError,
     DatabaseError,
@@ -142,15 +143,27 @@ def _held_time_type(field_obj: _Any) -> type | None:
     return python_type if python_type in (_time, _timedelta) else None
 
 
+def _value_objects_as_dicts(value: _Any) -> _Any:
+    """Return ``value`` with each value object in a list, tuple or dict as a dict."""
+    if isinstance(value, BaseValueObject):
+        return value.to_dict()
+    if isinstance(value, (list, tuple)):
+        return [_value_objects_as_dicts(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _value_objects_as_dicts(item) for key, item in value.items()}
+    return value
+
+
 def _es_stored_field_value(field_obj: _Any, value: _Any) -> _Any:
     """Return the value of ``field_obj`` in the form a document holds it.
 
-    Only a field that holds a ``time`` or a ``timedelta`` is converted, so
-    ``_loaded_value`` can turn every converted value back. A dict field has
-    each of its values converted. Any other value comes back unchanged.
+    Only a field that holds a ``time`` or a ``timedelta`` has those values
+    converted, so ``_loaded_value`` can turn every converted value back. A dict
+    field has each of its values converted. A value object in any other field
+    becomes its ``to_dict()`` object, and any other value comes back unchanged.
     """
     if _held_time_type(field_obj) is None:
-        return value
+        return _value_objects_as_dicts(value)
     if isinstance(value, dict):
         return {key: _es_stored_value(item) for key, item in value.items()}
     return _es_stored_value(value)

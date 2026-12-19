@@ -49,7 +49,7 @@ class Slot(Aggregate):
 
 
 # VARCHAR(767) takes 3068 bytes. TIME(6) adds 6 bytes and DATETIME(6) adds 8,
-# so each key below passes InnoDB's 3072-byte limit only when the check counts
+# so each key below exceeds InnoDB's 3072-byte limit only when the check counts
 # the second field.
 class WideTimeKey(Aggregate):
     slug: String(max_length=767)

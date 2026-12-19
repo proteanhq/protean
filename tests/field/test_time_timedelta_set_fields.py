@@ -1,6 +1,7 @@
 """A ``set[T]`` field is stored as a list of its items, in the form a ``list[T]`` field stores them."""
 
 import enum
+import math
 import uuid
 
 from protean import Aggregate
@@ -20,6 +21,7 @@ class Palette(Aggregate):
     counts: set[int] = field(default_factory=set)
     optional_counts: set[int] | None = None
     names: list[str] = field(default_factory=list)
+    weights: set[float] = field(default_factory=set)
 
 
 def stored(attribute, value):
@@ -63,6 +65,11 @@ class TestStoredForm:
         assert list(first) != list(second)
 
         assert stored("counts", first) == stored("counts", second) == [1, 9]
+
+    def test_a_negative_zero_is_stored_as_zero(self):
+        (item,) = stored("weights", {-0.0})
+
+        assert math.copysign(1, item) == 1
 
     def test_items_that_do_not_compare_are_sorted_by_repr(self):
         assert _sorted_items([1, "a"]) == _sorted_items(["a", 1]) == ["a", 1]

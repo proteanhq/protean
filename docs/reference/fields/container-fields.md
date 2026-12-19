@@ -248,13 +248,14 @@ A database stores the set as a list, in the column a `list[T]` field takes:
 | SQL Server | `NVARCHAR` holding JSON |
 | Elasticsearch | the dynamic mapping |
 
-The stored list holds the items in sorted order, so two equal sets store the
-same list. Items that do not compare with each other are sorted by their
-`repr`. The field loads the list back as a `set`.
+The stored list holds the items in sorted order, whatever order the set was
+built in. Items that do not compare with each other are sorted by their
+`repr`. A `-0.0` item is stored as `0.0`, because the two are equal. The field
+loads the list back as a `set`.
 
-A JSON column holds only items that JSON can hold. A set of `time` or
-`timedelta` items fails to save on SQLite, MySQL, MariaDB and SQL Server, as a
-list of them does.
+A JSON column holds each item in its [JSON form](simple-fields.md#json-forms).
+A `time` or `timedelta` item is therefore stored as ISO 8601 text on SQLite,
+MySQL, MariaDB and SQL Server, and loads back as a `time` or `timedelta`.
 
 ## `Dict`
 

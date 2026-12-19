@@ -29,6 +29,29 @@ class Opening(Aggregate):
     length: timedelta
 
 
+class Money(ValueObject):
+    amount: int
+    currency: str
+
+
+class Labels(ValueObject):
+    names: set[str] = field(default_factory=set)
+    lines: list[str] = field(default_factory=list)
+    prices: dict[str, Money] | None = None
+
+
+class Basket(Aggregate):
+    # ``field()`` declares no value object yet, so these are bare annotations.
+    prices: set[Money] | None = None
+    refunds: list[Money] | None = None
+    by_day: dict[str, Money] | None = None
+    gaps: set[timedelta] = field(default_factory=set)
+    laps: list[timedelta] = field(default_factory=list)
+    opens: set[time] = field(default_factory=set)
+    weights: set[float] = field(default_factory=set)
+    labels = ValueObjectField(Labels)
+
+
 def make_slot(**kwargs):
     kwargs.setdefault("tags", {"x"})
     kwargs.setdefault("counts", {0})
@@ -40,6 +63,9 @@ def register_elements(test_domain):
     test_domain.register(Window)
     test_domain.register(Slot)
     test_domain.register(Opening)
+    test_domain.register(Money)
+    test_domain.register(Labels)
+    test_domain.register(Basket)
     test_domain.init(traverse=False)
 
 
@@ -115,6 +141,61 @@ class TestRoundTrip:
 
         assert record.opens == time(9, 0)
         assert type(record.opens) is time
+
+
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
+class TestItemsOfAContainer:
+    def _loaded(self, test_domain, basket):
+        repo = test_domain.repository_for(Basket)
+        repo.add(basket)
+        return repo.get(basket.id)
+
+    def test_value_objects_load_equal(self, test_domain, db):
+        ten, nine = Money(amount=10, currency="USD"), Money(amount=9, currency="EUR")
+
+        loaded = self._loaded(
+            test_domain,
+            Basket(prices={ten, nine}, refunds=[ten, nine], by_day={"mon": ten}),
+        )
+
+        assert loaded.prices == {ten, nine}
+        assert loaded.refunds == [ten, nine]
+        assert loaded.by_day == {"mon": ten}
+
+    def test_negative_timedeltas_load_equal(self, test_domain, db):
+        negative, positive = timedelta(hours=-1, microseconds=3), timedelta(days=2)
+
+        loaded = self._loaded(
+            test_domain,
+            Basket(gaps={negative, positive}, laps=[positive, negative]),
+        )
+
+        assert loaded.gaps == {negative, positive}
+        assert loaded.laps == [positive, negative]
+
+    def test_times_load_equal(self, test_domain, db):
+        loaded = self._loaded(
+            test_domain, Basket(opens={time(9, 0, 0, 5), time(8, 30)})
+        )
+
+        assert loaded.opens == {time(9, 0, 0, 5), time(8, 30)}
+
+    def test_containers_in_an_embedded_value_object_load_equal(self, test_domain, db):
+        labels = Labels(
+            names={"b", "a"},
+            lines=["b", "a"],
+            prices={"mon": Money(amount=1, currency="USD")},
+        )
+
+        loaded = self._loaded(test_domain, Basket(labels=labels))
+
+        assert loaded.labels == labels
+        assert type(loaded.labels.names) is set
+
+    def test_a_negative_zero_loads_equal(self, test_domain, db):
+        loaded = self._loaded(test_domain, Basket(weights={-0.0, 1.5}))
+
+        assert loaded.weights == {0.0, 1.5}
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
@@ -222,13 +303,29 @@ class TestMicrosecondFilters:
         assert [item.id for item in items] == [near.id]
 
 
-@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
-def test_a_set_filter_matches_an_equal_set_built_in_another_order(test_domain, db):
+def skip_without_whole_set_filter(test_domain):
     config = test_domain.config["databases"]["default"]
     if config["provider"] == "elasticsearch":
         pytest.skip("Elasticsearch's term query takes no list of values")
     if str(config.get("database_uri", "")).startswith("mysql"):
         pytest.skip("MySQL compares a JSON column with a bound list as unequal")
+
+
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
+def test_a_set_filter_matches_an_equal_set_with_the_other_zero_sign(test_domain, db):
+    skip_without_whole_set_filter(test_domain)
+    repo = test_domain.repository_for(Basket)
+    basket = Basket(weights={-0.0})
+    repo.add(basket)
+
+    items = repo._dao.query.filter(weights={0.0}).all().items
+
+    assert [item.id for item in items] == [basket.id]
+
+
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
+def test_a_set_filter_matches_an_equal_set_built_in_another_order(test_domain, db):
+    skip_without_whole_set_filter(test_domain)
     repo = test_domain.repository_for(Slot)
     # 1 and 9 share a hash slot in a small set, so the set iterates them in
     # the order they were added.

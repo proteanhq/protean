@@ -539,7 +539,8 @@ def serialize_custom_value(field_obj: Any, value: Any) -> Any:
     * An identifier field gives ``value`` unchanged.
     * Any other field gives an Enum member's value and a ``UUID``'s RFC 4122
       text, and converts each item of a list or tuple and each value of a dict
-      the same way. A set gives a sorted list of its converted items. A filter
+      the same way. A set gives a sorted list of its converted items, with
+      ``-0.0`` written as ``0.0``. A filter
       string becomes the same canonical text when it parses as a UUID and the
       field holds a ``uuid.UUID``, alone, as a list item or as a dict value.
     * Any other value, and the value of a field that is not a
@@ -593,7 +594,11 @@ def _stored_form(value: Any, *, canonical_uuid_text: bool) -> Any:
     if isinstance(value, (set, frozenset)):
         return _sorted_items(
             [
-                _stored_form(item, canonical_uuid_text=canonical_uuid_text)
+                # ``-0.0`` equals ``0.0`` and has another JSON text. Adding
+                # ``0.0`` drops the sign.
+                item + 0.0
+                if isinstance(item, float)
+                else _stored_form(item, canonical_uuid_text=canonical_uuid_text)
                 for item in value
             ]
         )

@@ -134,9 +134,7 @@ def _is_value_object_dict(field_obj: typing.Any, value: typing.Any) -> bool:
     """Return whether ``value`` is a non-empty value-object dict for ``field_obj``.
 
     A ``Dict(value_type=ValueObject(...))`` field is serialized to plain dicts
-    before storage. An untyped dict, or a value-object shadow field (whose
-    ``content_type`` is not a value object), fails this check and is stored
-    as-is.
+    before storage. An untyped dict fails this check and is stored as-is.
     """
     ct = getattr(field_obj, "content_type", None)
     return (
@@ -2804,6 +2802,11 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
             key = attr_obj.referenced_as or attr_obj.attribute_name
             assert key is not None
             value = item_dict.get(key)
+            # A shadow field has no ``as_dict`` form of its own.
+            if isinstance(attr_obj, _ShadowField):
+                attr_obj = attr_obj.field_obj
+            if cls._stores_interval_items(key):
+                continue
             if (isinstance(attr_obj, ValueObjectList) and value) or (
                 hasattr(attr_obj, "as_dict") and isinstance(value, (list, tuple))
             ):
@@ -2813,6 +2816,20 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
                 item_dict[key] = attr_obj.as_dict(value)
 
         return cls(**item_dict)
+
+    @classmethod
+    def _stores_interval_items(cls, key: str) -> bool:
+        """Return whether the column mapped at ``key`` is an array of intervals.
+
+        Such a column takes ``timedelta`` items. PostgreSQL refuses the ISO 8601
+        text ``as_dict`` gives a negative one, such as ``-PT1H``.
+        """
+        column = orm.class_mapper(cls).columns.get(key)
+        return (
+            column is not None
+            and isinstance(column.type, sa_types.ARRAY)
+            and isinstance(column.type.item_type, sa_types.Interval)
+        )
 
 
 # The key in a session's ``info`` dict under which ``SADAO.update`` keeps the
