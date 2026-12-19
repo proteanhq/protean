@@ -85,9 +85,8 @@ Two declarations lift the rule for a field whose empty value is valid:
   still refuse `""`.
 - `tags: list[str] = field(default_factory=list)` accepts `[]`.
 
-`field()` does not declare a collection of value objects. Declare
-`items = List(content_type=ValueObject(Money))` for a list of value objects
-that may be empty, and `HasMany` for child entities.
+`addresses: list[Address] = field(default_factory=list)` declares a list of
+value objects that accepts `[]`. Declare child entities with `HasMany`.
 
 An error that Pydantic reports on a list or set item names the item at the
 start of its message. A list item is named by its position, as in
@@ -127,16 +126,15 @@ Protean raises `IncorrectUsageError` when `field()` sits on:
 
 - a name with no annotation,
 - a `ClassVar` or an `Annotated[...]` annotation,
-- a value object, entity or aggregate class, alone or in a `list`, `dict`,
-  `tuple` or `set`,
+- an entity or aggregate class, alone or in a `list`, `dict`, `tuple` or
+  `set`,
 - an annotation that is itself a field declaration, such as
   `orders: HasMany("Order")`,
 - a name that starts with `_`.
 
 Protean also raises `IncorrectUsageError` for `field(default=None)` on an
 annotation that does not accept `None`, such as `str`. Annotate the field as
-`str | None`. Declare a value object field with `ValueObject(...)`, and an
-entity with `HasOne(...)` or `HasMany(...)`.
+`str | None`. Declare an entity with `HasOne(...)` or `HasMany(...)`.
 
 Protean checks each default when it creates the class, and raises
 `IncorrectUsageError` when the default is:
