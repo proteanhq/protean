@@ -9,6 +9,7 @@ live round trip is in ``tests/conformance/database/test_time_timedelta_set_round
 import datetime
 
 import pytest
+import sqlalchemy
 from sqlalchemy import types as sa_types
 from sqlalchemy.dialects import mssql as mssql_dialect
 from sqlalchemy.dialects import mysql as mysql_dialect
@@ -150,8 +151,12 @@ class TestMysqlColumns:
         table, _ = table_and_engine(Slot, "mysql")
 
         rendered = repr(table.c["length"].type)
+        rebuilt = eval(rendered, {"sa": sqlalchemy, "_StoredInterval": _StoredInterval})
 
         assert rendered == "_StoredInterval(sa.dialects.mysql.DATETIME(fsp=6))"
+        assert isinstance(rebuilt, _StoredInterval)
+        assert isinstance(rebuilt.impl, mysql_dialect.DATETIME)
+        assert rebuilt.impl.fsp == 6
 
     @on(["mysql", "mariadb"])
     def test_a_set_is_stored_as_json(self, dialect):
@@ -168,6 +173,13 @@ class TestSqlServerColumns:
         assert isinstance(column_type, _StoredInterval)
         assert isinstance(column_type.impl, mssql_dialect.DATETIME2)
         assert column_ddl(table, "length") == "length DATETIME2 NULL"
+
+    def test_the_interval_repr_rebuilds_the_same_type(self):
+        rendered = repr(table_for(Slot).c["length"].type)
+        rebuilt = eval(rendered, {"sa": sqlalchemy, "_StoredInterval": _StoredInterval})
+
+        assert rendered == "_StoredInterval(sa.dialects.mssql.DATETIME2())"
+        assert isinstance(rebuilt.impl, mssql_dialect.DATETIME2)
 
     def test_a_time_is_a_time_column(self):
         table = table_for(Slot)

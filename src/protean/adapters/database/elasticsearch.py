@@ -125,25 +125,60 @@ def _es_stored_value(value: _Any) -> _Any:
     return value
 
 
-def _holds_timedelta(field_obj: _Any) -> bool:
-    """Return whether ``field_obj``, or the field a shadow field stands for, holds a ``timedelta``."""
+def _held_time_type(field_obj: _Any) -> type | None:
+    """Return ``time`` or ``timedelta`` when ``field_obj`` holds one, else ``None``.
+
+    The field holds one alone, as the item of a list or set, or as the value of
+    a dict. A shadow field answers for the field it stands for.
+    """
     if isinstance(field_obj, _ShadowField):
         field_obj = field_obj.field_obj
-    return (
-        isinstance(field_obj, ResolvedField)
-        and _resolve_python_type(field_obj) is _timedelta
-    )
+    if not isinstance(field_obj, ResolvedField):
+        return None
+    python_type = _resolve_python_type(field_obj)
+    if python_type in (list, set, dict):
+        python_type = field_obj.content_type
+    return python_type if python_type in (_time, _timedelta) else None
+
+
+def _es_stored_field_value(field_obj: _Any, value: _Any) -> _Any:
+    """Return the value of ``field_obj`` in the form a document holds it.
+
+    Only a field that holds a ``time`` or a ``timedelta`` is converted, so
+    ``_loaded_value`` can turn every converted value back. A dict field has
+    each of its values converted. Any other value comes back unchanged.
+    """
+    if _held_time_type(field_obj) is None:
+        return value
+    if isinstance(value, dict):
+        return {key: _es_stored_value(item) for key, item in value.items()}
+    return _es_stored_value(value)
+
+
+def _loaded_scalar(time_type: type, value: _Any) -> _Any:
+    if time_type is _timedelta and isinstance(value, int):
+        return _timedelta(microseconds=value)
+    if time_type is _time and isinstance(value, str):
+        return _time.fromisoformat(value)
+    return value
 
 
 def _loaded_value(field_obj: _Any, value: _Any) -> _Any:
     """Return a stored value in the form the field accepts.
 
-    A ``timedelta`` field gets its stored microseconds back as a ``timedelta``,
-    because the field reads a bare number as seconds.
+    A field that holds a ``timedelta`` gets each stored number of microseconds
+    back as a ``timedelta``, because the field reads a bare number as seconds.
+    A field that holds a ``time`` gets each ISO 8601 text back as a ``time``.
+    Items of a list and values of a dict are converted the same way.
     """
-    if isinstance(value, int) and _holds_timedelta(field_obj):
-        return _timedelta(microseconds=value)
-    return value
+    time_type = _held_time_type(field_obj)
+    if time_type is None:
+        return value
+    if isinstance(value, list):
+        return [_loaded_scalar(time_type, item) for item in value]
+    if isinstance(value, dict):
+        return {key: _loaded_scalar(time_type, item) for key, item in value.items()}
+    return _loaded_scalar(time_type, value)
 
 
 # Lucene indexes a term of at most 32766 bytes, and a UTF-8 character takes up
@@ -350,10 +385,15 @@ class ElasticsearchModel(
     @classmethod
     @override
     def from_entity(cls, entity: _Any) -> "ElasticsearchModel":
-        item_dict = {
-            key: _es_stored_value(value)
-            for key, value in cls._entity_to_dict(entity).items()
-        }
+        item_dict = cls._entity_to_dict(entity)
+        for attr_obj in attributes(cls.meta_.part_of).values():
+            # ``_entity_to_dict`` keys a field by its ``referenced_as`` name, and
+            # a value object's shadow field by its attribute name.
+            key = attr_obj.attribute_name
+            if attr_obj.referenced_as and not isinstance(attr_obj, _ShadowField):
+                key = attr_obj.referenced_as
+            assert key is not None
+            item_dict[key] = _es_stored_field_value(attr_obj, item_dict[key])
 
         # Elasticsearch reserves ``_version`` for its own metadata.
         if "_version" in item_dict:
@@ -378,7 +418,9 @@ class ElasticsearchModel(
     def to_entity(cls, item: "ElasticsearchModel") -> _Any:
         item_dict: dict[str, _Any] = {}
 
-        values = item.to_dict()
+        # The default ``skip_empty=True`` drops an empty list, which a list or
+        # set field refuses as a missing value.
+        values = item.to_dict(skip_empty=False)
         for attr_name, attr_obj in attributes(cls.meta_.part_of).items():
             # ``from_entity`` writes a field under its ``referenced_as`` name,
             # and the entity takes the field name. A value object's shadow
@@ -447,7 +489,7 @@ class ElasticsearchModel(
 
         records = []
         for item in items:
-            values = item.to_dict()
+            values = item.to_dict(skip_empty=False)
             data: dict[str, _Any] = {}
             for key, is_identity, source, field_obj in projected:
                 if is_identity:
@@ -714,6 +756,8 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
                 refresh=True,
                 index=self.database_model_cls._index._name,
                 using=conn,
+                # The default drops an empty list from the stored document.
+                skip_empty=False,
             )
         except Exception as exc:
             logger.exception("repository.elasticsearch.create_failed")
@@ -777,6 +821,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
                 "refresh": True,
                 "index": self.database_model_cls._index._name,
                 "using": conn,
+                "skip_empty": False,
             }
             # Elasticsearch rejects the save with a 409 when another write
             # changes the document between the read and the save.
@@ -813,11 +858,14 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
         script_lines = []
         params = {}
+        attrs = attributes(self.entity_cls)
         for attribute_name, field_value in values.items():
             field_name = _document_field(attribute_name)
             param_name = f"new_{field_name}"
             script_lines.append(f"ctx._source.{field_name} = params.{param_name}")
-            params[param_name] = _es_stored_value(field_value)
+            params[param_name] = _es_stored_field_value(
+                attrs.get(attribute_name), field_value
+            )
 
         script = "; ".join(script_lines)
 

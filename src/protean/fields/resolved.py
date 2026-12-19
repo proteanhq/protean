@@ -438,10 +438,9 @@ def serialize_custom_value(field_obj: Any, value: Any) -> Any:
     * An identifier field gives ``value`` unchanged.
     * Any other field gives an Enum member's value and a ``UUID``'s RFC 4122
       text, and converts each item of a list or tuple and each value of a dict
-      the same way. A set gives a list of its converted items, in no fixed
-      order. A filter string becomes the same canonical text when it
-      parses as a UUID and the field holds a ``uuid.UUID``, alone, as a list
-      item or as a dict value.
+      the same way. A set gives a sorted list of its converted items. A filter
+      string becomes the same canonical text when it parses as a UUID and the
+      field holds a ``uuid.UUID``, alone, as a list item or as a dict value.
     * Any other value, and the value of a field that is not a
       ``ResolvedField``, such as a link to another entity, comes back unchanged.
 
@@ -491,10 +490,12 @@ def _stored_form(value: Any, *, canonical_uuid_text: bool) -> Any:
             for item in value
         ]
     if isinstance(value, (set, frozenset)):
-        return [
-            _stored_form(item, canonical_uuid_text=canonical_uuid_text)
-            for item in value
-        ]
+        return _sorted_items(
+            [
+                _stored_form(item, canonical_uuid_text=canonical_uuid_text)
+                for item in value
+            ]
+        )
     if isinstance(value, tuple):
         return tuple(
             _stored_form(item, canonical_uuid_text=canonical_uuid_text)
@@ -506,3 +507,15 @@ def _stored_form(value: Any, *, canonical_uuid_text: bool) -> Any:
             for key, item in value.items()
         }
     return value
+
+
+def _sorted_items(items: list[Any]) -> list[Any]:
+    """Return ``items`` sorted, by their repr when the items do not compare.
+
+    Two equal sets can iterate in different orders, so a set is stored in a
+    fixed order for its exact filter to match the stored list.
+    """
+    try:
+        return sorted(items)
+    except TypeError:
+        return sorted(items, key=repr)

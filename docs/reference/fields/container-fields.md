@@ -222,9 +222,22 @@ class Product(Aggregate):
 ```
 
 A database stores the set as a list, in the column a `list[T]` field takes:
-an `ARRAY` on PostgreSQL, JSON on the other SQL databases and the dynamic
-mapping on Elasticsearch. The stored list has no fixed order. The field loads
-the list back as a `set`.
+
+| Database | Column |
+|---|---|
+| PostgreSQL | `ARRAY` of the item type |
+| SQLite and MySQL | `JSON` |
+| MariaDB | `LONGTEXT` holding JSON |
+| SQL Server | `NVARCHAR` holding JSON |
+| Elasticsearch | the dynamic mapping |
+
+The stored list holds the items in sorted order, so two equal sets store the
+same list. Items that do not compare with each other are sorted by their
+`repr`. The field loads the list back as a `set`.
+
+A JSON column holds only items that JSON can hold. A set of `time` or
+`timedelta` items fails to save on SQLite, MySQL, MariaDB and SQL Server, as a
+list of them does.
 
 ## `Dict`
 

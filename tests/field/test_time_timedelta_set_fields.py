@@ -5,7 +5,7 @@ import uuid
 
 from protean import Aggregate
 from protean.fields import field
-from protean.fields.resolved import serialize_custom_value
+from protean.fields.resolved import _sorted_items, serialize_custom_value
 from protean.utils.reflection import attributes
 
 
@@ -51,6 +51,21 @@ class TestStoredForm:
         ref = uuid.uuid4()
 
         assert stored("refs", {str(ref).upper()}) == [str(ref)]
+
+    def test_equal_sets_added_in_another_order_give_one_list(self):
+        # 1 and 9 share a hash slot in a small set, so the set iterates them in
+        # the order they were added.
+        first, second = set(), set()
+        for number in (1, 9):
+            first.add(number)
+        for number in (9, 1):
+            second.add(number)
+        assert list(first) != list(second)
+
+        assert stored("counts", first) == stored("counts", second) == [1, 9]
+
+    def test_items_that_do_not_compare_are_sorted_by_repr(self):
+        assert _sorted_items([1, "a"]) == _sorted_items(["a", 1]) == ["a", 1]
 
     def test_a_list_field_keeps_its_list(self):
         assert stored("names", ["b", "a"]) == ["b", "a"]

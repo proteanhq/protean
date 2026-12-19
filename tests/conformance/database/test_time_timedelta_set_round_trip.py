@@ -24,12 +24,12 @@ class Slot(Aggregate):
     window = ValueObjectField(Window)
 
 
-def make_slot(**kwargs):
-    """Return a ``Slot`` with every set filled.
+class Opening(Aggregate):
+    opens: time
+    length: timedelta
 
-    Elasticsearch loads an empty list as a missing field, which the set field
-    refuses, so every set holds an item.
-    """
+
+def make_slot(**kwargs):
     kwargs.setdefault("tags", {"x"})
     kwargs.setdefault("counts", {0})
     return Slot(**kwargs)
@@ -39,6 +39,7 @@ def make_slot(**kwargs):
 def register_elements(test_domain):
     test_domain.register(Window)
     test_domain.register(Slot)
+    test_domain.register(Opening)
     test_domain.init(traverse=False)
 
 
@@ -64,6 +65,26 @@ class TestRoundTrip:
         assert loaded.counts == {1, 2}
         assert type(loaded.counts) is set
 
+    def test_required_fields_load_each_value_equal(self, test_domain, db):
+        repo = test_domain.repository_for(Opening)
+        opening = Opening(opens=time(8, 15), length=timedelta(minutes=20))
+        repo.add(opening)
+
+        loaded = repo.get(opening.id)
+
+        assert loaded.opens == time(8, 15)
+        assert loaded.length == timedelta(minutes=20)
+
+    def test_an_empty_set_loads_as_an_empty_set(self, test_domain, db):
+        repo = test_domain.repository_for(Slot)
+        slot = Slot()
+        repo.add(slot)
+
+        loaded = repo.get(slot.id)
+
+        assert loaded.tags == set()
+        assert type(loaded.tags) is set
+
     def test_an_embedded_value_object_loads_a_time_and_a_timedelta(
         self, test_domain, db
     ):
@@ -85,6 +106,15 @@ class TestRoundTrip:
         record = repo._dao.query.only("length").all().first
 
         assert record.length == timedelta(hours=3, microseconds=1)
+
+    def test_a_selected_time_loads_as_a_time(self, test_domain, db):
+        repo = test_domain.repository_for(Slot)
+        repo.add(make_slot(opens=time(9, 0)))
+
+        record = repo._dao.query.only("opens").all().first
+
+        assert record.opens == time(9, 0)
+        assert type(record.opens) is time
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
@@ -115,14 +145,25 @@ class TestFilters:
             saved[10].id,
         }
 
-    def test_time_less_than(self, test_domain, saved):
-        assert self._ids(test_domain, opens__lt=time(1, 30)) == {saved[1].id}
+    def test_time_less_than(self, test_domain, db):
+        repo = test_domain.repository_for(Slot)
+        eight = make_slot(opens=time(8, 0))
+        repo.add(eight)
+        repo.add(make_slot(opens=time(10, 0)))
+
+        assert self._ids(test_domain, opens__lt=time(9, 0)) == {eight.id}
 
     def test_timedelta_exact(self, test_domain, saved):
         assert self._ids(test_domain, length=timedelta(hours=2)) == {saved[2].id}
 
     def test_time_in_a_list(self, test_domain, saved):
         assert self._ids(test_domain, opens__in=[time(1), time(10)]) == {
+            saved[1].id,
+            saved[10].id,
+        }
+
+    def test_time_in_a_tuple(self, test_domain, saved):
+        assert self._ids(test_domain, opens__in=(time(1), time(10))) == {
             saved[1].id,
             saved[10].id,
         }
@@ -179,3 +220,27 @@ class TestMicrosecondFilters:
         items = repo._dao.query.filter(opens=time(9, 0, 0, 5)).all().items
 
         assert [item.id for item in items] == [near.id]
+
+
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
+def test_a_set_filter_matches_an_equal_set_built_in_another_order(test_domain, db):
+    config = test_domain.config["databases"]["default"]
+    if config["provider"] == "elasticsearch":
+        pytest.skip("Elasticsearch's term query takes no list of values")
+    if str(config.get("database_uri", "")).startswith("mysql"):
+        pytest.skip("MySQL compares a JSON column with a bound list as unequal")
+    repo = test_domain.repository_for(Slot)
+    # 1 and 9 share a hash slot in a small set, so the set iterates them in
+    # the order they were added.
+    saved_counts, filter_counts = set(), set()
+    for number in (1, 9):
+        saved_counts.add(number)
+    for number in (9, 1):
+        filter_counts.add(number)
+    assert list(saved_counts) != list(filter_counts)
+    slot = make_slot(counts=saved_counts)
+    repo.add(slot)
+
+    items = repo._dao.query.filter(counts=filter_counts).all().items
+
+    assert [item.id for item in items] == [slot.id]
