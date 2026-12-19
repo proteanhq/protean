@@ -267,6 +267,86 @@ class TestResolvedFieldAsDict:
         assert rf.as_dict("hello") == "hello"
         assert rf.as_dict(42) == 42
 
+    def test_as_dict_with_naive_time(self):
+        rf = self._make_field()
+        assert rf.as_dict(datetime.time(10, 30)) == "10:30:00"
+
+    def test_as_dict_with_aware_time_keeps_microseconds_and_offset(self):
+        rf = self._make_field()
+        offset = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+        value = datetime.time(10, 30, 0, 500, tzinfo=offset)
+        assert rf.as_dict(value) == "10:30:00.000500+05:30"
+
+    @pytest.mark.parametrize(
+        ("value", "text"),
+        [
+            (datetime.timedelta(hours=2), "PT2H"),
+            (
+                datetime.timedelta(days=1, hours=2, minutes=3, seconds=4.5),
+                "P1DT2H3M4.5S",
+            ),
+            (datetime.timedelta(days=-1, seconds=3600), "-PT23H"),
+            (datetime.timedelta(0), "PT0S"),
+            (datetime.timedelta(microseconds=1), "PT0.000001S"),
+            (datetime.timedelta(days=3), "P3D"),
+            (datetime.timedelta(days=-3), "-P3D"),
+            (datetime.timedelta(minutes=5), "PT5M"),
+            (datetime.timedelta(seconds=-1.25), "-PT1.25S"),
+            (datetime.timedelta(days=400), "P400D"),
+        ],
+    )
+    def test_as_dict_with_timedelta(self, value, text):
+        rf = self._make_field()
+        assert rf.as_dict(value) == text
+
+    def test_as_dict_with_bytes_writes_padded_base64(self):
+        rf = self._make_field()
+        assert rf.as_dict(b"\x00\xffhi") == "AP9oaQ=="
+        assert rf.as_dict(b"") == ""
+
+    def test_as_dict_with_set_orders_by_canonical_json(self):
+        # The canonical texts are "10", "2.5", "9" and "null", which sort as
+        # strings in that order.
+        rf = self._make_field()
+        assert rf.as_dict({None, 10.0, 9.0, 2.5}) == [10.0, 2.5, 9.0, None]
+
+    def test_as_dict_with_frozenset(self):
+        rf = self._make_field()
+        assert rf.as_dict(frozenset({"b", "a"})) == ["a", "b"]
+
+    def test_as_dict_with_empty_set(self):
+        rf = self._make_field()
+        assert rf.as_dict(set()) == []
+
+    def test_as_dict_with_set_of_enum_members_sorts_by_value(self):
+        class Size(Enum):
+            # Member order and name order both differ from value order.
+            SMALL = "a"
+            LARGE = "c"
+            MEDIUM = "b"
+
+        rf = self._make_field()
+        assert rf.as_dict({Size.SMALL, Size.LARGE, Size.MEDIUM}) == ["a", "b", "c"]
+
+    def test_as_dict_with_set_of_uuids_sorts_by_text(self):
+        rf = self._make_field()
+        low = uuid.UUID("00000000-0000-0000-0000-00000000000a")
+        high = uuid.UUID("f0000000-0000-0000-0000-000000000001")
+        assert rf.as_dict({high, low}) == [str(low), str(high)]
+
+    def test_as_dict_converts_items_in_every_position(self):
+        rf = self._make_field()
+        value = {
+            "blobs": [b"\x00\xffhi"],
+            "durations": {"wait": datetime.timedelta(hours=2)},
+            "times": (datetime.time(9),),
+        }
+        assert rf.as_dict(value) == {
+            "blobs": ["AP9oaQ=="],
+            "durations": {"wait": "PT2H"},
+            "times": ["09:00:00"],
+        }
+
 
 class TestResolvedFieldFail:
     def _make_field(self, name: str = "email") -> ResolvedField:
