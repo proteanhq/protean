@@ -2,13 +2,17 @@
 
 ADRs, the changelog and the migration guides keep the old names, because they
 record history. The pattern is the one the docs sweep ran with ``git grep -P``.
+The walk reads tracked files only, as ``git grep`` does, and adds the
+``docs_src`` TOML files, because adapter config blocks on the pages come from
+them.
 """
 
 import re
+import subprocess
 
 import pytest
 
-from tests.docs.support import DOCS, DOCS_SRC, REPO_ROOT
+from tests.docs.support import REPO_ROOT
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -22,11 +26,18 @@ EXCLUDED = re.compile(
     r"docs_src/reference/migration/)"
 )
 
+PATHSPECS = ("docs/*.md", "docs_src/*.py", "docs_src/*.toml")
+
 
 def _checked_files() -> list[str]:
-    files = [*DOCS.rglob("*.md"), *DOCS_SRC.rglob("*.py")]
-    relative = (path.relative_to(REPO_ROOT).as_posix() for path in files)
-    return sorted(path for path in relative if not EXCLUDED.match(path))
+    tracked = subprocess.run(
+        ["git", "ls-files", "--", *PATHSPECS],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    return sorted(path for path in tracked if not EXCLUDED.match(path))
 
 
 def test_no_page_or_example_names_a_removed_port_name():
@@ -38,7 +49,7 @@ def test_no_page_or_example_names_a_removed_port_name():
         f"{path}:{number}: {line.strip()}"
         for path in files
         for number, line in enumerate(
-            (REPO_ROOT / path).read_text().splitlines(), start=1
+            (REPO_ROOT / path).read_text(encoding="utf-8").splitlines(), start=1
         )
         if REMOVED_NAME.search(line)
     ]
@@ -46,21 +57,53 @@ def test_no_page_or_example_names_a_removed_port_name():
     assert not found, "Lines name a removed port name:\n" + "\n".join(found)
 
 
+# One entry per removed name, each line holding only that name, so a name
+# dropped from the pattern fails its own case.
 @pytest.mark.parametrize(
     "line",
     [
-        "class MyProvider(BaseProvider):",
-        "for provider in domain.providers.values():",
-        "self._write(message)",
-        "if store.has_capability(EventStoreCapabilities.DURABLE):",
-        "domain.event_store.store.read(stream)",
-        "from protean.port.provider import ProviderPort",
-        "ProviderRegistry.get(name)",
-        "provider = SAProvider(name, domain, config)",
+        "BaseProvider",
+        "BaseBroker",
+        "BaseEventStore",
+        "BaseCache",
+        "BaseDAO",
+        "BaseLookup",
+        "_data_reset",
+        "_create_database_artifacts",
+        "_drop_database_artifacts",
+        "flush_all",
+        "._write(",
+        "._read(",
+        "._read_last_message(",
+        "._publish(",
+        "._ensure_group(",
+        "._ensure_connection(",
+        "event_store.store",
+        "has_capability",
+        "has_all_capabilities",
+        "has_any_capability",
+        "ProviderRegistry",
+        "BrokerRegistry",
+        "ProviderPort",
+        "RawQueryProviderPort",
+        "ProviderHealth",
+        "protean.port.provider",
+        "protean.adapters.repository",
+        "MemoryProvider",
+        "SAProvider",
+        "PostgresqlProvider",
+        "SqliteProvider",
+        "MssqlProvider",
+        "MysqlProvider",
+        "ESProvider",
+        "domain.providers",
+        "protean.providers",
     ],
 )
 def test_pattern_matches_a_removed_name(line):
-    assert REMOVED_NAME.search(line)
+    match = REMOVED_NAME.search(line)
+    assert match
+    assert match.group() == line
 
 
 @pytest.mark.parametrize(

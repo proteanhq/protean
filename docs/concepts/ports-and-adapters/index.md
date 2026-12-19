@@ -20,26 +20,28 @@ an event store.
 implements one Port for one technology, such as PostgreSQL or Redis, and
 translates the Port's operations into that technology's calls.
 
-Protean exposes four ports, with several built-in adapters for each.
+Protean exposes a port for databases, brokers, caches and event stores, with
+several built-in adapters for each.
 
 ## The shape of a port
 
-Every port in Protean has the same three parts:
+Every port in Protean has the same parts:
 
 - **Port:** a `typing.Protocol` that lists the storage or transport operations
-  an adapter writes. A Port holds no logic.
+  an adapter writes. A Port holds no framework logic. A few members have
+  default bodies that do nothing.
 - **Capability flags:** a `Flag` enum on which each adapter declares the
   optional operations and guarantees it supports. An optional feature with its
-  own methods is a sub-protocol of the Port, and an adapter that declares the
-  feature's flag must subclass that sub-protocol.
+  own methods has its own protocol. An adapter class that declares the
+  feature's flag must subclass that protocol.
 - **Service:** a framework class in `protean.infra` that wraps one adapter and
   builds the framework's features on the Port's operations. Aggregate loading,
   session handling, retries and cache key ownership live in the services.
 
 An adapter implements only the Port. The service holds each feature once, and
-every adapter gets it. If the Port listed the features as well, every adapter
-would have to implement or inherit them, and a fix to one feature would need a
-change in every adapter.
+every adapter uses that one copy. If the Port listed the features as well,
+every adapter would have to implement or inherit them, and a fix to one feature
+would need a change in every adapter.
 
 Application code reaches infrastructure through the services.
 `domain.databases[name]`, `domain.brokers[name]`, `domain.caches[name]` and
@@ -55,7 +57,7 @@ and the reasons for it.
 ## In-Memory Adapters
 
 Every port ships with a **complete in-memory implementation** that is active by
-default. These are not stubs or mocks. They implement the full Port (CRUD,
+default. Each one implements the full Port (CRUD,
 filtering, sorting, stream reads, consumer groups, data reset) using Python
 data structures instead of external services. You can develop and test your
 whole domain model without any infrastructure running.
@@ -78,14 +80,21 @@ flag: `pytest --protean-env memory`. See
 - **Port:** `protean.port.database.DatabasePort`, with the sub-protocols
   `RawQueryDatabasePort` for raw queries and `SchemaMigrationDatabasePort` for
   schema migrations
+- **DAO feature protocols:** `RawQueryDAOPort`, `NativeClaimPort`,
+  `ClaimCandidatesPort`, `BoundedDeletePort` and `InsertIfAbsentPort` in
+  `protean.port.dao`. Each one subclasses `Protocol` directly. A DAO class
+  subclasses the protocol of each of these flags that its database adapter
+  declares: `RAW_QUERIES`, `NATIVE_CLAIM`, `FILTERED_CLAIM_CANDIDATES`,
+  `BOUNDED_DELETE` and `INSERT_IF_ABSENT`. The `DAO` service raises
+  `ConfigurationError` when it is built for a DAO class that does not.
 - **Services:** `Database`, which `domain.databases[name]` returns, and `DAO`,
   which runs entity operations on one entity class
 - **Built-in adapters:** `memory`, `postgresql`, `sqlite`, `mssql`, `mysql`
   and `elasticsearch`
 
-A database adapter has four parts that work together: the database adapter
-itself, a DAO, a model and a set of lookups. Each part implements its own
-Port. A fifth part, the session, usually comes from the database's own library.
+A database adapter has parts that work together: the database adapter itself,
+a DAO, a model and a set of lookups. Each part implements its own Port. The
+session usually comes from the database's own library.
 
 [Write a Database Adapter](../../guides/write-an-adapter/database.md) lists
 the members of each Port and the steps to build an adapter.
@@ -103,8 +112,9 @@ such as connection pooling and transaction management.
 
 Protean wraps the database adapter in the `Database` service. The service
 checks the adapter's declared capabilities against the sub-protocols it
-subclasses, and creates, clears and drops the database's tables for the
-framework.
+subclasses. It forwards the framework's calls to create, clear and drop the
+database's tables to the adapter, and skips them when the database's
+configuration sets `managed = false`.
 
 ### Data Access Object (DAO)
 
@@ -126,6 +136,8 @@ adapters.
 
 ### Session
 
+**Port**: `protean.port.database.SessionProtocol`
+
 The session manages the lifecycle of database transactions. It opens and
 closes connections, begins and commits transactions, and releases resources
 when the work ends. The Unit of Work uses the session to keep each transaction
@@ -134,9 +146,11 @@ intact and to roll it back when an error occurs.
 !!!note
     An adapter usually uses the session that its database library provides,
     as-is. For example, the `postgresql` adapter, which runs on `SQLAlchemy`,
-    uses (and returns) the
+    returns a `SQLAlchemy`
+    [scoped_session](https://docs.sqlalchemy.org/en/20/orm/contextual.html#sqlalchemy.orm.scoped_session)
+    registry, which hands out a
     [sqlalchemy.orm.Session](https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.Session)
-    object provided by `SQLAlchemy`.
+    per thread.
 
 ### Model
 
@@ -184,9 +198,9 @@ specific to its technology.
 - **Built-in adapters:** `inline`, `redis` and `redis_pubsub`
 
 A broker adapter publishes messages to streams and reads them back for
-consumer groups. The `Broker` service retries an adapter call once after a
-connection error, and checks the adapter's capability flags before a call that
-needs one.
+consumer groups. The `Broker` service retries most adapter calls once after
+an error whose message names a connection problem, and checks the adapter's
+capability flags before a call that needs one.
 
 [Write a Broker Adapter](../../guides/write-an-adapter/broker.md) shows how to
 build one. [Brokers](../../reference/adapters/broker/index.md) describes the
@@ -201,8 +215,8 @@ built-in adapters.
 - **Built-in adapters:** `memory` and `redis`
 
 A cache adapter stores projections as key-value entries. The `Cache` service
-builds every cache key and applies the configured TTL, so an adapter never
-builds a key.
+builds every cache key, so an adapter never builds a key. When the adapter
+declares the `TTL` flag, the service also applies the configured TTL.
 
 [Write a Cache Adapter](../../guides/write-an-adapter/cache.md) shows how to
 build one. [Caches](../../reference/adapters/cache/index.md) describes the
@@ -229,7 +243,7 @@ built-in adapters.
 Database, broker, cache and event store adapters each declare their
 **capabilities** through a `capabilities` property. The property returns a
 value of the port's flag enum: `DatabaseCapabilities`, `BrokerCapabilities`,
-`CacheCapabilities` or `EventStoreCapabilities`. The flags support three uses:
+`CacheCapabilities` or `EventStoreCapabilities`. The flags support these uses:
 
 - **Capability-gated methods:** a service method that needs a capability, such
   as `raw()`, checks the flag first and raises `NotSupportedError` when the
@@ -246,9 +260,10 @@ versions but keeps messages only in process memory:
 --8<-- "concepts/ports-and-adapters/001/domain.py:capabilities"
 ```
 
-Database capabilities are independent of each other, so a database adapter can
-declare any combination of them. Broker, cache and event store capabilities
-also have named tiers, each a combination of individual flags. See
+A database adapter can declare any combination of the database flags.
+`DatabaseCapabilities` also defines named sets, such as `BASIC_STORAGE` and
+`RELATIONAL`. Broker, cache and event store capabilities have named tiers, each
+a combination of individual flags. See
 [Database Capabilities](../../reference/adapters/database/index.md#database-capabilities),
 [Broker Capabilities](../../reference/adapters/broker/index.md#broker-capabilities),
 [Cache Capabilities](../../reference/adapters/cache/index.md#capabilities)
@@ -266,18 +281,20 @@ describes the suites and the command's options.
 
 Protean finds adapters through Python
 [entry points](https://packaging.python.org/en/latest/specifications/entry-points/).
-Built-in adapters register under four entry-point groups, one per port:
+Built-in adapters register under one entry-point group per port:
 
 - `protean.databases` for database adapters
 - `protean.brokers` for broker adapters
 - `protean.event_stores` for event store adapters
 - `protean.caches` for cache adapters
 
-One registry class, `AdapterRegistry` in `protean.infra.registry`, reads all
-four groups. A third-party adapter package registers in the same way, so its
-adapters are available after `pip install`, with no change to Protean's source
-code. The registry checks an adapter class for missing Port members when it
-first loads the class.
+`protean.infra.registry` holds one instance of the `AdapterRegistry` class per
+group, and each instance reads its own group. A third-party adapter package
+registers in the same way, so its adapters are available after `pip install`,
+with no change to Protean's source code. Each time the registry loads an
+adapter class, it raises `ConfigurationError` when a class that subclasses the
+Port leaves a member abstract. It does not check that the class subclasses the
+Port.
 [Write an Adapter](../../guides/write-an-adapter/index.md) describes the error
 it raises and the steps to register an adapter.
 
