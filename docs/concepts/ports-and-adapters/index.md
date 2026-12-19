@@ -115,8 +115,8 @@ It runs CRUD (Create, Read, Update, Delete) operations and queries, and
 translates them into SQL or the database's own commands. The rest of the
 application never sees those commands.
 
-Each method of an adapter's DAO takes the session to run in as its first
-argument and leaves the session open. Protean wraps the adapter's DAO in its
+Each adapter DAO method that touches stored rows takes the session to run in
+as its first argument and leaves the session open. Protean wraps the adapter's DAO in its
 own `DAO` service. The service converts between entities and models, checks
 versions, and tracks the Unit of Work. Outside a Unit of Work, it opens,
 commits and closes the session itself.
