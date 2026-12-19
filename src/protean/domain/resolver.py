@@ -715,7 +715,7 @@ def _named_annotations(cls: Any) -> dict[str, Any]:
 
 
 def _names_in(annotation: Any) -> list[str]:
-    """Return the names that the forward references in ``annotation`` use, in order."""
+    """Return the names that the forward references in ``annotation`` use, sorted."""
     if isinstance(annotation, (str, ForwardRef)):
         text = annotation if isinstance(annotation, str) else annotation.__forward_arg__
         try:

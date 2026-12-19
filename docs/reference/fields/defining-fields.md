@@ -422,7 +422,8 @@ each string against the class's module and the class body. A string that names
 a class declared later in the module does not evaluate yet. A name local to
 the function that declares the class does not evaluate either. For a bare
 annotation on a class statement, Pydantic resolves the name later. For a
-`field()` call, Protean raises `IncorrectUsageError` and names the field.
+`field()` call, `domain.init()` resolves the name. It raises
+`ConfigurationError` and names the field when the name matches no class.
 
 Protean checks a string annotation against the
 [legal field types](#legal-field-types) once the string evaluates. So
