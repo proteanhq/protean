@@ -160,9 +160,10 @@ creation. It validates the factory's return value when it builds an instance.
 ## Shared field types
 
 A `type` statement declares a field type that several fields share. Its value
-is `Annotated[T, field(...)]`, where `T` is a type that `field()` takes:
+is `Annotated[T, field(...)]`, where `T` is a type that `field()` takes. The
+highlighted lines declare three shared types:
 
-```python hl_lines="15-17"
+```python hl_lines="14-16"
 --8<-- "guides/domain-definition/fields/defining-fields/008/domain.py:full"
 ```
 
