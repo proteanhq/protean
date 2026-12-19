@@ -172,9 +172,10 @@ class TestBase64Errors:
         with pytest.raises(ValidationError) as exc:
             Blob(data=text)
 
-        assert exc.value.messages == {
-            "data": ["Base64 decoding error: 'Only base64 data is allowed'"]
-        }
+        # The binascii reason varies by Python version: 3.12 reports a
+        # trailing newline as "Excess data after padding".
+        [message] = exc.value.messages["data"]
+        assert message.startswith("Base64 decoding error: '")
 
     def test_int_value_raises_keyed_on_the_field(self):
         with pytest.raises(ValidationError) as exc:
