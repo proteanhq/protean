@@ -3,6 +3,7 @@ import importlib
 import pytest
 
 from protean.exceptions import ConfigurationError
+from protean.port.event_store import EventStoreCapabilities
 from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
@@ -35,3 +36,11 @@ def test_init_halts_when_the_database_cannot_be_reached():
         ),
     ):
         load_example("adapters/001/domain.py")
+
+
+def test_in_memory_event_store_checks_versions_but_is_not_durable():
+    example = load_example("concepts/ports-and-adapters/001/domain.py")
+
+    assert example.capabilities == EventStoreCapabilities.CONSISTENT
+    assert example.checks_versions is True
+    assert example.survives_restart is False
