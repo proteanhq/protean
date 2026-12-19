@@ -325,8 +325,9 @@ class ProteanRedactionFilter(logging.Filter):
 
     The filter sets a record attribute to ``"[REDACTED]"`` when the attribute name
     matches a redact key. The match ignores case. Keys inside nested ``dict`` and
-    ``list`` values are masked the same way, down to a fixed depth. The
-    standard ``LogRecord`` attributes in :data:`LOG_RECORD_RESERVED_ATTRS`
+    ``list`` values are masked the same way, down to a fixed depth. A ``dict``
+    message, such as the event dict of a ``get_logger()`` call, is masked the same
+    way. The other standard ``LogRecord`` attributes in :data:`LOG_RECORD_RESERVED_ATTRS`
     are never changed. The filter never suppresses records: it always
     returns ``True``.
 
@@ -367,6 +368,10 @@ class ProteanRedactionFilter(logging.Filter):
             value = getattr(record, attr_name)
             if isinstance(value, (dict, list, tuple)):
                 setattr(record, attr_name, _redact(value, self._keys, 0))
+        # A dict msg with args is a %-format template: masking would drop its
+        # placeholders and getMessage() would raise.
+        if isinstance(record.msg, dict) and not record.args:
+            record.msg = _redact(record.msg, self._keys, 0)
         return True
 
 

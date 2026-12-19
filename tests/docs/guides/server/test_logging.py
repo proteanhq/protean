@@ -100,14 +100,6 @@ def test_get_logger_passes_keyword_arguments_as_event_fields():
     assert events["payment_refunded"]["reason"] == "customer_request"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "_setup_structlog renders a get_logger() event to JSON, and the stdlib "
-        "handler's ProcessorFormatter renders it again, so the keyword "
-        "arguments end up inside the outer event string"
-    ),
-)
 def test_get_logger_writes_keyword_arguments_as_top_level_json_fields(
     no_env_hints, capsys
 ):
