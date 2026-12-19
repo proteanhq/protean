@@ -243,8 +243,7 @@ field class of its own.
 from datetime import time, timedelta
 
 
-@domain.aggregate
-class DeliverySlot:
+class DeliverySlot(Aggregate):
     opens: time
     length: timedelta
 ```

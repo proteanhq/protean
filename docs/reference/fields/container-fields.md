@@ -217,8 +217,7 @@ class of its own.
 
 ```python
 # fragment
-@domain.aggregate
-class Product:
+class Product(Aggregate):
     tags: set[str] = field(default_factory=set)
 ```
 
