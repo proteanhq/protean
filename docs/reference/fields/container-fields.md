@@ -210,6 +210,23 @@ Each in-place call copies the field's whole value and runs its checks. A loop
 of many calls on a long list takes longer than one assignment of the final
 list.
 
+## `set[T]`
+
+A field annotated `set[T]` holds a set of items of type `T`. It has no field
+class of its own.
+
+```python
+# fragment
+@domain.aggregate
+class Product:
+    tags: set[str] = field(default_factory=set)
+```
+
+A database stores the set as a list, in the column a `list[T]` field takes:
+an `ARRAY` on PostgreSQL, JSON on the other SQL databases and the dynamic
+mapping on Elasticsearch. The stored list has no fixed order. The field loads
+the list back as a `set`.
+
 ## `Dict`
 
 A field that represents a dictionary.
