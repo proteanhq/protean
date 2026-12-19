@@ -73,20 +73,34 @@ For MariaDB, use the `mariadb+pymysql://` scheme:
 | `collation` | per dialect (see below) | Default collation of created tables; must be a `utf8mb4_` collation |
 | `pool_size` | 5 | Connections held open in the pool |
 | `max_overflow` | 10 | Connections opened beyond `pool_size` under load |
-| `null_sort_indexes` | `true` | Build a sort index for each declared `Index` on an optional field |
+| `null_sort_indexes` | `true` | Build a sort index for each declared `Index` on an optional field, except on MySQL before 8.0.13 |
 
 Use the scheme that matches the server. SQLAlchemy reports the dialect as
 `mysql` for `mysql+pymysql://` and `mariadb` for `mariadb+pymysql://`. The
 provider reads the dialect name to decide how to emit table DDL. Pointing a
 `mysql+pymysql://` URI at a MariaDB server works, but the DDL is written for
 MySQL.
-A sort index is one case. On MySQL it is a functional index, which MariaDB
-refuses, and on MariaDB it reads a generated column. Protean picks the MariaDB
-form when the dialect has connected to a MariaDB server, as it has after
-`Domain.init()`. `protean db upgrade --sql` and `protean db downgrade --sql`
-write SQL without connecting, so with a `mysql+pymysql://` URI they write the
-functional index, and MariaDB refuses that SQL. Use the `mariadb+pymysql://`
-scheme, or set `null_sort_indexes = false`.
+A sort index is one case. MySQL 8.0.13 and later use a functional index.
+MariaDB refuses a functional index. Its sort index reads a generated column.
+MySQL before 8.0.13 gets no sort index. The database sorts the matching rows
+itself. Protean picks the MariaDB form after the dialect connects to a MariaDB
+server. `Domain.init()` establishes that connection.
+
+`protean db upgrade --sql` and `protean db downgrade --sql` write SQL without
+connecting. With a `mysql+pymysql://` URI, Protean builds the functional index
+in the provider's tables, because it cannot identify MariaDB or read the MySQL
+server version. Use the `mariadb+pymysql://` scheme for MariaDB.
+
+A migration carries the sort-index DDL of the server that generated it. Both
+commands replay the operations stored in each migration, so their output keeps
+that DDL whatever `null_sort_indexes` says. The migration fails on MySQL before
+8.0.13 when it contains a functional index. Schema autogenerate proposes adding
+sort indexes after an upgrade to MySQL 8.0.13 or later. It proposes removing
+existing sort indexes on MySQL before 8.0.13. Set `null_sort_indexes = false`
+before generating migrations when they must run on MariaDB through a
+`mysql+pymysql://` URI or on MySQL before 8.0.13, or when one migration schema
+must serve MySQL environments on both sides of 8.0.13. Edit or regenerate an
+unapplied migration that already holds a functional index for such a server.
 
 ## Capabilities
 
