@@ -368,7 +368,9 @@ class ProteanRedactionFilter(logging.Filter):
             value = getattr(record, attr_name)
             if isinstance(value, (dict, list, tuple)):
                 setattr(record, attr_name, _redact(value, self._keys, 0))
-        if isinstance(record.msg, dict):
+        # A dict msg with args is a %-format template: masking would drop its
+        # placeholders and getMessage() would raise.
+        if isinstance(record.msg, dict) and not record.args:
             record.msg = _redact(record.msg, self._keys, 0)
         return True
 
