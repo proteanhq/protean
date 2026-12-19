@@ -12,6 +12,7 @@ import math
 import operator
 import re
 import reprlib
+import string
 import sys
 import threading
 import types
@@ -161,8 +162,16 @@ class FieldSpec:
             on every save.
         validators: Callables that check the value. A validator fails by raising
             ``ValidationError``.
-        error_messages: Messages keyed by error code. They replace the default
-            message for that code.
+        error_messages: Texts that replace the default message of a check,
+            keyed by the name of the argument that declares the check, such as
+            ``max_length`` or ``unique``. ``required`` covers a missing value,
+            ``None`` and an empty value the field refuses. ``type`` covers any
+            other failure on the value, except a ``validators`` failure. A
+            text may name its own key in braces, as in ``"At most
+            {max_length}"``, and ``{{`` and ``}}`` write a literal brace. Texts
+            under ``required``, ``type`` and ``unique`` take no placeholder.
+            The class that holds the field refuses a key for a check the field
+            does not declare.
         transitions: For a status field: a map from each state to the states it
             may change to. An empty map makes every state terminal.
         deprecated: Marks the field as deprecated. Either a version string, or a
@@ -412,13 +421,18 @@ def _with_item_floor(spec: FieldSpec) -> Any:
     """
     python_type = spec.python_type
     origin = get_origin(python_type)
-    if (
-        spec._accepts_none is not None
-        and (origin is list or origin is set)
-        and get_args(python_type) == (str,)
-    ):
+    if origin is not None and _has_item_floor(spec):
         return origin[Annotated[str, MinLen(1)]]
     return python_type
+
+
+def _has_item_floor(spec: FieldSpec) -> bool:
+    origin = get_origin(spec.python_type)
+    return (
+        spec._accepts_none is not None
+        and (origin is list or origin is set)
+        and get_args(spec.python_type) == (str,)
+    )
 
 
 def _annotated(spec: FieldSpec, field_kwargs: dict[str, Any]) -> Any:
@@ -971,6 +985,10 @@ def _make_protean_validators_runner(
     return _run_protean_validators
 
 
+class _PatternMismatch(_FieldValidatorError):
+    """A ``pattern`` failure, which takes the field's ``pattern`` text."""
+
+
 def _make_pattern_check(validator: PatternValidator) -> Callable[[Any], Any]:
     def _match_pattern(v: Any) -> Any:
         # An empty string is checked like any other value. Only ``None`` skips.
@@ -979,7 +997,7 @@ def _make_pattern_check(validator: PatternValidator) -> Callable[[Any], Any]:
         try:
             validator(v)
         except ProteanValidationError as e:
-            raise _FieldValidatorError(e.messages, e.codes) from e
+            raise _PatternMismatch(e.messages, e.codes) from e
         return v
 
     return _match_pattern
@@ -1131,6 +1149,7 @@ def field[T](
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
     init: bool = True,
     frozen: bool = False,
+    error_messages: dict[str, str] | None = None,
     transitions: Mapping[T, Sequence[T]] | None,
 ) -> T: ...  # pragma: no cover
 
@@ -1159,6 +1178,7 @@ def field(
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
     init: bool = True,
     frozen: bool = False,
+    error_messages: dict[str, str] | None = None,
 ) -> Any: ...  # pragma: no cover
 
 
@@ -1185,6 +1205,7 @@ def field(
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
     init: bool = True,
     frozen: bool = False,
+    error_messages: dict[str, str] | None = None,
     transitions: Mapping[Any, Sequence[Any]] | None = None,
 ) -> Any:
     """Declare the rules of a field whose annotation states its type.
@@ -1261,6 +1282,20 @@ def field(
             ``ValidationError`` keyed by the field name. The constructor, a
             repository load and an ``@apply`` handler of the element's own
             aggregate set the field.
+        error_messages: Texts that replace the default message of a check,
+            keyed by the name of the argument that declares it:
+            ``max_length``, ``min_length``, ``min_value``, ``max_value``,
+            ``greater_than``, ``less_than``, ``precision``, ``scale``,
+            ``pattern``, ``choices``, ``unique``, ``frozen`` or
+            ``transitions``. ``unique`` also fits an identifier. ``required``
+            covers a missing value, ``None`` and every empty value the field
+            refuses with no ``min_length``. ``type`` covers every other failure
+            on the value, an item of a list or set included. A ``validators``
+            failure keeps its own text. A text may name its own key in braces,
+            as in ``"Order at least {min_value}"``, which writes the declared
+            value. ``{{`` and ``}}`` write a literal brace. Texts under
+            ``required``, ``type`` and ``unique`` take no placeholder. A check
+            with no text keeps its default message.
         transitions: For an Enum field: a map from each state to the states it
             may change to, each named as a member of the Enum. An assignment
             the map does not allow raises ``ValidationError``. A state that is
@@ -1291,6 +1326,9 @@ def field(
             ``frozen=True`` is set on a value object, a command, an event or
             a query. ``frozen`` is ``True``, ``init`` is ``False`` and the
             field has no ``default`` and no ``default_factory``.
+            ``error_messages`` is not a dict of texts, holds a key for a check
+            the field does not declare, or holds a text with a placeholder
+            other than its own key or a malformed brace.
         ValidationError: When the class is created: a value bound is NaN,
             infinite or too large for the IR to write.
     """
@@ -1319,6 +1357,7 @@ def field(
         # ``frozen=True`` reach the spec.
         "init": False if init is False else None,
         "frozen": True if frozen is True else None,
+        "error_messages": error_messages,
         "transitions": transitions,
     }
     options = {
@@ -1496,6 +1535,210 @@ def _check_implicit_floor(owner: str, name: str, spec: FieldSpec) -> None:
         f"Field `{name}` of `{owner}` {conflict}, and with no `min_length` it "
         f"refuses an empty value. To allow an empty value, add `min_length=0`."
     )
+
+
+# The checks that a field declares by an argument of the same name.
+_ARGUMENT_KEYS = (
+    "max_length",
+    "min_length",
+    "min_value",
+    "max_value",
+    "greater_than",
+    "less_than",
+    "precision",
+    "scale",
+    "pattern",
+    "choices",
+    "unique",
+    "frozen",
+    "transitions",
+)
+
+# The checks that carry no limit, so their texts take no placeholder.
+_NO_LIMIT_KEYS = ("required", "type", "unique")
+
+
+def _takes_required_text(spec: FieldSpec) -> bool:
+    """Return whether the field refuses a missing or empty value with no ``min_length``."""
+    return (
+        spec.required
+        or (spec.min_length is None and bool(_effective_min_length(spec)))
+        or _has_item_floor(spec)
+    )
+
+
+def _declares_check(spec: FieldSpec, key: str) -> bool:
+    if key == "type":
+        return True
+    if key == "required":
+        return _takes_required_text(spec)
+    if key == "unique":
+        return spec.unique or spec.identifier
+    if key == "frozen":
+        return spec.frozen
+    if key in _ARGUMENT_KEYS:
+        return getattr(spec, key) is not None
+    return False
+
+
+def _format_text(spec: FieldSpec, key: str, text: str) -> str:
+    """Return ``text`` with its ``{key}`` placeholder replaced by the declared value."""
+    if key in _NO_LIMIT_KEYS:
+        return text.format()
+    # The normalized map holds Enum values in place of the declared members.
+    value = spec._declared_transitions if key == "transitions" else getattr(spec, key)
+    return text.format(**{key: value})
+
+
+def _check_error_messages(owner: str, name: str, spec: FieldSpec) -> None:
+    """Raise when ``error_messages`` names a check the field lacks, or a text is malformed.
+
+    Raises:
+        IncorrectUsageError: ``error_messages`` is not a dict of strings, a key
+            names no check the field declares, or a text names a placeholder
+            other than its own key, has one under ``required``, ``type`` or
+            ``unique``, or has an unbalanced brace.
+    """
+    texts = spec.error_messages
+    if texts is None:
+        return
+    if not isinstance(texts, dict) or not all(
+        isinstance(key, str) and isinstance(text, str) for key, text in texts.items()
+    ):
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` declares `error_messages` as "
+            f"`{texts!r}`. `error_messages` takes a dict of texts keyed by check."
+        )
+    for key, text in texts.items():
+        if not _declares_check(spec, key):
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{owner}` has an `error_messages` text under "
+                f"`{key}`, and the field has no `{key}` check. A key is an "
+                f"argument that declares a check on the field, such as "
+                f"`max_length`, `required` on a field that refuses an empty "
+                f"value, or `type`."
+            )
+        _check_text_placeholders(owner, name, spec, key, text)
+
+
+def _check_text_placeholders(
+    owner: str, name: str, spec: FieldSpec, key: str, text: str
+) -> None:
+    allowed = () if key in _NO_LIMIT_KEYS else (key,)
+    try:
+        names = [
+            field_name
+            for _, field_name, _, _ in string.Formatter().parse(text)
+            if field_name is not None
+        ]
+        unknown = next((n for n in names if n not in allowed), None)
+        if unknown is None:
+            # A format spec such as ``{max_length:{width}}`` hides a name from
+            # the parse, so the text is formatted once here.
+            _format_text(spec, key, text)
+    except (ValueError, KeyError, IndexError, AttributeError, TypeError) as exc:
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` has an `error_messages` text under "
+            f"`{key}` that does not format: {exc}. Write `{{{{` and `}}}}` for "
+            f"a literal brace."
+        ) from exc
+    if unknown is not None:
+        own = "no placeholder" if not allowed else f"only `{{{key}}}`"
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` has an `error_messages` text under "
+            f"`{key}` with the placeholder `{{{unknown}}}`. A text under "
+            f"`{key}` takes {own}."
+        )
+
+
+def custom_error_text(model: Any, error: Any) -> str | None:
+    """Return the field's own text for a Pydantic error, or ``None`` when it sets none.
+
+    ``model`` is the class that raised. ``error`` is one entry of the Pydantic
+    ``ValidationError.errors()``. The text comes from the ``error_messages`` of
+    the field the error is located on, under the key of the check that failed.
+    """
+    loc = error["loc"]
+    if model is None or not loc:
+        return None
+    spec = getattr(model, "__protean_field_meta__", {}).get(loc[0])
+    if spec is None or not spec.error_messages:
+        return None
+    key = _error_key(spec, error)
+    if key is None:
+        return None
+    text = spec.error_messages.get(key)
+    if text is None:
+        return None
+    return _format_text(spec, key, text)
+
+
+def field_text(owner: type, field_name: str, key: str) -> str | None:
+    """Return the ``error_messages`` text of ``field_name`` on ``owner`` under ``key``.
+
+    Returns ``None`` when the field sets no text under ``key``.
+    """
+    spec = getattr(owner, "__protean_field_meta__", {}).get(field_name)
+    if spec is None or not spec.error_messages or key not in spec.error_messages:
+        return None
+    return _format_text(spec, key, spec.error_messages[key])
+
+
+# The key of each Pydantic error that one argument's check raises.
+_KEY_BY_ERROR = {
+    "string_too_long": "max_length",
+    "too_long": "max_length",
+    "greater_than_equal": "min_value",
+    "less_than_equal": "max_value",
+    "greater_than": "greater_than",
+    "less_than": "less_than",
+    "decimal_max_digits": "precision",
+    "decimal_whole_digits": "precision",
+    "decimal_max_places": "scale",
+}
+
+_TOO_SHORT_ERRORS = ("string_too_short", "too_short")
+
+
+def _error_key(spec: FieldSpec, error: Any) -> str | None:
+    """Return the ``error_messages`` key of the check that raised ``error``.
+
+    Returns ``None`` for a ``validators`` failure, which keeps its own text.
+    """
+    cause = error.get("ctx", {}).get("error")
+    if isinstance(cause, _PatternMismatch):
+        return "pattern"
+    if isinstance(cause, _FieldValidatorError):
+        return None
+    kind = error["type"]
+    if kind == "missing":
+        return "required"
+    loc = error["loc"]
+    if len(loc) > 1 and isinstance(loc[1], int):
+        return _item_error_key(spec, kind)
+    return _value_error_key(spec, kind, error.get("input"))
+
+
+def _item_error_key(spec: FieldSpec, kind: str) -> str:
+    """Return the key of an error on one item of a list or set.
+
+    Only the empty-item floor has its own key.
+    """
+    if kind in _TOO_SHORT_ERRORS and _has_item_floor(spec):
+        return "required"
+    return "type"
+
+
+def _value_error_key(spec: FieldSpec, kind: str, value: Any) -> str:
+    """Return the key of an error on the field's whole value."""
+    if value is None:
+        return "required" if _takes_required_text(spec) else "type"
+    if kind in _TOO_SHORT_ERRORS:
+        # Pydantic reports the floor and a declared ``min_length`` alike.
+        return "required" if spec.min_length is None else "min_length"
+    if kind in ("literal_error", "enum"):
+        return "choices" if spec.choices is not None else "type"
+    return _KEY_BY_ERROR.get(kind, "type")
 
 
 def _check_choices_form(owner: str, name: str, choices: Any) -> None:
@@ -2761,8 +3004,10 @@ def resolve_fieldspecs(cls: type) -> None:
             and no ``min_length`` has the default ``""``. A ``frozen=True``,
             ``init=False`` declaration has no default and no default factory.
             An annotation outside the legal field types, or a Pydantic
-            ``Field(...)`` default. A refused annotation raises before any
-            check on its ``field()`` call.
+            ``Field(...)`` default. An ``error_messages`` key that names no
+            check the field declares, or a text with a placeholder its key
+            does not take or that does not format. A refused annotation
+            raises before any check on its ``field()`` call.
     """
     own_annots = inspect.get_annotations(cls)
     reader = _AnnotationReader(cls, own_annots)
@@ -2780,6 +3025,7 @@ def resolve_fieldspecs(cls: type) -> None:
         _check_transition_states(cls.__name__, name, spec)
         _check_counts(cls.__name__, name, spec)
         _check_choice_types(cls.__name__, name, spec)
+        _check_error_messages(cls.__name__, name, spec)
     _check_defaults(cls, own_annots, evaluated, field_meta, reader)
     for name, spec in field_meta.items():
         _check_frozen_init_false(cls.__name__, name, spec)
@@ -3214,8 +3460,8 @@ def _make_sanitize_validator(
             otherwise return the value unchanged with no length check.
 
     Returns:
-        A validator that raises ``ValueError`` when the sanitized string is
-        outside the length bounds.
+        A validator that raises ``PydanticCustomError`` when the sanitized
+        string is outside the length bounds.
     """
 
     def _sanitize(v: Any) -> Any:
@@ -3226,15 +3472,19 @@ def _make_sanitize_validator(
         cleaned = _sanitize_string(v)
         if isinstance(cleaned, str):
             length = len(cleaned)
+            # Pydantic's own length error types, so a field's ``max_length``
+            # or ``min_length`` text covers this check too.
             if max_length is not None and length > max_length:
-                raise ValueError(
+                raise PydanticCustomError(
+                    "string_too_long",
                     f"String has {length} characters after sanitization, "
-                    f"exceeding max_length of {max_length}"
+                    f"exceeding max_length of {max_length}",
                 )
             if min_length is not None and length < min_length:
-                raise ValueError(
+                raise PydanticCustomError(
+                    "string_too_short",
                     f"String has {length} characters after sanitization, "
-                    f"below min_length of {min_length}"
+                    f"below min_length of {min_length}",
                 )
         return cleaned
 

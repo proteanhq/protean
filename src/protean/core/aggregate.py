@@ -39,6 +39,7 @@ from protean.fields import HasMany, HasOne, Reference, ValueObject
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import _ValueObjectFromDict
 from protean.fields.resolved import ResolvedField
+from protean.fields.spec import field_text
 from protean.fields.tempdata import AssociationCache
 from protean.utils import (
     DomainObjects,
@@ -1080,15 +1081,21 @@ class atomic_change:
                         snapshot.values.get(fname),
                         getattr(entity, fname, None),
                         fobj.transitions,
+                        field_text(entity.__class__, fname, "transitions"),
                     )
 
 
 def _check_status_transition(
-    fname: str, start_value: Any, end_value: Any, transitions: dict[Any, list[Any]]
+    fname: str,
+    start_value: Any,
+    end_value: Any,
+    transitions: dict[Any, list[Any]],
+    text: str | None = None,
 ) -> None:
     """Raise ``ValidationError`` when ``transitions`` forbids the move from start to end.
 
-    An unchanged value, or a start of ``None``, passes.
+    An unchanged value, or a start of ``None``, passes. ``text`` replaces each
+    default message.
     """
     if start_value is None:
         return
@@ -1103,7 +1110,9 @@ def _check_status_transition(
         raise ValidationError(
             {
                 fname: [
-                    (
+                    text
+                    if text is not None
+                    else (
                         f"Invalid status transition from '{start}'. "
                         f"'{start}' is a terminal state with no "
                         "allowed transitions"
@@ -1118,7 +1127,9 @@ def _check_status_transition(
         raise ValidationError(
             {
                 fname: [
-                    (
+                    text
+                    if text is not None
+                    else (
                         f"Invalid status transition from '{start}' "
                         f"to '{end}'. "
                         f"Allowed transitions: {allowed_str}"

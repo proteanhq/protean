@@ -73,10 +73,10 @@ class TestFieldSpecResolveFieldKwargs:
         assert result == {"key": "val"}
 
     def test_error_messages_in_json_extra(self):
-        spec = FieldSpec(str, error_messages={"invalid": "Bad value"})
+        spec = FieldSpec(str, max_length=5, error_messages={"max_length": "Too long"})
         kwargs = spec.resolve_field_kwargs()
         assert kwargs["json_schema_extra"]["_error_messages"] == {
-            "invalid": "Bad value"
+            "max_length": "Too long"
         }
 
     def test_callable_default(self):

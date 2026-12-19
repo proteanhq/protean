@@ -310,22 +310,53 @@ ValidationError: {'email': ['Email does not belong to mydomain.com']}
 
 ## `error_messages`
 
-A dictionary of custom error messages, keyed by error kind such as `required`,
-`invalid`, `unique`, or `invalid_choice`. The field accepts the argument and
-records it, but the simple fields in `protean.fields` do not use it yet: a
-validation error still reports the default message.
+A dictionary of texts that replace the default validation messages. Each key
+is the `field()` argument that declares the check, such as `max_length`,
+`min_value`, `pattern` or `choices`. The text under a key replaces the default
+message of that check only.
 
-```python hl_lines="8-10"
+```python hl_lines="8 11"
 --8<-- "guides/domain-definition/fields/options/011/domain.py:full"
 ```
 
-Leaving `doors` out still raises the default message, not the custom one:
-
-```shell hl_lines="3"
-In [1]: Building()
+```shell hl_lines="3 7"
+In [1]: Building(floors=2)
 ...
-ValidationError: {'doors': ['is required']}
+ValidationError: {'name': ['Name the building']}
+
+In [2]: Building(name="Atlantis", floors=0)
+...
+ValidationError: {'floors': ['A building has at least 1 floor']}
 ```
+
+Two keys name no single argument:
+
+- **`required`:** covers a missing value, `None`, and an empty value on a field
+  that refuses one. A `str` field with no `| None` refuses an empty string,
+  with or without a default. A `list[str]` or `set[str]` field refuses an
+  empty item. When the field
+  also declares `min_length`, a value shorter than `min_length` takes the
+  `min_length` text.
+- **`type`:** covers a value that does not convert to the field's type, and
+  `None` on a field that has no `required` check.
+
+The keys `frozen`, `transitions` and `unique` replace the message of an
+assignment to a frozen field, a refused status move and a duplicate value at
+save. A message that a function in `validators` raises keeps its own text.
+
+A text names the declared value of its key in braces. The text
+`"At most {max_length} characters"` reads `At most 50 characters` on a field
+that declares `max_length=50`. A text takes only the placeholder of its own key.
+The texts under `required`, `type` and `unique` take no placeholder. Write `{{`
+and `}}` for a literal brace.
+
+Protean raises `IncorrectUsageError` when the class is created in these cases:
+
+- A key names a check the field does not declare.
+- A text names a placeholder its key does not take.
+- A text does not format, such as one with an unbalanced brace.
+
+A check without a text under its key keeps its default message.
 
 ## `renamed_from`
 

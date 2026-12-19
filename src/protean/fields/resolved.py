@@ -185,10 +185,16 @@ class ResolvedField:
         """Raise ``ValidationError`` with the ``key`` message, formatted by ``kwargs``.
 
         It takes the arguments of ``Field.fail()``, so
-        ``protean.infra.dao_write._validate_unique()`` calls either one.
+        ``protean.infra.dao_write._validate_unique()`` calls either one. The
+        field's own ``error_messages`` text under ``key`` replaces the default
+        message. It takes no placeholder.
         """
-        msg = _ERROR_MESSAGES.get(key, f"Validation failed: {key}")
-        msg = msg.format(**kwargs)
+        custom = self._error_messages.get(key)
+        if custom is not None:
+            msg = custom.format()
+        else:
+            msg = _ERROR_MESSAGES.get(key, f"Validation failed: {key}")
+            msg = msg.format(**kwargs)
         raise ValidationError({self.field_name: [msg]})
 
 
@@ -347,12 +353,25 @@ def _item_prefix(error: Any, model: type | None) -> str:
 def pydantic_errors_and_codes(
     exc: PydanticValidationError, model: type | None = None
 ) -> tuple[dict[str, list[str]], list[str]]:
-    """Return the ``convert_pydantic_errors`` messages and the validators' codes."""
+    """Return the ``convert_pydantic_errors`` messages and the validators' codes.
+
+    A field's ``error_messages`` text for the failed check replaces Pydantic's
+    message, after the item prefix.
+    """
+    # ``spec`` imports this module through ``legal_types``.
+    from protean.fields.spec import custom_error_text  # noqa: PLC0415
+
     errors: dict[str, list[str]] = {}
     codes: list[str] = []
     for error in exc.errors():
         field = str(error["loc"][0]) if error["loc"] else "_entity"
         cause = error.get("ctx", {}).get("error")
+        text = custom_error_text(model, error)
+        if text is not None:
+            errors.setdefault(field, []).append(_item_prefix(error, model) + text)
+            if isinstance(cause, _FieldValidatorError):
+                codes.extend(cause.codes)
+            continue
         if isinstance(cause, _FieldValidatorError):
             merge_field_messages(errors, flatten_field_messages(field, cause.messages))
             codes.extend(cause.codes)
