@@ -2651,7 +2651,8 @@ def _merge_shared_options(
 
     Raises:
         IncorrectUsageError: A shared type sets an option that describes one
-            field, or two of the levels set the same option.
+            field, or two of the levels or the field's own ``field()`` set the
+            same option.
     """
     merged: dict[str, Any] = {}
     sources: dict[str, str] = {}

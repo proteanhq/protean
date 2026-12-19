@@ -1114,7 +1114,7 @@ class IRBuilder:
 
     @staticmethod
     def _unwrap_type(python_type: type | None) -> type | None:
-        """Return the base concrete type under a union, ``Literal`` or ``Annotated``."""
+        """Return the base concrete type under a ``type`` statement, a union, ``Literal`` or ``Annotated``."""
         return ir_mapping.unwrap_type(python_type)
 
     @staticmethod

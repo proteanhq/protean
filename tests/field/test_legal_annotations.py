@@ -305,6 +305,7 @@ REFUSED = [
     (dataclasses.InitVar[int], "Write the type, `int`, without `InitVar`."),
     (Self, "legal field type. Write the type the field holds."),
     (Many[int], "Write the alias's value, `list[T]`, on the field."),
+    (Many, "Write the alias's value, `list[T]`, on the field."),
     (
         list[SkuAlias | None],
         (
