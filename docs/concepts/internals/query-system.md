@@ -22,13 +22,13 @@ Application code
 Repository           Domain-facing API: add(), get(), custom methods
     │
     ▼
-DAO service          Database-facing API: filter, create, update, delete
-    │
-    ▼
 QuerySet             Lazy query builder: chains filter/exclude/limit/order_by
     │
     ▼
-Database service     Database connection manager, lookup registry
+DAO service          Database-facing API: fetch, create, update, delete
+    │                (sessions and lookups come from the Database service)
+    ▼
+Adapter DAO          Runs the query: filter, count, insert, update, delete
     │
     ▼
 Database             Actual storage (Memory, PostgreSQL, Elasticsearch, ...)

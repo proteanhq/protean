@@ -47,11 +47,13 @@ would need a change in every adapter.
 
 Application code reaches infrastructure through the services.
 `domain.databases[name]`, `domain.brokers[name]`, `domain.caches[name]` and
-`domain.event_store` each return a service. A service checks the adapter's
-capability flags before it calls an optional operation. When the adapter lacks
-the operation, the service falls back to core Port operations, returns an
-empty value, or raises `NotSupportedError`, as the service method's docstring
-states.
+`domain.event_store` each return a service. The database, broker and cache
+services check the adapter's capability flags before they call an optional
+operation. When the adapter lacks the operation, the service falls back to core
+Port operations, returns an empty value, or raises `NotSupportedError`, as the
+service method's docstring states. The event store service checks no flags. It
+passes each call to the adapter, and the adapter enforces its own guarantees,
+such as the expected version on a write.
 
 [ADR-0049](../../adr/0049-adapter-ports-as-protocols.md) records this design
 and the reasons for it.
