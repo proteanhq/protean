@@ -123,9 +123,10 @@ guarantee but blocks where PostgreSQL skips.
     On Memory each session works on a deep copy. At commit, under the
     per-provider lock, `MemorySession.commit` compares each aggregate's
     `_version` with the live store and merges only the records the session
-    changed. The second of two overlapping sessions raises
-    `ExpectedVersionError`, and sessions that write different records do not
-    overwrite each other.
+    changed. It also compares each row that `update_all` wrote with the row
+    the session held before its first write to it. The second of two
+    overlapping sessions raises `ExpectedVersionError`, and sessions that
+    write different records do not overwrite each other.
 
 ---
 

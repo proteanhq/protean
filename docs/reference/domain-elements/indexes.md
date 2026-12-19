@@ -148,7 +148,7 @@ The MySQL column above covers MariaDB too, because one provider serves both.
   opt-in (`where=`/`include=`) a specific dialect cannot honor.
 
 See the per-adapter pages under
-[Database Providers](../adapters/database/index.md) for specifics.
+[Databases](../adapters/database/index.md) for specifics.
 
 ---
 

@@ -3,7 +3,7 @@
 Protean's query system provides a database-agnostic way to filter, sort, and
 paginate aggregates. This page explains the internal architecture, the layered
 design, how Q objects form expression trees, how lookups are resolved by
-database providers, and how QuerySets achieve lazy evaluation.
+database adapters, and how QuerySets achieve lazy evaluation.
 
 For practical usage, see the
 [Retrieving Aggregates](../../guides/change-state/retrieve-aggregates.md) guide.
@@ -22,13 +22,13 @@ Application code
 Repository           Domain-facing API: add(), get(), custom methods
     │
     ▼
-DAO service          Database-facing API: filter, create, update, delete
-    │
-    ▼
 QuerySet             Lazy query builder: chains filter/exclude/limit/order_by
     │
     ▼
-Provider             Database connection manager, lookup registry
+DAO service          Database-facing API: fetch, create, update, delete
+    │                (sessions and lookups come from the Database service)
+    ▼
+Adapter DAO          Runs the query: filter, count, insert, update, delete
     │
     ▼
 Database             Actual storage (Memory, PostgreSQL, Elasticsearch, ...)
@@ -104,7 +104,7 @@ children = base.filter(age__lt=18)           # QuerySet 3 (clone of 1)
 
 **Key source file:** `src/protean/core/queryset.py`
 
-### QuerySet → Provider → Database
+### QuerySet → DAO service → Database
 
 When a QuerySet is evaluated (via `.all()`, iteration, `len()`, etc.), it
 calls the `DAO` service's `fetch`. `fetch` calls the adapter's `filter` in the
@@ -353,8 +353,8 @@ push `retry_count < max_retries` into the database.
 ### Lookup support across adapters
 
 Every adapter registers the same core set of lookups, `REQUIRED_LOOKUPS` in
-`protean.port.dao`. The provider registry raises `ConfigurationError` for a
-provider class that lacks one, naming the missing lookups. A filter on a lookup
+`protean.port.dao`. The database adapter registry raises `ConfigurationError`
+for a database adapter class that lacks one, naming the missing lookups. A filter on a lookup
 the provider does not register raises `NotImplementedError`. Beyond that core
 set, support varies by adapter, but the contract is the same everywhere: an
 unsupported lookup fails loudly and never silently returns wrong results.

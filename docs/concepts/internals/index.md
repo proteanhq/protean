@@ -16,8 +16,8 @@ decisions that shaped it.
 - [Shadow fields](./shadow-fields.md): How ValueObject and Reference fields are
   flattened into database columns via shadow fields, and why shadow fields are
   not part of Pydantic's model fields.
-- [Query system](./query-system.md): How the Repository → DAO → QuerySet →
-  Provider chain works, Q object expression trees, lookup resolution, lazy
+- [Query system](./query-system.md): How the Repository → QuerySet → DAO service →
+  adapter DAO chain works, Q object expression trees, lookup resolution, lazy
   evaluation, and entity state tracking.
 - [Event sourcing](./event-sourcing.md): How `raise_()` invokes `@apply`
   handlers, aggregate reconstitution via `_create_for_reconstitution()` and

@@ -58,13 +58,6 @@ f-strings so values remain queryable downstream, see [why structured
 logs?](../../concepts/observability/logging.md#why-structured-logs) for the
 rationale.
 
-!!! warning "Known issue: keyword arguments nest inside `event` in JSON output"
-    With the JSON format, a `get_logger()` call is rendered to JSON twice. The
-    keyword arguments end up inside the outer `"event"` string, not as
-    top-level fields. Console output is rendered twice as well, so each line
-    shows the timestamp, level and logger name twice. The keyword arguments
-    still appear there as key-value pairs.
-
 ### What a wide event looks like
 
 When a command handler runs, Protean emits one wide event on the
@@ -347,9 +340,25 @@ In `conftest.py`:
 --8<-- "guides/server/logging/006/domain.py:testing"
 ```
 
-This sets the root logger to WARNING and removes file handlers. Tests that
-assert on log output with pytest's `caplog` fixture still work because
-structlog writes to stdlib handlers.
+This sets the root logger to WARNING and removes file handlers.
+
+To capture a `get_logger()` event with pytest's `caplog` fixture, call
+`configure_logging()` in the test and then add `caplog.handler` to the root
+logger. `configure_logging()` replaces the root handlers, and caplog's handler
+is one of them. A captured `get_logger()` record holds the event dict in
+`record.msg`, so the test reads `record.msg["event"]` and the event's fields
+from that dict:
+
+```python
+# fragment
+configure_logging(level="INFO", format="json")
+logging.getLogger().addHandler(caplog.handler)
+get_logger("app.orders").info("order.placed", order_id="o-1")
+
+[record] = [r for r in caplog.records if r.name == "app.orders"]
+assert record.msg["event"] == "order.placed"
+assert record.msg["order_id"] == "o-1"
+```
 
 ---
 

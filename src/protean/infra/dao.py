@@ -522,7 +522,10 @@ class DAO:
         The match and the write run inside the adapter's ``claim_lock()``.
         On the memory provider, no claim commits between them when this
         method is called outside a Unit of Work. Inside a Unit of Work, the
-        write commits with the Unit of Work, after the lock is released.
+        write commits with the Unit of Work, after the lock is released. On
+        the memory provider, the flush or commit then raises
+        :class:`~protean.exceptions.ExpectedVersionError` when another session
+        changed or deleted a written row in the meantime.
 
         Returns:
             The number of rows that matched ``criteria``. The Elasticsearch

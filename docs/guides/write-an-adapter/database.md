@@ -13,9 +13,9 @@ to your database's client.
 
 A database adapter implements four Ports, each a `typing.Protocol`:
 
-- `DatabasePort`, in `protean.port.database`, is the provider. It holds the
-  connection settings of one database, returns sessions and builds a DAO and
-  a database model for each entity.
+- `DatabasePort`, in `protean.port.database`, is the Port of the database
+  adapter itself. It holds the connection settings of one database, returns
+  sessions and builds a DAO and a database model for each entity.
 - `DAOPort`, in `protean.port.dao`, is the data access object (DAO). It reads
   and writes the rows of one entity class.
 - `DatabaseModelPort`, in `protean.port.database`, is the database model. It
