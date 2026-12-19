@@ -1,7 +1,8 @@
 """A ``time`` maps to ``keyword``, a ``timedelta`` to ``long``, and a ``set`` keeps the dynamic mapping.
 
-These tests build mappings and stored values in memory and need no
-Elasticsearch server.
+These tests build mappings and stored values in memory. The folder's
+``setup_db`` fixture still creates the schema on a server, so they carry the
+``elasticsearch`` marker.
 """
 
 import uuid
@@ -20,6 +21,8 @@ from protean.adapters.database.elasticsearch import (
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields import field
 from protean.utils.reflection import attributes
+
+pytestmark = pytest.mark.elasticsearch
 
 
 class Window(ValueObject):
