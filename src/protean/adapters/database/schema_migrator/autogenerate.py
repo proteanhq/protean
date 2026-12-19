@@ -428,7 +428,11 @@ def _name_unique_constraints(container: Any, max_length: int) -> None:
 def _unique_constraint_name(
     table_name: str, columns: Sequence[str], max_length: int
 ) -> str:
-    return _fit_identifier(f"{table_name}_{'_'.join(columns)}_key", max_length)
+    # PostgreSQL counts its limit in bytes, and a name that fits in bytes also
+    # fits a limit counted in characters.
+    return _fit_identifier(
+        f"{table_name}_{'_'.join(columns)}_key", max_length, in_bytes=True
+    )
 
 
 def _add_raw_indexes_to_new_tables(

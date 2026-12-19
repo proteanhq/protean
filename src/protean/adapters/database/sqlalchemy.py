@@ -996,12 +996,20 @@ def _null_sort_key(column: typing.Any) -> typing.Any:
     return case((column.is_(None), literal_column("1")), else_=literal_column("0"))
 
 
-def _fit_identifier(name: str, max_length: int) -> str:
-    """Return ``name``, shortened and suffixed with its hash when over ``max_length``."""
-    if len(name) <= max_length:
+def _fit_identifier(name: str, max_length: int, *, in_bytes: bool = False) -> str:
+    """Return ``name``, shortened and suffixed with its hash when over ``max_length``.
+
+    With ``in_bytes``, ``max_length`` counts UTF-8 bytes, and the name is cut
+    at a character boundary.
+    """
+    encoded = name.encode()
+    if (len(encoded) if in_bytes else len(name)) <= max_length:
         return name
-    digest = hashlib.sha1(name.encode(), usedforsecurity=False).hexdigest()[:8]
-    return f"{name[: max_length - len(digest) - 1]}_{digest}"
+    digest = hashlib.sha1(encoded, usedforsecurity=False).hexdigest()[:8]
+    keep = max_length - len(digest) - 1
+    if in_bytes:
+        return f"{encoded[:keep].decode(errors='ignore')}_{digest}"
+    return f"{name[:keep]}_{digest}"
 
 
 def _max_identifier_length(dialect: typing.Any) -> int:

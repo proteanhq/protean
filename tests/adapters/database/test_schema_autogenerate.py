@@ -548,6 +548,19 @@ class TestNameUniqueConstraints:
         assert re.fullmatch(r"t+_c+_[0-9a-f]{8}", create.constraint_name)
         assert drop.constraint_name == create.constraint_name
 
+    def test_a_multibyte_name_is_shortened_by_its_bytes(self):
+        # 41 characters and 69 bytes: PostgreSQL would cut both names to the
+        # same 63 bytes.
+        create_a, _ = unique_ops("product", "é" * 28 + "a")
+        create_b, _ = unique_ops("product", "é" * 28 + "b")
+
+        _name_unique_constraints(ops.UpgradeOps(ops=[create_a, create_b]), 63)
+
+        for name in (create_a.constraint_name, create_b.constraint_name):
+            assert len(name.encode()) <= 63
+            assert re.fullmatch(r"product_é+_[0-9a-f]{8}", name)
+        assert create_a.constraint_name != create_b.constraint_name
+
     def test_ops_inside_a_batch_are_named(self):
         create, drop = unique_ops("product", "sku")
         upgrade = ops.UpgradeOps(ops=[ops.ModifyTableOps("product", [create])])
