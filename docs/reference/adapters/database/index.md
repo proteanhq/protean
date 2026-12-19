@@ -1,8 +1,8 @@
-# Database Providers
+# Databases
 
-Database providers abstract the underlying persistence technology, allowing
+Database adapters abstract the underlying persistence technology, allowing
 Protean to support various databases without changing domain or application
-logic. Each provider implements `DatabasePort` and declares the
+logic. Each database adapter implements `DatabasePort` and declares the
 capabilities it supports.
 
 ## Overview
@@ -226,9 +226,9 @@ On the memory provider, `results` holds one record, Ada's.
 | FILTERED_CLAIM_CANDIDATES |  | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |  |
 | INSERT_IF_ABSENT | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: |  |
 
-## Provider Registry
+## Adapter registry
 
-Providers register themselves through Python
+Database adapters register themselves through Python
 [entry points](https://packaging.python.org/en/latest/specifications/entry-points/)
 under the `protean.databases` group. This means third-party database adapters
 can be pip-installed and automatically discovered by Protean without any source

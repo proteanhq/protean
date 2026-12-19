@@ -191,7 +191,7 @@ Monitor broker health and connectivity. `health()` returns a dict with
 
 6. **Consider message size limits**: Different brokers have different message size constraints
 
-## Broker Registry
+## Adapter registry
 
 Brokers register themselves through Python
 [entry points](https://packaging.python.org/en/latest/specifications/entry-points/)
