@@ -161,9 +161,9 @@ def _check_body(
 def verify(adapter: EventStorePort) -> IntegrityReport:
     """Check the store's internal invariants and report every violation.
 
-    Reads the whole store through ``$all``. Then reads the snapshot of each
-    stream whose snapshot ``$all`` left out. It skips ``:snapshot-`` streams
-    and streams with no ``-`` in their name. Changes nothing. Checks that:
+    Reads the whole store through ``$all``. Then reads each snapshot stream
+    that ``snapshot_streams()`` lists and ``$all`` left out. Changes nothing.
+    Checks that:
 
     - every row carries ``id``, ``stream_name`` and ``position``,
     - each stream's ``position`` runs from 0 with no gaps,
@@ -347,18 +347,16 @@ def _unscanned_snapshot_violations(
     snapshot_version: dict[str, int],
     seen_ids: set[str],
 ) -> list[IntegrityViolation]:
-    """Check the snapshot of each stream the scan saw without one.
+    """Check each snapshot stream the store lists that the scan did not return.
 
     A store that keeps snapshots apart from its events, such as the sql event
     store, leaves them out of ``$all``. Records a well-formed snapshot in
     ``snapshot_version`` for the head check.
     """
     violations: list[IntegrityViolation] = []
-    for stream in list(stream_head):
-        category, dash, identifier = stream.partition("-")
-        if _SNAPSHOT_MARKER in stream or not dash:
-            continue
-        snapshot_stream = f"{category}{_SNAPSHOT_MARKER}{identifier}"
+    for snapshot_stream in adapter.snapshot_streams():
+        # The scan already checked a snapshot it returned. Reading it again
+        # would report its id as a duplicate.
         if snapshot_stream in stream_head:
             continue
         row = adapter.get_last_stream_message(snapshot_stream)

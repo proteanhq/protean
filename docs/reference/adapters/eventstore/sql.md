@@ -236,9 +236,9 @@ replaces that row on each write. The row's `position` counts the writes from
 row, with `global_position` 0. Category reads and whole-store reads leave
 snapshots out, and a snapshot write takes no global position.
 
-`protean eventstore verify` also reads the snapshot of every stream with a `-`
-in its name, other than snapshot streams, so it checks the snapshots this store
-keeps apart from its events.
+`protean eventstore verify` also reads every snapshot stream the store lists,
+so it checks the snapshots this store keeps apart from its events. That
+includes a snapshot whose aggregate stream holds no events.
 
 [`protean eventstore prune`](../../cli/data/eventstore.md#protean-eventstore-prune)
 deletes the events a snapshot covers once every subscription has read them.

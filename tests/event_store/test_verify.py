@@ -72,6 +72,10 @@ class _ListStore(EventStorePort):
     def stream_ids(self, *args: Any, **kwargs: Any) -> list[str]:  # pragma: no cover
         raise NotImplementedError
 
+    def snapshot_streams(self) -> list[str]:
+        names = {m.get("stream_name") for m in self._messages}
+        return sorted(n for n in names if n and ":snapshot-" in n)
+
     def ping(self) -> bool:  # pragma: no cover
         raise NotImplementedError
 
@@ -612,6 +616,9 @@ class _SnapshotsApartStore(_ListStore):
     ) -> None:
         super().__init__(messages)
         self._snapshots = snapshots
+
+    def snapshot_streams(self) -> list[str]:
+        return sorted(self._snapshots)
 
     def get_last_stream_message(
         self, stream_name: str, *args: Any, **kwargs: Any

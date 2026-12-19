@@ -117,6 +117,9 @@ class _StoreWithoutCapabilities(EventStorePort):
     def stream_ids(self, *args: Any, **kwargs: Any) -> list[str]:  # pragma: no cover
         raise NotImplementedError
 
+    def snapshot_streams(self) -> list[str]:  # pragma: no cover
+        raise NotImplementedError
+
     def ping(self) -> bool:  # pragma: no cover
         raise NotImplementedError
 

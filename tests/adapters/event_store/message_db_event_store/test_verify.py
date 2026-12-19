@@ -85,3 +85,25 @@ class TestMessageDBVerify:
         assert violation.stream == "test::user-abc"
         assert violation.position == 1
         assert violation.detail == detail
+
+    def test_snapshot_whose_stream_has_no_events_is_ahead(self, test_domain):
+        store = test_domain.event_store._adapter
+        store.write_message("test::user:snapshot-orphan", "SNAPSHOT", {"_version": 0})
+
+        report = test_domain.event_store.verify()
+
+        assert [(v.kind, v.stream) for v in report.violations] == [
+            (ViolationKind.SNAPSHOT_AHEAD_OF_STREAM, "test::user:snapshot-orphan")
+        ]
+
+    def test_malformed_snapshot_whose_stream_has_no_events_is_caught(self, test_domain):
+        store = test_domain.event_store._adapter
+        store.write_message(
+            "test::user:snapshot-orphan", "SNAPSHOT", {"state": "no version"}
+        )
+
+        report = test_domain.event_store.verify()
+
+        assert [(v.kind, v.stream) for v in report.violations] == [
+            (ViolationKind.MALFORMED_SNAPSHOT, "test::user:snapshot-orphan")
+        ]

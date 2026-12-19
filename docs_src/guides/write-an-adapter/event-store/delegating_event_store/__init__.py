@@ -74,6 +74,9 @@ class DelegatingEventStore(EventStorePort):
     def stream_ids(self, category: str) -> list[str]:
         return self._delegate.stream_ids(category)
 
+    def snapshot_streams(self) -> list[str]:
+        return self._delegate.snapshot_streams()
+
     # Last message
     def get_last_stream_message(self, stream_name: str) -> RawMessage | None:
         return self._delegate.get_last_stream_message(stream_name)

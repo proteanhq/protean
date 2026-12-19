@@ -79,6 +79,10 @@ class _RecordingAdapter:
         self.calls.append(("stream_ids", (category,)))
         return ["1"]
 
+    def snapshot_streams(self) -> list[str]:
+        self.calls.append(("snapshot_streams", ()))
+        return []
+
     def ping(self) -> bool:
         self.calls.append(("ping", ()))
         return True
@@ -273,7 +277,10 @@ class TestTracingAndVerify:
 
         assert report.ok
         assert report.message_count == 0
-        assert adapter.calls == [("get_all_messages", (0, 1000))]
+        assert adapter.calls == [
+            ("get_all_messages", (0, 1000)),
+            ("snapshot_streams", ()),
+        ]
 
 
 class TestBeforeInit:
