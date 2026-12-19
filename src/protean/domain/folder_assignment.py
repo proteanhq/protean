@@ -63,9 +63,10 @@ def claim_and_assign(domain: Domain) -> None:
                 domain._unchecked_classes.extend(created)
         _assign(domain)
         check_created_classes(domain, domain._unchecked_classes)
-    except Exception:
+    except BaseException:
         # A failed ``init()`` leaves the folder free, so a fix and a retry, or
-        # another domain, can claim it.
+        # another domain, can claim it. A claim left behind would also exempt
+        # the folder's classes from every later domain's check.
         folders.release(domain)
         raise
     domain._unchecked_classes = []

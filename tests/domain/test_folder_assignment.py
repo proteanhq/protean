@@ -364,6 +364,71 @@ class TestAssignment:
         assert trees.module("fa_shop.orders").Order in _records(shop)
         assert trees.module("fa_inner.invoice").Invoice in _records(inner)
 
+    def test_a_nested_domain_leaves_a_class_in_a_claimed_folder_alone(self, trees):
+        trees.copy("nested_claimed")
+        shop = trees.domain("fa_shop", "Shop")
+
+        try:
+            shop.init()
+        finally:
+            trees.domains.append(links.domains["billing"])
+
+        billing = links.domains["billing"]
+        assert trees.module("fa_shop.orders").Order in _records(shop)
+        assert trees.module("fa_shop.zcart").Cart in _records(shop)
+        assert trees.module("fa_billing.invoice").Invoice in _records(billing)
+
+    def test_a_nested_domain_leaves_a_class_in_a_symlinked_claimed_folder_alone(
+        self, trees
+    ):
+        trees.copy("nested_claimed")
+        (trees.root / "fa_shop").rename(trees.root / "fa_real_shop")
+        (trees.root / "fa_shop").symlink_to(trees.root / "fa_real_shop")
+        shop = trees.domain("fa_shop", "Shop")
+
+        try:
+            shop.init()
+        finally:
+            trees.domains.append(links.domains["billing"])
+
+        assert trees.module("fa_shop.zcart").Cart in _records(shop)
+
+    def test_a_nested_domain_raises_for_a_class_outside_every_claimed_folder(
+        self, trees
+    ):
+        trees.copy("nested_unclaimed")
+        shop = trees.domain("fa_shop", "Shop")
+
+        try:
+            with pytest.raises(ConfigurationError) as exc:
+                shop.init()
+        finally:
+            trees.domains.append(links.domains["billing"])
+
+        assert "Domain `Billing` imported `Loose` (fa_loose)" in _message(exc)
+
+    @pytest.mark.parametrize("kind", ["config", "venv", "symlink"])
+    def test_a_nested_domain_raises_for_a_class_the_folder_rules_put_outside(
+        self, trees, kind
+    ):
+        trees.copy("nested_stray")
+        folder = trees.root / "fa_shop" / "sub"
+        if kind == "symlink":
+            folder.symlink_to(trees.root / "fa_ext")
+        else:
+            (trees.root / "fa_ext").rename(folder)
+            marker = "domain.toml" if kind == "config" else "pyvenv.cfg"
+            (folder / marker).touch()
+        shop = trees.domain("fa_shop", "Shop")
+
+        try:
+            with pytest.raises(ConfigurationError) as exc:
+                shop.init()
+        finally:
+            trees.domains.append(links.domains["billing"])
+
+        assert "Domain `Billing` imported `Stray` (fa_shop.sub.smod)" in _message(exc)
+
 
 class TestClaims:
     def test_a_second_domain_on_a_claimed_folder_raises(self, trees):
@@ -467,6 +532,16 @@ class TestClaims:
         with pytest.raises(ConfigurationError) as exc:
             shop.init()
         assert "AuditHandler" in str(exc.value)
+
+    def test_an_init_stopped_by_system_exit_releases_the_folder(self, trees):
+        trees.copy("skips")
+        (trees.root / "fa_shop" / "exits.py").write_text("raise SystemExit(3)\n")
+        shop = trees.domain("fa_shop", "Shop")
+
+        with pytest.raises(SystemExit):
+            shop.init()
+
+        assert folders.claimed_folders() == []
 
     def test_a_config_file_added_after_a_claim_starts_a_new_folder(self, trees):
         trees.copy("nested")
