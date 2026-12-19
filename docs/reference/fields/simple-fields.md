@@ -259,7 +259,8 @@ Each database stores both types to the microsecond:
 | Elasticsearch | `keyword`, holding the ISO 8601 text | `long`, holding the whole number of microseconds |
 
 On SQLite, MySQL, MariaDB and SQL Server, 1970-01-01 plus the duration must
-fall in the years 1 to 9999. A longer duration raises `OverflowError` on save.
+fall in the years 1 to 9999. A save of a longer duration raises
+`TransactionError`, whose message names the `OverflowError`.
 
 A filter compares the values as times and durations on every database. So
 `length__gt=timedelta(hours=1, minutes=30)` matches a ten-hour slot.
