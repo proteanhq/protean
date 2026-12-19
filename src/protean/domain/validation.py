@@ -764,9 +764,9 @@ def check_created_classes(domain: Domain, created: list[type]) -> None:
 
     The check covers the domain's own classes only (ADR-0051 decision 4). A
     class in the domain's root folder or below it is left alone, including one
-    in a skipped folder or in a subfolder with its own config file. A class in
-    a folder that another domain has claimed is left alone too, and that
-    domain assigns it when its own traversal ends. A value
+    in a skipped folder or in a subfolder with its own config file. A class
+    that the folder rules place in another live domain's folder is left alone
+    too, and that domain assigns it when its own traversal ends. A value
     object with no ``part_of``, a mapped external event and a class the
     framework built for its own use build with no domain.
 
@@ -774,13 +774,15 @@ def check_created_classes(domain: Domain, created: list[type]) -> None:
         ConfigurationError: Naming each such class.
     """
     root = domain._root_dir().resolve()
-    roots = [root, *(claimed for claimed, _ in folders.claimed_folders())]
     names = [
         f"`{cls.__name__}` ({cls.__module__})"
         for cls in created
         if cls.__dict__.get(HELD_BY) is None
         and not is_exempt_from_holding(cls)
-        and not _under_any_root(cls, roots)
+        and not _under_root(cls, root)
+        # A nested ``init()`` can import a class from the folder of a domain
+        # whose traversal is still running.
+        and folders.domain_of_file(folders.class_file(cls)) is None
     ]
     if names:
         raise ConfigurationError(
@@ -792,7 +794,7 @@ def check_created_classes(domain: Domain, created: list[type]) -> None:
         )
 
 
-def _under_any_root(cls: type, roots: list[Path]) -> bool:
+def _under_root(cls: type, root: Path) -> bool:
     file = folders.module_file(cls.__module__)
     if file is None:
         return False
@@ -801,5 +803,4 @@ def _under_any_root(cls: type, roots: list[Path]) -> bool:
     return any(
         directory == root or root in directory.parents
         for directory in (Path(file).absolute().parent, Path(file).resolve().parent)
-        for root in roots
     )
