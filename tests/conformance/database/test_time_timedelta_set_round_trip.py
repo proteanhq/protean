@@ -54,6 +54,7 @@ class Basket(Aggregate):
     chunks: list[bytes] = field(default_factory=list)
     stamps: list[datetime] = field(default_factory=list)
     moments: set[datetime] = field(default_factory=set)
+    readings: list[datetime | None] = field(default_factory=list)
     days: set[date] = field(default_factory=set)
     rates: list[Decimal] = field(default_factory=list)
     labels = ValueObjectField(Labels)
@@ -203,6 +204,15 @@ class TestItemsOfAContainer:
         loaded = self._loaded(test_domain, Basket(weights={-0.0, 1.5}))
 
         assert loaded.weights == {0.0, 1.5}
+
+    def test_a_naive_datetime_beside_an_aware_one_loads_naive(self, test_domain, db):
+        naive = datetime(2026, 1, 1, 9)
+
+        loaded = self._loaded(
+            test_domain, Basket(readings=[naive, naive.replace(tzinfo=UTC)])
+        )
+
+        assert loaded.readings == [naive, naive.replace(tzinfo=UTC)]
 
     def test_bytes_that_are_not_utf8_load_equal(self, test_domain, db):
         loaded = self._loaded(

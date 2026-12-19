@@ -895,13 +895,13 @@ def _stores_json_form(column: typing.Any) -> bool:
 
 
 def _utc_items(value: typing.Any) -> typing.Any:
-    """Return ``value`` with each datetime in it converted to UTC.
+    """Return ``value`` with each aware datetime in it converted to UTC.
 
     A save and a filter both apply it, because JSON text compares as text and
-    equal instants need one offset.
+    equal instants need one offset. A naive datetime stays naive.
     """
     if isinstance(value, _datetime):
-        return ensure_utc_aware(value).astimezone(UTC)
+        return value if value.utcoffset() is None else value.astimezone(UTC)
     if isinstance(value, (list, tuple)):
         return [_utc_items(item) for item in value]
     return value
