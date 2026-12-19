@@ -30,7 +30,11 @@ from protean.core.database_model import (
 from protean.core.event_sourced_repository import check_event_sourced_part_of
 from protean.core.process_manager import BaseProcessManager
 from protean.core.value_object import BaseValueObject
-from protean.exceptions import ConfigurationError, NotSupportedError
+from protean.exceptions import (
+    ConfigurationError,
+    IncorrectUsageError,
+    NotSupportedError,
+)
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.legal_types import check_annotation
 from protean.fields.resolved import ResolvedField
@@ -220,7 +224,7 @@ class ElementResolver:
         objects, then the defining module. A deferred ``field()`` declaration
         then builds its spec, and the element rebuilds.
 
-        A field whose annotation names a registered entity or aggregate stays
+        A bare annotation that names a registered entity or aggregate stays
         as it is. A name that matches no class is recorded in
         ``_pending_class_resolutions``, and a name that two registered value
         objects share in ``_ambiguous_class_resolutions``. ``DomainValidator``
@@ -228,8 +232,8 @@ class ElementResolver:
 
         Raises:
             IncorrectUsageError: A resolved annotation is not a legal field
-                type, or a deferred ``field()`` declaration fails a check that
-                class creation runs.
+                type, a deferred ``field()`` declaration names an entity or an
+                aggregate, or it fails a check that class creation runs.
         """
         lookup = _NameLookup(self._domain)
         self._forget_ambiguities(lambda entry: entry[0] == "ElementAnnotation")
@@ -246,7 +250,9 @@ class ElementResolver:
             unknown = [name for name in _names_in(raw) if not lookup.knows(cls, name)]
             if self._record_unknown_names(cls, fname, unknown, lookup):
                 continue
-            if unknown and fname not in deferred_fields(cls):
+            if unknown:
+                if fname in deferred_fields(cls):
+                    _refuse_associated_field_call(cls, fname, unknown)
                 # An entity or aggregate in a bare annotation stays as written.
                 continue
             annotation = evaluate_annotation(raw, namespace)
@@ -685,6 +691,16 @@ class _NameLookup:
         return {**_module_namespace(cls), **self.unique, **_parent_namespace(cls)}
 
 
+def _refuse_associated_field_call(cls: Any, fname: str, names: list[str]) -> None:
+    """Raise ``IncorrectUsageError`` for a ``field()`` whose annotation names an entity or aggregate."""
+    raise IncorrectUsageError(
+        f"Field `{fname}` of `{cls.__name__}` is annotated with "
+        f"`{', '.join(names)}`, which names an entity or an aggregate. "
+        f"`field()` does not declare one yet. Declare it with `HasOne(...)` "
+        f"or `HasMany(...)`."
+    )
+
+
 def _parent_namespace(cls: Any) -> Mapping[str, Any]:
     """Return the names of the function that defines ``cls``, or none at module level."""
     return cls.__pydantic_parent_namespace__ or {}
@@ -715,7 +731,11 @@ def _named_annotations(cls: Any) -> dict[str, Any]:
 
 
 def _names_in(annotation: Any) -> list[str]:
-    """Return the names that the forward references in ``annotation`` use, sorted."""
+    """Return the names that the forward references in ``annotation`` use.
+
+    The names inside one string come back sorted. The names of separate
+    union or generic arguments keep the order of the arguments.
+    """
     if isinstance(annotation, (str, ForwardRef)):
         text = annotation if isinstance(annotation, str) else annotation.__forward_arg__
         try:

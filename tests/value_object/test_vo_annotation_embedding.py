@@ -500,6 +500,38 @@ class TestQuotedNames:
 
         assert "Shipment" not in test_domain._pending_class_resolutions
 
+    def test_field_call_with_a_later_entity_name_raises_at_init(self, test_domain):
+        class Order(Aggregate):
+            shipment: "Shipment | None" = field(default=None)
+
+        class Shipment(Entity, part_of=Order):
+            code: str | None = None
+
+        test_domain.register(Order)
+        test_domain.register(Shipment, part_of=Order)
+
+        with pytest.raises(IncorrectUsageError) as exc_info:
+            test_domain.init(traverse=False)
+
+        assert "Field `shipment` of `Order` is annotated with `Shipment`" in str(
+            exc_info.value
+        )
+
+    def test_field_call_with_an_earlier_entity_name_raises_at_init(self, test_domain):
+        class Shipment(Entity):
+            code: str | None = None
+
+        class Order(Aggregate):
+            shipment: "Shipment | None" = field(default=None)
+
+        test_domain.register(Order)
+        test_domain.register(Shipment, part_of=Order)
+
+        with pytest.raises(IncorrectUsageError) as exc_info:
+            test_domain.init(traverse=False)
+
+        assert "Field `shipment` is annotated with" in str(exc_info.value)
+
     def test_name_in_another_module_resolves(self, test_domain):
         test_domain.register(vo_annotation_elements.Site)
         test_domain.register(vo_cross_module_geo.Geo)

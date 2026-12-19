@@ -85,8 +85,9 @@ same quoted names. When no class has the name, `domain.init()` raises
 ```
 
 `domain.init()` also raises `ConfigurationError` when two registered value
-objects share the name. A quoted name of an entity or an aggregate stays as
-written.
+objects share the name. A bare quoted name of an entity or an aggregate stays
+as written. With `field()`, `domain.init()` raises `IncorrectUsageError` for
+that name.
 
 ## `ValueObjectFromEntity`
 
