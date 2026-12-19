@@ -968,9 +968,10 @@ def _make_sa_indexes(
 
 # The dialects that sort NULL as the smallest value. A sort on a nullable column
 # puts a NULL-placement key before the column there, and each declared index on
-# a nullable column gains a sort index that holds the same key.
+# a nullable column gains a sort index that holds the same key, except on MySQL
+# before 8.0.13.
 _NULL_SORT_INDEX_DIALECTS = frozenset({"sqlite", "mysql", "mariadb", "mssql"})
-# MySQL accepts functional key parts from 8.0.13.
+# MySQL before 8.0.13 refuses CREATE INDEX with a functional key part.
 _MYSQL_FUNCTIONAL_KEY_PART_MIN_VERSION = (8, 0, 13)
 # The ``Index.info`` key that marks a sort index.
 NULL_SORT_INDEX_INFO_KEY = "protean_null_sort"
@@ -1013,7 +1014,8 @@ def _null_sort_dialect(
 
     ``options`` are the provider's ``_type_options``. A ``mysql+pymysql://``
     URI reports ``mysql`` until its first connection finds a MariaDB server.
-    A MySQL server that reports a version before 8.0.13 builds no sort index.
+    Protean builds no sort index when a MySQL server reports a version before
+    8.0.13.
     """
     if not options.get("null_sort_indexes", True):
         return None

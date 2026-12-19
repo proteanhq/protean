@@ -80,17 +80,24 @@ Use the scheme that matches the server. SQLAlchemy reports the dialect as
 provider reads the dialect name to decide how to emit table DDL. Pointing a
 `mysql+pymysql://` URI at a MariaDB server works, but the DDL is written for
 MySQL.
-A sort index is one case. On MySQL 8.0.13 and later it is a functional index,
-which MariaDB refuses, and on MariaDB it reads a generated column. A MySQL
-server before 8.0.13 gets no sort index, and the database sorts the matching
-rows itself. Protean picks the MariaDB form when the dialect has connected to a
-MariaDB server, as it has after `Domain.init()`. `protean db upgrade --sql` and
-`protean db downgrade --sql` write SQL without connecting, so with a
-`mysql+pymysql://` URI they write the functional index, and MariaDB refuses
-that SQL. Use the `mariadb+pymysql://` scheme, or set
-`null_sort_indexes = false`. These commands write the MySQL 8.0.13 form because
-they cannot read the server version. Set `null_sort_indexes = false` to write
-SQL for an older MySQL server.
+A sort index is one case. MySQL 8.0.13 and later use a functional index.
+MariaDB refuses a functional index. Its sort index reads a generated column.
+MySQL before 8.0.13 gets no sort index. The database sorts the matching rows
+itself. Protean picks the MariaDB form after the dialect connects to a MariaDB
+server. `Domain.init()` establishes that connection.
+
+`protean db upgrade --sql` and `protean db downgrade --sql` write SQL without
+connecting. With a `mysql+pymysql://` URI, these commands write the functional
+index. They cannot identify MariaDB or read the MySQL server version. Use the
+`mariadb+pymysql://` scheme for MariaDB.
+
+A migration carries the sort-index DDL of the server that generated it. The
+migration fails on MySQL before 8.0.13 when it contains a functional index.
+Schema autogenerate proposes adding sort indexes after an upgrade to MySQL
+8.0.13 or later. It proposes removing existing sort indexes on MySQL before
+8.0.13. Set `null_sort_indexes = false` when offline SQL must target MariaDB
+through a `mysql+pymysql://` URI or MySQL before 8.0.13, or when one migration
+schema must serve MySQL environments on both sides of 8.0.13.
 
 ## Capabilities
 

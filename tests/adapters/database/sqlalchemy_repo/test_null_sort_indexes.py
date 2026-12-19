@@ -2,10 +2,11 @@
 
 SQLite, MySQL, MariaDB and SQL Server sort NULL as the smallest value. The
 adapter puts a NULL-placement key before a nullable sort column so that NULL
-sorts last ascending, as on PostgreSQL. A declared ``Index`` on a nullable
-column gains a sort index that holds the same key, so a limited sort reads an
-index in order instead of sorting every row. Each test reads the query plan the
-server reports for the SQL the repository sends.
+sorts last ascending, as on PostgreSQL. On SQLite, MySQL 8.0.13 and later,
+MariaDB and SQL Server, a declared ``Index`` on a nullable column gains a sort
+index that holds the same key. A limited sort reads an index in order instead
+of sorting every row. Live tests read the query plan the server reports for the
+SQL the repository sends.
 """
 
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from alembic.operations import Operations
 from alembic.operations.ops import MigrationScript, ModifyTableOps
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import event, inspect, text
+from sqlalchemy.dialects.mysql.base import MySQLDialect
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.schema import CreateIndex
 
@@ -28,6 +30,7 @@ from protean.adapters.database.sqlalchemy import _null_sort_dialect
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import Integer, String
 from protean.port.dao import HoldBack
+from protean.utils import fqn
 from protean.utils.query import Q
 from protean.utils.reflection import attributes
 from tests.shared import (
@@ -923,14 +926,17 @@ class TestSortIndexDialect:
 
 class TestOldMySQLServer:
     @pytest.mark.parametrize(
-        "version, expected_indexes",
+        "version, mariadb, expected_indexes",
         [
-            ((8, 0, 12), {"ix_item_seq"}),
-            ((8, 0, 13), {"ix_item_seq", "ix_item_seq_nl"}),
+            ((8, 0, 12), False, {"ix_item_seq"}),
+            ((8, 0, 13), False, {"ix_item_seq", "ix_item_seq_nl"}),
+            (None, False, {"ix_item_seq", "ix_item_seq_nl"}),
+            ((10, 3, 0), True, {"ix_item_seq", "ix_item_seq_nl"}),
         ],
+        ids=["before-8.0.13", "8.0.13", "unknown", "mariadb"],
     )
     def test_the_model_matches_the_server_version(
-        self, version, expected_indexes, monkeypatch
+        self, version, mariadb, expected_indexes, monkeypatch
     ):
         domain = Domain(
             name="MySQL sort index versions",
@@ -947,18 +953,49 @@ class TestOldMySQLServer:
             domain.register(Item)
             domain._init(traverse=False, connect=False)
             provider = provider_adapter(domain)
-            provider._engine.dialect.server_version_info = version
+            assert fqn(Item) not in provider._database_model_classes
+            if mariadb:
+                provider._engine.dialect._set_mariadb(True, version)
+            else:
+                provider._engine.dialect.server_version_info = version
 
-            def refuse_connection(*_args, **_kwargs):
-                raise AssertionError("Building a model opened a database connection")
+            class ConnectionAttempted(Exception):
+                """Stop the positive control before it reaches the database."""
 
-            monkeypatch.setattr(provider._engine, "connect", refuse_connection)
+            connection_attempts = []
+
+            def record_connection(*_args, **_kwargs):
+                connection_attempts.append("connect")
+                raise ConnectionAttempted
+
+            monkeypatch.setattr(provider._engine.dialect, "connect", record_connection)
             with domain.domain_context():
                 model = domain.repository_for(Item)._dao.database_model_cls
 
+            assert connection_attempts == []
             assert {index.name for index in model.__table__.indexes} == expected_indexes
+
+            with pytest.raises(ConnectionAttempted):
+                provider._engine.raw_connection()
+            assert connection_attempts == ["connect"]
         finally:
             domain.close()
+
+
+@pytest.mark.mysql
+class TestMySQLServerVersionDuringInit:
+    def test_init_reads_the_version_before_building_models(
+        self, domain_for, monkeypatch
+    ):
+        monkeypatch.setattr(
+            MySQLDialect,
+            "_get_server_version_info",
+            lambda _dialect, _connection: (8, 0, 12),
+        )
+
+        domain = domain_for(("mysql", MYSQL_URI))
+
+        assert _live_index_names(domain, Item) == {"ix_item_seq"}
 
 
 def _differences(domain):
