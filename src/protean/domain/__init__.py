@@ -596,6 +596,7 @@ class Domain:
         # An aggregate builds the shadow fields of an embedded value object
         # from its fields, so value objects resolve their class names first.
         self._rebuild_value_objects()
+        self._resolver.resolve_element_annotations()
 
         self._resolve_references()
 

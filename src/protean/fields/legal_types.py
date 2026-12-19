@@ -91,9 +91,7 @@ def refuse_pydantic_default(owner: str, name: str, annotation: Any) -> None:
 
 
 def _element_advice(annotation: Any) -> str | None:
-    """Return the advice for options on a value object or entity, which ``field()`` refuses."""
-    if _is_value_object(annotation):
-        return f"Write `ValueObject({annotation.__name__}, ...)` to give the field options."
+    """Return the advice for options on an entity, which ``field()`` refuses."""
     if _is_entity(annotation):
         return f"Write `{annotation.__name__}` with no options."
     return None

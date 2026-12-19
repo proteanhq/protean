@@ -2154,14 +2154,14 @@ _FACTORY_TYPES: tuple[type, ...] = (
     bytes,
 )
 
-_EMBEDDABLE_ELEMENTS = (
-    DomainObjects.VALUE_OBJECT,
-    DomainObjects.ENTITY,
-    DomainObjects.AGGREGATE,
-)
+_ASSOCIATED_ELEMENTS = (DomainObjects.ENTITY, DomainObjects.AGGREGATE)
 
 # The annotation of a field whose string annotation does not evaluate.
 _UNRESOLVED = object()
+
+# The class attribute that holds the ``field()`` declarations whose annotation
+# did not resolve when the class was created.
+DEFERRED_FIELDS = "__protean_deferred_fields__"
 
 
 class _AnnotationReader:
@@ -2194,6 +2194,32 @@ class _AnnotationReader:
         return annotation
 
 
+class _NamespaceReader(_AnnotationReader):
+    """Evaluate string annotations against one namespace."""
+
+    def __init__(self, namespace: Mapping[str, Any]) -> None:
+        self._globals = dict(namespace)
+        self._locals = {}
+
+
+def evaluate_annotation(annotation: Any, namespace: Mapping[str, Any]) -> Any:
+    """Return ``annotation`` with each forward reference inside it evaluated in ``namespace``.
+
+    Raises:
+        NameError: A forward reference does not evaluate, or sits in a form
+            other than a union, ``Annotated[...]`` or a generic.
+    """
+    resolved = _resolve_strings(annotation, _NamespaceReader(namespace))
+    if resolved is _UNRESOLVED:
+        raise NameError(f"`{annotation!r}` does not evaluate")
+    return resolved
+
+
+def holds_forward_reference(annotation: Any) -> bool:
+    """Return whether ``annotation`` holds a string or a ``ForwardRef``."""
+    return _holds_string(annotation)
+
+
 def _split_optional(annotation: Any) -> tuple[Any, bool]:
     """Return the annotation without ``None``, and whether it held ``None``."""
     origin = get_origin(annotation)
@@ -2224,16 +2250,16 @@ def _is_factory_item(item: Any) -> bool:
     return item in _FACTORY_TYPES or _split_optional(item)[0] is bytes
 
 
-def _names_embeddable_element(annotation: Any) -> bool:
-    """Return whether the annotation names a value object, entity or aggregate class.
+def _names_associated_element(annotation: Any) -> bool:
+    """Return whether the annotation names an entity or aggregate class.
 
     The class may stand alone, in a ``list``, ``tuple`` or ``set``, as a ``dict``
     key or value or in a union.
     """
     if isinstance(annotation, type):
-        return getattr(annotation, "element_type", None) in _EMBEDDABLE_ELEMENTS
+        return getattr(annotation, "element_type", None) in _ASSOCIATED_ELEMENTS
     if get_origin(annotation) in (types.UnionType, Union, list, dict, tuple, set):
-        return any(_names_embeddable_element(arg) for arg in get_args(annotation))
+        return any(_names_associated_element(arg) for arg in get_args(annotation))
     return False
 
 
@@ -2318,8 +2344,8 @@ def _spec_from_declaration(
     ``owner`` is the name of the class that declares the field.
 
     Raises:
-        IncorrectUsageError: The field has no annotation, its annotation does not
-            resolve or names a value object, entity or aggregate, the default is
+        IncorrectUsageError: The field has no annotation, its annotation
+            names an entity or an aggregate, the default is
             ``None`` and the annotation does not accept ``None``, the field
             takes no ``field()``, an option does not fit the annotated type, a
             bound is a ``bool``, two bounds limit one side, ``pattern`` is
@@ -2332,11 +2358,6 @@ def _spec_from_declaration(
             f"Field `{name}` is declared with `field()` and has no type "
             f"annotation. Annotate it with its type, as in "
             f"`{name}: str = field()`."
-        )
-    if annotation is _UNRESOLVED:
-        raise IncorrectUsageError(
-            f"The type annotation of field `{name}` does not resolve. Import "
-            f"or declare the type before the class that uses it."
         )
     if name.startswith("_"):
         raise IncorrectUsageError(
@@ -2361,12 +2382,11 @@ def _spec_from_declaration(
             f"`{python_type!r}`. Annotate it with its type, as in "
             f"`{name}: str = field()`."
         )
-    if _names_embeddable_element(python_type):
+    if _names_associated_element(python_type):
         raise IncorrectUsageError(
             f"Field `{name}` is annotated with `{_type_name(annotation)}`, which "
-            f"names a value object, an entity or an aggregate. `field()` does not "
-            f"declare one yet. Declare it with `ValueObject(...)`, `HasOne(...)` "
-            f"or `HasMany(...)`."
+            f"names an entity or an aggregate. `field()` does not declare one "
+            f"yet. Declare it with `HasOne(...)` or `HasMany(...)`."
         )
     if declaration.default is None and python_type is annotation:
         raise IncorrectUsageError(
@@ -2405,12 +2425,15 @@ def _type_name(annotation: Any) -> str:
 
 def _specs_from_namespace(
     cls: type, annotations: Mapping[str, Any], built: Mapping[str, FieldSpec]
-) -> dict[str, FieldSpec]:
+) -> tuple[dict[str, FieldSpec], dict[str, _FieldDeclaration]]:
     """Return the specs that class attributes declare, as ``FieldSpec`` or ``field()``.
 
-    A name in ``built`` already has its spec, which it keeps.
+    A name in ``built`` already has its spec, which it keeps. A ``field()``
+    declaration whose annotation does not resolve yet builds no spec, and comes
+    back in the second mapping.
     """
     specs: dict[str, FieldSpec] = dict(built)
+    deferred: dict[str, _FieldDeclaration] = {}
     for name, value in vars(cls).items():
         if name in built:
             continue
@@ -2418,8 +2441,74 @@ def _specs_from_namespace(
             specs[name] = value
         elif isinstance(value, _FieldDeclaration):
             annotation = annotations.get(name, _UNSET)
+            if annotation is _UNRESOLVED and not name.startswith("_"):
+                deferred[name] = value
+                continue
             specs[name] = _spec_from_declaration(cls.__name__, name, value, annotation)
-    return specs
+    return specs, deferred
+
+
+def _defer_declarations(cls: type, deferred: Mapping[str, _FieldDeclaration]) -> None:
+    """Keep each deferred ``field()`` declaration on ``cls`` for ``Domain.init()``.
+
+    Pydantic gets the declaration's default in its place, and the field stays
+    incomplete until its annotation resolves.
+    """
+    if not deferred:
+        return
+    for name, declaration in deferred.items():
+        if declaration.default_factory is not None:
+            setattr(
+                cls, name, PydanticField(default_factory=declaration.default_factory)
+            )
+        elif declaration.default is not _UNSET:
+            setattr(cls, name, PydanticField(default=declaration.default))
+        else:
+            delattr(cls, name)
+    setattr(cls, DEFERRED_FIELDS, dict(deferred))
+
+
+def deferred_fields(cls: type) -> Mapping[str, Any]:
+    """Return the ``field()`` declarations of ``cls`` whose annotation has not resolved yet."""
+    deferred: Mapping[str, Any] = vars(cls).get(DEFERRED_FIELDS, {})
+    return deferred
+
+
+def build_deferred_field(cls: type, name: str, annotation: Any) -> FieldSpec:
+    """Build the spec of the deferred ``field()`` declaration ``name`` of ``cls``.
+
+    ``annotation`` is the field's resolved annotation. The spec replaces the
+    field's annotation, its Pydantic field and its entry in
+    ``__protean_field_meta__``, and the declaration leaves the deferred
+    fields. The caller rebuilds the model.
+
+    Raises:
+        IncorrectUsageError: The annotation is not a legal field type, or
+            the declaration fails a check that ``resolve_fieldspecs`` runs on a
+            ``field()`` call.
+    """
+    owner = cls.__name__
+    check_annotation(owner, name, annotation)
+    declaration = vars(cls)[DEFERRED_FIELDS][name]
+    spec = _spec_from_declaration(owner, name, declaration, annotation)
+    _check_transition_states(owner, name, spec)
+    _check_counts(owner, name, spec)
+    _check_choice_types(owner, name, spec)
+    _check_error_messages(owner, name, spec)
+    _check_frozen_init_false(owner, name, spec)
+    _check_init_false(owner, name, spec)
+
+    del vars(cls)[DEFERRED_FIELDS][name]
+    resolved = spec.resolve_annotated()
+    cls.__annotations__[name] = resolved
+    if name in vars(cls):
+        delattr(cls, name)
+    pydantic_fields = getattr(cls, "__pydantic_fields__", None)
+    if pydantic_fields is not None:
+        pydantic_fields[name] = FieldInfo.from_annotation(resolved)
+    existing: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    setattr(cls, "__protean_field_meta__", {**existing, name: spec})
+    return spec
 
 
 def _specs_from_annotations(
@@ -2771,7 +2860,7 @@ def _specs_from_shared_types(
             and not use.declares_options()
             and (
                 isinstance(value, (FieldSpec, FieldBase))
-                or _names_embeddable_element(annotations[name])
+                or _names_associated_element(annotations[name])
             )
         ):
             continue
@@ -3511,7 +3600,9 @@ def resolve_fieldspecs(cls: type) -> None:
     ``name: String()``. When a field uses both ``FieldSpec`` styles, the
     assignment wins and a warning is emitted. A string annotation is evaluated
     against the class's module and the class body. The specs go to
-    ``cls.__protean_field_meta__`` for adapters and reflection.
+    ``cls.__protean_field_meta__`` for adapters and reflection. A ``field()``
+    declaration whose annotation does not resolve stays on the class, and
+    ``Domain.init()`` builds its spec once the names in it resolve.
 
     A bare annotation of ``str``, ``int``, ``float``, ``bool``, ``Decimal``,
     ``date`` or ``datetime``, alone, in a ``list`` or ``set`` or as a
@@ -3530,11 +3621,10 @@ def resolve_fieldspecs(cls: type) -> None:
     of 1 item.
 
     Raises:
-        IncorrectUsageError: A ``field()`` declaration has no annotation, an
-            annotation that does not resolve, or an annotation that takes no
-            ``field()``: a ``ClassVar``, an ``Annotated[...]``, a field
-            declaration such as ``String()``, a value object, entity or aggregate
-            class, or a name that starts with ``_``. A ``field()`` default of
+        IncorrectUsageError: A ``field()`` declaration has no annotation, or
+            an annotation that takes no ``field()``: a ``ClassVar``, an
+            ``Annotated[...]``, a field declaration such as ``String()``, an
+            entity or aggregate class, or a name that starts with ``_``. A ``field()`` default of
             ``None`` on an annotation that does not accept ``None``. A
             ``field()`` keyword that does not fit the annotated type, two
             bounds on one side, or a ``pattern`` that does not compile. A
@@ -3579,7 +3669,7 @@ def resolve_fieldspecs(cls: type) -> None:
     # annotation raises its own message whatever its default.
     _check_legal_annotations(cls, evaluated, reader)
     shared_specs = _specs_from_shared_types(cls, evaluated, shared_uses)
-    assigned = _specs_from_namespace(cls, evaluated, shared_specs)
+    assigned, deferred = _specs_from_namespace(cls, evaluated, shared_specs)
     annotated, plain_defaults = _specs_from_annotations(cls, evaluated, assigned)
     field_meta = {**assigned, **annotated}
     _name_shared_types(cls, field_meta, shared_uses)
@@ -3608,6 +3698,7 @@ def resolve_fieldspecs(cls: type) -> None:
     for name in [*assigned, *plain_defaults]:
         with contextlib.suppress(AttributeError):
             delattr(cls, name)
+    _defer_declarations(cls, deferred)
 
     cls.__annotations__ = resolved_annots
 

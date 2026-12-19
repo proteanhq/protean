@@ -32,7 +32,14 @@ from protean.core.process_manager import BaseProcessManager
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.fields.embedded import ValueObject as ValueObjectField
+from protean.fields.legal_types import check_annotation
 from protean.fields.resolved import ResolvedField
+from protean.fields.spec import (
+    build_deferred_field,
+    deferred_fields,
+    evaluate_annotation,
+    holds_forward_reference,
+)
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
     PART_OF_KINDS,
@@ -176,6 +183,12 @@ class ElementResolver:
             cls: self._bind_value_object_names(cls)
             for cls in _value_object_classes(self._domain)
         }
+        lookup = _NameLookup(self._domain)
+        built = {
+            cls
+            for cls in _value_object_classes(self._domain)
+            if _build_deferred_fields(cls, lookup)
+        }
 
         # A class that embeds a rebuilt class rebuilds after it, because its
         # schema holds a copy of the embedded class's old schema. The order is
@@ -183,8 +196,10 @@ class ElementResolver:
         rebuilt: set[type[BaseValueObject]] = set()
         for cls in _value_object_classes(self._domain):
             bound, unbound, ambiguous = bindings[cls]
-            force = bound or any(
-                embedded in rebuilt for embedded in _embedded_value_objects(cls)
+            force = (
+                bound
+                or cls in built
+                or any(embedded in rebuilt for embedded in _embedded_value_objects(cls))
             )
             if (force or not cls.__pydantic_complete__) and self._rebuild_value_object(
                 cls, namespace, unbound, force
@@ -194,6 +209,76 @@ class ElementResolver:
 
         if rebuilt:
             _rebuild_elements_embedding(self._domain, rebuilt)
+
+    def resolve_element_annotations(self) -> None:
+        """Resolve the class names in the field annotations of every element other than a value object.
+
+        A field such as ``shipping_address: "Address | None"``, a ``field()``
+        whose annotation did not resolve when the class was created, and a
+        ``List(content_type="Address")`` field hold a name. Each name
+        resolves from the defining function, then the registered value
+        objects, then the defining module. A deferred ``field()`` declaration
+        then builds its spec, and the element rebuilds.
+
+        A field whose annotation names a registered entity or aggregate stays
+        as it is. A name that matches no class is recorded in
+        ``_pending_class_resolutions``, and a name that two registered value
+        objects share in ``_ambiguous_class_resolutions``. ``DomainValidator``
+        reports both.
+
+        Raises:
+            IncorrectUsageError: A resolved annotation is not a legal field
+                type, or a deferred ``field()`` declaration fails a check that
+                class creation runs.
+        """
+        lookup = _NameLookup(self._domain)
+        self._forget_ambiguities(lambda entry: entry[0] == "ElementAnnotation")
+        for classes in self._domain.registry.elements.values():
+            for cls in classes:
+                if not _is_value_object(cls) and hasattr(cls, "model_fields"):
+                    self._resolve_annotations_of(cls, lookup)
+
+    def _resolve_annotations_of(self, cls: Any, lookup: _NameLookup) -> None:
+        """Resolve the names in the field annotations of ``cls``, and rebuild it when one resolves."""
+        namespace = lookup.namespace(cls)
+        resolved_any = False
+        for fname, raw in _named_annotations(cls).items():
+            unknown = [name for name in _names_in(raw) if not lookup.knows(cls, name)]
+            if self._record_unknown_names(cls, fname, unknown, lookup):
+                continue
+            if unknown and fname not in deferred_fields(cls):
+                # An entity or aggregate in a bare annotation stays as written.
+                continue
+            annotation = evaluate_annotation(raw, namespace)
+            if fname in deferred_fields(cls):
+                build_deferred_field(cls, fname, annotation)
+            else:
+                check_annotation(cls.__name__, fname, annotation)
+            resolved_any = True
+        if resolved_any:
+            cls.model_rebuild(
+                force=True, raise_errors=False, _types_namespace=namespace
+            )
+            _refresh_fields(cls)
+
+    def _record_unknown_names(
+        self, cls: Any, fname: str, unknown: list[str], lookup: _NameLookup
+    ) -> bool:
+        """Record each name in ``unknown`` that names no entity or aggregate, and return whether any was recorded.
+
+        A name that two registered value objects share is also recorded as
+        ambiguous.
+        """
+        entry = ("ElementAnnotation", (fname, cls))
+        recorded = False
+        for name in unknown:
+            if name in lookup.shared:
+                self._record_ambiguity(name, entry, lookup.shared[name])
+            elif name in lookup.associated:
+                continue
+            self._add_pending(name, entry)
+            recorded = True
+        return recorded
 
     def _record_unbound_names(
         self,
@@ -350,8 +435,11 @@ class ElementResolver:
         reported. A reference whose name matches more than one registered
         element is also recorded in ``_ambiguous_class_resolutions``.
         """
-        # ``rebuild_value_objects`` records the ambiguous value object names.
-        self._forget_ambiguities(lambda entry: entry[0] != "ValueObjectName")
+        # ``rebuild_value_objects`` records the ambiguous value object names, and
+        # ``resolve_element_annotations`` the ambiguous names in annotations.
+        self._forget_ambiguities(
+            lambda entry: entry[0] not in ("ValueObjectName", "ElementAnnotation")
+        )
         pending = self._domain._pending_class_resolutions
         for name in list(pending.keys()):
             unresolved: list[Any] = []
@@ -423,6 +511,17 @@ class ElementResolver:
                             "element": (
                                 f"`{vo_cls.__name__}` names an "
                                 f"unknown value object `{name}`"
+                            )
+                        }
+                    )
+            case "ElementAnnotation":
+                field_name, owner_cls = params
+                if field_name in _named_annotations(owner_cls):
+                    raise ConfigurationError(
+                        {
+                            "element": (
+                                f"`{owner_cls.__name__}.{field_name}` names "
+                                f"an undefined class `{name}`"
                             )
                         }
                     )
@@ -542,6 +641,121 @@ class ElementResolver:
             element.cls.meta_.database = (
                 element.cls.meta_.aggregate_cluster.meta_.database
             )
+
+
+class _NameLookup:
+    """Look up the class names in an element's annotations.
+
+    A name resolves from the class's defining function, then the registered
+    value objects, then the class's module. A name that two registered value
+    objects share is in ``shared`` with their qualified names, and the name
+    of a registered entity or aggregate is in ``associated``.
+    """
+
+    def __init__(self, domain: Domain) -> None:
+        registered: list[type[BaseValueObject]] = [
+            record.cls for record in domain.registry.value_objects.values()
+        ]
+        self.unique = _unique_names(registered)
+        by_name: dict[str, list[str]] = {}
+        for vo_cls in registered:
+            by_name.setdefault(vo_cls.__name__, []).append(
+                _fully_qualified_name(vo_cls)
+            )
+        self.shared = {name: fqns for name, fqns in by_name.items() if len(fqns) > 1}
+        self.associated = {
+            record.cls.__name__
+            for records in (domain.registry.aggregates, domain.registry.entities)
+            for record in records.values()
+        }
+
+    def knows(self, cls: Any, name: str) -> bool:
+        """Return whether ``name`` resolves to exactly one object for ``cls``."""
+        if name in _parent_namespace(cls):
+            return True
+        if name in self.shared:
+            return False
+        return (
+            name in self.unique
+            or name in _module_namespace(cls)
+            or hasattr(builtins, name)
+        )
+
+    def namespace(self, cls: Any) -> dict[str, Any]:
+        return {**_module_namespace(cls), **self.unique, **_parent_namespace(cls)}
+
+
+def _parent_namespace(cls: Any) -> Mapping[str, Any]:
+    """Return the names of the function that defines ``cls``, or none at module level."""
+    return cls.__pydantic_parent_namespace__ or {}
+
+
+def _module_namespace(cls: Any) -> Mapping[str, Any]:
+    module = sys.modules.get(cls.__module__)
+    return vars(module) if module else {}
+
+
+def _named_annotations(cls: Any) -> dict[str, Any]:
+    """Return each field of ``cls`` whose annotation holds a class name, with that annotation.
+
+    A ``Dict`` or ``List`` whose values are ``ValueObject("<name>")`` is left
+    out, because ``resolve_references`` resolves its descriptor.
+    """
+    deferred = deferred_fields(cls)
+    specs = getattr(cls, "__protean_field_meta__", {})
+    named: dict[str, Any] = {}
+    for fname, finfo in cls.model_fields.items():
+        if isinstance(
+            getattr(specs.get(fname), "content_type", None), ValueObjectField
+        ):
+            continue
+        if fname in deferred or holds_forward_reference(finfo.annotation):
+            named[fname] = finfo.annotation
+    return named
+
+
+def _names_in(annotation: Any) -> list[str]:
+    """Return the names that the forward references in ``annotation`` use, in order."""
+    if isinstance(annotation, (str, ForwardRef)):
+        text = annotation if isinstance(annotation, str) else annotation.__forward_arg__
+        try:
+            tree = ast.parse(text, mode="eval")
+        except SyntaxError:
+            return [text]
+        return sorted(
+            {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+        )
+    args = annotation if isinstance(annotation, list) else get_args(annotation)
+    return [name for arg in args for name in _names_in(arg)]
+
+
+def _refresh_fields(cls: Any) -> None:
+    """Point the ``ResolvedField`` entries of ``cls`` at its rebuilt model fields."""
+    fields_map = getattr(cls, _FIELDS, None)
+    if fields_map is None:
+        return
+    for fname, finfo in cls.model_fields.items():
+        current = fields_map.get(fname)
+        if isinstance(current, ResolvedField):
+            current._bind(finfo, finfo.annotation)
+        elif current is None:
+            fields_map[fname] = ResolvedField(fname, finfo, finfo.annotation)
+
+
+def _build_deferred_fields(cls: Any, lookup: _NameLookup) -> bool:
+    """Build each deferred ``field()`` of ``cls`` whose names resolve, and return whether any did.
+
+    A field whose name does not resolve stays deferred, and the rebuild
+    records it as pending.
+    """
+    namespace = lookup.namespace(cls)
+    built = False
+    for fname in list(deferred_fields(cls)):
+        raw = cls.model_fields[fname].annotation
+        if all(lookup.knows(cls, name) for name in _names_in(raw)):
+            build_deferred_field(cls, fname, evaluate_annotation(raw, namespace))
+            built = True
+    return built
 
 
 def _ambiguous_matches(exc: ConfigurationError) -> list[str] | None:

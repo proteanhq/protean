@@ -34,6 +34,60 @@ Out[2]:
  '_version': -1}
 ```
 
+### Annotation form
+
+An annotation that names a value object class declares the same embedded
+field. The field holds one nested value, and accepts an instance or a dict:
+
+```python
+# fragment
+class Order(Aggregate):
+    shipping_address: Address | None = None
+
+
+order = Order(shipping_address={"city": "Pune"})
+order.shipping_address  # Address(city="Pune")
+```
+
+`field()` gives the field its options, such as `default`, `description`,
+`unique`, `frozen` and `init`. A keyword that fits a scalar type, such as
+`max_length` or `min_value`, raises `IncorrectUsageError` that names the field
+and the keyword:
+
+```python
+# fragment
+class Customer(Aggregate):
+    email: Email = field(unique=True, description="Login address")
+    billing_address: Address | None = field(default=None)
+    addresses: list[Address] = field(default_factory=list)
+```
+
+A value object defined later in the module, or in another module, goes in
+quotes. `domain.init()` resolves the name. It looks in the function that
+defines the class, then the registered value objects, then the class's module:
+
+```python
+# fragment
+class Order(Aggregate):
+    shipping_address: "Address | None" = field(default=None)
+
+
+class Address(ValueObject):
+    city: str
+```
+
+Commands, events, entities, projections, queries and process managers take the
+same quoted names. When no class has the name, `domain.init()` raises
+`ConfigurationError`:
+
+```text
+`Order.shipping_address` has a type annotation that names undefined `Addres`
+```
+
+`domain.init()` also raises `ConfigurationError` when two registered value
+objects share the name. A quoted name of an entity or an aggregate stays as
+written.
+
 ## `ValueObjectFromEntity`
 
 A convenience variant of `ValueObject` that auto-generates its value object
