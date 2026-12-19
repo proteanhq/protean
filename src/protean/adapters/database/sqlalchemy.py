@@ -866,23 +866,45 @@ def _uuid_as_str(value: typing.Any) -> typing.Any:
     return str(value) if isinstance(value, uuid.UUID) else value
 
 
-def _is_interval_array(column: typing.Any) -> bool:
-    """Return whether ``column`` is an array of intervals.
+def _is_native_array(column: typing.Any) -> bool:
+    """Return whether ``column`` is an array whose item type binds the Python value.
 
-    Such a column takes ``timedelta`` items. PostgreSQL refuses the ISO 8601
-    text of a negative one, such as ``-PT1H``.
+    Text in its place skips the item type's own conversion. ``UTCDateTime``
+    then keeps a datetime's offset, and PostgreSQL refuses the ISO 8601 text of
+    a negative ``timedelta``, such as ``-PT1H``.
     """
     column_type = getattr(column, "type", None)
     return isinstance(column_type, sa_types.ARRAY) and isinstance(
-        column_type.item_type, sa_types.Interval
+        column_type.item_type,
+        (
+            UTCDateTime,
+            sa_types.DateTime,
+            sa_types.Date,
+            sa_types.Time,
+            sa_types.Interval,
+            sa_types.Numeric,
+        ),
     )
 
 
 def _stores_json_form(column: typing.Any) -> bool:
-    """Return whether ``column`` is a JSON or array column that holds items in JSON form."""
+    """Return whether ``column`` holds list items in JSON form, as JSON or as an array."""
     return isinstance(
         getattr(column, "type", None), (sa_types.ARRAY, sa_types.JSON, MSSQLJSON)
-    ) and not _is_interval_array(column)
+    ) and not _is_native_array(column)
+
+
+def _utc_items(value: typing.Any) -> typing.Any:
+    """Return ``value`` with each datetime in it converted to UTC.
+
+    A save and a filter both apply it, because JSON text compares as text and
+    equal instants need one offset.
+    """
+    if isinstance(value, _datetime):
+        return ensure_utc_aware(value).astimezone(UTC)
+    if isinstance(value, (list, tuple)):
+        return [_utc_items(item) for item in value]
+    return value
 
 
 def _bind_value_for(column: typing.Any, value: typing.Any) -> typing.Any:
@@ -894,7 +916,9 @@ def _bind_value_for(column: typing.Any, value: typing.Any) -> typing.Any:
     ``value`` comes back unchanged.
     """
     if _stores_json_form(column):
-        return json_form(value) if isinstance(value, (list, tuple, bytes)) else value
+        if not isinstance(value, (list, tuple, bytes)):
+            return value
+        return json_form(_utc_items(value))
     # SQLAlchemy infers a ``Uuid`` bind type for a bare ``UUID``. That type
     # renders 32 hex digits on SQLite and MySQL and a native uuid on PostgreSQL,
     # and none of these equals the hyphenated string a string column holds.
@@ -2830,12 +2854,12 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
             # A shadow field has no ``as_dict`` form of its own.
             if isinstance(attr_obj, _ShadowField):
                 attr_obj = attr_obj.field_obj
-            if _is_interval_array(columns.get(key)):
+            if _is_native_array(columns.get(key)):
                 continue
             if (isinstance(attr_obj, ValueObjectList) and value) or (
                 hasattr(attr_obj, "as_dict") and isinstance(value, (list, tuple))
             ):
-                item_dict[key] = attr_obj.as_dict(value)
+                item_dict[key] = attr_obj.as_dict(_utc_items(value))
             elif _is_value_object_dict(attr_obj, value):
                 # A dict of value objects is stored as plain dicts.
                 item_dict[key] = attr_obj.as_dict(value)

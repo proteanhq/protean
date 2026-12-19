@@ -25,7 +25,7 @@ def _setup_domain():
             ProviderCustomModel,
             User,
         )
-        from .test_array_datatype import ArrayUser, IntegerArrayUser
+        from .test_array_datatype import ArrayUser, BytesArrayUser, IntegerArrayUser
         from .test_fieldspec_array_content_type import (
             DictListAggregate,
             FloatListAggregate,
@@ -36,6 +36,7 @@ def _setup_domain():
         from .test_lookups import GenericPostgres
 
         domain.register(ArrayUser)
+        domain.register(BytesArrayUser)
         domain.register(DictListAggregate)
         domain.register(FloatListAggregate)
         domain.register(GenericPostgres)
@@ -54,6 +55,7 @@ def _setup_domain():
         domain.init(traverse=False)
 
         domain.repository_for(ArrayUser)._dao
+        domain.repository_for(BytesArrayUser)._dao
         domain.repository_for(DictListAggregate)._dao
         domain.repository_for(FloatListAggregate)._dao
         domain.repository_for(GenericPostgres)._dao

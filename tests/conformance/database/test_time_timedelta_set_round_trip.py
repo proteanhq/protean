@@ -1,6 +1,7 @@
 """``time``, ``timedelta`` and ``set`` fields round-trip and filter on every database adapter."""
 
-from datetime import time, timedelta
+from datetime import UTC, date, datetime, time, timedelta, timezone
+from decimal import Decimal
 
 import pytest
 
@@ -51,6 +52,10 @@ class Basket(Aggregate):
     weights: set[float] = field(default_factory=set)
     keys: set[bytes] = field(default_factory=set)
     chunks: list[bytes] = field(default_factory=list)
+    stamps: list[datetime] = field(default_factory=list)
+    moments: set[datetime] = field(default_factory=set)
+    days: set[date] = field(default_factory=set)
+    rates: list[Decimal] = field(default_factory=list)
     labels = ValueObjectField(Labels)
 
 
@@ -341,6 +346,9 @@ def test_a_set_filter_matches_an_equal_set_with_the_other_zero_sign(test_domain,
         ("gaps", {timedelta(hours=-1), timedelta(days=2)}, {timedelta(days=2)}),
         ("laps", [timedelta(days=2), timedelta(hours=-1)], [timedelta(days=2)]),
         ("keys", {b"\xff\x00", b"a"}, {b"a"}),
+        ("stamps", [datetime(2026, 1, 1, 9, tzinfo=UTC)], [datetime(2026, 1, 2)]),
+        ("days", {date(2026, 1, 2), date(2026, 1, 1)}, {date(2026, 1, 1)}),
+        ("rates", [Decimal("1.5"), Decimal(-2)], [Decimal("1.5")]),
     ],
 )
 def test_a_filter_by_a_whole_set_or_list_matches_the_equal_one(
@@ -357,20 +365,27 @@ def test_a_filter_by_a_whole_set_or_list_matches_the_equal_one(
     assert [item.id for item in items] == [basket.id]
 
 
-@pytest.mark.requires(
-    DatabaseCapabilities.CRUD,
-    DatabaseCapabilities.FILTER,
-    DatabaseCapabilities.NATIVE_ARRAY,
-)
-def test_an_any_filter_matches_one_bytes_item(test_domain, db):
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
+@pytest.mark.parametrize(("name", "container"), [("stamps", list), ("moments", set)])
+def test_a_filter_matches_equal_instants_with_another_offset(
+    test_domain, db, name, container
+):
+    skip_without_whole_set_filter(test_domain)
     repo = test_domain.repository_for(Basket)
-    basket = Basket(keys={b"\xff\x00", b"a"})
-    repo.add(basket)
-    repo.add(Basket(keys={b"a"}))
+    in_utc = datetime(2026, 1, 1, 9, tzinfo=UTC)
+    in_another_zone = datetime(2026, 1, 1, 11, tzinfo=timezone(timedelta(hours=2)))
+    saved_in_utc = Basket(**{name: container([in_utc])})
+    saved_in_another_zone = Basket(**{name: container([in_another_zone])})
+    repo.add(saved_in_utc)
+    repo.add(saved_in_another_zone)
 
-    items = repo._dao.query.filter(keys__any=b"\xff\x00").all().items
+    for value in (in_utc, in_another_zone):
+        items = repo._dao.query.filter(**{name: container([value])}).all().items
 
-    assert [item.id for item in items] == [basket.id]
+        assert {item.id for item in items} == {
+            saved_in_utc.id,
+            saved_in_another_zone.id,
+        }
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
