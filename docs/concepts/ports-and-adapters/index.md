@@ -58,10 +58,12 @@ and the reasons for it.
 
 ## In-Memory Adapters
 
-Every port ships with a **complete in-memory implementation** that is active by
-default. Each one implements the full Port (CRUD,
-filtering, sorting, stream reads, consumer groups, data reset) using Python
-data structures instead of external services. You can develop and test your
+Every port ships with an **in-memory adapter** that is active by default.
+Each one implements the members its Port requires, using Python data
+structures instead of external services. An in-memory adapter can declare
+fewer capability flags than a real adapter. The in-memory event store, for
+example, declares no consumer groups and raises `NotSupportedError` when a
+read asks for one. You can develop and test your
 whole domain model without any infrastructure running.
 
 Because memory adapters and real adapters implement the same Port, you can
@@ -201,8 +203,10 @@ specific to its technology.
 - **Built-in adapters:** `inline`, `redis` and `redis_pubsub`
 
 A broker adapter publishes messages to streams and reads them back for
-consumer groups. The `Broker` service retries a publish, read, `ack` or
-`nack` call once after an error whose message names a connection problem.
+consumer groups. After an error whose message names a connection problem,
+the `Broker` service asks the adapter to reconnect. When the reconnect
+succeeds, the service runs the publish, read, `ack` or `nack` call once more.
+When the reconnect fails, the service raises the original error.
 The service checks the adapter's capability flags before a call that needs
 one.
 
