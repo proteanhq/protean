@@ -161,9 +161,9 @@ def _check_body(
 def verify(adapter: EventStorePort) -> IntegrityReport:
     """Check the store's internal invariants and report every violation.
 
-    Reads the whole store through ``$all``. Then reads the snapshot of each
-    stream whose snapshot ``$all`` left out. It skips ``:snapshot-`` streams
-    and streams with no ``-`` in their name. Changes nothing. Checks that:
+    Reads the whole store through ``$all``. Then reads each snapshot stream
+    that ``snapshot_streams()`` lists and ``$all`` left out. Changes nothing.
+    Checks that:
 
     - every row carries ``id``, ``stream_name`` and ``position``,
     - each stream's ``position`` runs from 0 with no gaps,
@@ -178,7 +178,13 @@ def verify(adapter: EventStorePort) -> IntegrityReport:
     NULL or non-object body or a snapshot with a non-integer ``_version``,
     is reported as a violation and never skipped. A NULL or non-object body
     is reported as ``malformed_message`` and still counts as its stream's
-    position.
+    position. A row the adapter cannot decode, such as invalid JSON in a
+    SQLite column, makes the adapter's read raise, and ``verify`` raises.
+
+    A snapshot read apart from ``$all`` adds nothing to ``message_count`` or
+    ``stream_count``. Events a Unit of Work holds until commit are not in the
+    store, so a snapshot written in the same Unit of Work can read as ahead of
+    its stream.
     """
     violations: list[IntegrityViolation] = []
 
@@ -190,6 +196,9 @@ def verify(adapter: EventStorePort) -> IntegrityReport:
     stream_head: dict[str, int] = {}
     # Per snapshot stream: the ``_version`` of its most recent snapshot.
     snapshot_version: dict[str, int] = {}
+    # Every snapshot stream the scan returned, including one with a malformed
+    # row, which never reaches ``stream_head``.
+    scanned_snapshots: set[str] = set()
 
     message_count = 0
     # Scan raw rows: ``read_all`` leaves out snapshot rows and raises on
@@ -212,6 +221,8 @@ def verify(adapter: EventStorePort) -> IntegrityReport:
         if violation is not None:
             violations.append(violation)
         prev_global_position = global_position
+        if isinstance(stream, str) and _SNAPSHOT_MARKER in stream:
+            scanned_snapshots.add(stream)
 
         # The remaining checks need the required fields. On a row without them,
         # the checks would crash or report a false gap.
@@ -240,9 +251,11 @@ def verify(adapter: EventStorePort) -> IntegrityReport:
             violations.append(violation)
 
     violations.extend(
-        _unscanned_snapshot_violations(adapter, stream_head, snapshot_version, seen_ids)
+        _unscanned_snapshot_violations(
+            adapter, scanned_snapshots, snapshot_version, seen_ids
+        )
     )
-    violations.extend(_snapshot_violations(snapshot_version, stream_head))
+    violations.extend(_snapshot_violations(adapter, snapshot_version, stream_head))
 
     return IntegrityReport(
         message_count=message_count,
@@ -343,25 +356,24 @@ def _duplicate_id_violation(
 
 def _unscanned_snapshot_violations(
     adapter: EventStorePort,
-    stream_head: dict[str, int],
+    scanned_snapshots: set[str],
     snapshot_version: dict[str, int],
     seen_ids: set[str],
 ) -> list[IntegrityViolation]:
-    """Check the snapshot of each stream the scan saw without one.
+    """Check each snapshot stream the store lists that the scan did not return.
 
     A store that keeps snapshots apart from its events, such as the sql event
     store, leaves them out of ``$all``. Records a well-formed snapshot in
     ``snapshot_version`` for the head check.
     """
     violations: list[IntegrityViolation] = []
-    for stream in list(stream_head):
-        category, dash, identifier = stream.partition("-")
-        if _SNAPSHOT_MARKER in stream or not dash:
-            continue
-        snapshot_stream = f"{category}{_SNAPSHOT_MARKER}{identifier}"
-        if snapshot_stream in stream_head:
+    for snapshot_stream in adapter.snapshot_streams():
+        # The scan already checked a snapshot it returned. Reading it again
+        # would report it twice.
+        if snapshot_stream in scanned_snapshots:
             continue
         row = adapter.get_last_stream_message(snapshot_stream)
+        # A ``clear()`` between the listing and this read leaves no row to check.
         if row is None:
             continue
         violation = _missing_fields_violation(row, snapshot_stream, row.get("position"))
@@ -380,6 +392,7 @@ def _unscanned_snapshot_violations(
 
 
 def _snapshot_violations(
+    adapter: EventStorePort,
     snapshot_version: dict[str, int],
     stream_head: dict[str, int],
 ) -> list[IntegrityViolation]:
@@ -388,7 +401,13 @@ def _snapshot_violations(
     for snap_stream, version in snapshot_version.items():
         category, _, identifier = snap_stream.partition(_SNAPSHOT_MARKER)
         aggregate_stream = f"{category}-{identifier}"
-        head = stream_head.get(aggregate_stream, -1)
+        head = stream_head.get(aggregate_stream)
+        if head is None:
+            # A write during the scan can add the aggregate stream after the
+            # scan passed it, so read its head before calling it absent.
+            last = adapter.get_last_stream_message(aggregate_stream)
+            position = last.get("position") if last is not None else None
+            head = position if isinstance(position, int) else -1
         if version > head:
             violations.append(
                 IntegrityViolation(

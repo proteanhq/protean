@@ -197,6 +197,26 @@ class MessageDBStore(EventStorePort):
         return identifiers
 
     @override
+    def snapshot_streams(self) -> list[str]:
+        # The client lists stream ids within one category only.
+        pool = self.get_connection().connection_pool
+        conn = pool.get_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "SELECT DISTINCT stream_name FROM message_store.messages "
+                    "WHERE stream_name LIKE %s",
+                    ("%:snapshot-%",),
+                )
+                names = [row[0] for row in cursor.fetchall()]
+            conn.rollback()
+        finally:
+            pool.release(conn)
+        # Sorted in Python: a database collation can order punctuation
+        # differently from code-point order.
+        return sorted(names)
+
+    @override
     def ping(self) -> bool:
         """Run ``SELECT 1`` on a pooled connection.
 

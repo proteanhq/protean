@@ -21,6 +21,9 @@ from protean.utils.globals import _domain_now
 if TYPE_CHECKING:
     from protean.domain import Domain
 
+# A stream name that holds this text is a snapshot stream.
+_SNAPSHOT_MARKER = ":snapshot-"
+
 
 def _in_category(stream_name: str, category: str) -> bool:
     """Return whether ``stream_name`` belongs to ``category``.
@@ -185,6 +188,11 @@ class MemoryEventStore(EventStorePort):
             if sep and ident:
                 identifiers.add(ident)
         return sorted(identifiers)
+
+    @override
+    def snapshot_streams(self) -> list[str]:
+        with self._lock:
+            return sorted(name for name in self._streams if _SNAPSHOT_MARKER in name)
 
     @override
     def ping(self) -> bool:

@@ -28,6 +28,8 @@ The adapter implements these members:
 - the matching reads of the newest row: `get_last_stream_message`,
   `get_last_category_message` and `get_last_message`
 - `stream_ids`, which lists the stream identifiers in a category
+- `snapshot_streams`, which lists the names of every snapshot stream in the
+  store, sorted and each listed once
 - `ping`, `health` and `get_connection` for connection checks
 - `clear`, which deletes every message, for test runs only
 

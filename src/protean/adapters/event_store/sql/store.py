@@ -948,6 +948,25 @@ class SqlEventStore(EventStorePort):
         identifiers.discard("")
         return sorted(identifiers)
 
+    @override
+    def snapshot_streams(self) -> list[str]:
+        snapshots = self._snapshots
+        with self._reading() as conn:
+            names = (
+                conn.execute(
+                    select(snapshots.c.stream_name).where(
+                        snapshots.c.stream_name.contains(
+                            _SNAPSHOT_MARKER, autoescape=True
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+        # Sorted in Python: a database collation can order punctuation
+        # differently from code-point order.
+        return sorted(names)
+
     def _select_messages(self) -> Select[Any]:
         messages = self._messages
         return select(

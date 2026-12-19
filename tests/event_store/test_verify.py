@@ -72,6 +72,10 @@ class _ListStore(EventStorePort):
     def stream_ids(self, *args: Any, **kwargs: Any) -> list[str]:  # pragma: no cover
         raise NotImplementedError
 
+    def snapshot_streams(self) -> list[str]:
+        names = {m.get("stream_name") for m in self._messages}
+        return sorted(n for n in names if n and ":snapshot-" in n)
+
     def ping(self) -> bool:  # pragma: no cover
         raise NotImplementedError
 
@@ -613,6 +617,9 @@ class _SnapshotsApartStore(_ListStore):
         super().__init__(messages)
         self._snapshots = snapshots
 
+    def snapshot_streams(self) -> list[str]:
+        return sorted(self._snapshots)
+
     def get_last_stream_message(
         self, stream_name: str, *args: Any, **kwargs: Any
     ) -> dict[str, Any] | None:
@@ -656,3 +663,63 @@ def test_a_snapshot_read_apart_from_all_with_an_event_id_is_flagged():
     assert [(v.kind, v.stream) for v in report.violations] == [
         (ViolationKind.DUPLICATE_MESSAGE_ID, "test::user:snapshot-abc")
     ]
+
+
+def test_a_scanned_snapshot_without_an_id_is_reported_once():
+    snapshot = _msg(1, "test::user:snapshot-orphan", 0, data={"_version": 0})
+    del snapshot["id"]
+    store = _ListStore([snapshot])
+
+    report = verify(store)
+
+    assert [(v.kind, v.stream) for v in report.violations] == [
+        (ViolationKind.MALFORMED_MESSAGE, "test::user:snapshot-orphan")
+    ]
+
+
+class _ClearedSnapshotStore(_SnapshotsApartStore):
+    """Lists a snapshot stream that reads as ``None``, as after a ``clear()``."""
+
+    def snapshot_streams(self) -> list[str]:
+        return ["test::user:snapshot-abc"]
+
+
+def test_a_listed_snapshot_that_reads_as_none_is_skipped():
+    store = _ClearedSnapshotStore([_msg(1, "test::user-abc", 0)], {})
+
+    report = verify(store)
+
+    assert report.violations == ()
+
+
+class _LateWriteStore(_ListStore):
+    """Writes ``test::user-late`` after the ``$all`` scan has passed it."""
+
+    def get_all_messages(self, position: int = 0, limit: int = 1000) -> list[Any]:
+        rows = super().get_all_messages(position, limit)
+        return [m for m in rows if m["stream_name"] != "test::user-late"]
+
+
+@pytest.mark.parametrize(
+    "version, expected",
+    [
+        (1, []),
+        (3, [(ViolationKind.SNAPSHOT_AHEAD_OF_STREAM, "test::user:snapshot-late")]),
+    ],
+)
+def test_a_snapshot_checks_the_head_of_a_stream_written_after_the_scan(
+    version, expected
+):
+    store = _LateWriteStore(
+        [
+            _msg(1, "test::user-late", 0),
+            _msg(2, "test::user-late", 1),
+            _msg(3, "test::user:snapshot-late", 0, data={"_version": version}),
+        ]
+    )
+
+    report = verify(store)
+
+    assert [(v.kind, v.stream) for v in report.violations] == expected
+    if expected:
+        assert "head position 1 " in report.violations[0].detail
