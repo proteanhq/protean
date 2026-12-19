@@ -69,6 +69,27 @@ PRODUCT = (MODELS / "product.py").read_text(encoding="utf-8")
 PRODUCT_WITH_PRICE = (MODELS / "product_with_price.py").read_text(encoding="utf-8")
 
 
+# A ``Product`` whose ``sku`` is plain, then unique, then joined by a unique
+# ``code``.
+PRODUCT_WITH_SKU = (MODELS / "product_with_sku.py").read_text(encoding="utf-8")
+
+PRODUCT_WITH_UNIQUE_SKU = (MODELS / "product_with_unique_sku.py").read_text(
+    encoding="utf-8"
+)
+
+PRODUCT_WITH_UNIQUE_CODE = (MODELS / "product_with_unique_code.py").read_text(
+    encoding="utf-8"
+)
+
+# ``product_<field>_key`` for this field is 64 characters long: one over
+# PostgreSQL's limit, and exactly MySQL's.
+LONG_UNIQUE_FIELD = "stock_keeping_unit_code_long_enough_to_fill_the_name"
+
+PRODUCT_WITH_LONG_UNIQUE_FIELD = (
+    MODELS / "product_with_long_unique_field.py"
+).read_text(encoding="utf-8")
+
+
 def no_change_model(dialect: str) -> str:
     """Return a model with each index kind ``dialect`` supports and custom column types."""
     indexes = [
@@ -418,10 +439,7 @@ def assert_check_matches_at_head(project: MigrationsProject, dialect: str) -> No
     project.run_ok("migrate", "-m", "initial")
     project.run_ok("upgrade")
 
-    result = project.run("check")
-
-    assert result.exit_code == 0, result.output
-    assert result.stdout.strip() == "The database matches the table definitions."
+    assert_check_is_clean(project)
 
 
 def columns(url: str, table: str, schema: str | None = None) -> set[str]:
@@ -434,6 +452,69 @@ def columns(url: str, table: str, schema: str | None = None) -> set[str]:
         }
     finally:
         engine.dispose()
+
+
+def unique_constraints(url: str, table: str) -> dict[str | None, list[str]]:
+    """Return the columns of each unique constraint on ``table``, by name.
+
+    The identifier's unique constraint is left out. SQLite reports it unnamed.
+    """
+    engine = sqlalchemy.create_engine(url)
+    try:
+        return {
+            constraint["name"]: constraint["column_names"]
+            for constraint in sqlalchemy.inspect(engine).get_unique_constraints(table)
+            if constraint["column_names"] != ["id"]
+        }
+    finally:
+        engine.dispose()
+
+
+def migrate_unique_sku(project: MigrationsProject) -> Path:
+    """Bring ``product`` to head with a plain ``sku``, then make ``sku`` unique.
+
+    Returns the migration that adds the unique constraint, applied.
+    """
+    project.write(PRODUCT_WITH_SKU)
+    project.run_ok("init")
+    project.run_ok("migrate", "-m", "initial")
+    project.run_ok("upgrade")
+
+    project.write(PRODUCT_WITH_UNIQUE_SKU)
+    project.run_ok("migrate", "-m", "unique sku")
+    project.run_ok("upgrade")
+    return next(v for v in project.versions() if "unique_sku" in v.name)
+
+
+def migrate_long_unique_field(project: MigrationsProject) -> Path:
+    """Bring ``product`` to head, then add a unique field with a long name.
+
+    Returns the migration that adds the field, applied.
+    """
+    project.write(PRODUCT_WITH_SKU)
+    project.run_ok("init")
+    project.run_ok("migrate", "-m", "initial")
+    project.run_ok("upgrade")
+
+    project.write(PRODUCT_WITH_LONG_UNIQUE_FIELD)
+    project.run_ok("migrate", "-m", "long field")
+    project.run_ok("upgrade")
+    return next(v for v in project.versions() if "long_field" in v.name)
+
+
+def assert_check_is_clean(project: MigrationsProject) -> None:
+    result = project.run("check")
+    assert result.exit_code == 0, result.output
+    assert result.stdout.strip() == "The database matches the table definitions."
+
+
+def setup_and_stamp_head(project: MigrationsProject, model: str) -> None:
+    """Create the tables with ``db setup``, then stamp the database at head."""
+    project.write(model)
+    project.run_ok("init")
+    project.run_ok("migrate", "-m", "initial")
+    project.run_ok("setup")
+    project.alembic("-c", "migrations/alembic.ini", "stamp", "head")
 
 
 def table_names(url: str, schema: str | None = None) -> set[str]:

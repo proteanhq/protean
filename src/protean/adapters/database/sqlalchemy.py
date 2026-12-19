@@ -996,12 +996,28 @@ def _null_sort_key(column: typing.Any) -> typing.Any:
     return case((column.is_(None), literal_column("1")), else_=literal_column("0"))
 
 
-def _fit_identifier(name: str, max_length: int) -> str:
-    """Return ``name``, shortened and suffixed with its hash when over ``max_length``."""
-    if len(name) <= max_length:
+def _fit_identifier(name: str, max_length: int, *, in_bytes: bool = False) -> str:
+    """Return ``name``, shortened and suffixed with its hash when over ``max_length``.
+
+    With ``in_bytes``, ``max_length`` counts UTF-8 bytes, and the name is cut
+    at a character boundary.
+    """
+    encoded = name.encode()
+    if (len(encoded) if in_bytes else len(name)) <= max_length:
         return name
-    digest = hashlib.sha1(name.encode(), usedforsecurity=False).hexdigest()[:8]
-    return f"{name[: max_length - len(digest) - 1]}_{digest}"
+    digest = hashlib.sha1(encoded, usedforsecurity=False).hexdigest()[:8]
+    keep = max_length - len(digest) - 1
+    if in_bytes:
+        return f"{encoded[:keep].decode(errors='ignore')}_{digest}"
+    return f"{name[:keep]}_{digest}"
+
+
+def _max_identifier_length(dialect: typing.Any) -> int:
+    """Return the longest identifier the server of ``dialect`` accepts."""
+    # SQLAlchemy reports 255 for MySQL and MariaDB, and both servers allow 64.
+    if dialect.name in ("mysql", "mariadb") or getattr(dialect, "is_mariadb", False):
+        return _MYSQL_MAX_IDENTIFIER_LENGTH
+    return int(dialect.max_identifier_length)
 
 
 def _null_sort_dialect(
@@ -1095,12 +1111,7 @@ def _add_null_sort_indexes(model_cls: typing.Any, raw_names: set[str]) -> None:
     entity_cls = model_cls.__dict__["meta_"].part_of
     table = model_cls.__table__
     attr_for = _attribute_map(entity_cls)
-    # SQLAlchemy reports 255 for MySQL and MariaDB, and both servers allow 64.
-    max_length = (
-        _MYSQL_MAX_IDENTIFIER_LENGTH
-        if dialect_name in ("mysql", "mariadb")
-        else engine_dialect.max_identifier_length
-    )
+    max_length = _max_identifier_length(engine_dialect)
 
     def column_for(field_name: str) -> typing.Any:
         return table.c[attr_for.get(field_name, field_name)]

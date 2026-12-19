@@ -15,15 +15,22 @@ from protean.port.database import DatabaseCapabilities
 from tests.support.migrations import (
     PRODUCT,
     PRODUCT_WITH_PRICE,
+    PRODUCT_WITH_SKU,
+    PRODUCT_WITH_UNIQUE_CODE,
+    PRODUCT_WITH_UNIQUE_SKU,
     MigrationsProject,
+    assert_check_is_clean,
     assert_no_change_at_head,
     assert_raw_indexes_migrate,
     columns,
     make_project,
     migrate_add_field_and_upgrade,
+    migrate_unique_sku,
     raw_index_model,
     row_count,
+    setup_and_stamp_head,
     table_names,
+    unique_constraints,
 )
 
 pytestmark = [pytest.mark.sqlite, pytest.mark.no_test_domain]
@@ -507,3 +514,68 @@ class TestPlainAlembic:
         assert completed.returncode == 0, completed.stderr
         assert "CREATE TABLE product" in completed.stdout
         assert not unreachable.parent.exists()
+
+
+class TestUniqueConstraintNames:
+    def test_a_field_made_unique_gets_a_named_constraint(self, project, database):
+        migration = migrate_unique_sku(project)
+
+        source = migration.read_text(encoding="utf-8")
+        assert "create_unique_constraint('product_sku_key', ['sku'])" in source
+        assert "drop_constraint('product_sku_key', type_='unique')" in source
+        assert unique_constraints(sqlite_url(database), "product") == {
+            "product_sku_key": ["sku"]
+        }
+        assert_check_is_clean(project)
+        result = project.run_ok("migrate", "-m", "nothing")
+        assert "No changes detected; no migration written." in result.output
+
+    def test_the_downgrade_drops_the_constraint(self, project, database):
+        migrate_unique_sku(project)
+
+        project.run_ok("downgrade", "-1")
+
+        assert unique_constraints(sqlite_url(database), "product") == {}
+        project.run_ok("upgrade")
+        assert unique_constraints(sqlite_url(database), "product") == {
+            "product_sku_key": ["sku"]
+        }
+
+    def test_a_field_no_longer_unique_drops_the_constraint(self, project, database):
+        migrate_unique_sku(project)
+        project.write(PRODUCT_WITH_SKU)
+
+        project.run_ok("migrate", "-m", "plain sku")
+        project.run_ok("upgrade")
+
+        latest = next(v for v in project.versions() if "plain_sku" in v.name)
+        source = latest.read_text(encoding="utf-8")
+        # The name comes from the database, so Alembic marks it as final.
+        assert (
+            "drop_constraint(batch_op.f('product_sku_key'), type_='unique')" in source
+        )
+        assert unique_constraints(sqlite_url(database), "product") == {}
+        assert_check_is_clean(project)
+
+    def test_a_new_unique_field_gets_a_named_constraint(self, project, database):
+        start_at_head(project, PRODUCT_WITH_SKU)
+        project.write(PRODUCT_WITH_UNIQUE_CODE)
+
+        project.run_ok("migrate", "-m", "unique code")
+        project.run_ok("upgrade")
+
+        latest = next(v for v in project.versions() if "unique_code" in v.name)
+        source = latest.read_text(encoding="utf-8")
+        assert "create_unique_constraint('product_code_key', ['code'])" in source
+        assert "drop_constraint('product_code_key', type_='unique')" in source
+        assert unique_constraints(sqlite_url(database), "product") == {
+            "product_code_key": ["code"]
+        }
+        assert_check_is_clean(project)
+
+    def test_a_database_from_setup_matches_at_head(self, project, database):
+        setup_and_stamp_head(project, PRODUCT_WITH_UNIQUE_SKU)
+
+        # ``db setup`` leaves the model's constraint unnamed.
+        assert unique_constraints(sqlite_url(database), "product") == {None: ["sku"]}
+        assert_check_is_clean(project)
