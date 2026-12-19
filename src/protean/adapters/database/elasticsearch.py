@@ -60,7 +60,7 @@ from protean.exceptions import (
 from protean.fields.association import _ReferenceField
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import _ShadowField
-from protean.fields.resolved import ResolvedField, enum_value_type
+from protean.fields.resolved import ResolvedField, _without_optional, enum_value_type
 from protean.infra.database import owns
 from protean.infra.registry import databases
 from protean.port.dao import BoundedDeletePort, DAOPort, LookupPort
@@ -129,7 +129,8 @@ def _held_time_type(field_obj: _Any) -> type | None:
     """Return ``time`` or ``timedelta`` when ``field_obj`` holds one, else ``None``.
 
     The field holds one alone, as the item of a list or set, or as the value of
-    a dict. A shadow field answers for the field it stands for.
+    a dict, each of which can be Optional. A shadow field answers for the field
+    it stands for.
     """
     if isinstance(field_obj, _ShadowField):
         field_obj = field_obj.field_obj
@@ -137,7 +138,7 @@ def _held_time_type(field_obj: _Any) -> type | None:
         return None
     python_type = _resolve_python_type(field_obj)
     if python_type in (list, set, dict):
-        python_type = field_obj.content_type
+        python_type = _without_optional(field_obj.content_type)
     return python_type if python_type in (_time, _timedelta) else None
 
 
