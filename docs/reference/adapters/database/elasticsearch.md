@@ -122,8 +122,11 @@ aggregate. Each Protean field type is mapped to an appropriate
 | `Boolean` | `boolean` | |
 | `DateTime` | `date` | |
 | `Date` | `date` | |
+| annotated `datetime.time` | `keyword` | Holds the ISO 8601 text, such as `09:30:00` |
+| annotated `datetime.timedelta` | `long` | Holds the whole number of microseconds |
 | `Dict` | *(dynamic)* | Uses ES dynamic mapping |
 | `List` | *(dynamic)* | Uses ES dynamic mapping |
+| annotated `set[T]` | *(dynamic)* | Holds the set as a list |
 | `ValueObjectList` | `nested` | Nested objects |
 
 A string field with a `max_length` of 8191 or less maps to `keyword`. It

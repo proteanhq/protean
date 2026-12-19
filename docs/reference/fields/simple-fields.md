@@ -232,6 +232,44 @@ stamp. If one fails, the save is aborted with a `ValidationError` whose
 See [Track Audit and Lifecycle Fields](../../patterns/track-audit-fields.md) for
 the full recipe (abstract base + timestamps + `created_by`/`updated_by`).
 
+## Time and timedelta
+
+A field annotated `datetime.time` holds a time of day. A field annotated
+`datetime.timedelta` holds a duration, which can be negative. Neither has a
+field class of its own.
+
+```python
+# fragment
+from datetime import time, timedelta
+
+
+class DeliverySlot(Aggregate):
+    opens: time
+    length: timedelta
+```
+
+Each database stores both types to the microsecond:
+
+| Database | `time` column | `timedelta` column |
+|---|---|---|
+| PostgreSQL | `TIME WITHOUT TIME ZONE` | `INTERVAL` |
+| SQLite | `TIME` | `DATETIME`, holding the offset from 1970-01-01 |
+| MySQL and MariaDB | `TIME(6)` | `DATETIME(6)`, holding the offset from 1970-01-01 |
+| SQL Server | `TIME` | `DATETIME2`, holding the offset from 1970-01-01 |
+| Elasticsearch | `keyword`, holding the ISO 8601 text | `long`, holding the whole number of microseconds |
+
+On SQLite, MySQL, MariaDB and SQL Server, 1970-01-01 plus the duration must
+fall in the years 1 to 9999. A save of a longer duration raises
+`TransactionError`, whose message names the `OverflowError`.
+
+A filter compares the values as times and durations on every database. So
+`length__gt=timedelta(hours=1, minutes=30)` matches a ten-hour slot.
+
+The field accepts a `time` with a `tzinfo`. A SQL column drops the offset on
+save, so the value loads back naive. Elasticsearch keeps the offset in the
+stored text. A range filter compares that text, so it can return the wrong
+matches for an aware `time`.
+
 ## Boolean
 
 A `True`/`False` field.

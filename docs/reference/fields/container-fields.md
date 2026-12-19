@@ -210,6 +210,35 @@ Each in-place call copies the field's whole value and runs its checks. A loop
 of many calls on a long list takes longer than one assignment of the final
 list.
 
+## `set[T]`
+
+A field annotated `set[T]` holds a set of items of type `T`. It has no field
+class of its own.
+
+```python
+# fragment
+class Product(Aggregate):
+    tags: set[str] = field(default_factory=set)
+```
+
+A database stores the set as a list, in the column a `list[T]` field takes:
+
+| Database | Column |
+|---|---|
+| PostgreSQL | `ARRAY` of the item type |
+| SQLite and MySQL | `JSON` |
+| MariaDB | `LONGTEXT` holding JSON |
+| SQL Server | `NVARCHAR` holding JSON |
+| Elasticsearch | the dynamic mapping |
+
+The stored list holds the items in sorted order, so two equal sets store the
+same list. Items that do not compare with each other are sorted by their
+`repr`. The field loads the list back as a `set`.
+
+A JSON column holds only items that JSON can hold. A set of `time` or
+`timedelta` items fails to save on SQLite, MySQL, MariaDB and SQL Server, as a
+list of them does.
+
 ## `Dict`
 
 A field that represents a dictionary.

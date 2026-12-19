@@ -119,17 +119,17 @@ class ResolvedField:
 
     @property
     def content_type(self) -> type | None:
-        """Return the item type of a list, or the value type of a dict.
+        """Return the item type of a list or a set, or the value type of a dict.
 
         It returns ``None`` for any other type. It removes an Optional wrapper
         first. The SQLAlchemy adapter picks the ``ARRAY`` item type from it, such as
-        ``ARRAY(Integer)`` for ``list[int]``. The IR and schema output read the value
-        type of a dict of value objects from it.
+        ``ARRAY(Integer)`` for ``list[int]`` or ``set[int]``. The IR and schema
+        output read the value type of a dict of value objects from it.
         """
         python_type = _without_optional(self._python_type)
         origin = typing.get_origin(python_type)
         type_args = typing.get_args(python_type)
-        if origin is list:
+        if origin in (list, set):
             if not type_args:
                 return None
             # A length bound on each item, as in ``list[str]``, leaves the item type.
@@ -438,9 +438,9 @@ def serialize_custom_value(field_obj: Any, value: Any) -> Any:
     * An identifier field gives ``value`` unchanged.
     * Any other field gives an Enum member's value and a ``UUID``'s RFC 4122
       text, and converts each item of a list or tuple and each value of a dict
-      the same way. A filter string becomes the same canonical text when it
-      parses as a UUID and the field holds a ``uuid.UUID``, alone, as a list
-      item or as a dict value.
+      the same way. A set gives a sorted list of its converted items. A filter
+      string becomes the same canonical text when it parses as a UUID and the
+      field holds a ``uuid.UUID``, alone, as a list item or as a dict value.
     * Any other value, and the value of a field that is not a
       ``ResolvedField``, such as a link to another entity, comes back unchanged.
 
@@ -489,6 +489,13 @@ def _stored_form(value: Any, *, canonical_uuid_text: bool) -> Any:
             _stored_form(item, canonical_uuid_text=canonical_uuid_text)
             for item in value
         ]
+    if isinstance(value, (set, frozenset)):
+        return _sorted_items(
+            [
+                _stored_form(item, canonical_uuid_text=canonical_uuid_text)
+                for item in value
+            ]
+        )
     if isinstance(value, tuple):
         return tuple(
             _stored_form(item, canonical_uuid_text=canonical_uuid_text)
@@ -500,3 +507,15 @@ def _stored_form(value: Any, *, canonical_uuid_text: bool) -> Any:
             for key, item in value.items()
         }
     return value
+
+
+def _sorted_items(items: list[Any]) -> list[Any]:
+    """Return ``items`` sorted, by their repr when the items do not compare.
+
+    Two equal sets can iterate in different orders, so a set is stored in a
+    fixed order for its exact filter to match the stored list.
+    """
+    try:
+        return sorted(items)
+    except TypeError:
+        return sorted(items, key=repr)
