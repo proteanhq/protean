@@ -1,7 +1,12 @@
+import threading
+from collections.abc import Callable
+
 import pytest
 
 from protean import Aggregate, UnitOfWork
-from protean.fields import Integer, String
+from protean.exceptions import ExpectedVersionError
+from protean.fields import Dict, Integer, List, String
+from protean.utils.query import Q
 from tests.shared import provider_adapter
 
 
@@ -10,9 +15,16 @@ class Product(Aggregate):
     price: Integer()
 
 
+class Catalog(Aggregate):
+    name: String(max_length=100, required=True)
+    tags: List(content_type=String)
+    attributes: Dict()
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Product)
+    test_domain.register(Catalog)
 
 
 def test_memory_session_uses_existing_uow_session(test_domain):
@@ -133,3 +145,167 @@ def test_memory_session_isolation_with_multiple_providers(test_domain):
         assert "default" in uow._sessions
         assert "secondary" in uow._sessions
         assert uow._sessions["default"] is not uow._sessions["secondary"]
+
+
+def _in_another_session(test_domain, change: Callable[[], None]) -> None:
+    """Run ``change`` on another thread, outside any Unit of Work, and wait for it."""
+    errors: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            with test_domain.domain_context():
+                change()
+        except BaseException as exc:
+            errors.append(exc)
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(timeout=10)
+    assert not thread.is_alive()
+    assert errors == []
+
+
+def _stored_product(test_domain, name="Laptop", price=1000) -> str:
+    product = Product(name=name, price=price)
+    test_domain.repository_for(Product).add(product)
+    return product.id
+
+
+def _change_price(test_domain, product_id: str, price: int) -> None:
+    def change() -> None:
+        repo = test_domain.repository_for(Product)
+        product = repo.get(product_id)
+        product.price = price
+        repo.add(product)
+
+    _in_another_session(test_domain, change)
+
+
+class TestUpdateAllInAUnitOfWork:
+    def test_the_exit_refuses_a_row_another_session_changed(self, test_domain):
+        product_id = _stored_product(test_domain)
+        dao = test_domain.repository_for(Product)._dao
+
+        with pytest.raises(ExpectedVersionError, match=product_id):
+            with UnitOfWork():
+                assert dao.update_all(Q(id=product_id), {"name": "Notebook"}) == 1
+                _change_price(test_domain, product_id, 1200)
+
+        stored = test_domain.repository_for(Product).get(product_id)
+        assert stored.name == "Laptop"
+        assert stored.price == 1200
+
+    def test_the_exit_refuses_a_row_another_session_deleted(self, test_domain):
+        product_id = _stored_product(test_domain)
+        dao = test_domain.repository_for(Product)._dao
+
+        def delete() -> None:
+            other_dao = test_domain.repository_for(Product)._dao
+            other_dao.delete(other_dao.get(product_id))
+
+        with pytest.raises(ExpectedVersionError, match=product_id):
+            with UnitOfWork():
+                assert dao.update_all(Q(id=product_id), {"name": "Notebook"}) == 1
+                _in_another_session(test_domain, delete)
+
+        assert dao.query.filter(id=product_id).all().total == 0
+
+    def test_the_exit_commits_when_no_other_session_wrote_the_row(self, test_domain):
+        product_id = _stored_product(test_domain)
+        dao = test_domain.repository_for(Product)._dao
+
+        with UnitOfWork():
+            assert dao.update_all(Q(id=product_id), {"name": "Notebook"}) == 1
+
+        stored = test_domain.repository_for(Product).get(product_id)
+        assert stored.name == "Notebook"
+        assert stored.price == 1000
+
+    def test_the_exit_commits_a_row_with_list_and_dict_fields(self, test_domain):
+        catalog = Catalog(name="Spring", tags=["new"], attributes={"season": "x"})
+        test_domain.repository_for(Catalog).add(catalog)
+        dao = test_domain.repository_for(Catalog)._dao
+
+        with UnitOfWork():
+            assert dao.update_all(Q(id=catalog.id), {"name": "Summer"}) == 1
+
+        stored = test_domain.repository_for(Catalog).get(catalog.id)
+        assert stored.name == "Summer"
+        assert stored.tags == ["new"]
+        assert stored.attributes == {"season": "x"}
+
+    def test_the_exit_commits_a_row_the_unit_of_work_inserted(self, test_domain):
+        dao = test_domain.repository_for(Product)._dao
+
+        with UnitOfWork():
+            product_id = _stored_product(test_domain)
+            assert dao.update_all(Q(id=product_id), {"name": "Notebook"}) == 1
+
+        stored = test_domain.repository_for(Product).get(product_id)
+        assert stored.name == "Notebook"
+
+    def test_the_exit_commits_a_row_the_unit_of_work_saved_first(self, test_domain):
+        product_id = _stored_product(test_domain)
+        repo = test_domain.repository_for(Product)
+
+        with UnitOfWork():
+            product = repo.get(product_id)
+            product.price = 1100
+            repo.add(product)
+            assert repo._dao.update_all(Q(id=product_id), {"name": "Notebook"}) == 1
+
+        stored = repo.get(product_id)
+        assert stored.name == "Notebook"
+        assert stored.price == 1100
+
+    def test_the_first_recorded_row_wins_over_a_second_update_all(self, test_domain):
+        product_id = _stored_product(test_domain)
+        dao = test_domain.repository_for(Product)._dao
+
+        with pytest.raises(ExpectedVersionError, match=product_id):
+            with UnitOfWork():
+                assert dao.update_all(Q(id=product_id), {"name": "Notebook"}) == 1
+                _change_price(test_domain, product_id, 1200)
+                assert dao.update_all(Q(id=product_id), {"name": "Netbook"}) == 1
+
+        stored = test_domain.repository_for(Product).get(product_id)
+        assert stored.name == "Laptop"
+        assert stored.price == 1200
+
+    def test_the_flush_refuses_and_releases_the_lock(self, test_domain):
+        product_id = _stored_product(test_domain)
+        dao = test_domain.repository_for(Product)._dao
+        provider = provider_adapter(test_domain, "default")
+        session = provider.get_session()
+
+        assert (
+            dao._adapter.update_all(session, Q(id=product_id), {"name": "Notebook"})
+            == 1
+        )
+        _change_price(test_domain, product_id, 1200)
+
+        with pytest.raises(ExpectedVersionError, match=product_id):
+            provider.flush(session)
+
+        # Another thread can take the lock, so the flush released it.
+        _change_price(test_domain, product_id, 1300)
+        assert test_domain.repository_for(Product).get(product_id).price == 1300
+
+    def test_a_rollback_clears_the_row_checks(self, test_domain):
+        product_id = _stored_product(test_domain)
+        dao = test_domain.repository_for(Product)._dao
+        provider = provider_adapter(test_domain, "default")
+        session = provider.get_session()
+
+        assert (
+            dao._adapter.update_all(session, Q(id=product_id), {"name": "Notebook"})
+            == 1
+        )
+        _change_price(test_domain, product_id, 1200)
+        session.rollback()
+
+        assert session._db["row_checks"] == {}
+        session.commit()
+        stored = test_domain.repository_for(Product).get(product_id)
+        assert stored.name == "Laptop"
+        assert stored.price == 1200

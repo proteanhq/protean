@@ -18,8 +18,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from protean import Aggregate, Event
+from protean import Aggregate, Event, UnitOfWork
 from protean.adapters.database.memory import MemorySession
+from protean.exceptions import ExpectedVersionError
 from protean.fields import Integer, String
 from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import PAGE_SIZE, Outbox, OutboxStatus
@@ -655,6 +656,45 @@ class TestAnOperatorChangeDoesNotOverlapAClaim:
             assert results["claimed"] == ["a"]
             assert stored.status == OutboxStatus.PROCESSING.value
             assert stored.locked_by == "worker-1"
+
+
+class TestAnOperatorChangeInAUnitOfWorkDoesNotOverwriteAClaim:
+    """Runs on the memory provider only, where ``update_all`` inside a Unit of Work writes a session copy."""
+
+    def test_the_commit_refuses_a_row_a_worker_changed(
+        self, test_domain, outbox_repo, now
+    ):
+        _insert(
+            outbox_repo,
+            _failed(_row("a", minute=0), next_retry_at=now - timedelta(minutes=1)),
+        )
+        row = _reload(outbox_repo, "a")
+        assert row.discard("poison") is True
+        results: dict[str, object] = {}
+
+        def worker() -> None:
+            with test_domain.domain_context():
+                repo = test_domain._get_outbox_repo("default")
+                [claimed] = repo.claim_batch("worker-1", limit=10)
+                claimed.mark_failed(RuntimeError("broker down again"))
+                repo.add(claimed)
+                results["claimed"] = claimed.message_id
+
+        with pytest.raises(ExpectedVersionError):
+            with UnitOfWork():
+                assert outbox_repo.save_operator_change(
+                    row, OutboxStatus.FAILED.value, 1
+                )
+                thread = threading.Thread(target=worker, name="worker", daemon=True)
+                thread.start()
+                thread.join(timeout=10)
+                assert not thread.is_alive()
+
+        assert results["claimed"] == "a"
+        stored = _reload(outbox_repo, "a")
+        assert stored.status == OutboxStatus.FAILED.value
+        assert stored.retry_count == 2
+        assert stored._version == 2
 
 
 def _halted(outbox_repo) -> list[tuple[str, str, str, str, int]]:

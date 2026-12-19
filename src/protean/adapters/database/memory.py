@@ -158,6 +158,25 @@ def _refuse_stale_versions(
             )
 
 
+def _refuse_changed_rows(
+    live: dict[str, typing.Any],
+    checks: dict[tuple[str, typing.Any], dict[str, typing.Any]],
+) -> None:
+    """Refuse a commit when a checked row in ``live`` changed or is gone.
+
+    Raises:
+        ExpectedVersionError: A row in ``checks`` no longer equals its
+            recorded form in ``live``.
+    """
+    for (schema, identifier), recorded in checks.items():
+        stored = live.get(schema, {}).get(identifier)
+        if stored != recorded:
+            raise ExpectedVersionError(
+                f"Row changed by another session "
+                f"(Schema: {schema}, Identifier: {identifier})"
+            )
+
+
 def _record_committed_versions(
     live: dict[str, typing.Any], checks: dict[tuple[str, typing.Any], int]
 ) -> None:
@@ -195,8 +214,9 @@ class MemorySession:
     Change records only through :meth:`write` and :meth:`delete`, which update
     the copy and record the change for :meth:`commit`.
 
-    :meth:`commit` checks each recorded version against the live store, then
-    merges only the changed records into it. A stale write raises
+    :meth:`commit` checks each recorded version, and each row ``update_all``
+    wrote, against the live store. It then merges only the changed records
+    into it. A stale write raises
     :class:`~protean.exceptions.ExpectedVersionError`. Sessions that change
     different records do not overwrite each other.
     """
@@ -211,6 +231,9 @@ class MemorySession:
     #   "delete". The last op per record wins.
     # - ``version_checks``: ``(schema, identifier)`` -> the ``_version`` the
     #   live store must still hold for the commit to apply.
+    # - ``row_checks``: ``(schema, identifier)`` -> the row as this session held
+    #   it before ``DictDAO.update_all`` wrote it. The live store must still
+    #   hold that row for the commit to apply.
     # - ``created``: the ``(schema, identifier)`` of each record this session
     #   inserted.
     # - ``if_absent``: ``(schema, identifier)`` -> a check of whether a live
@@ -253,6 +276,7 @@ class MemorySession:
                 "counters": self._provider._counters,
                 "ops": {},
                 "version_checks": {},
+                "row_checks": {},
                 "created": set(),
                 "if_absent": {},
                 "dropped": set(),
@@ -298,6 +322,21 @@ class MemorySession:
             return
         self._db["version_checks"].setdefault((schema, identifier), expected_version)
 
+    def record_row_check(
+        self, schema: str, identifier: typing.Any, row: dict[str, typing.Any]
+    ) -> None:
+        """Record the row the live store must still hold for the commit to apply.
+
+        The first row recorded for a record wins. The method skips a record
+        this session already wrote without a row check, such as a record it
+        inserted. The session copy of such a record holds this session's own
+        uncommitted write, which the live store does not hold.
+        """
+        key = (schema, identifier)
+        if key in self._db["ops"] and key not in self._db["row_checks"]:
+            return
+        self._db["row_checks"].setdefault(key, row)
+
     def write_if_absent(
         self,
         schema: str,
@@ -335,6 +374,7 @@ class MemorySession:
     def _clear_changeset(self) -> None:
         self._db["ops"].clear()
         self._db["version_checks"].clear()
+        self._db["row_checks"].clear()
         self._db["created"].clear()
         self._db["if_absent"].clear()
 
@@ -434,7 +474,7 @@ class MemorySession:
             self._db["dropped"].add((schema, identifier))
 
     def flush(self) -> None:
-        """Check the recorded versions and unique keys, and hold the provider lock.
+        """Check recorded versions, rows and unique keys, and hold the provider lock.
 
         The lock stays held until :meth:`commit`, :meth:`rollback` or
         :meth:`close`. Changes nothing in the store. A Unit of Work calls it
@@ -447,9 +487,10 @@ class MemorySession:
         it.
 
         Raises:
-            ExpectedVersionError: A recorded version is stale, or another
-                session committed the unique key of a ``*_if_absent`` row whose
-                aggregate holds events. The lock is released before the error
+            ExpectedVersionError: A recorded version is stale, another
+                session changed or deleted a row ``update_all`` wrote, or
+                another session committed the unique key of a ``*_if_absent``
+                row whose aggregate holds events. The lock is released before the error
                 propagates.
         """
         lock = self._db["lock"]
@@ -457,6 +498,7 @@ class MemorySession:
         try:
             live = self._provider._databases
             _refuse_stale_versions(live, self._db["version_checks"])
+            _refuse_changed_rows(live, self._db["row_checks"])
             # A flush only refuses. A drop here would let an event raised
             # after this flush, before the Unit of Work's own flush, reach the
             # event store with no row.
@@ -479,11 +521,12 @@ class MemorySession:
     def commit(self) -> None:
         """Validate optimistic-concurrency versions and merge changes to the store.
 
-        Runs the version checks and the merge together under the provider lock,
-        so the whole compare-and-set is atomic with respect to other sessions'
-        commits. A version mismatch raises :class:`ExpectedVersionError` and
-        leaves the live store untouched. Either way, the commit releases the
-        lock a passed :meth:`flush` holds.
+        Runs the version and row checks and the merge together under the
+        provider lock, so the whole compare-and-set is atomic with respect to
+        other sessions' commits. A version mismatch, or a row ``update_all``
+        wrote that another session changed or deleted, raises
+        :class:`ExpectedVersionError` and leaves the live store untouched.
+        Either way, the commit releases the lock a passed :meth:`flush` holds.
         """
         try:
             self._merge_into_live_store()
@@ -498,6 +541,7 @@ class MemorySession:
             self._db["dropped"].clear()
 
             _refuse_stale_versions(live, checks)
+            _refuse_changed_rows(live, self._db["row_checks"])
 
             # A write on this thread can commit a row's key after the flush.
             # The events are already appended here, so the commit drops the
@@ -596,14 +640,15 @@ class MemoryDatabase(RegisterLookupMixin, RawQueryDatabasePort):
 
     @override
     def flush(self, session: SessionProtocol) -> None:
-        """Check ``session``'s recorded versions and unique keys, and hold the provider lock.
+        """Run ``session``'s commit checks and hold the provider lock.
 
         The lock stays held until the session commits, rolls back or closes.
 
         Raises:
-            ExpectedVersionError: A recorded version is stale, or another
-                session committed the unique key of a ``*_if_absent`` row
-                whose aggregate holds events.
+            ExpectedVersionError: A recorded version is stale, another
+                session changed or deleted a row ``update_all`` wrote, or
+                another session committed the unique key of a
+                ``*_if_absent`` row whose aggregate holds events.
         """
         typing.cast(MemorySession, session).flush()
 
@@ -1224,6 +1269,9 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         with conn._db["lock"]:
             for key in items:
                 item = items[key]
+                # ``item`` is the session copy's own dict, which ``update``
+                # changes in place, so the check keeps a copy.
+                conn.record_row_check(self.schema_name, key, copy.deepcopy(item))
                 item.update(values)
                 self._advance_auto_counters(conn, item)
                 conn.write(self.schema_name, key, item)
@@ -1242,7 +1290,9 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         ``DAO.update_all`` takes the lock before its session copies the store.
         It holds the lock until the session commits. No claim can then commit between its
         match and its write. Inside a Unit of Work, the write commits with the
-        Unit of Work, after the lock is released.
+        Unit of Work, after the lock is released. The flush or commit then
+        raises :class:`~protean.exceptions.ExpectedVersionError` when another
+        session changed or deleted a written row in the meantime.
 
         The lock is reentrant. :meth:`MemorySession.commit` takes it again on
         the same thread while a claim or ``update_all`` holds it.
