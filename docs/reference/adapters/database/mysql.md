@@ -73,7 +73,7 @@ For MariaDB, use the `mariadb+pymysql://` scheme:
 | `collation` | per dialect (see below) | Default collation of created tables; must be a `utf8mb4_` collation |
 | `pool_size` | 5 | Connections held open in the pool |
 | `max_overflow` | 10 | Connections opened beyond `pool_size` under load |
-| `null_sort_indexes` | `true` | Build a sort index for each declared `Index` on an optional field |
+| `null_sort_indexes` | `true` | Build a sort index for each declared `Index` on an optional field, except on MySQL before 8.0.13 |
 
 Use the scheme that matches the server. SQLAlchemy reports the dialect as
 `mysql` for `mysql+pymysql://` and `mariadb` for `mariadb+pymysql://`. The

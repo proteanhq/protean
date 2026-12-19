@@ -78,9 +78,9 @@ framework writes one outbox row per target broker for each message. It also
 has `ix_outbox_hold_back` on `target_broker`, `stream_category`,
 `partition_key` and `status`, which the claim uses to find a partition key's
 earlier rows. The `correlation_id` index is the same as in the example above.
-On SQLite, MySQL, MariaDB and SQL Server, each of these indexes that covers an
-optional field also gets a sort index with an `_nl` suffix, as for any
-aggregate.
+On SQLite, MySQL 8.0.13 and later, MariaDB and SQL Server, each of these
+indexes that covers an optional field also gets a sort index with an `_nl`
+suffix, as for any aggregate. An older MySQL server gets no sort index.
 See the [Indexes reference](../reference/domain-elements/indexes.md) for the
 full option set. See [ADR-0014](../adr/0014-aggregate-metadata-decorator-params-over-meta-class.md)
 for why indexes are element options, and
