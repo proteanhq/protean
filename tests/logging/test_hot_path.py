@@ -26,7 +26,7 @@ import pytest
 import structlog
 
 from protean.integrations.logging import ProteanRedactionFilter
-from protean.utils.logging import configure_logging
+from protean.utils.logging import configure_logging, get_logger
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -53,7 +53,7 @@ def _processor_names() -> list[str]:
 class TestHotPathSuppression:
     def test_level_filter_precedes_the_expensive_processors(self):
         # If a change moves or removes the level filter, a suppressed record also
-        # runs the callsite and render processors.
+        # runs the callsite processor.
         configure_logging(level="INFO", format="json")
         names = _processor_names()
 
@@ -65,7 +65,6 @@ class TestHotPathSuppression:
             "the costly CallsiteParameterAdder must run after the level filter "
             "so it is skipped for dropped records"
         )
-        assert level_idx < names.index("JSONRenderer")
 
     def test_head_filter_drops_below_threshold_records(self):
         # The test sets the level of this logger itself. A change that another
@@ -78,6 +77,18 @@ class TestHotPathSuppression:
 
         kept = structlog.stdlib.filter_by_level(logger, "info", {"event": "kept"})
         assert kept == {"event": "kept"}
+
+    def test_suppressed_get_logger_call_reaches_no_handler(self):
+        configure_logging(level="INFO", format="json")
+        seen: list[logging.LogRecord] = []
+        logging.getLogger().handlers[0].addFilter(lambda r: seen.append(r) or False)
+        logger_name = "protean.tests.hotpath.get_logger"
+        logging.getLogger(logger_name).setLevel(logging.INFO)
+
+        get_logger(logger_name).debug("dropped")
+        get_logger(logger_name).info("kept")
+
+        assert [r.msg["event"] for r in seen] == ["kept"]
 
     def test_default_path_installs_no_redaction_filter(self):
         # Without a redact list, the default path spends no time masking records.

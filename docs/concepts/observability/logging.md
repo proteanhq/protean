@@ -101,20 +101,28 @@ every stdlib handler:
 ```mermaid
 flowchart LR
     A["Stdlib<br/><code>logging.getLogger(__name__)</code>"] -->|LogRecord| B[ProcessorFormatter]
-    C["Structlog<br/><code>get_logger(__name__)</code>"] -->|event dict| D[structlog pipeline]
-    B -->|foreign_pre_chain| E[shared processor chain]
-    D --> E
+    C["Structlog<br/><code>get_logger(__name__)</code>"] --> D[structlog processor chain]
+    D -->|event dict| B
+    B -->|stdlib records| E[foreign_pre_chain]
+    B -->|get_logger events| F
     E --> F{PROTEAN_ENV}
     F -->|production / staging| G[JSONRenderer]
     F -->|any other value or unset| H[ConsoleRenderer]
 ```
 
-The shared processor chain applies, in this order, correlation injection,
-OpenTelemetry trace context (when telemetry is enabled), caller-supplied
-processors, tail sampling, and redaction. The renderer then produces the final
-output. As a result, these two calls emit identical JSON in production: the
-stdlib call `logger.error("db.query_failed", extra={"stmt": stmt})` and the
-structlog call `get_logger(__name__).error("db.query_failed", stmt=stmt)`.
+`ProcessorFormatter` runs `foreign_pre_chain` on stdlib records only. A
+`get_logger()` event arrives already processed by the structlog processor
+chain. Both chains apply, in this order, correlation injection, OpenTelemetry
+trace context (when telemetry is enabled), caller-supplied processors, and
+redaction. The structlog chain runs tail sampling before redaction.
+`TailSamplingFilter` samples stdlib records on the `protean.access` loggers,
+before any handler sees them. The structlog chain also adds the call site's
+`filename`, `lineno` and `func_name`. The renderer then writes each event once.
+As a result, the stdlib call
+`logger.error("db.query_failed", extra={"stmt": stmt})` and the structlog call
+`get_logger(__name__).error("db.query_failed", stmt=stmt)` both write a flat
+JSON line with `event`, `level`, `logger`, `timestamp` and `stmt` at the top
+level. The structlog line adds the call-site fields.
 
 See [ADR-0010 §1](../../adr/0010-logging-overhaul-and-wide-event-architecture.md)
 for why this bridge is preferred over mass-migrating every internal

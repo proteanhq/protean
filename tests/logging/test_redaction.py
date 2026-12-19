@@ -180,6 +180,19 @@ class TestRedactionFilter:
         assert record.name == "test"
         assert record.levelname == "INFO"
 
+    def test_dict_msg_with_args_keeps_its_placeholders(self):
+        record = logging.LogRecord(
+            name="test",
+            level=logging.INFO,
+            pathname="",
+            lineno=0,
+            msg={"password": "%s"},
+            args=("value",),
+            exc_info=None,
+        )
+        ProteanRedactionFilter().filter(record)
+        assert record.getMessage() == "{'password': 'value'}"
+
     def test_filter_never_suppresses_record(self):
         filt = ProteanRedactionFilter()
         record = self._build_record(password="x")

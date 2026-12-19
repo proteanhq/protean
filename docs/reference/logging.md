@@ -195,9 +195,10 @@ handlers on the root logger.
 --8<-- "reference/logging/001/domain.py:configure-logging"
 ```
 
-Installs handlers, configures structlog, and wires the `ProcessorFormatter`
-bridge so stdlib `logging.getLogger()` records flow through the same
-processor chain as `get_logger()` events.
+Installs handlers, configures structlog, and puts a `ProcessorFormatter` on
+each handler. The formatter renders `get_logger()` events and stdlib
+`logging.getLogger()` records with the same renderer. Its `foreign_pre_chain`
+adds the logger name, level and timestamp to a stdlib record.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|

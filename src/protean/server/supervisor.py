@@ -1,19 +1,21 @@
 """Run the Protean Engine in several worker processes under one supervisor."""
 
 import contextlib
+import copy
 import importlib.machinery
 import logging
 import logging.handlers
 import math
 import multiprocessing
 import os
+import queue
 import re
 import signal
 import sys
 import time
 from multiprocessing.process import BaseProcess
 from types import FrameType
-from typing import Any, Optional, override
+from typing import Any, Optional, cast, override
 
 from protean._deprecation import warn_from_registry
 from protean.exceptions import NoDomainException
@@ -21,6 +23,9 @@ from protean.integrations.logging import ProteanRedactionFilter, _keep_record_co
 from protean.utils.logging import (
     _PROTEAN_ROOT_FILTERS,
     _add_redaction_filter_if_uncovered,
+    _build_processor_formatter,
+    _build_shared_processors,
+    _detect_env,
     _install_root_filter,
     _move_redaction_filter_last,
 )
@@ -532,13 +537,19 @@ def _build_queue_listener(
 
     The listener copies the root logger's current handlers, so worker records use
     the supervisor's formatters. When the root has no handlers, the listener uses
-    a stdout ``StreamHandler`` at INFO, so worker logs stay visible.
+    a stdout ``StreamHandler`` at INFO with a ``ProcessorFormatter``, so worker
+    logs stay visible and a ``get_logger()`` event renders as a log line.
     """
     root = logging.getLogger()
     handlers = list(root.handlers)
     if not handlers:
         fallback = logging.StreamHandler(sys.stdout)
         fallback.setLevel(logging.INFO)
+        fallback.setFormatter(
+            _build_processor_formatter(
+                _detect_env(), "auto", _build_shared_processors()
+            )
+        )
         handlers = [fallback]
     return _WorkerRecordListener(queue, *handlers, respect_handler_level=True)
 
@@ -555,12 +566,106 @@ class _WorkerRecordListener(logging.handlers.QueueListener):
     """
 
     @override
+    def dequeue(self, block: bool) -> Any:
+        try:
+            return super().dequeue(block)
+        except (queue.Empty, EOFError, OSError):
+            raise
+        except Exception as exc:  # noqa: BLE001 - unpickling can raise any type
+            # A record that fails to unpickle would end the listener thread, and
+            # every later worker record would be lost.
+            return logging.makeLogRecord(
+                {
+                    "name": __name__,
+                    "levelno": logging.ERROR,
+                    "levelname": "ERROR",
+                    "msg": "A worker log record could not be read: %r",
+                    "args": (exc,),
+                }
+            )
+
+    @override
     def handle(self, record: logging.LogRecord) -> None:
         token = _keep_record_context.set(True)
         try:
             super().handle(record)
         finally:
             _keep_record_context.reset(token)
+
+
+class _WorkerQueueHandler(logging.handlers.QueueHandler):
+    """A ``QueueHandler`` that sends a ``get_logger()`` event dict unrendered.
+
+    The supervisor's ``ProcessorFormatter`` then renders the event once. A
+    ``logging.getLogger()`` record gets the stock ``prepare()``.
+    """
+
+    @override
+    def prepare(self, record: logging.LogRecord) -> logging.LogRecord:
+        # wrap_for_formatter sets _logger and _name, and leaves the event dict in
+        # msg. The stock prepare() would format msg to a string and keep those
+        # attributes, and ProcessorFormatter would then call .copy() on the string.
+        event_dict = record.msg
+        if not (hasattr(record, "_logger") and isinstance(event_dict, dict)):
+            return cast(logging.LogRecord, super().prepare(record))
+        record = copy.copy(record)
+        record.msg = _transport_safe(event_dict)
+        record.args = None
+        record.exc_info = None
+        record.exc_text = None
+        record.stack_info = None
+        return record
+
+
+# Deep enough for the nested values a log call carries. Below this depth a value
+# becomes its ``repr()``.
+_TRANSPORT_MAX_DEPTH = 10
+
+# Values of these types unpickle in any process. Each converter also turns a
+# subclass, such as a str Enum from a domain module, into the base type, the
+# way ``json.dumps`` writes it. bool comes before int because bool subclasses int.
+_TRANSPORT_LEAF_TYPES: tuple[tuple[type, Any], ...] = (
+    (bool, bool),
+    (str, str.__str__),
+    (int, int.__int__),
+    (float, float.__float__),
+    (bytes, bytes.__bytes__),
+)
+
+
+def _transport_safe(value: Any, depth: int = 0) -> Any:
+    """Return *value* built only from types that the supervisor can always unpickle.
+
+    A ``dict``, ``list`` or ``tuple`` keeps its structure. ``None`` and a
+    ``str``, ``int``, ``float``, ``bool`` or ``bytes`` leaf stays a value of that
+    builtin type. Any other key or leaf becomes its ``repr()``, as the JSON and
+    console renderers would write it.
+    """
+    # The worker can import a class that the supervisor cannot, such as one from
+    # a path that domain discovery added to the worker's sys.path. The supervisor
+    # would then fail to unpickle the record and lose the event.
+    if value is None:
+        return None
+    for leaf_type, convert in _TRANSPORT_LEAF_TYPES:
+        if isinstance(value, leaf_type):
+            return convert(value)
+    if depth < _TRANSPORT_MAX_DEPTH:
+        if isinstance(value, dict):
+            return {
+                _transport_safe(key, depth + 1): _transport_safe(item, depth + 1)
+                for key, item in value.items()
+            }
+        if isinstance(value, (list, tuple)):
+            items = [_transport_safe(item, depth + 1) for item in value]
+            return items if isinstance(value, list) else tuple(items)
+    return _safe_repr(value)
+
+
+def _safe_repr(value: Any) -> str:
+    try:
+        return repr(value)
+    except Exception:  # noqa: BLE001 - a user __repr__ can raise any type
+        return f"<unrepresentable {type(value).__qualname__}>"
 
 
 def _install_worker_log_queue(
@@ -593,7 +698,7 @@ def _install_worker_log_queue(
     for handler in list(root.handlers):
         root.removeHandler(handler)
         handler.close()
-    queue_handler = logging.handlers.QueueHandler(queue)
+    queue_handler = _WorkerQueueHandler(queue)
     root.addHandler(queue_handler)
     for filter_ in list(root.filters):
         if isinstance(filter_, _PROTEAN_ROOT_FILTERS):
