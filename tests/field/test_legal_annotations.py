@@ -306,6 +306,14 @@ REFUSED = [
     (Self, "legal field type. Write the type the field holds."),
     (Many[int], "Write the alias's value, `list[T]`, on the field."),
     (
+        list[SkuAlias | None],
+        (
+            "Use the shared type `SkuAlias` alone, with `| None`, as the item of "
+            "a `list` or a `set`, or as the value of a `dict`, in a field the "
+            "element class declares."
+        ),
+    ),
+    (
         Annotated[tuple[int, int], _ValueObjectFromDict()],
         "`list[T]`, or declare a value object for a fixed set",
     ),

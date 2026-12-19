@@ -8,19 +8,19 @@ import enum
 from typing import Annotated, TypeAliasType
 
 import pytest
+from annotated_types import MinLen
 from pydantic import Field as PydanticField
 
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean.core.unit_of_work import UnitOfWork
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import field, ir_mapping
-from protean.fields.resolved import ResolvedField
+from protean.fields import String, field, ir_mapping
 from protean.ir.builder import IRBuilder
 from protean.utils.globals import current_domain
 from protean.utils.reflection import declared_fields, id_field
 
-from . import shared_types_deferred
+from . import shared_types_declared_late, shared_types_deferred
 
 LONG_EMAIL = "x" * 255
 
@@ -168,7 +168,26 @@ class TestBareSharedType:
             email: Email = "a@b.c"
 
         assert Customer().email == "a@b.c"
-        assert "email" not in vars(Customer)
+
+    def test_an_ellipsis_default_leaves_the_field_required(self):
+        @_registered
+        class Customer(Aggregate):
+            email: Email = ...
+
+        assert _raises_on(Customer, "email") == {"email": ["is required"]}
+        _raises_on(Customer, "email", email=LONG_EMAIL)
+
+    def test_a_field_function_on_a_shared_type_with_options_raises(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @_registered
+            class Customer(Aggregate):
+                email: Email = String(max_length=3)
+
+        assert str(exc.value) == (
+            "Field `email` of `Customer` uses the shared type `Email` and is "
+            "declared with `String(max_length=3)`. Declare it with `= field(...)`."
+        )
 
     def test_a_field_without_a_shared_type_keeps_no_shared_name(self):
         @_registered
@@ -199,9 +218,7 @@ class TestSharedTypeWithoutOptions:
             None,
             ["c2"],
         )
-        resolved = _fields(customer_cls)["customer_id"]
-        assert isinstance(resolved, ResolvedField)
-        assert resolved._python_type is str
+        assert customer_cls.model_fields["customer_id"].annotation is str
 
     def test_the_spec_keeps_the_shared_type_name(self, customer_cls):
         meta = customer_cls.__protean_field_meta__
@@ -209,11 +226,13 @@ class TestSharedTypeWithoutOptions:
         assert meta["other"].shared_type == "CustomerId"
         assert meta["ids"].content_shared_type == "CustomerId"
 
-    def test_no_type_statement_reaches_the_class_annotations(self, customer_cls):
-        annotations = customer_cls.__annotations__
-        assert annotations
-        for name in ("customer_id", "other", "ids"):
-            assert "CustomerId" not in repr(annotations[name])
+    def test_no_type_statement_reaches_pydantic(self, customer_cls):
+        model_fields = customer_cls.model_fields
+        assert (
+            model_fields["customer_id"].annotation,
+            model_fields["other"].annotation,
+            model_fields["ids"].annotation,
+        ) == (str, str | None, list[Annotated[str, MinLen(1)]])
 
     def test_a_list_of_a_plain_shared_type_keeps_the_item_floor(self, customer_cls):
         messages = _raises_on(customer_cls, "ids", customer_id="c1", ids=[""])
@@ -340,6 +359,30 @@ class TestMerge:
         assert meta.error_messages is None
         assert First.__protean_field_meta__["ref"].validators == [first, third, second]
 
+    def test_two_classes_using_one_shared_type_do_not_share_error_messages(self):
+        @_registered
+        class First(Aggregate):
+            code: Code = field(error_messages={"max_length": "C"})
+
+        @_registered
+        class Second(Aggregate):
+            code: Code
+
+        assert _raises_on(First, "code", code="abcdef") == {"code": ["C"]}
+        assert _raises_on(Second, "code", code="abcdef") == {"code": ["A"]}
+
+
+# Each forbidden option passed at its default value.
+FORBIDDEN_AT_DEFAULT = [
+    ("identifier", {"identifier": False}),
+    ("unique", {"unique": False}),
+    ("transitions", {"transitions": None}),
+    ("frozen", {"frozen": False}),
+    ("init", {"init": True}),
+    ("renamed_from", {"renamed_from": None}),
+    ("deprecated", {"deprecated": None}),
+    ("default_factory", {"default_factory": None}),
+]
 
 FORBIDDEN = [
     ("identifier", str, {"identifier": True}),
@@ -391,6 +434,39 @@ class TestForbiddenOptions:
                 ref: outer
 
         _assert_forbidden(str(exc.value), option, "Order", "Outer")
+
+    @pytest.mark.parametrize(
+        ("option", "options"),
+        FORBIDDEN_AT_DEFAULT,
+        ids=[f[0] for f in FORBIDDEN_AT_DEFAULT],
+    )
+    def test_a_shared_type_refuses_the_option_at_its_default_value(
+        self, option, options
+    ):
+        shared = TypeAliasType("Shared", Annotated[str, field(**options)])
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @_registered
+            class Order(Aggregate):
+                ref: shared
+
+        _assert_forbidden(str(exc.value), option, "Order", "Shared")
+
+    @pytest.mark.parametrize(
+        ("option", "base", "options"), FORBIDDEN, ids=[f[0] for f in FORBIDDEN]
+    )
+    def test_the_inner_level_of_a_nested_shared_type_refuses_the_option(
+        self, option, base, options
+    ):
+        inner = TypeAliasType("Inner", Annotated[base, field(**options)])
+        outer = TypeAliasType("Outer", Annotated[inner, field(description="d")])
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @_registered
+            class Order(Aggregate):
+                ref: outer
+
+        _assert_forbidden(str(exc.value), option, "Order", "Inner")
 
     def test_an_item_shared_type_refuses_the_option(self):
         shared = TypeAliasType("Shared", Annotated[str, field(unique=True)])
@@ -457,9 +533,30 @@ class TestMisplacedAnnotated:
             class Order(Aggregate):
                 ref: Annotated[str, PydanticField(max_length=8)]
 
-        message = str(exc.value)
-        assert "`field(...)`" in message
-        assert "= field(...)" not in message
+        assert str(exc.value) == (
+            "Field `ref` of `Order` is annotated `Annotated[str, "
+            "FieldInfo(annotation=NoneType, required=True, "
+            "metadata=[MaxLen(max_length=8)])]`, which is not a legal field "
+            "type. An `Annotated[...]` annotation carries rules Protean does not "
+            "read. Write the plain type and state its rules in `field(...)`, or "
+            "keep an old-form field function such as `String(max_length=...)`."
+        )
+
+    def test_other_metadata_in_a_shared_type_goes_through_the_legal_type_check(
+        self,
+    ):
+        shared = TypeAliasType(
+            "Shared",
+            Annotated[str, field(max_length=3), PydanticField(min_length=2)],
+        )
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @_registered
+            class Order(Aggregate):
+                ref: shared
+
+        assert "is not a legal field type" in str(exc.value)
+        assert "MinLen(min_length=2)" in str(exc.value)
 
     def test_a_shared_type_in_a_list_raises_no_misplaced_error(self):
         @_registered
@@ -477,6 +574,35 @@ class TestMisplacedAnnotated:
 
         assert "`TwoFields`" in str(exc.value)
         assert "one `field()`" in str(exc.value)
+
+    def test_a_shared_type_whose_value_names_a_missing_type_raises(self):
+        type Broken = Annotated[Missing, field()]  # noqa: F821
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @_registered
+            class Order(Aggregate):
+                ref: Broken
+
+        assert str(exc.value) == (
+            "The value of the shared type `Broken`, used by field `ref` of "
+            "`Order`, raises `NameError`: name 'Missing' is not defined. Import "
+            "or declare the type before the class that uses it."
+        )
+
+    def test_a_shared_type_whose_value_raises_names_the_error(self):
+        type Broken = Annotated[str, 1 / 0]
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @_registered
+            class Order(Aggregate):
+                ref: Broken
+
+        assert str(exc.value) == (
+            "The value of the shared type `Broken`, used by field `ref` of "
+            "`Order`, raises `ZeroDivisionError`: division by zero."
+        )
 
     def test_a_shared_type_built_from_itself_raises(self):
         with pytest.raises(
@@ -638,6 +764,59 @@ class TestCollectionItems:
         messages = _raises_on(Order, "scores", scores=[1, "x"])
         assert messages["scores"][0].startswith("item 1: ")
 
+    def test_an_error_on_a_dict_key_names_no_item(self):
+        @_registered
+        class Order(Aggregate):
+            codes: dict[str, Code] = field(default_factory=dict)
+
+        assert _raises_on(Order, "codes", codes={1: "abcdefg"}) == {
+            "codes": ["Input should be a valid string", "item 1: A"]
+        }
+
+    def test_a_list_of_a_shared_type_refuses_an_empty_item(self):
+        @_registered
+        class Order(Aggregate):
+            tags: list[Email] = field(default_factory=list)
+
+        messages = _raises_on(Order, "tags", tags=[""])
+        assert messages["tags"][0].startswith("item 0: ")
+
+    def test_the_fields_own_text_applies_when_the_item_type_has_none(self):
+        @_registered
+        class Order(Aggregate):
+            tags: list[Email] = field(
+                max_length=2,
+                error_messages={"max_length": "Too many"},
+                default_factory=list,
+            )
+
+        assert _raises_on(Order, "tags", tags=["a", "b", "c"]) == {"tags": ["Too many"]}
+
+    def test_an_item_type_whose_bounds_admit_no_value_raises(self):
+        inverted = TypeAliasType(
+            "Inverted", Annotated[str, field(min_length=5, max_length=2)]
+        )
+        with pytest.raises(IncorrectUsageError, match="so no value fits"):
+
+            @_registered
+            class Order(Aggregate):
+                tags: list[inverted] = field(default_factory=list)
+
+    def test_an_item_type_with_a_choice_of_the_wrong_type_raises(self):
+        wrong = TypeAliasType("Wrong", Annotated[int, field(choices=["a"])])
+        with pytest.raises(IncorrectUsageError, match="the choice 'a', of type `str`"):
+
+            @_registered
+            class Order(Aggregate):
+                scores: list[wrong] = field(default_factory=list)
+
+    def test_a_dict_of_a_shared_type_reports_the_base_type_as_its_content(self):
+        @_registered
+        class Order(Aggregate):
+            emails: dict[str, Email] = field(default_factory=dict)
+
+        assert _fields(Order)["emails"].content_type is str
+
 
 def test_a_dict_of_int_value_error_names_its_key():
     @_registered
@@ -674,7 +853,7 @@ class TestCopies:
         event = messages[0].to_domain_object()
         assert (event.email, event.notes) == ("a@b.c", [""])
 
-    def test_a_value_object_copy_keeps_the_shared_options(self):
+    def test_a_value_object_copy_accepts_what_the_source_accepts(self):
         @_registered
         class Member(Aggregate):
             email: Email
@@ -739,6 +918,17 @@ def test_deferred_annotations_resolve_the_shared_type():
     assert exc.value.messages == {
         "tags": ["item 0: String should have at most 254 characters"]
     }
+
+
+def test_a_shared_type_declared_after_the_class_raises_at_first_use():
+    with pytest.raises(IncorrectUsageError) as exc:
+        shared_types_declared_late.LateContact(email="a@b.c")
+
+    assert str(exc.value) == (
+        "`Annotated[str, field(max_length=8)]` reached Pydantic without its "
+        "`field()` options. Declare each shared type before the class that "
+        "uses it."
+    )
 
 
 class TestUnwrapType:

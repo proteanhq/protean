@@ -179,7 +179,15 @@ A field can use a shared type in these positions:
 - alone, as in `buyer_email: Email`,
 - with `| None`, as in `approver_email: WorkEmail | None = None`,
 - as the item of a `list` or `set`, as in `cc: list[Email]`,
-- as the value of a `dict` with `str` keys, as in `phones: dict[str, Phone]`.
+- as the value of a `dict` with `str` keys, as in `contacts: dict[str, Email]`.
+
+A shared type in any other position, such as `list[Email | None]`, raises
+`IncorrectUsageError`.
+
+Declare each shared type before the class that uses it. Under
+`from __future__ import annotations`, a shared type declared after the class
+skips the field reader. Protean then raises `IncorrectUsageError` when
+Pydantic first builds the class, such as at the first instance.
 
 A collection item takes the options of its shared type. The collection field
 takes the options of its own `field()`, so `field(default_factory=list)` on
@@ -205,21 +213,24 @@ from `Email`. The same rules combine the inner type's options with the outer
 type's options. The inner type's validators run first. For an
 `error_messages` key that both types set, the outer type's text wins. Two
 shared types that both
-set `max_length` raise `IncorrectUsageError`. A shared type that refers to
-itself raises the same error.
+set `max_length` raise `IncorrectUsageError`. A shared type built from itself
+also raises `IncorrectUsageError`.
 
 ### Options a shared type cannot set
 
 These options describe one field, so only the field's own `field()` sets
 them: `identifier`, `unique`, `transitions`, `frozen`, `init`,
 `renamed_from`, `deprecated`, `default` and `default_factory`. A shared type
-whose `field()` sets one of them raises `IncorrectUsageError`. The message
+whose `field()` passes one of them raises `IncorrectUsageError`, also when
+it passes the option's default value, as in `field(init=True)`. The message
 names the field, the shared type and the option. A shared type holds at most
 one `field()` call.
 
 A field that a field function declares, such as `buyer_email: Email =
-String()`, takes no options from its shared type. When the shared type sets
-options, Protean raises `IncorrectUsageError`.
+String()`, takes no options from its shared type. When the shared type holds
+a `field()` call, Protean raises `IncorrectUsageError`. When it holds none,
+as `type CustomerId = str` does, the field builds from its field function, and its `FieldSpec` holds `None` in
+`shared_type`.
 
 ### `field()` inside `Annotated` on a field
 
@@ -246,6 +257,8 @@ field's type is one of these:
 - an entity class,
 - `list[T]`, `set[T]` or `dict[str, T]`, with an item type that follows the
   item rules below,
+- a shared type, in the positions that
+  [Shared field types](#shared-field-types) lists,
 - a free-form JSON form: `dict[str, Any]`, `list[Any]`, `list[dict[str, Any]]`
   or `dict[str, Any] | list[Any]`.
 
@@ -287,6 +300,7 @@ names the class, the field and the form to write:
 | `NewType("Sku", str)` | the base type, `str` |
 | a plain class | a value object |
 | a generic `type` statement alias, such as `type Many[T] = list[T]` | the alias's value, written on the field |
+| a shared type in another position, such as <code>list[Email &#124; None]</code> | the shared type alone, with <code>&#124; None</code>, as a `list` or `set` item, or as a `dict` value |
 | `Annotated[T, ...]` on a legal type `T`, with any metadata such as a Pydantic `Field(...)`, a constrained type such as `conint(gt=0)`, or a `= Field(...)` default | the plain type with `field(...)`, or a field function such as `String(max_length=50)` |
 | a collection inside a collection | a value object |
 | `dict[int, T]` | `dict[str, T]` |

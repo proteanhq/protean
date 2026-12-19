@@ -429,9 +429,10 @@ class FieldSpec:
 def _with_item_floor(spec: FieldSpec) -> Any:
     """Return the spec's type, with a floor of 1 on each item of a ``list[str]`` or ``set[str]``.
 
-    Only a spec built from an annotation gets the item floor. A shared item
-    type's options replace the floor on each item of a ``list``, a ``set`` or
-    a ``dict`` value.
+    Only a spec built from an annotation gets the item floor. A field typed
+    with a shared item type takes each item's type, in a ``list``, a ``set``
+    or a ``dict`` value, from the shared type's spec instead. That spec
+    refuses an empty string unless the shared type sets ``min_length``.
     """
     python_type = spec.python_type
     origin = get_origin(python_type)
@@ -1146,9 +1147,11 @@ class _FieldDeclaration:
     """Hold the arguments of a ``field()`` call until its class is built.
 
     ``options`` holds the ``FieldSpec`` options the call sets, by keyword.
+    ``passed`` holds every keyword the call passed, one at its default value
+    included.
     """
 
-    __slots__ = ("default", "default_factory", "options")
+    __slots__ = ("default", "default_factory", "options", "passed")
 
     def __init__(
         self,
@@ -1159,6 +1162,21 @@ class _FieldDeclaration:
         self.default = default
         self.default_factory = default_factory
         self.options: dict[str, Any] = dict(options or {})
+        self.passed: frozenset[str] = frozenset()
+
+    def __get_pydantic_core_schema__(self, source: Any, handler: Any) -> Any:
+        """Raise, because the field reader removes every ``field()`` it reads from ``Annotated[...]``.
+
+        Raises:
+            IncorrectUsageError: Pydantic builds a type whose ``Annotated[...]``
+                holds this ``field()``, such as a shared type declared after
+                the class that uses it under deferred annotations.
+        """
+        raise IncorrectUsageError(
+            f"`Annotated[{_type_name(source)}, {self!r}]` reached Pydantic "
+            f"without its `field()` options. Declare each shared type before "
+            f"the class that uses it."
+        )
 
     @override
     def __repr__(self) -> str:
@@ -1174,6 +1192,20 @@ class _FieldDeclaration:
             else:
                 parts.append(f"{keyword}={value!r}")
         return f"field({', '.join(parts)})"
+
+
+def _records_passed_keywords[**P](
+    declare: Callable[P, _FieldDeclaration],
+) -> Callable[P, Any]:
+    """Return ``declare`` with each declaration it returns holding the keywords passed to it."""
+
+    @functools.wraps(declare)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> Any:
+        declaration = declare(*args, **kwargs)
+        declaration.passed = frozenset(kwargs)
+        return declaration
+
+    return wrapper
 
 
 # The declared annotation fixes ``T``, so a type checker reports a state of
@@ -1236,6 +1268,9 @@ def field(
 ) -> Any: ...  # pragma: no cover
 
 
+# A shared type refuses an option passed at its default value, which
+# ``options`` leaves out.
+@_records_passed_keywords
 def field(
     *,
     default: Any = _UNSET,
@@ -1261,7 +1296,7 @@ def field(
     frozen: bool = False,
     error_messages: dict[str, str] | None = None,
     transitions: Mapping[Any, Sequence[Any]] | None = None,
-) -> Any:
+) -> _FieldDeclaration:
     """Declare the rules of a field whose annotation states its type.
 
     ``name: str = field()`` declares a required ``name``. The class that holds the
@@ -2478,7 +2513,7 @@ def _expand_shared_types(
         IncorrectUsageError: An annotation holds ``Annotated[...]`` with a
             ``field()`` outside the whole value of a ``type`` statement, a
             shared type holds more than one ``field()``, refers to itself, or
-            has a value that does not resolve.
+            has a value that raises when it is read.
     """
     expanded = dict(evaluated)
     uses: dict[str, _SharedUse] = {}
@@ -2552,11 +2587,15 @@ def _expand_alias(
         )
     try:
         value = alias.__value__
-    except NameError as exc:
+    except Exception as exc:  # The value is user code, which can raise any error.
+        advice = (
+            " Import or declare the type before the class that uses it."
+            if isinstance(exc, NameError)
+            else ""
+        )
         raise IncorrectUsageError(
             f"The value of the shared type `{alias.__name__}`, used by field "
-            f"`{name}` of `{owner}`, does not resolve: {exc}. Import or declare "
-            f"the type before the class that uses it."
+            f"`{name}` of `{owner}`, raises `{type(exc).__name__}`: {exc}.{advice}"
         ) from exc
     declaration = None
     if get_origin(value) is Annotated:
@@ -2630,12 +2669,10 @@ def _refuse_field_options(
     owner: str, name: str, shared: str, declaration: _FieldDeclaration
 ) -> None:
     refused = [
-        key for key in declaration.options if key in _SHARED_TYPE_REFUSED_OPTIONS
+        key
+        for key in _SHARED_TYPE_REFUSED_OPTIONS
+        if key in declaration.passed or key in declaration.options
     ]
-    if declaration.default is not _UNSET:
-        refused.append("default")
-    if declaration.default_factory is not None:
-        refused.append("default_factory")
     if refused:
         option = refused[0]
         raise IncorrectUsageError(
@@ -2687,13 +2724,13 @@ def _option_conflict(
 def _specs_from_shared_types(
     cls: type, annotations: Mapping[str, Any], uses: Mapping[str, _SharedUse]
 ) -> dict[str, FieldSpec]:
-    """Return the spec of each field whose shared types set options, or whose own ``field()`` uses a shared type.
+    """Return the spec of each field whose shared types hold a ``field()`` call, or whose own ``field()`` uses a shared type.
 
     A plain default becomes the spec's default.
 
     Raises:
         IncorrectUsageError: A field declared with a field function such as
-            ``String()`` uses a shared type that sets options.
+            ``String()`` uses a shared type that holds a ``field()`` call.
     """
     specs: dict[str, FieldSpec] = {}
     namespace = vars(cls)
@@ -3483,9 +3520,11 @@ def resolve_fieldspecs(cls: type) -> None:
             not take or that does not format, or ``error_messages`` on a
             ``content_type``. A ``field()`` call inside an ``Annotated[...]``
             that no ``type`` statement holds. A shared type that holds two
-            ``field()`` calls, refers to itself or does not resolve. A shared
-            type whose ``field()`` sets an option that describes one field,
-            such as ``identifier`` or ``default``. A shared type and the
+            ``field()`` calls, refers to itself or has a value that raises
+            when it is read. A field declared with a field function, such as
+            ``String()``, on a shared type that holds a ``field()`` call. A
+            shared type whose ``field()`` passes an option that describes
+            one field, such as ``identifier`` or ``default``. A shared type and the
             field, or two nested shared types, that set the same option
             other than ``validators`` and ``error_messages``. A refused
             annotation raises before any check on its ``field()`` call.
@@ -3516,8 +3555,6 @@ def resolve_fieldspecs(cls: type) -> None:
         _check_init_false(cls.__name__, name, spec)
 
     resolved_annots = dict(own_annots)
-    # No ``type`` statement reaches Pydantic, the adapters or the IR.
-    resolved_annots.update({name: evaluated[name] for name in shared_uses})
     for name, spec in field_meta.items():
         resolved_annots[name] = spec.resolve_annotated()
     floors = _collection_floors(cls, own_annots, evaluated, field_meta, reader)

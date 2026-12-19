@@ -319,9 +319,16 @@ def _refused_type_advice(annotation: Any) -> str:
         return f"Write the type, `{_shown(annotation.type)}`, without `InitVar`."
     if isinstance(annotation, typing.NewType):
         return f"Write the base type, `{_shown(annotation.__supertype__)}`."
-    alias = origin if isinstance(origin, typing.TypeAliasType) else annotation
-    if isinstance(alias, typing.TypeAliasType):
-        return f"Write the alias's value, `{_shown(alias.__value__)}`, on the field."
+    if isinstance(annotation, typing.TypeAliasType):
+        # A ``type`` statement with no type parameters is a shared type, which
+        # the field reader expands only in these positions.
+        return (
+            f"Use the shared type `{annotation.__name__}` alone, with `| None`, "
+            f"as the item of a `list` or a `set`, or as the value of a `dict`, "
+            f"in a field the element class declares."
+        )
+    if isinstance(origin, typing.TypeAliasType):
+        return f"Write the alias's value, `{_shown(origin.__value__)}`, on the field."
     # ``Self``, ``NoReturn`` and the other special forms.
     if isinstance(annotation, typing._SpecialForm):
         return "Write the type the field holds."
