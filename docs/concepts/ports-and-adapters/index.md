@@ -113,7 +113,8 @@ such as connection pooling and transaction management.
 Protean wraps the database adapter in the `Database` service. The service
 checks the adapter's declared capabilities against the sub-protocols it
 subclasses. It forwards the framework's calls to create, clear and drop the
-database's tables to the adapter, and skips them when the database's
+database's tables to the adapter. The domain's `setup_database`,
+`truncate_database` and `drop_database` skip the service of a database whose
 configuration sets `managed = false`.
 
 ### Data Access Object (DAO)
