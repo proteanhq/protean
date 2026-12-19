@@ -16,7 +16,7 @@ from typing import (
     override,
 )
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, BeforeValidator, ConfigDict
 from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
@@ -39,6 +39,7 @@ from protean.fields.resolved import (
 )
 from protean.fields.spec import (
     FieldSpec,
+    _base64_reader,
     _FieldDeclaration,
     refuse_field_call_on_descriptor,
     resolve_fieldspecs,
@@ -755,12 +756,17 @@ def _project_resolved_field(
     if value.field_kind == "custom":
         annotations[key], namespace[key] = custom_field_declaration(finfo)
         return
-    annotations[key] = finfo.annotation
-    # The copy class builds no field spec, so it takes the source's ``min_length`` here.
+    # The copy class builds no field spec, so it takes the source's
+    # ``min_length`` and base64 reader here. Without the reader, the base64
+    # text of the source's ``to_dict()`` reads as UTF-8 bytes.
+    metadata: list[Any] = []
     if value.min_length is not None:
-        annotations[key] = Annotated[
-            finfo.annotation, PydanticField(min_length=value.min_length)
-        ]
+        metadata.append(PydanticField(min_length=value.min_length))
+    if base64_reader := _base64_reader(finfo.annotation):
+        metadata.append(BeforeValidator(base64_reader))
+    annotations[key] = (
+        Annotated[finfo.annotation, *metadata] if metadata else finfo.annotation
+    )
     if finfo.default is not PydanticUndefined:
         namespace[key] = finfo.default
     elif finfo.default_factory is not None:

@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from protean import Aggregate
+from protean import Aggregate, value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import field
 from tests.field.bytes_future_blob import FutureBlob
@@ -28,9 +28,15 @@ class Blob(Aggregate):
     note: str | None = None
 
 
+class FactBlob(Aggregate, fact_events=True):
+    data: bytes = b""
+    chunks: list[bytes] = field(default_factory=list)
+
+
 @pytest.fixture(autouse=True)
 def register(test_domain):
     test_domain.register(Blob)
+    test_domain.register(FactBlob)
     test_domain.register(FutureBlob)
     test_domain.init(traverse=False)
 
@@ -94,6 +100,24 @@ class TestBase64Text:
             [RAW, b""],
             {"a": RAW},
         )
+
+
+class TestProjectedFields:
+    def test_fact_event_reads_the_aggregate_base64_back(self, test_domain):
+        blob = FactBlob(data=RAW, chunks=[RAW])
+        test_domain.repository_for(FactBlob).add(blob)
+
+        (message,) = test_domain.event_store.read(f"test::fact_blob-fact-{blob.id}")
+        event = message.to_domain_object()
+
+        assert (event.data, event.chunks) == (RAW, [RAW])
+
+    def test_value_object_from_entity_reads_base64(self):
+        copy_cls = value_object_from_entity(FactBlob)
+
+        copy = copy_cls(data=TEXT, chunks=[TEXT])
+
+        assert (copy.data, copy.chunks) == (RAW, [RAW])
 
 
 class TestBase64Errors:
