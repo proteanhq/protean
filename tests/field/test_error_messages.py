@@ -679,6 +679,16 @@ class TestReviewedPaths:
             "counts": ["Counts are numbers"]
         }
 
+    def test_each_failing_dict_value_keeps_its_type_text(self):
+        values = {
+            "counts": {"a": None, "b": None},
+            "labels": {"a"},
+            "payload": {"a": 1},
+        }
+        assert messages(Ledger, **values) == {
+            "counts": ["Counts are numbers", "Counts are numbers"]
+        }
+
     def test_an_empty_dict(self):
         assert messages(Ledger, counts={}, labels={"a"}, payload={"a": 1}) == {
             "counts": ["Give counts"]

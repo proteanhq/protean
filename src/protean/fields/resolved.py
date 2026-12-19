@@ -350,11 +350,32 @@ def _item_prefix(error: Any, model: type | None) -> str:
     return ""
 
 
-def _append_once(errors: dict[str, list[str]], field: str, message: str) -> None:
+def _is_union_branch(error: Any, model: type | None) -> bool:
+    """Return whether ``error`` sits in one member of a union field such as ``dict | list``.
+
+    Pydantic reports each failing member, and the members share one custom text.
+    """
+    loc = error["loc"]
+    if model is None or len(loc) < 2:
+        return False
+    finfo = getattr(model, "model_fields", {}).get(loc[0])
+    if finfo is None:
+        return False
+    annotation = _sole_member(finfo.annotation)
+    origin = typing.get_origin(annotation)
+    return origin is _types.UnionType or origin is typing.Union
+
+
+def _append_text(
+    errors: dict[str, list[str]],
+    field: str,
+    error: Any,
+    model: type | None,
+    text: str,
+) -> None:
+    message = _item_prefix(error, model) + text
     messages = errors.setdefault(field, [])
-    # Pydantic reports each member of a union such as ``dict | list``, and the
-    # members share one custom text.
-    if message not in messages:
+    if not (_is_union_branch(error, model) and message in messages):
         messages.append(message)
 
 
@@ -376,7 +397,7 @@ def pydantic_errors_and_codes(
         cause = error.get("ctx", {}).get("error")
         text = custom_error_text(model, error)
         if text is not None:
-            _append_once(errors, field, _item_prefix(error, model) + text)
+            _append_text(errors, field, error, model, text)
             if isinstance(cause, _FieldValidatorError):
                 codes.extend(cause.codes)
             continue
