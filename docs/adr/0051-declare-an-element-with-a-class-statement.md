@@ -226,11 +226,12 @@ registry maps it.
    `domain.register_external_event(cls, type_string)`, and `init()` skips a
    class with no `part_of` that the domain mapped that way before `init()`.**
 
-    - The mapping serves a consumer's own copy of the event class, a foreign
-      type string mapped onto a class the domain registers, and a producer's
-      class that a consumer domain in the same code base maps.
-    - A mapped class with a `part_of`, such as a foreign type string mapped onto
-      one of the domain's own events, registers as usual.
+    - The mapping serves a consumer's own copy of the event class and a
+      producer's class that a consumer domain in the same code base maps.
+    - A mapped class with a `part_of` registers as usual. One domain gives a
+      class one type string, so the mapping names the string the domain sets
+      for the class. Another string raises at the mapping or at `init()`,
+      whichever runs second.
     - Every live domain that maps or holds one class uses one type string for
       it. A domain that maps a class another live domain holds uses that
       domain's type string, and two domains that map a class no domain holds
