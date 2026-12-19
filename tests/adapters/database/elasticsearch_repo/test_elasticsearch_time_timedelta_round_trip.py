@@ -18,6 +18,7 @@ class Plan(ValueObject):
 class Schedule(Aggregate):
     gaps: set[timedelta] = field(default_factory=set)
     laps: list[timedelta] = field(default_factory=list)
+    splits: list[timedelta | None] = field(default_factory=list)
     opens: list[time] = field(default_factory=list)
     by_day: dict[str, timedelta] = field(default_factory=dict)
     starts: dict[str, time] = field(default_factory=dict)
@@ -55,6 +56,15 @@ class TestContainerItems:
         repo.add(schedule)
 
         assert repo.get(schedule.id).laps == [timedelta(seconds=90), timedelta(days=2)]
+
+    def test_a_list_of_optional_timedeltas_loads_equal(self, repo):
+        schedule = Schedule(splits=[timedelta(seconds=90, microseconds=1), None])
+        repo.add(schedule)
+
+        assert repo.get(schedule.id).splits == [
+            timedelta(seconds=90, microseconds=1),
+            None,
+        ]
 
     def test_a_list_of_times_loads_equal(self, repo):
         schedule = Schedule(opens=[time(9, 0, 0, 5), time(17)])
