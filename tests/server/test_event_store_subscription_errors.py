@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -1242,19 +1242,24 @@ class TestPollAndCleanup:
     @pytest.mark.asyncio
     async def test_poll_exits_on_engine_shutting_down(self, test_domain):
         sub = _make_subscription(test_domain, SucceedingEventHandler)
-        sub.tick = AsyncMock()
-        # Check the flag after every tick, not once a second.
         sub.tick_interval = 0
+        tick_calls = 0
 
-        async def stop_engine():
-            await asyncio.sleep(0.05)
-            sub.engine.shutting_down = True
+        # The tick sets the flag itself. A timer task can lose the race with the
+        # wait_for timeout on a loaded runner, and poll() swallows that cancel.
+        async def tick_then_shut_down():
+            nonlocal tick_calls
+            tick_calls += 1
+            if tick_calls == 3:
+                sub.engine.shutting_down = True
+            return True
 
-        stop_task = asyncio.create_task(stop_engine())
+        sub.tick = tick_then_shut_down
+
         await asyncio.wait_for(sub.poll(), timeout=2.0)
 
         assert sub.engine.shutting_down
-        await stop_task
+        assert tick_calls == 3
 
     @pytest.mark.asyncio
     async def test_cleanup_updates_position_to_store(self, test_domain):

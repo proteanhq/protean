@@ -4,9 +4,13 @@ from collections.abc import Iterator
 
 import pytest
 
+from protean.adapters.database.sqlalchemy import _fit_identifier
 from tests.shared import MARIADB_URI, MYSQL_URI
 from tests.support.migrations import (
+    LONG_UNIQUE_FIELD,
+    PRODUCT_WITH_SKU,
     MigrationsProject,
+    assert_check_is_clean,
     assert_check_matches_at_head,
     assert_no_change_at_head,
     assert_raw_indexes_migrate,
@@ -14,7 +18,10 @@ from tests.support.migrations import (
     fresh_database,
     make_project,
     migrate_add_field_and_upgrade,
+    migrate_long_unique_field,
+    migrate_unique_sku,
     row_count,
+    unique_constraints,
 )
 
 pytestmark = [pytest.mark.mysql, pytest.mark.no_test_domain]
@@ -66,3 +73,39 @@ def test_check_finds_an_unchanged_model_matches(project, server):
 
 def test_raw_indexes_are_created_and_compared(project, database, server):
     assert_raw_indexes_migrate(project, database, server[1])
+
+
+class TestUniqueConstraintNames:
+    def test_the_upgrade_and_downgrade_name_the_constraint(self, project, database):
+        migrate_unique_sku(project)
+
+        assert unique_constraints(database, "product") == {"product_sku_key": ["sku"]}
+        assert_check_is_clean(project)
+
+        project.run_ok("downgrade", "-1")
+
+        assert unique_constraints(database, "product") == {}
+        project.run_ok("upgrade")
+        assert unique_constraints(database, "product") == {"product_sku_key": ["sku"]}
+
+    def test_a_field_no_longer_unique_drops_the_constraint(self, project, database):
+        migrate_unique_sku(project)
+        project.write(PRODUCT_WITH_SKU)
+
+        project.run_ok("migrate", "-m", "plain sku")
+        project.run_ok("upgrade")
+
+        assert unique_constraints(database, "product") == {}
+        assert_check_is_clean(project)
+
+    def test_a_name_of_64_characters_stays_whole(self, project, database):
+        migration = migrate_long_unique_field(project)
+
+        name = f"product_{LONG_UNIQUE_FIELD}_key"
+        assert _fit_identifier(name, 64) == name
+        assert f"create_unique_constraint('{name}'" in migration.read_text(
+            encoding="utf-8"
+        )
+        assert unique_constraints(database, "product") == {name: [LONG_UNIQUE_FIELD]}
+        project.run_ok("downgrade", "-1")
+        assert unique_constraints(database, "product") == {}
