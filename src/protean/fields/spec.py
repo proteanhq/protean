@@ -56,7 +56,7 @@ from pydantic._internal._decorators import (
     ValidatorDecoratorInfo,
 )
 from pydantic.fields import FieldInfo
-from pydantic_core import PydanticCustomError, PydanticUndefined
+from pydantic_core import PydanticCustomError, PydanticKnownError, PydanticUndefined
 
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.exceptions import ValidationError as ProteanValidationError
@@ -169,7 +169,8 @@ class FieldSpec:
             other failure on the value, except a ``validators`` failure. A
             text may name its own key in braces, as in ``"At most
             {max_length}"``, and ``{{`` and ``}}`` write a literal brace. Texts
-            under ``required``, ``type`` and ``unique`` take no placeholder.
+            under ``required``, ``type``, ``unique`` and ``frozen`` take no
+            placeholder.
             The class that holds the field refuses a key for a check the field
             does not declare.
         transitions: For a status field: a map from each state to the states it
@@ -287,7 +288,10 @@ class FieldSpec:
         self.auto_now_add = auto_now_add
         self.auto_now = auto_now
         self.validators = list(validators)
-        self.error_messages = error_messages
+        # A copy, so a change to the caller's dict skips no class-creation check.
+        self.error_messages = (
+            dict(error_messages) if isinstance(error_messages, dict) else error_messages
+        )
         # ``_check_transition_states`` names the field when it refuses a map of
         # the wrong shape, so a malformed map is left unnormalized here.
         self.transitions = None
@@ -980,9 +984,26 @@ def _make_protean_validators_runner(
                 # converter needs to key the messages.
                 messages = getattr(validator_fn, "error", e.messages)
                 raise _FieldValidatorError(messages, e.codes) from e
+            except (PydanticCustomError, PydanticKnownError):
+                raise
+            except ValueError as e:
+                raise _CallableValueError(str(e)) from e
+            except AssertionError as e:
+                raise _CallableAssertionError(str(e)) from e
         return v
 
     return _run_protean_validators
+
+
+# Pydantic gives a validator's ``ValueError`` and ``AssertionError`` the same
+# error types as Protean's own checks raise. These subclasses mark a failure
+# from a ``validators`` callable, which keeps its own text.
+class _CallableValueError(ValueError):
+    pass
+
+
+class _CallableAssertionError(AssertionError):
+    pass
 
 
 class _PatternMismatch(_FieldValidatorError):
@@ -1288,14 +1309,16 @@ def field(
             ``greater_than``, ``less_than``, ``precision``, ``scale``,
             ``pattern``, ``choices``, ``unique``, ``frozen`` or
             ``transitions``. ``unique`` also fits an identifier. ``required``
-            covers a missing value, ``None`` and every empty value the field
-            refuses with no ``min_length``. ``type`` covers every other failure
-            on the value, an item of a list or set included. A ``validators``
-            failure keeps its own text. A text may name its own key in braces,
-            as in ``"Order at least {min_value}"``, which writes the declared
-            value. ``{{`` and ``}}`` write a literal brace. Texts under
-            ``required``, ``type`` and ``unique`` take no placeholder. A check
-            with no text keeps its default message.
+            covers a missing value and ``None``. It also covers an empty value
+            the field refuses with no declared ``min_length``, and an empty
+            item of a ``list[str]`` or ``set[str]`` whatever its bounds.
+            ``type`` covers every other failure on the value, an item of a
+            list or set included. A ``validators`` failure keeps its own text.
+            A text may name its own key in braces, as in ``"Order at least
+            {min_value}"``, which writes the declared value. ``{{`` and ``}}``
+            write a literal brace. Texts under ``required``, ``type``,
+            ``unique`` and ``frozen`` take no placeholder. A check with no
+            text keeps its default message.
         transitions: For an Enum field: a map from each state to the states it
             may change to, each named as a member of the Enum. An assignment
             the map does not allow raises ``ValidationError``. A state that is
@@ -1328,7 +1351,8 @@ def field(
             field has no ``default`` and no ``default_factory``.
             ``error_messages`` is not a dict of texts, holds a key for a check
             the field does not declare, or holds a text with a placeholder
-            other than its own key or a malformed brace.
+            other than its own key, a placeholder under a key that takes none,
+            or a malformed brace.
         ValidationError: When the class is created: a value bound is NaN,
             infinite or too large for the IR to write.
     """
@@ -1357,7 +1381,10 @@ def field(
         # ``frozen=True`` reach the spec.
         "init": False if init is False else None,
         "frozen": True if frozen is True else None,
-        "error_messages": error_messages,
+        # A copy, so a change to the caller's dict skips no class-creation check.
+        "error_messages": (
+            dict(error_messages) if isinstance(error_messages, dict) else error_messages
+        ),
         "transitions": transitions,
     }
     options = {
@@ -1555,7 +1582,7 @@ _ARGUMENT_KEYS = (
 )
 
 # The checks that carry no limit, so their texts take no placeholder.
-_NO_LIMIT_KEYS = ("required", "type", "unique")
+_NO_LIMIT_KEYS = ("required", "type", "unique", "frozen")
 
 
 def _takes_required_text(spec: FieldSpec) -> bool:
@@ -1596,9 +1623,11 @@ def _check_error_messages(owner: str, name: str, spec: FieldSpec) -> None:
     Raises:
         IncorrectUsageError: ``error_messages`` is not a dict of strings, a key
             names no check the field declares, or a text names a placeholder
-            other than its own key, has one under ``required``, ``type`` or
-            ``unique``, or has an unbalanced brace.
+            other than its own key, has one under ``required``, ``type``,
+            ``unique`` or ``frozen``, or has an unbalanced brace, or the
+            field's ``content_type`` declares ``error_messages``.
     """
+    _check_content_error_messages(owner, name, spec)
     texts = spec.error_messages
     if texts is None:
         return
@@ -1615,10 +1644,23 @@ def _check_error_messages(owner: str, name: str, spec: FieldSpec) -> None:
                 f"Field `{name}` of `{owner}` has an `error_messages` text under "
                 f"`{key}`, and the field has no `{key}` check. A key is an "
                 f"argument that declares a check on the field, such as "
-                f"`max_length`, `required` on a field that refuses an empty "
-                f"value, or `type`."
+                f"`max_length`, or `type`. `required` fits a required field, "
+                f"or a field that refuses an empty value with no declared "
+                f"`min_length`."
             )
         _check_text_placeholders(owner, name, spec, key, text)
+
+
+def _check_content_error_messages(owner: str, name: str, spec: FieldSpec) -> None:
+    content = spec.content_type
+    while isinstance(content, FieldSpec):
+        if content.error_messages is not None:
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{owner}` declares `error_messages` on its "
+                f"`content_type`. Declare the texts on the field itself, where "
+                f"`required` and `type` cover its items."
+            )
+        content = content.content_type
 
 
 def _check_text_placeholders(
@@ -1708,14 +1750,17 @@ def _error_key(spec: FieldSpec, error: Any) -> str | None:
     cause = error.get("ctx", {}).get("error")
     if isinstance(cause, _PatternMismatch):
         return "pattern"
-    if isinstance(cause, _FieldValidatorError):
+    if isinstance(
+        cause, (_FieldValidatorError, _CallableValueError, _CallableAssertionError)
+    ):
         return None
     kind = error["type"]
+    if len(error["loc"]) > 1:
+        # An error inside the value: a list or set item, a dict key or value,
+        # or one member of a union.
+        return _item_error_key(spec, kind)
     if kind == "missing":
         return "required"
-    loc = error["loc"]
-    if len(loc) > 1 and isinstance(loc[1], int):
-        return _item_error_key(spec, kind)
     return _value_error_key(spec, kind, error.get("input"))
 
 
@@ -1737,8 +1782,30 @@ def _value_error_key(spec: FieldSpec, kind: str, value: Any) -> str:
         # Pydantic reports the floor and a declared ``min_length`` alike.
         return "required" if spec.min_length is None else "min_length"
     if kind in ("literal_error", "enum"):
-        return "choices" if spec.choices is not None else "type"
+        return _choice_error_key(spec, value)
     return _KEY_BY_ERROR.get(kind, "type")
+
+
+def _choice_error_key(spec: FieldSpec, value: Any) -> str:
+    """Return the key of a value outside the field's choices or Enum.
+
+    Only a value of the annotated type takes ``choices``. An empty ``str`` the
+    field refuses takes ``required``, and any other value takes ``type``.
+    """
+    if spec.choices is None:
+        return "type"
+    if value == "" and _takes_required_text(spec):
+        return "required"
+    try:
+        _choice_kind_adapter(spec.python_type).validate_python(value)
+    except PydanticValidationError:
+        return "type"
+    return "choices"
+
+
+@functools.cache
+def _choice_kind_adapter(python_type: Any) -> TypeAdapter[Any]:
+    return TypeAdapter(python_type)
 
 
 def _check_choices_form(owner: str, name: str, choices: Any) -> None:
@@ -3005,8 +3072,9 @@ def resolve_fieldspecs(cls: type) -> None:
             ``init=False`` declaration has no default and no default factory.
             An annotation outside the legal field types, or a Pydantic
             ``Field(...)`` default. An ``error_messages`` key that names no
-            check the field declares, or a text with a placeholder its key
-            does not take or that does not format. A refused annotation
+            check the field declares, a text with a placeholder its key does
+            not take or that does not format, or ``error_messages`` on a
+            ``content_type``. A refused annotation
             raises before any check on its ``field()`` call.
     """
     own_annots = inspect.get_annotations(cls)

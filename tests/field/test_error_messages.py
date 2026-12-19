@@ -8,12 +8,22 @@ import pytest
 
 from protean import Aggregate
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Integer, List, String, field
+from protean.fields import Dict, Integer, List, String, field
 
 
 def check(value: str) -> None:
     if value == "x":
         raise ValidationError("Unknown code")
+
+
+def check_with_value_error(value: str) -> None:
+    if value == "x":
+        raise ValueError("Unknown code")
+
+
+def check_with_assert(value: str) -> None:
+    if value == "x":
+        raise AssertionError("Unknown code")
 
 
 class Size(Enum):
@@ -158,7 +168,48 @@ class Payload(Aggregate):
     )
 
 
-ALL = (Order, Limits, Collections, Building, Rooms, Note, Payload)
+class Ledger(Aggregate):
+    counts: dict[str, int] = field(
+        error_messages={"required": "Give counts", "type": "Counts are numbers"}
+    )
+    labels: set[str] = field(error_messages={"required": "Give labels"})
+    tags: list[str] = field(
+        default_factory=list, error_messages={"required": "No empty tag"}
+    )
+    headers = Dict(error_messages={"type": "Store JSON"})
+    code: str = field(
+        default="ok",
+        validators=[check_with_value_error],
+        error_messages={"type": "Give a code"},
+    )
+    asserted_code: str = field(
+        default="ok",
+        validators=[check_with_assert],
+        error_messages={"type": "Give a code"},
+    )
+    color: str = field(
+        default="red",
+        choices=["red", "green"],
+        error_messages={"choices": "Pick a color", "type": "T", "required": "R"},
+    )
+    size: Size = field(
+        default=Size.SMALL,
+        choices=[Size.SMALL],
+        error_messages={"choices": "Small only", "type": "Pick a size"},
+    )
+    summary: str = field(
+        default="abcd",
+        min_length=3,
+        sanitize=True,
+        error_messages={"min_length": "At least {min_length}"},
+    )
+    name: str = field(default="anon", error_messages={"required": "{{name}} needed"})
+    count: int = field(default=1, error_messages={"type": "Not a {{number}}"})
+
+
+LEDGER = {"counts": {"a": 1}, "labels": {"a"}}
+
+ALL = (Order, Limits, Collections, Building, Rooms, Note, Payload, Ledger)
 
 BUILDING = {"name": "Tower", "slots": ["a"], "code": "abc", "doors": 1}
 
@@ -564,7 +615,7 @@ class TestClassCreation:
                 default=Status.NEW,
                 frozen=True,
                 transitions={Status.NEW: [Status.DONE]},
-                error_messages={"frozen": "{frozen}", "transitions": "{transitions}"},
+                error_messages={"frozen": "Fixed", "transitions": "{transitions}"},
             ),
         )
 
@@ -576,3 +627,91 @@ class TestClassCreation:
     def test_a_list_field_function_takes_no_required_text_without_a_floor(self):
         with pytest.raises(IncorrectUsageError, match="`required`"):
             declare(tags=List(content_type=String, error_messages={"required": "X"}))
+
+
+class TestReviewedPaths:
+    def test_none_inside_a_dict_takes_the_type_text(self):
+        assert messages(Ledger, counts={"a": None}, labels={"a"}) == {
+            "counts": ["Counts are numbers"]
+        }
+
+    def test_an_empty_dict(self):
+        assert messages(Ledger, counts={}, labels={"a"}) == {"counts": ["Give counts"]}
+
+    def test_an_empty_set(self):
+        assert messages(Ledger, counts={"a": 1}, labels=set()) == {
+            "labels": ["Give labels"]
+        }
+
+    def test_an_empty_list_item_on_a_list_with_a_default(self):
+        assert messages(Ledger, **LEDGER, tags=["a", ""]) == {
+            "tags": ["item 1: No empty tag"]
+        }
+
+    def test_an_untyped_dict_reports_its_type_text_once(self):
+        assert messages(Ledger, **LEDGER, headers=5) == {"headers": ["Store JSON"]}
+
+    @pytest.mark.parametrize("name", ["code", "asserted_code"])
+    def test_a_validators_callable_that_raises_keeps_its_own_text(self, name):
+        error = messages(Ledger, **LEDGER, **{name: "x"})[name][0]
+
+        assert error.endswith("Unknown code")
+        assert error != "Give a code"
+
+    def test_a_value_of_the_wrong_type_on_a_choices_field(self):
+        assert messages(Ledger, **LEDGER, color=5) == {"color": ["T"]}
+
+    def test_an_empty_string_on_a_choices_field(self):
+        assert messages(Ledger, **LEDGER, color="") == {"color": ["R"]}
+
+    def test_a_listed_value_on_a_choices_field(self):
+        assert messages(Ledger, **LEDGER, color="blue") == {"color": ["Pick a color"]}
+
+    def test_an_enum_member_outside_the_choices(self):
+        assert messages(Ledger, **LEDGER, size=Size.LARGE) == {"size": ["Small only"]}
+
+    def test_a_value_that_is_no_enum_member_on_an_enum_with_choices(self):
+        assert messages(Ledger, **LEDGER, size="M") == {"size": ["Pick a size"]}
+
+    def test_min_length_text_covers_the_check_after_sanitizing(self):
+        assert messages(Ledger, **LEDGER, summary="ab") == {"summary": ["At least 3"]}
+
+    def test_double_braces_under_required(self):
+        assert messages(Ledger, **LEDGER, name="") == {"name": ["{name} needed"]}
+
+    def test_double_braces_under_type(self):
+        assert messages(Ledger, **LEDGER, count="x") == {"count": ["Not a {number}"]}
+
+
+class TestReviewedClassCreation:
+    def test_an_invalid_choice_key_on_a_field_function_raises(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+            declare(name=String(choices=["a"], error_messages={"invalid_choice": "X"}))
+
+        assert "`name`" in str(exc.value)
+        assert "`invalid_choice`" in str(exc.value)
+
+    def test_a_placeholder_under_frozen_raises(self):
+        with pytest.raises(IncorrectUsageError, match="placeholder"):
+            declare_annotated(
+                str,
+                field(default="a", frozen=True, error_messages={"frozen": "{frozen}"}),
+            )
+
+    def test_texts_on_a_content_type_raise(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+            declare(tags=List(content_type=String(error_messages={"max_length": "X"})))
+
+        assert "`tags`" in str(exc.value)
+        assert "`content_type`" in str(exc.value)
+
+    def test_a_change_to_the_dict_after_declaration_is_not_read(self):
+        texts = {"max_length": "At most {max_length}"}
+        declaration = field(default="a", max_length=3, error_messages=texts)
+        texts["max_length"] = "Changed {oops}"
+
+        cls = declare_annotated(str, declaration)
+
+        assert cls.__protean_field_meta__["value"].error_messages == {
+            "max_length": "At most {max_length}"
+        }

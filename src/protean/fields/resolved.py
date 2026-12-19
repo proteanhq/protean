@@ -350,13 +350,21 @@ def _item_prefix(error: Any, model: type | None) -> str:
     return ""
 
 
+def _append_once(errors: dict[str, list[str]], field: str, message: str) -> None:
+    messages = errors.setdefault(field, [])
+    # Pydantic reports each member of a union such as ``dict | list``, and the
+    # members share one custom text.
+    if message not in messages:
+        messages.append(message)
+
+
 def pydantic_errors_and_codes(
     exc: PydanticValidationError, model: type | None = None
 ) -> tuple[dict[str, list[str]], list[str]]:
     """Return the ``convert_pydantic_errors`` messages and the validators' codes.
 
-    A field's ``error_messages`` text for the failed check replaces Pydantic's
-    message, after the item prefix.
+    A field's ``error_messages`` text for the failed check replaces the check's
+    default message, after the item prefix.
     """
     # ``spec`` imports this module through ``legal_types``.
     from protean.fields.spec import custom_error_text  # noqa: PLC0415
@@ -368,7 +376,7 @@ def pydantic_errors_and_codes(
         cause = error.get("ctx", {}).get("error")
         text = custom_error_text(model, error)
         if text is not None:
-            errors.setdefault(field, []).append(_item_prefix(error, model) + text)
+            _append_once(errors, field, _item_prefix(error, model) + text)
             if isinstance(cause, _FieldValidatorError):
                 codes.extend(cause.codes)
             continue

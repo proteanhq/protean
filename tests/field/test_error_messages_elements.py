@@ -50,6 +50,12 @@ class Account(Aggregate):
         max_length=50, unique=True, error_messages={"unique": "Email already taken"}
     )
     plain_email: str = field(max_length=50, unique=True)
+    handle: str | None = field(
+        default=None,
+        max_length=20,
+        unique=True,
+        error_messages={"unique": "{{handle}} is taken"},
+    )
 
 
 class Member(Aggregate):
@@ -171,6 +177,12 @@ class TestFrozen:
         assert order.tags == ["a"]
 
 
+MOVE = (
+    "Move {<Stage.NEW: 'NEW'>: [<Stage.PLACED: 'PLACED'>], "
+    "<Stage.PLACED: 'PLACED'>: [<Stage.DONE: 'DONE'>]}"
+)
+
+
 class TestTransitions:
     def test_assignment_names_the_declared_map(self):
         order = Order()
@@ -178,14 +190,15 @@ class TestTransitions:
         with pytest.raises(ValidationError) as exc:
             order.stage = Stage.DONE
 
-        assert exc.value.messages == {
-            "stage": [
-                (
-                    "Move {<Stage.NEW: 'NEW'>: [<Stage.PLACED: 'PLACED'>], "
-                    "<Stage.PLACED: 'PLACED'>: [<Stage.DONE: 'DONE'>]}"
-                )
-            ]
-        }
+        assert exc.value.messages == {"stage": [MOVE]}
+
+    def test_re_entry(self):
+        order = Order()
+
+        with pytest.raises(ValidationError) as exc:
+            order.stage = Stage.NEW
+
+        assert exc.value.messages == {"stage": [MOVE]}
 
     def test_assignment_from_a_terminal_state(self):
         order = Order()
@@ -195,7 +208,7 @@ class TestTransitions:
         with pytest.raises(ValidationError) as exc:
             order.stage = Stage.NEW
 
-        assert exc.value.messages["stage"][0].startswith("Move ")
+        assert exc.value.messages == {"stage": [MOVE]}
 
     def test_atomic_change_exit(self):
         order = Order()
@@ -204,7 +217,18 @@ class TestTransitions:
             with atomic_change(order):
                 order.stage = Stage.DONE
 
-        assert exc.value.messages["stage"][0].startswith("Move ")
+        assert exc.value.messages == {"stage": [MOVE]}
+
+    def test_atomic_change_exit_from_a_terminal_state(self):
+        order = Order()
+        order.stage = Stage.PLACED
+        order.stage = Stage.DONE
+
+        with pytest.raises(ValidationError) as exc:
+            with atomic_change(order):
+                order.stage = Stage.NEW
+
+        assert exc.value.messages == {"stage": [MOVE]}
 
     def test_field_without_a_text_keeps_the_default(self):
         order = Order()
@@ -243,6 +267,21 @@ class TestUnique:
                 "Account with plain_email '1@example.com' is already present."
             ]
         }
+
+    def test_double_braces_write_a_literal_brace(self, test_domain):
+        repo = test_domain.repository_for(Account)
+        repo.add(
+            Account(email="a@example.com", plain_email="1@example.com", handle="ann")
+        )
+
+        with pytest.raises(ValidationError) as exc:
+            repo.add(
+                Account(
+                    email="b@example.com", plain_email="2@example.com", handle="ann"
+                )
+            )
+
+        assert exc.value.messages == {"handle": ["{handle} is taken"]}
 
     def test_an_identifier_field(self, test_domain):
         dao = test_domain.repository_for(Member)._dao
