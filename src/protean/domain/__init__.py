@@ -675,7 +675,8 @@ class Domain:
                 raises it when the class gets another domain from ``domain=``,
                 a base class or a linked class. ``init`` raises it for an event
                 with no ``part_of`` that no ``register_external_event()`` call
-                mapped. After ``close()``, ``init`` registers the domain's
+                mapped, and for an event the domain holds and mapped under a
+                type string other than the one it sets. After ``close()``, ``init`` registers the domain's
                 classes again, and raises when another live domain now holds
                 one of them, or when another live domain mapped one of its
                 events under another type string. It also raises when the

@@ -1399,7 +1399,8 @@ def _resolve_outboxed_event_class(
     # be told apart here.
     element_cls = domain._events_and_commands.get(type_string)
     # The unit of work only writes the class's own current type, so a direct
-    # match must equal it.
+    # match must equal it. ``register_external_event`` refuses a second type
+    # string for a class the domain holds, so this guard is defensive.
     if element_cls is not None and element_cls.__type__ != type_string:
         return None
     if element_cls is None:

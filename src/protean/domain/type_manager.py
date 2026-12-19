@@ -309,10 +309,10 @@ class TypeManager:
             mappers.append(self._domain)
 
     def _holds(self, event_cls: type) -> bool:
-        """Return whether ``event_cls`` is an event in this domain's registry.
+        """Return whether ``event_cls`` is in this domain's event registry now.
 
-        ``close()`` keeps the registry, so the answer holds before ``init()``,
-        after it and after ``close()``.
+        ``close()`` keeps the registry. Before ``init()``, an event that folder
+        traversal registers at ``init()`` is not in it yet.
         """
         registry = self._domain._domain_registry
         return any(

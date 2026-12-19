@@ -231,7 +231,8 @@ registry maps it.
     - A mapped class with a `part_of` registers as usual. One domain gives a
       class one type string. A mapping of such a class names the string the
       domain sets for it. With another string, `register_external_event()`
-      or `init()` raises, whichever runs second.
+      raises when the domain already registered the class. When the mapping
+      comes first, `init()` raises.
     - Every live domain that maps or holds one class uses one type string for
       it. A domain that maps a class another live domain holds uses that
       domain's type string, and two domains that map a class no domain holds
@@ -439,7 +440,7 @@ registry maps it.
   (`class Money(SharedMoney): pass`). Rejected: a value object has no stream
   and no handler map, so one class serves every domain with no fault.
 - **Map an external event with a class keyword (`external_type=`).** Rejected:
-  it serves one of the three uses of `register_external_event()` and adds an
+  it serves one of the two uses of `register_external_event()` and adds an
   exemption to every reader of the registry.
 - **Keep a stub for each removed decorator that raises with the new form.**
   Rejected: the skills, the agent context and the MCP server teach the new

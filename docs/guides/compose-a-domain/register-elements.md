@@ -135,10 +135,15 @@ then stays closed.
 Every live domain that holds or maps an event gives it one type string. When
 `register_external_event()` names a type string that differs from the one the
 holding domain sets, it raises `IncorrectUsageError`. When the mapping comes
-first, the holding domain's `init()` raises it. One domain gives an event one
-type string. A second call with another string raises `IncorrectUsageError`,
-and so does a mapping of an event the domain holds under a string other than
-the one the domain sets for it. A refused call changes nothing, and a closed domain stays closed.
+first, the holding domain's `init()` raises it.
+
+One domain gives an event one type string. A second
+`register_external_event()` call with another string raises
+`IncorrectUsageError`. A mapping of an event the domain registers must name
+the type string the domain sets for it. With another string, the mapping
+raises when the domain already registered the event. When the mapping comes
+first, the domain's `init()` raises. A refused `register_external_event()`
+call changes nothing, and a closed domain stays closed.
 
 A test suite that builds a domain for each test closes that domain after the
 test. The next test's domain can then register the same module-level classes.

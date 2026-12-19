@@ -1059,6 +1059,7 @@ class TestExternalEvents:
             "`Other.OrderShipped.v1`, so it cannot also give it "
             "`Shop.OrderShipped.v1`. A domain gives a class one type string."
         )
+        assert copy_cls.__type__ == self.TYPE
 
 
 class TestSharedClasses:

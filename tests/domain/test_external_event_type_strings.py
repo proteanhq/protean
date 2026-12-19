@@ -32,6 +32,16 @@ class Packed(Event):
     order_id = Identifier()
 
 
+class Ledger(Aggregate):
+    pass
+
+
+class LedgerEvents(EventHandler, part_of=Ledger):
+    @handle(Shipped)
+    def shipped(self, event: Shipped) -> None:
+        received.append(event.order_id)
+
+
 received: list[str] = []
 
 
@@ -232,7 +242,7 @@ class TestClosing:
 
 
 class TestAHolderThatMapsItsOwnEvent:
-    def test_another_domain_maps_it_with_the_holder_s_mapping(
+    def test_another_domain_maps_it_with_the_holder_s_string(
         self, shop: Domain, billing: Domain
     ) -> None:
         shop.init(traverse=False)
@@ -240,6 +250,8 @@ class TestAHolderThatMapsItsOwnEvent:
 
         billing.register_external_event(Placed, "Shop.Placed.v1")
 
+        assert shop._mapped_external[Placed] == "Shop.Placed.v1"
+        assert billing._mapped_external[Placed] == "Shop.Placed.v1"
         assert Placed.__type__ == "Shop.Placed.v1"
         audit = Domain(name="Audit")
         try:
@@ -301,6 +313,12 @@ class TestASecondStringFromOneDomain:
         assert depot._closed is True
         assert "__type__" not in Shipped.__dict__
         assert depot._mapped_external == {Shipped: "Old.Shipped.v1"}
+        assert "New.Shipped.v1" not in depot._events_and_commands
+
+        depot.init(traverse=False)
+
+        assert Shipped.__type__ == "Old.Shipped.v1"
+        assert _keys_for(depot, Shipped) == ["Old.Shipped.v1"]
 
     def test_the_same_string_again_raises_nothing(self, depot: Domain) -> None:
         depot.register_external_event(Shipped, "Old.Shipped.v1")
@@ -311,6 +329,25 @@ class TestASecondStringFromOneDomain:
 
         assert Shipped.__type__ == "Old.Shipped.v1"
         assert _keys_for(depot, Shipped) == ["Old.Shipped.v1"]
+
+    def test_a_handler_keeps_the_first_string(self) -> None:
+        books = Domain(name="Books")
+        try:
+            books.register(Ledger)
+            books.register(LedgerEvents)
+            books.register_external_event(Shipped, "Old.Shipped.v1")
+            with pytest.raises(IncorrectUsageError, match="cannot also give it"):
+                books.register_external_event(Shipped, "New.Shipped.v1")
+
+            books.init(traverse=False)
+
+            assert "Old.Shipped.v1" in LedgerEvents._handlers
+            assert "New.Shipped.v1" not in LedgerEvents._handlers
+            with books.domain_context():
+                LedgerEvents._handle(Shipped(order_id="o-9"))
+            assert received == ["o-9"]
+        finally:
+            books.close()
 
 
 class TestAnotherStringForAHeldEvent:
@@ -344,6 +381,8 @@ class TestAnotherStringForAHeldEvent:
             shop.register_external_event(Placed, "Other.Placed.v1")
 
         assert Placed not in shop._mapped_external
+        assert _keys_for(shop, Placed) == []
+        assert "__type__" not in Placed.__dict__
 
     def test_a_mapping_after_close_raises_and_the_domain_stays_closed(
         self, shop: Domain
@@ -356,6 +395,13 @@ class TestAnotherStringForAHeldEvent:
 
         assert shop._closed is True
         assert Placed not in shop._mapped_external
+        assert "__type__" not in Placed.__dict__
+        assert "Other.Placed.v1" not in shop._events_and_commands
+
+        shop.init(traverse=False)
+
+        assert Placed.__type__ == "Shop.Placed.v1"
+        assert _keys_for(shop, Placed) == ["Shop.Placed.v1"]
 
     def test_a_mapping_before_registration_raises_at_init(self) -> None:
         domain = Domain(name="Store")
@@ -373,5 +419,6 @@ class TestAnotherStringForAHeldEvent:
                 "class one type string."
             )
             assert _keys_for(domain, Packed) == ["Ext.Packed.v1"]
+            assert Packed.__type__ == "Ext.Packed.v1"
         finally:
             domain.close()
