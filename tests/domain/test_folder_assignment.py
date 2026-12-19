@@ -1039,11 +1039,27 @@ class TestExternalEvents:
         trees.copy("external_owned")
         copy_cls = trees.module("fa_shop.copies").OrderShipped
         shop = trees.domain("fa_shop", "Shop")
-        shop.register_external_event(copy_cls, self.TYPE)
+        shop.register_external_event(copy_cls, "Shop.OrderShipped.v1")
 
         shop.init()
 
         assert copy_cls in {r.cls for r in shop.registry.events.values()}
+
+    def test_a_mapped_class_with_part_of_and_another_string_raises_at_init(self, trees):
+        trees.copy("external_owned")
+        copy_cls = trees.module("fa_shop.copies").OrderShipped
+        shop = trees.domain("fa_shop", "Shop")
+        shop.register_external_event(copy_cls, self.TYPE)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            shop.init()
+
+        assert _message(exc) == (
+            "Domain `Shop` gives `OrderShipped` the type string "
+            "`Other.OrderShipped.v1`, so it cannot also give it "
+            "`Shop.OrderShipped.v1`. A domain gives a class one type string."
+        )
+        assert copy_cls.__type__ == self.TYPE
 
 
 class TestSharedClasses:

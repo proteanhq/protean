@@ -28,6 +28,20 @@ class Shipped(Event):
     order_id = Identifier()
 
 
+class Packed(Event):
+    order_id = Identifier()
+
+
+class Ledger(Aggregate):
+    pass
+
+
+class LedgerEvents(EventHandler, part_of=Ledger):
+    @handle(Shipped)
+    def shipped(self, event: Shipped) -> None:
+        received.append(event.order_id)
+
+
 received: list[str] = []
 
 
@@ -56,6 +70,13 @@ def billing() -> Iterator[Domain]:
     domain = Domain(name="Billing")
     domain.register(Invoice)
     domain.register(InvoiceEvents)
+    yield domain
+    domain.close()
+
+
+@pytest.fixture
+def depot() -> Iterator[Domain]:
+    domain = Domain(name="Depot")
     yield domain
     domain.close()
 
@@ -221,17 +242,23 @@ class TestClosing:
 
 
 class TestAHolderThatMapsItsOwnEvent:
-    def test_another_domain_maps_it_with_the_holder_s_mapping(
+    def test_another_domain_maps_it_with_the_holder_s_string(
         self, shop: Domain, billing: Domain
     ) -> None:
         shop.init(traverse=False)
-        shop.register_external_event(Placed, "Ext.Placed.v1")
+        shop.register_external_event(Placed, "Shop.Placed.v1")
 
-        billing.register_external_event(Placed, "Ext.Placed.v1")
+        billing.register_external_event(Placed, "Shop.Placed.v1")
 
-        assert Placed.__type__ == "Ext.Placed.v1"
-        with pytest.raises(IncorrectUsageError, match="Domain `Shop` gives"):
-            billing.register_external_event(Placed, "Shop.Placed.v1")
+        assert shop._mapped_external[Placed] == "Shop.Placed.v1"
+        assert billing._mapped_external[Placed] == "Shop.Placed.v1"
+        assert Placed.__type__ == "Shop.Placed.v1"
+        audit = Domain(name="Audit")
+        try:
+            with pytest.raises(IncorrectUsageError, match="Domain `Shop` gives"):
+                audit.register_external_event(Placed, "Ext.Placed.v1")
+        finally:
+            audit.close()
 
 
 class TestTwoDomainsWithOneName:
@@ -251,3 +278,147 @@ class TestTwoDomainsWithOneName:
         finally:
             first.close()
             second.close()
+
+
+def _keys_for(domain: Domain, cls: type) -> list[str]:
+    return [key for key, value in domain._events_and_commands.items() if value is cls]
+
+
+class TestASecondStringFromOneDomain:
+    def test_a_second_mapping_raises_and_changes_nothing(self, billing: Domain) -> None:
+        billing.register_external_event(Shipped, "Old.Shipped.v1")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            billing.register_external_event(Shipped, "New.Shipped.v1")
+
+        assert exc.value.args[0] == (
+            "Domain `Billing` gives `Shipped` the type string `Old.Shipped.v1`, "
+            "so it cannot also give it `New.Shipped.v1`. A domain gives a class "
+            "one type string."
+        )
+        assert Shipped.__type__ == "Old.Shipped.v1"
+        assert _keys_for(billing, Shipped) == ["Old.Shipped.v1"]
+        assert billing._mapped_external[Shipped] == "Old.Shipped.v1"
+
+    def test_a_second_mapping_after_close_raises_and_the_domain_stays_closed(
+        self, depot: Domain
+    ) -> None:
+        depot.register_external_event(Shipped, "Old.Shipped.v1")
+        depot.init(traverse=False)
+        depot.close()
+
+        with pytest.raises(IncorrectUsageError, match="cannot also give it"):
+            depot.register_external_event(Shipped, "New.Shipped.v1")
+
+        assert depot._closed is True
+        assert "__type__" not in Shipped.__dict__
+        assert depot._mapped_external == {Shipped: "Old.Shipped.v1"}
+        assert "New.Shipped.v1" not in depot._events_and_commands
+
+        depot.init(traverse=False)
+
+        assert Shipped.__type__ == "Old.Shipped.v1"
+        assert _keys_for(depot, Shipped) == ["Old.Shipped.v1"]
+
+    def test_the_same_string_again_raises_nothing(self, depot: Domain) -> None:
+        depot.register_external_event(Shipped, "Old.Shipped.v1")
+        depot.register_external_event(Shipped, "Old.Shipped.v1")
+        depot.close()
+
+        depot.init(traverse=False)
+
+        assert Shipped.__type__ == "Old.Shipped.v1"
+        assert _keys_for(depot, Shipped) == ["Old.Shipped.v1"]
+
+    def test_a_handler_keeps_the_first_string(self) -> None:
+        books = Domain(name="Books")
+        try:
+            books.register(Ledger)
+            books.register(LedgerEvents)
+            books.register_external_event(Shipped, "Old.Shipped.v1")
+            with pytest.raises(IncorrectUsageError, match="cannot also give it"):
+                books.register_external_event(Shipped, "New.Shipped.v1")
+
+            books.init(traverse=False)
+
+            assert "Old.Shipped.v1" in LedgerEvents._handlers
+            assert "New.Shipped.v1" not in LedgerEvents._handlers
+            with books.domain_context():
+                LedgerEvents._handle(Shipped(order_id="o-9"))
+            assert received == ["o-9"]
+        finally:
+            books.close()
+
+
+class TestAnotherStringForAHeldEvent:
+    def test_a_mapping_after_init_raises_and_changes_nothing(
+        self, shop: Domain
+    ) -> None:
+        shop.init(traverse=False)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            shop.register_external_event(Placed, "Other.Placed.v1")
+
+        assert exc.value.args[0] == (
+            "Domain `Shop` gives `Placed` the type string `Shop.Placed.v1`, "
+            "so it cannot also give it `Other.Placed.v1`. A domain gives a "
+            "class one type string."
+        )
+        assert Placed.__type__ == "Shop.Placed.v1"
+        assert _keys_for(shop, Placed) == ["Shop.Placed.v1"]
+        assert Placed not in shop._mapped_external
+
+    def test_the_domain_s_own_string_raises_nothing(self, shop: Domain) -> None:
+        shop.init(traverse=False)
+
+        shop.register_external_event(Placed, "Shop.Placed.v1")
+
+        assert Placed.__type__ == "Shop.Placed.v1"
+        assert _keys_for(shop, Placed) == ["Shop.Placed.v1"]
+
+    def test_a_mapping_before_init_raises(self, shop: Domain) -> None:
+        with pytest.raises(IncorrectUsageError, match="cannot also give it"):
+            shop.register_external_event(Placed, "Other.Placed.v1")
+
+        assert Placed not in shop._mapped_external
+        assert _keys_for(shop, Placed) == []
+        assert "__type__" not in Placed.__dict__
+
+    def test_a_mapping_after_close_raises_and_the_domain_stays_closed(
+        self, shop: Domain
+    ) -> None:
+        shop.init(traverse=False)
+        shop.close()
+
+        with pytest.raises(IncorrectUsageError, match="cannot also give it"):
+            shop.register_external_event(Placed, "Other.Placed.v1")
+
+        assert shop._closed is True
+        assert Placed not in shop._mapped_external
+        assert "__type__" not in Placed.__dict__
+        assert "Other.Placed.v1" not in shop._events_and_commands
+
+        shop.init(traverse=False)
+
+        assert Placed.__type__ == "Shop.Placed.v1"
+        assert _keys_for(shop, Placed) == ["Shop.Placed.v1"]
+
+    def test_a_mapping_before_registration_raises_at_init(self) -> None:
+        domain = Domain(name="Store")
+        try:
+            domain.register_external_event(Packed, "Ext.Packed.v1")
+            domain.register(Order)
+            domain.register(Packed, part_of=Order)
+
+            with pytest.raises(IncorrectUsageError) as exc:
+                domain.init(traverse=False)
+
+            assert exc.value.args[0] == (
+                "Domain `Store` gives `Packed` the type string `Ext.Packed.v1`, "
+                "so it cannot also give it `Store.Packed.v1`. A domain gives a "
+                "class one type string."
+            )
+            assert _keys_for(domain, Packed) == ["Ext.Packed.v1"]
+            assert Packed.__type__ == "Ext.Packed.v1"
+        finally:
+            domain.close()
