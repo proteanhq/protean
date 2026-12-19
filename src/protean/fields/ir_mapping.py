@@ -33,9 +33,10 @@ TOO_LARGE = "is too large to write out: it has more digits than Python writes as
 
 
 def unwrap_type(python_type: type | None) -> type | None:
-    """Return the base concrete type under a union, ``Literal`` or ``Annotated``.
+    """Return the base concrete type under a ``type`` statement, a union, ``Literal`` or ``Annotated``.
 
     Examples:
+        ``Email`` from ``type Email = Annotated[str, ...]`` -> ``str``
         ``float | None`` -> ``float``
         ``str | int | UUID`` -> ``str`` (first non-None arg)
         ``list[str]`` -> ``list[str]`` (unchanged)
@@ -45,6 +46,9 @@ def unwrap_type(python_type: type | None) -> type | None:
     """
     if python_type is None:
         return None
+
+    if isinstance(python_type, typing.TypeAliasType):
+        return unwrap_type(python_type.__value__)
 
     # A custom field with Pydantic validators or serializers wraps its
     # concrete type in ``Annotated``. The wrapper carries that metadata.

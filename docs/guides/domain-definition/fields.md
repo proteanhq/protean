@@ -154,6 +154,22 @@ the set of values is reused across the domain. See the
 [Arguments reference](../../reference/fields/arguments.md) for the full
 list of options.
 
+### Sharing a field type
+
+A `type` statement declares rules that several fields share. Annotate each
+field with the type it declares:
+
+```python
+--8<-- "guides/domain-definition/fields/011/domain.py:aggregate"
+```
+
+Each field that uses `Email` refuses a value over 254 characters. A field adds
+its own options in its own `field()`, as `contact_email` adds `unique=True`. A
+shared type cannot set an option that describes one field, such as
+`identifier`, `unique` or `default`. See
+[Shared field types](../../reference/fields/defining-fields.md#shared-field-types)
+for how the options combine.
+
 ### Enforcing uniqueness
 
 Add `unique=True` to require that no two aggregates share the same value
