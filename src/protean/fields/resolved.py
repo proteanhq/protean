@@ -144,30 +144,8 @@ class ResolvedField:
         return None
 
     def as_dict(self, value: Any) -> Any:
-        """Return ``value`` in its JSON form.
-
-        Each type has one form at every position: a field value, a list or set
-        item, a dict value and a value object's field. A set writes as a list
-        ordered by each item's RFC 8785 canonical JSON text.
-        """
-        if value is None:
-            return None
-        # A value object's ``to_dict()`` turns datetimes and nested values into
-        # JSON-compatible strings. This check therefore runs before ``model_dump()``.
-        if hasattr(value, "to_dict"):
-            return value.to_dict()
-        if hasattr(value, "model_dump"):
-            return value.model_dump()
-        if isinstance(value, (list, tuple)):
-            return [self.as_dict(item) for item in value]
-        if isinstance(value, (set, frozenset)):
-            # The key is the text of the item's JSON form, so an Enum sorts by
-            # its value and a value object by its ``to_dict()`` object. The order
-            # stays the same across processes, whatever the hash seed.
-            return sorted((self.as_dict(item) for item in value), key=canonical_json)
-        if isinstance(value, dict):
-            return {k: self.as_dict(v) for k, v in value.items()}
-        return _scalar_json_form(value)
+        """Return ``value`` in its JSON form, as ``json_form`` gives it."""
+        return json_form(value)
 
     def get_attribute_name(self) -> str:
         """Return the name the field takes in the data store."""
@@ -188,6 +166,33 @@ class ResolvedField:
             msg = _ERROR_MESSAGES.get(key, f"Validation failed: {key}")
             msg = msg.format(**kwargs)
         raise ValidationError({self.field_name: [msg]})
+
+
+def json_form(value: Any) -> Any:
+    """Return ``value`` in its JSON form.
+
+    Each type has one form at every position: a field value, a list or set
+    item, a dict value and a value object's field. A set writes as a list
+    ordered by each item's RFC 8785 canonical JSON text.
+    """
+    if value is None:
+        return None
+    # A value object's ``to_dict()`` turns datetimes and nested values into
+    # JSON-compatible strings. This check therefore runs before ``model_dump()``.
+    if hasattr(value, "to_dict"):
+        return value.to_dict()
+    if hasattr(value, "model_dump"):
+        return value.model_dump()
+    if isinstance(value, (list, tuple)):
+        return [json_form(item) for item in value]
+    if isinstance(value, (set, frozenset)):
+        # The key is the text of the item's JSON form, so an Enum sorts by
+        # its value and a value object by its ``to_dict()`` object. The order
+        # stays the same across processes, whatever the hash seed.
+        return sorted((json_form(item) for item in value), key=canonical_json)
+    if isinstance(value, dict):
+        return {k: json_form(v) for k, v in value.items()}
+    return _scalar_json_form(value)
 
 
 def _scalar_json_form(value: Any) -> Any:

@@ -1,4 +1,4 @@
-"""A value object held in a container is written to Elasticsearch as a dict.
+"""A value object or ``bytes`` is written to Elasticsearch in its JSON form.
 
 These tests run the client's own serializer and need no Elasticsearch server.
 """
@@ -28,6 +28,9 @@ class Basket(Aggregate):
     refunds: list[Money] | None = None
     by_day: dict[str, Money] | None = None
     quoted = ValueObjectField(Prices)
+    seal: bytes | None = None
+    keys: set[bytes] | None = None
+    parts: dict[str, bytes] | None = None
 
 
 TEN = Money(amount=10, currency="USD")
@@ -43,9 +46,12 @@ TEN_DICT = {"amount": 10, "currency": "USD"}
         ("by_day", {"mon": TEN}, {"mon": TEN_DICT}),
         ("quoted_listed", [TEN], [TEN_DICT]),
         ("prices", None, None),
+        ("seal", b"\xff\x00", "/wA="),
+        ("keys", [b"\xff\x00"], ["/wA="]),
+        ("parts", {"a": b"\xff\x00"}, {"a": "/wA="}),
     ],
 )
-def test_a_value_object_item_is_written_as_a_dict(attribute, value, expected):
+def test_a_value_is_written_in_its_json_form(attribute, value, expected):
     document = {"value": _es_stored_field_value(attributes(Basket)[attribute], value)}
 
     assert json.loads(JsonSerializer().dumps(document)) == {"value": expected}

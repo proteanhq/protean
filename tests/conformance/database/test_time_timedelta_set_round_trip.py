@@ -49,6 +49,8 @@ class Basket(Aggregate):
     laps: list[timedelta] = field(default_factory=list)
     opens: set[time] = field(default_factory=set)
     weights: set[float] = field(default_factory=set)
+    keys: set[bytes] = field(default_factory=set)
+    chunks: list[bytes] = field(default_factory=list)
     labels = ValueObjectField(Labels)
 
 
@@ -197,6 +199,14 @@ class TestItemsOfAContainer:
 
         assert loaded.weights == {0.0, 1.5}
 
+    def test_bytes_that_are_not_utf8_load_equal(self, test_domain, db):
+        loaded = self._loaded(
+            test_domain, Basket(keys={b"\xff\x00", b"a"}, chunks=[b"\xfe", b""])
+        )
+
+        assert loaded.keys == {b"\xff\x00", b"a"}
+        assert loaded.chunks == [b"\xfe", b""]
+
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
 class TestFilters:
@@ -321,6 +331,57 @@ def test_a_set_filter_matches_an_equal_set_with_the_other_zero_sign(test_domain,
     items = repo._dao.query.filter(weights={0.0}).all().items
 
     assert [item.id for item in items] == [basket.id]
+
+
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
+@pytest.mark.parametrize(
+    ("name", "value", "other"),
+    [
+        ("opens", {time(9, 0, 0, 5), time(8)}, {time(9)}),
+        ("gaps", {timedelta(hours=-1), timedelta(days=2)}, {timedelta(days=2)}),
+        ("laps", [timedelta(days=2), timedelta(hours=-1)], [timedelta(days=2)]),
+        ("keys", {b"\xff\x00", b"a"}, {b"a"}),
+    ],
+)
+def test_a_filter_by_a_whole_set_or_list_matches_the_equal_one(
+    test_domain, db, name, value, other
+):
+    skip_without_whole_set_filter(test_domain)
+    repo = test_domain.repository_for(Basket)
+    basket = Basket(**{name: value})
+    repo.add(basket)
+    repo.add(Basket(**{name: other}))
+
+    items = repo._dao.query.filter(**{name: value}).all().items
+
+    assert [item.id for item in items] == [basket.id]
+
+
+@pytest.mark.requires(
+    DatabaseCapabilities.CRUD,
+    DatabaseCapabilities.FILTER,
+    DatabaseCapabilities.NATIVE_ARRAY,
+)
+def test_an_any_filter_matches_one_bytes_item(test_domain, db):
+    repo = test_domain.repository_for(Basket)
+    basket = Basket(keys={b"\xff\x00", b"a"})
+    repo.add(basket)
+    repo.add(Basket(keys={b"a"}))
+
+    items = repo._dao.query.filter(keys__any=b"\xff\x00").all().items
+
+    assert [item.id for item in items] == [basket.id]
+
+
+@pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
+def test_update_all_writes_a_set_of_timedeltas(test_domain, db):
+    repo = test_domain.repository_for(Basket)
+    basket = Basket(gaps={timedelta(hours=1)})
+    repo.add(basket)
+
+    repo._dao.update_all(Q(id=basket.id), {"gaps": {timedelta(hours=-1)}})
+
+    assert repo.get(basket.id).gaps == {timedelta(hours=-1)}
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)

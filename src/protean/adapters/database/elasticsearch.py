@@ -61,7 +61,12 @@ from protean.exceptions import (
 from protean.fields.association import _ReferenceField
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import _ShadowField
-from protean.fields.resolved import ResolvedField, _without_optional, enum_value_type
+from protean.fields.resolved import (
+    ResolvedField,
+    _without_optional,
+    enum_value_type,
+    json_form,
+)
 from protean.infra.database import owns
 from protean.infra.registry import databases
 from protean.port.dao import BoundedDeletePort, DAOPort, LookupPort
@@ -113,9 +118,11 @@ def _es_stored_value(value: _Any) -> _Any:
     """Return ``value`` in the form an Elasticsearch document holds it.
 
     A ``time`` gives its ISO 8601 text and a ``timedelta`` its whole number of
-    microseconds. Each item of a list or tuple is converted the same way. Any
-    other value comes back unchanged.
+    microseconds. ``bytes`` give their base64 text. Each item of a list or tuple
+    is converted the same way. Any other value comes back unchanged.
     """
+    if isinstance(value, bytes):
+        return json_form(value)
     if isinstance(value, _time):
         return value.isoformat()
     if isinstance(value, _timedelta):
@@ -143,14 +150,18 @@ def _held_time_type(field_obj: _Any) -> type | None:
     return python_type if python_type in (_time, _timedelta) else None
 
 
-def _value_objects_as_dicts(value: _Any) -> _Any:
-    """Return ``value`` with each value object in a list, tuple or dict as a dict."""
-    if isinstance(value, BaseValueObject):
-        return value.to_dict()
+def _client_json_form(value: _Any) -> _Any:
+    """Return ``value`` with each value object and ``bytes`` in its JSON form.
+
+    The Elasticsearch client serializes neither. A value alone, in a list or
+    tuple, or in a dict is converted.
+    """
+    if isinstance(value, (BaseValueObject, bytes)):
+        return json_form(value)
     if isinstance(value, (list, tuple)):
-        return [_value_objects_as_dicts(item) for item in value]
+        return [_client_json_form(item) for item in value]
     if isinstance(value, dict):
-        return {key: _value_objects_as_dicts(item) for key, item in value.items()}
+        return {key: _client_json_form(item) for key, item in value.items()}
     return value
 
 
@@ -159,11 +170,12 @@ def _es_stored_field_value(field_obj: _Any, value: _Any) -> _Any:
 
     Only a field that holds a ``time`` or a ``timedelta`` has those values
     converted, so ``_loaded_value`` can turn every converted value back. A dict
-    field has each of its values converted. A value object in any other field
-    becomes its ``to_dict()`` object, and any other value comes back unchanged.
+    field has each of its values converted. In any other field, a value object
+    becomes its ``to_dict()`` object, ``bytes`` become base64 text, and any other
+    value comes back unchanged.
     """
     if _held_time_type(field_obj) is None:
-        return _value_objects_as_dicts(value)
+        return _client_json_form(value)
     if isinstance(value, dict):
         return {key: _es_stored_value(item) for key, item in value.items()}
     return _es_stored_value(value)

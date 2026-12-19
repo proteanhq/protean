@@ -82,6 +82,7 @@ from protean.fields.resolved import (
     enum_value_type,
     is_free_form_list,
     is_free_form_list_type,
+    json_form,
 )
 from protean.fields.spec import _UNSET, FieldSpec
 from protean.infra.dao_write import _unique_key_criteria
@@ -865,12 +866,35 @@ def _uuid_as_str(value: typing.Any) -> typing.Any:
     return str(value) if isinstance(value, uuid.UUID) else value
 
 
-def _bind_value_for(column: typing.Any, value: typing.Any) -> typing.Any:
-    """Return ``value`` with each ``UUID`` as its hyphenated string for a string ``column``.
+def _is_interval_array(column: typing.Any) -> bool:
+    """Return whether ``column`` is an array of intervals.
 
-    A ``UUID`` alone or inside a list or tuple is converted. When ``column`` has
-    no string type, ``value`` comes back unchanged.
+    Such a column takes ``timedelta`` items. PostgreSQL refuses the ISO 8601
+    text of a negative one, such as ``-PT1H``.
     """
+    column_type = getattr(column, "type", None)
+    return isinstance(column_type, sa_types.ARRAY) and isinstance(
+        column_type.item_type, sa_types.Interval
+    )
+
+
+def _stores_json_form(column: typing.Any) -> bool:
+    """Return whether ``column`` is a JSON or array column that holds items in JSON form."""
+    return isinstance(
+        getattr(column, "type", None), (sa_types.ARRAY, sa_types.JSON, MSSQLJSON)
+    ) and not _is_interval_array(column)
+
+
+def _bind_value_for(column: typing.Any, value: typing.Any) -> typing.Any:
+    """Return ``value`` in the form ``column`` stores, for a filter or ``update_all``.
+
+    For a string column, a ``UUID`` alone or inside a list or tuple becomes its
+    hyphenated string. For a column that stores the JSON form of list items, a
+    list, a tuple or one ``bytes`` item becomes its JSON form. Any other
+    ``value`` comes back unchanged.
+    """
+    if _stores_json_form(column):
+        return json_form(value) if isinstance(value, (list, tuple, bytes)) else value
     # SQLAlchemy infers a ``Uuid`` bind type for a bare ``UUID``. That type
     # renders 32 hex digits on SQLite and MySQL and a native uuid on PostgreSQL,
     # and none of these equals the hyphenated string a string column holds.
@@ -2795,6 +2819,7 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
     def from_entity(cls, entity: typing.Any) -> "SqlalchemyModel":
         item_dict = cls._entity_to_dict(entity)
 
+        columns = orm.class_mapper(cls).columns
         # JSON and ARRAY(JSON) columns store value objects as dicts.
         for attr_obj in attributes(cls.meta_.part_of).values():
             if isinstance(attr_obj, Reference):
@@ -2805,7 +2830,7 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
             # A shadow field has no ``as_dict`` form of its own.
             if isinstance(attr_obj, _ShadowField):
                 attr_obj = attr_obj.field_obj
-            if cls._stores_interval_items(key):
+            if _is_interval_array(columns.get(key)):
                 continue
             if (isinstance(attr_obj, ValueObjectList) and value) or (
                 hasattr(attr_obj, "as_dict") and isinstance(value, (list, tuple))
@@ -2816,20 +2841,6 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
                 item_dict[key] = attr_obj.as_dict(value)
 
         return cls(**item_dict)
-
-    @classmethod
-    def _stores_interval_items(cls, key: str) -> bool:
-        """Return whether the column mapped at ``key`` is an array of intervals.
-
-        Such a column takes ``timedelta`` items. PostgreSQL refuses the ISO 8601
-        text ``as_dict`` gives a negative one, such as ``-PT1H``.
-        """
-        column = orm.class_mapper(cls).columns.get(key)
-        return (
-            column is not None
-            and isinstance(column.type, sa_types.ARRAY)
-            and isinstance(column.type.item_type, sa_types.Interval)
-        )
 
 
 # The key in a session's ``info`` dict under which ``SADAO.update`` keeps the
@@ -3267,7 +3278,10 @@ class SADAO(
         conn = typing.cast(Session, session)
         qs = conn.query(self.database_model_cls).filter(self._build_filters(criteria))
         # ``Query.update`` keys its values by column or column name.
-        values_by_column: dict[typing.Any, typing.Any] = dict(values)
+        values_by_column: dict[typing.Any, typing.Any] = {
+            name: _bind_value_for(getattr(self.database_model_cls, name, None), value)
+            for name, value in values.items()
+        }
         try:
             updated_count: int = qs.update(values_by_column)
         except DatabaseError:

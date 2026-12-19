@@ -104,7 +104,7 @@ class TestStoredFieldValue:
     def test_a_field_with_no_time_type_keeps_its_value(self):
         value = [timedelta(seconds=1)]
 
-        assert _es_stored_field_value(attributes(Slot)["notes"], value) is value
+        assert _es_stored_field_value(attributes(Slot)["notes"], value) == value
 
 
 class TestLoadedValue:
