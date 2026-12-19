@@ -254,6 +254,17 @@ class TestWorkerQueueRendersGetLoggerEventsOnce:
         assert type(queued) is str
         assert queued == "placed"
 
+    def test_none_value_stays_none(self):
+        configure_logging(level="INFO", format="json")
+        q: queue.Queue = queue.Queue(-1)
+        _install_worker_log_queue(q)
+
+        get_logger("app.worker").info("order.placed", coupon=None, tags=[None])
+
+        queued = q.get_nowait().msg
+        assert queued["coupon"] is None
+        assert queued["tags"] == [None]
+
     def test_value_from_a_worker_only_import_root_crosses_to_another_process(
         self, tmp_path, monkeypatch
     ):
@@ -419,6 +430,12 @@ class TestWorkerRecordListenerSurvivesABadRecord:
             "kept",
         ]
         assert captured[0].levelno == logging.ERROR
+
+    def test_dequeue_raises_queue_empty_on_an_empty_queue(self):
+        listener = _build_queue_listener(queue.Queue())
+
+        with pytest.raises(queue.Empty):
+            listener.dequeue(False)
 
 
 class TestSupervisorLogQueueLifecycle:
