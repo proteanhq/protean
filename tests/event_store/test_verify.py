@@ -677,15 +677,15 @@ def test_a_scanned_snapshot_without_an_id_is_reported_once():
     ]
 
 
-class _PrunedSnapshotStore(_SnapshotsApartStore):
-    """Lists a snapshot stream that a prune deleted before ``verify`` reads it."""
+class _ClearedSnapshotStore(_SnapshotsApartStore):
+    """Lists a snapshot stream that reads as ``None``, as after a ``clear()``."""
 
     def snapshot_streams(self) -> list[str]:
         return ["test::user:snapshot-abc"]
 
 
 def test_a_listed_snapshot_that_reads_as_none_is_skipped():
-    store = _PrunedSnapshotStore([_msg(1, "test::user-abc", 0)], {})
+    store = _ClearedSnapshotStore([_msg(1, "test::user-abc", 0)], {})
 
     report = verify(store)
 

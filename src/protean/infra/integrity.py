@@ -373,7 +373,7 @@ def _unscanned_snapshot_violations(
         if snapshot_stream in scanned_snapshots:
             continue
         row = adapter.get_last_stream_message(snapshot_stream)
-        # A prune can delete the snapshot between the listing and this read.
+        # A ``clear()`` between the listing and this read leaves no row to check.
         if row is None:
             continue
         violation = _missing_fields_violation(row, snapshot_stream, row.get("position"))
