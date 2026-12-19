@@ -221,19 +221,21 @@ class ElementResolver:
         whose annotation did not resolve when the class was created, and a
         ``List(content_type="Address")`` field hold a name. Each name
         resolves from the defining function, then the registered value
-        objects, then the defining module. A deferred ``field()`` declaration
-        then builds its spec, and the element rebuilds.
+        objects, then the defining module, then the other registered
+        elements. A deferred ``field()`` declaration then builds its spec,
+        and the element rebuilds.
 
         A bare annotation that names a registered entity or aggregate stays
-        as it is. A name that matches no class is recorded in
+        as it is, also when the defining module holds the class. A name that matches no class is recorded in
         ``_pending_class_resolutions``, and a name that two registered value
         objects share in ``_ambiguous_class_resolutions``. ``DomainValidator``
         reports both.
 
         Raises:
             IncorrectUsageError: A resolved annotation is not a legal field
-                type, a deferred ``field()`` declaration names an entity or an
-                aggregate, or it fails a check that class creation runs.
+                type, such as a registered event, a deferred ``field()``
+                declaration names an entity or an aggregate, or it or its
+                default fails a check that class creation runs.
         """
         lookup = _NameLookup(self._domain)
         self._forget_ambiguities(lambda entry: entry[0] == "ElementAnnotation")
@@ -247,12 +249,14 @@ class ElementResolver:
         namespace = lookup.namespace(cls)
         resolved_any = False
         for fname, raw in _named_annotations(cls).items():
-            unknown = [name for name in _names_in(raw) if not lookup.knows(cls, name)]
+            names = _names_in(raw)
+            unknown = [name for name in names if not lookup.knows(cls, name)]
             if self._record_unknown_names(cls, fname, unknown, lookup):
                 continue
-            if unknown:
+            associated = [name for name in names if lookup.is_associated(name)]
+            if associated:
                 if fname in deferred_fields(cls):
-                    _refuse_associated_field_call(cls, fname, unknown)
+                    _refuse_associated_field_call(cls, fname, associated)
                 # An entity or aggregate in a bare annotation stays as written.
                 continue
             annotation = evaluate_annotation(raw, namespace)
@@ -280,7 +284,7 @@ class ElementResolver:
         for name in unknown:
             if name in lookup.shared:
                 self._record_ambiguity(name, entry, lookup.shared[name])
-            elif name in lookup.associated:
+            elif lookup.is_associated(name):
                 continue
             self._add_pending(name, entry)
             recorded = True
@@ -526,8 +530,8 @@ class ElementResolver:
                     raise ConfigurationError(
                         {
                             "element": (
-                                f"`{owner_cls.__name__}.{field_name}` names "
-                                f"an undefined class `{name}`"
+                                f"`{owner_cls.__name__}.{field_name}` has a "
+                                f"type annotation that names undefined `{name}`"
                             )
                         }
                     )
@@ -653,9 +657,11 @@ class _NameLookup:
     """Look up the class names in an element's annotations.
 
     A name resolves from the class's defining function, then the registered
-    value objects, then the class's module. A name that two registered value
-    objects share is in ``shared`` with their qualified names, and the name
-    of a registered entity or aggregate is in ``associated``.
+    value objects, then the class's module, then the other registered
+    elements, such as events, so that the legal-type check refuses them by
+    name. A name that two registered value objects share is in ``shared``
+    with their qualified names, and the name of a registered entity or
+    aggregate is in ``associated``.
     """
 
     def __init__(self, domain: Domain) -> None:
@@ -674,6 +680,18 @@ class _NameLookup:
             for records in (domain.registry.aggregates, domain.registry.entities)
             for record in records.values()
         }
+        self.other = _unique_names(
+            [
+                other
+                for kind, classes in domain.registry.elements.items()
+                if kind not in ("value_objects", "aggregates", "entities")
+                for other in classes
+            ]
+        )
+
+    def is_associated(self, name: str) -> bool:
+        """Return whether ``name`` names a registered entity or aggregate and no registered value object."""
+        return name in self.associated and name not in self.unique
 
     def knows(self, cls: Any, name: str) -> bool:
         """Return whether ``name`` resolves to exactly one object for ``cls``."""
@@ -685,10 +703,16 @@ class _NameLookup:
             name in self.unique
             or name in _module_namespace(cls)
             or hasattr(builtins, name)
+            or name in self.other
         )
 
     def namespace(self, cls: Any) -> dict[str, Any]:
-        return {**_module_namespace(cls), **self.unique, **_parent_namespace(cls)}
+        return {
+            **self.other,
+            **_module_namespace(cls),
+            **self.unique,
+            **_parent_namespace(cls),
+        }
 
 
 def _refuse_associated_field_call(cls: Any, fname: str, names: list[str]) -> None:
@@ -785,7 +809,7 @@ def _ambiguous_matches(exc: ConfigurationError) -> list[str] | None:
     return list((exc.extra_info or {}).get("matches", []))
 
 
-def _unique_names(classes: list[type[BaseValueObject]]) -> dict[str, type]:
+def _unique_names(classes: list[type]) -> dict[str, type]:
     """Map each class name that exactly one of ``classes`` has to that class."""
     by_name: dict[str, list[type]] = {}
     for cls in classes:

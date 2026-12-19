@@ -327,12 +327,11 @@ fields among the annotations before it evaluates any string, so it does not
 find this one. Pydantic then raises `PydanticSchemaGenerationError`.
 
 A string that names a class declared later in the module does not evaluate
-when the class is built. Protean leaves that bare annotation to Pydantic, which
-resolves the name later. A name local to the function that declares the
-class does not evaluate either, because the class's module does not hold it.
-Pydantic resolves that name later for a class declared with a class statement.
-Protean holds a `field()` call with such an annotation until `domain.init()`.
-`domain.init()` resolves the name and builds the field. It raises
+when the class is built. A name local to the function that declares the class
+does not evaluate either, because the class's module does not hold it.
+Protean leaves a bare annotation with such a name to Pydantic, and holds a
+`field()` call with one until `domain.init()`. `domain.init()` resolves each
+name, builds each held `field()` call and rebuilds the class. It raises
 `ConfigurationError` when no class has the name.
 
 ### IDE type checkers and `FieldSpec`

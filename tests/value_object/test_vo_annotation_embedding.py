@@ -23,6 +23,7 @@ from protean.exceptions import (
 )
 from protean.fields import HasOne, Identifier, String, field
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields.spec import holds_forward_reference
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from protean.utils.mixins import handle
@@ -223,6 +224,7 @@ class TestBareAnnotation:
         assert item.shipping_address == Address(city="Pune")
         assert item.to_dict()["shipping_address"] == {"city": "Pune"}
         assert "shipping_address_city" not in fields(OrderItem)
+        assert not hasattr(item, "shipping_address_city")
 
     def test_a_dict_builds_the_value_object(self, test_domain):
         class Order(Aggregate):
@@ -393,9 +395,14 @@ class TestQuotedNames:
         test_domain.init(traverse=False)
 
         assert element.__pydantic_complete__
-        assert "shipping_address" in fields(element)
-        annotation = fields(element)["shipping_address"]._python_type
-        assert "Destination" in repr(annotation)
+        destination = test_domain.registry.value_objects[
+            next(iter(test_domain.registry.value_objects))
+        ].cls
+        assert fields(element)["shipping_address"]._python_type == destination | None
+        value = element.model_validate(
+            {"shipping_address": {"city": "Pune"}}
+        ).shipping_address
+        assert value == destination(city="Pune")
 
     @pytest.mark.parametrize("kind", list(ELEMENT_KINDS))
     def test_undefined_name_raises_at_init(self, test_domain, kind):
@@ -562,8 +569,11 @@ class TestQuotedNames:
         test_domain.register(first)
         test_domain.register(second)
 
-        with pytest.raises(ConfigurationError, match="Place"):
+        with pytest.raises(ConfigurationError) as exc_info:
             test_domain.init(traverse=False)
+
+        assert "matches more than one registered element" in str(exc_info.value)
+        assert "Place" in str(exc_info.value)
 
     def test_second_init_records_no_duplicate(self, test_domain):
         class Order(Aggregate):
@@ -623,3 +633,302 @@ class TestIR:
 
         for key in ("kind", "target", "required"):
             assert annotated[key] == declared[key]
+
+
+class TestDeferredFieldCallChecks:
+    def _declare(self, domain, **options):
+        class Order(Aggregate):
+            shipping_address: "Destination | None" = field(**options)
+
+        class Destination(ValueObject):
+            city: str
+
+        domain.register(Order)
+        domain.register(Destination)
+        return Order, Destination
+
+    def test_a_default_the_field_rejects_raises_at_init(self, test_domain):
+        self._declare(test_domain, default="nope")
+
+        with pytest.raises(IncorrectUsageError) as exc_info:
+            test_domain.init(traverse=False)
+
+        assert "Field `shipping_address` has the default `'nope'`" in str(
+            exc_info.value
+        )
+
+    def test_a_mutable_default_raises_at_init(self, test_domain):
+        class Order(Aggregate):
+            addresses: "list[Destination]" = field(default=[])
+
+        class Destination(ValueObject):
+            city: str
+
+        test_domain.register(Order)
+        test_domain.register(Destination)
+
+        with pytest.raises(IncorrectUsageError, match="mutable default"):
+            test_domain.init(traverse=False)
+
+    def test_a_type_bound_option_raises_at_init(self, test_domain):
+        self._declare(test_domain, default=None, max_length=5)
+
+        with pytest.raises(IncorrectUsageError) as exc_info:
+            test_domain.init(traverse=False)
+
+        assert "`shipping_address`" in str(exc_info.value)
+        assert "max_length" in str(exc_info.value)
+
+    def test_an_error_messages_key_with_no_check_raises_at_init(self, test_domain):
+        self._declare(test_domain, default=None, error_messages={"max_length": "x"})
+
+        with pytest.raises(IncorrectUsageError, match="no `max_length` check"):
+            test_domain.init(traverse=False)
+
+    def test_frozen_init_false_with_no_default_raises_at_init(self, test_domain):
+        class Order(Aggregate):
+            shipping_address: "Destination" = field(frozen=True, init=False)
+
+        class Destination(ValueObject):
+            city: str
+
+        test_domain.register(Order)
+        test_domain.register(Destination)
+
+        with pytest.raises(IncorrectUsageError, match="`shipping_address`"):
+            test_domain.init(traverse=False)
+
+    def test_unique_reaches_the_field_meta(self, test_domain):
+        class Customer(Aggregate):
+            email: "Mailbox" = field(unique=True)
+
+        class Mailbox(ValueObject):
+            address: str
+
+        test_domain.register(Customer)
+        test_domain.register(Mailbox)
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Customer)
+        repo.add(Customer(email=Mailbox(address="a@example.com")))
+
+        assert Customer.__protean_field_meta__["email"].unique is True
+        with pytest.raises(ValidationError) as exc_info:
+            repo.add(Customer(email=Mailbox(address="a@example.com")))
+        assert "email" in _errors(exc_info)
+
+
+class TestInheritedDeferredFieldCall:
+    def _assert_options_kept(self, child, destination):
+        spec = child.__protean_field_meta__["shipping_address"]
+        assert spec.unique is True
+        assert fields(child)["shipping_address"].description == "Where to ship"
+        with pytest.raises(TypeError, match="note"):
+            child(note="x")
+        record = child(shipping_address=destination(city="Pune"))
+        with pytest.raises(ValidationError):
+            record.shipping_address = destination(city="Goa")
+
+    def test_subclass_of_an_abstract_parent_keeps_the_options(self, test_domain):
+        class Base(Aggregate, abstract=True):
+            shipping_address: "Destination | None" = field(
+                default=None, frozen=True, unique=True, description="Where to ship"
+            )
+            note: "Destination | None" = field(default=None, init=False)
+
+        class Order(Base):
+            pass
+
+        class Destination(ValueObject):
+            city: str
+
+        test_domain.register(Order)
+        test_domain.register(Destination)
+        test_domain.init(traverse=False)
+
+        self._assert_options_kept(Order, Destination)
+
+    def test_subclass_of_a_registered_parent_keeps_the_options(self, test_domain):
+        class Order(Aggregate):
+            shipping_address: "Destination | None" = field(
+                default=None, frozen=True, unique=True, description="Where to ship"
+            )
+            note: "Destination | None" = field(default=None, init=False)
+
+        class RushOrder(Order):
+            pass
+
+        class Destination(ValueObject):
+            city: str
+
+        test_domain.register(Order)
+        test_domain.register(RushOrder)
+        test_domain.register(Destination)
+        test_domain.init(traverse=False)
+
+        self._assert_options_kept(Order, Destination)
+        self._assert_options_kept(RushOrder, Destination)
+
+    def test_a_type_bound_option_on_the_parent_raises_at_init(self, test_domain):
+        class Base(Aggregate, abstract=True):
+            shipping_address: "Destination | None" = field(default=None, max_length=5)
+
+        class Order(Base):
+            pass
+
+        class Destination(ValueObject):
+            city: str
+
+        test_domain.register(Order)
+        test_domain.register(Destination)
+
+        with pytest.raises(IncorrectUsageError, match="max_length"):
+            test_domain.init(traverse=False)
+
+
+class TestMoreFieldOptions:
+    def test_error_messages_replace_the_required_text(self, test_domain):
+        class Order(Aggregate):
+            shipping_address: Address = field(
+                error_messages={"required": "Give an address"}
+            )
+
+        test_domain.register(Order)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc_info:
+            Order()
+        assert _errors(exc_info)["shipping_address"] == ["Give an address"]
+
+    def test_validators_run_on_the_value(self, test_domain):
+        def no_goa(value):
+            if value.city == "Goa":
+                raise ValidationError({"shipping_address": ["No shipping to Goa"]})
+
+        class Order(Aggregate):
+            shipping_address: Address = field(validators=[no_goa])
+
+        test_domain.register(Order)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc_info:
+            Order(shipping_address=Address(city="Goa"))
+        assert "No shipping to Goa" in str(_errors(exc_info))
+
+    def test_deprecated_and_renamed_from_read_back(self, test_domain):
+        class Order(Aggregate):
+            shipping_address: Address | None = field(
+                default=None, deprecated="0.19", renamed_from="address"
+            )
+
+        test_domain.register(Order)
+        test_domain.init(traverse=False)
+
+        spec = Order.__protean_field_meta__["shipping_address"]
+        assert spec.deprecated == {"since": "0.19"}
+        assert spec.renamed_from == ["address"]
+
+    def test_a_set_of_value_objects(self, test_domain):
+        class Order(Aggregate):
+            tags: set[Tag] = field(default_factory=set)
+
+        test_domain.register(Order)
+        test_domain.init(traverse=False)
+
+        assert Order(tags=[{"label": "x"}, {"label": "x"}]).tags == {Tag(label="x")}
+
+    def test_a_bare_annotation_is_required(self, test_domain):
+        class Order(Aggregate):
+            shipping_address: Address
+
+        test_domain.register(Order)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc_info:
+            Order()
+        assert _errors(exc_info)["shipping_address"] == ["is required"]
+
+
+class TestLookup:
+    def test_a_registered_value_object_wins_over_the_module(self, test_domain):
+        class Spot(ValueObject):
+            code: str
+
+        test_domain.register(vo_annotation_elements.Parcel)
+        test_domain.register(Spot)
+        test_domain.init(traverse=False)
+
+        parcel = vo_annotation_elements.Parcel(spot={"code": "x"})
+
+        assert parcel.spot == Spot(code="x")
+
+    def test_a_registered_event_name_is_refused_as_a_field_type(self, test_domain):
+        class Order(Aggregate):
+            placed: "Placed | None" = None
+
+        class Placed(Event, part_of=Order):
+            code: str | None = None
+
+        test_domain.register(Order)
+        test_domain.register(Placed, part_of=Order)
+
+        with pytest.raises(IncorrectUsageError, match="`placed`"):
+            test_domain.init(traverse=False)
+
+    def test_a_module_entity_name_is_left_alone(self, test_domain):
+        test_domain.register(vo_annotation_elements.Depot)
+        test_domain.register(
+            vo_annotation_elements.Crate, part_of=vo_annotation_elements.Depot
+        )
+        test_domain.init(traverse=False)
+
+        annotation = vo_annotation_elements.Depot.model_fields["crate"].annotation
+        assert holds_forward_reference(annotation)
+
+    def test_illegal_bare_annotation_raises_at_init_naming_the_owner(self, test_domain):
+        class Basket(Aggregate):
+            tags: "dict[int, Label]" = None
+
+        class Label(ValueObject):
+            text: str
+
+        test_domain.register(Basket)
+        test_domain.register(Label)
+
+        with pytest.raises(IncorrectUsageError) as exc_info:
+            test_domain.init(traverse=False)
+
+        assert "`tags`" in str(exc_info.value)
+        assert "Basket" in str(exc_info.value)
+
+
+class TestIRPlacement:
+    def test_entity_field_gives_a_value_object_entry(self, test_domain):
+        class Order(Aggregate):
+            item = HasOne("OrderItem")
+
+        class OrderItem(Entity, part_of=Order):
+            shipping_address: Address | None = None
+
+        test_domain.register(Order)
+        test_domain.register(OrderItem)
+        test_domain.init(traverse=False)
+
+        ir = IRBuilder(test_domain).build()
+        cluster = ir["clusters"][fqn(Order)]
+        entry = cluster["entities"][fqn(OrderItem)]["fields"]["shipping_address"]
+
+        assert entry["kind"] == "value_object"
+        assert entry["target"] == fqn(Address)
+        assert "type" not in entry
+
+    def test_the_value_object_moves_into_the_cluster(self, test_domain):
+        class Order(Aggregate):
+            shipping_address: Address | None = None
+
+        test_domain.register(Order)
+        test_domain.register(Address)
+        test_domain.init(traverse=False)
+
+        ir = IRBuilder(test_domain).build()
+
+        assert fqn(Address) in ir["clusters"][fqn(Order)]["value_objects"]

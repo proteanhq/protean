@@ -2454,8 +2454,6 @@ def _defer_declarations(cls: type, deferred: Mapping[str, _FieldDeclaration]) ->
     Pydantic gets the declaration's default in its place, and the field stays
     incomplete until its annotation resolves.
     """
-    if not deferred:
-        return
     for name, declaration in deferred.items():
         if declaration.default_factory is not None:
             setattr(
@@ -2465,7 +2463,26 @@ def _defer_declarations(cls: type, deferred: Mapping[str, _FieldDeclaration]) ->
             setattr(cls, name, PydanticField(default=declaration.default))
         else:
             delattr(cls, name)
-    setattr(cls, DEFERRED_FIELDS, dict(deferred))
+    inherited = _inherited_deferred_fields(cls)
+    if deferred or inherited:
+        setattr(cls, DEFERRED_FIELDS, {**inherited, **deferred})
+
+
+def _inherited_deferred_fields(cls: type) -> dict[str, _FieldDeclaration]:
+    """Return the deferred ``field()`` declarations ``cls`` inherits and does not annotate again.
+
+    The nearest base that annotates a name decides whether its field is still
+    deferred.
+    """
+    inherited: dict[str, _FieldDeclaration] = {}
+    seen = set(inspect.get_annotations(cls))
+    for base in cls.__mro__[1:]:
+        store: Mapping[str, _FieldDeclaration] = vars(base).get(DEFERRED_FIELDS, {})
+        for name in inspect.get_annotations(base):
+            if name not in seen and name in store:
+                inherited[name] = store[name]
+            seen.add(name)
+    return inherited
 
 
 def deferred_fields(cls: type) -> Mapping[str, Any]:
@@ -2484,8 +2501,8 @@ def build_deferred_field(cls: type, name: str, annotation: Any) -> FieldSpec:
 
     Raises:
         IncorrectUsageError: The annotation is not a legal field type, or
-            the declaration fails a check that ``resolve_fieldspecs`` runs on a
-            ``field()`` call.
+            the declaration or its default fails a check that
+            ``resolve_fieldspecs`` runs on a ``field()`` call.
     """
     owner = cls.__name__
     check_annotation(owner, name, annotation)
@@ -2495,6 +2512,7 @@ def build_deferred_field(cls: type, name: str, annotation: Any) -> FieldSpec:
     _check_counts(owner, name, spec)
     _check_choice_types(owner, name, spec)
     _check_error_messages(owner, name, spec)
+    _check_spec_default(cls, name, spec, annotation)
     _check_frozen_init_false(owner, name, spec)
     _check_init_false(owner, name, spec)
 
@@ -3127,17 +3145,41 @@ def _own_defaults(
         if spec is None:
             default, validated = _plain_default(namespace.get(name, _UNSET), annotation)
         elif spec._default_is_value:
-            default = spec.default
-            kwargs = spec.resolve_field_kwargs()
-            for argument in _DEFAULT_ARGUMENTS:
-                kwargs.pop(argument, None)
-            validated = _annotated(spec, kwargs)
+            default, validated = _spec_default(spec)
         else:
             continue
         if default is not _UNSET:
             yield _DeclaredDefault(
                 name, default, validated, _base_type_name(annotation, raw)
             )
+
+
+def _spec_default(spec: FieldSpec) -> tuple[Any, Any]:
+    """Return the default of ``spec``, and the annotation that validates it."""
+    kwargs = spec.resolve_field_kwargs()
+    for argument in _DEFAULT_ARGUMENTS:
+        kwargs.pop(argument, None)
+    return spec.default, _annotated(spec, kwargs)
+
+
+def _check_spec_default(cls: type, name: str, spec: FieldSpec, annotation: Any) -> None:
+    """Run the checks ``_check_defaults`` runs on the default of one ``field()`` spec.
+
+    Raises:
+        IncorrectUsageError: The default is mutable, callable, an empty ``str``
+            the field refuses, or a value the field rejects.
+    """
+    if vars(cls).get(FRAMEWORK_BUILT) or not spec._default_is_value:
+        return
+    default, validated = _spec_default(spec)
+    if default is _UNSET:
+        return
+    declared = _skip_type_check(
+        _DeclaredDefault(name, default, validated, _type_name(annotation)),
+        _fields_with_input_validators(cls),
+    )
+    _check_empty_default(declared, spec)
+    _check_default(declared, getattr(cls, "model_config", ConfigDict()))
 
 
 def _defaults_from_bases(

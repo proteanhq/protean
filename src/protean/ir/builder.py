@@ -2019,8 +2019,9 @@ class IRBuilder:
 
         1. A value object that declares ``part_of`` goes to that aggregate.
         2. An aggregate or entity places each value object it holds in a
-           ``ValueObject``, ``ValueObjectList`` or value-object ``Dict`` field in
-           its aggregate's cluster.
+           ``ValueObject``, ``ValueObjectList`` or value-object ``Dict`` field,
+           or in a field annotated with the value object class, in its
+           aggregate's cluster.
         3. A command or event places each value object it holds in a
            single-value field or a value-object ``Dict`` field in the message's
            aggregate cluster.

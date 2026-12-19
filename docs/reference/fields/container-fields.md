@@ -36,8 +36,10 @@ Out[2]:
 
 ### Annotation form
 
-An annotation that names a value object class declares the same embedded
-field. The field holds one nested value, and accepts an instance or a dict:
+An annotation that names a value object class also embeds the value object.
+The field holds one nested value, and accepts an instance or a dict. It has
+no shadow attributes. `ValueObject(Address)` on an aggregate adds
+`shipping_address_city`, and the annotation form does not:
 
 ```python
 # fragment
@@ -63,8 +65,10 @@ class Customer(Aggregate):
 ```
 
 A value object defined later in the module, or in another module, goes in
-quotes. `domain.init()` resolves the name. It looks in the function that
-defines the class, then the registered value objects, then the class's module:
+quotes. Pydantic binds a quoted name that the class's module or defining
+function holds when the class is created. `domain.init()` resolves each name
+left. It looks in the names the defining function held at the class
+statement, then the registered value objects, then the class's module:
 
 ```python
 # fragment
@@ -85,9 +89,11 @@ same quoted names. When no class has the name, `domain.init()` raises
 ```
 
 `domain.init()` also raises `ConfigurationError` when two registered value
-objects share the name. A bare quoted name of an entity or an aggregate stays
-as written. With `field()`, `domain.init()` raises `IncorrectUsageError` for
-that name.
+objects share the name. A quoted name of a registered event, command or other
+element that is not a value object raises `IncorrectUsageError`, because the
+class is not a legal field type. A bare quoted name of a registered entity or
+aggregate stays as written, also when the class's module defines it. With
+`field()`, `domain.init()` raises `IncorrectUsageError` for that name.
 
 ## `ValueObjectFromEntity`
 

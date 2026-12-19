@@ -1,12 +1,14 @@
 """Aggregates that name value objects in annotations, under ``from __future__ import annotations``.
 
 ``Address`` is defined below ``Order``. ``Site`` names ``Geo`` from
-``vo_cross_module_geo``, which this module does not import.
+``vo_cross_module_geo``, which this module does not import. ``Parcel`` names
+``Spot``, which this module defines below it and leaves unregistered. ``Depot``
+names the entity ``Crate``, defined below it.
 """
 
 from __future__ import annotations
 
-from protean import Aggregate, ValueObject
+from protean import Aggregate, Entity, ValueObject
 from protean.fields import String, field
 
 
@@ -32,3 +34,19 @@ def declare_an_int_keyed_tag_map() -> tuple[type, type]:
         label: str
 
     return Basket, Tag
+
+
+class Parcel(Aggregate):
+    spot: Spot | None = None
+
+
+class Spot(ValueObject):
+    label: str
+
+
+class Depot(Aggregate):
+    crate: Crate | None = None
+
+
+class Crate(Entity):
+    code: str | None = None
