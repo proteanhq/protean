@@ -764,7 +764,9 @@ def check_created_classes(domain: Domain, created: list[type]) -> None:
 
     The check covers the domain's own classes only (ADR-0051 decision 4). A
     class in the domain's root folder or below it is left alone, including one
-    in a skipped folder or in a subfolder with its own config file. A value
+    in a skipped folder or in a subfolder with its own config file. A class
+    that the folder rules place in another live domain's folder is left alone
+    too, and that domain assigns it when its own traversal ends. A value
     object with no ``part_of``, a mapped external event and a class the
     framework built for its own use build with no domain.
 
@@ -778,6 +780,9 @@ def check_created_classes(domain: Domain, created: list[type]) -> None:
         if cls.__dict__.get(HELD_BY) is None
         and not is_exempt_from_holding(cls)
         and not _under_root(cls, root)
+        # A nested ``init()`` can import a class from the folder of a domain
+        # whose traversal is still running.
+        and folders.domain_of_file(folders.class_file(cls)) is None
     ]
     if names:
         raise ConfigurationError(
