@@ -430,9 +430,11 @@ def _with_item_floor(spec: FieldSpec) -> Any:
     """Return the spec's type, with a floor of 1 on each item of a ``list[str]`` or ``set[str]``.
 
     Only a spec built from an annotation gets the item floor. A field typed
-    with a shared item type takes each item's type, in a ``list``, a ``set``
-    or a ``dict`` value, from the shared type's spec instead. That spec
-    refuses an empty string unless the shared type sets ``min_length``.
+    with a shared item type that holds a ``field()`` call takes each item's
+    type, in a ``list``, a ``set`` or a ``dict`` value, from the shared type's
+    spec instead. That spec refuses an empty string unless the shared type
+    sets ``min_length``. A shared item type with no ``field()`` call, such as
+    ``type Sku = str``, gets the item floor in a ``list`` or a ``set``.
     """
     python_type = spec.python_type
     origin = get_origin(python_type)
