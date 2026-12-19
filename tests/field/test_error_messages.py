@@ -5,6 +5,7 @@ from enum import Enum
 from typing import Any
 
 import pytest
+from pydantic_core import PydanticCustomError, PydanticKnownError
 
 from protean import Aggregate
 from protean.exceptions import IncorrectUsageError, ValidationError
@@ -24,6 +25,16 @@ def check_with_value_error(value: str) -> None:
 def check_with_assert(value: str) -> None:
     if value == "x":
         raise AssertionError("Unknown code")
+
+
+def check_with_custom_error(value: str) -> None:
+    if value == "x":
+        raise PydanticCustomError("bad_code", "Unknown code")
+
+
+def check_with_known_error(value: int) -> None:
+    if value == 2:
+        raise PydanticKnownError("greater_than_equal", {"ge": 3})
 
 
 class Size(Enum):
@@ -205,11 +216,44 @@ class Ledger(Aggregate):
     )
     name: str = field(default="anon", error_messages={"required": "{{name}} needed"})
     count: int = field(default=1, error_messages={"type": "Not a {{number}}"})
+    custom_code: str = field(
+        default="ok",
+        validators=[check_with_custom_error],
+        error_messages={"type": "Give a code"},
+    )
+    known_count: int = field(
+        default=5,
+        min_value=1,
+        validators=[check_with_known_error],
+        error_messages={"min_value": "At least {min_value}"},
+    )
+    payload: dict[str, Any] | list[Any] = field(
+        error_messages={"required": "Give a payload"}
+    )
 
 
-LEDGER = {"counts": {"a": 1}, "labels": {"a"}}
+class Ranks(Aggregate):
+    rank: int = field(
+        choices=[1, 2],
+        error_messages={"required": "R", "type": "T", "choices": "C"},
+    )
+    shade: str = field(
+        default="a",
+        choices=["a", "b"],
+        min_length=0,
+        error_messages={"choices": "C"},
+    )
+    tone: str = field(
+        default="a",
+        choices=["a", "b"],
+        min_length=1,
+        error_messages={"min_length": "M", "choices": "C"},
+    )
 
-ALL = (Order, Limits, Collections, Building, Rooms, Note, Payload, Ledger)
+
+LEDGER = {"counts": {"a": 1}, "labels": {"a"}, "payload": {"a": 1}}
+
+ALL = (Order, Limits, Collections, Building, Rooms, Note, Payload, Ledger, Ranks)
 
 BUILDING = {"name": "Tower", "slots": ["a"], "code": "abc", "doors": 1}
 
@@ -631,15 +675,17 @@ class TestClassCreation:
 
 class TestReviewedPaths:
     def test_none_inside_a_dict_takes_the_type_text(self):
-        assert messages(Ledger, counts={"a": None}, labels={"a"}) == {
+        assert messages(Ledger, counts={"a": None}, labels={"a"}, payload={"a": 1}) == {
             "counts": ["Counts are numbers"]
         }
 
     def test_an_empty_dict(self):
-        assert messages(Ledger, counts={}, labels={"a"}) == {"counts": ["Give counts"]}
+        assert messages(Ledger, counts={}, labels={"a"}, payload={"a": 1}) == {
+            "counts": ["Give counts"]
+        }
 
     def test_an_empty_set(self):
-        assert messages(Ledger, counts={"a": 1}, labels=set()) == {
+        assert messages(Ledger, counts={"a": 1}, labels=set(), payload={"a": 1}) == {
             "labels": ["Give labels"]
         }
 
@@ -681,6 +727,32 @@ class TestReviewedPaths:
 
     def test_double_braces_under_type(self):
         assert messages(Ledger, **LEDGER, count="x") == {"count": ["Not a {number}"]}
+
+    @pytest.mark.parametrize(
+        ("name", "value", "text"),
+        [
+            ("custom_code", "x", "Unknown code"),
+            ("known_count", 2, "Input should be greater than or equal to 3"),
+        ],
+    )
+    def test_a_pydantic_error_from_a_validators_callable_keeps_its_own_text(
+        self, name, value, text
+    ):
+        assert messages(Ledger, **LEDGER, **{name: value}) == {name: [text]}
+
+    def test_none_on_a_union_field_takes_the_required_text(self):
+        assert messages(Ledger, **{**LEDGER, "payload": None}) == {
+            "payload": ["Give a payload"]
+        }
+
+    def test_an_empty_string_on_an_int_choices_field_takes_the_type_text(self):
+        assert messages(Ranks, rank="") == {"rank": ["T"]}
+
+    def test_an_empty_string_on_a_choices_field_with_no_floor(self):
+        assert messages(Ranks, rank=1, shade="") == {"shade": ["C"]}
+
+    def test_an_empty_string_on_a_choices_field_with_a_declared_floor(self):
+        assert messages(Ranks, rank=1, tone="") == {"tone": ["M"]}
 
 
 class TestReviewedClassCreation:

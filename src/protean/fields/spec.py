@@ -984,8 +984,12 @@ def _make_protean_validators_runner(
                 # converter needs to key the messages.
                 messages = getattr(validator_fn, "error", e.messages)
                 raise _FieldValidatorError(messages, e.codes) from e
-            except (PydanticCustomError, PydanticKnownError):
-                raise
+            except (PydanticCustomError, PydanticKnownError) as e:
+                raise PydanticCustomError(
+                    e.type,
+                    e.message_template,
+                    {**(e.context or {}), _CALLABLE_MARK: True},
+                ) from e
             except ValueError as e:
                 raise _CallableValueError(str(e)) from e
             except AssertionError as e:
@@ -1004,6 +1008,10 @@ class _CallableValueError(ValueError):
 
 class _CallableAssertionError(AssertionError):
     pass
+
+
+# The ``ctx`` key that marks a Pydantic error raised by a ``validators`` callable.
+_CALLABLE_MARK = "protean_validators_callable"
 
 
 class _PatternMismatch(_FieldValidatorError):
@@ -1752,16 +1760,23 @@ def _error_key(spec: FieldSpec, error: Any) -> str | None:
         return "pattern"
     if isinstance(
         cause, (_FieldValidatorError, _CallableValueError, _CallableAssertionError)
-    ):
+    ) or error.get("ctx", {}).get(_CALLABLE_MARK):
         return None
     kind = error["type"]
-    if len(error["loc"]) > 1:
-        # An error inside the value: a list or set item, a dict key or value,
-        # or one member of a union.
+    # Pydantic names the failed member of a union such as ``dict | list``
+    # after the field name.
+    inner_loc = error["loc"][2 if _is_union(spec.python_type) else 1 :]
+    if inner_loc:
+        # An error inside the value: a list or set item, or a dict key or value.
         return _item_error_key(spec, kind)
     if kind == "missing":
         return "required"
     return _value_error_key(spec, kind, error.get("input"))
+
+
+def _is_union(python_type: Any) -> bool:
+    origin = get_origin(python_type)
+    return origin is types.UnionType or origin is Union
 
 
 def _item_error_key(spec: FieldSpec, kind: str) -> str:
@@ -1789,13 +1804,14 @@ def _value_error_key(spec: FieldSpec, kind: str, value: Any) -> str:
 def _choice_error_key(spec: FieldSpec, value: Any) -> str:
     """Return the key of a value outside the field's choices or Enum.
 
-    Only a value of the annotated type takes ``choices``. An empty ``str`` the
-    field refuses takes ``required``, and any other value takes ``type``.
+    Only a value of the annotated type takes ``choices``. An empty ``str`` below
+    the field's length floor takes the key of that floor, and any other value
+    takes ``type``.
     """
     if spec.choices is None:
         return "type"
-    if value == "" and _takes_required_text(spec):
-        return "required"
+    if value == "" and _is_plain_str(spec.python_type) and _effective_min_length(spec):
+        return "required" if spec.min_length is None else "min_length"
     try:
         _choice_kind_adapter(spec.python_type).validate_python(value)
     except PydanticValidationError:
