@@ -96,6 +96,7 @@ from protean.fields import (
     List as ListField,
 )
 from protean.fields.basic import ValueObjectList
+from protean.fields.child import wire_child_links
 from protean.infra.broker import Brokers
 from protean.infra.causation import CausationNode
 from protean.infra.event_store import EventStore
@@ -612,6 +613,10 @@ class Domain:
         # Later steps, such as ``_assign_aggregate_clusters``, need resolved
         # classes.
         self._check_for_unresolved_references()
+
+        # A child's link takes its name from the parent's field, so every
+        # parent field is built and resolved first.
+        wire_child_links(self)
 
         # A repository registered before its aggregate was marked event
         # sourced passed the check at registration, and a string ``part_of``

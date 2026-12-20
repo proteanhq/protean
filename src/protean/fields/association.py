@@ -47,11 +47,23 @@ class _ReferenceField(Field):
         self.reference = reference
         super().__init__(**kwargs)
 
+    @property
+    def is_extra_link(self) -> bool:
+        """Return whether the field holds a link other than the reference's own attribute."""
+        return self.field_name in self.reference.extra_links
+
     @override
     def __set__(self, instance: Any, value: Any) -> None:
         value = self._load(value)
 
-        if value:
+        if self.is_extra_link:
+            # Another field of the parent reads this link. The parent object and
+            # the reference's own link stay as they are.
+            if value:
+                instance.__dict__[self.field_name] = value
+            else:
+                instance.__dict__.pop(self.field_name, None)
+        elif value:
             self.reference.drop_stale_link(instance, value)
             instance.__dict__[self.field_name] = value
         else:
@@ -59,7 +71,10 @@ class _ReferenceField(Field):
 
     @override
     def __delete__(self, instance: Any) -> None:
-        self._reset_values(instance)
+        if self.is_extra_link:
+            instance.__dict__.pop(self.field_name, None)
+        else:
+            self._reset_values(instance)
 
     @override
     def _cast_to_type(self, value: Any) -> Any:
@@ -106,6 +121,9 @@ class Reference(FieldCacheMixin, Field):
         self._to_cls = to_cls
 
         self.relation = _ReferenceField(self)
+        #: The links to the same parent that other fields of the parent read,
+        #: keyed by attribute name. Each holds the parent's identifier.
+        self.extra_links: dict[str, _ReferenceField] = {}
 
     @property
     def to_cls(self) -> "str | type":
@@ -122,6 +140,20 @@ class Reference(FieldCacheMixin, Field):
         Entity initialization registers the shadow field from it.
         """
         return (self.attribute_name, self.relation)
+
+    def link_fields(self) -> "list[tuple[str, _ReferenceField]]":
+        """Return the ``(attribute name, shadow field)`` pair of each link the reference stores."""
+        links = [(name, link) for name, link in self.extra_links.items()]
+        if self.attribute_name is not None:
+            links.insert(0, (self.attribute_name, self.relation))
+        return links
+
+    def add_extra_link(self, owner_cls: type, name: str) -> None:
+        """Add attribute ``name`` to ``owner_cls`` as a further link to the reference's target."""
+        link = _ReferenceField(self)
+        self.extra_links[name] = link
+        setattr(owner_cls, name, link)
+        link.__set_name__(owner_cls, name)
 
     @override
     def get_cache_name(self) -> "str | None":
@@ -175,6 +207,10 @@ class Reference(FieldCacheMixin, Field):
             return self.get_cached_value(instance)
         except KeyError:
             id_value = getattr(instance, self.get_attribute_name(), None)
+            # A child held by another field of the parent holds only that
+            # field's link.
+            for name in self.extra_links:
+                id_value = id_value or instance.__dict__.get(name)
             return self._resolve_link(instance, id_value) if id_value else None
 
     def _resolve_link(self, instance: Any, id_value: Any) -> Any:
@@ -353,6 +389,10 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
         """Return the attribute on the target that holds the owner's identifier."""
         if self.via:
             return self.via
+        # A field built from an annotation links as ``<parent>_id`` whatever the
+        # parent's identifier is called. The descriptor keeps its stored name.
+        if getattr(self, "_from_annotation", False):
+            return underscore(owner.__name__) + "_id"
 
         id_fld = id_field(owner)
         assert id_fld is not None
@@ -837,7 +877,7 @@ def _link_has_one_child(field: HasOne, instance: Any, value: Any) -> None:
     linked_reference = field._linked_reference(type(instance))
     if value.__dict__.get(linked_reference) is not instance:
         unchanged = value.state_.is_persisted and not value.state_.is_changed
-        setattr(value, linked_reference, instance)
+        _link_parent_object(field, instance, value)
         if unchanged:
             value.state_.mark_retrieved()
 
@@ -884,7 +924,19 @@ def _link_has_many_child(
     )
 
     # The link from the child to the parent object is temporary.
-    setattr(item, field._linked_reference(type(instance)), instance)
+    _link_parent_object(field, instance, item)
+
+
+def _link_parent_object(field: Association, instance: Any, child: Any) -> None:
+    linked_reference = field._linked_reference(type(instance))
+    reference = fields(child).get(linked_reference)
+    if getattr(field, "_from_annotation", False) and isinstance(reference, Reference):
+        # Assigning the parent through the ``Reference`` writes the reference's
+        # own link, which belongs to another field of the parent when the child
+        # sits in two of them.
+        _cache_link(reference, child, instance)
+    else:
+        setattr(child, linked_reference, instance)
 
 
 def _link_loaded_child(field: Association, instance: Any, child: Any, key: str) -> None:

@@ -448,8 +448,8 @@ rules govern field representation:
 | `"dict"` | `Dict` | Dictionary container |
 | `"value_object"` | `ValueObject(SomeVO)` | Embedded value object |
 | `"value_object_list"` | `ValueObjectList` _(framework-internal)_ | List of embedded VOs |
-| `"has_one"` | `HasOne(SomeEntity)` | 1:1 child association |
-| `"has_many"` | `HasMany(SomeEntity)` | 1:N child association |
+| `"has_one"` | `HasOne(SomeEntity)`, or a `SomeEntity` annotation | 1:1 child association |
+| `"has_many"` | `HasMany(SomeEntity)`, or a `list[SomeEntity]` annotation | 1:N child association |
 | `"reference"` | `Reference(SomeAggregate)` | Back-reference to parent |
 | `"status"` | `Status` | State field with a closed set of values |
 | `"custom"` | `Custom(SomeType, ...)` | Field over a custom Python type |
@@ -467,7 +467,7 @@ All possible keys (no single field has all of them):
 | `unique` | Uniqueness constraint |
 | `default` | Default value (see serialization rules below) |
 | `description` | Human-readable description |
-| `max_length`, `min_length` | The length bounds of a string, or the item or key count of a `List` or `Dict` field. A `set[...]` field has the `type` `String`, and its entry leaves these keys out (counts added in v0.4.0) |
+| `max_length`, `min_length` | The length bounds of a string, or the item or key count of a `List` or `Dict` field. A `set[...]` field has the `type` `String`, and its entry leaves these keys out (counts added in v0.4.0). A `has_many` entry records `min_length: 1` for a child list declared by annotation with no default and no `min_length` |
 | `max_value`, `min_value` | Value bounds. A `decimal.Decimal` bound on a field whose `type` is `Decimal` (a `Decimal` field, or a `Custom` field over `decimal.Decimal`) is written as a decimal string (`"0.01"`). An `Integer` field writes an integral `decimal.Decimal` or numeric-string bound as an integer. Any other `decimal.Decimal` bound, and a numeric-string bound on a `Float` field, is written as a float. An `int` or `float` bound stays a number. A field raises `ValidationError` when it is declared with a NaN or infinite bound, or with a bound that this rule would write as an infinite float or an integer with more digits than Python writes as text |
 | `greater_than`, `less_than` | Exclusive value bounds: the bound itself fails. The builder writes them by the rule for `max_value` and `min_value`, so a `decimal.Decimal` bound on a `Decimal` field is a decimal string (added in v0.4.0) |
 | `pattern` | Regular expression that the whole string value must match, as declared on `field()` or `String()` (added in v0.4.0) |

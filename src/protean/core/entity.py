@@ -51,6 +51,13 @@ from protean.fields.base import (
     merge_field_messages,
 )
 from protean.fields.basic import ValueObjectList
+from protean.fields.child import (
+    build_child_fields,
+    child_rule_errors,
+    child_rules,
+    drop_placeholders,
+    frozen_text,
+)
 from protean.fields.embedded import _ShadowField
 from protean.fields.resolved import (
     ResolvedField,
@@ -558,7 +565,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 del annots[name]
             cls.__annotations__ = annots
 
-        resolve_fieldspecs(cls)
+        resolve_fieldspecs(cls, build_child_fields(cls))
 
     @classmethod
     def _maybe_inject_auto_id(cls) -> None:
@@ -578,6 +585,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     @override
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
         super().__pydantic_init_subclass__(**kwargs)
+        drop_placeholders(cls)
 
         fields_dict: dict[str, Any] = {}
         for fname, finfo in cls.model_fields.items():
@@ -807,6 +815,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         codes = fired_codes if fired_codes is not None else []
 
         failed_invariants = _run_own_invariants(self, stage, errors, codes)
+        if stage == "post" and not is_rebuilding():
+            for field_name, rule_messages in child_rule_errors(self).items():
+                errors[field_name].extend(rule_messages)
         _run_association_invariants(self, stage, errors, codes)
 
         if return_errors:
@@ -988,6 +999,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         When one of them fails, the field's children and pending changes go
         back to what they were before the call.
         """
+        refuse_frozen_child_change(self, name)
         target = self._root if self._root is not None else self
         snapshots = self._snapshot_association_change(
             target, name, self._get_class_descriptor(type(self), name), items
@@ -1372,6 +1384,7 @@ def _shadow_field_names(entity_cls: type[BaseEntity]) -> set[str]:
             attr_name = fobj.get_attribute_name()
             if attr_name:
                 names.add(attr_name)
+            names |= set(fobj.extra_links)
         elif isinstance(fobj, ValueObject):
             names |= _value_object_shadow_names(fobj)
     return names
@@ -1458,6 +1471,16 @@ def _add_missing_required_errors(
             and not _has_shadow_value(field_obj, shadow_kwargs)
         ):
             collected_errors.setdefault(field_name, []).append("is required")
+        rules = child_rules(field_obj)
+        if (
+            rules is not None
+            and rules.required
+            and field_name not in descriptor_kwargs
+            and not is_rebuilding()
+        ):
+            collected_errors.setdefault(field_name, []).append(
+                rules.error_messages.get("required", "is required")
+            )
 
 
 def _merge_validation_error(
@@ -1709,9 +1732,9 @@ def _init_reference_shadows(entity: BaseEntity) -> None:
     """Set each ``Reference`` shadow field not yet in ``__dict__`` to ``None``."""
     for base_ref_obj in reference_fields(entity).values():
         ref_obj = cast(Reference, base_ref_obj)
-        shadow_name, _shadow = ref_obj.get_shadow_field()
-        if shadow_name is not None and shadow_name not in entity.__dict__:
-            entity.__dict__[shadow_name] = None  # pyright: ignore[reportIndexIssue]
+        for shadow_name, _shadow in ref_obj.link_fields():
+            if shadow_name not in entity.__dict__:
+                entity.__dict__[shadow_name] = None  # pyright: ignore[reportIndexIssue]
 
 
 def _attach_association_methods(entity: BaseEntity) -> None:
@@ -1866,6 +1889,7 @@ def _set_descriptor_field(
 
     The write is undone when the write or the post-check raises.
     """
+    refuse_frozen_child_change(entity, name)
     target = entity._root if entity._root is not None else entity
     target._precheck()
     if isinstance(descriptor, Association):
@@ -1952,18 +1976,32 @@ def _reference_field_name(part_of: Any) -> str:
     return inflection.underscore(part_of.__name__)
 
 
+def _target_name(target: Any) -> str:
+    if isinstance(target, str):
+        return target.rsplit(".", 1)[-1]
+    name: str = target.__name__
+    return name
+
+
 def _ensure_part_of_reference(entity_cls: type[BaseEntity]) -> None:
-    """Add a ``Reference`` to the ``part_of`` element unless one is declared."""
-    if any(
-        isinstance(field_obj, Reference)
-        for field_obj in declared_fields(entity_cls).values()
+    """Add a ``Reference`` to the ``part_of`` element unless one is declared.
+
+    A declared field under the ``Reference``'s name also stops it. The domain
+    raises on that field at init, once it knows which field of the parent
+    holds the entity.
+    """
+    part_of = _target_name(entity_cls.meta_.part_of)
+    field_name = _reference_field_name(entity_cls.meta_.part_of)
+    declared = declared_fields(entity_cls)
+    if field_name in declared or any(
+        isinstance(field_obj, Reference) and _target_name(field_obj.to_cls) == part_of
+        for field_obj in declared.values()
     ):
         return
 
     reference_field = Reference(entity_cls.meta_.part_of)
     reference_field._auto_generated = True
 
-    field_name = _reference_field_name(entity_cls.meta_.part_of)
     setattr(entity_cls, field_name, reference_field)
 
     # ``setattr`` does not call ``__set_name__``.
@@ -2052,6 +2090,22 @@ class invariant:
             return _mark_invariant(f, "post", code)
 
         return decorate(func) if func is not None else decorate
+
+
+def refuse_frozen_child_change(entity: BaseEntity, field_name: str) -> None:
+    """Raise ``ValidationError`` when ``field_name`` is a frozen child entity field of a built entity.
+
+    The constructor, a load, a rebuild and an ``@apply`` handler set the field.
+    """
+    text = frozen_text(getattr(type(entity), _FIELDS, {}).get(field_name))
+    if (
+        text is None
+        or not getattr(entity, "_initialized", False)
+        or is_rebuilding()
+        or _applying_to(entity)
+    ):
+        return
+    raise ValidationError({field_name: [text]})
 
 
 def refuse_frozen_assignment(element: Any, field_name: str) -> None:

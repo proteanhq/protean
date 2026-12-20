@@ -89,7 +89,10 @@ def _field_attributes(field_obj: Field) -> dict[str, Field]:
             if shadow_field.attribute_name is not None
         }
     if isinstance(field_obj, Reference):
-        return {field_obj.get_attribute_name(): field_obj.relation}
+        return {
+            field_obj.get_attribute_name(): field_obj.relation,
+            **field_obj.extra_links,
+        }
     if isinstance(field_obj, Association):
         return {}  # HasOne and HasMany are not direct attributes.
     attr_name = field_obj.get_attribute_name()

@@ -140,6 +140,64 @@ In [4]: comments[0].to_dict()
 Out[4]: {'content': 'Bar', 'rating': 2.5, 'id': '3b7fd92e-be11-4b3b-96e9-1caf02779f14'}
 ```
 
+## Child Entity Annotations
+
+A type annotation that names a child entity declares a `HasOne` or `HasMany`
+field.
+
+| Annotation | Field | Required |
+|------------|-------|----------|
+| `items: list[OrderItem]` | `HasMany` | Yes, and it holds at least one item |
+| `items: list[OrderItem] = field(min_length=0)` | `HasMany` | Yes, and it accepts an empty list |
+| `items: list[OrderItem] = field(default_factory=list)` | `HasMany` | No |
+| `shipment: Shipment` | `HasOne` | Yes |
+| `shipment: Shipment \| None = None` | `HasOne` | No |
+
+These declarations raise `IncorrectUsageError` when the class is created:
+
+- `list[OrderItem] | None`. Write `field(default_factory=list)` for an optional list.
+- `set[OrderItem]`, `dict[str, OrderItem]` and `list[OrderItem | None]`.
+- A list default other than `field(default_factory=list)`, such as `= []`.
+- A single child with a default other than `None`, or a `None` default without `| None`.
+
+A quoted child, such as `list["OrderItem"]`, raises the same errors when the
+class is created or when the domain initializes.
+
+### Options
+
+A child entity field takes these `field()` options. Any other option raises
+`IncorrectUsageError` that names the field and the option.
+
+| Option | Meaning on a child entity field |
+|--------|---------------------------------|
+| `min_length`, `max_length` | Fewest and most children a list holds. A single child refuses both. |
+| `validators` | Callables that take the list of children, or the single child when it is set. A `ValueError` or `ValidationError` they raise becomes an error under the field. |
+| `frozen` | Refuses an assignment and each `add_` or `remove_` call after construction. The constructor, a repository load, an event replay and an `@apply` method set the field. |
+| `init` | `init=False` leaves the field out of the constructor, and needs `default_factory=list` or `default=None`. |
+| `error_messages` | Replaces the text of a check the field has: `required`, `min_length`, `max_length` or `frozen`. |
+| `description`, `deprecated`, `renamed_from` | Behave as on any field. |
+| `via` | Names the link on the child. |
+
+The required check, `min_length`, `max_length` and `validators` run with the
+`@invariant.post` checks. They run in the constructor, on an assignment and on
+each `add_` or `remove_` call. Inside an `atomic_change` block they run once at
+exit. A refused change leaves the field as it was.
+
+### Link to the parent
+
+Protean adds a `Reference` to the child named after the parent, such as
+`order`. The link field on the child is `<parent>_id`, such as `order_id`,
+whatever the parent's identifier field is called. `via` replaces that name.
+The `HasOne` and `HasMany` descriptors keep the name
+`<parent>_<identifier>`, such as `book_isbn` for a `Book` whose identifier is
+`isbn`.
+
+The child raises `IncorrectUsageError` when it declares any of these:
+
+- A field named as the link, such as `order_id`. Pass `via` to name the link apart.
+- A field named as the parent, such as `order`.
+- Its own `Reference` to the parent.
+
 ## `Reference`
 
 A `Reference` field establishes the inverse relationship from child entities to their parent aggregate. While `HasOne` and `HasMany` define the forward relationship (parent to child), the `Reference` field enables navigation from child to parent.

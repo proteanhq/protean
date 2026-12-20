@@ -29,6 +29,7 @@ from protean.exceptions import ConfigurationError
 from protean.fields import ir_mapping
 from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.basic import ValueObjectList
+from protean.fields.child import child_rules
 from protean.fields.embedded import ValueObject
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import _UNSET, _choice_values
@@ -287,6 +288,14 @@ def validate_lint_table(lint_config: Any) -> str | None:
             return f"[lint].{key} must be true or false, got {flag!r}."
 
     return None
+
+
+def _child_list_floor(field_obj: HasOne | HasMany) -> int | None:
+    """Return ``1`` for a required child entity list with no declared ``min_length``, else ``None``."""
+    rules = child_rules(field_obj)
+    if rules is None or not isinstance(field_obj, HasMany):
+        return None
+    return 1 if rules.required and rules.min_length is None else None
 
 
 def _is_value_object_class(candidate: Any) -> bool:
@@ -809,6 +818,9 @@ class IRBuilder:
         }
         if field_obj.via is not None:
             entry["via"] = field_obj.via
+        min_length = _child_list_floor(field_obj)
+        if min_length:
+            entry["min_length"] = min_length
         return entry
 
     def _reference_entry(self, field_obj: Reference) -> dict[str, Any]:

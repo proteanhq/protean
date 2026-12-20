@@ -39,6 +39,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
+from protean.fields.child import names_child_entity, replace_with_child_field
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.legal_types import check_annotation
 from protean.fields.resolved import ResolvedField
@@ -270,6 +271,9 @@ class ElementResolver:
                 continue
             associated = [name for name in names if lookup.is_associated(cls, name)]
             if associated:
+                if self._build_child_field(cls, fname, raw, lookup):
+                    resolved_any = True
+                    continue
                 if fname in deferred_fields(cls):
                     _refuse_associated_field_call(cls, fname, associated)
                 # An entity or aggregate in a bare annotation stays as written.
@@ -285,6 +289,27 @@ class ElementResolver:
                 force=True, raise_errors=False, _types_namespace=namespace
             )
             _refresh_fields(cls)
+
+    def _build_child_field(
+        self, cls: Any, fname: str, raw: Any, lookup: _NameLookup
+    ) -> bool:
+        """Replace field ``fname`` of an entity or aggregate with its child entity field, and return whether it did.
+
+        Raises:
+            IncorrectUsageError: The annotation names a child entity and is
+                not a legal child entity field, as at class creation.
+        """
+        if getattr(cls, "element_type", None) not in (
+            DomainObjects.AGGREGATE,
+            DomainObjects.ENTITY,
+        ):
+            return False
+        namespace = {**lookup.associated_by_name, **lookup.namespace(cls)}
+        annotation = evaluate_annotation(cls.__name__, fname, raw, namespace)
+        if not names_child_entity(annotation):
+            return False
+        replace_with_child_field(self._domain, cls, fname, annotation)
+        return True
 
     def _record_unknown_names(
         self, cls: Any, fname: str, unknown: list[str], lookup: _NameLookup
@@ -697,6 +722,7 @@ class _NameLookup:
         ]
         self.associated = {cls.__name__ for cls in associated}
         self.associated_classes = set(associated)
+        self.associated_by_name = _unique_names(associated)
         self.other = _unique_names(
             [
                 other

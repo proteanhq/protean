@@ -181,3 +181,26 @@ def test_order_requires_a_customer_id():
         example.Order()
 
     assert "customer_id" in exc.value.messages
+
+
+def test_annotated_children_become_association_fields():
+    example = load_example("guides/domain-definition/relationships/010/domain.py")
+
+    with example.domain.domain_context():
+        order = example.Order(customer="Ana", items=[example.OrderItem(sku="A-1")])
+
+    assert [item.sku for item in order.items] == ["A-1"]
+    assert order.shipment is None
+    assert order.notes == []
+    assert example.parent is example.order
+    assert example.parent_id == example.order.id
+
+
+def test_an_annotated_child_list_with_no_default_refuses_an_empty_list():
+    example = load_example("guides/domain-definition/relationships/010/domain.py")
+
+    with example.domain.domain_context():
+        with pytest.raises(ValidationError) as exc:
+            example.Order(customer="Ana", items=[])
+
+    assert "items" in exc.value.messages
