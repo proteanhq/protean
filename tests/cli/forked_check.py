@@ -33,8 +33,12 @@ def run_check(domain: Path, output: Path) -> CheckRun:
 
     The process writes its output to files in the folder *output*.
     """
-    context = multiprocessing.get_context("forkserver")
-    context.set_forkserver_preload(_PRELOAD)
+    # Windows has no fork server, so each check there loads Protean again.
+    if "forkserver" in multiprocessing.get_all_start_methods():
+        context = multiprocessing.get_context("forkserver")
+        context.set_forkserver_preload(_PRELOAD)
+    else:
+        context = multiprocessing.get_context("spawn")
     stdout, stderr = output / "stdout.txt", output / "stderr.txt"
     process = context.Process(target=_check, args=(str(domain), stdout, stderr))
     process.start()

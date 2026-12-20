@@ -758,6 +758,9 @@ def test_a_page_left_open_is_rolled_back_and_torn_down_before_the_next_page(
 # The limit is only for a page that hangs by mistake.
 CLOSE_TIMEOUT = 30.0
 TIME_OUT = "signal.raise_signal(signal.SIGALRM)"
+# The runner stops a block's timer before it closes what the page left open, so a
+# running timer here is the one that closing started.
+TIMER_RUNS = "assert signal.getitimer(signal.ITIMER_REAL)[0] > 0"
 
 LEFT_OPEN = {
     "nothing": "",
@@ -795,13 +798,13 @@ CLOSING = {
         False,
     ),
     "hangs": (
-        TIME_OUT,
+        f"{TIMER_RUNS}\n    {TIME_OUT}",
         f"cleanup: timed out after {CLOSE_TIMEOUT} seconds",
         False,
     ),
     "catches the timeout": (
         (
-            f"try:\n        {TIME_OUT}\n"
+            f"{TIMER_RUNS}\n    try:\n        {TIME_OUT}\n"
             "    except BaseException:\n"
             "        [watchdog] = [\n"
             "            thread\n"
