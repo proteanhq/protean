@@ -14,7 +14,10 @@ from tests.support.project_tests import passed_count, project_env, run_tests_in
 
 # These tests generate and start their own projects, so the autouse domain
 # fixture would build an unused Domain for each test.
-pytestmark = pytest.mark.no_test_domain
+pytestmark = [
+    pytest.mark.no_test_domain,
+    pytest.mark.usefixtures("no_git_call_per_rendered_file"),
+]
 
 _PACKAGE = "scaffolded"
 

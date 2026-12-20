@@ -8,7 +8,10 @@ import pytest
 from protean.scaffold import create_project
 from tests.shared import isolated_filesystem, module_unavailable
 
-pytestmark = pytest.mark.no_test_domain
+pytestmark = [
+    pytest.mark.no_test_domain,
+    pytest.mark.usefixtures("no_git_call_per_rendered_file"),
+]
 
 PROJECT_NAME = "foobar"
 ANSWERS = {"author_name": "John Doe", "author_email": "john@doe.com"}

@@ -10,6 +10,8 @@ from typer.testing import CliRunner
 from protean.cli import app
 from tests.shared import isolated_filesystem
 
+pytestmark = pytest.mark.usefixtures("no_git_call_per_rendered_file")
+
 runner = CliRunner()
 
 

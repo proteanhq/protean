@@ -615,6 +615,15 @@ def _fd_report(request):
     )
 
 
+@pytest.fixture(scope="session")
+def no_git_call_per_rendered_file():
+    """Render projects without copier's ``git config`` call for each file."""
+    from tests.support.copier_git import no_git_call_per_file
+
+    with no_git_call_per_file():
+        yield
+
+
 @pytest.fixture(autouse=True)
 def _restore_working_directory():
     """Put the process's working directory back after every test.

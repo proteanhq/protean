@@ -19,7 +19,10 @@ from protean.scaffold.manifest import (
 )
 from tests.shared import isolated_filesystem
 
-pytestmark = pytest.mark.no_test_domain
+pytestmark = [
+    pytest.mark.no_test_domain,
+    pytest.mark.usefixtures("no_git_call_per_rendered_file"),
+]
 
 runner = CliRunner()
 

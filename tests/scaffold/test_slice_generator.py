@@ -23,7 +23,10 @@ from protean.scaffold.slice_generator import (
 )
 from tests.support.project_tests import passed_count, project_env, run_tests_in
 
-pytestmark = pytest.mark.no_test_domain
+pytestmark = [
+    pytest.mark.no_test_domain,
+    pytest.mark.usefixtures("no_git_call_per_rendered_file"),
+]
 
 # Field entries in the event model grammar's exact field vocabulary (ADR-0041).
 _STR_100 = IRField(kind="standard", type="String", required=True, max_length=100)
