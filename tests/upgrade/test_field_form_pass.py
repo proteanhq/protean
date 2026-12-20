@@ -1164,6 +1164,41 @@ def test_item_mutation_makes_a_named_mutable_default_ambiguous(tmp_path, mutatio
     assert path.read_bytes() == before
 
 
+@pytest.mark.parametrize(
+    "setup, field",
+    [
+        ("from uuid import uuid4\nuuid4 = 'x'", "String(default=uuid4)"),
+        ("TAGS = ['a']\nALIAS = TAGS\nALIAS.append('b')", "List(default=TAGS)"),
+        ("VALUES = [2, 1]\nVALUES.sort()", "List(default=VALUES)"),
+        ("def helper(): ...\nVALUES = [1]\nhelper(VALUES)", "List(default=VALUES)"),
+        ("def make_count(): ...", "Integer(default=make_count)\n    make_count = 0"),
+        (
+            "def make_name(): ...\nEMPTY = None\nEMPTY = make_name",
+            "String(default=EMPTY)",
+        ),
+        ("def make_name(): ...\nif True:\n    EMPTY = None", "String(default=EMPTY)"),
+        ("def make_name(): ...\ndef make_name(): ...", "String(default=make_name)"),
+        ("EMPTY = None\ndef reset():\n    global EMPTY", "String(default=EMPTY)"),
+    ],
+)
+def test_a_default_name_with_an_unknown_binding_is_left(tmp_path, setup, field):
+    """A rebound, conditional, shadowed or shared default name has no known value."""
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "pyproject.toml").touch()
+    path = root / "module.py"
+    header = f"from protean.fields import Integer, List, String\n{setup}\n\n\n"
+    path.write_text(f"{header}class Order:\n    value = {field}\n")
+    line = header.count("\n") + 2
+    before = path.read_bytes()
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1, result.stdout
+    assert any("OLD_FIELD_FUNCTION" in text for text in _lines_at(result, line))
+    assert path.read_bytes() == before
+
+
 def test_a_star_import_supplies_the_field_and_factory_names(tmp_path):
     path = _case(tmp_path, "star_import.py")
 

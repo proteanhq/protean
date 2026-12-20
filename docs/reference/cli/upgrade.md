@@ -148,6 +148,9 @@ default. An optional `List` or `Dict` gets a `list` or `dict` factory. A call
 with both `required=True` and a default keeps the default. A literal stays a
 value default. A mutable display, a lambda, a builtin type, a function or class
 in the module, and a recognized `datetime` or `uuid` callable become factories.
+A named default counts only when one unconditional module-level statement binds
+the name and no other module-level, class-body or `global` statement binds it.
+A named mutable display also needs every read of the name to be a `default=`.
 A default that the source cannot sort stays unchanged, and the fix names both
 `default=` and `default_factory=`.
 

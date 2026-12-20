@@ -40,28 +40,15 @@ _VALUE_PATHS = {
     ("uuid", "NAMESPACE_URL"),
     ("uuid", "NAMESPACE_X500"),
 }
-_NESTED_SCOPES = (
+_FUNCTION_SCOPES = (
     ast.FunctionDef,
     ast.AsyncFunctionDef,
     ast.Lambda,
-    ast.ClassDef,
     ast.ListComp,
     ast.SetComp,
     ast.DictComp,
     ast.GeneratorExp,
 )
-_MUTATING_METHODS = {
-    "add",
-    "append",
-    "clear",
-    "discard",
-    "extend",
-    "insert",
-    "pop",
-    "remove",
-    "setdefault",
-    "update",
-}
 
 
 class DefaultSorter:
@@ -70,12 +57,14 @@ class DefaultSorter:
     def __init__(self, module: ModuleContext) -> None:
         self.module = module
         self.literals: dict[str, ast.expr] = {}
+        self.trusted = _single_top_level_bindings(module)
         self.callables = {
             statement.name
             for statement in module.source.tree.body
             if isinstance(
                 statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
             )
+            and statement.name in self.trusted
         }
         self.enums = EnumResolver(module)
         for statement in module.source.tree.body:
@@ -92,9 +81,9 @@ class DefaultSorter:
             except (ValueError, TypeError):
                 continue
             for target in targets:
-                if isinstance(target, ast.Name):
+                if isinstance(target, ast.Name) and target.id in self.trusted:
                     self.literals[target.id] = value
-        self.changed = _changed_mutable_names(module, self.literals)
+        self.shared = _shared_mutable_names(module, self.literals)
 
     def sort(
         self, expression: ast.expr, enum: EnumInfo | None
@@ -106,7 +95,7 @@ class DefaultSorter:
         named_display = self._named_display(expression)
         if named_display is not None:
             assert isinstance(expression, ast.Name)
-            if expression.id in self.changed:
+            if expression.id in self.shared:
                 return None
             return self._display(named_display)
         if isinstance(expression, (ast.List, ast.Dict, ast.Set)):
@@ -197,6 +186,8 @@ class DefaultSorter:
         if not parts:
             return None
         root = parts[0]
+        if root not in self.trusted:
+            return None
         imported = self.module.scope.imported.get(root)
         if imported is not None and not imported[1] and imported[0] in _FACTORY_MODULES:
             path = (imported[0], imported[2], *parts[1:])
@@ -211,58 +202,112 @@ class DefaultSorter:
         return None
 
 
-def _changed_mutable_names(
+def _single_top_level_bindings(module: ModuleContext) -> set[str]:
+    """Return names bound once in module and class scopes, by a top-level statement.
+
+    A second binding, a conditional one, a class attribute or a ``global``
+    write leaves the value at a field declaration unknown from source alone.
+    """
+    tree = module.source.tree
+    counts: dict[str, int] = {}
+    declared_global: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Global):
+            declared_global.update(node.names)
+        for name in _bound_names(node):
+            if _in_function_scope(module, node):
+                continue
+            counts[name] = counts.get(name, 0) + 1
+    top_level = {
+        name
+        for statement in tree.body
+        for node in ast.walk(statement)
+        for name in _bound_names(node)
+        if _top_level_binding(statement, node)
+    }
+    return {
+        name
+        for name, count in counts.items()
+        if count == 1 and name in top_level and name not in declared_global
+    }
+
+
+def _bound_names(node: ast.AST) -> list[str]:
+    if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+        return [node.id]
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return [node.name]
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        return [
+            alias.asname or alias.name.split(".")[0]
+            for alias in node.names
+            if alias.name != "*"
+        ]
+    if isinstance(node, ast.ExceptHandler) and node.name:
+        return [node.name]
+    if isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+        return [node.name]
+    if isinstance(node, ast.MatchMapping) and node.rest:
+        return [node.rest]
+    return []
+
+
+def _in_function_scope(module: ModuleContext, node: ast.AST) -> bool:
+    """Return whether ``node`` binds a name local to a function or comprehension."""
+    current = module.source.parents.get(node)
+    while current is not None:
+        if isinstance(current, _FUNCTION_SCOPES):
+            return True
+        current = module.source.parents.get(current)
+    return False
+
+
+def _top_level_binding(statement: ast.stmt, node: ast.AST) -> bool:
+    """Return whether ``statement`` itself binds the name ``node`` binds."""
+    if node is statement:
+        return isinstance(
+            node,
+            (
+                ast.FunctionDef,
+                ast.AsyncFunctionDef,
+                ast.ClassDef,
+                ast.Import,
+                ast.ImportFrom,
+            ),
+        )
+    if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
+        return False
+    targets = (
+        statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+    )
+    return any(node is target for target in targets)
+
+
+def _shared_mutable_names(
     module: ModuleContext, literals: dict[str, ast.expr]
 ) -> set[str]:
-    """Return mutable literal names that later source writes or mutates."""
+    """Return mutable literal names read anywhere other than as a ``default=``.
+
+    Any other read can alias, pass on or mutate the object, so its contents
+    at the field declaration are unknown from source alone.
+    """
     names = {
         name
         for name, value in literals.items()
         if isinstance(value, (ast.List, ast.Dict, ast.Set))
     }
-    writes = dict.fromkeys(names, 0)
-    changed: set[str] = set()
+    shared: set[str] = set()
     for node in ast.walk(module.source.tree):
-        if not _at_module_level(module, node):
-            continue
-        if (
+        if not (
             isinstance(node, ast.Name)
             and node.id in names
-            and isinstance(node.ctx, (ast.Store, ast.Del))
+            and isinstance(node.ctx, ast.Load)
         ):
-            writes[node.id] += 1
-        mutated = _mutated_name(node, names)
-        if mutated is not None:
-            changed.add(mutated)
-    return changed | {name for name, count in writes.items() if count > 1}
-
-
-def _mutated_name(node: ast.AST, names: set[str]) -> str | None:
-    """Return the literal name a subscript write or mutating call changes."""
-    if isinstance(node, ast.Subscript) and isinstance(node.ctx, (ast.Store, ast.Del)):
-        target = node.value
-        while isinstance(target, ast.Subscript):
-            target = target.value
-        if isinstance(target, ast.Name) and target.id in names:
-            return target.id
-    if (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr in _MUTATING_METHODS
-        and isinstance(node.func.value, ast.Name)
-        and node.func.value.id in names
-    ):
-        return node.func.value.id
-    return None
-
-
-def _at_module_level(module: ModuleContext, node: ast.AST) -> bool:
-    current = module.source.parents.get(node)
-    while current is not None:
-        if isinstance(current, _NESTED_SCOPES):
-            return False
-        current = module.source.parents.get(current)
-    return True
+            continue
+        parent = module.source.parents.get(node)
+        if not (isinstance(parent, ast.keyword) and parent.arg == "default"):
+            shared.add(node.id)
+    return shared
 
 
 def _empty_set_call(expression: ast.expr) -> bool:
