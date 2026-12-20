@@ -2837,7 +2837,7 @@ test = [
     { name = "pytest-bdd", specifier = ">=9.0.0" },
     { name = "pytest-mock", specifier = "==3.17.0" },
     { name = "pytest-randomly", specifier = ">=5.0.0" },
-    { name = "pytest-xdist", specifier = ">=3.8.0" },
+    { name = "pytest-xdist", specifier = ">=3.9.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
 ]
 types = [
