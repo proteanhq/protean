@@ -215,14 +215,34 @@ class TestEmailVOEmbedding:
         assert user is not None
         assert user.id is not None
         assert user.email == Email.from_address(address="john.doe@gmail.com")
-        assert user.email_address == "john.doe@gmail.com"
 
-    def test_that_user_can_be_initialized_successfully_with_embedded_fields(self):
-        user = User(email_address="john.doe@gmail.com", name="John Doe")
-        assert user is not None
-        assert user.id is not None
+    def test_that_user_initialized_with_a_flattened_keyword_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            User(email_address="john.doe@gmail.com", name="John Doe")
+
+        assert exc.value.messages == {
+            "email_address": ["Pass email=Email(...) instead"],
+            "email": ["is required"],
+        }
+
+    def test_that_assigning_a_flattened_name_raises(self):
+        user = User(email=Email.from_address("john.doe@gmail.com"), name="John Doe")
+        user._state.mark_saved()
+
+        with pytest.raises(ValidationError) as exc:
+            user.email_address = "jane.doe@gmail.com"
+
+        assert exc.value.messages == {
+            "email_address": ["Pass email=Email(...) instead"]
+        }
         assert user.email == Email.from_address("john.doe@gmail.com")
-        assert user.email_address == "john.doe@gmail.com"
+        assert not user._state.is_changed
+
+    def test_that_reading_a_flattened_name_raises(self):
+        user = User(email=Email.from_address("john.doe@gmail.com"))
+
+        with pytest.raises(AttributeError):
+            user.email_address
 
     def test_that_mandatory_fields_are_validated(self):
         with pytest.raises(ValidationError) as multi_exceptions:
@@ -251,16 +271,17 @@ class TestBalanceVOEmbedding:
         assert account is not None
         assert account.id is not None
         assert account.balance == Balance(currency="USD", amount=150.0)
-        assert account.balance_currency == "USD"
-        assert account.balance_amount == 150.0
 
-    def test_that_account_can_be_initialized_successfully_with_embedded_fields(self):
-        account = Account(balance_currency="USD", balance_amount=150.0, kind="PRIMARY")
-        assert account is not None
-        assert account.id is not None
-        assert account.balance == Balance(currency="USD", amount=150.0)
-        assert account.balance_currency == "USD"
-        assert account.balance_amount == 150.0
+    def test_that_account_initialized_with_flattened_keywords_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            Account(balance_currency="USD", balance_amount=150.0, kind="PRIMARY")
+
+        message = ["Pass balance=Balance(...) instead"]
+        assert exc.value.messages == {
+            "balance_currency": message,
+            "balance_amount": message,
+            "balance": ["is required"],
+        }
 
     def test_that_mandatory_fields_are_validated(self):
         with pytest.raises(ValidationError) as multi_exceptions:

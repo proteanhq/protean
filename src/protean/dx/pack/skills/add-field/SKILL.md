@@ -186,8 +186,8 @@ A value object is immutable. Its methods return a new instance, and assigning to
 its attributes raises an error. To change the value, assign a new value object to the
 field: `product.price = product.price.multiply(factor)`.
 
-The constructor also takes a value object's attributes one by one, named
-`<field>_<attribute>`: `Order(total_amount=D("200.00"), total_currency="USD", ...)`.
+A keyword named after a column, such as `total_amount` or `total_currency`, raises
+`ValidationError`. Pass the value object itself: `Order(total=Money(amount=D("200.00"), currency="USD"), ...)`.
 
 ## Common mistakes
 

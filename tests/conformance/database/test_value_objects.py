@@ -52,7 +52,7 @@ class TestValueObjectPersistence:
 
         retrieved = test_domain.repository_for(Customer).get(customer.id)
         assert retrieved.name == "Alice"
-        assert retrieved.email_address == "alice@example.com"
+        assert retrieved.email.address == "alice@example.com"
 
     def test_persist_aggregate_with_optional_value_object_set(self, test_domain):
         customer = Customer(
@@ -65,9 +65,9 @@ class TestValueObjectPersistence:
         test_domain.repository_for(Customer).add(customer)
 
         retrieved = test_domain.repository_for(Customer).get(customer.id)
-        assert retrieved.billing_address_street == "123 Main St"
-        assert retrieved.billing_address_city == "Springfield"
-        assert retrieved.billing_address_zip_code == "62704"
+        assert retrieved.billing_address.street == "123 Main St"
+        assert retrieved.billing_address.city == "Springfield"
+        assert retrieved.billing_address.zip_code == "62704"
 
     def test_persist_aggregate_with_optional_value_object_none(self, test_domain):
         customer = Customer(
@@ -112,7 +112,7 @@ class TestValueObjectUpdate:
         test_domain.repository_for(Customer).add(retrieved)
 
         updated = test_domain.repository_for(Customer).get(customer.id)
-        assert updated.email_address == "newalice@example.com"
+        assert updated.email.address == "newalice@example.com"
 
     def test_update_optional_value_object_from_none(self, test_domain):
         customer = Customer(
@@ -128,8 +128,8 @@ class TestValueObjectUpdate:
         test_domain.repository_for(Customer).add(retrieved)
 
         updated = test_domain.repository_for(Customer).get(customer.id)
-        assert updated.billing_address_street == "456 Oak Ave"
-        assert updated.billing_address_city == "Shelbyville"
+        assert updated.billing_address.street == "456 Oak Ave"
+        assert updated.billing_address.city == "Shelbyville"
 
     def test_update_optional_value_object_values(self, test_domain):
         customer = Customer(
@@ -148,9 +148,9 @@ class TestValueObjectUpdate:
         test_domain.repository_for(Customer).add(retrieved)
 
         updated = test_domain.repository_for(Customer).get(customer.id)
-        assert updated.billing_address_street == "101 New St"
-        assert updated.billing_address_city == "New City"
-        assert updated.billing_address_zip_code == "99999"
+        assert updated.billing_address.street == "101 New St"
+        assert updated.billing_address.city == "New City"
+        assert updated.billing_address.zip_code == "99999"
 
     def test_update_optional_value_object_to_none(self, test_domain):
         customer = Customer(
@@ -186,7 +186,7 @@ class TestValueObjectRoundTrip:
 
         assert retrieved.id == customer.id
         assert retrieved.name == customer.name
-        assert retrieved.email_address == customer.email_address
-        assert retrieved.billing_address_street == customer.billing_address_street
-        assert retrieved.billing_address_city == customer.billing_address_city
-        assert retrieved.billing_address_zip_code == customer.billing_address_zip_code
+        assert retrieved.email.address == customer.email.address
+        assert retrieved.billing_address.street == customer.billing_address.street
+        assert retrieved.billing_address.city == customer.billing_address.city
+        assert retrieved.billing_address.zip_code == customer.billing_address.zip_code

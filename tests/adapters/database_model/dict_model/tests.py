@@ -62,35 +62,26 @@ class TestModelWithVO:
     def test_conversion_from_entity_to_model(self, test_domain):
         database_model_cls = test_domain.repository_for(User)._database_model
 
-        user1 = User(email_address="john.doe@gmail.com", password="d4e5r6")
-        user2 = User(email=Email(address="john.doe@gmail.com"), password="d4e5r6")
+        user = User(email=Email(address="john.doe@gmail.com"), password="d4e5r6")
 
-        user1_model_obj = database_model_cls.from_entity(user1)
-        user2_model_obj = database_model_cls.from_entity(user2)
+        user_model_obj = database_model_cls.from_entity(user)
 
-        assert user1_model_obj is not None
-        assert isinstance(user1_model_obj, dict)
-        assert user1_model_obj["email_address"] == "john.doe@gmail.com"
-        assert user1_model_obj["password"] == "d4e5r6"
-
-        assert user2_model_obj is not None
-        assert isinstance(user2_model_obj, dict)
-        assert user2_model_obj["email_address"] == "john.doe@gmail.com"
-        assert user2_model_obj["password"] == "d4e5r6"
+        assert isinstance(user_model_obj, dict)
+        assert user_model_obj["email_address"] == "john.doe@gmail.com"
+        assert user_model_obj["password"] == "d4e5r6"
 
         # The model holds attributes, so the value object field ``email`` appears
         # only as ``email_address``.
-        assert "email" not in user1_model_obj
-        assert "email" not in user2_model_obj
+        assert "email" not in user_model_obj
 
     def test_conversion_from_model_to_entity(self, test_domain):
         database_model_cls = test_domain.repository_for(User)._database_model
-        user1 = User(email_address="john.doe@gmail.com", password="d4e5r6")
+        user1 = User(email=Email(address="john.doe@gmail.com"), password="d4e5r6")
         user1_model_obj = database_model_cls.from_entity(user1)
 
         user_copy = database_model_cls.to_entity(user1_model_obj)
-        assert user_copy is not None
         assert user_copy.id == user1_model_obj["id"]
+        assert user_copy.email == Email(address="john.doe@gmail.com")
 
 
 class TestCustomModel:

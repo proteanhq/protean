@@ -183,12 +183,10 @@ class TestConstruction:
         assert getattr(aggregate, field_name) == child
         assert aggregate.to_dict()[field_name] == child.to_dict()
 
-    def test_value_object_sets_shadow_fields(self) -> None:
+    def test_value_object_builds(self) -> None:
         cart = Cart(total=Money(amount=10.5, currency="USD"))
 
         assert cart.total == Money(amount=10.5, currency="USD")
-        assert cart.total_amount == 10.5
-        assert cart.total_currency == "USD"
         assert cart.to_dict()["total"] == {"amount": 10.5, "currency": "USD"}
 
     def test_value_object_is_optional(self) -> None:

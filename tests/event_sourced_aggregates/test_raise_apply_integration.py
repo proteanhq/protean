@@ -430,12 +430,11 @@ class TestCreateNewAutoIdentity:
 
 
 class TestReconstitutionWithValueObject:
-    def test_create_for_reconstitution_initializes_vo_shadow_fields(self):
+    def test_create_for_reconstitution_leaves_the_value_object_unset(self):
         person = Person._create_for_reconstitution()
 
         assert person.address is None
-        assert person.__dict__["address_street"] is None
-        assert person.__dict__["address_city"] is None
+        assert "address_street" not in person.__dict__
 
     def test_from_events_with_value_object(self):
         person = Person.create("P-001", "Alice", street="123 Main", city="Springfield")

@@ -73,7 +73,6 @@ from protean.utils.reflection import (
     declared_fields,
     fields,
     reference_fields,
-    value_object_fields,
 )
 from protean.utils.telemetry import inject_traceparent_from_context
 
@@ -649,15 +648,6 @@ class BaseAggregate(BaseEntity):
 
         for fname in cls.model_fields:
             aggregate.__dict__[fname] = None  # pyright: ignore[reportIndexIssue]
-
-        # ``value_object_fields`` returns only ``ValueObject`` fields. The cast
-        # narrows the generic ``Field`` type to reach ``get_shadow_fields``.
-        for vo_field in value_object_fields(cls).values():
-            for _, shadow_field in cast(ValueObject, vo_field).get_shadow_fields():
-                # ``attribute_name`` is ``str | None`` on the base field, and
-                # it is always resolved by the time of reconstitution.
-                assert shadow_field.attribute_name is not None
-                aggregate.__dict__[shadow_field.attribute_name] = None  # pyright: ignore[reportIndexIssue]
 
         # ``reference_fields`` returns only ``Reference`` fields. The cast
         # narrows the generic ``Field`` type to reach ``get_shadow_field``.

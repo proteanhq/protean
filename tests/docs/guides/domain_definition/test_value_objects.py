@@ -33,12 +33,14 @@ def test_user_embeds_the_email_and_rejects_an_invalid_one():
 
     with example.domain.domain_context():
         user = example.User(
-            email_address="john.doe@gmail.com",
+            email=example.Email(address="john.doe@gmail.com"),
             name="John Doe",
             timezone="America/Los_Angeles",
         )
         with pytest.raises(ValidationError) as exc:
-            example.User(email_address="john.doegmail.com", name="John Doe")
+            example.User(
+                email=example.Email(address="john.doegmail.com"), name="John Doe"
+            )
 
     assert user.to_dict()["email"] == {"address": "john.doe@gmail.com"}
     assert "address" in exc.value.messages
@@ -56,22 +58,21 @@ def test_user_resolves_the_email_value_object_by_name():
     assert "address" in exc.value.messages
 
 
-def test_account_accepts_a_balance_object_or_its_attributes():
+def test_account_takes_a_balance_object_and_rejects_a_column_name():
     example = load_example("guides/domain-definition/010/domain.py")
 
     with example.domain.domain_context():
-        by_object = example.Account(
+        account = example.Account(
             balance=example.Balance(currency="USD", amount=D("100.00")),
             name="Checking",
         )
-        by_attributes = example.Account(
-            balance_currency="USD", balance_amount=D("100.00"), name="Checking"
-        )
+        with pytest.raises(ValidationError) as exc:
+            example.Account(balance_currency="USD", name="Checking")
 
-    expected = {"currency": "USD", "amount": "100.00"}
-    assert by_object.to_dict()["balance"] == expected
-    assert by_attributes.to_dict()["balance"] == expected
-    assert by_object.balance == by_attributes.balance
+    assert account.to_dict()["balance"] == {"currency": "USD", "amount": "100.00"}
+    assert exc.value.messages == {
+        "balance_currency": ["Pass balance=Balance(...) instead"]
+    }
 
 
 def test_balance_rejects_a_negative_amount_through_min_value():
@@ -135,13 +136,14 @@ def test_geolocation_rejects_a_missing_latitude():
     assert "latitude" in exc.value.messages
 
 
-def test_store_rejects_flattened_names_two_levels_deep():
+@pytest.mark.parametrize("name", ["address_city", "address_location_latitude"])
+def test_store_rejects_a_flattened_name(name):
     example = load_example("guides/domain-definition/value-objects/002/domain.py")
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
-        example.Store(name="Downtown", address_location_latitude=39.78)
+        example.Store(name="Downtown", **{name: "Springfield"})
 
-    assert "address_location_latitude" in exc.value.messages
+    assert exc.value.messages == {name: ["Pass address=Address(...) instead"]}
 
 
 def test_account_converts_a_balance_dict_into_a_value_object():

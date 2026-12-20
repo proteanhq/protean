@@ -24,9 +24,9 @@ post-processing.
 Projections hold simple, scalar field types (strings, integers, floats,
 identifiers, timestamps). They may also embed
 [value objects](./value-objects.md) to group related attributes, such as an
-address or a monetary amount. Value objects are persisted as flattened shadow
-fields (e.g. `billing_address_street`, `billing_address_city`), making them
-queryable by individual attribute.
+address or a monetary amount. The database stores a value object as one
+column per inner field (e.g. `billing_address_street`, `billing_address_city`),
+so a query can filter on one attribute.
 
 Projections cannot contain associations (`HasOne`, `HasMany`) or references
 (`Reference`). These navigational constructs belong to the domain model, not

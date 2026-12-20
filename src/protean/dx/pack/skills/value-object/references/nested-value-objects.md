@@ -83,7 +83,7 @@ except ValidationError as exc:
     print(exc.messages)  # coordinates_latitude: Extra inputs are not permitted
 ```
 
-An aggregate or entity accepts one level of flattening for a value object field it holds directly (`Customer(shipping_address_city="Boston", ...)`). Nothing deeper works, so build nested value objects as objects at every level.
+An aggregate or entity also rejects a flattened keyword for a value object field it holds directly, such as `shipping_address_city` on a `Customer` that holds a `shipping_address`: Protean raises `ValidationError`. Build nested value objects as objects at every level.
 
 A `ValueObject` field also takes a plain dict of the inner value object's fields, at any depth: `coordinates={"latitude": 40.7128, "longitude": -74.0060}`. Protean builds the value object from the dict and validates it the same way, so a dict with a wrong or missing key raises `ValidationError`.
 

@@ -256,7 +256,7 @@ class Account(Aggregate):
 
 ## Initialization Patterns
 
-Creating an aggregate needs an initialized domain and an active domain context. Protean accepts a value object as a whole, or as flattened attributes one level deep: `shipping_address_city` sets `city` on the `shipping_address` value object. The [example at the end of this page](#a-runnable-example) builds the same `Order` both ways. If a value object holds another value object, pass the inner one as an object.
+Creating an aggregate needs an initialized domain and an active domain context. Pass a value object field as a whole object, as the [example at the end of this page](#a-runnable-example) shows. A keyword named after a column instead raises `ValidationError`. If a value object holds another value object, pass the inner one as an object too.
 
 ## Testing Aggregates with Value Objects
 
@@ -314,7 +314,7 @@ These tests run inside a domain context, which the test setup provides.
 
 ## A runnable example
 
-Every class on this page is declared above. Initialize the domain. Then build the same `Order` two ways, with complete value objects and with flattened attributes.
+Every class on this page is declared above. Initialize the domain. Then build an `Order` with complete value objects.
 
 ```python
 domain.init()
@@ -331,18 +331,6 @@ with domain.domain_context():
             country="USA"
         ),
         total_amount=Money(currency="USD", amount=D("100.00"))
-    )
-
-    order_from_attributes = Order(
-        order_number="ORD-002",
-        customer_id="CUST-456",
-        shipping_address_street="456 Oak Ave",
-        shipping_address_city="New York",
-        shipping_address_state="NY",
-        shipping_address_postal_code="10001",
-        shipping_address_country="USA",
-        total_amount_currency="USD",
-        total_amount_amount=D("200.00")
     )
 ```
 

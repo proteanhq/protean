@@ -91,6 +91,9 @@ class ResolvedField:
         # Unlike ``deprecated``, ``renamed_from`` stays on the resolved field,
         # because deserialization resolves old names at runtime.
         self.renamed_from: list[str] | None = extra.get("_renamed_from")
+        # A framework table stores a value object field in one column, so its
+        # layout does not change with the value object's fields.
+        self._stored_whole: bool = extra.get("_stored_whole", False)
 
         # An identifier is unique, as in ``Field``.
         if self.identifier:

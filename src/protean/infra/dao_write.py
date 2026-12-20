@@ -52,16 +52,24 @@ from protean.core.aggregate import (
     _pre_persist_change,
     _reject_save_inside_atomic_change,
 )
+from protean.core.database_model import value_object_to_columns
 from protean.core.entity import filling_on_save
 from protean.core.index import Index
 from protean.exceptions import ObjectNotFoundError, ValidationError
+from protean.fields.embedded import _ShadowField
 from protean.fields.spec import time_role_fields
 from protean.port.dao import InsertIfAbsentPort
 from protean.port.database import DatabaseCapabilities, DatabaseModelPort
 from protean.utils import DomainObjects, _callable_qualname
 from protean.utils.globals import _domain_now, current_domain, current_uow
 from protean.utils.query import Q
-from protean.utils.reflection import declared_fields, fields, id_field, unique_fields
+from protean.utils.reflection import (
+    declared_fields,
+    fields,
+    id_field,
+    unique_fields,
+    value_object_fields,
+)
 
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
@@ -629,7 +637,8 @@ def _validate_unique(dao: DAO, entity_obj: Any, create: bool = True) -> None:
 
     Skips a field that is ``None`` or empty. With ``create`` set to ``False``,
     the identifier fields are not checked, and rows with the entity's own
-    identifier are left out of the check.
+    identifier are left out of the check. A unique value object field matches
+    a row only when every one of its stored columns matches.
 
     Raises:
         ValidationError: A stored row holds the value of a unique field.
@@ -641,6 +650,9 @@ def _validate_unique(dao: DAO, entity_obj: Any, create: bool = True) -> None:
     # the field name under ``referenced_as``. The entity, ``exists()`` and
     # ``declared_fields()`` all take the field name.
     for field_obj in unique_fields(dao.entity_cls).values():
+        # A value object's columns are checked together, below.
+        if isinstance(field_obj, _ShadowField):
+            continue
         field_name = field_obj.field_name
         assert field_name is not None
         lookup_value = getattr(entity_obj, field_name, None)
@@ -662,6 +674,38 @@ def _validate_unique(dao: DAO, entity_obj: Any, create: bool = True) -> None:
                 entity_name=dao.entity_cls.__name__,
                 field_name=filter_key,
                 value=lookup_value,
+            )
+
+    _validate_unique_value_objects(dao, entity_obj, excludes)
+
+
+def _validate_unique_value_objects(
+    dao: DAO, entity_obj: Any, excludes: dict[str, Any]
+) -> None:
+    """Check that no stored row holds every column of a unique value object.
+
+    A ``None`` value object is not checked. A ``None`` column matches a row
+    whose column is empty.
+
+    Raises:
+        ValidationError: Keyed by the value object field's name.
+    """
+    for field_name, field_obj in value_object_fields(dao.entity_cls).items():
+        value = getattr(entity_obj, field_name, None)
+        if not field_obj.unique or value is None:
+            continue
+        column_filters: dict[str, Any] = {}
+        for column, column_value in value_object_to_columns(field_obj, value).items():
+            if column_value is None:
+                column_filters[f"{column}__isnull"] = True
+            else:
+                column_filters[column] = column_value
+        if dao.exists(excludes, **column_filters):
+            field_obj.fail(
+                "unique",
+                entity_name=dao.entity_cls.__name__,
+                field_name=field_name,
+                value=value,
             )
 
 

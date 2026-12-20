@@ -50,13 +50,6 @@ if __name__ == "__main__":
             f"\nAccount: {account.name}, Balance: {account.balance.currency} {account.balance.amount}"
         )
 
-        account2 = Account(
-            balance_currency="EUR", balance_amount=D("1000.00"), name="Savings"
-        )
-        print(
-            f"Account 2: {account2.name}, Balance: {account2.balance.currency} {account2.balance.amount}"
-        )
-
         try:
             bal1.currency = "EUR"
         except Exception as e:

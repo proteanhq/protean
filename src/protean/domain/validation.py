@@ -25,7 +25,12 @@ from protean.fields.spec import _UNSET
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import DomainObjects, folders, fqn
 from protean.utils.class_form import HELD_BY, is_exempt_from_holding
-from protean.utils.reflection import declared_fields, has_fields
+from protean.utils.reflection import (
+    _field_attributes,
+    declared_fields,
+    has_fields,
+    value_object_fields,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -251,6 +256,7 @@ class DomainValidator:
         self._validate_indexes()
         self._validate_event_sourced_unique_indexes()
         self._validate_projection_order_by()
+        self._validate_stored_column_names()
         self._warn_low_pool_size()
         self._warn_unhandled_commands()
         self._warn_missing_apply_handlers()
@@ -284,6 +290,7 @@ class DomainValidator:
             self._validate_indexes,
             self._validate_event_sourced_unique_indexes,
             self._validate_projection_order_by,
+            self._validate_stored_column_names,
             self._validate_upcaster_chains,
         ]
         self._collect(validators)
@@ -630,6 +637,21 @@ class DomainValidator:
         ].values():
             validate_order_by(record.cls)
 
+    def _validate_stored_column_names(self) -> None:
+        """Reject two fields of one element that store a column of the same name.
+
+        A value object field stores one column per field of the value object,
+        so its columns can take the name of another field's column.
+        """
+        registry = self._domain.registry
+        for element_type in (
+            DomainObjects.AGGREGATE.value,
+            DomainObjects.ENTITY.value,
+            DomainObjects.PROJECTION.value,
+        ):
+            for record in registry._elements[element_type].values():
+                _refuse_stored_column_clash(record.cls)
+
     def _validate_unique_type_names(self) -> None:
         self._domain._type_manager.validate_unique_type_names()
 
@@ -856,3 +878,24 @@ def _under_root(cls: type, root: Path) -> bool:
         directory == root or root in directory.parents
         for directory in (Path(file).absolute().parent, Path(file).resolve().parent)
     )
+
+
+def _refuse_stored_column_clash(element_cls: type) -> None:
+    """Raise when a value object field stores a column that another field stores.
+
+    Raises:
+        IncorrectUsageError: Naming the column and both fields.
+    """
+    # A ``Reference`` may share its link column with a declared field on
+    # purpose, so only a clash that involves a value object field raises.
+    embedded = value_object_fields(element_cls)
+    owners: dict[str, str] = {}
+    for field_name, field_obj in declared_fields(element_cls).items():
+        for column in _field_attributes(field_obj):
+            other = owners.setdefault(column, field_name)
+            if other != field_name and (field_name in embedded or other in embedded):
+                raise IncorrectUsageError(
+                    f"Fields `{other}` and `{field_name}` of "
+                    f"`{element_cls.__name__}` both store a column named "
+                    f"`{column}`. Rename one of the fields."
+                )

@@ -377,7 +377,7 @@ class TestShadowFieldInKeywords:
         assert store.name == "Kwarg Name"
 
 
-class TestValueObjectShadowFieldsSatisfyRequired:
+class TestFlattenedValueObjectKeywordsOnRequiredField:
     @pytest.fixture(autouse=True)
     def register(self, test_domain):
         test_domain.register(BillingAddress)
@@ -385,15 +385,20 @@ class TestValueObjectShadowFieldsSatisfyRequired:
         test_domain.register(Employee)
         test_domain.init(traverse=False)
 
-    def test_vo_shadow_fields_satisfy_required_vo(self, test_domain):
-        customer = BillingCustomer(
-            name="Alice",
-            billing_street="123 Main St",
-            billing_city="Boston",
-        )
-        assert customer.name == "Alice"
-        assert customer.billing.street == "123 Main St"
-        assert customer.billing.city == "Boston"
+    def test_flattened_keywords_raise_with_the_missing_required_vo(self, test_domain):
+        with pytest.raises(ValidationError) as exc_info:
+            BillingCustomer(
+                name="Alice",
+                billing_street="123 Main St",
+                billing_city="Boston",
+            )
+
+        message = ["Pass billing=BillingAddress(...) instead"]
+        assert exc_info.value.messages == {
+            "billing_street": message,
+            "billing_city": message,
+            "billing": ["is required"],
+        }
 
     def test_vo_descriptor_directly(self, test_domain):
         addr = BillingAddress(street="456 Oak Ave", city="Cambridge")
@@ -433,22 +438,34 @@ class TestMixedRequiredVoAndReference:
         test_domain.register(PurchaseOrder)
         test_domain.init(traverse=False)
 
-    def test_both_satisfied_by_shadow_kwargs(self, test_domain):
+    def test_reference_link_and_value_object_build(self, test_domain):
         po = PurchaseOrder(
             description="Office Supplies",
             vendor_id="vendor-1",
-            shipping_line1="100 Warehouse Rd",
-            shipping_zip_code="02139",
+            shipping=ShippingAddress(line1="100 Warehouse Rd", zip_code="02139"),
         )
         assert po.vendor_id == "vendor-1"
         assert po.shipping.line1 == "100 Warehouse Rd"
+
+    def test_flattened_value_object_keyword_raises_beside_reference_link(
+        self, test_domain
+    ):
+        with pytest.raises(ValidationError) as exc_info:
+            PurchaseOrder(
+                description="Partial",
+                vendor_id="vendor-1",
+                shipping_line1="100 Warehouse Rd",
+            )
+        assert exc_info.value.messages == {
+            "shipping_line1": ["Pass shipping=ShippingAddress(...) instead"],
+            "shipping": ["is required"],
+        }
 
     def test_missing_reference_raises_even_when_vo_present(self, test_domain):
         with pytest.raises(ValidationError) as exc_info:
             PurchaseOrder(
                 description="Partial",
-                shipping_line1="100 Warehouse Rd",
-                shipping_zip_code="02139",
+                shipping=ShippingAddress(line1="100 Warehouse Rd", zip_code="02139"),
             )
         assert "vendor" in exc_info.value.messages
 

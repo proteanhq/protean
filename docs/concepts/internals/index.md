@@ -13,9 +13,9 @@ decisions that shaped it.
 - [Field system](./field-system.md): How Protean's field functions translate
   domain vocabulary into Pydantic's type system, and why three definition
   styles are supported.
-- [Shadow fields](./shadow-fields.md): How ValueObject and Reference fields are
-  flattened into database columns via shadow fields, and why shadow fields are
-  not part of Pydantic's model fields.
+- [Shadow fields](./shadow-fields.md): How ValueObject and Reference fields map to
+  flat database columns through shadow fields, and why shadow fields are not
+  part of Pydantic's model fields.
 - [Query system](./query-system.md): How the Repository → QuerySet → DAO service →
   adapter DAO chain works, Q object expression trees, lookup resolution, lazy
   evaluation, and entity state tracking.

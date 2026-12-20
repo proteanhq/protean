@@ -1,7 +1,7 @@
 import pytest
 
 from protean import Aggregate, Domain, ValueObject
-from protean.exceptions import IncorrectUsageError
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Float, String
 from protean.fields import ValueObject as ValueObjectField
 
@@ -35,18 +35,20 @@ def test_value_objects_can_be_switched():
     account = Account(balance=balance, name="John Doe")
 
     assert account.balance.currency == "USD"
-    assert account.balance_currency == "USD"
 
     account.balance = Balance(currency="INR", amount=100.0)
     assert account.balance.currency == "INR"
-    assert account.balance_currency == "INR"
 
 
-def test_that_updating_attributes_linked_to_value_objects_has_no_impact():
+def test_that_assigning_a_flattened_name_raises():
     balance = Balance(currency="USD", amount=100.0)
     account = Account(balance=balance, name="John Doe")
 
-    # ``balance_currency`` is the shadow field that mirrors ``balance.currency``.
-    account.balance_currency = "INR"
+    with pytest.raises(ValidationError) as exc:
+        account.balance_currency = "INR"
+
+    assert exc.value.messages == {
+        "balance_currency": ["Pass balance=Balance(...) instead"]
+    }
 
     assert account.balance.currency == "USD"

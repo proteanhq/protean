@@ -70,23 +70,23 @@ field. A quoted name raises once it resolves, when the class statement runs
 or at `domain.init()`. Declare a value object with the
 fields the projection needs, and use it as the type.
 
-ValueObject fields preserve domain semantics while being stored as flattened
-shadow fields for efficient querying:
+The database stores a `ValueObject` field as one column per inner field:
 
 ```python
 --8<-- "guides/consume-state/projections/001/domain.py:value-object-field"
 ```
 
-You can query on individual shadow fields:
+You can filter on one of those columns:
 
 ```python
 --8<-- "guides/consume-state/projections/001/domain.py:shadow-field-query"
 ```
 
-A `ValueObject` field declared with `required=True` must be given when the
-projection is built, either as the value object or as one of its shadow
-fields. Leaving it out raises `ValidationError` with
-`{'<field>': ['is required']}`.
+The projection takes a value object only as an object. A keyword with a
+column name, such as `shipping_address_city="Pune"`, raises a `ValidationError`
+that says to pass `shipping_address=Address(...)` instead. A `ValueObject` field
+declared with `required=True` must be given when the projection is built.
+Leaving it out raises `ValidationError` with `{'<field>': ['is required']}`.
 
 ## Querying Projections
 

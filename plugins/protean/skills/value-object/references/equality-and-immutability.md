@@ -151,7 +151,7 @@ class Account(Aggregate):
     balance = ValueObjectField(Money)
 ```
 
-The [example at the end of this page](#a-runnable-example) replaces an `Account`'s `balance` with a new `Money` instance. It also shows the flattened form Protean accepts at creation.
+The [example at the end of this page](#a-runnable-example) replaces an `Account`'s `balance` with a new `Money` instance.
 
 ## No Identity
 
@@ -275,9 +275,6 @@ with domain.domain_context():
 
     # Replace entire VO
     account.balance = Money(currency="USD", amount=D("1500.00"))
-
-    # Or pass the VO's fields flattened, one level deep (only at creation)
-    account = Account(balance_currency="USD", balance_amount=D("1000.00"))
 ```
 
 ## Related

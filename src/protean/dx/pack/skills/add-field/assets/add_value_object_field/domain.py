@@ -165,29 +165,7 @@ if __name__ == "__main__":
         print(f"Grand Total: ${order.grand_total.amount:.2f}")
         print()
 
-        print("2. Initializing by Flattened Attributes")
-        print("-" * 60)
-
-        order2 = Order(
-            order_number="ORD-002",
-            customer_id="CUST-456",
-            total_amount=D("200.00"),
-            total_currency="USD",
-            shipping_cost_amount=D("15.00"),
-            shipping_cost_currency="USD",
-            shipping_address_street="456 Oak Ave",
-            shipping_address_city="Boston",
-            shipping_address_state="MA",
-            shipping_address_postal_code="02101",
-            shipping_address_country="USA",
-        )
-
-        print(f"Order: {order2.order_number}")
-        print(f"Total: ${order2.total.amount:.2f}")
-        print(f"Address: {order2.shipping_address.full_address}")
-        print()
-
-        print("3. Value Object Immutability")
+        print("2. Value Object Immutability")
         print("-" * 60)
 
         product = Product(
@@ -215,7 +193,7 @@ if __name__ == "__main__":
         print(f"  New price: ${product.price.amount:.2f}")
         print()
 
-        print("4. Value Object Methods")
+        print("3. Value Object Methods")
         print("-" * 60)
 
         price1 = Money(amount=D("100.00"), currency="USD")
@@ -235,7 +213,7 @@ if __name__ == "__main__":
         print(f"  price2: ${price2.amount:.2f}")
         print()
 
-        print("5. Currency Validation")
+        print("4. Currency Validation")
         print("-" * 60)
 
         usd = Money(amount=D("100.00"), currency="USD")
@@ -248,7 +226,7 @@ if __name__ == "__main__":
             print(f"  ✓ Correctly rejected: {e}")
         print()
 
-        print("6. Optional Value Objects")
+        print("5. Optional Value Objects")
         print("-" * 60)
 
         order4 = Order(
@@ -268,7 +246,7 @@ if __name__ == "__main__":
         )
         print()
 
-        print("7. Value Objects with Validation")
+        print("6. Value Objects with Validation")
         print("-" * 60)
 
         try:

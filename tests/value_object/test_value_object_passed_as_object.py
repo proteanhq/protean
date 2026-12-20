@@ -1,0 +1,293 @@
+"""A value object field takes its value only as an object.
+
+A flattened keyword or attribute such as ``shipping_address_city`` raises. The
+database model still stores the value object as one column per inner field.
+"""
+
+import pytest
+
+from protean import Aggregate, Entity, ValueObject
+from protean.exceptions import ValidationError
+from protean.fields import HasMany, Reference, String, field
+from protean.fields import ValueObject as ValueObjectField
+from protean.utils.outbox import Outbox
+from protean.utils.reflection import attributes
+
+
+class Address(ValueObject):
+    city: String(max_length=50)
+    country: str | None = "IN"
+
+
+class Email(ValueObject):
+    address: String(max_length=254)
+
+
+class Phone(ValueObject):
+    country_code: String(max_length=4)
+    number: String(max_length=15)
+
+
+class Order(Aggregate):
+    shipping_address: Address | None = None
+    shipping_address_note: String(max_length=50)
+    lines = HasMany("OrderLine")
+
+
+class OrderLine(Entity, part_of=Order):
+    sku: String(max_length=20)
+    return_address: Address | None = None
+
+
+class Customer(Aggregate):
+    name: String(max_length=50)
+    billing_address = ValueObjectField(Address)
+
+
+class Post(Aggregate):
+    title: String(max_length=50)
+
+
+class Comment(Aggregate):
+    text: String(max_length=50)
+    post = Reference(Post)
+
+
+class Account(Aggregate):
+    email: Email = field(unique=True)
+
+
+class Member(Aggregate):
+    email = ValueObjectField(Email, unique=True)
+
+
+class Contact(Aggregate):
+    phone: Phone = field(unique=True)
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    for element_cls in (
+        Address,
+        Email,
+        Phone,
+        Order,
+        OrderLine,
+        Customer,
+        Post,
+        Comment,
+        Account,
+        Member,
+        Contact,
+    ):
+        test_domain.register(element_cls)
+    test_domain.init(traverse=False)
+
+
+class TestConstructor:
+    def test_flattened_keyword_of_an_annotated_value_object_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            Order(shipping_address_city="Pune")
+
+        assert exc.value.messages == {
+            "shipping_address_city": ["Pass shipping_address=Address(...) instead"]
+        }
+
+    def test_flattened_keyword_on_a_child_entity_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            OrderLine(sku="A1", return_address_city="Pune")
+
+        assert exc.value.messages == {
+            "return_address_city": ["Pass return_address=Address(...) instead"]
+        }
+
+    def test_declared_field_that_starts_with_a_value_object_name_is_accepted(self):
+        order = Order(
+            shipping_address=Address(city="Pune"), shipping_address_note="Gate 2"
+        )
+
+        assert order.shipping_address_note == "Gate 2"
+        assert order.shipping_address == Address(city="Pune")
+
+    def test_reference_link_keyword_is_accepted(self):
+        comment = Comment(text="First", post_id="p-1")
+
+        assert comment.post_id == "p-1"
+
+
+class TestAttributeAccess:
+    def test_reading_a_flattened_name_raises(self):
+        order = Order(shipping_address=Address(city="Pune"))
+
+        with pytest.raises(AttributeError):
+            order.shipping_address_city
+
+    def test_reading_a_flattened_name_on_a_loaded_element_raises(self, test_domain):
+        repo = test_domain.repository_for(Customer)
+        customer = Customer(billing_address=Address(city="Pune"))
+        repo.add(customer)
+
+        loaded = repo.get(customer.id)
+
+        assert loaded.billing_address == Address(city="Pune")
+        with pytest.raises(AttributeError):
+            loaded.billing_address_city
+
+    def test_assigning_a_flattened_name_raises(self):
+        order = Order(shipping_address=Address(city="Pune"))
+        order._state.mark_saved()
+
+        with pytest.raises(ValidationError) as exc:
+            order.shipping_address_city = "Mumbai"
+
+        assert exc.value.messages == {
+            "shipping_address_city": ["Pass shipping_address=Address(...) instead"]
+        }
+        assert order.shipping_address == Address(city="Pune")
+        assert not order._state.is_changed
+
+    def test_assigning_a_declared_field_with_a_value_object_prefix_works(self):
+        order = Order(shipping_address=Address(city="Pune"))
+
+        order.shipping_address_note = "Gate 2"
+
+        assert order.shipping_address_note == "Gate 2"
+
+
+class TestStoredColumns:
+    @pytest.mark.parametrize(
+        ("element_cls", "field_name"),
+        [(Order, "shipping_address"), (Customer, "billing_address")],
+    )
+    def test_attributes_hold_one_column_per_inner_field(self, element_cls, field_name):
+        stored = attributes(element_cls)
+
+        assert f"{field_name}_city" in stored
+        assert f"{field_name}_country" in stored
+        assert field_name not in stored
+
+    def test_framework_value_object_field_stays_in_one_column(self):
+        stored = attributes(Outbox)
+
+        assert "metadata_" in stored
+        assert not [name for name in stored if name.startswith("metadata__")]
+
+    def test_annotated_value_object_round_trips(self, test_domain):
+        repo = test_domain.repository_for(Order)
+        order = Order(shipping_address=Address(city="Pune", country="FR"))
+        repo.add(order)
+
+        loaded = repo.get(order.id)
+
+        assert loaded.shipping_address == Address(city="Pune", country="FR")
+
+    def test_value_object_field_round_trips(self, test_domain):
+        repo = test_domain.repository_for(Customer)
+        customer = Customer(billing_address=Address(city="Pune", country="FR"))
+        repo.add(customer)
+
+        loaded = repo.get(customer.id)
+
+        assert loaded.billing_address == Address(city="Pune", country="FR")
+
+    def test_annotated_value_object_on_a_child_entity_round_trips(self, test_domain):
+        repo = test_domain.repository_for(Order)
+        order = Order(lines=[OrderLine(sku="A1", return_address=Address(city="Pune"))])
+        repo.add(order)
+
+        loaded = repo.get(order.id)
+
+        assert loaded.lines[0].return_address == Address(city="Pune")
+
+    def test_annotated_value_object_writes_its_columns(self, test_domain):
+        order = Order(shipping_address=Address(city="Pune"))
+        model_cls = test_domain.repository_for(Order)._dao.database_model_cls
+
+        row = model_cls._entity_to_dict(order)
+
+        assert row["shipping_address_city"] == "Pune"
+        assert row["shipping_address_country"] == "IN"
+        assert "shipping_address" not in row
+
+    def test_unset_value_object_loads_as_none(self, test_domain):
+        repo = test_domain.repository_for(Order)
+        order = Order(shipping_address_note="No address")
+        repo.add(order)
+
+        loaded = repo.get(order.id)
+
+        assert loaded.shipping_address is None
+
+    def test_stored_none_inner_value_stays_none(self, test_domain):
+        repo = test_domain.repository_for(Order)
+        order = Order(shipping_address=Address(city="Pune", country=None))
+        repo.add(order)
+
+        loaded = repo.get(order.id)
+
+        assert loaded.shipping_address == Address(city="Pune", country=None)
+
+    def test_filter_on_an_annotated_value_object_column(self, test_domain):
+        repo = test_domain.repository_for(Order)
+        repo.add(Order(shipping_address=Address(city="Pune")))
+        repo.add(Order(shipping_address=Address(city="Delhi")))
+
+        results = repo.query.filter(shipping_address_city="Pune").all()
+
+        assert [order.shipping_address.city for order in results] == ["Pune"]
+
+
+class TestUnique:
+    @pytest.mark.parametrize("element_cls", [Account, Member])
+    def test_second_save_with_the_same_value_object_raises(
+        self, test_domain, element_cls
+    ):
+        repo = test_domain.repository_for(element_cls)
+        repo.add(element_cls(email=Email(address="a@example.com")))
+
+        with pytest.raises(ValidationError) as exc:
+            repo.add(element_cls(email=Email(address="a@example.com")))
+
+        assert list(exc.value.messages) == ["email"]
+
+    @pytest.mark.parametrize("element_cls", [Account, Member])
+    def test_second_save_with_another_value_object_succeeds(
+        self, test_domain, element_cls
+    ):
+        repo = test_domain.repository_for(element_cls)
+        repo.add(element_cls(email=Email(address="a@example.com")))
+        repo.add(element_cls(email=Email(address="b@example.com")))
+
+        assert len(repo.query.all()) == 2
+
+    def test_unset_unique_value_object_is_not_checked(self, test_domain):
+        repo = test_domain.repository_for(Member)
+        repo.add(Member())
+        repo.add(Member())
+
+        assert len(repo.query.all()) == 2
+
+    def test_value_objects_that_share_one_column_are_distinct(self, test_domain):
+        repo = test_domain.repository_for(Contact)
+        repo.add(Contact(phone=Phone(country_code="91", number="12345")))
+        repo.add(Contact(phone=Phone(country_code="44", number="12345")))
+
+        assert len(repo.query.all()) == 2
+
+    def test_value_objects_that_match_on_every_column_clash(self, test_domain):
+        repo = test_domain.repository_for(Contact)
+        repo.add(Contact(phone=Phone(country_code="91", number="12345")))
+
+        with pytest.raises(ValidationError) as exc:
+            repo.add(Contact(phone=Phone(country_code="91", number="12345")))
+
+        assert list(exc.value.messages) == ["phone"]
+
+    def test_saving_the_same_aggregate_again_does_not_clash(self, test_domain):
+        repo = test_domain.repository_for(Account)
+        account = Account(email=Email(address="a@example.com"))
+        repo.add(account)
+
+        repo.add(repo.get(account.id))
+
+        assert len(repo.query.all()) == 1

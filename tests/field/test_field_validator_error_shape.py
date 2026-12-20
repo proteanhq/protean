@@ -254,11 +254,14 @@ def test_codes_from_simple_and_descriptor_fields_are_merged(owner_cls):
     assert exc.value.codes == ["PRT-X"]
 
 
-def test_create_validates_value_object_given_through_shadow_fields(owner_cls):
+def test_flattened_value_object_keyword_reported_beside_field_error(owner_cls):
     with pytest.raises(ValidationError) as exc:
         owner_cls(s="x", a_city="x")
 
-    assert exc.value.messages == {"s": ["has x"], "a": ["has x"]}
+    assert exc.value.messages == {
+        "s": ["has x"],
+        "a_city": ["Pass a=Addr(...) instead"],
+    }
 
 
 class Ledger(Aggregate):
@@ -431,28 +434,24 @@ def depot_cls(test_domain):
     return Depot
 
 
-@pytest.mark.parametrize(
-    ("kwargs", "key"),
-    [({"site_city": "toolong"}, "city"), ({"site": {"city": "toolong"}}, "site.city")],
-)
-def test_value_object_own_field_error_reported_beside_outer_error(
-    depot_cls, kwargs, key
-):
+def test_value_object_own_field_error_reported_beside_outer_error(depot_cls):
     with pytest.raises(ValidationError) as exc:
-        depot_cls(label="x", **kwargs)
+        depot_cls(label="x", site={"city": "toolong"})
 
     assert exc.value.messages == {
         "label": ["has x"],
-        key: ["String should have at most 3 characters"],
+        "site.city": ["String should have at most 3 characters"],
     }
 
 
-def test_shadow_built_value_object_reported_beside_failing_descriptor(depot_cls):
+def test_flattened_value_object_keyword_reported_beside_failing_descriptor(
+    depot_cls,
+):
     with pytest.raises(ValidationError) as exc:
         depot_cls(label="ok", site_city="toolong", a=Addr(city="x"))
 
     assert exc.value.messages == {
-        "city": ["String should have at most 3 characters"],
+        "site_city": ["Pass site=ShortAddr(...) instead"],
         "a": ["has x"],
     }
 

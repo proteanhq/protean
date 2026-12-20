@@ -41,15 +41,3 @@ with domain.domain_context():
     )
     assert store.address.location.latitude == 39.78
 # --8<-- [end:nested]
-
-# --8<-- [start:flattened]
-with domain.domain_context():
-    store = Store(
-        name="Downtown",
-        address_street="123 Main St",
-        address_city="Springfield",
-        address_zip_code="62701",
-        address_location=GeoLocation(latitude=39.78, longitude=-89.65),
-    )
-    assert store.address.city == "Springfield"
-# --8<-- [end:flattened]
