@@ -291,7 +291,7 @@ class TestFieldSpecValidateDefault:
         kwargs = spec.resolve_field_kwargs()
         assert kwargs.get("validate_default") is True
 
-    def test_non_identifier_field_no_validate_default(self):
+    def test_non_identifier_field_has_validate_default(self):
         spec = FieldSpec(str, field_kind="auto", identifier=False)
         spec._increment = False
         spec._identity_strategy = None
@@ -299,7 +299,7 @@ class TestFieldSpecValidateDefault:
         spec._identity_type = None
 
         kwargs = spec.resolve_field_kwargs()
-        assert "validate_default" not in kwargs
+        assert kwargs.get("validate_default") is True
 
     def test_increment_field_no_validate_default(self):
         """An auto-increment identifier uses ``default=None`` and no ``default_factory``."""
