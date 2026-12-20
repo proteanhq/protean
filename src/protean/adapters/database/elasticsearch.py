@@ -11,6 +11,8 @@ from collections.abc import Mapping as TypingMapping
 from collections.abc import Sequence
 from datetime import date as _date
 from datetime import datetime as _datetime
+from datetime import time as _time
+from datetime import timedelta as _timedelta
 from typing import Any as _Any
 from typing import override
 from uuid import UUID
@@ -39,6 +41,9 @@ from elasticsearch.dsl import (
     Integer as ESInteger,
 )
 from elasticsearch.dsl import (
+    Long as ESLong,
+)
+from elasticsearch.dsl import (
     Nested as ESNested,
 )
 from elasticsearch.dsl._sync.document import IndexMeta
@@ -46,6 +51,7 @@ from elasticsearch.exceptions import ConflictError, NotFoundError
 
 from protean.core.database_model import BaseDatabaseModel
 from protean.core.queryset import Record, ResultSet
+from protean.core.value_object import BaseValueObject
 from protean.exceptions import (
     ConfigurationError,
     DatabaseError,
@@ -55,7 +61,12 @@ from protean.exceptions import (
 from protean.fields.association import _ReferenceField
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import _ShadowField
-from protean.fields.resolved import ResolvedField, enum_value_type
+from protean.fields.resolved import (
+    ResolvedField,
+    _without_optional,
+    enum_value_type,
+    json_form,
+)
 from protean.infra.database import owns
 from protean.infra.registry import databases
 from protean.port.dao import BoundedDeletePort, DAOPort, LookupPort
@@ -94,7 +105,107 @@ _PYTHON_TYPE_TO_ES: dict[type, type[elasticsearch_dsl.Field]] = {
     # model can map the field for range queries.
     decimal.Decimal: Keyword,
     bool: ESBoolean,
+    # Elasticsearch has no time or duration type. A time is stored as its ISO
+    # 8601 text and a timedelta as its whole number of microseconds.
+    _time: Keyword,
+    _timedelta: ESLong,
 }
+
+_ONE_MICROSECOND = _timedelta(microseconds=1)
+
+
+def _es_stored_value(value: _Any) -> _Any:
+    """Return ``value`` in the form an Elasticsearch document holds it.
+
+    A ``time`` gives its ISO 8601 text and a ``timedelta`` its whole number of
+    microseconds. ``bytes`` give their base64 text. Each item of a list or tuple
+    is converted the same way. Any other value comes back unchanged.
+    """
+    if isinstance(value, bytes):
+        return json_form(value)
+    if isinstance(value, _time):
+        return value.isoformat()
+    if isinstance(value, _timedelta):
+        # Floor division of two timedeltas is exact, negative values included.
+        return value // _ONE_MICROSECOND
+    if isinstance(value, (list, tuple)):
+        return [_es_stored_value(item) for item in value]
+    return value
+
+
+def _held_time_type(field_obj: _Any) -> type | None:
+    """Return ``time`` or ``timedelta`` when ``field_obj`` holds one, else ``None``.
+
+    The field holds one alone, as the item of a list or set, or as the value of
+    a dict, each of which can be Optional. A shadow field answers for the field
+    it stands for.
+    """
+    if isinstance(field_obj, _ShadowField):
+        field_obj = field_obj.field_obj
+    if not isinstance(field_obj, ResolvedField):
+        return None
+    python_type = _resolve_python_type(field_obj)
+    if python_type in (list, set, dict):
+        python_type = _without_optional(field_obj.content_type)
+    return python_type if python_type in (_time, _timedelta) else None
+
+
+def _client_json_form(value: _Any) -> _Any:
+    """Return ``value`` with each value object and ``bytes`` in its JSON form.
+
+    The Elasticsearch client serializes neither. A value alone, in a list or
+    tuple, or in a dict is converted.
+    """
+    if isinstance(value, (BaseValueObject, bytes)):
+        return json_form(value)
+    if isinstance(value, (list, tuple)):
+        return [_client_json_form(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _client_json_form(item) for key, item in value.items()}
+    return value
+
+
+def _es_stored_field_value(field_obj: _Any, value: _Any) -> _Any:
+    """Return the value of ``field_obj`` in the form a document holds it.
+
+    Only a field that holds a ``time`` or a ``timedelta`` has those values
+    converted, so ``_loaded_value`` can turn every converted value back. A dict
+    field has each of its values converted. In any other field, a value object
+    becomes its ``to_dict()`` object, ``bytes`` become base64 text, and any other
+    value comes back unchanged.
+    """
+    if _held_time_type(field_obj) is None:
+        return _client_json_form(value)
+    if isinstance(value, dict):
+        return {key: _es_stored_value(item) for key, item in value.items()}
+    return _es_stored_value(value)
+
+
+def _loaded_scalar(time_type: type, value: _Any) -> _Any:
+    if time_type is _timedelta and isinstance(value, int):
+        return _timedelta(microseconds=value)
+    if time_type is _time and isinstance(value, str):
+        return _time.fromisoformat(value)
+    return value
+
+
+def _loaded_value(field_obj: _Any, value: _Any) -> _Any:
+    """Return a stored value in the form the field accepts.
+
+    A field that holds a ``timedelta`` gets each stored number of microseconds
+    back as a ``timedelta``, because the field reads a bare number as seconds.
+    A field that holds a ``time`` gets each ISO 8601 text back as a ``time``.
+    Items of a list and values of a dict are converted the same way.
+    """
+    time_type = _held_time_type(field_obj)
+    if time_type is None:
+        return value
+    if isinstance(value, list):
+        return [_loaded_scalar(time_type, item) for item in value]
+    if isinstance(value, dict):
+        return {key: _loaded_scalar(time_type, item) for key, item in value.items()}
+    return _loaded_scalar(time_type, value)
+
 
 # Lucene indexes a term of at most 32766 bytes, and a UTF-8 character takes up
 # to 4 bytes, so a longer string can overflow a ``keyword`` field.
@@ -194,8 +305,9 @@ def _es_resolved_field_mapping(
     if python_type in (_datetime, _date):
         return ESDate()
 
-    # ``ESObject(enabled=False)`` breaks the serialization of plain values.
-    if python_type in (dict, list):
+    # ``ESObject(enabled=False)`` breaks the serialization of plain values. A
+    # set is stored as a list.
+    if python_type in (dict, list, set):
         return None
 
     return _PYTHON_TYPE_TO_ES.get(python_type, Keyword)()
@@ -204,7 +316,7 @@ def _es_resolved_field_mapping(
 def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
     """Return the Elasticsearch field for a Protean field.
 
-    A list or dict field returns ``None``, and Elasticsearch maps it
+    A list, set or dict field returns ``None``, and Elasticsearch maps it
     dynamically.
     """
     if isinstance(field_obj, _ShadowField):
@@ -300,6 +412,14 @@ class ElasticsearchModel(
     @override
     def from_entity(cls, entity: _Any) -> "ElasticsearchModel":
         item_dict = cls._entity_to_dict(entity)
+        for attr_obj in attributes(cls.meta_.part_of).values():
+            # ``_entity_to_dict`` keys a field by its ``referenced_as`` name, and
+            # a value object's shadow field by its attribute name.
+            key = attr_obj.attribute_name
+            if attr_obj.referenced_as and not isinstance(attr_obj, _ShadowField):
+                key = attr_obj.referenced_as
+            assert key is not None
+            item_dict[key] = _es_stored_field_value(attr_obj, item_dict[key])
 
         # Elasticsearch reserves ``_version`` for its own metadata.
         if "_version" in item_dict:
@@ -324,16 +444,22 @@ class ElasticsearchModel(
     def to_entity(cls, item: "ElasticsearchModel") -> _Any:
         item_dict: dict[str, _Any] = {}
 
-        values = item.to_dict()
+        # The default ``skip_empty=True`` drops an empty list, which a list or
+        # set field refuses as a missing value.
+        values = item.to_dict(skip_empty=False)
         for attr_name, attr_obj in attributes(cls.meta_.part_of).items():
             # ``from_entity`` writes a field under its ``referenced_as`` name,
             # and the entity takes the field name. A value object's shadow
             # field is the exception: the entity takes it by attribute name.
             if attr_obj.referenced_as and not isinstance(attr_obj, _ShadowField):
                 field_name = attr_obj.field_name or attr_name
-                item_dict[field_name] = values.get(attr_obj.referenced_as, None)
+                item_dict[field_name] = _loaded_value(
+                    attr_obj, values.get(attr_obj.referenced_as, None)
+                )
             else:
-                item_dict[attr_name] = values.get(attr_name, None)
+                item_dict[attr_name] = _loaded_value(
+                    attr_obj, values.get(attr_name, None)
+                )
 
         assert item.meta is not None
         identifier = cls._identity_from_meta(item.meta.id)
@@ -382,19 +508,20 @@ class ElasticsearchModel(
                 attr_name,
                 attr_name == id_attr,
                 attrs[attr_name].referenced_as or attr_name,
+                attrs[attr_name],
             )
             for attr_name in fields
         ]
 
         records = []
         for item in items:
-            values = item.to_dict()
+            values = item.to_dict(skip_empty=False)
             data: dict[str, _Any] = {}
-            for key, is_identity, source in projected:
+            for key, is_identity, source, field_obj in projected:
                 if is_identity:
                     data[key] = cls._identity_from_meta(item.meta.id)
                 else:
-                    data[key] = values.get(source)
+                    data[key] = _loaded_value(field_obj, values.get(source))
             records.append(Record(entity_name, data))
         return records
 
@@ -655,6 +782,8 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
                 refresh=True,
                 index=self.database_model_cls._index._name,
                 using=conn,
+                # The default drops an empty list from the stored document.
+                skip_empty=False,
             )
         except Exception as exc:
             logger.exception("repository.elasticsearch.create_failed")
@@ -718,6 +847,7 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
                 "refresh": True,
                 "index": self.database_model_cls._index._name,
                 "using": conn,
+                "skip_empty": False,
             }
             # Elasticsearch rejects the save with a 409 when another write
             # changes the document between the read and the save.
@@ -754,11 +884,14 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
 
         script_lines = []
         params = {}
+        attrs = attributes(self.entity_cls)
         for attribute_name, field_value in values.items():
             field_name = _document_field(attribute_name)
             param_name = f"new_{field_name}"
             script_lines.append(f"ctx._source.{field_name} = params.{param_name}")
-            params[param_name] = field_value
+            params[param_name] = _es_stored_field_value(
+                attrs.get(attribute_name), field_value
+            )
 
         script = "; ".join(script_lines)
 
@@ -1295,7 +1428,10 @@ class DefaultLookup(LookupPort):
         return self.source
 
     def process_target(self) -> _Any:
-        """Return the target, with a ``UUID`` turned into a string.
+        """Return the target in the form a document holds it.
+
+        A ``UUID`` becomes a string, a ``time`` its ISO 8601 text and a
+        ``timedelta`` its whole number of microseconds.
 
         Raises:
             NotImplementedError: The target is an :class:`~protean.utils.query.F`
@@ -1312,6 +1448,7 @@ class DefaultLookup(LookupPort):
             )
         if isinstance(self.target, UUID):
             self.target = str(self.target)
+        self.target = _es_stored_value(self.target)
 
         return self.target
 

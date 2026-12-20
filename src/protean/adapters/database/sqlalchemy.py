@@ -20,6 +20,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC
 from datetime import date as _date
 from datetime import datetime as _datetime
+from datetime import time as _time
+from datetime import timedelta as _timedelta
 from typing import TYPE_CHECKING, ClassVar, override
 
 import sqlalchemy.dialects.postgresql as psql
@@ -80,6 +82,7 @@ from protean.fields.resolved import (
     enum_value_type,
     is_free_form_list,
     is_free_form_list_type,
+    json_form,
 )
 from protean.fields.spec import _UNSET, FieldSpec
 from protean.infra.dao_write import _unique_key_criteria
@@ -132,9 +135,7 @@ def _is_value_object_dict(field_obj: typing.Any, value: typing.Any) -> bool:
     """Return whether ``value`` is a non-empty value-object dict for ``field_obj``.
 
     A ``Dict(value_type=ValueObject(...))`` field is serialized to plain dicts
-    before storage. An untyped dict, or a value-object shadow field (whose
-    ``content_type`` is not a value object), fails this check and is stored
-    as-is.
+    before storage. An untyped dict fails this check and is stored as-is.
     """
     ct = getattr(field_obj, "content_type", None)
     return (
@@ -285,6 +286,23 @@ class GUID(TypeDecorator[uuid.UUID]):
             return value
 
 
+def _wrapping_type_repr(type_: TypeDecorator[typing.Any]) -> str:
+    """Return a repr of ``type_`` that rebuilds it with its wrapped type.
+
+    The default repr lists the wrapped type's arguments, such as
+    ``UTCDateTime(fsp=6)``, which the wrapping type's ``__init__`` does not
+    accept. Schema tools such as Alembic autogenerate render a column type from
+    its repr, and qualify only the outer name. The wrapped type is qualified
+    here through ``sa``, the name an Alembic migration imports SQLAlchemy as.
+    """
+    module = type(type_.impl).__module__
+    if module.startswith("sqlalchemy.dialects."):
+        prefix = "sa.dialects." + module.split(".")[2] + "."
+    else:
+        prefix = "sa."
+    return f"{type(type_).__name__}({prefix}{type_.impl!r})"
+
+
 class UTCDateTime(TypeDecorator[_datetime]):
     """A datetime column that holds UTC on a database with no offset storage.
 
@@ -308,17 +326,7 @@ class UTCDateTime(TypeDecorator[_datetime]):
 
     @override
     def __repr__(self) -> str:
-        # The default repr lists the wrapped type's arguments, such as
-        # ``UTCDateTime(fsp=6)``, which ``__init__`` does not accept. Schema
-        # tools such as Alembic autogenerate render a column type from its repr,
-        # and qualify only the outer name. The wrapped type is qualified here
-        # through ``sa``, the name an Alembic migration imports SQLAlchemy as.
-        module = type(self.impl).__module__
-        if module.startswith("sqlalchemy.dialects."):
-            prefix = "sa.dialects." + module.split(".")[2] + "."
-        else:
-            prefix = "sa."
-        return f"{type(self).__name__}({prefix}{self.impl!r})"
+        return _wrapping_type_repr(self)
 
     @override
     def coerce_compared_value(self, op: typing.Any, value: typing.Any) -> typing.Any:
@@ -368,6 +376,31 @@ def _with_utc_storage(
     ):
         return UTCDateTime(column_type)
     return column_type
+
+
+class _StoredInterval(sa_types.Interval):
+    """An ``Interval`` stored in a given datetime type where no native type exists.
+
+    SQLAlchemy emulates an interval as an offset from the epoch in a plain
+    ``DateTime``. That type loses microseconds on MySQL, which rounds them, and
+    on MariaDB, which truncates them. SQL Server rounds the offset to about
+    3 ms.
+
+    Args:
+        impl: The dialect's datetime type that stores the offset.
+    """
+
+    cache_ok = True
+
+    def __init__(self, impl: sa_types.DateTime) -> None:
+        super().__init__()
+        # ``Interval`` declares ``impl`` as the ``DateTime`` class. A
+        # ``TypeDecorator`` also accepts an instance there.
+        self.impl = impl  # type: ignore[assignment]
+
+    @override
+    def __repr__(self) -> str:
+        return _wrapping_type_repr(self)
 
 
 class _IntegerIdentity(TypeDecorator[int]):
@@ -655,8 +688,9 @@ def _literal_value_type(literal: typing.Any) -> type | None:
 def _resolve_python_type(shim: ResolvedField) -> type | None:
     """Return the core Python type of a resolved field.
 
-    An Optional or Union annotation gives one arm. ``list[X]`` gives ``list``,
-    and ``dict[K, V]`` gives ``dict``. A field with ``choices`` resolves to a
+    An Optional or Union annotation gives one arm. ``list[X]`` and ``set[X]``
+    give ``list``, because a set is stored as a list, and ``dict[K, V]`` gives
+    ``dict``. A field with ``choices`` resolves to a
     ``Literal``. A ``Literal`` whose values share one mapped type gives that
     type. An Enum whose values are all ``str`` or all ``int`` gives that value
     type, because the column holds the member's value. Any other ``Literal``, or
@@ -670,7 +704,7 @@ def _resolve_python_type(shim: ResolvedField) -> type | None:
     if origin is typing.Literal:
         return _literal_value_type(python_type)
 
-    if origin is list or python_type is list:
+    if origin in (list, set) or python_type in (list, set):
         return list
     if origin is dict or python_type is dict:
         return dict
@@ -689,6 +723,8 @@ _PYTHON_TYPE_TO_SA: dict[type, type] = {
     str: sa_types.String,
     _datetime: sa_types.DateTime,
     _date: sa_types.Date,
+    _time: sa_types.Time,
+    _timedelta: sa_types.Interval,
     dict: sa_types.JSON,
     list: sa_types.JSON,
 }
@@ -830,12 +866,59 @@ def _uuid_as_str(value: typing.Any) -> typing.Any:
     return str(value) if isinstance(value, uuid.UUID) else value
 
 
-def _bind_value_for(column: typing.Any, value: typing.Any) -> typing.Any:
-    """Return ``value`` with each ``UUID`` as its hyphenated string for a string ``column``.
+def _is_native_array(column: typing.Any) -> bool:
+    """Return whether ``column`` is an array whose item type binds the Python value.
 
-    A ``UUID`` alone or inside a list or tuple is converted. When ``column`` has
-    no string type, ``value`` comes back unchanged.
+    Text in its place skips the item type's own conversion. ``UTCDateTime``
+    then keeps a datetime's offset, and PostgreSQL refuses the ISO 8601 text of
+    a negative ``timedelta``, such as ``-PT1H``.
     """
+    column_type = getattr(column, "type", None)
+    return isinstance(column_type, sa_types.ARRAY) and isinstance(
+        column_type.item_type,
+        (
+            UTCDateTime,
+            sa_types.DateTime,
+            sa_types.Date,
+            sa_types.Time,
+            sa_types.Interval,
+            sa_types.Numeric,
+        ),
+    )
+
+
+def _stores_json_form(column: typing.Any) -> bool:
+    """Return whether ``column`` holds list items in JSON form, as JSON or as an array."""
+    return isinstance(
+        getattr(column, "type", None), (sa_types.ARRAY, sa_types.JSON, MSSQLJSON)
+    ) and not _is_native_array(column)
+
+
+def _utc_items(value: typing.Any) -> typing.Any:
+    """Return ``value`` with each aware datetime in it converted to UTC.
+
+    A save and a filter both apply it, because JSON text compares as text and
+    equal instants need one offset. A naive datetime stays naive.
+    """
+    if isinstance(value, _datetime):
+        return value if value.utcoffset() is None else value.astimezone(UTC)
+    if isinstance(value, (list, tuple)):
+        return [_utc_items(item) for item in value]
+    return value
+
+
+def _bind_value_for(column: typing.Any, value: typing.Any) -> typing.Any:
+    """Return ``value`` in the form ``column`` stores, for a filter or ``update_all``.
+
+    For a string column, a ``UUID`` alone or inside a list or tuple becomes its
+    hyphenated string. For a column that stores the JSON form of list items, a
+    list, a tuple or one ``bytes`` item becomes its JSON form. Any other
+    ``value`` comes back unchanged.
+    """
+    if _stores_json_form(column):
+        if not isinstance(value, (list, tuple, bytes)):
+            return value
+        return json_form(_utc_items(value))
     # SQLAlchemy infers a ``Uuid`` bind type for a bare ``UUID``. That type
     # renders 32 hex digits on SQLite and MySQL and a native uuid on PostgreSQL,
     # and none of these equals the hyphenated string a string column holds.
@@ -1451,7 +1534,9 @@ _MYSQL_FLOAT_MAX_SINGLE_PRECISION = 24
 _MYSQL_DECIMAL_LEFTOVER_BYTES = (0, 1, 1, 2, 2, 3, 3, 4, 4)
 
 # A DATETIME is five bytes plus its fractional-second digits, one byte per two.
+# A TIME is three bytes plus the same.
 _MYSQL_DATETIME_BASE_BYTES = 5
+_MYSQL_TIME_BASE_BYTES = 3
 
 
 def _mysql_decimal_key_width(precision: int | None, scale: int | None) -> int:
@@ -1474,19 +1559,26 @@ def _mysql_datetime_key_width(fsp: int | None) -> int:
     return _MYSQL_DATETIME_BASE_BYTES + ((fsp or 0) + 1) // 2
 
 
+def _mysql_time_key_width(fsp: int | None) -> int:
+    return _MYSQL_TIME_BASE_BYTES + ((fsp or 0) + 1) // 2
+
+
 def _mysql_fixed_column_key_width(column_type: typing.Any) -> int:
     """Return the bytes a non-string mapped column contributes to an index key.
 
     The lookup walks the MRO, so a dialect subclass is measured as its own
-    type. MySQL's ``DATETIME`` carries the fractional-second digits the
-    provider pins. ``BigInteger`` is found before ``Integer``. A type not listed
+    type. MySQL's ``DATETIME`` and ``TIME`` carry the fractional-second digits
+    the provider pins, and an ``Interval`` is measured as the ``DATETIME`` that
+    stores it. ``BigInteger`` is found before ``Integer``. A type not listed
     contributes nothing, which keeps an exotic column from being rejected on a
     guess. One that overruns still gets MySQL's own error.
     """
-    if isinstance(column_type, UTCDateTime):
-        column_type = column_type.impl
+    if isinstance(column_type, (UTCDateTime, sa_types.Interval)):
+        column_type = column_type.impl_instance
     if isinstance(column_type, sa_types.DateTime):
         return _mysql_datetime_key_width(getattr(column_type, "fsp", None))
+    if isinstance(column_type, sa_types.Time):
+        return _mysql_time_key_width(getattr(column_type, "fsp", None))
 
     # ``Double``, ``DOUBLE`` and ``REAL`` all subclass ``Float``, so the MRO
     # would find the four-byte entry for columns MySQL stores in eight. REAL is
@@ -1515,8 +1607,9 @@ def _mysql_fixed_column_key_width(column_type: typing.Any) -> int:
 def _mysql_fixed_field_key_width(field_obj: typing.Any) -> int:
     """Return the bytes a non-string declared field contributes to an index key.
 
-    A ``DateTime`` field is mapped to ``DATETIME(6)`` by ``_mysql_column_type``,
-    so it is measured at that precision here.
+    ``_mysql_column_type`` maps a ``datetime`` or ``timedelta`` field to
+    ``DATETIME(6)`` and a ``time`` field to ``TIME(6)``, so each is measured at
+    that precision here.
     """
     python_type = _resolve_python_type(field_obj)
     if python_type is bool:
@@ -1530,8 +1623,10 @@ def _mysql_fixed_field_key_width(field_obj: typing.Any) -> int:
         return 4
     if python_type is _date:
         return _MYSQL_FIXED_KEY_WIDTHS[sa_types.Date]
-    if python_type is _datetime:
+    if python_type in (_datetime, _timedelta):
         return _mysql_datetime_key_width(_MYSQL_DATETIME_FSP)
+    if python_type is _time:
+        return _mysql_time_key_width(_MYSQL_DATETIME_FSP)
     if python_type is decimal.Decimal:
         return _mysql_decimal_key_width(
             getattr(field_obj, "precision", None), getattr(field_obj, "scale", None)
@@ -2131,6 +2226,28 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     return statements
 
 
+def _mysql_temporal_column_type(
+    sa_type_cls: typing.Any,
+    resolved_type: type | None,
+    kwargs: dict[str, typing.Any],
+) -> tuple[typing.Any, dict[str, typing.Any]] | None:
+    """Return the microsecond-precision MySQL type of a date and time column.
+
+    Returns ``None`` for any column that is not a ``datetime``, ``time`` or
+    ``timedelta`` field. Updates ``kwargs`` in place.
+    """
+    if resolved_type is _datetime and sa_type_cls is sa_types.DateTime:
+        kwargs["fsp"] = _MYSQL_DATETIME_FSP
+        return mysql.DATETIME, kwargs
+    if resolved_type is _time and sa_type_cls is sa_types.Time:
+        kwargs["fsp"] = _MYSQL_DATETIME_FSP
+        return mysql.TIME, kwargs
+    if resolved_type is _timedelta and sa_type_cls is sa_types.Interval:
+        kwargs["impl"] = mysql.DATETIME(fsp=_MYSQL_DATETIME_FSP)
+        return _StoredInterval, kwargs
+    return None
+
+
 def _mysql_column_type(
     sa_type_cls: typing.Any,
     type_kwargs: dict[str, typing.Any],
@@ -2144,8 +2261,8 @@ def _mysql_column_type(
 
     What differs from the other dialects:
 
-    * ``DATETIME`` drops microseconds unless the column declares fractional
-      seconds.
+    * ``DATETIME`` and ``TIME`` lose microseconds unless the column declares
+      fractional seconds. MySQL rounds them and MariaDB truncates them. An ``Interval`` is stored in a ``DATETIME`` too.
     * MySQL cannot create a ``VARCHAR`` without a length, so a ``String`` field
       with no ``max_length`` becomes ``TEXT``. A ``TEXT`` column cannot be a
       primary key or carry a unique constraint without an index prefix length,
@@ -2160,9 +2277,9 @@ def _mysql_column_type(
     """
     kwargs = dict(type_kwargs)
 
-    if resolved_type is _datetime and sa_type_cls is sa_types.DateTime:
-        kwargs["fsp"] = _MYSQL_DATETIME_FSP
-        return mysql.DATETIME, kwargs
+    temporal = _mysql_temporal_column_type(sa_type_cls, resolved_type, kwargs)
+    if temporal is not None:
+        return temporal
 
     if sa_type_cls is mysql.JSON and is_key_column:
         raise IncorrectUsageError(
@@ -2593,6 +2710,13 @@ def _build_column(
         and sa_type_cls is sa_types.DateTime
     ):
         sa_type_cls = mssql.DATETIME2
+    elif (
+        dialect_name == "mssql"
+        and resolved_type is _timedelta
+        and sa_type_cls is sa_types.Interval
+    ):
+        sa_type_cls = _StoredInterval
+        type_kwargs["impl"] = mssql.DATETIME2()  # type: ignore[no-untyped-call]
 
     column_type = _with_utc_storage(
         sa_type_cls(*type_args, **type_kwargs),
@@ -2719,6 +2843,7 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
     def from_entity(cls, entity: typing.Any) -> "SqlalchemyModel":
         item_dict = cls._entity_to_dict(entity)
 
+        columns = orm.class_mapper(cls).columns
         # JSON and ARRAY(JSON) columns store value objects as dicts.
         for attr_obj in attributes(cls.meta_.part_of).values():
             if isinstance(attr_obj, Reference):
@@ -2726,10 +2851,15 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
             key = attr_obj.referenced_as or attr_obj.attribute_name
             assert key is not None
             value = item_dict.get(key)
+            # A shadow field has no ``as_dict`` form of its own.
+            if isinstance(attr_obj, _ShadowField):
+                attr_obj = attr_obj.field_obj
+            if _is_native_array(columns.get(key)):
+                continue
             if (isinstance(attr_obj, ValueObjectList) and value) or (
                 hasattr(attr_obj, "as_dict") and isinstance(value, (list, tuple))
             ):
-                item_dict[key] = attr_obj.as_dict(value)
+                item_dict[key] = attr_obj.as_dict(_utc_items(value))
             elif _is_value_object_dict(attr_obj, value):
                 # A dict of value objects is stored as plain dicts.
                 item_dict[key] = attr_obj.as_dict(value)
@@ -3172,7 +3302,10 @@ class SADAO(
         conn = typing.cast(Session, session)
         qs = conn.query(self.database_model_cls).filter(self._build_filters(criteria))
         # ``Query.update`` keys its values by column or column name.
-        values_by_column: dict[typing.Any, typing.Any] = dict(values)
+        values_by_column: dict[typing.Any, typing.Any] = {
+            name: _bind_value_for(getattr(self.database_model_cls, name, None), value)
+            for name, value in values.items()
+        }
         try:
             updated_count: int = qs.update(values_by_column)
         except DatabaseError:

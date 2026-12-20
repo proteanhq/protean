@@ -109,10 +109,12 @@ refuses `TEXT`, `NTEXT` and `IMAGE` as `include=` columns.
 
 ## Date and time columns
 
-| Field      | Column      |
-|------------|-------------|
-| `DateTime` | `DATETIME2` |
-| `Date`     | `DATE`      |
+| Field                          | Column      |
+|--------------------------------|-------------|
+| `DateTime`                     | `DATETIME2` |
+| `Date`                         | `DATE`      |
+| annotated `datetime.time`      | `TIME`      |
+| annotated `datetime.timedelta` | `DATETIME2` |
 
 SQL Server's `DATETIME` rounds to increments of about 3 milliseconds: the last
 digit of the milliseconds becomes 0, 3 or 7, so `.125` is stored as `.127`.
@@ -120,6 +122,8 @@ Protean writes microsecond-precision timestamps, so two values written less
 than 3 ms apart could read back equal, and a value read back could differ from
 the one written. `DATETIME2` keeps 100-nanosecond steps, so every `DateTime`
 column Protean generates uses it.
+A `datetime.timedelta` field also uses `DATETIME2`, which holds the duration
+as an offset from 1970-01-01.
 
 A table created before 0.19 keeps its `DATETIME` columns, because Protean does
 not change an existing table. See

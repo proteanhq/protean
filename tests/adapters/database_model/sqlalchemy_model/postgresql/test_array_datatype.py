@@ -35,6 +35,10 @@ class IntegerArrayUser(Aggregate):
     roles = List(content_type=Integer)
 
 
+class BytesArrayUser(Aggregate):
+    keys: set[bytes]
+
+
 @pytest.mark.postgresql
 def test_array_data_type_association(test_domain):
     test_domain.register(ArrayUser)
@@ -71,6 +75,19 @@ def test_array_any_query(test_domain):
     dao.create(email="john.doe.67890@gmail.com", roles=["ADMIN"], integers=[11])
 
     assert dao.find_by(roles__any="JUDGE").email == "john.doe.12345@gmail.com"
+
+
+@pytest.mark.postgresql
+def test_an_any_filter_matches_one_bytes_item(test_domain):
+    test_domain.register(BytesArrayUser)
+
+    dao = current_domain.repository_for(BytesArrayUser)._dao
+    both = dao.create(keys={b"\xff\x00", b"a"})
+    dao.create(keys={b"a"})
+
+    items = dao.query.filter(keys__any=b"\xff\x00").all().items
+
+    assert [item.id for item in items] == [both.id]
 
 
 @pytest.mark.postgresql

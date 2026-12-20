@@ -121,17 +121,17 @@ class ResolvedField:
 
     @property
     def content_type(self) -> type | None:
-        """Return the item type of a list, or the value type of a dict.
+        """Return the item type of a list or a set, or the value type of a dict.
 
         It returns ``None`` for any other type. It removes an Optional wrapper
         first. The SQLAlchemy adapter picks the ``ARRAY`` item type from it, such as
-        ``ARRAY(Integer)`` for ``list[int]``. The IR and schema output read the value
-        type of a dict of value objects from it.
+        ``ARRAY(Integer)`` for ``list[int]`` or ``set[int]``. The IR and schema
+        output read the value type of a dict of value objects from it.
         """
         python_type = _without_optional(self._python_type)
         origin = typing.get_origin(python_type)
         type_args = typing.get_args(python_type)
-        if origin is list:
+        if origin in (list, set):
             if not type_args:
                 return None
             # A length bound on each item, as in ``list[str]``, leaves the item type.
@@ -144,30 +144,8 @@ class ResolvedField:
         return None
 
     def as_dict(self, value: Any) -> Any:
-        """Return ``value`` in its JSON form.
-
-        Each type has one form at every position: a field value, a list or set
-        item, a dict value and a value object's field. A set writes as a list
-        ordered by each item's RFC 8785 canonical JSON text.
-        """
-        if value is None:
-            return None
-        # A value object's ``to_dict()`` turns datetimes and nested values into
-        # JSON-compatible strings. This check therefore runs before ``model_dump()``.
-        if hasattr(value, "to_dict"):
-            return value.to_dict()
-        if hasattr(value, "model_dump"):
-            return value.model_dump()
-        if isinstance(value, (list, tuple)):
-            return [self.as_dict(item) for item in value]
-        if isinstance(value, (set, frozenset)):
-            # The key is the text of the item's JSON form, so an Enum sorts by
-            # its value and a value object by its ``to_dict()`` object. The order
-            # stays the same across processes, whatever the hash seed.
-            return sorted((self.as_dict(item) for item in value), key=canonical_json)
-        if isinstance(value, dict):
-            return {k: self.as_dict(v) for k, v in value.items()}
-        return _scalar_json_form(value)
+        """Return ``value`` in its JSON form, as ``json_form`` gives it."""
+        return json_form(value)
 
     def get_attribute_name(self) -> str:
         """Return the name the field takes in the data store."""
@@ -188,6 +166,33 @@ class ResolvedField:
             msg = _ERROR_MESSAGES.get(key, f"Validation failed: {key}")
             msg = msg.format(**kwargs)
         raise ValidationError({self.field_name: [msg]})
+
+
+def json_form(value: Any) -> Any:
+    """Return ``value`` in its JSON form.
+
+    Each type has one form at every position: a field value, a list or set
+    item, a dict value and a value object's field. A set writes as a list
+    ordered by each item's RFC 8785 canonical JSON text.
+    """
+    if value is None:
+        return None
+    # A value object's ``to_dict()`` turns datetimes and nested values into
+    # JSON-compatible strings. This check therefore runs before ``model_dump()``.
+    if hasattr(value, "to_dict"):
+        return value.to_dict()
+    if hasattr(value, "model_dump"):
+        return value.model_dump()
+    if isinstance(value, (list, tuple)):
+        return [json_form(item) for item in value]
+    if isinstance(value, (set, frozenset)):
+        # The key is the text of the item's JSON form, so an Enum sorts by
+        # its value and a value object by its ``to_dict()`` object. The order
+        # stays the same across processes, whatever the hash seed.
+        return sorted((json_form(item) for item in value), key=canonical_json)
+    if isinstance(value, dict):
+        return {k: json_form(v) for k, v in value.items()}
+    return _scalar_json_form(value)
 
 
 def _scalar_json_form(value: Any) -> Any:
@@ -539,9 +544,10 @@ def serialize_custom_value(field_obj: Any, value: Any) -> Any:
     * An identifier field gives ``value`` unchanged.
     * Any other field gives an Enum member's value and a ``UUID``'s RFC 4122
       text, and converts each item of a list or tuple and each value of a dict
-      the same way. A filter string becomes the same canonical text when it
-      parses as a UUID and the field holds a ``uuid.UUID``, alone, as a list
-      item or as a dict value.
+      the same way. A set gives a sorted list of its converted items, with
+      ``-0.0`` written as ``0.0``. A filter
+      string becomes the same canonical text when it parses as a UUID and the
+      field holds a ``uuid.UUID``, alone, as a list item or as a dict value.
     * Any other value, and the value of a field that is not a
       ``ResolvedField``, such as a link to another entity, comes back unchanged.
 
@@ -590,6 +596,17 @@ def _stored_form(value: Any, *, canonical_uuid_text: bool) -> Any:
             _stored_form(item, canonical_uuid_text=canonical_uuid_text)
             for item in value
         ]
+    if isinstance(value, (set, frozenset)):
+        return _sorted_items(
+            [
+                # ``-0.0`` equals ``0.0`` and has another JSON text. Adding
+                # ``0.0`` drops the sign.
+                item + 0.0
+                if isinstance(item, float)
+                else _stored_form(item, canonical_uuid_text=canonical_uuid_text)
+                for item in value
+            ]
+        )
     if isinstance(value, tuple):
         return tuple(
             _stored_form(item, canonical_uuid_text=canonical_uuid_text)
@@ -601,3 +618,15 @@ def _stored_form(value: Any, *, canonical_uuid_text: bool) -> Any:
             for key, item in value.items()
         }
     return value
+
+
+def _sorted_items(items: list[Any]) -> list[Any]:
+    """Return ``items`` sorted, by their repr when the items do not compare.
+
+    Two equal sets can iterate in different orders, so a set is stored in a
+    fixed order for its exact filter to match the stored list.
+    """
+    try:
+        return sorted(items)
+    except TypeError:
+        return sorted(items, key=repr)

@@ -238,6 +238,25 @@ Canonical JSON text has no spelling for NaN or infinity. A `set[float]` field
 accepts both values, and `to_dict()` then raises `ValueError`. A `list[float]`
 field writes them unchanged.
 
+A database stores the set as a list, in the column a `list[T]` field takes:
+
+| Database | Column |
+|---|---|
+| PostgreSQL | `ARRAY` of the item type |
+| SQLite and MySQL | `JSON` |
+| MariaDB | `LONGTEXT` holding JSON |
+| SQL Server | `NVARCHAR` holding JSON |
+| Elasticsearch | the dynamic mapping |
+
+The stored list holds the items in sorted order, whatever order the set was
+built in. Items that do not compare with each other are sorted by their
+`repr`. A `-0.0` item is stored as `0.0`, because the two are equal. The field
+loads the list back as a `set`.
+
+A JSON column holds each item in its [JSON form](simple-fields.md#json-forms).
+A `time` or `timedelta` item is therefore stored as ISO 8601 text on SQLite,
+MySQL, MariaDB and SQL Server, and loads back as a `time` or `timedelta`.
+
 ## `Dict`
 
 A field that represents a dictionary.
