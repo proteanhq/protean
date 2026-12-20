@@ -1236,6 +1236,19 @@ def test_a_passing_page_whose_thread_starts_one_later_fails_the_run(tmp_path, ba
         _run(tmp_path, [first, second], bases, shutdown_timeout=0)
 
 
+# The runner starts its shutdown timer once the report is closed. A page that
+# swaps in this timer runs ``before_shutdown`` just before that.
+SHUTDOWN_HOOK = (
+    "import atexit, sys, threading, time\n"
+    "class Hooked(threading.Timer):\n"
+    "    def start(self):\n"
+    "        if sys.modules['__main__'].report.closed:\n"
+    "            before_shutdown()\n"
+    "        super().start()\n"
+    "threading.Timer = Hooked\n"
+)
+
+
 def test_a_failed_page_thread_does_not_hide_a_thread_started_after_the_last_page(
     tmp_path, bases
 ):
@@ -1245,17 +1258,21 @@ def test_a_failed_page_thread_does_not_hide_a_thread_started_after_the_last_page
     spawns_at_shutdown = _write(
         tmp_path,
         "```python\n"
-        "import sys, threading, time\n"
+        f"{SHUTDOWN_HOOK}"
+        "closed, spawned = threading.Event(), threading.Event()\n"
         "def spawn():\n"
-        "    while not sys.modules['__main__'].report.closed:\n"
-        "        time.sleep(0.01)\n"
+        "    closed.wait()\n"
         "    threading.Thread(target=time.sleep, args=(600,), daemon=False).start()\n"
+        "    spawned.set()\n"
+        "def before_shutdown():\n"
+        "    closed.set()\n"
+        "    spawned.wait()\n"
         "threading.Thread(target=spawn, daemon=True).start()\n"
         "```\n",
         "b.md",
     )
     with pytest.raises(AssertionError, match=r"\(exit 87; its shutdown was still"):
-        _run(tmp_path, [lingering, spawns_at_shutdown], bases, shutdown_timeout=1.0)
+        _run(tmp_path, [lingering, spawns_at_shutdown], bases, shutdown_timeout=0)
 
 
 def test_a_page_that_leaves_a_thread_does_not_hide_a_bad_exit(tmp_path, bases):
@@ -1278,14 +1295,19 @@ def test_a_finished_page_thread_does_not_hide_a_hung_shutdown(tmp_path, bases):
     page = _write(
         tmp_path,
         "```python\n"
-        "import atexit, threading, time\n"
-        "threading.Thread(target=time.sleep, args=(0.3,)).start()\n"
+        f"{SHUTDOWN_HOOK}"
+        "finish = threading.Event()\n"
+        "thread = threading.Thread(target=finish.wait)\n"
+        "thread.start()\n"
+        "def before_shutdown():\n"
+        "    finish.set()\n"
+        "    thread.join()\n"
         "atexit.register(time.sleep, 600)\n"
         "```\n",
         "a.md",
     )
     with pytest.raises(AssertionError, match=r"\(exit 87; its shutdown was still"):
-        _run(tmp_path, [page], bases, shutdown_timeout=1.0)
+        _run(tmp_path, [page], bases, shutdown_timeout=0)
 
 
 @pytest.mark.parametrize(
@@ -1322,11 +1344,12 @@ def test_the_child_and_its_parent_use_the_shutdown_limit(
     assert _run(tmp_path, [page], bases, shutdown_timeout=shutdown_timeout) == [
         {"file": "a.md", "failure": None, "not_run": []}
     ]
-    assert float(intervals.read_text().splitlines()[-1]) == limit
+    [cleanup, shutdown] = map(float, intervals.read_text().splitlines())
+    assert cleanup == 60.0
+    assert shutdown == limit
     # The page may use its 60 second hard limit for its blocks and again for its
-    # cleanup before the shutdown starts.
-    [budget] = budgets
-    assert budget > 2 * 60 + limit
+    # cleanup. The parent allows 60 seconds more than the child's own limits.
+    assert budgets == [2 * 60 + limit + 60]
 
 
 def test_a_shutdown_that_never_finishes_fails_the_run(tmp_path, bases):
