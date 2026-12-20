@@ -86,31 +86,35 @@ class TypeNames:
         return alias
 
     def _direct(self, module: str, name: str) -> str | None:
+        """Return a ``from`` import binding that always runs and nothing shadows."""
+        scope = self.module.scope
         return next(
             (
                 local
-                for local, (
-                    imported_module,
-                    level,
-                    imported_name,
-                ) in self.module.scope.imported.items()
+                for local, (imported_module, level, imported_name) in (
+                    scope.imported.items()
+                )
                 if imported_module == module
                 and not level
                 and imported_name == name
+                and local not in scope.conditional_imports
+                and local not in scope.module_names
                 and not class_binds(self.cls, local)
             ),
             None,
         )
 
     def _module_binding(self, module: str) -> str | None:
-        """Return a module binding that no later import or class name shadows."""
+        """Return a module binding that always runs and nothing shadows."""
+        scope = self.module.scope
         return next(
             (
                 local
-                for local, imported in self.module.scope.modules.items()
+                for local, imported in scope.modules.items()
                 if imported == module
-                and local not in self.module.scope.imported
-                and local not in self.module.scope.module_names
+                and local not in scope.imported
+                and local not in scope.conditional_imports
+                and local not in scope.module_names
                 and not class_binds(self.cls, local)
             ),
             None,

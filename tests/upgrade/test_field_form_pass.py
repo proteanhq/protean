@@ -1273,3 +1273,67 @@ def test_a_str_factory_gets_the_same_empty_floor_as_an_empty_default(tmp_path):
     assert result.exit_code == 0, result.stdout
     assert "name: str = field(min_length=0, default_factory=str)\n" in path.read_text()
     assert "FIELD_REFUSES_EMPTY" not in result.stdout
+
+
+def test_named_and_factory_empty_defaults_get_the_empty_floor(tmp_path):
+    path = _case(tmp_path, "empty_default_names.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    text = path.read_text()
+    assert "note: str = field(max_length=50, min_length=0, default=EMPTY)" in text
+    assert "memo: str = field(max_length=50, min_length=0, default_factory=str)" in text
+    assert "FIELD_REFUSES_EMPTY" not in result.stdout
+    runpy.run_path(str(path))
+
+
+def test_a_class_shadow_is_not_a_protean_field(tmp_path):
+    path = _case(tmp_path, "class_shadowed_field.py")
+    before = path.read_bytes()
+
+    check = _upgrade("--check", path)
+    result = _upgrade(path)
+
+    assert check.stdout.splitlines() == ["No old forms found."]
+    assert result.exit_code == 0
+    assert path.read_bytes() == before
+
+
+def test_conditional_and_shadowed_imports_are_not_reused(tmp_path):
+    path = _case(tmp_path, "type_checking_date.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    text = path.read_text()
+    assert text.startswith("import datetime\nimport decimal\n")
+    assert "born: datetime.date\n" in text
+    assert "salary: decimal.Decimal\n" in text
+    runpy.run_path(str(path))
+
+
+def test_statements_that_need_a_rebound_builtin_are_left(tmp_path):
+    path = _case(tmp_path, "shadowed_builtin.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1
+    text = path.read_text()
+    assert "    str: int = 1\n" in text
+    assert "    name = String(max_length=10)\n" in text
+    assert "    tags = List(content_type=Integer)\n" in text
+    assert any("rebinds `str`" in line for line in _lines_at(result, 7))
+    assert any("rebinds `list`" in line for line in _lines_at(result, 8))
+
+
+def test_an_aliased_module_import_does_not_supply_the_module_name(tmp_path):
+    path = _case(tmp_path, "aliased_module_shadowed.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    text = path.read_text()
+    assert "\nimport datetime\n" in text
+    assert "born: datetime.date\n" in text
+    runpy.run_path(str(path))

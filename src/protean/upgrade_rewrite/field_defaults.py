@@ -179,6 +179,10 @@ class DefaultSorter:
         """Return whether an expression is a literal ``None`` or names one."""
         return self._literal(expression) is None
 
+    def is_empty_text(self, expression: ast.expr) -> bool:
+        """Return whether an expression is a literal ``""`` or names one."""
+        return self._literal(expression) == ""
+
     def _literal(self, expression: ast.expr) -> object:
         if isinstance(expression, ast.Name) and expression.id in self.literals:
             expression = self.literals[expression.id]

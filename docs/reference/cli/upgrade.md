@@ -122,7 +122,8 @@ The command keeps every other line byte for byte, with these exceptions:
 The field pass rewrites a call that a module imports from `protean.fields`,
 `protean.fields.basic`, `protean.fields.simple` or `protean.fields.containers`.
 It recognizes an alias and a call through the imported `protean.fields` module.
-A same-named class of your application does not match.
+A same-named class of your application does not match, and neither does a name
+that the class body binds again.
 
 The call must assign one name directly in a class body. The pass accepts an
 assignment, an annotated assignment, or a call used as the annotation:
@@ -153,15 +154,16 @@ A default that the source cannot sort stays unchanged, and the fix names both
 Positional arguments become their parameter names. Other options keep their
 source order, and the default or factory comes last. A tuple of `choices`
 becomes a list. `pickled` on `List` goes away. `error_messages` renames `invalid`
-to `type` and `invalid_choice` to `choices`. A text field with `default=""` or
-`default=str` and no `min_length` gets `min_length=0`.
+to `type` and `invalid_choice` to `choices`. A text field with no `min_length`
+gets `min_length=0` when its default is `""`, a module constant that holds `""`,
+or the `str` factory.
 
 The pass adds `field` from `protean.fields` only when a statement needs it. It
 reuses an existing import of the same function, including an alias. It removes
 each field-function import that has no use left and that `__all__` does not
 export. Standard types reuse
-the module's `datetime`, `decimal`, and `typing` bindings, or the pass adds the
-needed import. Comments and line endings outside a rewritten statement stay as
+the module's unconditional `datetime`, `decimal`, and `typing` bindings that no
+module-level or class-body name rebinds, or the pass adds the needed import. Comments and line endings outside a rewritten statement stay as
 they were.
 
 `OLD_FIELD_FUNCTION` shows the exact new statement. The pass leaves the call
@@ -191,6 +193,8 @@ unchanged and explains the manual fix in these cases:
   `field(max_length=..., unique=True)` after choosing the length.
 - Another class-body or module-level binding already owns the name the new
   statement would need for `field()`.
+- The class or module rebinds a builtin name that the new statement needs, such
+  as `str` or `list`.
 
 ## Where each class gets its domain
 

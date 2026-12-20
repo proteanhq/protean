@@ -118,7 +118,10 @@ def import_edits(source: SourceFile, changes: ImportChanges) -> list[Edit]:
         for module in sorted(changes.plain)
         if not any(
             isinstance(statement, ast.Import)
-            and any(alias.name == module for alias in statement.names)
+            and any(
+                alias.name == module and alias.asname in {None, module}
+                for alias in statement.names
+            )
             for statement in source.tree.body
         )
     ]

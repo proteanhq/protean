@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import builtins
 import json
 from dataclasses import dataclass, field
 
@@ -18,6 +19,7 @@ from protean.upgrade_rewrite.field_types import (
 from protean.upgrade_rewrite.findings import OldForm, old_form
 from protean.upgrade_rewrite.forms import collect
 from protean.upgrade_rewrite.imports import ImportChanges
+from protean.upgrade_rewrite.scope import FUNCTIONS
 from protean.upgrade_rewrite.source import Edit
 
 SCALARS = {
@@ -663,9 +665,34 @@ class _Statement:
             self.result.uses_field = True
         elif self.default_text is not None:
             assignment = f" = {self.default_text}"
-        self.result.text = f"{self.site.target}: {self.annotation}{assignment}"
+        text = f"{self.site.target}: {self.annotation}{assignment}"
+        shadowed = self._shadowed_builtin(text)
+        if shadowed is not None:
+            return self._leave(
+                f"Left unchanged: this class or module rebinds `{shadowed}`, which the new field statement needs as the builtin. Rename that binding, then write this field statement by hand."
+            )
+        self.result.text = text
         self.result.behaviours = self._behaviours()
         return self.result
+
+    def _shadowed_builtin(self, text: str) -> str | None:
+        """Return a builtin name that ``text`` loads and the class or module rebinds."""
+        scope = self.module.scope
+        assert self.site.cls is not None
+        shadowed = {
+            node.id
+            for node in ast.walk(ast.parse(text))
+            if isinstance(node, ast.Name)
+            and isinstance(node.ctx, ast.Load)
+            and hasattr(builtins, node.id)
+            and (
+                node.id in scope.imported
+                or node.id in scope.modules
+                or node.id in scope.module_names
+                or class_binds(self.site.cls, node.id)
+            )
+        }
+        return min(shadowed) if shadowed else None
 
     def _field_options(self) -> tuple[list[_Option], list[str], str | None]:
         options = []
@@ -722,12 +749,16 @@ class _Statement:
         return _Option(name, value), [], None
 
     def _adds_empty_floor(self) -> bool:
-        if self.enum is not None or self.site.kind not in {"String", "Text"}:
+        if (
+            self.enum is not None
+            or self.site.kind not in {"String", "Text"}
+            or "min_length" in self.by_name
+        ):
             return False
+        if self.default_factory:
+            return self.default_text == "str"
         default = self.by_name.get("default")
-        empty_literal = isinstance(default, ast.Constant) and default.value == ""
-        empty_factory = isinstance(default, ast.Name) and default.id == "str"
-        return (empty_literal or empty_factory) and "min_length" not in self.by_name
+        return default is not None and self.defaults.is_empty_text(default)
 
     def _declared_error_checks(self, options: list[_Option]) -> set[str]:
         """Return the checks that the rewritten arguments actually enable."""
@@ -859,8 +890,10 @@ def resolve_field(module: ModuleContext, expression: ast.expr) -> str | None:
 
 def _direct_field(module: ModuleContext, expression: ast.Name) -> str | None:
     """Resolve a field function imported under a local name."""
-    if expression.id in module.scope.module_names or module.scope.is_local(
-        expression.id, expression
+    if (
+        expression.id in module.scope.module_names
+        or module.scope.is_local(expression.id, expression)
+        or _class_shadows(module, expression.id, expression)
     ):
         return None
     imported = module.scope.imported.get(expression.id)
@@ -882,7 +915,11 @@ def _dotted_field(module: ModuleContext, expression: ast.expr) -> str | None:
     if len(parts) < 2 or parts[-1] not in FIELD_KINDS:
         return None
     root, *path = parts
-    if root in module.scope.module_names or module.scope.is_local(root, expression):
+    if (
+        root in module.scope.module_names
+        or module.scope.is_local(root, expression)
+        or _class_shadows(module, root, expression)
+    ):
         return None
     kind = path.pop()
     base = _imported_module(module, root)
@@ -890,6 +927,14 @@ def _dotted_field(module: ModuleContext, expression: ast.expr) -> str | None:
         return None
     source_module = ".".join([base, *path])
     return kind if source_module in FIELD_MODULES else None
+
+
+def _class_shadows(module: ModuleContext, name: str, node: ast.AST) -> bool:
+    """Return whether the class body whose scope holds ``node`` binds ``name``."""
+    current = module.source.parents.get(node)
+    while current is not None and not isinstance(current, (*FUNCTIONS, ast.ClassDef)):
+        current = module.source.parents.get(current)
+    return isinstance(current, ast.ClassDef) and class_binds(current, name)
 
 
 def _imported_module(module: ModuleContext, root: str) -> str | None:
