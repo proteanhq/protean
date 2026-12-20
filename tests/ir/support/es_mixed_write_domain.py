@@ -480,6 +480,60 @@ class ParticipatingWritesHandler(EventHandler, part_of=Account):
             current_domain.repository_for(Ledger).add(Ledger(name=event.name))
 
 
+class NonCallExceptionMixHandler(EventHandler, part_of=Account):
+    """Positive: a subscript raises after the database write."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        current_domain.repository_for(Customer).add(Customer(name=event.name))
+        try:
+            event.payload["name"]
+        except SomeError:
+            current_domain.repository_for(Account).add(Account(name=event.name))
+
+
+class ExceptStarReraiseMixHandler(EventHandler, part_of=Account):
+    """Positive: a raising ``except*`` handler still reaches later handlers."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        try:
+            try:
+                raise SomeError
+            except* ValueError:
+                current_domain.repository_for(Account).add(Account(name=event.name))
+                raise
+            except* TypeError:
+                current_domain.repository_for(Customer).add(Customer(name=event.name))
+        except BaseException:
+            pass
+
+
+class FailedMatchGuardMixHandler(EventHandler, part_of=Account):
+    """Positive: a failed guard writes before a later case body."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        match event.name:
+            case "account" if current_domain.repository_for(Account).add(
+                Account(name=event.name)
+            ):
+                pass
+            case _:
+                current_domain.repository_for(Customer).add(Customer(name=event.name))
+
+
+class AssertMessageDoesNotMixHandler(EventHandler, part_of=Account):
+    """Negative: an assertion message runs only on the exception path."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        current_domain.repository_for(Customer).add(Customer(name=event.name))
+        assert event.name, current_domain.repository_for(Account).add(
+            Account(name=event.name)
+        )
+
+
 class FlowCoverageHandler(EventHandler, part_of=Account):
     """Additional parsed shapes for the repository-write pair query."""
 
@@ -664,6 +718,119 @@ class FlowCoverageHandler(EventHandler, part_of=Account):
         """Negative: the query does not enter a nested lambda."""
         current_domain.repository_for(Account).add(Account(name="a"))
         return lambda: current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def sibling_handlers_stay_exclusive(self, flag):
+        """Negative: sibling except handlers start from the same body exits."""
+        try:
+            flag.strip()
+        except ValueError:
+            current_domain.repository_for(Account).add(Account(name="a"))
+        except TypeError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def match_can_skip_all_cases(self, flag):
+        """Positive: a later write shares the no-case path."""
+        current_domain.repository_for(Account).add(Account(name="a"))
+        match flag:
+            case 1:
+                raise SomeError
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def except_star_starts_with_try_write(self, flag):
+        """Positive: an except* handler starts after the try body's write."""
+        try:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+        except* ValueError:
+            current_domain.repository_for(Account).add(Account(name="a"))
+
+    def except_star_reraise_escapes(self, flag):
+        """Negative: later except* handlers preserve an earlier re-raise."""
+        try:
+            raise SomeError
+        except* ValueError:
+            current_domain.repository_for(Account).add(Account(name="a"))
+            raise
+        except* TypeError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def return_from_loop(self, flag):
+        """Positive: a return inside a loop is a normal method exit."""
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+        for name in flag:
+            current_domain.repository_for(Account).add(Account(name=name))
+            return name
+
+    def exception_through_finally(self, flag):
+        """Negative: finally preserves an exception with both writes."""
+        current_domain.repository_for(Account).add(Account(name="a"))
+        try:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+            raise SomeError
+        finally:
+            pass
+
+    def break_through_finally(self, flag):
+        """Negative: a break through finally cannot join a returned path."""
+        for name in flag:
+            try:
+                if name:
+                    current_domain.repository_for(Account).add(Account(name=name))
+                    break
+            finally:
+                pass
+            current_domain.repository_for(Customer).add(Customer(name=name))
+            return name
+
+    def loop_body_exception(self, flag):
+        """Positive: an exception from a loop body reaches its handler."""
+        try:
+            for name in flag:
+                current_domain.repository_for(Customer).add(Customer(name=name))
+        except SomeError:
+            current_domain.repository_for(Account).add(Account(name="a"))
+
+    def with_context_exception(self, flag):
+        """Positive: an exception from a with context reaches its handler."""
+        try:
+            with current_domain.repository_for(Customer).add(Customer(name="c")):
+                pass
+        except SomeError:
+            current_domain.repository_for(Account).add(Account(name="a"))
+
+    def if_test_exception(self, flag):
+        """Positive: an exception from an if test reaches its handler."""
+        try:
+            if current_domain.repository_for(Customer).add(Customer(name="c")):
+                pass
+        except SomeError:
+            current_domain.repository_for(Account).add(Account(name="a"))
+
+    def handler_type_exception(self, flag):
+        """Positive: an exception from a handler type reaches an outer handler."""
+        try:
+            try:
+                flag.strip()
+            except current_domain.repository_for(Customer).add(Customer(name="c")):
+                pass
+        except SomeError:
+            current_domain.repository_for(Account).add(Account(name="a"))
+
+    def for_target_write(self, flag):
+        """Positive: a for target runs before its loop body."""
+        holder = {}
+        for holder[
+            current_domain.repository_for(Account).add(Account(name="a"))
+        ] in flag:
+            pass
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def with_target_write(self, flag):
+        """Positive: a with target runs after its context expression."""
+        with (
+            flag as flag[current_domain.repository_for(Account).add(Account(name="a"))]
+        ):
+            pass
+        current_domain.repository_for(Customer).add(Customer(name="c"))
 
     def return_write(self, flag):
         """Positive: a return expression runs before the normal return exit."""

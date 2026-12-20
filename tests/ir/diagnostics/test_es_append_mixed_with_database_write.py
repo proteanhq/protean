@@ -206,6 +206,7 @@ class TestHandlerMix:
             mod.ReraisedMixHandler,
             mod.FinallyCallBeforeLaterWriteHandler,
             mod.LoopReturnsHandler,
+            mod.AssertMessageDoesNotMixHandler,
         ],
         ids=[
             "if-else",
@@ -217,6 +218,7 @@ class TestHandlerMix:
             "except-re-raises",
             "finally-call-keeps-exits-separate",
             "each-loop-path-returns",
+            "assert-message-runs-only-on-exception",
         ],
     )
     def test_writes_on_separate_runs_are_not_reported(self, handler):
@@ -234,6 +236,9 @@ class TestHandlerMix:
             mod.FinallyMixHandler,
             mod.SequentialOppositeConditionsHandler,
             mod.ExceptStarMixHandler,
+            mod.NonCallExceptionMixHandler,
+            mod.ExceptStarReraiseMixHandler,
+            mod.FailedMatchGuardMixHandler,
         ],
         ids=[
             "write-after-branch",
@@ -243,6 +248,9 @@ class TestHandlerMix:
             "write-in-finally-after-return",
             "opposite-conditions-are-not-evaluated",
             "several-except-star-handlers",
+            "non-call-exception",
+            "except-star-handler-reraises",
+            "failed-match-guard",
         ],
     )
     def test_writes_that_can_share_a_run_are_reported(self, handler):

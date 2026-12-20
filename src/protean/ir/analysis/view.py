@@ -305,6 +305,8 @@ class BehavioralView:
         A normal run ends at the method's end or at a ``return``. Each pair is
         unordered and holds two distinct writes. Methods with repository writes
         but no pair have an empty tuple, and methods without writes are absent.
+        When nesting exceeds the analysis bound or the interpreter stack, the
+        result contains every pair of distinct writes in that method.
         """
         grouped: dict[str, list[RepositoryWrite]] = {}
         for write in self.repository_writes(cls):
@@ -321,6 +323,8 @@ class BehavioralView:
             calls = {
                 (call.lineno, call.col_offset): call
                 for call in _calls_in_body(method.node)
+                if isinstance(call.func, ast.Attribute)
+                and call.func.attr == _WRITE_METHOD
             }
             writes_by_call: dict[ast.Call, int] = {}
             for index, write in enumerate(writes):

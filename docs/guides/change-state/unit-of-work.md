@@ -267,8 +267,8 @@ their own transaction after `default`.
 
 `protean check` reports
 [`ES_APPEND_MIXED_WITH_DATABASE_WRITE`](../../reference/fitness-functions.md#es-append-mixed-with-database-write)
-for this handler shape. Both writes must belong to one run of the handler
-method.
+for one run of a handler method that adds an event-sourced aggregate and also
+adds a state-based aggregate or a projection.
 
 ## Rollback semantics
 

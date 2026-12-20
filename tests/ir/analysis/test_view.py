@@ -18,7 +18,7 @@ from protean.ir.analysis import (
     ReceiverRole,
     SourceProvider,
 )
-from protean.ir.analysis._repository_write_pairs import find_write_pairs
+from protean.ir.analysis._repository_write_pairs import _RunWalker, find_write_pairs
 from protean.ir.analysis.dataflow import MethodFlow
 from protean.ir.builder import IRBuilder
 from tests.ir.support import behavioral_domain
@@ -78,6 +78,10 @@ def mixed_view():
         mixed.SequentialOppositeConditionsHandler,
         mixed.ExceptStarMixHandler,
         mixed.ParticipatingWritesHandler,
+        mixed.NonCallExceptionMixHandler,
+        mixed.ExceptStarReraiseMixHandler,
+        mixed.FailedMatchGuardMixHandler,
+        mixed.AssertMessageDoesNotMixHandler,
         mixed.FlowCoverageHandler,
     )
     for handler in handlers:
@@ -210,6 +214,7 @@ class TestRepositoryWritePairs:
             mixed.ReraisedMixHandler,
             mixed.FinallyCallBeforeLaterWriteHandler,
             mixed.LoopReturnsHandler,
+            mixed.AssertMessageDoesNotMixHandler,
         ],
         ids=[
             "if-else",
@@ -221,6 +226,7 @@ class TestRepositoryWritePairs:
             "handler-re-raises",
             "finally-keeps-return-separate",
             "loop-paths-return",
+            "assert-message-is-exception-only",
         ],
     )
     def test_separate_runs_have_no_pair(self, mixed_view, handler):
@@ -237,6 +243,9 @@ class TestRepositoryWritePairs:
             mixed.SequentialOppositeConditionsHandler,
             mixed.ExceptStarMixHandler,
             mixed.ParticipatingWritesHandler,
+            mixed.NonCallExceptionMixHandler,
+            mixed.ExceptStarReraiseMixHandler,
+            mixed.FailedMatchGuardMixHandler,
         ],
         ids=[
             "write-after-branch",
@@ -247,6 +256,9 @@ class TestRepositoryWritePairs:
             "opposite-conditions",
             "except-star-handlers",
             "only-participating-writes",
+            "non-call-exception",
+            "except-star-handler-reraises",
+            "failed-match-guard",
         ],
     )
     def test_one_normal_run_has_the_mixed_pair(self, mixed_view, handler):
@@ -274,6 +286,15 @@ class TestRepositoryWritePairs:
             "assert_without_message",
             "comparison_writes",
             "return_write",
+            "match_can_skip_all_cases",
+            "except_star_starts_with_try_write",
+            "return_from_loop",
+            "loop_body_exception",
+            "with_context_exception",
+            "if_test_exception",
+            "handler_type_exception",
+            "for_target_write",
+            "with_target_write",
         ],
     )
     def test_additional_shapes_have_a_mixed_pair(self, mixed_view, method):
@@ -290,6 +311,10 @@ class TestRepositoryWritePairs:
             "lambda_write_is_skipped",
             "exceptionless_try",
             "annotation_write_is_skipped",
+            "sibling_handlers_stay_exclusive",
+            "exception_through_finally",
+            "break_through_finally",
+            "except_star_reraise_escapes",
         ],
     )
     def test_additional_shapes_have_no_mixed_pair(self, mixed_view, method):
@@ -317,7 +342,7 @@ class TestRepositoryWritePairs:
         assert pairs
         assert "on_opened" not in pairs
 
-    def test_an_overdeep_expression_fails_open(self):
+    def test_an_overdeep_expression_falls_back_to_all_pairs(self):
         first = ast.Call(func=ast.Name(id="add"), args=[], keywords=[])
         second = ast.Call(func=ast.Name(id="add"), args=[], keywords=[])
         expression = ast.Tuple(elts=[first, second], ctx=ast.Load())
@@ -332,7 +357,86 @@ class TestRepositoryWritePairs:
             decorator_list=[],
         )
 
-        assert find_write_pairs(method, {first: 0, second: 1}) == ()
+        assert find_write_pairs(method, {first: 0, second: 1}) == ((0, 1),)
+
+    def test_an_add_counts_when_it_raises(self):
+        method = ast.parse(
+            "def handle():\n"
+            "    try:\n"
+            "        add(customer)\n"
+            "    except SomeError:\n"
+            "        add(account)\n"
+        ).body[0]
+        calls = sorted(
+            (
+                node
+                for node in ast.walk(method)
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "add"
+            ),
+            key=lambda node: node.lineno,
+        )
+        assert len(calls) == 2
+
+        assert find_write_pairs(method, {calls[0]: 0, calls[1]: 1}) == ((0, 1),)
+
+    def test_an_import_can_raise_after_an_earlier_write(self):
+        method = ast.parse(
+            "def handle():\n"
+            "    add(customer)\n"
+            "    try:\n"
+            "        import missing\n"
+            "    except SomeError:\n"
+            "        add(account)\n"
+        ).body[0]
+        calls = sorted(
+            (
+                node
+                for node in ast.walk(method)
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "add"
+            ),
+            key=lambda node: node.lineno,
+        )
+        assert len(calls) == 2
+
+        assert find_write_pairs(method, {calls[0]: 0, calls[1]: 1}) == ((0, 1),)
+
+    def test_nested_finally_blocks_reuse_the_block_summary(self):
+        depth = 12
+        body = "add(customer)"
+        for _ in range(depth):
+            indented = "\n    ".join(body.splitlines())
+            body = f"try:\n    flag.strip()\nfinally:\n    {indented}"
+        indented = "\n    ".join(body.splitlines())
+        method = ast.parse(f"def handle():\n    add(account)\n    {indented}\n").body[0]
+        calls = sorted(
+            (
+                node
+                for node in ast.walk(method)
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "add"
+            ),
+            key=lambda node: node.lineno,
+        )
+        assert len(calls) == 2
+
+        class CountingWalker(_RunWalker):
+            def _walk_block(self, statements, state):
+                self.block_count += 1
+                return super()._walk_block(statements, state)
+
+        walker = CountingWalker({calls[0]: 0, calls[1]: 1})
+        walker.block_count = 0
+        flow = walker.walk(method)
+
+        assert flow.normal is not None
+        assert flow.normal.pairs == frozenset({(0, 1)})
+        # A visit count checks the cost bound without a timing assertion.
+        assert walker.block_count <= 2 * depth + 1
 
 
 class TestDataflowSurface:
