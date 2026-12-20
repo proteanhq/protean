@@ -17,8 +17,9 @@ The write operations keep these guarantees:
   identity map as saved. A pending ``Auto(increment=True)`` key is flushed and
   copied back onto the entity before the save returns.
 - Pre-persist hooks. The save stamps ``auto_now``, ``auto_now_add`` and
-  ``timestamp(on="save")`` fields first, then runs the domain's aggregate enrichers. The enrichers skip the
-  framework's internal aggregates. ``apply_hooks=False`` skips both. When a
+  ``timestamp(on="save")`` fields first, then runs the domain's aggregate
+  enrichers. The enrichers skip the framework's internal aggregates.
+  ``apply_hooks=False`` skips both. When a
   hook on an aggregate raises or breaks an invariant, the save undoes the
   hook's writes and aborts.
   The ``ValidationError`` names the hook in ``location``, unless the hook
@@ -302,17 +303,19 @@ def apply_pre_persist_hooks(dao: DAO, entity_obj: Any) -> None:
     stamped = _lifecycle_timestamp_fields(entity_obj, is_create=is_create)
     refreshed = time_role_fields(type(entity_obj), "save")
     if stamped or refreshed:
-        names = [*stamped, *refreshed]
-        kind = "auto_now stamping" if not refreshed else "timestamp refresh"
-        location = f"{kind} of {', '.join(names)} on {type(entity_obj).__qualname__}"
+        steps = []
+        if stamped:
+            steps.append(f"auto_now stamping of {', '.join(stamped)}")
+        if refreshed:
+            steps.append(f"timestamp refresh of {', '.join(refreshed)}")
+        location = f"{' and '.join(steps)} on {type(entity_obj).__qualname__}"
         # The fields share one clock reading, so a test that freezes the clock
         # controls every value.
         now = _domain_now()
         with _pre_persist_hook(entity_obj, location, writes_only_to_self=True):
             _stamp_lifecycle_timestamps(entity_obj, stamped, now)
             for name in refreshed:
-                with filling_on_save(entity_obj, name):
-                    setattr(entity_obj, name, now)
+                setattr(entity_obj, name, now)
     if (
         entity_obj.element_type == DomainObjects.AGGREGATE
         and current_domain

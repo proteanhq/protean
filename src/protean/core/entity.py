@@ -60,6 +60,7 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    drop_unset_time_roles,
     field,
     field_text,
     fill_time_roles,
@@ -639,7 +640,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             _refuse_positional(type(self))
         if not is_rebuilding():
             refuse_init_false(type(self), kwargs)
-        if not _in_event_sourced_cluster(type(self)):
+        if _in_event_sourced_cluster(type(self)):
+            drop_unset_time_roles(type(self), kwargs)
+        else:
             fill_time_roles(type(self), kwargs)
         owner = kwargs.pop("_owner", None)
         root = kwargs.pop("_root", None)
@@ -1386,7 +1389,11 @@ def _separate_init_kwargs(
 
 
 def _in_event_sourced_cluster(entity_cls: type) -> bool:
-    """Return whether ``entity_cls`` is an event-sourced aggregate or an entity inside one."""
+    """Return whether ``entity_cls`` is an event-sourced aggregate or an entity inside one.
+
+    Before ``Domain.init()``, an entity whose ``part_of`` chain names a class by
+    string counts as outside event sourcing.
+    """
     meta = getattr(entity_cls, "meta_", None)
     # ``Domain.init()`` sets ``aggregate_cluster``. Before it, the ``part_of``
     # chain leads to the aggregate when it names classes.

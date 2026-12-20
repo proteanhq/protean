@@ -730,9 +730,9 @@ class DAO:
             entity_obj: The entity to persist.
             apply_hooks: ``False`` skips the pre-persist hooks, which stamp
                 ``auto_now``, ``auto_now_add`` and ``timestamp(on="save")``
-                fields and run aggregate enrichers. A bulk migration passes ``False`` to keep audit fields
-                unchanged. The optimistic-concurrency version check still
-                applies.
+                fields and run aggregate enrichers. A bulk migration passes
+                ``False`` to keep audit fields unchanged. The
+                optimistic-concurrency version check still applies.
 
         Returns:
             The saved entity.

@@ -6,10 +6,19 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Aggregate, Entity, Event, ProcessManager, Projection, apply
+from protean import (
+    Aggregate,
+    Command,
+    Entity,
+    Event,
+    ProcessManager,
+    Projection,
+    apply,
+)
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Identifier, String, timestamp
+from protean.fields import DateTime, HasMany, Identifier, String, timestamp
+from protean.infra.event_store import _aggregate_from_snapshot
 from protean.utils.mixins import handle
 from tests.shared import FrozenClock
 
@@ -54,6 +63,27 @@ class Shipment(Aggregate):
             raise ValidationError({"placed_at": ["is outside the current year"]})
 
 
+class Reading(Aggregate):
+    name: String(max_length=50)
+    stamped_at = DateTime(auto_now=True)
+    refreshed_at: datetime.datetime = timestamp(on="save")
+
+    @invariant.post
+    def stamped_before_2031(self):
+        if self.refreshed_at is not None and self.refreshed_at.year >= 2031:
+            raise ValidationError({"refreshed_at": ["is past 2030"]})
+
+
+class Gauge(Aggregate):
+    name: String(max_length=50)
+    refreshed_at: datetime.datetime = timestamp(on="save")
+
+    @invariant.post
+    def refreshed_before_2031(self):
+        if self.refreshed_at.year >= 2031:
+            raise ValidationError({"refreshed_at": ["is past 2030"]})
+
+
 class Line(Entity, part_of="Basket"):
     sku: String(max_length=20)
     changed_at: datetime.datetime = timestamp(on="save")
@@ -89,7 +119,38 @@ class Journal(Aggregate, event_sourced=True):
 
     @apply
     def opened(self, event: JournalOpened) -> None:
+        self.id = event.journal_id
         self.name = event.name
+
+
+class Entry(Entity, part_of="Ledger"):
+    note: String(max_length=20)
+    changed_at: datetime.datetime = timestamp(on="save")
+
+
+class LedgerOpened(Event, part_of="Ledger"):
+    ledger_id: Identifier()
+    name: String(max_length=50)
+
+
+class Ledger(Aggregate, event_sourced=True, fact_events=True):
+    name: String(max_length=50)
+    opened_at: datetime.datetime = timestamp(on="create")
+    entries = HasMany(Entry)
+
+    @apply
+    def opened(self, event: LedgerOpened) -> None:
+        self.name = event.name
+
+
+class Placed(Event, part_of=Order):
+    order_id: Identifier()
+    placed_at: datetime.datetime = timestamp(on="create")
+
+
+class Place(Command, part_of=Order):
+    order_id: Identifier()
+    requested_at: datetime.datetime = timestamp(on="create")
 
 
 class Delivery(Aggregate):
@@ -124,12 +185,19 @@ def register_elements(test_domain):
         Order,
         Ticket,
         Shipment,
+        Reading,
+        Gauge,
         Basket,
         Line,
         OrderBoard,
         Journal,
         Step,
         JournalOpened,
+        Entry,
+        LedgerOpened,
+        Ledger,
+        Placed,
+        Place,
         Delivery,
         DeliveryBooked,
         DeliveryMoved,
@@ -175,6 +243,10 @@ class TestConstruction:
 
         assert order.placed_at == T0
         assert order.updated_at == T0
+
+    def test_an_init_false_role_passed_to_the_constructor_raises(self, clock):
+        with pytest.raises(TypeError, match="opened_at"):
+            Ticket(name="t", opened_at=T0)
 
     def test_a_passed_none_raises_on_the_field(self, clock):
         with pytest.raises(ValidationError) as exc:
@@ -230,8 +302,11 @@ class TestSave:
         assert stored.placed_at == T1
 
     def test_an_enricher_runs_after_the_refresh(self, test_domain, clock):
+        seen = []
+
         def stamp_e(aggregate):
             if isinstance(aggregate, Order):
+                seen.append(aggregate.updated_at)
                 aggregate.updated_at = E
 
         test_domain.register_aggregate_enricher(stamp_e)
@@ -240,7 +315,39 @@ class TestSave:
 
         test_domain.repository_for(Order).add(order)
 
+        assert seen == [T2]
         assert test_domain.repository_for(Order).get(order.id).updated_at == E
+
+    def test_the_refresh_shares_one_reading_with_auto_now(self, test_domain):
+        test_domain.clock = SteppingClock(T1)
+        reading = Reading(name="r")
+
+        test_domain.repository_for(Reading).add(reading)
+
+        stored = test_domain.repository_for(Reading).get(reading.id)
+        assert stored.refreshed_at == T1 + timedelta(seconds=1)
+        assert stored.stamped_at == stored.refreshed_at
+
+    def test_a_failed_check_names_both_steps_in_the_location(self, test_domain):
+        test_domain.clock = FrozenClock(T1.replace(year=2031))
+        reading = Reading(name="r", refreshed_at=T1)
+
+        with pytest.raises(ValidationError) as exc:
+            test_domain.repository_for(Reading).add(reading)
+
+        assert exc.value.location == (
+            "auto_now stamping of stamped_at and timestamp refresh of "
+            "refreshed_at on Reading"
+        )
+
+    def test_a_failed_check_names_the_refresh_in_the_location(self, test_domain):
+        test_domain.clock = FrozenClock(T1.replace(year=2031))
+        gauge = Gauge(name="g", refreshed_at=T1)
+
+        with pytest.raises(ValidationError) as exc:
+            test_domain.repository_for(Gauge).add(gauge)
+
+        assert exc.value.location == "timestamp refresh of refreshed_at on Gauge"
 
     def test_apply_hooks_false_keeps_the_construction_time(self, test_domain, clock):
         order = Order(name="a")
@@ -282,11 +389,60 @@ class TestEventSourced:
         assert journal.changed_at is None
         assert journal.steps[0].changed_at is None
 
-    def test_create_new_leaves_the_fields_unset(self, clock):
-        journal = Journal._create_new()
+    def test_a_passed_none_leaves_the_fields_unset(self, clock):
+        journal = Journal(name="j", opened_at=None, steps=[Step(changed_at=None)])
 
         assert journal.opened_at is None
-        assert journal.changed_at is None
+        assert journal.steps[0].changed_at is None
+
+    def test_a_save_raises_a_fact_event_with_the_unset_roles(self, test_domain, clock):
+        ledger = Ledger(name="l", entries=[Entry(note="n")])
+        ledger.raise_(LedgerOpened(ledger_id=ledger.id, name="l"))
+
+        test_domain.repository_for(Ledger).add(ledger)
+
+        category = Ledger.meta_.stream_category
+        facts = test_domain.event_store.read(f"{category}-fact-{ledger.id}")
+        assert len(facts) == 1
+        fact = facts[0].to_domain_object()
+        assert fact.opened_at is None
+        assert len(fact.entries) == 1
+        assert fact.entries[0].changed_at is None
+
+    def test_a_snapshot_rebuilds_with_the_unset_roles(self, test_domain, clock):
+        journal = Journal(name="j", steps=[Step(note="n")])
+        journal.raise_(JournalOpened(journal_id=journal.id, name="j"))
+        test_domain.repository_for(Journal).add(journal)
+        test_domain.create_snapshot(Journal, journal.id)
+
+        category = Journal.meta_.stream_category
+        rebuilt = _aggregate_from_snapshot(
+            test_domain.event_store,
+            Journal,
+            journal.id,
+            f"{category}-{journal.id}",
+            journal._version,
+        )
+
+        assert rebuilt is not None
+        assert rebuilt.name == "j"
+        assert rebuilt.opened_at is None
+
+
+class TestMessageRebuild:
+    def test_a_rebuilt_event_without_the_key_leaves_it_unset(self, clock):
+        event = Placed(order_id="o1", _rebuild=True)
+
+        assert event.placed_at is None
+
+    def test_a_rebuilt_command_without_the_key_leaves_it_unset(self, clock):
+        command = Place(order_id="o1", _rebuild=True)
+
+        assert command.requested_at is None
+
+    def test_a_built_event_and_command_take_the_clock_time(self, clock):
+        assert Placed(order_id="o1").placed_at == T1
+        assert Place(order_id="o1").requested_at == T1
 
 
 class TestProcessManager:

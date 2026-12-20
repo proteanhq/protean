@@ -48,8 +48,18 @@ class TestTheCall:
         assert protean.fields.timestamp is timestamp
 
     def test_a_missing_on_raises_type_error(self):
-        with pytest.raises(TypeError, match="on"):
+        with pytest.raises(TypeError, match="required keyword-only argument: 'on'"):
             timestamp()  # type: ignore[call-arg]
+
+    def test_a_str_subclass_that_equals_everything_raises(self):
+        class Anything(str):
+            __hash__ = str.__hash__
+
+            def __eq__(self, other):
+                return True
+
+        with pytest.raises(IncorrectUsageError, match="`on` takes"):
+            timestamp(on=Anything("garbage"))  # type: ignore[arg-type]
 
     def test_an_unknown_role_names_both_roles(self):
         with pytest.raises(IncorrectUsageError) as exc:
@@ -137,11 +147,14 @@ class TestTheAnnotation:
         assert "`placed_at`" in message
         assert "None" in message
 
-    def test_the_directly_imported_datetime_class_is_accepted(self):
+    def test_a_string_annotation_is_accepted(self, test_domain, clock):
         class Order(Aggregate):
-            placed_at: DateTimeClass = timestamp(on="create")
+            placed_at: "datetime.datetime" = timestamp(on="create")
+
+        _register(test_domain, Order)
 
         assert Order.__protean_field_meta__["placed_at"].time_role == "create"
+        assert Order().placed_at == T1
 
 
 class TestSaveOnAnImmutableElement:
@@ -184,6 +197,20 @@ class TestCreateOnEveryElement:
         _register(test_domain, Stamp)
 
         assert Stamp(label="a").made_at == T1
+
+    def test_value_objects_built_at_different_times_are_unequal(
+        self, test_domain, clock
+    ):
+        class Stamp(ValueObject):
+            label: str
+            made_at: datetime.datetime = timestamp(on="create")
+
+        _register(test_domain, Stamp)
+        first = Stamp(label="a")
+        clock.advance(timedelta(seconds=1))
+
+        assert first != Stamp(label="a")
+        assert first == Stamp(label="a", made_at=T1)
 
     def test_a_command_is_filled(self, test_domain, clock):
         class PlaceOrder(Command):

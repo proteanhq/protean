@@ -236,7 +236,8 @@ the full recipe (abstract base + timestamps + `created_by`/`updated_by`).
 
 `timestamp(on=...)` declares a `datetime.datetime` field whose value Protean
 sets from the domain clock (`domain.clock`). The value is an aware UTC
-`datetime`. Outside a domain context, Protean reads the system clock.
+`datetime`. A value object built outside a domain context takes the time from
+the system clock.
 
 ```python
 --8<-- "guides/domain-definition/fields/simple-fields/013/domain.py:timestamp"
@@ -253,12 +254,22 @@ sets from the domain clock (`domain.clock`). The value is an aware UTC
   holds equal `placed_at` and `updated_at` values.
 - The constructor keeps a value the caller passes. A passed `None` raises
   `ValidationError` on the field.
+- A value object compares by its field values. Two value objects built from
+  the same data at different clock times are unequal.
 - A repository load keeps the stored values.
+- A command or an event that Protean rebuilds from a stored message keeps the
+  stored payload. When the payload holds no value for the field, the field
+  stays unset.
 - Before each save of an aggregate, an entity or a projection, Protean sets each
   `on="save"` field to the clock time. A value you assigned before the save is
   replaced. Protean never changes an `on="create"` field on save.
 - Aggregate enrichers run after the refresh, so an enricher can set an
   `on="save"` field.
+- When an `@invariant.post` check fails after the refresh, the
+  `ValidationError` names the refresh in its `location`, for example
+  `timestamp refresh of updated_at on Order`. When the class also has
+  `auto_now` fields, the `location` names both steps, as in
+  `auto_now stamping of changed_at and timestamp refresh of updated_at on Order`.
 - `apply_hooks=False` on `save()`, `update()` or `QuerySet.update()` skips the
   refresh.
 - `Cache.add` sets each `on="save"` field of the projection before it caches
@@ -266,7 +277,8 @@ sets from the domain clock (`domain.clock`). The value is an aware UTC
 - A process manager fills both roles when it starts. Each transition sets the
   `on="save"` fields again.
 - On an event-sourced aggregate and its entities, Protean sets no value, and
-  the object builds without one.
+  the object builds without one. A passed `None` leaves the field unset too.
+  The aggregate's fact event and snapshot carry `None` for an unset field.
 
 **Arguments**
 
@@ -275,8 +287,9 @@ sets from the domain clock (`domain.clock`). The value is an aware UTC
 call, because the clock supplies the value.
 
 `init=False` keeps the field out of the constructor's keywords. Protean still
-fills it. `frozen=True` is valid with `on="create"` and refuses each
-assignment after construction.
+fills it. On an aggregate, an entity, a projection or a process manager,
+`frozen=True` is valid with `on="create"` and refuses each assignment after
+construction.
 
 **Refused declarations**
 

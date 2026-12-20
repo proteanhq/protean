@@ -6,8 +6,8 @@
 
 Almost every persisted aggregate needs four cross-cutting fields:
 
-- `created_at` / `updated_at`. When the row was first written and last
-  changed.
+- `created_at` / `updated_at`. When the aggregate was built and last
+  saved.
 - `created_by` / `updated_by`, which user made those changes.
 
 These fields have nothing to do with the aggregate's business rules. If you
@@ -17,14 +17,14 @@ current user into the domain by hand. Miss one method and the audit trail is
 quietly wrong.
 
 The two halves of the problem are different in nature. Timestamps are a pure
-function of *when* the save happens. Audit users are a function of *who* is
+function of *when* the aggregate is built and saved. Audit users are a function of *who* is
 acting. Context the aggregate should not have to know about. Protean solves
 each with the mechanism that fits it.
 
 ## The Pattern
 
 Put the cross-cutting fields on an **abstract base aggregate** and inherit it.
-Let the framework fill them in on save:
+Let the framework fill them in:
 
 - Timestamps are **declarative**: `timestamp(on="create")` and
   `timestamp(on="save")` declare the `datetime` fields.
@@ -85,20 +85,21 @@ Create and update, end to end:
 ## Where it applies
 
 Protean refreshes `timestamp(on="save")` fields and runs the enricher on the
-`repository.add()` → save path (the same place Protean manages aggregate versions). Because `update()`
-and `QuerySet.update()` persist through the same path, they refresh and enrich as
-well. Two notes:
+`repository.add()` → save path (the same place Protean manages aggregate
+versions). Because `update()` and `QuerySet.update()` persist through the same
+path, they refresh and enrich as well. Two notes:
 
 - **Bulk / raw updates**: `QuerySet.update(...)` updates each matched row
-  individually, so it refreshes and enriches like a save. When you need a raw write
-  that must *not* touch audit fields (e.g. a data backfill), pass
+  individually, so it refreshes and enriches like a save. When you need a raw
+  write that must *not* touch audit fields (e.g. a data backfill), pass
   `apply_hooks=False` to `save()` / `update()` / `QuerySet.update()`. It skips
   the refresh and the enrichers (optimistic-concurrency version management still
   applies). See [ADR-0022](../adr/0022-pre-persist-aggregate-enricher.md).
-- **Event-sourced aggregates**: These persist as a stream of events, not rows in
-  a table, so Protean sets no value on their `timestamp()` fields. Record who and when *in the events*
-  themselves (see [Message Enrichment](../guides/domain-behavior/message-enrichment.md)
-  for event-level metadata). This recipe is for state-based (DDD/CQRS) aggregates.
+- **Event-sourced aggregates**: Protean sets no value on the `timestamp()`
+  fields of an event-sourced aggregate or its entities, and their constructors
+  leave the fields unset. Record who and when *in the events* themselves (see
+  [Message Enrichment](../guides/domain-behavior/message-enrichment.md) for
+  event-level metadata). This recipe is for state-based (DDD/CQRS) aggregates.
 
 ## Anti-Patterns
 

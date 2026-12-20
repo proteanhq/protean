@@ -427,10 +427,11 @@ so it starts as `None` when it has no default.
 
 A field with `init=False` needs a `default`, a `default_factory` or `| None`.
 A frozen field with `init=False` follows the stricter rule in
-[`frozen`](#frozen). When a field has none of them, Protean raises `IncorrectUsageError` at class
-creation, and the message names the field and its class. A subclass inherits
-the flag with the field. A `timestamp()` field needs none of them, because
-Protean fills it from the clock.
+[`frozen`](#frozen). When a field has none of them, Protean raises
+`IncorrectUsageError` at class creation, and the message names the field and
+its class. A subclass inherits the flag with the field. A `timestamp()` field
+needs none of them, because its time role supplies the value. Outside event
+sourcing, Protean fills it from the clock.
 
 The constructor refuses a field with `init=False`. `Order(status=OrderStatus.PLACED)`
 raises `TypeError`. The message names the class, the field and `init=False`.
@@ -489,16 +490,19 @@ every save.
 Protean builds a process manager from its start event and rebuilds it from
 its stored transitions. The build sets a frozen field to its default and the
 identifier field to the correlation value. A rebuild sets the stored values.
-Every handler write to a frozen field raises, so a frozen field with no
-default holds `None` unless it is the identifier field.
+Every handler write to a frozen field raises. So a frozen field with no
+default holds `None`, with two exceptions. The identifier field holds the
+correlation value. A `timestamp(on="create")` field holds the clock time of
+the start.
 
 A value object, a command, an event and a query never change after they are
 built. Each raises `IncorrectUsageError` at class creation when a field
 declares `frozen=True`. A field with `frozen=True` and `init=False` needs a
 `default` or a `default_factory`. Protean raises `IncorrectUsageError` at
 class creation when it has neither, also when the annotation accepts `None`.
-An `Auto` field generates its value, so it needs neither. A `timestamp()`
-field takes its value from the clock, so it needs neither too.
+An `Auto` field generates its value, so it needs neither. On an aggregate, an
+entity, a projection or a process manager, a `timestamp(on="create")` field
+needs neither, because its time role supplies the value.
 
 ## Rule keywords on `field()`
 

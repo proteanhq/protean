@@ -113,7 +113,9 @@ class BaseCommand(BaseMessageType):
         rebuild = bool(kwargs.pop("_rebuild", False))
         if not rebuild and not is_rebuilding():
             refuse_init_false(type(self), kwargs)
-        fill_time_roles(type(self), kwargs)
+            # A load keeps the stored payload, so a payload stored before the
+            # field existed leaves the field unset.
+            fill_time_roles(type(self), kwargs)
         # ``_version`` is an aggregate field outside the command schema, so the
         # command drops it.
         kwargs.pop("_version", None)

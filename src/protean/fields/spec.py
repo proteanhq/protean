@@ -1551,8 +1551,8 @@ def timestamp(
     context.
 
     The constructor fills every time-role field the caller gives no value
-    for, from one reading of the clock, so an object built and never changed
-    holds equal ``on="create"`` and ``on="save"`` values. A value the caller
+    for, from one reading of the clock, so a new object holds equal
+    ``on="create"`` and ``on="save"`` values until its first save. A value the caller
     passes or assigns is kept, and a passed ``None`` fails validation. A
     repository load keeps the stored values. Before each save of an
     aggregate, an entity or a projection, and before a ``Cache.add`` of a
@@ -1586,7 +1586,8 @@ def timestamp(
         raise TypeError(
             f"timestamp() got an unexpected keyword argument `{next(iter(refused))}`."
         )
-    if on not in _TIME_ROLES:
+    # A ``str`` subclass could override ``__eq__`` and pass the membership test.
+    if type(on) is not str or on not in _TIME_ROLES:
         raise IncorrectUsageError(
             f'timestamp() got `on={on!r}`. `on` takes `"create"` or `"save"`.'
         )
@@ -3952,6 +3953,18 @@ def fill_time_roles(cls: type, kwargs: dict[str, Any]) -> None:
         now = _domain_now()
         for name in missing:
             kwargs[name] = now
+
+
+def drop_unset_time_roles(cls: type, kwargs: dict[str, Any]) -> None:
+    """Remove each time-role key of ``cls`` whose value in ``kwargs`` is ``None``.
+
+    The field then starts unset, as when the caller leaves it out. An
+    event-sourced aggregate holds an unset time role as ``None``, so its
+    ``to_dict()``, its snapshot and its rebuild carry ``None``.
+    """
+    for name in time_role_fields(cls):
+        if name in kwargs and kwargs[name] is None:
+            del kwargs[name]
 
 
 def time_role_fields(cls: type, role: TimeRole | None = None) -> list[str]:

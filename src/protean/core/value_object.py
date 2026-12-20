@@ -48,6 +48,7 @@ from protean.fields.spec import (
     refuse_init_false,
     refuse_save_time_role,
     resolve_fieldspecs,
+    time_role_fields,
 )
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
@@ -808,8 +809,13 @@ def _project_resolved_field(
     finfo: FieldInfo,
     annotations: dict[str, Any],
     namespace: dict[str, Any],
+    time_role: bool = False,
 ) -> None:
-    """Project a plain field with its annotation and default."""
+    """Project a plain field with its annotation and default.
+
+    ``time_role`` marks a ``timestamp()`` field. Its copy accepts ``None``,
+    because an event-sourced aggregate holds an unset time role as ``None``.
+    """
     # A custom field (built by ``Custom``) needs its Pydantic metadata and its
     # kind marker on the projected field, and ``custom_field_declaration``
     # builds both. Without the metadata, the projection fails when Pydantic
@@ -829,7 +835,10 @@ def _project_resolved_field(
     annotations[key] = (
         Annotated[finfo.annotation, *metadata] if metadata else finfo.annotation
     )
-    if finfo.default is not PydanticUndefined:
+    if time_role:
+        annotations[key] = annotations[key] | None
+        namespace[key] = None
+    elif finfo.default is not PydanticUndefined:
         namespace[key] = finfo.default
     elif finfo.default_factory is not None:
         namespace[key] = PydanticField(default_factory=finfo.default_factory)
@@ -889,6 +898,7 @@ def value_object_from_entity(
     # to avoid referencing it at module-import time.
     association_descriptors: dict[str, Any] = {}
     model_field_info = getattr(entity_cls, "model_fields", {})
+    time_roles = set(time_role_fields(entity_cls))
 
     for key, value in get_fields(entity_cls).items():
         if key in exclude or isinstance(value, Reference) or key.startswith("_"):
@@ -904,7 +914,9 @@ def value_object_from_entity(
         elif isinstance(value, ResolvedField):
             finfo = model_field_info.get(key)
             if finfo:
-                _project_resolved_field(key, value, finfo, annotations, namespace)
+                _project_resolved_field(
+                    key, value, finfo, annotations, namespace, key in time_roles
+                )
 
     _make_identity_fields_optional(entity_cls, annotations, namespace)
 
