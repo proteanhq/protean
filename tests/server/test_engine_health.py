@@ -898,10 +898,11 @@ class TestSubscriptionHealthBlock:
 
 @pytest.mark.no_test_domain
 class TestSubscriptionBlockRefresher:
-    def _blocking_collector(self, release):
-        """Return a collector that blocks until *release* is set, as a stalled Redis would."""
+    def _blocking_collector(self, started, release):
+        """Return a collector that sets *started*, then blocks until *release* is set."""
 
         def _collect(_domain):
+            started.set()
             release.wait(timeout=10)
             return [_status("orders-handler", lag=1, status="lagging")]
 
@@ -941,7 +942,7 @@ class TestSubscriptionBlockRefresher:
     async def test_a_hung_collection_cannot_delay_a_probe(self):
         domain = Domain(name="Test")
         domain.init(traverse=False)
-        release = threading.Event()
+        collecting, release = threading.Event(), threading.Event()
         try:
             with domain.domain_context():
                 engine = Engine(domain, test_mode=True)
@@ -949,11 +950,10 @@ class TestSubscriptionBlockRefresher:
 
                 with patch(
                     "protean.server.health.collect_subscription_statuses",
-                    side_effect=self._blocking_collector(release),
+                    side_effect=self._blocking_collector(collecting, release),
                 ):
                     await refresher.start()
-                    # Give the refresh time to start and block.
-                    await asyncio.sleep(0.05)
+                    await asyncio.to_thread(collecting.wait)
 
                     started = time.monotonic()
                     result = await _check_readiness(engine, refresher.block)

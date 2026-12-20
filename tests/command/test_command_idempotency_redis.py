@@ -3,7 +3,6 @@
 These tests need a running Redis and the ``--redis`` pytest flag.
 """
 
-import time
 from uuid import uuid4
 
 import pytest
@@ -184,6 +183,14 @@ class TestAsyncDuplication:
         assert len(messages) == 1
 
 
+def _expire(domain, idempotency_key: str) -> None:
+    """Expire the stored outcome now, after checking that its TTL is one second."""
+    store = domain.idempotency_store
+    key = store._key(idempotency_key)
+    assert 0 < store._redis.pttl(key) <= 1000
+    store._redis.pexpire(key, 0)
+
+
 class TestFailureRecovery:
     def test_failed_sync_processing_allows_retry(self, test_domain):
         test_domain.config["idempotency"]["error_ttl"] = 1
@@ -202,8 +209,7 @@ class TestFailureRecovery:
                 idempotency_key="fail-retry-key",
             )
 
-        # Sleep past the 1-second error TTL so the retry runs the handler.
-        time.sleep(1.5)
+        _expire(test_domain, "fail-retry-key")
 
         result = test_domain.process(
             Activate(user_id=identifier),
@@ -225,8 +231,7 @@ class TestTTLExpiry:
         )
         assert call_counter == 1
 
-        # Sleep past the 1-second TTL.
-        time.sleep(1.5)
+        _expire(test_domain, "ttl-key")
 
         test_domain.process(
             Register(user_id=identifier, email="a@example.com"),
@@ -276,8 +281,7 @@ class TestFullFlowIntegration:
                 idempotency_key="fail-flow-1",
             )
 
-        # Sleep past the 1-second error TTL.
-        time.sleep(1.5)
+        _expire(test_domain, "fail-flow-1")
 
         result = test_domain.process(
             UpdateEmail(user_id=identifier, email="new@example.com"),

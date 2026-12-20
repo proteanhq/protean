@@ -1,4 +1,3 @@
-import time
 from datetime import datetime
 
 from protean.adapters.broker.inline import OperationState
@@ -27,7 +26,7 @@ class TestInlineBrokerInternalState:
         assert broker._adapter._validate_message_ownership(identifier, consumer_group1)
         assert broker._adapter._validate_message_ownership(identifier, consumer_group2)
 
-    def test_retry_count_tracking(self, broker):
+    def test_retry_count_tracking(self, broker, clock):
         stream = "test_stream"
         consumer_group = "test_consumer_group"
         message = {"test": "data"}
@@ -44,7 +43,7 @@ class TestInlineBrokerInternalState:
         count = broker._adapter._get_retry_count(stream, consumer_group, identifier)
         assert count == 1
 
-        time.sleep(0.02)
+        clock.advance(0.02)
         broker.get_next(stream, consumer_group)
         broker.nack(stream, identifier, consumer_group)
         count = broker._adapter._get_retry_count(stream, consumer_group, identifier)
@@ -110,7 +109,7 @@ class TestInlineBrokerInternalState:
     def test_remove_stale_consumers_default_is_noop(self, broker):
         assert broker._remove_stale_consumers("stream", "group", "consumer") == 0
 
-    def test_stale_message_cleanup(self, broker):
+    def test_stale_message_cleanup(self, broker, clock):
         stream = "test_stream"
         consumer_group = "test_consumer_group"
         message = {"test": "data"}
@@ -121,7 +120,7 @@ class TestInlineBrokerInternalState:
         identifier = broker.publish(stream, message)
         broker.get_next(stream, consumer_group)
 
-        time.sleep(0.02)
+        clock.advance(0.02)
 
         broker._adapter._cleanup_stale_messages(
             consumer_group, broker._adapter._message_timeout
@@ -133,7 +132,7 @@ class TestInlineBrokerInternalState:
         assert entry.original_id == identifier
         assert entry.failure_reason == "timeout"
 
-    def test_requeue_failed_messages_logic(self, broker):
+    def test_requeue_failed_messages_logic(self, broker, clock):
         stream = "test_stream"
         consumer_group = "test_consumer_group"
         message = {"test": "data"}
@@ -147,7 +146,7 @@ class TestInlineBrokerInternalState:
         ready = broker._adapter._get_retry_ready_messages(stream, consumer_group)
         assert len(ready) == 0
 
-        time.sleep(0.02)
+        clock.advance(0.02)
 
         ready = broker._adapter._get_retry_ready_messages(stream, consumer_group)
         assert len(ready) == 1
@@ -261,7 +260,7 @@ def test_remove_retry_count_when_not_exists(broker):
     broker._adapter._remove_retry_count(stream, consumer_group, identifier)
 
 
-def test_stale_message_cleanup_with_dlq_disabled(broker):
+def test_stale_message_cleanup_with_dlq_disabled(broker, clock):
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"test": "data"}
@@ -272,7 +271,7 @@ def test_stale_message_cleanup_with_dlq_disabled(broker):
     identifier = broker.publish(stream, message)
     broker.get_next(stream, consumer_group)
 
-    time.sleep(0.02)
+    clock.advance(0.02)
 
     broker._adapter._cleanup_stale_messages(
         consumer_group, broker._adapter._message_timeout
@@ -297,7 +296,7 @@ def test_requeue_messages_empty_list(broker):
     broker._adapter._requeue_messages(stream, consumer_group, [])
 
 
-def test_expired_operation_state_cleanup(broker):
+def test_expired_operation_state_cleanup(broker, clock):
     consumer_group = "test_consumer_group"
     identifier1 = "msg1"
     identifier2 = "msg2"
@@ -307,7 +306,7 @@ def test_expired_operation_state_cleanup(broker):
     broker._adapter._store_operation_state(
         consumer_group, identifier1, OperationState.ACKNOWLEDGED
     )
-    time.sleep(0.02)
+    clock.advance(0.02)
     broker._adapter._store_operation_state(
         consumer_group, identifier2, OperationState.NACKED
     )
@@ -319,7 +318,7 @@ def test_expired_operation_state_cleanup(broker):
     state2 = broker._adapter._get_operation_state(consumer_group, identifier2)
     assert state2 == OperationState.NACKED
 
-    time.sleep(0.02)
+    clock.advance(0.02)
     broker._adapter._cleanup_expired_operation_states()
 
     assert consumer_group not in broker._adapter._operation_states

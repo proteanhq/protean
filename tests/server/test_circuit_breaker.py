@@ -222,9 +222,12 @@ class TestCircuitBreakerOpens:
         # around to the gate. The gate's sleep returns at once so the loop
         # turns several times before the task is cancelled.
         slept: list[float] = []
+        came_back = asyncio.Event()
 
         async def _fast_sleep(seconds: float) -> None:
             slept.append(seconds)
+            if len(slept) >= 2:
+                came_back.set()
             await asyncio.sleep(0)  # yield so the task can be cancelled
 
         class _AsyncioProxy:
@@ -241,11 +244,10 @@ class TestCircuitBreakerOpens:
         sub.circuit_opened_at = time.monotonic()  # full window ahead, no probe
 
         task = asyncio.create_task(sub.poll())
-        await asyncio.sleep(0.05)
+        await came_back.wait()  # the loop came back to the gate after a skip
         task.cancel()
         await task  # poll() swallows CancelledError and returns
 
-        assert len(slept) >= 2  # the loop came back to the gate after a skip
         # poll() never read the waiting message, so it is still there to read.
         assert len(_read(sub)) == 1
         assert sub.circuit_state == CircuitBreakerState.OPEN

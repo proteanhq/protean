@@ -151,11 +151,29 @@ def _publish(domain: Domain, stream: str, label: str, fail: bool = False) -> Non
     )
 
 
+def _make_pending_idle(domain: Domain, stream: str, group: str) -> None:
+    """Make every pending entry look idle for longer than the reclaim limit.
+
+    The entries keep their consumers and their delivery counts.
+    """
+    client = domain.brokers["default"].get_connection()
+    for entry in client.xpending_range(stream, group, "-", "+", 1000):
+        client.xclaim(
+            stream,
+            group,
+            entry["consumer"],
+            min_idle_time=0,
+            message_ids=[entry["message_id"]],
+            idle=int(RECLAIM_IDLE_SECONDS * 2000),
+            justid=True,
+        )
+
+
 def _leave_pending(domain: Domain, stream: str, group: str, count: int) -> None:
     """Read *count* entries as the stopped worker and never acknowledge them."""
     client = domain.brokers["default"].get_connection()
     client.xreadgroup(group, STOPPED_CONSUMER, {stream: ">"}, count=count)
-    time.sleep(RECLAIM_IDLE_SECONDS * 2)
+    _make_pending_idle(domain, stream, group)
 
 
 def _pending_by_consumer(domain: Domain, stream: str, group: str) -> dict[str, int]:
@@ -265,7 +283,7 @@ class TestStoppedWorkerStates:
         assert _pending_by_consumer(domain, category, first.consumer_group) == {
             first.consumer_name: 1
         }
-        await asyncio.sleep(RECLAIM_IDLE_SECONDS * 2)
+        _make_pending_idle(domain, category, first.consumer_group)
         failing_labels.clear()
 
         second = _stream_subscription(domain, max_retries=3)
@@ -287,7 +305,7 @@ class TestStoppedWorkerStates:
             await _start(worker)
             await _read_and_process(worker)
             assert list(worker.retry_counts.values()) == [attempt]
-            await asyncio.sleep(RECLAIM_IDLE_SECONDS * 2)
+            _make_pending_idle(domain, category, worker.consumer_group)
 
         client = domain.brokers["default"].get_connection()
         assert client.xlen(worker.dlq_stream) == 0
@@ -303,7 +321,7 @@ class TestStoppedWorkerStates:
         assert _pending_by_consumer(domain, category, first.consumer_group) == {
             first.consumer_name: 1
         }
-        await asyncio.sleep(RECLAIM_IDLE_SECONDS * 2)
+        _make_pending_idle(domain, category, first.consumer_group)
         failing_labels.clear()
 
         second = _stream_subscription(domain, circuit_breaker_threshold=1)
@@ -435,7 +453,7 @@ class TestBrokerSubscription:
 
         # A restarted process reads under a new consumer name.
         broker._adapter._consumer_name = "restarted-worker"
-        await asyncio.sleep(RECLAIM_IDLE_SECONDS * 2)
+        _make_pending_idle(domain, "labels", first.subscriber_name)
         second = BrokerSubscription(
             engine, broker, "labels", LabelPrinter, max_retries=3, retry_delay_seconds=0
         )
@@ -512,7 +530,7 @@ class TestBrokerReclaim:
         assert list(
             broker.reclaim_idle_pending("again", "group", "a", 10).values()
         ) == [1]
-        time.sleep(RECLAIM_IDLE_SECONDS * 2)
+        _make_pending_idle(domain, "again", "group")
         assert list(
             broker.reclaim_idle_pending("again", "group", "b", 10).values()
         ) == [1]
@@ -558,7 +576,7 @@ class TestBrokerReclaim:
         broker.redis_instance.xreadgroup(
             "group", STOPPED_CONSUMER, {"partial": "0"}, count=150
         )
-        time.sleep(RECLAIM_IDLE_SECONDS * 2)
+        _make_pending_idle(domain, "partial", "group")
 
         claim = broker._lua_autoclaim_justid
         calls = 0
@@ -601,7 +619,7 @@ async def test_claiming_first_lets_cleanup_remove_the_stopped_consumer(domain):
     _publish(domain, category, "a")
     client = domain.brokers["default"].get_connection()
     client.xreadgroup(first.consumer_group, first.consumer_name, {category: ">"})
-    await asyncio.sleep(RECLAIM_IDLE_SECONDS * 2)
+    _make_pending_idle(domain, category, first.consumer_group)
 
     second = _stream_subscription(domain)
     await _start(second)
