@@ -9,7 +9,11 @@ Define an aggregate, save it, load it, in under 20 lines of Python.
 
 ## The Code
 
-Create a file called `hello.py`:
+Create a new, empty folder for this sample with `mkdir hello`, then run
+`cd hello`. A folder belongs to one domain, subfolders included, so each
+domain's files need their own folder.
+
+In the new folder, create a file called `hello.py`:
 
 ```python
 --8<-- "guides/getting-started/hello/domain.py:full"
@@ -48,6 +52,8 @@ you are ready for a real database, you swap in an adapter through
 exactly the same.
 
 ## Where to go next
+
+Run `cd ..` to leave the `hello` folder before you start another sample.
 
 Ready for more? The [Quickstart](./quickstart.md) builds a complete domain
 with commands, events, and handlers in 5 minutes.

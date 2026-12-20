@@ -15,7 +15,11 @@ post back. Everything runs in-memory, with no infrastructure to set up.
 Every Protean application starts with a `Domain`, the container for your
 business logic.
 
-Create a file called `blog.py` and add:
+Create a new, empty folder for this sample with `mkdir blog`, then run
+`cd blog`. A folder belongs to one domain, subfolders included, so each
+domain's files need their own folder.
+
+In the new folder, create a file called `blog.py` and add:
 
 ```python
 --8<-- "reference_app/blog.py:imports"
@@ -157,6 +161,8 @@ Here is the complete example in a single file:
 ```
 
 ## Where to go next
+
+Run `cd ..` to leave the `blog` folder before you start another sample.
 
 - [Reference application](https://github.com/proteanhq/protean/tree/main/examples/reference_app):
   the same blog domain running behind a FastAPI app. Clone it and run it to
