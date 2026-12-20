@@ -1,7 +1,7 @@
 """The child-interpreter runner for ``tests/support/snippets.py``.
 
 ``argv[1]`` is a JSON file holding the files and their blocks, the per-file
-timeout, the hard limit, and the report path. For each file it runs the
+timeout, the hard limit, the shutdown limit, and the report path. For each file it runs the
 non-fragment blocks in order. The blocks run as one module, compiled under a
 file name in an empty temporary folder, and a prelude domain rooted at that
 folder is bound to ``domain``. Each block that builds a Domain starts a new
@@ -22,7 +22,7 @@ block it was closed before, a "result" line after each file, and a "late" line a
 running that no "lingering" line covers. If a file is still running at the hard
 limit, a watchdog thread ends the child, and the parent reads which step was
 running from the report. After the last file, another watchdog ends a thread
-join or an atexit handler that runs past the hard limit. Writing to a file
+join or an atexit handler that runs past the shutdown limit. Writing to a file
 keeps start-up logging and the blocks' own output out of it.
 """
 
@@ -460,6 +460,6 @@ finally:
     # timer ends a thread join or an atexit handler that never finishes. It
     # starts here even when the loop above raised, because a thread a page
     # left running would otherwise hold the child until the outer timeout.
-    shutdown_watchdog = threading.Timer(job["hard_timeout"], end_shutdown)
+    shutdown_watchdog = threading.Timer(job["shutdown_timeout"], end_shutdown)
     shutdown_watchdog.daemon = True
     shutdown_watchdog.start()
