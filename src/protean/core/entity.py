@@ -1142,10 +1142,12 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         A ``None`` on an identifier or unique field is dropped, so an
         auto-generated identity field gets its default and passes validation.
-        An explicit ``None`` on any other field is kept. The entity takes the
-        value object's value for an ``init=False`` field.
+        A ``None`` on a ``timestamp`` field is dropped, so the entity fills it
+        from the domain clock. An explicit ``None`` on any other field is kept.
+        The entity takes the value object's value for an ``init=False`` field.
         """
         data = vo.to_dict()
+        drop_unset_time_roles(cls, data)
 
         id_or_unique = set()
         for fname, field_obj in getattr(cls, _FIELDS, {}).items():

@@ -14,6 +14,7 @@ from protean import (
     Projection,
     Query,
     ValueObject,
+    value_object_from_entity,
 )
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Identifier, field, timestamp
@@ -322,6 +323,36 @@ class TestInitAndFrozen:
 
             class Order(Aggregate):
                 placed_at: datetime.datetime = field(init=False)
+
+
+class TestFromValueObject:
+    def test_an_entity_from_a_value_object_without_times_is_filled(
+        self, test_domain, clock
+    ):
+        class Order(Aggregate):
+            name: str
+            placed_at: datetime.datetime = timestamp(on="create")
+            updated_at: datetime.datetime = timestamp(on="save")
+
+        _register(test_domain, Order)
+        OrderData = value_object_from_entity(Order)
+
+        order = Order.from_value_object(OrderData(name="a"))
+
+        assert order.placed_at == T1
+        assert order.updated_at == T1
+
+    def test_an_explicit_none_still_raises_in_the_constructor(self, test_domain, clock):
+        class Order(Aggregate):
+            name: str
+            placed_at: datetime.datetime = timestamp(on="create")
+
+        _register(test_domain, Order)
+
+        with pytest.raises(ValidationError) as exc:
+            Order(name="a", placed_at=None)
+
+        assert "placed_at" in exc.value.messages
 
 
 class TestSharedType:
