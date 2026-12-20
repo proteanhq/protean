@@ -37,9 +37,10 @@ Out[2]:
 ### Annotation form
 
 An annotation that names a value object class also embeds the value object.
-The field holds one nested value, and accepts an instance or a dict. It has
-no shadow attributes. `ValueObject(Address)` on an aggregate adds
-`shipping_address_city`, and the annotation form does not:
+The field holds one nested value, and accepts an instance or a dict. Both
+forms store one column per field of the value object, such as
+`shipping_address_city`. Neither form adds that name as an attribute or a
+keyword on the entity:
 
 ```python
 # fragment

@@ -1563,8 +1563,9 @@ def _shadow_field_names(entity_cls: type[BaseEntity]) -> set[str]:
 def _flattened_value_object_field(element_cls: type[Any], name: str) -> str | None:
     """Return the value object field that ``name`` flattens, or ``None``.
 
-    ``name`` flattens a field when it is one of the field's stored column
-    names, or else starts with ``<field>_``. The longest such field name wins.
+    A field whose stored column names include ``name`` wins first. Otherwise
+    ``name`` flattens a field when it starts with ``<field>_``, and the longest
+    such field name wins.
     A private name, a declared field, a ``Reference`` link name and a class
     attribute flatten no field.
     """
@@ -1597,13 +1598,13 @@ def _flattened_value_object_error(
     The error is keyed by ``name`` and tells the caller to pass the value object.
     """
     field_obj = fields(element_cls)[field_name]
-    value_object_cls = embedded_value_object_cls(field_obj)
-    # A ``ValueObject`` field whose class is still a name has no class yet.
-    class_name = (
-        value_object_cls.__name__
-        if value_object_cls is not None
-        else field_obj.value_object_cls
+    # A ``ValueObject`` field whose class is still a name holds the name.
+    target = (
+        field_obj.value_object_cls
+        if isinstance(field_obj, ValueObject)
+        else embedded_value_object_cls(field_obj)
     )
+    class_name = target if isinstance(target, str) else getattr(target, "__name__")
     return ValidationError({name: [f"Pass {field_name}={class_name}(...) instead"]})
 
 

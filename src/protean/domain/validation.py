@@ -638,10 +638,11 @@ class DomainValidator:
             validate_order_by(record.cls)
 
     def _validate_stored_column_names(self) -> None:
-        """Reject two fields of one element that store a column of the same name.
+        """Reject a value object field that stores a column another field stores.
 
         A value object field stores one column per field of the value object,
-        so its columns can take the name of another field's column.
+        so its columns can take the name of another field's column. A
+        ``Reference`` and a declared field may share a column.
         """
         registry = self._domain.registry
         for element_type in (
