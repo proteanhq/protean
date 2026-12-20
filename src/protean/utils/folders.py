@@ -37,7 +37,10 @@ _RUN_MARK = "__protean_run__"
 
 
 class _Place(NamedTuple):
-    """Where a module file lies, with the links resolved."""
+    """Where a module file lies, with the links resolved.
+
+    ``directory`` ends with a separator.
+    """
 
     file: Path
     directory: str
@@ -73,9 +76,18 @@ class _Seen(NamedTuple):
 
 _seen: "weakref.WeakKeyDictionary[ModuleType, _Seen]" = weakref.WeakKeyDictionary()
 
-# The ``__file__`` of each module and its place. ``init()`` reads the place of every
-# loaded module, and resolving them all again each time would dominate its run time.
-_places: "weakref.WeakKeyDictionary[ModuleType, tuple[str, _Place]]" = (
+
+class _PlaceOfRun(NamedTuple):
+    """The place of one run of a module. ``run`` is the value of ``_run_of()``."""
+
+    file: str
+    run: object
+    place: _Place
+
+
+# ``init()`` reads the place of every loaded module, and resolving them all again
+# each time would dominate its run time.
+_places: "weakref.WeakKeyDictionary[ModuleType, _PlaceOfRun]" = (
     weakref.WeakKeyDictionary()
 )
 
@@ -164,18 +176,23 @@ def _place_of(module: object) -> _Place | None:
         return None
     if not _is_module(module):
         return _resolve_place(file)
+    run = _run_of(module)
     known = _places.get(module)
-    if known is None or known[0] != file:
-        known = _places[module] = (file, _resolve_place(file))
-    return known[1]
+    if known is None or known.file != file or known.run is not run:
+        known = _places[module] = _PlaceOfRun(file, run, _resolve_place(file))
+    return known.place
 
 
 def _resolve_place(file: str) -> _Place:
+    # ``_real()`` may hold the target a link had before the module was reloaded.
     path = Path(file)
-    directory = _real(path.parent)
-    # The files of one folder share the work of resolving it.
+    directory = path.parent.resolve()
     real = path.resolve() if path.is_symlink() else directory / path.name
-    return _Place(real, str(directory))
+    return _Place(real, _with_separator(directory))
+
+
+def _with_separator(directory: Path) -> str:
+    return os.path.join(directory, "")
 
 
 def domain_of_file(file: str | None) -> "Domain | None":
@@ -309,9 +326,10 @@ def _is_module(module: object) -> TypeGuard[ModuleType]:
 
 def classes_in_folder(domain: "Domain") -> list[type]:
     """Return each recorded class whose module file lies in the folder of *domain*."""
+    roots = _claimed_by(domain)
     by_file: dict[str | None, list[type]] = {}
     for cls, load in list(_loads.items()):
-        if _may_hold(domain, load.place):
+        if _may_hold(roots, load.place):
             by_file.setdefault(load.file, []).append(cls)
     return [
         cls
@@ -323,28 +341,29 @@ def classes_in_folder(domain: "Domain") -> list[type]:
 
 def modules_in_folder(domain: "Domain") -> dict[str, ModuleType]:
     """Return the modules in ``sys.modules`` whose file lies in the folder of *domain*."""
+    roots = _claimed_by(domain)
     return {
         name: module
         for name, module in list(sys.modules.items())
         if _is_module(module)
-        and _may_hold(domain, _place_of(module))
+        and _may_hold(roots, _place_of(module))
         and domain_of_file(_file_of(module)) is domain
     }
 
 
-def _may_hold(domain: "Domain", place: _Place | None) -> bool:
-    """Return whether *place* lies below the claimed folder of *domain*.
+def _claimed_by(domain: "Domain") -> tuple[str, ...]:
+    return tuple(
+        _with_separator(root) for root, held in _claims.items() if held is domain
+    )
+
+
+def _may_hold(roots: tuple[str, ...], place: _Place | None) -> bool:
+    """Return whether *place* lies in or below one of the folders *roots*.
 
     ``domain_of_file()`` decides whether the folder holds it. This check reads
     no file, so it rules out most modules cheaply.
     """
-    if place is None:
-        return False
-    return any(
-        held is domain
-        and os.path.join(place.directory, "").startswith(os.path.join(root, ""))
-        for root, held in _claims.items()
-    )
+    return place is not None and place.directory.startswith(roots)
 
 
 def from_earlier_loads(classes: Iterable[type]) -> set[type]:
