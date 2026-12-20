@@ -330,7 +330,9 @@ class BaseProcessManager(
             )
         if not is_rebuilding():
             refuse_init_false(type(self), kwargs)
-        fill_time_roles(type(self), kwargs)
+            # A load keeps the stored values, so a value stored before the
+            # field existed leaves the field unset.
+            fill_time_roles(type(self), kwargs)
 
         try:
             super().__init__(**kwargs)
