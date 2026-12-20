@@ -281,3 +281,15 @@ def test_auto_reads_a_shared_types_base_type(test_domain):
 
     assert isinstance(customer.customer_id, str)
     assert uuid.UUID(customer.customer_id).version == 4
+
+
+def test_unknown_identity_type_is_collected_by_validate_all(test_domain):
+    test_domain.config["identity_type"] = "bigint"
+
+    test_domain._validator.validate_all()
+
+    assert any(
+        error["element"] == "_validate_auto_identity_types"
+        and "bigint" in error["message"]
+        for error in test_domain._validator.errors
+    )

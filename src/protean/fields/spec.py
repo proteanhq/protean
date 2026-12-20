@@ -2293,9 +2293,9 @@ def _spec_from_annotation(
         required = False
     else:
         required = default is _UNSET and default_factory is None
+    # The options are checked as on ``field()``, before the spec becomes ``auto``.
     spec = FieldSpec(
         python_type,
-        field_kind="auto" if annotated_auto else "standard",
         required=required,
         default=default,
         default_factory=default_factory,
@@ -2305,6 +2305,8 @@ def _spec_from_annotation(
         else None,
         **(options or {}),
     )
+    if annotated_auto:
+        spec.field_kind = "auto"
     spec._default_is_value = True
     spec._accepts_none = accepts_none
     spec._none_default = none_default

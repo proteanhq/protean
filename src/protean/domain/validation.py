@@ -356,7 +356,16 @@ class DomainValidator:
             "string": (str,),
             "integer": (int,),
             "uuid": (UUID, str),
-        }[identity_type]
+        }.get(identity_type)
+        if expected is None:
+            raise ConfigurationError(
+                {
+                    "element": (
+                        f"The domain's `identity_type` is `{identity_type}`. "
+                        "Use `string`, `integer` or `uuid`."
+                    )
+                }
+            )
         for element_cls, name, spec in _concrete_auto_fields(self._domain):
             python_type = unwrap_type(spec.python_type)
             if python_type not in expected:

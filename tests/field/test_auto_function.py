@@ -186,6 +186,18 @@ def test_auto_reuses_field_option_fit_checks(test_domain):
     assert str(auto_error.value) == str(field_error.value)
 
 
+def test_auto_accepts_a_pattern_on_a_str_annotation(test_domain):
+    class Customer(Aggregate):
+        key: str = auto(pattern=r"[A-Z]-[0-9]+")
+
+    test_domain.register(Customer)
+    assert fields(Customer)["key"].pattern == r"[A-Z]-[0-9]+"
+    assert Customer(key="C-1").key == "C-1"
+    with pytest.raises(ValidationError) as exc:
+        Customer(key="c-1")
+    assert "key" in exc.value.messages
+
+
 def test_auto_requires_an_annotation(test_domain):
     with pytest.raises(IncorrectUsageError) as exc:
 
