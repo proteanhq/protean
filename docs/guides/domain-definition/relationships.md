@@ -110,7 +110,7 @@ You can explicitly define reference fields for more control:
 --8<-- "guides/domain-definition/relationships/003/domain.py:entity"
 ```
 
-A `Reference` to the parent under another field name has to hold the link
+A `Reference` to the parent has to carry the parent's name and hold the link
 that the parent's field uses. Under `comments = HasMany("Comment")`, the
 declaration `article = Reference(Post)` holds the link `article_id`, and the
 parent loads its comments by `post_id`. `domain.init()` raises
