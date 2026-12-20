@@ -3,6 +3,7 @@
 The registry then resolves a construction and recognizes a repository query.
 """
 
+import ast
 from pathlib import Path
 
 import pytest
@@ -17,9 +18,11 @@ from protean.ir.analysis import (
     ReceiverRole,
     SourceProvider,
 )
+from protean.ir.analysis._repository_write_pairs import find_write_pairs
 from protean.ir.analysis.dataflow import MethodFlow
 from protean.ir.builder import IRBuilder
 from tests.ir.support import behavioral_domain
+from tests.ir.support import es_mixed_write_domain as mixed
 from tests.ir.support.behavioral_domain import behavior
 
 pytestmark = pytest.mark.no_test_domain
@@ -44,6 +47,53 @@ def order_domain():
 @pytest.fixture(scope="module")
 def view(order_domain):
     return IRBuilder(order_domain).view
+
+
+@pytest.fixture(scope="module")
+def mixed_view():
+    domain = Domain(name="ViewMixedWrites", root_path=".")
+    for element in (
+        mixed.Account,
+        mixed.Ledger,
+        mixed.Customer,
+        mixed.AccountSummary,
+        mixed.AccountOpened,
+    ):
+        domain.register(element)
+    handlers = (
+        mixed.ExclusiveBranchesHandler,
+        mixed.ExclusiveElifHandler,
+        mixed.ExclusiveMatchCasesHandler,
+        mixed.ConditionalExpressionHandler,
+        mixed.EarlyReturnHandler,
+        mixed.RaiseAfterMixHandler,
+        mixed.ReraisedMixHandler,
+        mixed.FinallyCallBeforeLaterWriteHandler,
+        mixed.LoopReturnsHandler,
+        mixed.WriteAfterBranchHandler,
+        mixed.BranchAfterWriteHandler,
+        mixed.LoopMixHandler,
+        mixed.CaughtExceptionMixHandler,
+        mixed.FinallyMixHandler,
+        mixed.SequentialOppositeConditionsHandler,
+        mixed.ExceptStarMixHandler,
+        mixed.ParticipatingWritesHandler,
+        mixed.FlowCoverageHandler,
+    )
+    for handler in handlers:
+        domain.register(handler)
+    domain.init(traverse=False)
+    yield IRBuilder(domain).view
+    domain.close()
+
+
+def _pair_element_names(view, handler, method="on_opened"):
+    pairs = view.repository_write_pairs(handler)
+    assert method in pairs
+    return {
+        frozenset(write.element_fqn.rsplit(".", 1)[-1] for write in pair)
+        for pair in pairs[method]
+    }
 
 
 class TestElementsToMethods:
@@ -147,6 +197,144 @@ class TestFilterCallSites:
         assert repr(active) == f"<FilterCallSite active line {active.location.line}>"
 
 
+class TestRepositoryWritePairs:
+    @pytest.mark.parametrize(
+        "handler",
+        [
+            mixed.ExclusiveBranchesHandler,
+            mixed.ExclusiveElifHandler,
+            mixed.ExclusiveMatchCasesHandler,
+            mixed.ConditionalExpressionHandler,
+            mixed.EarlyReturnHandler,
+            mixed.RaiseAfterMixHandler,
+            mixed.ReraisedMixHandler,
+            mixed.FinallyCallBeforeLaterWriteHandler,
+            mixed.LoopReturnsHandler,
+        ],
+        ids=[
+            "if-else",
+            "if-elif",
+            "match-cases",
+            "conditional-expression",
+            "early-return",
+            "uncaught-raise",
+            "handler-re-raises",
+            "finally-keeps-return-separate",
+            "loop-paths-return",
+        ],
+    )
+    def test_separate_runs_have_no_pair(self, mixed_view, handler):
+        assert _pair_element_names(mixed_view, handler) == set()
+
+    @pytest.mark.parametrize(
+        "handler",
+        [
+            mixed.WriteAfterBranchHandler,
+            mixed.BranchAfterWriteHandler,
+            mixed.LoopMixHandler,
+            mixed.CaughtExceptionMixHandler,
+            mixed.FinallyMixHandler,
+            mixed.SequentialOppositeConditionsHandler,
+            mixed.ExceptStarMixHandler,
+            mixed.ParticipatingWritesHandler,
+        ],
+        ids=[
+            "write-after-branch",
+            "branch-after-write",
+            "loop-iterations",
+            "caught-exception",
+            "finally-after-return",
+            "opposite-conditions",
+            "except-star-handlers",
+            "only-participating-writes",
+        ],
+    )
+    def test_one_normal_run_has_the_mixed_pair(self, mixed_view, handler):
+        assert _pair_element_names(mixed_view, handler) == {
+            frozenset({"Account", "Customer"})
+        }
+
+    @pytest.mark.parametrize(
+        "method",
+        [
+            "boolean_operands",
+            "while_else_writes",
+            "return_from_finally",
+            "with_writes",
+            "comprehension_writes",
+            "nested_comprehension_writes",
+            "guarded_match_writes",
+            "try_else_writes",
+            "continue_pairs_across_iterations",
+            "finally_preserves_break",
+            "call_after_write",
+            "assignment_writes",
+            "dictionary_writes",
+            "walrus_writes",
+            "assert_without_message",
+            "comparison_writes",
+            "return_write",
+        ],
+    )
+    def test_additional_shapes_have_a_mixed_pair(self, mixed_view, method):
+        pairs = _pair_element_names(mixed_view, mixed.FlowCoverageHandler, method)
+
+        assert frozenset({"Account", "Customer"}) in pairs
+
+    @pytest.mark.parametrize(
+        "method",
+        [
+            "break_skips_later_write",
+            "raise_after_both",
+            "dead_write",
+            "lambda_write_is_skipped",
+            "exceptionless_try",
+            "annotation_write_is_skipped",
+        ],
+    )
+    def test_additional_shapes_have_no_mixed_pair(self, mixed_view, method):
+        assert (
+            _pair_element_names(mixed_view, mixed.FlowCoverageHandler, method) == set()
+        )
+
+    def test_two_writes_on_one_line_map_by_column(self, mixed_view):
+        pairs = mixed_view.repository_write_pairs(mixed.FlowCoverageHandler)[
+            "same_line_writes"
+        ]
+
+        assert len(pairs) == 1
+        first, second = pairs[0]
+        assert first.location.line == second.location.line
+        assert first.location.col < second.location.col
+        assert {first.element_fqn, second.element_fqn} == {
+            f"{mixed.Account.__module__}.Account",
+            f"{mixed.Customer.__module__}.Customer",
+        }
+
+    def test_methods_without_writes_are_absent(self, mixed_view):
+        pairs = mixed_view.repository_write_pairs(mixed.FlowCoverageHandler)
+
+        assert pairs
+        assert "on_opened" not in pairs
+
+    def test_an_overdeep_expression_fails_open(self):
+        first = ast.Call(func=ast.Name(id="add"), args=[], keywords=[])
+        second = ast.Call(func=ast.Name(id="add"), args=[], keywords=[])
+        expression = ast.Tuple(elts=[first, second], ctx=ast.Load())
+        for _ in range(201):
+            expression = ast.UnaryOp(op=ast.Not(), operand=expression)
+        method = ast.FunctionDef(
+            name="deep",
+            args=ast.arguments(
+                posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]
+            ),
+            body=[ast.Expr(value=expression)],
+            decorator_list=[],
+        )
+
+        assert find_write_pairs(method, {first: 0, second: 1}) == ()
+
+
 class TestDataflowSurface:
     def test_method_flow_surfaces_dataflow_for_a_body(self, view):
         entry = view.element_class_entry(behavior.OrderRepository)
@@ -201,6 +389,7 @@ class TestFailOpen:
         assert view.element_methods(ghost) == ()
         assert view.element_facts(ghost) == {}
         assert view.filter_call_sites(ghost) == ()
+        assert view.repository_write_pairs(ghost) == {}
 
 
 class TestInternalSurface:

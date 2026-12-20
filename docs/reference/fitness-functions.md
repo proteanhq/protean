@@ -556,6 +556,25 @@ The rule reports two shapes:
    passes `asynchronous=False`, or passes no `asynchronous` argument or
    `asynchronous=None` while `command_processing` is `"sync"`.
 
+For the handler shape, the rule reports a method only when one run can make
+both writes. A normal run ends at the method's end or at a `return`. The rule
+drops a run that ends in an exception the method does not catch.
+
+The rule does not evaluate conditions. It therefore reports the following
+method. The two tests exclude each other at run time:
+
+```python
+# fragment
+if event.name:
+    current_domain.repository_for(Account).add(account)
+if not event.name:
+    current_domain.repository_for(Customer).add(customer)
+```
+
+Split the method to keep the writes on separate runs. For mutually exclusive
+conditions, add `ES_APPEND_MIXED_WITH_DATABASE_WRITE` to the handler's
+`suppress_checks`.
+
 A SQL event store with no `database_uri` shares the default database's
 transaction, so the rule reports nothing for it.
 

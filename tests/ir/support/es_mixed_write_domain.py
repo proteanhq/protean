@@ -93,6 +93,10 @@ class NotRegistered:
         self.account_id = account_id
 
 
+class SomeError(Exception):
+    """An exception the parsed handler shapes raise and catch."""
+
+
 class DepositHandler(CommandHandler, part_of=Account):
     @handle(Deposit)
     def deposit(self, command):
@@ -276,6 +280,395 @@ class CommandRepositoryHandler(EventHandler, part_of=Account):
     def on_opened(self, event):
         current_domain.repository_for(Account).add(Account(name=event.name))
         current_domain.repository_for(Deposit).add(Deposit(account_id=event.account_id))
+
+
+class ExclusiveBranchesHandler(EventHandler, part_of=Account):
+    """Negative: ``if`` and ``else`` add different kinds on exclusive runs."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        if event.name:
+            current_domain.repository_for(Account).add(Account(name=event.name))
+        else:
+            current_domain.repository_for(Customer).add(Customer(name=event.name))
+
+
+class ExclusiveElifHandler(EventHandler, part_of=Account):
+    """Negative: ``if`` and ``elif`` add different kinds on exclusive runs."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        if event.name == "account":
+            current_domain.repository_for(Account).add(Account(name=event.name))
+        elif event.name == "customer":
+            current_domain.repository_for(Customer).add(Customer(name=event.name))
+
+
+class ExclusiveMatchCasesHandler(EventHandler, part_of=Account):
+    """Negative: two ``case`` bodies add different kinds on exclusive runs."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        match event.name:
+            case "account":
+                current_domain.repository_for(Account).add(Account(name=event.name))
+            case "customer":
+                current_domain.repository_for(Customer).add(Customer(name=event.name))
+
+
+class ConditionalExpressionHandler(EventHandler, part_of=Account):
+    """Negative: a conditional expression evaluates only one write."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        (
+            current_domain.repository_for(Account).add(Account(name=event.name))
+            if event.name
+            else current_domain.repository_for(Customer).add(Customer(name=event.name))
+        )
+
+
+class EarlyReturnHandler(EventHandler, part_of=Account):
+    """Negative: the Account branch returns before the Customer write."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        if event.name:
+            current_domain.repository_for(Account).add(Account(name=event.name))
+            return
+        current_domain.repository_for(Customer).add(Customer(name=event.name))
+
+
+class RaiseAfterMixHandler(EventHandler, part_of=Account):
+    """Negative: the only run with both writes raises."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        current_domain.repository_for(Account).add(Account(name=event.name))
+        if event.name:
+            current_domain.repository_for(Customer).add(Customer(name=event.name))
+            raise SomeError
+
+
+class ReraisedMixHandler(EventHandler, part_of=Account):
+    """Negative: the caught run adds Customer and re-raises."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        try:
+            current_domain.repository_for(Account).add(Account(name=event.name))
+        except SomeError:
+            current_domain.repository_for(Customer).add(Customer(name=event.name))
+            raise
+
+
+class FinallyCallBeforeLaterWriteHandler(EventHandler, part_of=Account):
+    """Negative: a call in ``finally`` does not merge the return and normal paths."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        try:
+            if event.name:
+                current_domain.repository_for(Account).add(Account(name=event.name))
+                return
+        finally:
+            event.name.strip()
+        current_domain.repository_for(Customer).add(Customer(name=event.name))
+
+
+class LoopReturnsHandler(EventHandler, part_of=Account):
+    """Negative: every non-empty loop path returns after one kind of write."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        for name in event.name:
+            if name:
+                current_domain.repository_for(Account).add(Account(name=name))
+                return
+            current_domain.repository_for(Customer).add(Customer(name=name))
+            return
+
+
+class WriteAfterBranchHandler(EventHandler, part_of=Account):
+    """Positive: Customer is also written after the Account branch."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        if event.name:
+            current_domain.repository_for(Account).add(Account(name=event.name))
+        current_domain.repository_for(Customer).add(Customer(name=event.name))
+
+
+class BranchAfterWriteHandler(EventHandler, part_of=Account):
+    """Positive: Customer is written before the Account branch."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        current_domain.repository_for(Customer).add(Customer(name=event.name))
+        if event.name:
+            current_domain.repository_for(Account).add(Account(name=event.name))
+
+
+class LoopMixHandler(EventHandler, part_of=Account):
+    """Positive: writes in exclusive loop branches can share later iterations."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        for name in event.name:
+            if name:
+                current_domain.repository_for(Account).add(Account(name=name))
+            else:
+                current_domain.repository_for(Customer).add(Customer(name=name))
+
+
+class CaughtExceptionMixHandler(EventHandler, part_of=Account):
+    """Positive: the handler adds Account after the Customer write raises."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        try:
+            current_domain.repository_for(Customer).add(Customer(name=event.name))
+        except SomeError:
+            current_domain.repository_for(Account).add(Account(name=event.name))
+
+
+class FinallyMixHandler(EventHandler, part_of=Account):
+    """Positive: ``finally`` adds Customer on the returned Account path."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        try:
+            current_domain.repository_for(Account).add(Account(name=event.name))
+            return
+        finally:
+            current_domain.repository_for(Customer).add(Customer(name=event.name))
+
+
+class SequentialOppositeConditionsHandler(EventHandler, part_of=Account):
+    """Positive: opposite tests are independent when conditions are not evaluated."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        if event.name:
+            current_domain.repository_for(Account).add(Account(name=event.name))
+        if not event.name:
+            current_domain.repository_for(Customer).add(Customer(name=event.name))
+
+
+class ExceptStarMixHandler(EventHandler, part_of=Account):
+    """Positive: several ``except*`` handlers can run in written order."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        try:
+            raise SomeError
+        except* ValueError:
+            current_domain.repository_for(Account).add(Account(name=event.name))
+        except* TypeError:
+            current_domain.repository_for(Customer).add(Customer(name=event.name))
+
+
+class ParticipatingWritesHandler(EventHandler, part_of=Account):
+    """Positive: Ledger does not participate in the Account and Customer pair."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        if event.name:
+            current_domain.repository_for(Account).add(Account(name=event.name))
+            current_domain.repository_for(Customer).add(Customer(name=event.name))
+        else:
+            current_domain.repository_for(Ledger).add(Ledger(name=event.name))
+
+
+class FlowCoverageHandler(EventHandler, part_of=Account):
+    """Additional parsed shapes for the repository-write pair query."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        pass
+
+    def boolean_operands(self, flag):
+        """Positive: both operands of a short-circuit expression can run."""
+        flag and current_domain.repository_for(Account).add(Account(name="a"))
+        flag and current_domain.repository_for(Customer).add(Customer(name="c"))
+        return flag and (
+            current_domain.repository_for(Account).add(Account(name="a"))
+            and current_domain.repository_for(Customer).add(Customer(name="c"))
+        )
+
+    def break_skips_later_write(self, flag):
+        """Negative: every non-empty loop path breaks before another iteration."""
+        for name in flag:
+            if name:
+                current_domain.repository_for(Account).add(Account(name=name))
+                break
+            current_domain.repository_for(Customer).add(Customer(name=name))
+            break
+
+    def while_else_writes(self, flag):
+        """Positive: normal loop exhaustion runs the database-writing else."""
+        while flag:
+            current_domain.repository_for(Account).add(Account(name="a"))
+            if flag == "stop":
+                break
+        else:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def return_from_finally(self, flag):
+        """Positive: a return in finally turns an exception into a normal exit."""
+        try:
+            current_domain.repository_for(Account).add(Account(name="a"))
+            raise SomeError
+        finally:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+            return flag  # noqa: B012 - the query must model this deliberate override
+
+    def with_writes(self, flag):
+        """Positive: a with body is a plain block."""
+        with flag:
+            current_domain.repository_for(Account).add(Account(name="a"))
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def comprehension_writes(self, flag):
+        """Positive: a comprehension condition and element can both run."""
+        return [
+            current_domain.repository_for(Account).add(Account(name=name))
+            for name in flag
+            if current_domain.repository_for(Customer).add(Customer(name=name))
+        ]
+
+    def nested_comprehension_writes(self, flag):
+        """Positive: nested generators and a dict element share one run."""
+        return {
+            current_domain.repository_for(Account).add(Account(name=name)): (
+                current_domain.repository_for(Customer).add(Customer(name=other))
+            )
+            for name in flag
+            for other in name
+        }
+
+    def guarded_match_writes(self, flag):
+        """Positive: a case body can run after its guarded database write."""
+        match flag:
+            case str() if current_domain.repository_for(Customer).add(
+                Customer(name=flag)
+            ):
+                current_domain.repository_for(Account).add(Account(name=flag))
+
+    def try_else_writes(self, flag):
+        """Positive: the else block runs after the event-sourced try body."""
+        try:
+            current_domain.repository_for(Account).add(Account(name="a"))
+        except SomeError:
+            pass
+        else:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def continue_pairs_across_iterations(self, flag):
+        """Positive: a continue feeds the next iteration's other write."""
+        for name in flag:
+            if name:
+                current_domain.repository_for(Account).add(Account(name=name))
+                continue
+            current_domain.repository_for(Customer).add(Customer(name=name))
+
+    def finally_preserves_break(self, flag):
+        """Positive: finally adds Customer before the Account break exits."""
+        for name in flag:
+            try:
+                current_domain.repository_for(Account).add(Account(name=name))
+                break
+            finally:
+                current_domain.repository_for(Customer).add(Customer(name=name))
+
+    def call_after_write(self, flag):
+        """Positive: a later plain call can enter the mixed exception handler."""
+        try:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+            flag.strip()
+        except SomeError:
+            current_domain.repository_for(Account).add(Account(name="a"))
+
+    def raise_after_both(self, flag):
+        """Negative: an unconditional raise leaves no normal mixed run."""
+        current_domain.repository_for(Account).add(Account(name="a"))
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+        raise SomeError
+
+    def dead_write(self, flag):
+        """Negative: a write after a return is unreachable."""
+        current_domain.repository_for(Account).add(Account(name="a"))
+        return flag
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def same_line_writes(self, flag):
+        """Positive: source columns distinguish two writes on one line."""
+        accounts = current_domain.repository_for(Account)
+        customers = current_domain.repository_for(Customer)
+        (accounts.add(Account()), customers.add(Customer()))
+
+    def assignment_writes(self, flag):
+        """Positive: calls in assignment forms retain evaluation order."""
+        account = current_domain.repository_for(Account).add(Account(name="a"))
+        account: object = current_domain.repository_for(Account).add(account)
+        flag += current_domain.repository_for(Customer).add(Customer(name="c"))
+        del flag[current_domain.repository_for(Account).add(Account(name="a"))]
+        assert current_domain.repository_for(Customer).add(Customer(name="c")), (
+            current_domain.repository_for(Account).add(Account(name="a"))
+        )
+
+    def annotation_write_is_skipped(self, flag):
+        """Negative: Python does not evaluate a local variable annotation."""
+        account: current_domain.repository_for(Customer).add(Customer(name="c")) = (
+            Account(name="a")
+        )
+        current_domain.repository_for(Account).add(account)
+
+    def dictionary_writes(self, flag):
+        """Positive: dictionary keys and values are evaluated in order."""
+        return {
+            current_domain.repository_for(Account).add(Account(name="a")): (
+                current_domain.repository_for(Customer).add(Customer(name="c"))
+            )
+        }
+
+    def walrus_writes(self, flag):
+        """Positive: a named expression evaluates its value."""
+        return (
+            (_ := current_domain.repository_for(Account).add(Account(name="a"))),
+            current_domain.repository_for(Customer).add(Customer(name="c")),
+        )
+
+    def assert_without_message(self, flag):
+        """Positive: a message-less assert falls through to the next write."""
+        assert current_domain.repository_for(Account).add(Account(name="a"))
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def exceptionless_try(self, flag):
+        """Negative: no call or raise in the try body can enter its handler."""
+        try:
+            pass
+        except SomeError:
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+        current_domain.repository_for(Account).add(Account(name="a"))
+
+    def comparison_writes(self, flag):
+        """Positive: both comparators of a chained comparison can run."""
+        return (
+            current_domain.repository_for(Account).add(Account(name="a"))
+            < flag
+            < current_domain.repository_for(Customer).add(Customer(name="c"))
+        )
+
+    def lambda_write_is_skipped(self, flag):
+        """Negative: the query does not enter a nested lambda."""
+        current_domain.repository_for(Account).add(Account(name="a"))
+        return lambda: current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def return_write(self, flag):
+        """Positive: a return expression runs before the normal return exit."""
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+        return current_domain.repository_for(Account).add(Account(name="a"))
 
 
 # Subscribers.

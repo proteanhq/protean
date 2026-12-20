@@ -40,6 +40,7 @@ from protean.ir.analysis import (
     CallFact,
     ElementIndex,
     ReceiverRole,
+    RepositoryWrite,
     SourceProvider,
 )
 from protean.ir.analysis.symbols import names_bound_by, names_rebound_through_global
@@ -3908,8 +3909,8 @@ class IRBuilder:
         """Report ES_APPEND_MIXED_WITH_DATABASE_WRITE for a mix the commit refuses.
 
         The rule runs only when the event store commits on its own connection.
-        It reports a handler method that adds an event-sourced aggregate and
-        also adds a state-based aggregate or a projection through
+        It reports a handler method only when one run adds an event-sourced
+        aggregate and also adds a state-based aggregate or a projection through
         ``current_domain.repository_for``. It also reports an idempotent
         subscriber method that processes, in its own Unit of Work, a command an
         event-sourced aggregate handles. Only calls the view resolves count,
@@ -3950,22 +3951,10 @@ class IRBuilder:
     def _report_mixed_handler_writes(
         self, element_fqn: str, cls: type, writable: dict[str, Any]
     ) -> None:
-        """Report each method of a handler that adds both kinds of element."""
-        # Method name -> (event-sourced FQNs, database-written FQNs), each in
-        # source order with no repeats.
-        by_method: dict[str, tuple[list[str], list[str]]] = {}
-        for write in self.view.repository_writes(cls):
-            target = writable.get(write.element_fqn)
-            if target is None:
-                continue
-            sourced, stored = by_method.setdefault(write.method_name, ([], []))
-            bucket = (
-                sourced if getattr(target.meta_, "is_event_sourced", False) else stored
-            )
-            if write.element_fqn not in bucket:
-                bucket.append(write.element_fqn)
-
-        for method_name, (sourced, stored) in by_method.items():
+        """Report each method with a run that adds both kinds of element."""
+        for method_name, pairs in self.view.repository_write_pairs(cls).items():
+            participating = self._mixed_write_participants(pairs, writable)
+            sourced, stored = self._mixed_write_buckets(participating, writable)
             if not sourced or not stored:
                 continue
             appended = ", ".join(
@@ -3983,6 +3972,43 @@ class IRBuilder:
                     f"aggregate per Unit of Work.",
                 )
             )
+
+    @staticmethod
+    def _mixed_write_participants(
+        pairs: tuple[tuple[RepositoryWrite, RepositoryWrite], ...],
+        writable: dict[str, Any],
+    ) -> set[RepositoryWrite]:
+        """Keep writes in pairs that mix event-sourced and database elements."""
+        participating: set[RepositoryWrite] = set()
+        for first, second in pairs:
+            first_target = writable.get(first.element_fqn)
+            second_target = writable.get(second.element_fqn)
+            if first_target is None or second_target is None:
+                continue
+            first_sourced = getattr(first_target.meta_, "is_event_sourced", False)
+            second_sourced = getattr(second_target.meta_, "is_event_sourced", False)
+            if first_sourced != second_sourced:
+                participating.update((first, second))
+        return participating
+
+    @staticmethod
+    def _mixed_write_buckets(
+        participating: set[RepositoryWrite], writable: dict[str, Any]
+    ) -> tuple[list[str], list[str]]:
+        """Group participating element FQNs in source order without repeats."""
+        sourced: list[str] = []
+        stored: list[str] = []
+        for write in sorted(
+            participating,
+            key=lambda write: (write.location.line, write.location.col),
+        ):
+            target = writable[write.element_fqn]
+            bucket = (
+                sourced if getattr(target.meta_, "is_event_sourced", False) else stored
+            )
+            if write.element_fqn not in bucket:
+                bucket.append(write.element_fqn)
+        return sourced, stored
 
     def _report_idempotent_subscriber_processes(
         self, element_fqn: str, cls: type
