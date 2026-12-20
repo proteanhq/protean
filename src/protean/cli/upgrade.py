@@ -108,8 +108,9 @@ def upgrade(
     The command reads the source and imports none of it. It rewrites each
     element decorator, element call such as ``domain.aggregate(Order)``,
     ``register()`` call that passes options or sits in the domain's folder,
-    ``register_database_model()`` call and ``Base*`` name in place, and lists
-    each form it leaves unchanged.
+    ``register_database_model()`` call, ``Base*`` name and type-named field
+    function in place, and lists each form it leaves unchanged. Behaviour
+    findings report field changes without changing the rewrite's exit code.
 
     With --check, the command lists each old form with its fix, and each file
     it cannot parse or read, and writes no file. With --check and --domain, it
@@ -119,7 +120,7 @@ def upgrade(
     Exit codes:
       0: nothing left to change, or info findings only
       1: an old form, a form left unchanged, a file that does not read or
-         parse, a warning finding, or a check that could not complete
+         parse, a warning readiness finding, or a check that could not complete
          (CHECK_FAILED)
       2: usage or environment error, such as a bad option, a missing path or,
          when the tree holds no old form and every file reads and parses, a
@@ -182,6 +183,9 @@ def _rewrite(path: Path) -> None:
         typer.echo(f"rewrote {display_path(result.path)}")
     for form in left:
         typer.echo(form.line)
+    behaviour = [form for result in results for form in result.forms if form.behaviour]
+    for form in behaviour:
+        typer.echo(form.line)
     typer.echo(f"{len(written)} file(s) rewritten, {len(left)} form(s) left unchanged")
     if left:
         raise typer.Exit(code=EXIT_FAILURE)
@@ -199,7 +203,12 @@ def _check(
     loaded = None
     if domain is not None:
         loaded = _checked_readiness(
-            ctx, path, domain, forms, opportunities, pinned_version
+            ctx,
+            path,
+            domain,
+            [form for form in forms if not form.behaviour],
+            opportunities,
+            pinned_version,
         )
     findings = loaded[1] if loaded else []
     if format == "json":
@@ -209,12 +218,17 @@ def _check(
     else:
         for form in forms:
             typer.echo(form.line)
+        old_forms = [form for form in forms if not form.behaviour]
         typer.echo(
-            f"{len(forms)} old form(s) found" if forms else "No old forms found."
+            f"{len(old_forms)} old form(s) found"
+            if old_forms
+            else "No old forms found."
         )
         if loaded is not None:
             _print_rich(loaded[0].name, findings)
-    if forms or any(f.level == "warning" for f in findings):
+    if any(not form.behaviour for form in forms) or any(
+        f.level == "warning" for f in findings
+    ):
         raise typer.Exit(code=EXIT_FAILURE)
 
 

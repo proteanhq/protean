@@ -1,0 +1,258 @@
+"""Resolve annotation names and Enum declarations for the field-form pass."""
+
+from __future__ import annotations
+
+import ast
+from dataclasses import dataclass
+from pathlib import Path
+
+from protean.upgrade_rewrite.class_form import ModuleContext
+from protean.upgrade_rewrite.imports import ImportChanges
+from protean.upgrade_rewrite.source import SourceFile
+
+
+@dataclass
+class EnumInfo:
+    """An Enum class the source resolver can read."""
+
+    annotation: str
+    members: dict[str, object]
+
+
+class TypeNames:
+    """Write standard types through the bindings a module already has."""
+
+    def __init__(
+        self, module: ModuleContext, cls: ast.ClassDef, changes: ImportChanges
+    ) -> None:
+        self.module = module
+        self.cls = cls
+        self.changes = changes
+
+    def scalar(self, kind: str) -> str:
+        """Return the annotation for a scalar field kind."""
+        simple = {
+            "String": "str",
+            "Text": "str",
+            "Integer": "int",
+            "Float": "float",
+            "Boolean": "bool",
+        }
+        if kind in simple:
+            return simple[kind]
+        if kind == "Decimal":
+            return self._standard("decimal", "Decimal")
+        if kind == "Date":
+            return self._standard("datetime", "date")
+        if kind == "DateTime":
+            return self._standard("datetime", "datetime")
+        raise ValueError(f"no scalar annotation for {kind}")
+
+    def any(self) -> str:
+        """Return the module's preferred spelling of ``typing.Any``."""
+        scope = self.module.scope
+        imported = [
+            local
+            for local, (module, level, name) in scope.imported.items()
+            if module == "typing" and not level and name == "Any"
+        ]
+        if imported:
+            return imported[0]
+        bound = self._module_binding("typing")
+        if bound is not None:
+            return f"{bound}.Any"
+        if not self._class_binds("Any"):
+            self.changes.require("typing", "Any")
+            return "Any"
+        self.changes.plain.add("typing")
+        return "typing.Any"
+
+    def _standard(self, module: str, name: str) -> str:
+        scope = self.module.scope
+        imported = [
+            local
+            for local, (imported_module, level, imported_name) in scope.imported.items()
+            if imported_module == module and not level and imported_name == name
+        ]
+        if imported:
+            return imported[0]
+        bound = self._module_binding(module)
+        if bound is not None:
+            return f"{bound}.{name}"
+        if self._class_binds(module):
+            self.changes.require(module, name)
+            return name
+        self.changes.plain.add(module)
+        return f"{module}.{name}"
+
+    def _module_binding(self, module: str) -> str | None:
+        """Return an existing local binding of ``module`` that the class does not shadow."""
+        return next(
+            (
+                local
+                for local, imported in self.module.scope.modules.items()
+                if imported == module and not self._class_binds(local)
+            ),
+            None,
+        )
+
+    def _class_binds(self, name: str) -> bool:
+        for statement in self.cls.body:
+            if (
+                isinstance(
+                    statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+                )
+                and statement.name == name
+            ):
+                return True
+            targets: list[ast.AST] = []
+            if isinstance(statement, ast.Assign):
+                targets = list(statement.targets)
+            elif isinstance(statement, (ast.AnnAssign, ast.AugAssign)):
+                targets = [statement.target]
+            if any(
+                isinstance(node, ast.Name) and node.id == name
+                for target in targets
+                for node in ast.walk(target)
+            ):
+                return True
+        return False
+
+
+class EnumResolver:
+    """Read Enum classes without importing application code."""
+
+    def __init__(self, module: ModuleContext) -> None:
+        self.module = module
+
+    def resolve(self, expression: ast.expr) -> EnumInfo | None:
+        """Return the Enum declaration ``expression`` resolves to."""
+        annotation = self.module.source.segment(expression)
+        found = self._class(expression)
+        if found is None:
+            return None
+        _source, cls = found
+        members = {}
+        for statement in cls.body:
+            if not isinstance(statement, ast.Assign) or len(statement.targets) != 1:
+                continue
+            target = statement.targets[0]
+            if not isinstance(target, ast.Name):
+                continue
+            try:
+                value = ast.literal_eval(statement.value)
+            except (ValueError, TypeError):
+                continue
+            members[target.id] = value
+        return EnumInfo(annotation, members)
+
+    def _class(self, expression: ast.expr) -> tuple[SourceFile, ast.ClassDef] | None:
+        if isinstance(expression, ast.Name):
+            local = next(
+                (
+                    statement
+                    for statement in self.module.source.tree.body
+                    if isinstance(statement, ast.ClassDef)
+                    and statement.name == expression.id
+                    and _is_enum(statement)
+                ),
+                None,
+            )
+            if local is not None:
+                return self.module.source, local
+            imported = self.module.scope.imported.get(expression.id)
+            if imported is None:
+                return None
+            module, level, name = imported
+            file = self.module.project.resolve_import(
+                self.module.source.path, module, level
+            )
+            return self._in_file(file, name, frozenset()) if file else None
+        parts = _dotted(expression)
+        if len(parts) < 2:
+            return None
+        root, *path = parts
+        class_name = path.pop()
+        module_path = self._module_path(root, path)
+        if module_path is None:
+            return None
+        file = self.module.project.resolve_import(
+            self.module.source.path, module_path, 0
+        )
+        return self._in_file(file, class_name, frozenset()) if file else None
+
+    def _module_path(self, root: str, path: list[str]) -> str | None:
+        if root in self.module.scope.modules:
+            base = self.module.scope.modules[root]
+        else:
+            imported = self.module.scope.imported.get(root)
+            if imported is None or imported[1]:
+                return None
+            module, _, name = imported
+            base = ".".join(part for part in (module, name) if part)
+        return ".".join([base, *path])
+
+    def _in_file(
+        self, file: Path, name: str, seen: frozenset[tuple[Path, str]]
+    ) -> tuple[SourceFile, ast.ClassDef] | None:
+        source = self.module.project.parse(file).source
+        key = (file, name)
+        if source is None or key in seen:
+            return None
+        cls = _enum_in_source(source, name)
+        if cls is not None:
+            return source, cls
+        origin = self._reexported(source, name)
+        if origin is None:
+            return None
+        target, imported_name = origin
+        return self._in_file(target, imported_name, seen | {key})
+
+    def _reexported(self, source: SourceFile, name: str) -> tuple[Path, str] | None:
+        """Return the module and name whose import re-exports ``name``."""
+        for statement in source.tree.body:
+            if not isinstance(statement, ast.ImportFrom):
+                continue
+            for alias in statement.names:
+                if (alias.asname or alias.name) != name:
+                    continue
+                target = self.module.project.resolve_import(
+                    source.path, statement.module, statement.level
+                )
+                if target is not None:
+                    return target, alias.name
+        return None
+
+
+def _enum_in_source(source: SourceFile, name: str) -> ast.ClassDef | None:
+    """Return the readable Enum declaration called ``name`` in ``source``."""
+    return next(
+        (
+            statement
+            for statement in source.tree.body
+            if isinstance(statement, ast.ClassDef)
+            and statement.name == name
+            and _is_enum(statement)
+        ),
+        None,
+    )
+
+
+def _is_enum(cls: ast.ClassDef) -> bool:
+    names = set()
+    for base in cls.bases:
+        parts = _dotted(base)
+        if parts:
+            names.add(parts[-1])
+    return bool(names & {"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"})
+
+
+def _dotted(node: ast.AST) -> list[str]:
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if isinstance(node, ast.Name):
+        parts.append(node.id)
+        return parts[::-1]
+    return []

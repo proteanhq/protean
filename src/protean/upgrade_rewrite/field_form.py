@@ -1,0 +1,900 @@
+"""Rewrite type-named field functions as annotations and ``field()`` calls."""
+
+from __future__ import annotations
+
+import ast
+import json
+from dataclasses import dataclass, field
+
+from protean.upgrade_rewrite import findings as codes
+from protean.upgrade_rewrite.class_form import ModuleContext
+from protean.upgrade_rewrite.field_defaults import DefaultSorter
+from protean.upgrade_rewrite.field_types import EnumInfo, EnumResolver, TypeNames
+from protean.upgrade_rewrite.findings import OldForm, old_form
+from protean.upgrade_rewrite.forms import collect
+from protean.upgrade_rewrite.imports import ImportChanges
+from protean.upgrade_rewrite.source import Edit
+
+SCALARS = {
+    "String",
+    "Text",
+    "Integer",
+    "Float",
+    "Decimal",
+    "Boolean",
+    "Date",
+    "DateTime",
+}
+SUPPORTED = {*SCALARS, "Status", "List", "Dict"}
+OTHER_FIELDS = {
+    "Auto",
+    "Custom",
+    "HasMany",
+    "HasOne",
+    "Identifier",
+    "Reference",
+    "ValueObject",
+    "ValueObjectFromEntity",
+    "ValueObjectList",
+}
+FIELD_KINDS = SUPPORTED | OTHER_FIELDS
+FIELD_MODULES = {
+    "protean.fields",
+    "protean.fields.basic",
+    "protean.fields.simple",
+    "protean.fields.containers",
+}
+POSITIONAL = {
+    "String": ("max_length", "min_length", "sanitize"),
+    "Text": ("sanitize",),
+    "Integer": ("min_value", "max_value"),
+    "Float": ("min_value", "max_value"),
+    "Decimal": ("min_value", "max_value", "precision", "scale"),
+    "Status": ("enum_cls",),
+    "List": ("content_type",),
+    "Dict": ("value_type",),
+}
+ALLOWED_OPTIONS = {
+    "choices",
+    "default",
+    "default_factory",
+    "deprecated",
+    "description",
+    "error_messages",
+    "frozen",
+    "greater_than",
+    "init",
+    "less_than",
+    "max_length",
+    "max_value",
+    "min_length",
+    "min_value",
+    "pattern",
+    "pickled",
+    "precision",
+    "referenced_as",
+    "renamed_from",
+    "required",
+    "sanitize",
+    "scale",
+    "transitions",
+    "unique",
+    "validators",
+    "identifier",
+    "auto_now",
+    "auto_now_add",
+}
+CHECK_OPTIONS = {
+    "choices",
+    "frozen",
+    "greater_than",
+    "less_than",
+    "max_length",
+    "max_value",
+    "min_length",
+    "min_value",
+    "pattern",
+    "precision",
+    "scale",
+    "transitions",
+    "unique",
+}
+LEAVE_OPTIONS = {"identifier", "auto_now", "auto_now_add", "referenced_as"}
+
+
+@dataclass
+class _Call:
+    kind: str
+    call: ast.Call
+    statement: ast.stmt
+    cls: ast.ClassDef | None
+    target: str | None
+
+
+@dataclass
+class _Option:
+    name: str
+    value: ast.expr | None = None
+    rendered: str | None = None
+
+    def source(self, module: ModuleContext) -> str:
+        if self.rendered is not None:
+            return self.rendered
+        assert self.value is not None
+        return module.source.segment(self.value)
+
+
+@dataclass
+class _Result:
+    changes: ImportChanges = field(default_factory=ImportChanges)
+    text: str | None = None
+    reason: str | None = None
+    uses_field: bool = False
+    behaviours: list[tuple[str, str]] = field(default_factory=list)
+
+
+class FieldFormPass:
+    """Rewrite old field calls directly declared in class bodies."""
+
+    def run(
+        self, module: ModuleContext
+    ) -> tuple[list[Edit], list[OldForm], ImportChanges]:
+        """Return statement edits, findings and import changes for one module."""
+        return _Rewriter(module).run()
+
+
+class _Rewriter:
+    def __init__(self, module: ModuleContext) -> None:
+        self.module = module
+        self.source = module.source
+        self.changes = ImportChanges()
+        self.edits: list[Edit] = []
+        self.forms: list[OldForm] = []
+        self.rewritten: list[_Call] = []
+
+    def run(self) -> tuple[list[Edit], list[OldForm], ImportChanges]:
+        needs_field = False
+        for site in self._calls():
+            if site.cls is None or site.target is None:
+                self._leave(site, _shared_type_reason())
+                continue
+            result = _Statement(self.module, site).run()
+            if result.text is not None and result.uses_field and self._field_clash():
+                self._leave(site, _field_clash_reason())
+                continue
+            if result.text is None:
+                self._leave(
+                    site, result.reason or "Left unchanged: rewrite this field by hand."
+                )
+                continue
+            self.edits.append(
+                Edit(
+                    self.source.start(site.statement),
+                    self.source.end(site.statement),
+                    result.text,
+                )
+            )
+            self.rewritten.append(site)
+            self.changes.extend(result.changes)
+            needs_field = needs_field or result.uses_field
+            self.forms.append(self._form(site, codes.OLD_FIELD_FUNCTION, result.text))
+            for code, fix in result.behaviours:
+                self.forms.append(self._form(site, code, fix, behaviour=True))
+        if needs_field:
+            self.changes.require("protean.fields", "field")
+        if self.rewritten:
+            self._remove_imports()
+        self.forms.sort(
+            key=lambda form: (_line(form), form.behaviour, form.finding.code)
+        )
+        return self.edits, self.forms, self.changes
+
+    def _calls(self) -> list[_Call]:
+        found: list[_Call] = []
+
+        def visit(node: ast.AST) -> None:
+            if isinstance(node, ast.Call):
+                kind = resolve_field(self.module, node.func)
+                if kind is not None:
+                    if kind in SUPPORTED:
+                        found.append(self._site(node, kind))
+                    return
+            for child in ast.iter_child_nodes(node):
+                visit(child)
+
+        visit(self.source.tree)
+        return found
+
+    def _site(self, call: ast.Call, kind: str) -> _Call:
+        statement = self.source.parents.get(call)
+        while statement is not None and not isinstance(statement, ast.stmt):
+            statement = self.source.parents.get(statement)
+        assert isinstance(statement, ast.stmt)
+        parent = self.source.parents.get(statement)
+        cls = parent if isinstance(parent, ast.ClassDef) else None
+        target = None
+        if isinstance(statement, ast.Assign) and statement.value is call:
+            if len(statement.targets) == 1 and isinstance(
+                statement.targets[0], ast.Name
+            ):
+                target = statement.targets[0].id
+        elif (
+            isinstance(statement, ast.AnnAssign)
+            and isinstance(statement.target, ast.Name)
+            and (
+                statement.value is call
+                or (statement.value is None and statement.annotation is call)
+            )
+        ):
+            target = statement.target.id
+        if cls is None:
+            target = None
+        return _Call(kind, call, statement, cls, target)
+
+    def _field_clash(self) -> bool:
+        imported = self.module.scope.imported.get("field")
+        if imported is not None:
+            return imported != ("protean.fields", 0, "field")
+        return (
+            "field" in self.module.scope.module_names
+            or "field" in self.module.scope.modules
+        )
+
+    def _remove_imports(self) -> None:
+        spans = [
+            (self.source.start(site.statement), self.source.end(site.statement))
+            for site in self.rewritten
+        ]
+        remaining = {
+            node.id
+            for node in ast.walk(self.source.tree)
+            if isinstance(node, ast.Name)
+            and isinstance(node.ctx, ast.Load)
+            and not any(start <= self.source.start(node) < end for start, end in spans)
+        }
+        for statement in self.source.tree.body:
+            if (
+                not isinstance(statement, ast.ImportFrom)
+                or statement.module not in FIELD_MODULES
+            ):
+                continue
+            for alias in statement.names:
+                if (
+                    alias.name in SUPPORTED
+                    and (alias.asname or alias.name) not in remaining
+                ):
+                    self.changes.discard(statement.module, alias.name)
+
+    def _leave(self, site: _Call, reason: str) -> None:
+        self.forms.append(self._form(site, codes.OLD_FIELD_FUNCTION, reason, left=True))
+
+    def _form(
+        self,
+        site: _Call,
+        code: str,
+        remediation: str,
+        *,
+        left: bool = False,
+        behaviour: bool = False,
+    ) -> OldForm:
+        return old_form(
+            code,
+            self.source.path,
+            site.statement.lineno,
+            detail=self.source.segment(site.statement),
+            remediation=remediation,
+            left=left,
+            behaviour=behaviour,
+        )
+
+
+class _Statement:
+    def __init__(self, module: ModuleContext, site: _Call) -> None:
+        self.module = module
+        self.site = site
+        self.source = module.source
+        self.result = _Result()
+        assert site.cls is not None
+        self.types = TypeNames(module, site.cls, self.result.changes)
+        self.enums = EnumResolver(module)
+        self.defaults = DefaultSorter(module)
+        self.options: list[_Option] = []
+        self.by_name: dict[str, ast.expr] = {}
+        self.enum: EnumInfo | None = None
+        self.item_type: str | None = None
+        self.required = False
+        self.has_default = False
+        self.default_text: str | None = None
+        self.default_factory = False
+        self.annotation = ""
+
+    def run(self) -> _Result:
+        if self.site.kind not in SUPPORTED:
+            self.result.reason = _other_field_reason(self.site.kind)
+            return self.result
+        reason = self._arguments()
+        if reason:
+            return self._leave(reason)
+        reason = self._early_guard()
+        if reason:
+            return self._leave(reason)
+        reason = self._set_enum()
+        if reason:
+            return self._leave(reason)
+        reason = self._set_annotation()
+        if reason:
+            return self._leave(reason)
+        reason = self._set_default()
+        if reason:
+            return self._leave(reason)
+        return self._render()
+
+    def _arguments(self) -> str | None:
+        options, reason = self._bind_arguments()
+        if reason:
+            return reason
+        self.options = options
+        self.by_name = {
+            option.name: option.value for option in options if option.value is not None
+        }
+        if len(self.by_name) != len(options):
+            return "Left unchanged: the call repeats an argument. Write the new field statement by hand."
+        present = {option.name for option in options}
+        factory = self.by_name.get("default_factory")
+        if (
+            "default" in present
+            and factory is not None
+            and not (isinstance(factory, ast.Constant) and factory.value is None)
+        ):
+            return "Left unchanged: the call declares both `default=` and `default_factory=`. Keep one, then write the new field statement by hand."
+        forbidden = present & LEAVE_OPTIONS
+        if forbidden:
+            name = min(forbidden)
+            return f"Left unchanged: `{name}` needs its own rewrite. Write the new field statement by hand."
+        unknown = present - ALLOWED_OPTIONS - {"enum_cls", "content_type", "value_type"}
+        if unknown:
+            name = min(unknown)
+            return f"Left unchanged: `field()` does not declare `{name}`. Write the new field statement by hand."
+        required = self.by_name.get("required")
+        if required is not None and not isinstance(required, ast.Constant):
+            return "Left unchanged: the pass cannot settle `required`. Write the annotation and its default by hand."
+        self.required = bool(required and required.value is True)
+        return None
+
+    def _bind_arguments(self) -> tuple[list[_Option], str | None]:
+        """Bind positional and keyword arguments to their old parameter names."""
+        names = POSITIONAL.get(self.site.kind, ())
+        if len(self.site.call.args) > len(names):
+            return (
+                [],
+                "Left unchanged: the call passes too many positional arguments. Write the new field statement by hand.",
+            )
+        options = []
+        for name, value in zip(names, self.site.call.args, strict=False):
+            if isinstance(value, ast.Starred):
+                return (
+                    [],
+                    "Left unchanged: the call unpacks arguments with `*`. Write the new field statement by hand.",
+                )
+            options.append(_Option(name, value))
+        for keyword in self.site.call.keywords:
+            if keyword.arg is None:
+                return (
+                    [],
+                    "Left unchanged: the call unpacks arguments with `**`. Write the new field statement by hand.",
+                )
+            options.append(_Option(keyword.arg, keyword.value))
+        return options, None
+
+    def _early_guard(self) -> str | None:
+        if self.site.kind == "Dict" and "value_type" in self.by_name:
+            return "Left unchanged: a `Dict` value type needs the value-object rewrite. Write `dict[str, Any]`, or a shared value-object type, by hand."
+        maximum = self.by_name.get("max_length")
+        unbounded = maximum is None or (
+            isinstance(maximum, ast.Constant) and maximum.value is None
+        )
+        if self.site.kind in {"String", "Text"} and unbounded:
+            unique = self.by_name.get("unique")
+            if (
+                isinstance(unique, ast.Constant) and unique.value is True
+            ) or self._indexed():
+                fix = "Left unchanged: add `field(max_length=..., unique=True)` and choose the length."
+                if self.site.kind == "String":
+                    fix += " The stored column holds 255 characters on the old form."
+                return fix
+        return None
+
+    def _indexed(self) -> bool:
+        cls = self.site.cls
+        assert cls is not None and self.site.target is not None
+        keywords = list(cls.keywords)
+        for declaration in collect(self.module.scope).by_class.get(cls, []):
+            keywords.extend(declaration.options)
+        values = [keyword.value for keyword in keywords if keyword.arg == "indexes"]
+        values.extend(_meta_indexes(cls))
+        return any(_index_mentions(value, self.site.target) for value in values)
+
+    def _set_enum(self) -> str | None:
+        expression = self.by_name.get("enum_cls")
+        if expression is None and "choices" in self.by_name:
+            choices = self.by_name["choices"]
+            if not isinstance(choices, (ast.List, ast.Tuple)):
+                expression = choices
+        if expression is None:
+            return None
+        self.enum = self.enums.resolve(expression)
+        if self.enum is None:
+            return "Left unchanged: the pass cannot resolve this Enum and its members. Import it from a readable project module, then write the Enum annotation and default by hand."
+        return None
+
+    def _set_annotation(self) -> str | None:
+        if self.enum is not None:
+            self.annotation = self.enum.annotation
+            return None
+        if self.site.kind == "List":
+            annotation, item, reason = self._list_annotation()
+            self.annotation, self.item_type = annotation or "", item
+            return reason
+        if self.site.kind == "Dict":
+            any_type = self.types.any()
+            self.annotation = f"dict[str, {any_type}] | list[{any_type}]"
+            return None
+        self.annotation = self.types.scalar(self.site.kind)
+        return None
+
+    def _list_annotation(self) -> tuple[str | None, str | None, str | None]:
+        content = self.by_name.get("content_type")
+        if content is None:
+            item = self.types.any()
+            return f"list[{item}]", None, None
+        if isinstance(content, ast.Name) and content.id == "list":
+            return (
+                None,
+                None,
+                "Left unchanged: a collection inside a collection is not a field. Write the item as a shared value-object type.",
+            )
+        kind = resolve_field(
+            self.module, content.func if isinstance(content, ast.Call) else content
+        )
+        if kind is not None:
+            return self._protean_item(content, kind)
+        return self._python_item(content)
+
+    def _protean_item(
+        self, content: ast.expr, kind: str
+    ) -> tuple[str | None, str | None, str | None]:
+        """Return the annotation of a Protean field used as a list item."""
+        if kind in OTHER_FIELDS or kind == "List":
+            return (
+                None,
+                None,
+                "Left unchanged: this item type needs the value-object and association rewrite. Write a shared item type by hand.",
+            )
+        if kind == "Status":
+            return (
+                None,
+                None,
+                "Left unchanged: an Enum item type needs a shared field type.",
+            )
+        if isinstance(content, ast.Call) and (content.args or content.keywords):
+            return (
+                None,
+                None,
+                "Left unchanged: an item type with options needs a shared field type. Declare the limits on that type.",
+            )
+        if kind == "Dict":
+            any_type = self.types.any()
+            item = f"dict[str, {any_type}]"
+            return f"list[{item}]", item, None
+        if kind in SCALARS:
+            item = self.types.scalar(kind)
+            return f"list[{item}]", item, None
+        return self._unmapped_item()
+
+    def _python_item(
+        self, content: ast.expr
+    ) -> tuple[str | None, str | None, str | None]:
+        """Return the annotation of a builtin Python list item."""
+        if isinstance(content, ast.Name) and content.id in {
+            "str",
+            "int",
+            "float",
+            "bool",
+        }:
+            return f"list[{content.id}]", content.id, None
+        if isinstance(content, ast.Name) and content.id == "dict":
+            any_type = self.types.any()
+            item = f"dict[str, {any_type}]"
+            return f"list[{item}]", item, None
+        return self._unmapped_item()
+
+    @staticmethod
+    def _unmapped_item() -> tuple[None, None, str]:
+        return (
+            None,
+            None,
+            "Left unchanged: the pass cannot map this item type. Write a shared field type by hand.",
+        )
+
+    def _set_default(self) -> str | None:
+        default = self.by_name.get("default")
+        factory = self.by_name.get("default_factory")
+        if isinstance(factory, ast.Constant) and factory.value is None:
+            factory = None
+        self.has_default = default is not None or factory is not None
+        if default is not None:
+            sorted_default = self.defaults.sort(default, self.enum)
+            if sorted_default is None:
+                return "Left unchanged: the pass cannot sort this default. Choose `default=` for a value or `default_factory=` for a function."
+            self.default_text, self.default_factory = sorted_default
+        elif factory is not None:
+            self.default_text = self.source.segment(factory)
+            self.default_factory = True
+        else:
+            self._implicit_default()
+        if self._optional(default) and (
+            self.has_default or self.site.kind not in {"List", "Dict"}
+        ):
+            self.annotation += " | None"
+        return None
+
+    def _implicit_default(self) -> None:
+        """Give an optional field the empty default its old function creates."""
+        if self.required:
+            return
+        if self.site.kind in {"List", "Dict"}:
+            self.default_text = "list" if self.site.kind == "List" else "dict"
+            self.default_factory = True
+        else:
+            self.default_text = "None"
+
+    def _optional(self, default: ast.expr | None) -> bool:
+        """Return whether the old field accepts ``None``."""
+        return (not self.required and not self.has_default) or (
+            isinstance(default, ast.Constant) and default.value is None
+        )
+
+    def _render(self) -> _Result:
+        options, error_keys, reason = self._field_options()
+        if reason:
+            return self._leave(reason)
+        reason = self._validate_error_keys(
+            error_keys, self._declared_error_checks(options)
+        )
+        if reason:
+            return self._leave(reason)
+        arguments = [
+            f"{option.name}={option.source(self.module)}" for option in options
+        ]
+        assignment = ""
+        if arguments or self.default_factory:
+            if self.default_text is not None:
+                name = "default_factory" if self.default_factory else "default"
+                arguments.append(f"{name}={self.default_text}")
+            assignment = f" = field({', '.join(arguments)})"
+            self.result.uses_field = True
+        elif self.default_text is not None:
+            assignment = f" = {self.default_text}"
+        self.result.text = f"{self.site.target}: {self.annotation}{assignment}"
+        self.result.behaviours = self._behaviours()
+        return self.result
+
+    def _field_options(self) -> tuple[list[_Option], list[str], str | None]:
+        options = []
+        error_keys: list[str] = []
+        for option in self.options:
+            mapped, keys, reason = self._field_option(option)
+            if reason:
+                return [], [], reason
+            error_keys.extend(keys)
+            if mapped is not None:
+                options.append(mapped)
+        if self._adds_empty_floor() and not any(
+            option.name == "min_length" for option in options
+        ):
+            options.append(_Option("min_length", rendered="0"))
+        return options, error_keys, None
+
+    def _field_option(
+        self, option: _Option
+    ) -> tuple[_Option | None, list[str], str | None]:
+        """Map one old argument to its ``field()`` argument."""
+        name = option.name
+        if name in {
+            "required",
+            "default",
+            "default_factory",
+            "pickled",
+            "enum_cls",
+            "content_type",
+            "value_type",
+        }:
+            return None, [], None
+        if self.enum is not None and name in {
+            "choices",
+            "max_length",
+            "min_length",
+            "sanitize",
+        }:
+            return None, [], None
+        value = option.value
+        if name == "choices" and isinstance(value, ast.Tuple):
+            rendered = (
+                "["
+                + ", ".join(self.source.segment(element) for element in value.elts)
+                + "]"
+            )
+            return _Option(name, rendered=rendered), [], None
+        if name == "error_messages":
+            assert value is not None
+            messages, keys, reason = _error_messages(self.module, value)
+            if reason:
+                return None, [], reason
+            return _Option(name, rendered=messages), keys, None
+        return _Option(name, value), [], None
+
+    def _adds_empty_floor(self) -> bool:
+        if self.enum is not None or self.site.kind not in {"String", "Text"}:
+            return False
+        default = self.by_name.get("default")
+        return (
+            isinstance(default, ast.Constant)
+            and default.value == ""
+            and "min_length" not in self.by_name
+        )
+
+    def _declared_error_checks(self, options: list[_Option]) -> set[str]:
+        """Return the checks that the rewritten arguments actually enable."""
+        declared = set()
+        for option in options:
+            name = option.name
+            if name not in CHECK_OPTIONS:
+                continue
+            value = self.by_name.get(name)
+            if value is None:
+                if option.rendered is not None:
+                    declared.add(name)
+                continue
+            if isinstance(value, ast.Constant) and value.value is None:
+                continue
+            if name in {"unique", "frozen"} and not (
+                isinstance(value, ast.Constant) and value.value is True
+            ):
+                continue
+            declared.add(name)
+        return declared
+
+    def _validate_error_keys(self, keys: list[str], declared: set[str]) -> str | None:
+        for key in keys:
+            if key == "required":
+                if not self._required_message_allowed():
+                    return "Left unchanged: the rewritten field does not declare the `required` error message. Remove that key, or add the argument that keeps the empty-value check."
+            elif key != "type" and key not in declared:
+                return f"Left unchanged: the rewritten field does not declare the `{key}` error message. Remove that key or add the matching `field()` argument."
+        return None
+
+    def _required_message_allowed(self) -> bool:
+        if self.required and not self.has_default:
+            return True
+        if self.site.kind == "List" and self.item_type == "str":
+            return True
+        if not self.has_default:
+            return False
+        if self.annotation == "str" and self.default_text not in {"None", '""', "''"}:
+            minimum = self.by_name.get("min_length")
+            if self._adds_empty_floor():
+                return False
+            return not (isinstance(minimum, ast.Constant) and minimum.value == 0)
+        return False
+
+    def _behaviours(self) -> list[tuple[str, str]]:
+        found = []
+        if (
+            self.site.kind == "String"
+            and "max_length" not in self.by_name
+            and self.enum is None
+        ):
+            found.append(
+                (
+                    codes.FIELD_LENGTH_LIMIT_DROPPED,
+                    "Add `field(max_length=...)` to keep a length limit. The stored column keeps 255 characters until a migration widens it.",
+                )
+            )
+        empty = self._empty_values()
+        if empty:
+            values = " and ".join(empty)
+            found.append(
+                (
+                    codes.FIELD_REFUSES_EMPTY,
+                    f"The new form refuses {values}. Add `field(min_length=0)` for an empty field value, or a shared field type with `min_length=0` for an empty item.",
+                )
+            )
+        if self.enum is not None:
+            dropped = [
+                name
+                for name in ("max_length", "min_length", "sanitize")
+                if name in self.by_name
+            ]
+            suffix = (
+                f" The rewrite drops {', '.join(f'`{name}`' for name in dropped)}."
+                if dropped
+                else ""
+            )
+            found.append(
+                (
+                    codes.FIELD_HOLDS_ENUM_MEMBER,
+                    f"The field now holds an Enum member instead of its value.{suffix}",
+                )
+            )
+        return found
+
+    def _empty_values(self) -> list[str]:
+        values = []
+        if self.required and not self.has_default and self.site.kind == "List":
+            values.append("`[]`")
+        elif self.required and not self.has_default and self.site.kind == "Dict":
+            values.extend(("`{}`", "`[]`"))
+        if self.site.kind == "List" and self.item_type == "str":
+            values.append('an item `""`')
+        if (
+            self.site.kind in {"String", "Text"}
+            and self.enum is None
+            and self.has_default
+            and "min_length" not in self.by_name
+            and self.default_text not in {"None", '""', "''"}
+        ):
+            values.append('`""`')
+        return values
+
+    def _leave(self, reason: str) -> _Result:
+        self.result.reason = reason
+        self.result.text = None
+        self.result.changes = ImportChanges()
+        return self.result
+
+
+def resolve_field(module: ModuleContext, expression: ast.expr) -> str | None:
+    """Return the Protean field kind ``expression`` calls, if its import proves it."""
+    if isinstance(expression, ast.Name):
+        return _direct_field(module, expression)
+    return _dotted_field(module, expression)
+
+
+def _direct_field(module: ModuleContext, expression: ast.Name) -> str | None:
+    """Resolve a field function imported under a local name."""
+    if expression.id in module.scope.module_names or module.scope.is_local(
+        expression.id, expression
+    ):
+        return None
+    imported = module.scope.imported.get(expression.id)
+    if imported is None or imported[1] or imported[0] not in FIELD_MODULES:
+        return None
+    return imported[2] if imported[2] in FIELD_KINDS else None
+
+
+def _dotted_field(module: ModuleContext, expression: ast.expr) -> str | None:
+    """Resolve a field function reached through an imported module."""
+    parts = _dotted(expression)
+    if len(parts) < 2 or parts[-1] not in FIELD_KINDS:
+        return None
+    root, *path = parts
+    if root in module.scope.module_names or module.scope.is_local(root, expression):
+        return None
+    kind = path.pop()
+    base = _imported_module(module, root)
+    if base is None:
+        return None
+    source_module = ".".join([base, *path])
+    return kind if source_module in FIELD_MODULES else None
+
+
+def _imported_module(module: ModuleContext, root: str) -> str | None:
+    """Return the absolute module that ``root`` binds."""
+    imported = module.scope.imported.get(root)
+    if imported is not None and not imported[1]:
+        return ".".join(part for part in (imported[0], imported[2]) if part)
+    return module.scope.modules.get(root)
+
+
+def _error_messages(
+    module: ModuleContext, expression: ast.expr
+) -> tuple[str | None, list[str], str | None]:
+    if not isinstance(expression, ast.Dict):
+        return (
+            None,
+            [],
+            "Left unchanged: `error_messages` must be a dictionary the pass can read.",
+        )
+    parts = []
+    keys = []
+    for key_node, value_node in zip(expression.keys, expression.values, strict=True):
+        if not isinstance(key_node, ast.Constant) or not isinstance(
+            key_node.value, str
+        ):
+            return (
+                None,
+                [],
+                "Left unchanged: every `error_messages` key must be a string literal.",
+            )
+        old = key_node.value
+        new = {"invalid": "type", "invalid_choice": "choices"}.get(old, old)
+        keys.append(new)
+        key = json.dumps(new)
+        parts.append(f"{key}: {module.source.segment(value_node)}")
+    return "{" + ", ".join(parts) + "}", keys, None
+
+
+def _meta_indexes(cls: ast.ClassDef) -> list[ast.expr]:
+    """Return index options declared on a legacy nested ``Meta`` class."""
+    meta = next(
+        (
+            statement
+            for statement in cls.body
+            if isinstance(statement, ast.ClassDef) and statement.name == "Meta"
+        ),
+        None,
+    )
+    if meta is None:
+        return []
+    return [
+        value for option in meta.body if (value := _indexes_value(option)) is not None
+    ]
+
+
+def _indexes_value(option: ast.stmt) -> ast.expr | None:
+    """Return the value of an ``indexes`` assignment."""
+    if not isinstance(option, (ast.Assign, ast.AnnAssign)):
+        return None
+    targets = option.targets if isinstance(option, ast.Assign) else [option.target]
+    if option.value is None or not any(
+        isinstance(target, ast.Name) and target.id == "indexes" for target in targets
+    ):
+        return None
+    return option.value
+
+
+def _index_mentions(expression: ast.expr, field_name: str) -> bool:
+    """Return whether an ``Index(...)`` in ``expression`` names ``field_name``."""
+    for node in ast.walk(expression):
+        if not isinstance(node, ast.Call) or _name(node.func) != "Index":
+            continue
+        if any(
+            isinstance(argument, ast.Constant) and argument.value == field_name
+            for argument in node.args
+        ):
+            return True
+    return False
+
+
+def _name(expression: ast.expr) -> str | None:
+    parts = _dotted(expression)
+    return parts[-1] if parts else None
+
+
+def _dotted(node: ast.AST) -> list[str]:
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if isinstance(node, ast.Name):
+        parts.append(node.id)
+        return parts[::-1]
+    return []
+
+
+def _shared_type_reason() -> str:
+    return "Left unchanged: a field call outside a class field statement becomes a shared field type. Declare that type, then reference it here."
+
+
+def _other_field_reason(kind: str) -> str:
+    return f"Left unchanged: `{kind}` needs the value-object, association or custom-field rewrite. Write its new field form by hand."
+
+
+def _field_clash_reason() -> str:
+    return "Left unchanged: this module already binds `field` to another function. Rename that binding, import `protean.fields.field`, then write this field statement by hand."
+
+
+def _line(form: OldForm) -> int:
+    element = form.finding.element or ""
+    line = element.rpartition(":")[2]
+    return int(line) if line.isdigit() else 0

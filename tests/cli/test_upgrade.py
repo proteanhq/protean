@@ -321,7 +321,7 @@ class TestUpgradeCheckExitCodes:
         assert "0: nothing left to change, or info findings only" in text
         assert (
             "1: an old form, a form left unchanged, a file that does not read or "
-            "parse, a warning finding"
+            "parse, a warning readiness finding"
         ) in text
         assert "2: usage or environment error" in text
 

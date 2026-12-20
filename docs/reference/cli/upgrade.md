@@ -9,6 +9,8 @@
   domain's folder
 - a `register_database_model()` call
 - a `Base*` name, such as `BaseAggregate`
+- a field declared with `String`, `Text`, `Integer`, `Float`, `Decimal`,
+  `Boolean`, `Date`, `DateTime`, `Status`, `List` or `Dict`
 
 The command reads the source and imports none of it, so it runs on code that
 no longer loads.
@@ -115,6 +117,67 @@ The command keeps every other line byte for byte, with these exceptions:
 - It puts blank lines before an added `register()` line: two at module level
   and one in an indented block, such as a function body.
 
+## Field declarations
+
+The field pass rewrites a call that a module imports from `protean.fields`,
+`protean.fields.basic`, `protean.fields.simple` or `protean.fields.containers`.
+It recognizes an alias and a call through the imported `protean.fields` module.
+A same-named class of your application does not match.
+
+The call must assign one name directly in a class body. The pass accepts an
+assignment, an annotated assignment, or a call used as the annotation:
+
+```python
+class Order(Aggregate):
+    name: str = field(max_length=50)
+    count: int = 0
+    tags: list[str] = field(default_factory=list)
+```
+
+The annotation maps `String` and `Text` to `str`, `Integer` to `int`, `Float` to
+`float`, `Decimal` to `decimal.Decimal`, `Boolean` to `bool`, `Date` to
+`datetime.date`, and `DateTime` to `datetime.datetime`. `Status(E)` and an Enum
+passed to `choices=` use the Enum as the annotation. `List()` becomes
+`list[Any]`, and `Dict()` becomes `dict[str, Any] | list[Any]`. A typed `List`
+uses its item type. `List(content_type=dict)`, `List(content_type=Dict)`, and
+`List(content_type=Dict())` become `list[dict[str, Any]]`.
+
+A required field has no default. An optional scalar gets `| None` and a `None`
+default. An optional `List` or `Dict` gets a `list` or `dict` factory. A call
+with both `required=True` and a default keeps the default. A literal stays a
+value default. A mutable display, a lambda, a builtin type, a function or class
+in the module, and a recognized `datetime` or `uuid` callable become factories.
+A default that the source cannot sort stays unchanged, and the fix names both
+`default=` and `default_factory=`.
+
+Positional arguments become their parameter names. Other options keep their
+source order, and the default or factory comes last. A tuple of `choices`
+becomes a list. `pickled` on `List` goes away. `error_messages` renames `invalid`
+to `type` and `invalid_choice` to `choices`. A text field with `default=""` and
+no `min_length` gets `min_length=0`.
+
+The pass adds `field` from `protean.fields` only when a statement needs it. It
+removes each field-function import that has no use left. Standard types reuse
+the module's `datetime`, `decimal`, and `typing` bindings, or the pass adds the
+needed import. Comments and line endings outside a rewritten statement stay as
+they were.
+
+`OLD_FIELD_FUNCTION` shows the exact new statement. The pass leaves the call
+unchanged and explains the manual fix in these cases:
+
+- The call sits outside a class field statement, where it needs a shared field
+  type.
+- The call unpacks arguments, passes too many positional arguments, or uses
+  `identifier`, `auto_now`, `auto_now_add`, or `referenced_as`.
+- An item type has options, a value object or association supplies an item or
+  value type, or `List(content_type=list)` nests a collection.
+- The source cannot resolve an Enum or sort a default.
+- An `error_messages` key has no check on the rewritten field.
+- A `String` or `Text` without a maximum has `unique=True` or appears in an
+  `Index`. Add `field(max_length=..., unique=True)` after choosing the length.
+- Another module-level binding already owns the name `field`, and the new
+  statement would need to call it.
+
 ## Where each class gets its domain
 
 A decorated class states its domain only where the folder rule cannot give one:
@@ -218,6 +281,10 @@ shop/refunds.py:6: OLD_DECORATOR Left unchanged: the call passes an argument by 
 2 file(s) rewritten, 1 form(s) left unchanged
 ```
 
+Behaviour findings follow the left-unchanged lines and precede the summary. The
+summary counts only forms left unchanged. A behaviour finding does not change
+the rewrite's exit code.
+
 `protean upgrade --check <path>` prints one `<file>:<line>: <CODE> <fix>` line
 for each old form, then `<n> old form(s) found` or `No old forms found.`. A
 `SYNTAX_ERROR` line carries the parser's message in place of the fix. An
@@ -230,7 +297,15 @@ form is an entry with `level` set to `warning`, `element` set to
 `<file>:<line>`, the old text in `detail` and the fix in `remediation`. A
 `SYNTAX_ERROR` entry holds the parser's message in `detail`, and an
 `UNREADABLE_PATH` entry holds the operating system's message. The readiness
-findings follow in the same list.
+findings follow in the same list. Each behaviour entry follows the
+`OLD_FIELD_FUNCTION` entry of its statement. The text count excludes behaviour
+findings, and the JSON list includes them with `level` set to `warning`.
+
+| Behaviour code | Title | Fix |
+|----------------|-------|-----|
+| `FIELD_LENGTH_LIMIT_DROPPED` | Text field loses the limit of 255 characters | Add `field(max_length=...)` to keep a limit. The stored column keeps 255 until a migration widens it. |
+| `FIELD_REFUSES_EMPTY` | Field now refuses an empty value | Add `field(min_length=0)` for a field, or use a shared item type with `min_length=0` for an item. The finding names every empty value concerned. |
+| `FIELD_HOLDS_ENUM_MEMBER` | Field now holds the Enum member | Review the member default and each length or sanitize option that the rewrite drops. |
 
 When the domain given with `--domain` fails to load, to initialize or to run
 its checks and the tree holds an old form or a file that does not read or
@@ -246,6 +321,10 @@ fails to load.
 | `OLD_REGISTER_OPTIONS` | Element options passed to `register()` |
 | `OLD_REGISTER_IN_FOLDER` | Element registered with `register()` inside its domain's folder |
 | `OLD_REGISTER_DATABASE_MODEL` | Database model registered with the removed `register_database_model()` |
+| `OLD_FIELD_FUNCTION` | Field declared with a removed field function |
+| `FIELD_LENGTH_LIMIT_DROPPED` | Text field loses the limit of 255 characters |
+| `FIELD_REFUSES_EMPTY` | Field now refuses an empty value |
+| `FIELD_HOLDS_ENUM_MEMBER` | Field now holds the Enum member |
 | `SYNTAX_ERROR` | File that Python cannot parse |
 | `UNREADABLE_PATH` | File or folder that the command cannot read |
 
@@ -256,6 +335,9 @@ fails to load.
 | `0` | Nothing left to change: no old form, no form left unchanged, and only advisory (`info`) readiness findings. |
 | `1` | An old form under `--check`, a form the rewrite left unchanged, a `SYNTAX_ERROR` or `UNREADABLE_PATH` line, or a `warning` readiness finding, including `CHECK_FAILED`. |
 | `2` | A usage or environment error: a missing path, a path that is neither a folder nor a `.py` file, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form and every file reads and parses. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
+
+Behaviour findings do not add to either old-form count and do not change the
+exit code by themselves.
 
 `--format json` prints the findings as a plain JSON list. It does not use the
 [result envelope](conventions.md#the-result-envelope).

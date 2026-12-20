@@ -1,13 +1,12 @@
 """The class-form pass: rewrite each old element declaration as a class statement.
 
 The rules follow ADR-0051 decisions 1 to 4. The pass reads one module and
-returns the edits that rewrite it and one finding per old form.
+returns edits, one finding per old form and its import changes.
 """
 
 from __future__ import annotations
 
 import ast
-import sys
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -34,11 +33,13 @@ from protean.upgrade_rewrite.imports import (
     FIELD_MODULES,
     LINE_LIMIT,
     Alias,
+    ImportChanges,
+    insert_after,
     merge,
     render_from,
 )
 from protean.upgrade_rewrite.project import Project
-from protean.upgrade_rewrite.scope import FUNCTIONS, Scope
+from protean.upgrade_rewrite.scope import Scope
 from protean.upgrade_rewrite.source import COMPOUND, Edit, SourceFile
 
 
@@ -70,8 +71,10 @@ class _Plan:
 class ClassFormPass:
     """Rewrite decorators, ``register()`` options and ``Base*`` names."""
 
-    def run(self, module: ModuleContext) -> tuple[list[Edit], list[OldForm]]:
-        """Return the edits for ``module`` and the old forms it holds."""
+    def run(
+        self, module: ModuleContext
+    ) -> tuple[list[Edit], list[OldForm], ImportChanges]:
+        """Return the edits, old forms and import changes for ``module``."""
         return _Rewriter(module).run()
 
 
@@ -93,8 +96,9 @@ class _Rewriter:
         self.base_imports: list[tuple[ast.ImportFrom, str | None, list[Alias]]] = []
         self.alias_field = False
         self.protean_line: str | None = None
+        self.changes = ImportChanges()
 
-    def run(self) -> tuple[list[Edit], list[OldForm]]:
+    def run(self) -> tuple[list[Edit], list[OldForm], ImportChanges]:
         forms = collect(self.scope)
         self._base_imports()
         plans = self._plans(forms)
@@ -108,7 +112,7 @@ class _Rewriter:
         self._attribute_findings(final)
         final.extend(self._domain_imports(final))
         self.found.sort(key=lambda f: _line_of(f))
-        return final, self.found
+        return final, self.found, self.changes
 
     # --- text helpers ----------------------------------------------------
 
@@ -542,18 +546,9 @@ class _Rewriter:
                 )
             ):
                 continue
-            # The alias gets its own statement, as isort writes ``as`` imports.
             module = statement.module or ""
-            newline = self.source.newline
-            kept = [
-                (a.name, a.asname)
-                for a in statement.names
-                if a.name != "ValueObject" or a.asname
-            ]
-            text = render_from(module, [("ValueObject", FIELD_ALIAS)], "", newline)
-            if kept:
-                text = f"{render_from(module, kept, '', newline)}{newline}{text}"
-            self.edits.append(Edit(*self._span(statement), text))
+            self.changes.discard(module, "ValueObject")
+            self.changes.require(module, "ValueObject", FIELD_ALIAS)
         self._rename_loads("ValueObject", FIELD_ALIAS, None, self.field_renames)
 
     # --- the protean import ----------------------------------------------
@@ -562,6 +557,8 @@ class _Rewriter:
         if not self.needed:
             return
         added = list(self.needed)
+        for name, asname in added:
+            self.changes.require("protean", name, asname)
         newline = self.source.newline
         for statement in self.source.tree.body:
             if (
@@ -570,54 +567,11 @@ class _Rewriter:
                 and statement.level == 0
             ):
                 existing = [(a.name, a.asname) for a in statement.names]
-                text = render_from("protean", merge(existing, added), "", newline)
-                self.protean_line = text
-                self.edits.append(Edit(*self._span(statement), text))
+                self.protean_line = render_from(
+                    "protean", merge(existing, added), "", newline
+                )
                 return
-        text = render_from("protean", merge([], added), "", newline)
-        self.protean_line = text
-        self.edits.append(self._insert_import(text))
-
-    def _insert_import(self, text: str) -> Edit:
-        """Return the edit that adds ``text`` before the first top-level import outside the standard library.
-
-        That import is the first one that is neither ``__future__`` nor a
-        standard library module. With none, ``text`` follows the last top-level
-        import, or the module docstring, after a blank line. A module with
-        neither gets ``text`` before its first statement, followed by the blank
-        lines that ruff's formatter puts after an import.
-        """
-        body = self.source.tree.body
-        imports = [s for s in body if isinstance(s, (ast.Import, ast.ImportFrom))]
-        newline = self.source.newline
-        later = [s for s in imports if not _sorts_before_protean(s)]
-        if later:
-            offset = self.source.line_start(later[0].lineno)
-            return Edit(offset, offset, text + newline)
-        if imports:
-            return self._insert_after(imports[-1].end_lineno, newline + text + newline)  # type: ignore[arg-type]
-        if body and _is_docstring(body[0]):
-            return self._insert_after(body[0].end_lineno, newline + text + newline)  # type: ignore[arg-type]
-        if body:
-            first = body[0]
-            lines = [
-                first.lineno,
-                *(d.lineno for d in getattr(first, "decorator_list", [])),
-            ]
-            offset = self.source.line_start(min(lines))
-            blank = 2 if isinstance(first, (*FUNCTIONS[:2], ast.ClassDef)) else 1
-            return Edit(offset, offset, text + newline * (1 + blank))
-        return self._insert_after(len(self.source.text.splitlines()), text + newline)
-
-    def _insert_after(self, lineno: int, text: str) -> Edit:
-        offset = self.source.line_start(lineno + 1)
-        if (
-            offset == len(self.source.text)
-            and not self.source.text.endswith(("\n", "\r"))
-            and self.source.text
-        ):
-            text = self.source.newline + text
-        return Edit(offset, offset, text)
+        self.protean_line = render_from("protean", merge([], added), "", newline)
 
     # --- writing a plan --------------------------------------------------
 
@@ -641,7 +595,9 @@ class _Rewriter:
             # A blank line before, or two at module level, as ruff and black write them.
             blank = newline if indent else newline * 2
             line = f"{blank}{indent}{plan.register}.{REGISTER}({cls.name}){newline}"
-            self.edits.append(self._insert_after(cls.end_lineno or cls.lineno, line))
+            self.edits.append(
+                insert_after(self.source, cls.end_lineno or cls.lineno, line)
+            )
 
     def _write_header(self, plan: _Plan) -> str | None:
         """Rewrite the class statement of ``plan`` when a form declares, and return it."""
@@ -948,26 +904,6 @@ def _exported(tree: ast.Module) -> set[str]:
                 if isinstance(e, ast.Constant) and isinstance(e.value, str)
             )
     return names
-
-
-def _sorts_before_protean(statement: ast.Import | ast.ImportFrom) -> bool:
-    """Return whether ``statement`` imports only ``__future__`` or standard library modules."""
-    if isinstance(statement, ast.ImportFrom):
-        if statement.level:
-            return False
-        names = [statement.module or ""]
-    else:
-        names = [alias.name for alias in statement.names]
-    tops = {name.split(".")[0] for name in names}
-    return all(top in sys.stdlib_module_names or top == "__future__" for top in tops)
-
-
-def _is_docstring(statement: ast.stmt) -> bool:
-    return (
-        isinstance(statement, ast.Expr)
-        and isinstance(statement.value, ast.Constant)
-        and isinstance(statement.value.value, str)
-    )
 
 
 def _line_of(form: OldForm) -> tuple[int, str]:
