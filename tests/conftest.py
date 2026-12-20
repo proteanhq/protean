@@ -22,6 +22,7 @@ from tests.shared import (
     forget_support_modules,
     provider_adapter,
 )
+from tests.support.copier_git import no_git_call_per_file
 
 # The folder assignment tests copy `folder_trees` and `upgrade_trees` into
 # `tmp_path` and import the copies. Collecting the originals would run their class
@@ -618,8 +619,6 @@ def _fd_report(request):
 @pytest.fixture(scope="session")
 def no_git_call_per_rendered_file():
     """Render projects without copier's ``git config`` call for each file."""
-    from tests.support.copier_git import no_git_call_per_file
-
     with no_git_call_per_file():
         yield
 
