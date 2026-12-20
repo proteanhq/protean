@@ -69,7 +69,7 @@ the file, and run `protean db upgrade` again.
 `protean db upgrade` and `protean db check`. It writes them only for a project
 on the `postgresql`, `sqlite` or `mssql` database.
 
-```bash
+```shell
 make db-migrate m="add price to product"  # protean db migrate -m "..."
 make db-upgrade                           # protean db upgrade
 make db-check                             # protean db check
