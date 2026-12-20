@@ -11,6 +11,10 @@ name: CI
 #   A red run on main opens or updates the `ci-failure` issue.
 # - nightly.yml runs the full suite on every Python.
 # - docs.yml publishes the docs on every push to main.
+# - A PR that changes only files under docs/, mkdocs.yml or changes/*.md runs
+#   the `Docs lane` in place of the test suite: the strict docs build and the
+#   tests that read those files. The required checks still report, and the
+#   push to main runs the full suite.
 #
 # Every required check runs on the PR itself. A `workflow_dispatch` run never
 # counts toward a PR's checks, even when it runs on the PR's head commit.
@@ -32,7 +36,90 @@ permissions:
   contents: read
 
 jobs:
+  # Decides whether a PR changes only docs. A push always runs in full.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    name: Detect a docs-only change
+    outputs:
+      docs-only: ${{ steps.detect.outputs.docs-only }}
+    steps:
+      # A PR run checks out the PR's merge commit. Depth 2 brings its first
+      # parent, the base branch tip, so the diff between them is the PR's change.
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      # `docs_src/` holds tested code, so a change there is not docs-only.
+      - name: Classify the changed files
+        id: detect
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "docs-only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # With rename detection on, a moved file lists only its new path.
+          git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
+          cat "$RUNNER_TEMP/changed-files.txt"
+          if [ -s "$RUNNER_TEMP/changed-files.txt" ] \
+            && ! grep -vqE '^(docs/|mkdocs\.yml$|changes/[^/]+\.md$)' "$RUNNER_TEMP/changed-files.txt"; then
+            echo "docs-only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs-only=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Runs on a docs-only PR in place of the test suite. The `Python X Tests`
+  # legs fail when it fails, so a broken page or a failing docs test still
+  # blocks the merge. The tests are every test file that names docs/,
+  # mkdocs.yml or changes/, or loads pages through tests/support/snippets.py,
+  # plus tests/docs. Adapter tests need services and stay in the full run.
+  docs-lane:
+    needs: changes
+    if: needs.changes.outputs.docs-only == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    name: Docs lane
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: uv sync --all-extras --all-groups --no-group mutation
+
+      - name: Build the docs
+        run: uv run mkdocs build --strict
+
+      - name: Run the tests that read the docs
+        run: |
+          {
+            echo tests/docs
+            grep -rlE --include='test_*.py' \
+              -e '"docs"|docs/[A-Za-z_]|mkdocs|"changes"|changes/' \
+              -e 'support\.snippets|support import snippets' \
+              tests
+          } | grep -vE '^tests/(docs/|adapters/)' | sort -u > "$RUNNER_TEMP/docs-tests.txt"
+          cat "$RUNNER_TEMP/docs-tests.txt"
+          xargs uv run pytest -q -p no:cacheprovider < "$RUNNER_TEMP/docs-tests.txt"
+
   test:
+    needs: [changes, docs-lane]
+    # The docs lane is skipped on every run but a docs-only PR, so the legs run
+    # whenever the change detection succeeded.
+    if: ${{ !cancelled() && needs.changes.result == 'success' }}
     runs-on: ubuntu-latest
     # Sized for `Python 3.14 Full`, the slowest leg. GitHub reports a job that
     # runs out of time as cancelled, which does not count as a failure.
@@ -69,11 +156,23 @@ jobs:
     name: ${{ matrix.full && 'Python 3.14 Full' || format('Python {0} Tests', matrix.python-version) }}
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # On a docs-only PR each leg reports the docs lane's result under its
+      # own required check name, and runs no tests.
+      - name: Docs lane result
+        if: needs.changes.outputs.docs-only == 'true'
+        env:
+          DOCS_LANE: ${{ needs.docs-lane.result }}
+        run: |
+          echo "Docs lane: $DOCS_LANE"
+          [ "$DOCS_LANE" = "success" ]
+
+      - if: needs.changes.outputs.docs-only != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
 
-      - uses: ./.github/actions/test-suite
+      - if: needs.changes.outputs.docs-only != 'true'
+        uses: ./.github/actions/test-suite
         with:
           python-version: ${{ matrix.python-version }}
           full: ${{ matrix.full }}
@@ -89,7 +188,8 @@ jobs:
   # Picks the PR's adapter legs from tests/adapters.toml and the files the PR
   # changed: every `pr` adapter, plus each `touched` adapter whose paths changed.
   adapter-select:
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     name: Select adapters
@@ -114,7 +214,8 @@ jobs:
 
       - name: List the files the PR changed
         run: |
-          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
+          # With rename detection on, a moved file lists only its new path.
+          git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
           cat "$RUNNER_TEMP/changed-files.txt"
 
       - name: Build the adapter matrix
@@ -152,7 +253,7 @@ jobs:
   # fails unless the selection and every leg passed, so the set of legs can
   # change from PR to PR without changing branch protection.
   adapters-gate:
-    needs: [adapter-select, adapters]
+    needs: [changes, adapter-select, adapters]
     if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -160,9 +261,14 @@ jobs:
     steps:
       - name: Check the adapter legs
         env:
+          DOCS_ONLY: ${{ needs.changes.outputs.docs-only }}
           SELECT: ${{ needs.adapter-select.result }}
           LEGS: ${{ needs.adapters.result }}
         run: |
+          if [ "$DOCS_ONLY" = "true" ]; then
+            echo "Docs-only change: no adapter legs run."
+            exit 0
+          fi
           echo "Select adapters: $SELECT, adapter legs: $LEGS"
           [ "$SELECT" = "success" ] && [ "$LEGS" = "success" ]
 
@@ -170,7 +276,7 @@ jobs:
   # it once. One upload means Codecov never computes `codecov/patch` on a
   # partial report. Runs when a leg failed too, so partial coverage is visible.
   coverage:
-    needs: [test, adapters]
+    needs: [changes, test, adapters]
     if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -191,12 +297,14 @@ jobs:
         with:
           python-version: "3.14"
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - if: needs.changes.outputs.docs-only != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-*
           path: ${{ runner.temp }}/coverage
 
       - name: Combine coverage
+        if: needs.changes.outputs.docs-only != 'true'
         run: |
           find "$RUNNER_TEMP/coverage" -type f -name '.coverage*' | sort > "$RUNNER_TEMP/coverage-files.txt"
           cat "$RUNNER_TEMP/coverage-files.txt"
@@ -208,9 +316,21 @@ jobs:
       # Codecov outage) fail this job instead of silently leaving the required
       # `codecov/patch` check unreported.
       - name: CodeCOV
+        if: needs.changes.outputs.docs-only != 'true'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: coverage.xml
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: true
+
+      # A docs-only PR has no coverage to upload. An empty upload tells Codecov
+      # the commit changes no code, and Codecov passes `codecov/patch`.
+      - name: CodeCOV (empty upload)
+        if: needs.changes.outputs.docs-only == 'true'
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          run_command: empty-upload
+          force: true
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: true
 
@@ -219,7 +339,7 @@ jobs:
   # `failure`, so that counts as red too. `cancelled()` is true only when the
   # whole run was cancelled by hand, and that is not reported.
   report-main-failure:
-    needs: [test, mypy, lint, dx-pack]
+    needs: [changes, test, mypy, lint, dx-pack]
     if: ${{ !cancelled() && (failure() || contains(needs.*.result, 'cancelled')) && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -241,6 +361,8 @@ jobs:
             failure here was not caught on the PR.
 
   mypy:
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     name: Mypy (src/protean)
@@ -347,6 +469,8 @@ jobs:
         run: uv run python scripts/build_changelog_page.py --check
 
   dx-pack:
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     name: DX pack (clean install)
