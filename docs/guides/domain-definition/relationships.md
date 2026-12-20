@@ -63,6 +63,7 @@ name whatever the parent's identifier field is called. Pass
 sits in two fields of a parent, give each field its own `via`.
 
 ```python
+# fragment
 --8<-- "guides/domain-definition/relationships/010/domain.py:usage"
 ```
 
@@ -112,10 +113,9 @@ A `Reference` to the parent under another field name has to hold the link
 that the parent's field uses. Under `comments = HasMany("Comment")`, the
 declaration `article = Reference(Post)` holds the link `article_id`, and the
 parent loads its comments by `post_id`. `domain.init()` raises
-`IncorrectUsageError` for it. Name the field `post`, or pass
-`referenced_as="post_id"`. A child entity field declared by annotation makes
-the `Reference` itself, so a child that declares its own `Reference` to that
-parent raises.
+`IncorrectUsageError` for it. Name the field `post`. A child entity field
+declared by annotation makes the `Reference` itself, so a child that declares
+its own `Reference` to that parent raises.
 
 ### Shadow Fields
 

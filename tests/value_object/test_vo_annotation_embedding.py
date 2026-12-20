@@ -26,7 +26,6 @@ from protean.exceptions import (
 )
 from protean.fields import HasOne, Identifier, List, String, field
 from protean.fields import ValueObject as ValueObjectField
-from protean.fields.spec import holds_forward_reference
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from protean.utils.mixins import handle
@@ -334,15 +333,23 @@ class TestFieldCall:
         assert fields(PlaceOrder)["shipping_address"].description == "Where to ship"
         assert PlaceOrder().shipping_address is None
 
-    @pytest.mark.parametrize("base", [Entity, Aggregate], ids=["entity", "aggregate"])
-    def test_an_entity_or_aggregate_annotation_still_raises(self, base):
-        class Shipment(base):
+    def test_an_aggregate_annotation_still_raises(self):
+        class Shipment(Aggregate):
             code: str | None = None
 
         with pytest.raises(IncorrectUsageError, match="`shipment`"):
 
             class Order(Aggregate):
                 shipment: Shipment = field()
+
+    def test_an_entity_annotation_builds_a_child_field(self):
+        class Shipment(Entity):
+            code: str | None = None
+
+        class Order(Aggregate):
+            shipment: Shipment = field()
+
+        assert isinstance(fields(Order)["shipment"], HasOne)
 
 
 class TestCollections:
@@ -636,7 +643,9 @@ class TestQuotedNames:
 
         assert "Shipment" not in test_domain._pending_class_resolutions
 
-    def test_field_call_with_a_later_entity_name_raises_at_init(self, test_domain):
+    def test_field_call_with_a_later_entity_name_builds_a_child_field(
+        self, test_domain
+    ):
         class Order(Aggregate):
             shipment: "Shipment | None" = field(default=None)
 
@@ -645,15 +654,14 @@ class TestQuotedNames:
 
         test_domain.register(Order)
         test_domain.register(Shipment, part_of=Order)
+        test_domain.init(traverse=False)
 
-        with pytest.raises(IncorrectUsageError) as exc_info:
-            test_domain.init(traverse=False)
+        assert isinstance(fields(Order)["shipment"], HasOne)
+        assert Order(shipment=Shipment(code="S-1")).shipment.code == "S-1"
 
-        assert "Field `shipment` of `Order` is annotated with `Shipment`" in str(
-            exc_info.value
-        )
-
-    def test_field_call_with_an_earlier_entity_name_raises_at_init(self, test_domain):
+    def test_field_call_with_an_earlier_entity_name_builds_a_child_field(
+        self, test_domain
+    ):
         class Shipment(Entity):
             code: str | None = None
 
@@ -662,11 +670,10 @@ class TestQuotedNames:
 
         test_domain.register(Order)
         test_domain.register(Shipment, part_of=Order)
+        test_domain.init(traverse=False)
 
-        with pytest.raises(IncorrectUsageError) as exc_info:
-            test_domain.init(traverse=False)
-
-        assert "Field `shipment` is annotated with" in str(exc_info.value)
+        assert isinstance(fields(Order)["shipment"], HasOne)
+        assert Order(shipment=Shipment(code="S-1")).shipment.code == "S-1"
 
     def test_name_in_another_module_resolves(self, test_domain):
         test_domain.register(vo_annotation_elements.Site)
@@ -1127,15 +1134,15 @@ class TestLookup:
         with pytest.raises(IncorrectUsageError, match="`placed`"):
             test_domain.init(traverse=False)
 
-    def test_a_module_entity_name_is_left_alone(self, test_domain):
+    def test_a_module_entity_name_builds_a_child_field(self, test_domain):
         test_domain.register(vo_annotation_elements.Depot)
         test_domain.register(
             vo_annotation_elements.Crate, part_of=vo_annotation_elements.Depot
         )
         test_domain.init(traverse=False)
 
-        annotation = vo_annotation_elements.Depot.model_fields["crate"].annotation
-        assert holds_forward_reference(annotation)
+        assert isinstance(fields(vo_annotation_elements.Depot)["crate"], HasOne)
+        assert "crate" not in vo_annotation_elements.Depot.model_fields
 
     def test_a_module_value_object_wins_over_an_unrelated_entity_name(
         self, test_domain

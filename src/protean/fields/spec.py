@@ -3315,10 +3315,11 @@ def _plain_default(value: Any, annotation: Any) -> tuple[Any, Any]:
 
 
 def _is_quoted_list(annotation: Any) -> bool:
-    """Return whether the annotation is ``list["X"]``, alone or with ``| None``.
+    """Return whether the annotation is a ``list`` whose item holds a forward reference, alone or with ``| None``.
 
-    The quoted name can be a child entity that ``Domain.init()`` resolves, so
-    its ``field()`` call waits for it.
+    ``list["X"]`` matches, and so do ``list[Optional["X"]]`` and
+    ``list[dict[str, "X"]]``. The quoted name can be a child entity that
+    ``Domain.init()`` resolves, so its ``field()`` call waits for it.
     """
     bare = _split_optional(annotation)[0]
     args = get_args(bare)
@@ -4048,7 +4049,10 @@ def resolve_fieldspecs(
         IncorrectUsageError: A ``field()`` declaration has no annotation, or
             an annotation that takes no ``field()``: a ``ClassVar``, an
             ``Annotated[...]``, a field declaration such as ``String()``, an
-            entity or aggregate class, or a name that starts with ``_``. A ``field()`` default of
+            aggregate class, an entity class on an owner other than an
+            aggregate or entity, or a name that starts with ``_``. ``build_child_fields``
+            has already replaced a child entity annotation on an aggregate or
+            entity. A ``field()`` default of
             ``None`` on an annotation that does not accept ``None``. A
             ``field()`` keyword that does not fit the annotated type, two
             bounds on one side, or a ``pattern`` that does not compile. A

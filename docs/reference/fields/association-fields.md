@@ -151,7 +151,7 @@ field.
 | `items: list[OrderItem] = field(min_length=0)` | `HasMany` | Yes, and it accepts an empty list |
 | `items: list[OrderItem] = field(default_factory=list)` | `HasMany` | No |
 | `shipment: Shipment` | `HasOne` | Yes |
-| `shipment: Shipment \| None = None` | `HasOne` | No |
+| <code>shipment: Shipment &#124; None = None</code> | `HasOne` | No |
 
 These declarations raise `IncorrectUsageError` when the class is created:
 

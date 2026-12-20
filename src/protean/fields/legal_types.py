@@ -91,7 +91,7 @@ def refuse_pydantic_default(owner: str, name: str, annotation: Any) -> None:
 
 
 def _element_advice(annotation: Any) -> str | None:
-    """Return the advice for options on an entity, which ``field()`` refuses."""
+    """Return the advice for an entity or aggregate annotation that carries options Protean does not read, or ``None`` for any other annotation."""
     if _is_entity(annotation):
         return f"Write `{annotation.__name__}` with no options."
     return None

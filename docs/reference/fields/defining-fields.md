@@ -126,11 +126,17 @@ Protean raises `IncorrectUsageError` when `field()` sits on:
 
 - a name with no annotation,
 - a `ClassVar` or an `Annotated[...]` annotation,
-- an entity or aggregate class, alone or in a `list`, `dict`, `tuple` or
-  `set`,
+- an aggregate class, alone or in a `list`, `dict`, `tuple` or `set`,
+- an entity class on a value object, command or event,
+- an entity class on an aggregate or entity in a form other than
+  `list[Child]`, `Child` or `Child | None`,
 - an annotation that is itself a field declaration, such as
   `orders: HasMany("Order")`,
 - a name that starts with `_`.
+
+On an aggregate or entity, `field()` on `list[Child]`, `Child` or
+`Child | None` declares a child entity field. See
+[Child entity annotations](./association-fields.md#child-entity-annotations).
 
 Protean also raises `IncorrectUsageError` for `field(default=None)` on an
 annotation that does not accept `None`, such as `str`. Annotate the field as

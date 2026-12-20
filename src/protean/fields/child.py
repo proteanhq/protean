@@ -652,8 +652,7 @@ def _check_descriptor_link(owner: type, name: str, descriptor: Association) -> N
                 f"Field `{name}` of `{owner.__name__}` cannot link to "
                 f"`{child.__name__}.{fname}`, which holds the link "
                 f"`{reference.get_attribute_name()}`. {expected}. Rename "
-                f"`{child.__name__}.{fname}` to `{parent_object}`, or name the "
-                f"link with `via` or `referenced_as`."
+                f"`{child.__name__}.{fname}` to `{parent_object}`."
             )
     other = getattr(child, _FIELDS, {}).get(parent_object)
     if other is not None and not isinstance(other, Reference):

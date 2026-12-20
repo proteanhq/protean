@@ -78,6 +78,48 @@ class TestQuotedTarget:
         assert isinstance(fields(Basket)["lines"], HasMany)
         assert Basket(lines=[Line(sku="A-1")]).lines[0].sku == "A-1"
 
+    def test_a_quoted_child_defined_earlier_resolves_at_domain_init(self, test_domain):
+        # Pydantic resolves these names from the defining function when the
+        # class is created, so the annotations reach the domain as types.
+        class Line(Entity):
+            sku: str
+
+        class Parcel(Entity):
+            code: str
+
+        class Basket(Aggregate):
+            lines: "list[Line]" = field(default_factory=list)
+            parcel: "Parcel | None" = None
+
+        test_domain.register(Basket)
+        test_domain.register(Line, part_of=Basket)
+        test_domain.register(Parcel, part_of=Basket)
+        test_domain.init(traverse=False)
+
+        basket = Basket(lines=[Line(sku="A-1")], parcel=Parcel(code="P-1"))
+
+        assert isinstance(fields(Basket)["lines"], HasMany)
+        assert isinstance(fields(Basket)["parcel"], HasOne)
+        assert basket.lines[0].basket is basket
+        assert basket.parcel.basket_id == basket.id
+
+    def test_a_quoted_child_defined_earlier_is_checked_at_domain_init(
+        self, test_domain
+    ):
+        class Line(Entity):
+            sku: str
+
+        class Basket(Aggregate):
+            lines: "list[Line] | None" = None
+
+        test_domain.register(Basket)
+        test_domain.register(Line, part_of=Basket)
+
+        with pytest.raises(
+            IncorrectUsageError, match="field\\(default_factory=list\\)"
+        ):
+            test_domain.init(traverse=False)
+
     def test_a_module_that_postpones_annotations_resolves_at_domain_init(
         self, test_domain
     ):
