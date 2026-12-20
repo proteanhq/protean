@@ -294,7 +294,7 @@ construction.
 **Refused declarations**
 
 - `on` holds a value other than `"create"` or `"save"`.
-- `on="save"` with `frozen=True`.
+- `on="save"` with `frozen=True` or `identifier=True`.
 - The annotation is not `datetime.datetime`. For a `datetime.date` field with
   `on="create"`, use `field(default_factory=...)` with a factory that reads
   the domain clock.

@@ -1569,7 +1569,8 @@ def timestamp(
         TypeError: ``on`` is missing, or ``default`` or ``default_factory``
             is passed.
         IncorrectUsageError: ``on`` is neither ``"create"`` nor ``"save"``,
-            or ``on="save"`` is passed with ``frozen=True``. When the class
+            or ``on="save"`` is passed with ``frozen=True`` or
+            ``identifier=True``. When the class
             is created: the annotation is not ``datetime.datetime``, it
             accepts ``None``, ``on="save"`` is set on a value object, a
             command, an event or a query, or a shared type holds the
@@ -1596,6 +1597,12 @@ def timestamp(
             'timestamp(on="save") got `frozen=True`. The value changes at each '
             "save, and a frozen field never changes after it is built. Use "
             '`on="create"`, or remove `frozen`.'
+        )
+    if on == "save" and identifier is True:
+        raise IncorrectUsageError(
+            'timestamp(on="save") got `identifier=True`. The value changes at '
+            "each save, and an identifier never changes after it is set. Use "
+            '`on="create"`, or a separate identifier field.'
         )
     declaration: _FieldDeclaration = field(
         max_length=max_length,
