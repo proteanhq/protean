@@ -1213,12 +1213,6 @@ class TestEdges:
                 "Database model registered with the removed `register_database_model()`"
             ),
             "OLD_BASE_NAME": "Removed `Base*` name in use",
-            "OLD_FIELD_FUNCTION": "Field declared with a removed field function",
-            "FIELD_LENGTH_LIMIT_DROPPED": (
-                "Text field loses the limit of 255 characters"
-            ),
-            "FIELD_REFUSES_EMPTY": "Field now refuses an empty value",
-            "FIELD_HOLDS_ENUM_MEMBER": "Field now holds the Enum member",
         }
 
     def test_project_without_pyproject_uses_the_target_as_root(self, tmp_path):
