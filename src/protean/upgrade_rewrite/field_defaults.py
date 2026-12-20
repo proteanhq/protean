@@ -175,6 +175,10 @@ class DefaultSorter:
         )
         return f"{enum.annotation}.{member}" if member is not None else None
 
+    def is_none(self, expression: ast.expr) -> bool:
+        """Return whether an expression is a literal ``None`` or names one."""
+        return self._literal(expression) is None
+
     def _literal(self, expression: ast.expr) -> object:
         if isinstance(expression, ast.Name) and expression.id in self.literals:
             expression = self.literals[expression.id]
@@ -223,15 +227,29 @@ def _changed_mutable_names(
             and isinstance(node.ctx, (ast.Store, ast.Del))
         ):
             writes[node.id] += 1
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr in _MUTATING_METHODS
-            and isinstance(node.func.value, ast.Name)
-            and node.func.value.id in names
-        ):
-            changed.add(node.func.value.id)
+        mutated = _mutated_name(node, names)
+        if mutated is not None:
+            changed.add(mutated)
     return changed | {name for name, count in writes.items() if count > 1}
+
+
+def _mutated_name(node: ast.AST, names: set[str]) -> str | None:
+    """Return the literal name a subscript write or mutating call changes."""
+    if isinstance(node, ast.Subscript) and isinstance(node.ctx, (ast.Store, ast.Del)):
+        target = node.value
+        while isinstance(target, ast.Subscript):
+            target = target.value
+        if isinstance(target, ast.Name) and target.id in names:
+            return target.id
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in _MUTATING_METHODS
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id in names
+    ):
+        return node.func.value.id
+    return None
 
 
 def _at_module_level(module: ModuleContext, node: ast.AST) -> bool:

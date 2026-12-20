@@ -907,6 +907,7 @@ def test_annotated_literals_mutable_names_and_enum_members_are_sorted(tmp_path):
     assert "code: str = field(max_length=5, default=PREFIX)" in text
     assert "numbers: list[int] = field(default_factory=lambda: [1, 2])" in text
     assert "color: str = field(max_length=3, default=Color.RED)" in text
+    assert "count: int | None = EMPTY" in text
 
 
 def test_legacy_meta_indexes_leave_an_unbounded_string(tmp_path):
@@ -1078,6 +1079,31 @@ def test_an_existing_field_alias_is_reused(tmp_path):
     assert "field as fld, field" not in text
 
 
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "from protean.fields import String, field\n\n\ndef field():\n    pass",
+        (
+            "from protean.fields import String\n\n\n"
+            "if True:\n    from protean.fields import field"
+        ),
+    ],
+)
+def test_shadowed_and_conditional_field_imports_are_not_reused(tmp_path, declaration):
+    path = _case(tmp_path, "field_alias.py")
+    path.write_text(
+        f"{declaration}\n\n\nclass Order:\n"
+        "    name = String(max_length=5, required=True)\n"
+    )
+    before = path.read_bytes()
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1
+    assert "OLD_FIELD_FUNCTION" in result.stdout
+    assert path.read_bytes() == before
+
+
 def test_the_field_function_imported_from_spec_is_not_a_clash(tmp_path):
     path = _case(tmp_path, "field_spec_import.py")
 
@@ -1122,6 +1148,19 @@ def test_ambiguous_bindings_and_defaults_are_left(tmp_path, name, line):
 
     assert result.exit_code == 1
     assert any("OLD_FIELD_FUNCTION" in text for text in _lines_at(result, line))
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("mutation", ['TAGS[0] = "b"', "del TAGS[0]"])
+def test_item_mutation_makes_a_named_mutable_default_ambiguous(tmp_path, mutation):
+    path = _case(tmp_path, "mutable_default.py")
+    path.write_text(path.read_text().replace('TAGS.append("b")', mutation))
+    before = path.read_bytes()
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1
+    assert any("OLD_FIELD_FUNCTION" in text for text in _lines_at(result, 8))
     assert path.read_bytes() == before
 
 
@@ -1183,6 +1222,44 @@ def test_an_exported_field_function_import_is_kept(tmp_path):
     text = path.read_text()
     assert '__all__ = ["String"]' in text
     assert "from protean.fields import String, field\n" in text
+
+
+def test_import_retention_includes_rewritten_statement_references(tmp_path):
+    path = _case(tmp_path, "field_alias.py")
+    path.write_text(
+        "from protean.fields import String\n\n\n"
+        "class Order:\n"
+        "    name = String(\n"
+        "        max_length=5, description=String.__name__, required=True\n"
+        "    )\n"
+    )
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    text = path.read_text()
+    assert "from protean.fields import String, field\n" in text
+    assert "description=String.__name__" in text
+    runpy.run_path(str(path))
+
+
+def test_import_retention_considers_every_alias_of_a_field_name(tmp_path):
+    path = _case(tmp_path, "field_alias.py")
+    path.write_text(
+        "from protean.fields import String, String as S\n\n"
+        "Email = S(max_length=254)\n\n\n"
+        "class Order:\n"
+        "    name = String(max_length=5, required=True)\n"
+    )
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1
+    text = path.read_text()
+    assert "from protean.fields import String, String as S, field\n" in text
+    assert "Email = S(max_length=254)" in text
+    assert "name: str = field(max_length=5)" in text
+    runpy.run_path(str(path))
 
 
 def test_two_field_calls_in_one_statement_are_both_left(tmp_path):

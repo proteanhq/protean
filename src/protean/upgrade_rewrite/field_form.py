@@ -279,6 +279,8 @@ class _Rewriter:
                 local
                 for local, binding in scope.imported.items()
                 if binding in protean_imports
+                and local not in scope.module_names
+                and local not in scope.conditional_imports
             ),
             None,
         )
@@ -321,7 +323,9 @@ class _Rewriter:
             and isinstance(node.ctx, ast.Load)
             and not any(start <= self.source.start(node) < end for start, end in spans)
         }
+        remaining.update(_replacement_names(self.edits))
         remaining.update(_exported(self.source.tree))
+        aliases: dict[tuple[str, str], set[str]] = {}
         for statement in self.source.tree.body:
             if (
                 not isinstance(statement, ast.ImportFrom)
@@ -329,11 +333,12 @@ class _Rewriter:
             ):
                 continue
             for alias in statement.names:
-                if (
-                    alias.name in SUPPORTED
-                    and (alias.asname or alias.name) not in remaining
-                ):
-                    self.changes.discard(statement.module, alias.name)
+                if alias.name in SUPPORTED:
+                    key = (statement.module, alias.name)
+                    aliases.setdefault(key, set()).add(alias.asname or alias.name)
+        for (module, name), local_names in aliases.items():
+            if local_names.isdisjoint(remaining):
+                self.changes.discard(module, name)
 
     def _leave(self, site: _Call, reason: str) -> None:
         self.forms.append(self._form(site, codes.OLD_FIELD_FUNCTION, reason, left=True))
@@ -634,7 +639,7 @@ class _Statement:
     def _optional(self, default: ast.expr | None) -> bool:
         """Return whether the old field accepts ``None``."""
         return (not self.required and not self.has_default) or (
-            isinstance(default, ast.Constant) and default.value is None
+            default is not None and self.defaults.is_none(default)
         )
 
     def _render(self) -> _Result:
@@ -833,6 +838,16 @@ class _Statement:
         self.result.text = None
         self.result.changes = ImportChanges()
         return self.result
+
+
+def _replacement_names(edits: list[Edit]) -> set[str]:
+    """Return the names loaded by statements that replace old field calls."""
+    return {
+        node.id
+        for edit in edits
+        for node in ast.walk(ast.parse(edit.text))
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+    }
 
 
 def resolve_field(module: ModuleContext, expression: ast.expr) -> str | None:
