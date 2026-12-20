@@ -404,6 +404,29 @@ class TestRepositoryWritePairs:
 
         assert find_write_pairs(method, {calls[0]: 0, calls[1]: 1}) == ((0, 1),)
 
+    def test_a_comparison_can_raise_after_an_earlier_write(self):
+        method = ast.parse(
+            "def handle():\n"
+            "    add(customer)\n"
+            "    try:\n"
+            '        1 < "a"\n'
+            "    except TypeError:\n"
+            "        add(account)\n"
+        ).body[0]
+        calls = sorted(
+            (
+                node
+                for node in ast.walk(method)
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "add"
+            ),
+            key=lambda node: node.lineno,
+        )
+        assert len(calls) == 2
+
+        assert find_write_pairs(method, {calls[0]: 0, calls[1]: 1}) == ((0, 1),)
+
     def test_nested_finally_blocks_reuse_the_block_summary(self):
         depth = 12
         body = "add(customer)"

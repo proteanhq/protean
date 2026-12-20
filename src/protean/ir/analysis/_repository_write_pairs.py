@@ -444,7 +444,9 @@ class _RunWalker:
             walked = self._walk_expression(expression, current)
             current = cast("_State", walked.normal)
             exception = _join_states(exception, walked.exception)
-        return _Flow(normal=_join_states(finished, current), exception=exception)
+        return _with_implicit_exception(
+            _Flow(normal=_join_states(finished, current), exception=exception)
+        )
 
     def _walk_if_expression(self, expression: ast.IfExp, state: _State) -> _Flow:
         test = self._walk_expression(expression.test, state)
