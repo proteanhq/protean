@@ -48,7 +48,11 @@ from protean.cli.test import (
 from protean.port.broker import BrokerCapabilities
 from protean.port.database import DatabaseCapabilities
 from protean.port.event_store import EventStoreCapabilities
-from tests.conftest import SERVICE_KEYWORDS, _select_service_tests
+from tests.conftest import (
+    SERVICE_KEYWORDS,
+    _group_service_tests,
+    _select_service_tests,
+)
 
 CHILD_CHECKS = Path(__file__).parent / "child_checks"
 
@@ -661,11 +665,57 @@ class TestFullMatrixSplit:
 
         assert "-n" not in cmd
 
-    def test_services_suite_runs_only_service_tests_in_one_process(self):
+    def test_services_suite_spreads_the_service_tests_by_group(self):
         cmd = self._suites("4")[FULL_MATRIX_SERVICES].command
 
         assert "--service-tests=only" in cmd
+        assert self._option(cmd, "-n") == "4"
+        assert self._option(cmd, "--dist") == "loadgroup"
+
+    def test_zero_workers_runs_the_services_suite_in_one_process(self):
+        cmd = self._suites("0")[FULL_MATRIX_SERVICES].command
+
         assert "-n" not in cmd
+
+    @staticmethod
+    def _groups(loadgroup: bool, **needs: str) -> dict[str, str | None]:
+        """Return the worker group of each test, given the keywords it has."""
+        items = {
+            name: Mock(keywords=set(keywords.split()), nodeid=f"tests/{name}.py::test")
+            for name, keywords in needs.items()
+        }
+        config = Mock()
+        config.option.loadgroup = loadgroup
+        _group_service_tests(config, list(items.values()))
+        return {
+            name: item.add_marker.call_args.args[0].args[0]
+            if item.add_marker.called
+            else None
+            for name, item in items.items()
+        }
+
+    def test_the_tests_of_one_server_share_a_worker(self):
+        groups = self._groups(True, a="redis", b="redis", c="mysql")
+
+        assert groups["a"] == groups["b"]
+        assert groups["a"] != groups["c"]
+
+    def test_a_test_of_two_servers_joins_the_tests_of_both(self):
+        groups = self._groups(
+            True, a="postgresql", b="redis", c="message_db", both="postgresql redis"
+        )
+
+        assert groups["a"] == groups["b"] == groups["both"]
+        assert groups["c"] != groups["a"]
+
+    def test_sqlite_tests_share_a_worker_only_within_a_file(self):
+        groups = self._groups(True, a="sqlite", b="sqlite", c="sqlite redis", d="redis")
+
+        assert groups["a"] != groups["b"]
+        assert groups["c"] == groups["d"]
+
+    def test_tests_get_no_group_outside_a_loadgroup_run(self):
+        assert self._groups(False, a="redis") == {"a": None}
 
     @pytest.mark.parametrize("name", [FULL_MATRIX_IN_MEMORY, FULL_MATRIX_SERVICES])
     def test_both_suites_switch_on_every_matrix_flag_under_coverage(self, name):
