@@ -14,7 +14,7 @@ import weakref
 from collections.abc import Iterable
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, TypeGuard
 
 from protean.exceptions import IncorrectUsageError
 
@@ -36,10 +36,21 @@ _claims: dict[Path, "Domain"] = {}
 _RUN_MARK = "__protean_run__"
 
 
+class _Place(NamedTuple):
+    """Where a module file lies, with the links resolved.
+
+    ``directory`` ends with a separator.
+    """
+
+    file: Path
+    directory: str
+
+
 class _Load(NamedTuple):
     """One load of a module file. ``run`` is the value of ``_run_of()``."""
 
     file: str | None
+    place: _Place | None
     module: "weakref.ref[ModuleType] | None"
     run: object
 
@@ -64,6 +75,21 @@ class _Seen(NamedTuple):
 
 
 _seen: "weakref.WeakKeyDictionary[ModuleType, _Seen]" = weakref.WeakKeyDictionary()
+
+
+class _PlaceOfRun(NamedTuple):
+    """The place of one run of a module. ``run`` is the value of ``_run_of()``."""
+
+    file: str
+    run: object
+    place: _Place
+
+
+# ``init()`` reads the place of every loaded module, and resolving them all again
+# each time would dominate its run time.
+_places: "weakref.WeakKeyDictionary[ModuleType, _PlaceOfRun]" = (
+    weakref.WeakKeyDictionary()
+)
 
 
 def is_skipped(path: Path) -> bool:
@@ -138,6 +164,37 @@ def _file_of(module: object) -> str | None:
     return file if isinstance(file, str) else None
 
 
+def real_module_file(module: object) -> Path | None:
+    """Return the file of *module* with its links resolved, or ``None`` for none."""
+    place = _place_of(module)
+    return None if place is None else place.file
+
+
+def _place_of(module: object) -> _Place | None:
+    file = _file_of(module)
+    if file is None:
+        return None
+    if not _is_module(module):
+        return _resolve_place(file)
+    run = _run_of(module)
+    known = _places.get(module)
+    if known is None or known.file != file or known.run is not run:
+        known = _places[module] = _PlaceOfRun(file, run, _resolve_place(file))
+    return known.place
+
+
+def _resolve_place(file: str) -> _Place:
+    # ``_real()`` may hold the target a link had before the module was reloaded.
+    path = Path(file)
+    directory = path.parent.resolve()
+    real = path.resolve() if path.is_symlink() else directory / path.name
+    return _Place(real, _with_separator(directory))
+
+
+def _with_separator(directory: Path) -> str:
+    return os.path.join(directory, "")
+
+
 def domain_of_file(file: str | None) -> "Domain | None":
     """Return the live domain whose folder holds *file*, or ``None``.
 
@@ -188,11 +245,12 @@ def record_module_load(module_name: str) -> _Load:
         vars(module).setdefault(_RUN_MARK, object())
     load = _Load(
         _file_of(module),
+        _place_of(module),
         weakref.ref(module) if isinstance(module, ModuleType) else None,
         _run_of(module),
     )
-    file = real_file(load.file)
-    if file is not None:
+    if load.place is not None:
+        file = load.place.file
         last = _last_loads.get(file)
         if last is not None and not is_same_load(last, load):
             _loaded_again.add(file)
@@ -219,7 +277,7 @@ def is_same_load(one: _Load, other: _Load) -> bool:
 
 def is_loaded_again(load: _Load) -> bool:
     """Return whether the file of *load* has had more than one load."""
-    return real_file(load.file) in _loaded_again
+    return load.place is not None and load.place.file in _loaded_again
 
 
 def reloaded_modules(domain: "Domain") -> list[ModuleType]:
@@ -233,7 +291,7 @@ def reloaded_modules(domain: "Domain") -> list[ModuleType]:
             continue
         seen = _seen.get(module)
         if seen is None:
-            changed = _loaded_again and real_file(_file_of(module)) in _loaded_again
+            changed = _loaded_again and real_module_file(module) in _loaded_again
         else:
             changed = seen.run is not _run_of(module)
         if changed and domain_of_file(_file_of(module)) is domain:
@@ -255,12 +313,12 @@ def is_kept(module: ModuleType, value: object) -> bool:
 
 def is_replaced(module: ModuleType) -> bool:
     """Return whether another module is the latest load of the file of *module*."""
-    file = real_file(_file_of(module))
+    file = real_module_file(module)
     last = None if file is None else _last_loads.get(file)
     return last is not None and last.module is not weakref.ref(module)
 
 
-def _is_module(module: object) -> bool:
+def _is_module(module: object) -> TypeGuard[ModuleType]:
     # ``cffi`` enters objects that pass ``isinstance()`` as a module and take no
     # weak reference.
     return issubclass(type(module), ModuleType)
@@ -268,9 +326,11 @@ def _is_module(module: object) -> bool:
 
 def classes_in_folder(domain: "Domain") -> list[type]:
     """Return each recorded class whose module file lies in the folder of *domain*."""
+    roots = _claimed_by(domain)
     by_file: dict[str | None, list[type]] = {}
     for cls, load in list(_loads.items()):
-        by_file.setdefault(load.file, []).append(cls)
+        if _may_hold(roots, load.place):
+            by_file.setdefault(load.file, []).append(cls)
     return [
         cls
         for file, classes in by_file.items()
@@ -281,11 +341,29 @@ def classes_in_folder(domain: "Domain") -> list[type]:
 
 def modules_in_folder(domain: "Domain") -> dict[str, ModuleType]:
     """Return the modules in ``sys.modules`` whose file lies in the folder of *domain*."""
+    roots = _claimed_by(domain)
     return {
         name: module
         for name, module in list(sys.modules.items())
-        if _is_module(module) and domain_of_file(_file_of(module)) is domain
+        if _is_module(module)
+        and _may_hold(roots, _place_of(module))
+        and domain_of_file(_file_of(module)) is domain
     }
+
+
+def _claimed_by(domain: "Domain") -> tuple[str, ...]:
+    return tuple(
+        _with_separator(root) for root, held in _claims.items() if held is domain
+    )
+
+
+def _may_hold(roots: tuple[str, ...], place: _Place | None) -> bool:
+    """Return whether *place* lies in or below one of the folders *roots*.
+
+    ``domain_of_file()`` decides whether the folder holds it. This check reads
+    no file, so it rules out most modules cheaply.
+    """
+    return place is not None and place.directory.startswith(roots)
 
 
 def from_earlier_loads(classes: Iterable[type]) -> set[type]:
@@ -319,7 +397,7 @@ def _is_module_unchanged(cls: type) -> bool:
 def _modules_by_file() -> dict[Path | None, list[ModuleType]]:
     loaded: dict[Path | None, list[ModuleType]] = {}
     for module in list(sys.modules.values()):
-        loaded.setdefault(real_file(_file_of(module)), []).append(module)
+        loaded.setdefault(real_module_file(module), []).append(module)
     return loaded
 
 
@@ -327,9 +405,9 @@ def _is_from_earlier_load(
     cls: type, loaded: dict[Path | None, list[ModuleType]]
 ) -> bool:
     load = record_load(cls)
-    file = real_file(load.file)
-    if file is None:
+    if load.place is None:
         return False
+    file = load.place.file
     modules = loaded.get(file, [])
     if not modules:
         return not is_same_load(_last_loads[file], load) or not file.exists()

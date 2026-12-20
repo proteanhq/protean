@@ -8,6 +8,7 @@ import subprocess
 import sys
 import warnings
 from collections.abc import Iterator
+from importlib.util import spec_from_file_location
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -667,3 +668,64 @@ def test_a_module_that_holds_the_module_of_an_old_class_raises(shop):
     shop.reload("helpers")
     with pytest.warns(RuntimeWarning, match=LEFT_OUT):
         shop.load().init()
+
+
+def test_the_file_of_a_module_resolves_links_in_its_name_and_folder(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "mod.py").touch()
+    (real / "link.py").symlink_to(real / "mod.py")
+    (tmp_path / "linked").symlink_to(real, target_is_directory=True)
+    module = ModuleType("fa_linked")
+
+    for file in ("real/link.py", "linked/mod.py", "linked/link.py"):
+        module.__file__ = str(tmp_path / file)
+        assert folders.real_module_file(module) == (real / "mod.py").resolve()
+
+
+def test_a_reload_after_a_link_gets_a_new_target_resolves_the_file_again(tmp_path):
+    for name in ("old", "new"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "mod.py").touch()
+    link = tmp_path / "current"
+    link.symlink_to(tmp_path / "old", target_is_directory=True)
+    file = str(link / "mod.py")
+    module = ModuleType("fa_current")
+    module.__file__ = file
+    module.__spec__ = spec_from_file_location("fa_current", file)
+    assert folders.real_module_file(module) == (tmp_path / "old/mod.py").resolve()
+    assert folders.real_file(file) == (tmp_path / "old/mod.py").resolve()
+
+    link.unlink()
+    link.symlink_to(tmp_path / "new", target_is_directory=True)
+    # ``importlib.reload()`` gives the module a new spec.
+    module.__spec__ = spec_from_file_location("fa_current", file)
+
+    assert folders.real_module_file(module) == (tmp_path / "new/mod.py").resolve()
+
+
+def test_init_resolves_the_path_of_a_loaded_module_once(shop, tmp_path, monkeypatch):
+    library = tmp_path / "library"
+    library.mkdir()
+    for number in range(3):
+        module = ModuleType(f"fa_library_{number}")
+        module.__file__ = str(library / f"mod_{number}.py")
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+    resolve = Path.resolve
+    resolved: list[Path] = []
+
+    def recorded(self: Path, strict: bool = False) -> Path:
+        if library in (self, *self.parents):
+            resolved.append(self)
+        return resolve(self, strict)
+
+    monkeypatch.setattr(Path, "resolve", recorded)
+    shop.first_load()
+    assert resolved
+    domain = shop.load_again("forget")
+    resolved.clear()
+
+    with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+        domain.init()
+
+    assert resolved == []

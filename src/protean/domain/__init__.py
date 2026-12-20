@@ -3295,9 +3295,9 @@ class _ImportedFiles:
             if name in self._names:
                 continue
             self._names.add(name)
-            module_file = getattr(module, "__file__", None)
-            if isinstance(module_file, str):
-                self._files.setdefault(folders.real_file(module_file), module)
+            module_file = folders.real_module_file(module)
+            if module_file is not None:
+                self._files.setdefault(module_file, module)
         return self._files.get(folders.real_file(file))
 
 

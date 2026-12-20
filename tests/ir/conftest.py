@@ -14,6 +14,19 @@ _GIT_IDENTITY = {
 }
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _empty_working_directory(tmp_path_factory):
+    """Run the module's tests from an empty folder.
+
+    Many tests build a domain with ``root_path="."``, and the IR builder walks
+    that whole folder. From the repository root, each build would walk the
+    entire checkout.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        patch.chdir(tmp_path_factory.mktemp("cwd"))
+        yield
+
+
 @pytest.fixture
 def isolated_git(monkeypatch):
     """Run every git command in the test without the caller's git setup.
