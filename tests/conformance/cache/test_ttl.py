@@ -8,13 +8,12 @@ the service's handling of TTL argument shapes once, on the memory cache.
 from __future__ import annotations
 
 import math
-import time
 
 import pytest
 
 from protean.port.cache import CacheCapabilities
 
-from .conftest import PAST_SHORT_TTL, SHORT_TTL, CacheEntry
+from .conftest import SHORT_TTL, CacheEntry, wait_past_short_ttl
 
 TTL = pytest.mark.requires(CacheCapabilities.KEY_VALUE, CacheCapabilities.TTL)
 
@@ -79,7 +78,7 @@ class TestSetTTLOnAMissingKey:
     def test_set_ttl_is_silent_when_the_key_has_expired(self, cache):
         cache.add(CacheEntry(key="alpha", value="one"), ttl=SHORT_TTL)
         assert cache.get(_key("alpha")) is not None
-        time.sleep(PAST_SHORT_TTL)
+        wait_past_short_ttl(cache)
 
         # A read before `set_ttl` could evict the expired entry, and the test
         # would then cover an absent key instead of an expired one.
@@ -98,7 +97,7 @@ class TestGetTTLOnAMissingKey:
         # the same as `get`. It never returns a stale negative number or raises.
         cache.add(CacheEntry(key="alpha", value="one"), ttl=SHORT_TTL)
         assert cache.get(_key("alpha")) is not None
-        time.sleep(PAST_SHORT_TTL)
+        wait_past_short_ttl(cache)
 
         # `get_ttl` runs before `get`, which could evict the expired entry.
         assert cache.get_ttl(_key("alpha")) is None

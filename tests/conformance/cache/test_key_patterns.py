@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import logging
-import time
 
 import pytest
 
 from protean.port.cache import CacheCapabilities
 
-from .conftest import PAST_SHORT_TTL, SHORT_TTL, CacheEntry
+from .conftest import SHORT_TTL, CacheEntry, wait_past_short_ttl
 
 PATTERNS = pytest.mark.requires(
     CacheCapabilities.KEY_VALUE, CacheCapabilities.PATTERN_MATCH
@@ -48,7 +47,7 @@ class TestSharedPatternBehaviour:
         cache.add(CacheEntry(key="beta", value="two"), ttl=SHORT_TTL)
         assert cache.count("cache_entry:::*") == 2
 
-        time.sleep(PAST_SHORT_TTL)
+        wait_past_short_ttl(cache)
 
         assert cache.count("cache_entry:::*") == 1
         assert adapter.keys_matching("cache_entry:::*") == ["cache_entry:::alpha"]

@@ -522,8 +522,9 @@ def _race_a_live_writer(test_domain, live_commits):
     try:
         assert live_staged.wait(timeout=10)
         with UnitOfWork():
-            _dao(test_domain).save(other)
+            # The memory store makes this write wait for the live writer.
             mine_started.set()
+            _dao(test_domain).save(other)
             _dao(test_domain).save_if_absent(mine)
             # Commit only after the live writer has finished.
             assert live_done.wait(timeout=10)

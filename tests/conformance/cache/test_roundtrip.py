@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-import time
-
 import pytest
 
 from protean.port.cache import CacheCapabilities
 
-from .conftest import PAST_SHORT_TTL, SHORT_TTL, CacheEntry
+from .conftest import SHORT_TTL, CacheEntry, wait_past_short_ttl
 
 
 def _key(identifier: str) -> str:
@@ -91,7 +89,7 @@ class TestRemoveByProjection:
         entry = CacheEntry(key="alpha", value="one")
         cache.add(entry, ttl=SHORT_TTL)
         assert cache.get(_key("alpha")) is not None
-        time.sleep(PAST_SHORT_TTL)
+        wait_past_short_ttl(cache)
         assert cache.get(_key("alpha")) is None
 
         cache.remove(entry)

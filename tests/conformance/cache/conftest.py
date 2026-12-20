@@ -4,6 +4,8 @@ The conformance plugin builds the domain with the adapter under test as its
 default cache, and clears and closes that adapter after each test.
 """
 
+import time
+
 import pytest
 
 from protean import Projection
@@ -11,11 +13,23 @@ from protean.domain import Domain
 from protean.fields import Identifier, String
 from protean.infra.cache import Cache
 
-# An expiry test writes with `SHORT_TTL`, reads the entry back, and sleeps for
-# `PAST_SHORT_TTL`. The TTL is long enough that a slow Redis still holds the
+# An expiry test writes with `SHORT_TTL`, reads the entry back, and calls
+# `wait_past_short_ttl()`. The TTL is long enough that a slow Redis still holds the
 # entry at the first read.
 SHORT_TTL = 0.5
-PAST_SHORT_TTL = 1.0
+
+
+def wait_past_short_ttl(cache: Cache) -> None:
+    """Return once every entry written earlier with `SHORT_TTL` has expired.
+
+    It watches an entry of its own, because reading an expired entry can evict it.
+    """
+    adapter = cache._adapter
+    adapter.put("expires-last", {}, SHORT_TTL)
+    give_up = time.monotonic() + 20 * SHORT_TTL
+    while adapter.get("expires-last") is not None:
+        assert time.monotonic() < give_up, "the entry never expired"
+        time.sleep(0.01)
 
 
 class CacheEntry(Projection):
