@@ -1165,31 +1165,22 @@ def test_item_mutation_makes_a_named_mutable_default_ambiguous(tmp_path, mutatio
 
 
 @pytest.mark.parametrize(
-    "setup, field",
+    ("name", "line"),
     [
-        ("from uuid import uuid4\nuuid4 = 'x'", "String(default=uuid4)"),
-        ("TAGS = ['a']\nALIAS = TAGS\nALIAS.append('b')", "List(default=TAGS)"),
-        ("VALUES = [2, 1]\nVALUES.sort()", "List(default=VALUES)"),
-        ("def helper(): ...\nVALUES = [1]\nhelper(VALUES)", "List(default=VALUES)"),
-        ("def make_count(): ...", "Integer(default=make_count)\n    make_count = 0"),
-        (
-            "def make_name(): ...\nEMPTY = None\nEMPTY = make_name",
-            "String(default=EMPTY)",
-        ),
-        ("def make_name(): ...\nif True:\n    EMPTY = None", "String(default=EMPTY)"),
-        ("def make_name(): ...\ndef make_name(): ...", "String(default=make_name)"),
-        ("EMPTY = None\ndef reset():\n    global EMPTY", "String(default=EMPTY)"),
+        ("unknown_rebound_import.py", 9),
+        ("unknown_alias_mutation.py", 9),
+        ("unknown_sort_mutation.py", 8),
+        ("unknown_helper_mutation.py", 12),
+        ("unknown_class_shadow.py", 9),
+        ("unknown_rebound_literal.py", 12),
+        ("unknown_conditional_literal.py", 8),
+        ("unknown_redefined_function.py", 11),
+        ("unknown_global_literal.py", 12),
     ],
 )
-def test_a_default_name_with_an_unknown_binding_is_left(tmp_path, setup, field):
+def test_a_default_name_with_an_unknown_binding_is_left(tmp_path, name, line):
     """A rebound, conditional, shadowed or shared default name has no known value."""
-    root = tmp_path / "project"
-    root.mkdir()
-    (root / "pyproject.toml").touch()
-    path = root / "module.py"
-    header = f"from protean.fields import Integer, List, String\n{setup}\n\n\n"
-    path.write_text(f"{header}class Order:\n    value = {field}\n")
-    line = header.count("\n") + 2
+    path = _case(tmp_path, name)
     before = path.read_bytes()
 
     result = _upgrade(path)
@@ -1197,6 +1188,82 @@ def test_a_default_name_with_an_unknown_binding_is_left(tmp_path, setup, field):
     assert result.exit_code == 1, result.stdout
     assert any("OLD_FIELD_FUNCTION" in text for text in _lines_at(result, line))
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("line", "reason"),
+    [
+        (6, "repeats an argument"),
+        (7, "does not declare `colour`"),
+        (8, "too many positional arguments"),
+        (9, "outside a class field statement"),
+        (10, "outside a class field statement"),
+        (12, "item type needs the value-object"),
+    ],
+)
+def test_calls_the_pass_cannot_bind_are_left(tmp_path, line, reason):
+    path = _case(tmp_path, "call_edges.py")
+    before = path.read_bytes()
+
+    result = _upgrade("--check", path)
+
+    assert result.exit_code == 1
+    assert any(reason in text for text in _lines_at(result, line)), result.stdout
+    assert path.read_bytes() == before
+
+
+def test_a_module_alias_of_protean_fields_is_rewritten(tmp_path):
+    path = _case(tmp_path, "call_edges.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1
+    assert "    code: str = field(max_length=5)\n" in path.read_text()
+
+
+def test_annotated_imported_and_meta_indexes_leave_unbounded_strings(tmp_path):
+    path = _case(tmp_path, "index_edges.py")
+    before = path.read_bytes()
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1
+    for line in (10, 14, 18):
+        assert any("max_length" in text for text in _lines_at(result, line))
+    assert path.read_bytes() == before
+
+
+def test_an_unknown_path_in_a_factory_module_is_left(tmp_path):
+    path = _case(tmp_path, "binding_kinds.py")
+    before = path.read_bytes()
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1
+    assert any("default_factory=" in text for text in _lines_at(result, 20))
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("name", "annotation", "import_line"),
+    [
+        ("any_taken.py", "typing.Any", "import typing\n"),
+        (
+            "any_alias.py",
+            "_protean_any_",
+            "from typing import Any as _protean_any_\n",
+        ),
+    ],
+)
+def test_a_taken_any_name_gets_a_free_spelling(tmp_path, name, annotation, import_line):
+    path = _case(tmp_path, name)
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    text = path.read_text()
+    assert f"    meta: dict[str, {annotation}] | list[{annotation}]\n" in text
+    assert import_line in text
 
 
 def test_a_star_import_supplies_the_field_and_factory_names(tmp_path):
