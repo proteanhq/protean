@@ -173,7 +173,7 @@ A child entity field takes these `field()` options. Any other option raises
 | `min_length`, `max_length` | Fewest and most children a list holds. A single child refuses both. |
 | `validators` | Callables that take the list of children, or the single child when it is set. A `ValueError` or `ValidationError` they raise becomes an error under the field. |
 | `frozen` | Refuses an assignment and each `add_` or `remove_` call after construction. The constructor, a repository load, an event replay and an `@apply` method set the field. |
-| `init` | `init=False` leaves the field out of the constructor, and needs `default_factory=list` or `default=None`. |
+| `init` | `init=False` leaves the field out of the constructor. A list then needs `default_factory=list`, and a single child needs <code>&#124; None</code>. |
 | `error_messages` | Replaces the text of a check the field has: `required`, `min_length`, `max_length` or `frozen`. |
 | `description`, `deprecated`, `renamed_from` | Behave as on any field. |
 | `via` | Names the link on the child. |

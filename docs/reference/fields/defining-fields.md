@@ -127,7 +127,7 @@ Protean raises `IncorrectUsageError` when `field()` sits on:
 - a name with no annotation,
 - a `ClassVar` or an `Annotated[...]` annotation,
 - an aggregate class, alone or in a `list`, `dict`, `tuple` or `set`,
-- an entity class on a value object, command or event,
+- an entity class on any element other than an aggregate or entity,
 - an entity class on an aggregate or entity in a form other than
   `list[Child]`, `Child` or `Child | None`,
 - an annotation that is itself a field declaration, such as
