@@ -176,10 +176,13 @@ unchanged and explains the manual fix in these cases:
 - The call uses `identifier`, `auto_now`, `auto_now_add`, or `referenced_as`.
 - The call uses an option that `field()` does not declare, or its `required`
   value is not one of the constants `True`, `False` and `None`.
-- An item type has options or has no supported annotation. A `Status` item, a
-  value object, an association, a custom field, or `List(content_type=list)`
-  needs a shared field type.
-- A `Dict` call declares `value_type`.
+- A `List` call declares `Status` as its item type. The call needs a shared
+  field type.
+- Another item type has options or has no supported annotation. A value
+  object, an association, a custom field, or `List(content_type=list)` needs a
+  shared field type.
+- A `Dict` call declares `value_type`. Choose `dict[str, Any]` or a shared
+  value-object type by hand.
 - The source cannot resolve an Enum or sort a default.
 - `error_messages` is not a readable dictionary with string-literal keys, or a
   key has no check on the rewritten field.

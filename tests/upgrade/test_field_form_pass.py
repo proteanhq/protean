@@ -1,5 +1,6 @@
 """The field-form rewrite, its findings and its committed round-trip tree."""
 
+import ast
 import json
 import os
 import runpy
@@ -13,6 +14,7 @@ from typer.testing import CliRunner
 
 from protean.cli import app
 from protean.upgrade_rewrite import _check_parses, scan
+from protean.upgrade_rewrite.field_types import class_binds
 
 runner = CliRunner()
 TREES = Path(__file__).parents[1] / "support" / "upgrade_trees"
@@ -1013,6 +1015,40 @@ def test_an_imported_date_shadowed_by_the_class_uses_the_module(tmp_path):
     assert "import datetime\n" in text
     assert "born: datetime.date\n" in text
     runpy.run_path(str(path))
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "import field",
+        "from fields import thing as field",
+        "from fields import *",
+        "for field in ():\n        pass",
+        "with resource() as field:\n        pass",
+        "(field := object())",
+    ],
+)
+def test_class_binding_detection_covers_imports_loops_context_managers_and_walrus(
+    statement,
+):
+    cls = ast.parse(f"class Order:\n    {statement}\n").body[0]
+
+    assert isinstance(cls, ast.ClassDef)
+    assert class_binds(cls, "field") is True
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "def make():\n        field = object()",
+        "class Nested:\n        field = object()",
+    ],
+)
+def test_nested_scope_bindings_do_not_bind_the_class(statement):
+    cls = ast.parse(f"class Order:\n    {statement}\n").body[0]
+
+    assert isinstance(cls, ast.ClassDef)
+    assert class_binds(cls, "field") is False
 
 
 def test_a_class_field_named_field_blocks_only_calls_that_need_it(tmp_path):

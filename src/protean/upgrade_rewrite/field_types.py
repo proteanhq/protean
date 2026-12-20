@@ -135,23 +135,54 @@ class TypeNames:
 def class_binds(cls: ast.ClassDef, name: str) -> bool:
     """Return whether the class body binds ``name``."""
     for statement in cls.body:
-        if (
-            isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-            and statement.name == name
-        ):
+        if _definition_binds(statement, name) or _import_binds(statement, name):
             return True
-        targets: list[ast.AST] = []
-        if isinstance(statement, ast.Assign):
-            targets = list(statement.targets)
-        elif isinstance(statement, (ast.AnnAssign, ast.AugAssign)):
-            targets = [statement.target]
         if any(
             isinstance(node, ast.Name) and node.id == name
-            for target in targets
+            for target in _binding_targets(statement)
             for node in ast.walk(target)
         ):
             return True
+        if _walrus_binds(statement, name):
+            return True
     return False
+
+
+def _definition_binds(statement: ast.stmt, name: str) -> bool:
+    return (
+        isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        and statement.name == name
+    )
+
+
+def _import_binds(statement: ast.stmt, name: str) -> bool:
+    if not isinstance(statement, (ast.Import, ast.ImportFrom)):
+        return False
+    return any(
+        alias.name == "*" or (alias.asname or alias.name.split(".", 1)[0]) == name
+        for alias in statement.names
+    )
+
+
+def _binding_targets(statement: ast.stmt) -> list[ast.AST]:
+    if isinstance(statement, ast.Assign):
+        return list(statement.targets)
+    if isinstance(statement, (ast.AnnAssign, ast.AugAssign, ast.For, ast.AsyncFor)):
+        return [statement.target]
+    if isinstance(statement, (ast.With, ast.AsyncWith)):
+        return [item.optional_vars for item in statement.items if item.optional_vars]
+    return []
+
+
+def _walrus_binds(statement: ast.stmt, name: str) -> bool:
+    if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return False
+    return any(
+        isinstance(node, ast.NamedExpr)
+        and isinstance(node.target, ast.Name)
+        and node.target.id == name
+        for node in ast.walk(statement)
+    )
 
 
 class EnumResolver:
