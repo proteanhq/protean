@@ -16,8 +16,8 @@ The write operations keep these guarantees:
   While a Unit of Work is active, a saved or created aggregate enters its
   identity map as saved. A pending ``Auto(increment=True)`` key is flushed and
   copied back onto the entity before the save returns.
-- Pre-persist hooks. The save stamps ``auto_now`` and ``auto_now_add`` fields
-  first, then runs the domain's aggregate enrichers. The enrichers skip the
+- Pre-persist hooks. The save stamps ``auto_now``, ``auto_now_add`` and
+  ``timestamp(on="save")`` fields first, then runs the domain's aggregate enrichers. The enrichers skip the
   framework's internal aggregates. ``apply_hooks=False`` skips both. When a
   hook on an aggregate raises or breaks an invariant, the save undoes the
   hook's writes and aborts.

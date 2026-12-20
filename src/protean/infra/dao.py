@@ -700,7 +700,10 @@ class DAO:
         return dao_write.create(self, *args, **kwargs)
 
     def apply_pre_persist_hooks(self, entity_obj: Any) -> None:
-        """Stamp ``auto_now``/``auto_now_add`` fields, then run aggregate enrichers.
+        """Stamp lifecycle timestamp fields, then run aggregate enrichers.
+
+        The stamp sets ``auto_now``, ``auto_now_add`` and
+        ``timestamp(on="save")`` fields.
 
         Enrichers run only on aggregates the user registered. They never run on
         the framework's internal aggregates, such as outbox rows.
@@ -726,8 +729,8 @@ class DAO:
         Args:
             entity_obj: The entity to persist.
             apply_hooks: ``False`` skips the pre-persist hooks, which stamp
-                ``auto_now`` and ``auto_now_add`` fields and run aggregate
-                enrichers. A bulk migration passes ``False`` to keep audit fields
+                ``auto_now``, ``auto_now_add`` and ``timestamp(on="save")``
+                fields and run aggregate enrichers. A bulk migration passes ``False`` to keep audit fields
                 unchanged. The optimistic-concurrency version check still
                 applies.
 
@@ -854,7 +857,7 @@ class DAO:
             entity_obj: The persisted entity to update.
             *data: A dictionary of values to apply.
             apply_hooks: When ``False``, skip the pre-persist hooks
-                (``auto_now`` stamping and enrichers). The optimistic-concurrency
+                (timestamp stamping and enrichers). The optimistic-concurrency
                 version check still applies. See :meth:`save`.
             **kwargs: Values to apply, as keyword arguments.
 

@@ -7,7 +7,6 @@ domain = Domain(name="Ordering")
 
 
 # --8<-- [start:timestamp]
-@domain.aggregate
 class Order(Aggregate):
     customer: String(max_length=50)
     placed_at: datetime = timestamp(on="create")
@@ -16,4 +15,4 @@ class Order(Aggregate):
 
 # --8<-- [end:timestamp]
 
-domain.init(traverse=False)
+domain.init()

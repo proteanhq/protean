@@ -188,8 +188,8 @@ If you are new to these patterns, these sequences build on each other:
 
 - **[Track Audit and Lifecycle Fields](track-audit-fields.md)**: Keep
   `created_at`/`updated_at` and `created_by`/`updated_by` off your business
-  methods. Put them on an abstract base with `auto_now`/`auto_now_add` timestamps
-  and stamp the audit users with a pre-persist enricher that reads the acting
+  methods. Put them on an abstract base with `timestamp(on="create")` and
+  `timestamp(on="save")` fields, and stamp the audit users with a pre-persist enricher that reads the acting
   user from the domain context.
 
 - **[Thin Handlers, Rich Domain](thin-handlers-rich-domain.md)**: Handlers

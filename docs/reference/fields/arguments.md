@@ -429,7 +429,8 @@ A field with `init=False` needs a `default`, a `default_factory` or `| None`.
 A frozen field with `init=False` follows the stricter rule in
 [`frozen`](#frozen). When a field has none of them, Protean raises `IncorrectUsageError` at class
 creation, and the message names the field and its class. A subclass inherits
-the flag with the field.
+the flag with the field. A `timestamp()` field needs none of them, because
+Protean fills it from the clock.
 
 The constructor refuses a field with `init=False`. `Order(status=OrderStatus.PLACED)`
 raises `TypeError`. The message names the class, the field and `init=False`.
@@ -496,7 +497,8 @@ built. Each raises `IncorrectUsageError` at class creation when a field
 declares `frozen=True`. A field with `frozen=True` and `init=False` needs a
 `default` or a `default_factory`. Protean raises `IncorrectUsageError` at
 class creation when it has neither, also when the annotation accepts `None`.
-An `Auto` field generates its value, so it needs neither.
+An `Auto` field generates its value, so it needs neither. A `timestamp()`
+field takes its value from the clock, so it needs neither too.
 
 ## Rule keywords on `field()`
 
