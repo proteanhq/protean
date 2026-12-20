@@ -165,7 +165,6 @@ class TestSaveOnAnImmutableElement:
             class Notice(base):
                 changed_at: datetime.datetime = timestamp(on="save")
 
-            # Commands, events and queries resolve their fields at registration.
             test_domain.register(Notice, **_OWNER_OPTIONS.get(base, {}))
 
         message = str(exc.value)

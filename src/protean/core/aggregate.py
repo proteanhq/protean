@@ -1178,8 +1178,9 @@ class _pre_persist_change(atomic_change):
     Args:
         aggregate: The aggregate that the hook writes to.
         location: The name of the hook, used as the error ``location``.
-        writes_only: The one entity the hook writes to. The ``auto_now`` stamp
-            writes fields of one entity. The block then snapshots only the
+        writes_only: The one entity the hook writes to. The ``auto_now``
+            stamp and the ``timestamp(on="save")`` refresh write fields of one
+            entity. The block then snapshots only the
             aggregate and that entity. Without ``writes_only``, the block
             snapshots the whole tree, because an enricher can change any
             child.
