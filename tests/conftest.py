@@ -179,6 +179,36 @@ def _select_service_tests(config, items) -> None:
         items[:] = selected
 
 
+def _services_that_share_a_worker(needs: list[set[str]]) -> list[set[str]]:
+    """Merge the sets of services in ``needs`` that have a service in common."""
+    groups: list[set[str]] = []
+    for services in needs:
+        joined = [group for group in groups if group & services]
+        groups = [group for group in groups if not group & services]
+        groups.append(services.union(*joined))
+    return groups
+
+
+def _group_service_tests(config, items) -> None:
+    """Choose the tests that ``--dist loadgroup`` keeps on one worker.
+
+    The tests of one server share its database, so they stay together. A test that
+    needs two servers joins the tests of both. SQLite has no server, so its tests
+    stay together only within a file, as every other test does.
+    """
+    # xdist resets ``dist`` to "no" in a worker and sets this option instead.
+    if not getattr(config.option, "loadgroup", False):
+        return
+
+    servers = [keyword for keyword in SERVICE_KEYWORDS if keyword != "sqlite"]
+    needs = [{s for s in servers if s in item.keywords} for item in items]
+    groups = _services_that_share_a_worker([services for services in needs if services])
+    names = {service: "-".join(sorted(group)) for group in groups for service in group}
+    for item, services in zip(items, needs, strict=True):
+        group = names[min(services)] if services else item.nodeid.split("::")[0]
+        item.add_marker(pytest.mark.xdist_group(group))
+
+
 # The markers whose tests run only when the option of the same name is given,
 # in the order their skips are added to a test.
 OPT_IN_MARKERS = (
@@ -224,6 +254,7 @@ def _needs_database(item) -> bool:
 
 def pytest_collection_modifyitems(config, items):
     _select_service_tests(config, items)
+    _group_service_tests(config, items)
     _skip_opt_in_tests(config, items)
 
     for item in items:

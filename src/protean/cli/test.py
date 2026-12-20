@@ -200,14 +200,15 @@ class TestRunner:
             cmd.extend(extra_flags)
         return cmd
 
-    def build_core_command(self, workers: str) -> list[str]:
+    def build_core_command(self, workers: str, dist: str = "loadfile") -> list[str]:
         """Build the CORE pytest command, spread over ``workers`` processes.
 
-        ``"0"`` runs the suite in this one process.
+        ``dist`` is the pytest-xdist mode that assigns tests to the processes.
+        ``"0"`` workers runs the suite in this one process.
         """
         cmd = PYTEST_BASE_CMD.copy()
         if workers != "0":
-            cmd.extend(["-n", workers, "--dist", "loadfile"])
+            cmd.extend(["-n", workers, "--dist", dist])
         return cmd
 
     def build_coverage_command(self, pytest_cmd: list[str]) -> list[str]:
@@ -244,8 +245,8 @@ class TestRunner:
     ) -> list[TestSuite]:
         """Build every suite of the full test run.
 
-        ``workers`` spreads the in-memory part of the full matrix over that many
-        processes. ``"0"`` runs it in one process.
+        ``workers`` spreads each part of the full matrix over that many
+        processes. ``"0"`` runs each in one process.
         """
         suites = []
 
@@ -260,9 +261,13 @@ class TestRunner:
         )
         suites.append(TestSuite(FULL_MATRIX_IN_MEMORY, in_memory_cmd))
         services_cmd = self.build_coverage_command(
-            self.build_test_command(
-                extra_flags=["--service-tests=only", *matrix_flags, "tests"]
-            )
+            [
+                # tests/conftest.py groups the tests that share a server.
+                *self.build_core_command(workers, dist="loadgroup"),
+                "--service-tests=only",
+                *matrix_flags,
+                "tests",
+            ]
         )
         suites.append(TestSuite(FULL_MATRIX_SERVICES, services_cmd))
 
