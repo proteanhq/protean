@@ -62,6 +62,7 @@ from protean.fields.spec import (
     _FieldDeclaration,
     field,
     field_text,
+    fill_time_roles,
     is_rebuilding,
     rebuilding,
     refuse_field_call_on_descriptor,
@@ -638,6 +639,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             _refuse_positional(type(self))
         if not is_rebuilding():
             refuse_init_false(type(self), kwargs)
+        if not _in_event_sourced_cluster(type(self)):
+            fill_time_roles(type(self), kwargs)
         owner = kwargs.pop("_owner", None)
         root = kwargs.pop("_root", None)
         # ``_version`` is a private attribute. ``kwargs`` accepts it for
@@ -1380,6 +1383,22 @@ def _separate_init_kwargs(
             into.shadow_kwargs[name] = values.pop(name)
         elif is_descriptor(name):
             into.descriptor_kwargs[name] = values.pop(name)
+
+
+def _in_event_sourced_cluster(entity_cls: type) -> bool:
+    """Return whether ``entity_cls`` is an event-sourced aggregate or an entity inside one."""
+    meta = getattr(entity_cls, "meta_", None)
+    # ``Domain.init()`` sets ``aggregate_cluster``. Before it, the ``part_of``
+    # chain leads to the aggregate when it names classes.
+    element: Any = getattr(meta, "aggregate_cluster", None) or entity_cls
+    seen: set[type] = set()
+    while isinstance(element, type) and element not in seen:
+        seen.add(element)
+        element_meta = getattr(element, "meta_", None)
+        if getattr(element_meta, "is_event_sourced", False):
+            return True
+        element = getattr(element_meta, "part_of", None)
+    return False
 
 
 def _split_init_values(

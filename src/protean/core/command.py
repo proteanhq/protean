@@ -11,7 +11,12 @@ from protean.exceptions import (
     NotSupportedError,
 )
 from protean.fields.resolved import validation_error_from_pydantic
-from protean.fields.spec import is_rebuilding, rebuilding, refuse_init_false
+from protean.fields.spec import (
+    fill_time_roles,
+    is_rebuilding,
+    rebuilding,
+    refuse_init_false,
+)
 from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
@@ -108,6 +113,7 @@ class BaseCommand(BaseMessageType):
         rebuild = bool(kwargs.pop("_rebuild", False))
         if not rebuild and not is_rebuilding():
             refuse_init_false(type(self), kwargs)
+        fill_time_roles(type(self), kwargs)
         # ``_version`` is an aggregate field outside the command schema, so the
         # command drops it.
         kwargs.pop("_version", None)

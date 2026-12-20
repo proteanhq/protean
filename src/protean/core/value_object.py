@@ -41,10 +41,12 @@ from protean.fields.spec import (
     FieldSpec,
     _base64_reader,
     _FieldDeclaration,
+    fill_time_roles,
     is_rebuilding,
     rebuilding,
     refuse_field_call_on_descriptor,
     refuse_init_false,
+    refuse_save_time_role,
     resolve_fieldspecs,
 )
 from protean.ir.diagnostics import DiagnosticCode
@@ -446,6 +448,7 @@ class BaseValueObject(
         for name, spec in getattr(cls, "__protean_field_meta__", {}).items():
             if spec.frozen:
                 _refuse_vo_frozen(name)
+        refuse_save_time_role(cls, "A value object")
 
     @classmethod
     @override
@@ -505,6 +508,7 @@ class BaseValueObject(
             refuse_init_false(
                 type(self), {k: v for k, v in kwargs.items() if k not in exempt}
             )
+        fill_time_roles(type(self), kwargs)
         try:
             super().__init__(**kwargs)
         except PydanticValidationError as e:

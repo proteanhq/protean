@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -7,6 +7,7 @@ from protean.exceptions import ValidationError
 from protean.fields import Identifier
 from protean.utils.reflection import declared_fields
 from tests.docs.support import load_example
+from tests.shared import FrozenClock
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -275,3 +276,24 @@ def test_can_transition_to_reports_without_raising():
     assert (
         example.order.can_transition_to("status", example.OrderStatus.CONFIRMED) is True
     )
+
+
+def test_timestamp_fills_both_roles_at_construction_and_refreshes_save():
+    example = load_example(
+        "guides/domain-definition/fields/simple-fields/013/domain.py"
+    )
+    built_at = datetime(2026, 3, 1, 9, 30, tzinfo=UTC)
+    saved_at = built_at + timedelta(hours=1)
+
+    with example.domain.domain_context():
+        example.domain.clock = FrozenClock(built_at)
+        order = example.Order(customer="Ana")
+        assert order.placed_at == built_at
+        assert order.updated_at == built_at
+
+        example.domain.clock = FrozenClock(saved_at)
+        example.domain.repository_for(example.Order).add(order)
+        stored = example.domain.repository_for(example.Order).get(order.id)
+
+    assert stored.placed_at == built_at
+    assert stored.updated_at == saved_at

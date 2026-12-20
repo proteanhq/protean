@@ -32,10 +32,12 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    fill_time_roles,
     is_rebuilding,
     rebuilding,
     refuse_init_false,
     resolve_fieldspecs,
+    time_role_fields,
 )
 from protean.utils import (
     DomainObjects,
@@ -58,7 +60,7 @@ from protean.utils.eventing import (
     MessageHeaders,
     Metadata,
 )
-from protean.utils.globals import current_domain
+from protean.utils.globals import _domain_now, current_domain
 from protean.utils.mixins import HandlerMixin
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME
 
@@ -328,6 +330,7 @@ class BaseProcessManager(
             )
         if not is_rebuilding():
             refuse_init_false(type(self), kwargs)
+        fill_time_roles(type(self), kwargs)
 
         try:
             super().__init__(**kwargs)
@@ -536,6 +539,12 @@ class BaseProcessManager(
                     default_factory = cast(Callable[[], Any], finfo.default_factory)
                     defaults[fname] = default_factory()
 
+            # A time role's model default is an unvalidated ``None``, so both
+            # roles take one clock reading in its place.
+            for fname in time_role_fields(cls):
+                defaults.pop(fname, None)
+            fill_time_roles(cls, defaults)
+
             id_field_name = getattr(cls, _ID_FIELD_NAME, None)
             if id_field_name:
                 defaults.pop(id_field_name, None)
@@ -644,6 +653,13 @@ class BaseProcessManager(
         The event also records ``handler_name``, the handler that caused the
         transition.
         """
+        # The transition event is the process manager's save.
+        refreshed = time_role_fields(cls, "save")
+        if refreshed:
+            now = _domain_now()
+            for fname in refreshed:
+                setattr(pm_instance, fname, now)
+
         # The transition event stores the state as JSON, and its checksum is
         # computed over it, so every field value must be JSON-safe.
         state: dict[str, Any] = {

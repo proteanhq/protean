@@ -251,6 +251,7 @@ or `protean.integrations.*`; see their own reference pages for those.
 | `ValueObjectList` | `protean.fields` | Internal |
 | `auto` | `protean.fields` | Stable |
 | `field` | `protean.fields` | Stable |
+| `timestamp` | `protean.fields` | Stable |
 | `validators` | `protean.fields` | Stable |
 | `CommandExpiredError` | `protean.exceptions` | Stable |
 | `ConfigurationError` | `protean.exceptions` | Stable |

@@ -22,7 +22,7 @@ from .simple import (
     Text,
     auto,
 )
-from .spec import FieldSpec, field
+from .spec import FieldSpec, field, timestamp
 
 __all__ = [
     "Auto",
@@ -53,5 +53,6 @@ __all__ = [
     "ValueObjectList",
     "auto",
     "field",
+    "timestamp",
     "validators",
 ]

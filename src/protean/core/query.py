@@ -20,10 +20,12 @@ from protean.fields.resolved import ResolvedField, validation_error_from_pydanti
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    fill_time_roles,
     is_rebuilding,
     rebuilding,
     refuse_frozen,
     refuse_init_false,
+    refuse_save_time_role,
     refuse_transitions,
     resolve_fieldspecs,
 )
@@ -203,6 +205,7 @@ class BaseQuery(
         resolve_fieldspecs(cls)
         refuse_transitions(cls, "A query")
         refuse_frozen(cls, "A query")
+        refuse_save_time_role(cls, "A query")
 
     @classmethod
     def __validate_for_basic_field_types(cls) -> None:
@@ -230,6 +233,7 @@ class BaseQuery(
             _refuse_positional(type(self))
         if not is_rebuilding():
             refuse_init_false(type(self), kwargs)
+        fill_time_roles(type(self), kwargs)
 
         try:
             super().__init__(**kwargs)
