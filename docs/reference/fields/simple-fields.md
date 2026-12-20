@@ -291,6 +291,41 @@ Out[2]:
 
 ## Auto
 
+### auto()
+
+`auto()` declares an identifier or a surrogate key whose value comes from the
+domain's identity settings. The annotation states the field's type and accepts
+no `None` value.
+
+```python
+# fragment
+from protean import Aggregate
+from protean.fields import auto
+
+
+class Customer(Aggregate):
+    customer_id: str = auto(identifier=True)
+    account_key: str = auto()
+```
+
+Protean generates a value when the caller omits it. Pydantic validates generated
+and caller-supplied values against the annotation. A `str` field therefore
+refuses an integer, while a `uuid.UUID` field parses UUID text into a `UUID`.
+
+`auto()` accepts the options of `field()`, apart from `default` and
+`default_factory`. Use `field(default_factory=...)` for a custom default.
+`auto()` takes no `increment` or per-field identity settings.
+
+An off-identifier `auto()` field adds no uniqueness. Pass `unique=True` when the
+surrogate key must be unique. Value objects reject `auto()` because they have no
+identity of their own.
+
+`Domain.init()` checks the annotation against the domain's `identity_type`.
+A `string` domain takes `str`, an `integer` domain takes `int`, and a `uuid`
+domain takes `uuid.UUID` or `str`.
+
+### Auto
+
 Automatically-generated unique identifiers.
 
 `Auto` field values are auto-generated unless explicitly supplied. This is the

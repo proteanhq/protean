@@ -90,6 +90,8 @@ def literal_type(literal_args: tuple[Any, ...]) -> type:
 
 def resolve_type_name(python_type: type | None, kind: str) -> str:
     """Return the IR type name of a Python type and field kind, else ``String``."""
+    if kind == "auto":
+        return "Auto"
     if python_type is not None:
         result = _TYPE_MAP.get((python_type, kind))
         if result:

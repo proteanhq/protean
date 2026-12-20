@@ -2,12 +2,12 @@
 
 import datetime
 import decimal
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from enum import Enum as _Enum
 from typing import TYPE_CHECKING, Any
 
 from protean.exceptions import IncorrectUsageError
-from protean.fields.spec import FieldSpec
+from protean.fields.spec import FieldSpec, field
 
 
 def String(  # pyright: ignore[reportRedeclaration]
@@ -201,6 +201,24 @@ def Auto(  # pyright: ignore[reportRedeclaration]
     return spec
 
 
+def auto(**kwargs: Any) -> Any:  # pyright: ignore[reportRedeclaration]
+    """Declare a field whose value comes from the domain's identity settings.
+
+    The annotation states the field's type. ``auto`` accepts the options of
+    [`field`][protean.fields.spec.field], apart from ``default`` and
+    ``default_factory``.
+    """
+    if "default" in kwargs or "default_factory" in kwargs:
+        raise TypeError(
+            "auto() generates its value and takes neither `default` nor "
+            "`default_factory`. Use `field(default_factory=...)` for a custom "
+            "default."
+        )
+    declaration = field(**kwargs)
+    declaration._auto = True
+    return declaration
+
+
 def Status(  # pyright: ignore[reportRedeclaration]
     enum_cls: type,
     *,
@@ -387,6 +405,33 @@ if TYPE_CHECKING:
         **kwargs: Any,
     ) -> str:
         """Declare an auto-generated field for an identity or an auto-increment sequence."""
+        ...
+
+    def auto(  # type: ignore[misc]
+        *,
+        max_length: int | None = None,
+        min_length: int | None = None,
+        min_value: float | decimal.Decimal | None = None,
+        max_value: float | decimal.Decimal | None = None,
+        greater_than: float | decimal.Decimal | None = None,
+        less_than: float | decimal.Decimal | None = None,
+        precision: int | None = None,
+        scale: int | None = None,
+        pattern: str | None = None,
+        choices: list[Any] | None = None,
+        unique: bool = False,
+        identifier: bool = False,
+        sanitize: bool | None = None,
+        validators: Iterable[Callable[..., Any]] = (),
+        description: str = "",
+        deprecated: str | dict[str, Any] | None = None,
+        renamed_from: str | list[str] | tuple[str, ...] | None = None,
+        init: bool = True,
+        frozen: bool = False,
+        error_messages: dict[str, str] | None = None,
+        transitions: Mapping[Any, Sequence[Any]] | None = None,
+    ) -> Any:
+        """Declare a field whose value comes from the domain's identity settings."""
         ...
 
     def Status(  # type: ignore[misc]

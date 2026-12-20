@@ -1,11 +1,14 @@
 import sys
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 import protean.domain as domain_module
-from protean import Domain
+from protean import Aggregate, Domain
+from protean.exceptions import ConfigurationError
+from protean.fields import Auto, auto
 
 
 def test_domain_init_without_root_path():
@@ -192,3 +195,101 @@ def test_guess_caller_path_interactive_return(monkeypatch):
     result = domain._guess_caller_path()
 
     assert result == str(Path.cwd())
+
+
+def _register_auto_identity(test_domain, python_type, identity_type):
+    customer_cls = type(
+        "Customer",
+        (Aggregate,),
+        {
+            "__module__": __name__,
+            "__annotations__": {"customer_id": python_type},
+            "customer_id": auto(identifier=True),
+        },
+    )
+    test_domain.config["identity_type"] = identity_type
+    test_domain.register(customer_cls)
+    return customer_cls
+
+
+@pytest.mark.parametrize(
+    "python_type,identity_type",
+    [
+        (str, "integer"),
+        (int, "string"),
+        (uuid.UUID, "string"),
+        (int, "uuid"),
+    ],
+)
+def test_auto_identity_type_mismatch_raises(test_domain, python_type, identity_type):
+    _register_auto_identity(test_domain, python_type, identity_type)
+
+    with pytest.raises(ConfigurationError) as exc:
+        test_domain.init(traverse=False)
+
+    assert "Customer" in str(exc.value)
+    assert "customer_id" in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    "python_type,identity_type",
+    [(str, "string"), (int, "integer"), (uuid.UUID, "uuid"), (str, "uuid")],
+)
+def test_auto_identity_type_match_passes(test_domain, python_type, identity_type):
+    customer_cls = _register_auto_identity(test_domain, python_type, identity_type)
+
+    test_domain.init(traverse=False)
+
+    assert isinstance(customer_cls().customer_id, python_type)
+
+
+def test_auto_identity_type_mismatch_is_collected_by_validate_all(test_domain):
+    _register_auto_identity(test_domain, str, "integer")
+
+    test_domain._validator.validate_all()
+
+    assert any(
+        error["element"] == "_validate_auto_identity_types"
+        and "Customer" in error["message"]
+        and "customer_id" in error["message"]
+        for error in test_domain._validator.errors
+    )
+
+
+def test_legacy_auto_skips_the_annotation_identity_type_check(test_domain):
+    class Customer(Aggregate):
+        key = Auto()
+
+    test_domain.config["identity_type"] = "integer"
+    test_domain.register(Customer)
+
+    test_domain.init(traverse=False)
+
+    assert int(Customer().key) > 0
+
+
+def test_auto_reads_a_shared_types_base_type(test_domain):
+    type CustomerId = str
+
+    class Customer(Aggregate):
+        customer_id: CustomerId = auto(identifier=True)
+
+    test_domain.register(Customer)
+    test_domain.init(traverse=False)
+
+    customer = Customer()
+
+    assert isinstance(customer.customer_id, str)
+    assert uuid.UUID(customer.customer_id).version == 4
+
+
+def test_unknown_identity_type_is_collected_by_validate_all(test_domain):
+    test_domain.config["identity_type"] = "bigint"
+
+    test_domain._validator.validate_all()
+
+    assert any(
+        error["element"] == "_validate_auto_identity_types"
+        and "bigint" in error["message"]
+        for error in test_domain._validator.errors
+    )

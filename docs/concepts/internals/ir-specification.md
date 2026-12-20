@@ -200,7 +200,7 @@ The `domain` section captures bounded context identity and global configuration.
 | `normalized_name` | `domain.normalized_name` | Lowercase form for stream prefixes |
 | `camel_case_name` | `domain.camel_case_name` | CamelCase form for `__type__` strings |
 | `identity_strategy` | Config | `"uuid"`, `"function"`, or `"database"` |
-| `identity_type` | Config | `"string"` or `"integer"` |
+| `identity_type` | Config | `"string"`, `"integer"`, or `"uuid"` |
 | `event_processing` | Config | `"sync"` or `"async"` |
 | `command_processing` | Config | `"sync"` or `"async"` |
 
