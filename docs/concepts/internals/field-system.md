@@ -165,7 +165,7 @@ because:
    There is no runtime performance difference. The metaclass handles normalization
    once at class creation time.
 
-The recommendation is annotation style for new code.
+The recommendation is plain type style for new code.
 
 ---
 

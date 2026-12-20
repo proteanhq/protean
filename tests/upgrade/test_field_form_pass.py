@@ -1080,21 +1080,10 @@ def test_an_existing_field_alias_is_reused(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "declaration",
-    [
-        "from protean.fields import String, field\n\n\ndef field():\n    pass",
-        (
-            "from protean.fields import String\n\n\n"
-            "if True:\n    from protean.fields import field"
-        ),
-    ],
+    "name", ["shadowed_field_name.py", "conditional_field_import.py"]
 )
-def test_shadowed_and_conditional_field_imports_are_not_reused(tmp_path, declaration):
-    path = _case(tmp_path, "field_alias.py")
-    path.write_text(
-        f"{declaration}\n\n\nclass Order:\n"
-        "    name = String(max_length=5, required=True)\n"
-    )
+def test_shadowed_and_conditional_field_imports_are_not_reused(tmp_path, name):
+    path = _case(tmp_path, name)
     before = path.read_bytes()
 
     result = _upgrade(path)
@@ -1225,14 +1214,7 @@ def test_an_exported_field_function_import_is_kept(tmp_path):
 
 
 def test_import_retention_includes_rewritten_statement_references(tmp_path):
-    path = _case(tmp_path, "field_alias.py")
-    path.write_text(
-        "from protean.fields import String\n\n\n"
-        "class Order:\n"
-        "    name = String(\n"
-        "        max_length=5, description=String.__name__, required=True\n"
-        "    )\n"
-    )
+    path = _case(tmp_path, "field_name_in_options.py")
 
     result = _upgrade(path)
 
@@ -1244,19 +1226,13 @@ def test_import_retention_includes_rewritten_statement_references(tmp_path):
 
 
 def test_import_retention_considers_every_alias_of_a_field_name(tmp_path):
-    path = _case(tmp_path, "field_alias.py")
-    path.write_text(
-        "from protean.fields import String, String as S\n\n"
-        "Email = S(max_length=254)\n\n\n"
-        "class Order:\n"
-        "    name = String(max_length=5, required=True)\n"
-    )
+    path = _case(tmp_path, "field_name_aliases.py")
 
     result = _upgrade(path)
 
     assert result.exit_code == 1
     text = path.read_text()
-    assert "from protean.fields import String, String as S, field\n" in text
+    assert "from protean.fields import String, String as S, field" in text
     assert "Email = S(max_length=254)" in text
     assert "name: str = field(max_length=5)" in text
     runpy.run_path(str(path))
