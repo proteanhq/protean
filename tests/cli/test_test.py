@@ -2369,8 +2369,8 @@ class TestConformanceRuns:
         assert not any("conformance" in arg for arg in command)
 
     @staticmethod
-    def _collected_ids(*paths: str) -> list[str]:
-        """Return the test ids the core command's flags collect from ``paths``."""
+    def _collected_ids(*args: str) -> list[str]:
+        """Return the test ids that the core command collects with ``args`` added."""
         command = TestRunner().build_core_command("0")
         command.remove("--cache-clear")
         result = subprocess.run(
@@ -2382,11 +2382,11 @@ class TestConformanceRuns:
                 "no:cacheprovider",
                 "--collect-only",
                 "-q",
-                *paths,
+                *args,
             ],
             capture_output=True,
             text=True,
-            cwd=Path(__file__).resolve().parents[2],
+            cwd=REPO_ROOT,
             check=False,
         )
         assert result.returncode == 0, result.stdout + result.stderr
@@ -2394,10 +2394,16 @@ class TestConformanceRuns:
 
     def test_core_collects_each_event_store_test_once(self):
         # The core command names no path, so pytest collects the testpaths.
-        # Collecting the folder by name gives the full list to look for.
+        # Collecting the folder by name gives the full list to look for. The other
+        # folders are left out, because importing every test module takes long.
         suite = self._collected_ids("tests/conformance/event_store")
         assert suite
-        core = self._collected_ids()
+        others = [
+            f"--ignore={path}"
+            for path in (REPO_ROOT / "tests").iterdir()
+            if path.is_dir() and path.name != "conformance"
+        ]
+        core = self._collected_ids(*others)
         for test_id in suite:
             assert core.count(test_id) == 1, test_id
 
