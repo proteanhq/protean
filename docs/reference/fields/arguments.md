@@ -538,8 +538,10 @@ functions, such as `Integer()`, keep their own arguments. A field function
 raises `IncorrectUsageError` for `greater_than` or `less_than` on a type other
 than `int`, `float` or `Decimal`, and for `pattern` outside `String()`.
 
-`field()` accepts no other keyword. A Pydantic name such as `max_digits` raises
-`TypeError`.
+A child entity field also takes `via`, which names the link on the child. See
+[Child entity annotations](association-fields.md#child-entity-annotations).
+`field()` accepts no keyword outside this page and `via`. A Pydantic name such
+as `max_digits` raises `TypeError`.
 
 ### `max_length` and `min_length`
 

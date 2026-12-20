@@ -225,7 +225,7 @@ also raises `IncorrectUsageError`.
 
 These options describe one field, so only the field's own `field()` sets
 them: `identifier`, `unique`, `transitions`, `frozen`, `init`,
-`renamed_from`, `deprecated`, `default` and `default_factory`. A shared type
+`renamed_from`, `deprecated`, `default`, `default_factory` and `via`. A shared type
 whose `field()` passes one of them raises `IncorrectUsageError`, also when
 it passes the option's default value, as in `field(init=True)`. The message
 names the field, the shared type and the option. A shared type holds at most

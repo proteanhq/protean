@@ -27,7 +27,7 @@ parent entity:
 
 ### Reference fields
 
-Each `Reference` produces one shadow field, the foreign key:
+Each `Reference` produces a shadow field, the foreign key:
 
 ```python
 --8<-- "concepts/internals/shadow-fields/001/domain.py:reference"
@@ -36,6 +36,10 @@ Each `Reference` produces one shadow field, the foreign key:
 `LineItem` gets one shadow field:
 
 - `order_id` (stores the referenced Order's identifier value)
+
+A child entity that more than one field of its parent holds stores one link
+per field, each named by the field's `via`. The parent `Reference` holds each
+link.
 
 If the target aggregate uses a custom identifier (e.g., `email` with
 `identifier=True`), the shadow field name reflects it:

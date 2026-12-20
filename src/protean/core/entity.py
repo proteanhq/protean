@@ -1935,7 +1935,8 @@ def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]
 
     Domain registration calls it. A negative ``limit`` becomes ``None``. A
     concrete entity gets a ``Reference`` to its ``part_of`` element unless it
-    declares one. The returned class records its ``@invariant`` methods.
+    declares a ``Reference`` to that element or a field under the generated
+    ``Reference``'s name. The returned class records its ``@invariant`` methods.
     """
     if "limit" in opts and opts["limit"] is not None and opts["limit"] < 0:
         opts["limit"] = None

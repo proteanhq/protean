@@ -585,7 +585,7 @@ def wire_child_links(domain: Domain) -> None:
     Raises:
         IncorrectUsageError: A child of a field built from an annotation
             declares a ``Reference`` to its parent, or a field under the
-            link or parent object name, or two fields of a parent read one
+            link or parent object name, or more than one field of a parent reads one
             link. A child of a ``HasMany`` or ``HasOne`` descriptor declares
             a ``Reference`` to its parent under another name than
             ``<parent>`` or holding another link, or another kind of field
