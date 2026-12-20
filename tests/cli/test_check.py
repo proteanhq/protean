@@ -23,6 +23,7 @@ from protean.cli.check import (
 )
 from protean.utils import fqn
 from tests.cli._envelope import assert_envelope
+from tests.cli.forked_check import run_check
 from tests.dx.support import discover_assets
 
 runner = CliRunner()
@@ -1125,10 +1126,10 @@ def test_asset_check_matches_check_without_traversal(asset):
     "asset",
     [str(path.relative_to(_SKILLS_ROOT)) for path in discover_assets(_SKILLS_ROOT)],
 )
-def test_check_on_every_asset_exits_without_a_traceback(asset):
-    result = _check_in_child(
-        "-m", "protean", "check", "-d", str(_SKILLS_ROOT / asset), "-f", "json"
-    )
+def test_check_on_every_asset_exits_without_a_traceback(asset, tmp_path):
+    result = run_check(_SKILLS_ROOT / asset, tmp_path)
 
     assert "Traceback" not in result.stderr + result.stdout
     assert result.returncode in (0, 1, 2)
+    if result.returncode != 2:
+        assert "diagnostics" in json.loads(result.stdout)
