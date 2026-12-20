@@ -9,6 +9,7 @@ import shutil
 import signal
 import subprocess
 import time
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -58,6 +59,7 @@ def _run(
     bases: tuple[Path, Path],
     timeout: float = 30.0,
     shutdown_timeout: float | None = None,
+    pythonpath: Sequence[Path] = (),
 ) -> list[dict]:
     return run_snippets(
         tmp_path / "docs",
@@ -66,6 +68,7 @@ def _run(
         timeout=timeout,
         expand=include_expander(bases),
         shutdown_timeout=shutdown_timeout,
+        pythonpath=pythonpath,
     )
 
 
@@ -1236,17 +1239,8 @@ def test_a_passing_page_whose_thread_starts_one_later_fails_the_run(tmp_path, ba
         _run(tmp_path, [first, second], bases, shutdown_timeout=0)
 
 
-# The runner starts its shutdown timer once the report is closed. A page that
-# swaps in this timer runs ``before_shutdown`` just before that.
-SHUTDOWN_HOOK = (
-    "import atexit, sys, threading, time\n"
-    "class Hooked(threading.Timer):\n"
-    "    def start(self):\n"
-    "        if sys.modules['__main__'].report.closed:\n"
-    "            before_shutdown()\n"
-    "        super().start()\n"
-    "threading.Timer = Hooked\n"
-)
+# Holds ``shutdown_timer``, which the pages below import.
+SNIPPET_MODULES = Path(__file__).parent / "snippet_modules"
 
 
 def test_a_failed_page_thread_does_not_hide_a_thread_started_after_the_last_page(
@@ -1258,21 +1252,29 @@ def test_a_failed_page_thread_does_not_hide_a_thread_started_after_the_last_page
     spawns_at_shutdown = _write(
         tmp_path,
         "```python\n"
-        f"{SHUTDOWN_HOOK}"
+        "import threading, time\n"
+        "from shutdown_timer import wait_before_counting\n"
         "closed, spawned = threading.Event(), threading.Event()\n"
         "def spawn():\n"
         "    closed.wait()\n"
         "    threading.Thread(target=time.sleep, args=(600,), daemon=False).start()\n"
         "    spawned.set()\n"
-        "def before_shutdown():\n"
+        "def wait():\n"
         "    closed.set()\n"
         "    spawned.wait()\n"
+        "wait_before_counting(wait)\n"
         "threading.Thread(target=spawn, daemon=True).start()\n"
         "```\n",
         "b.md",
     )
     with pytest.raises(AssertionError, match=r"\(exit 87; its shutdown was still"):
-        _run(tmp_path, [lingering, spawns_at_shutdown], bases, shutdown_timeout=0)
+        _run(
+            tmp_path,
+            [lingering, spawns_at_shutdown],
+            bases,
+            shutdown_timeout=0,
+            pythonpath=[SNIPPET_MODULES],
+        )
 
 
 def test_a_page_that_leaves_a_thread_does_not_hide_a_bad_exit(tmp_path, bases):
@@ -1295,19 +1297,23 @@ def test_a_finished_page_thread_does_not_hide_a_hung_shutdown(tmp_path, bases):
     page = _write(
         tmp_path,
         "```python\n"
-        f"{SHUTDOWN_HOOK}"
-        "finish = threading.Event()\n"
-        "thread = threading.Thread(target=finish.wait)\n"
-        "thread.start()\n"
-        "def before_shutdown():\n"
+        "import atexit, threading, time\n"
+        "from shutdown_timer import wait_before_counting\n"
+        "finish, hanging = threading.Event(), threading.Event()\n"
+        "threading.Thread(target=finish.wait).start()\n"
+        "def hang():\n"
+        "    hanging.set()\n"
+        "    time.sleep(600)\n"
+        "atexit.register(hang)\n"
+        "def wait():\n"
         "    finish.set()\n"
-        "    thread.join()\n"
-        "atexit.register(time.sleep, 600)\n"
+        "    hanging.wait()\n"
+        "wait_before_counting(wait)\n"
         "```\n",
         "a.md",
     )
     with pytest.raises(AssertionError, match=r"\(exit 87; its shutdown was still"):
-        _run(tmp_path, [page], bases, shutdown_timeout=0)
+        _run(tmp_path, [page], bases, shutdown_timeout=0, pythonpath=[SNIPPET_MODULES])
 
 
 @pytest.mark.parametrize(
