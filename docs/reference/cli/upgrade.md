@@ -145,20 +145,24 @@ uses its item type. `List(content_type=dict)`, `List(content_type=Dict)`, and
 
 A required field has no default. An optional scalar gets `| None` and a `None`
 default. An optional `List` or `Dict` gets a `list` or `dict` factory. A call
-with both `required=True` and a default keeps the default. A literal stays a
-value default. A mutable display, a lambda, a builtin type, a function or class
+with both `required=True` and a default keeps the default. A required text
+field with a `None` default gets `min_length=1`, so it keeps refusing `""`. A
+literal stays a value default. A mutable display, a lambda, a builtin type, a function or class
 in the module, and a recognized `datetime` or `uuid` callable become factories.
 A named default counts only when one unconditional module-level statement binds
 the name and no other module-level, class-body or `global` statement binds it.
 A named mutable display also needs every read of the name to be a `default=`.
+An Enum name and a named `indexes` value follow the same binding rule, and the
+class body must not bind the Enum name. A named `indexes` list or set also needs
+every read of the name to be an `indexes` value.
 A default that the source cannot sort stays unchanged, and the fix names both
 `default=` and `default_factory=`.
 
 Positional arguments become their parameter names. Other options keep their
 source order, and the default or factory comes last. A tuple of `choices`
 becomes a list. `pickled` on `List` goes away. `error_messages` renames `invalid`
-to `type` and `invalid_choice` to `choices`. A text field with no `min_length`
-gets `min_length=0` when its default is `""`, a module constant that holds `""`,
+to `type` and `invalid_choice` to `choices`. An optional text field with no
+`min_length` gets `min_length=0` when its default is `""`, a module constant that holds `""`,
 or the `str` factory.
 
 The pass adds `field` from `protean.fields` only when a statement needs it. It
@@ -189,6 +193,8 @@ unchanged and explains the manual fix in these cases:
 - A `Dict` call declares `value_type`. Choose `dict[str, Any]` or a shared
   value-object type by hand.
 - The source cannot resolve an Enum or sort a default.
+- A required `String` or `Text` has the default `""`, which the old field
+  refuses. Remove `default=` or `required=True`.
 - `error_messages` is not a readable dictionary with string-literal keys, or a
   key has no check on the rewritten field.
 - A `String` or `Text` without a maximum has `unique=True`, appears in an

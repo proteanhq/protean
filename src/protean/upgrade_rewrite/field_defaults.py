@@ -6,7 +6,11 @@ import ast
 import builtins
 
 from protean.upgrade_rewrite.class_form import ModuleContext
-from protean.upgrade_rewrite.field_types import EnumInfo, EnumResolver
+from protean.upgrade_rewrite.field_types import (
+    EnumInfo,
+    EnumResolver,
+    single_top_level_bindings,
+)
 
 _MISSING = object()
 _FACTORY_MODULES = {"datetime", "uuid"}
@@ -40,15 +44,6 @@ _VALUE_PATHS = {
     ("uuid", "NAMESPACE_URL"),
     ("uuid", "NAMESPACE_X500"),
 }
-_FUNCTION_SCOPES = (
-    ast.FunctionDef,
-    ast.AsyncFunctionDef,
-    ast.Lambda,
-    ast.ListComp,
-    ast.SetComp,
-    ast.DictComp,
-    ast.GeneratorExp,
-)
 
 
 class DefaultSorter:
@@ -57,7 +52,7 @@ class DefaultSorter:
     def __init__(self, module: ModuleContext) -> None:
         self.module = module
         self.literals: dict[str, ast.expr] = {}
-        self.trusted = _single_top_level_bindings(module)
+        self.trusted = single_top_level_bindings(module.source)
         self.callables = {
             statement.name
             for statement in module.source.tree.body
@@ -200,87 +195,6 @@ class DefaultSorter:
         if path in _VALUE_PATHS:
             return False
         return None
-
-
-def _single_top_level_bindings(module: ModuleContext) -> set[str]:
-    """Return names bound once in module and class scopes, by a top-level statement.
-
-    A second binding, a conditional one, a class attribute or a ``global``
-    write leaves the value at a field declaration unknown from source alone.
-    """
-    tree = module.source.tree
-    counts: dict[str, int] = {}
-    declared_global: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Global):
-            declared_global.update(node.names)
-        for name in _bound_names(node):
-            if _in_function_scope(module, node):
-                continue
-            counts[name] = counts.get(name, 0) + 1
-    top_level = {
-        name
-        for statement in tree.body
-        for node in ast.walk(statement)
-        for name in _bound_names(node)
-        if _top_level_binding(statement, node)
-    }
-    return {
-        name
-        for name, count in counts.items()
-        if count == 1 and name in top_level and name not in declared_global
-    }
-
-
-def _bound_names(node: ast.AST) -> list[str]:
-    if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
-        return [node.id]
-    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-        return [node.name]
-    if isinstance(node, (ast.Import, ast.ImportFrom)):
-        return [
-            alias.asname or alias.name.split(".")[0]
-            for alias in node.names
-            if alias.name != "*"
-        ]
-    if isinstance(node, ast.ExceptHandler) and node.name:
-        return [node.name]
-    if isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
-        return [node.name]
-    if isinstance(node, ast.MatchMapping) and node.rest:
-        return [node.rest]
-    return []
-
-
-def _in_function_scope(module: ModuleContext, node: ast.AST) -> bool:
-    """Return whether ``node`` binds a name local to a function or comprehension."""
-    current = module.source.parents.get(node)
-    while current is not None:
-        if isinstance(current, _FUNCTION_SCOPES):
-            return True
-        current = module.source.parents.get(current)
-    return False
-
-
-def _top_level_binding(statement: ast.stmt, node: ast.AST) -> bool:
-    """Return whether ``statement`` itself binds the name ``node`` binds."""
-    if node is statement:
-        return isinstance(
-            node,
-            (
-                ast.FunctionDef,
-                ast.AsyncFunctionDef,
-                ast.ClassDef,
-                ast.Import,
-                ast.ImportFrom,
-            ),
-        )
-    if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
-        return False
-    targets = (
-        statement.targets if isinstance(statement, ast.Assign) else [statement.target]
-    )
-    return any(node is target for target in targets)
 
 
 def _shared_mutable_names(

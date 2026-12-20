@@ -11,6 +11,15 @@ from protean.upgrade_rewrite.imports import ImportChanges
 from protean.upgrade_rewrite.source import SourceFile
 
 _UNKNOWN_MEMBER = object()
+_FUNCTION_SCOPES = (
+    ast.FunctionDef,
+    ast.AsyncFunctionDef,
+    ast.Lambda,
+    ast.ListComp,
+    ast.SetComp,
+    ast.DictComp,
+    ast.GeneratorExp,
+)
 
 
 @dataclass
@@ -194,9 +203,15 @@ class EnumResolver:
 
     def __init__(self, module: ModuleContext) -> None:
         self.module = module
+        self._trusted: dict[Path, set[str]] = {}
 
     def resolve(self, expression: ast.expr) -> EnumInfo | None:
-        """Return the Enum declaration ``expression`` resolves to."""
+        """Return the Enum declaration ``expression`` resolves to.
+
+        Returns ``None`` when a module binds the name more than once or
+        outside a top-level statement, since the source alone does not show
+        which binding the field reads.
+        """
         annotation = self.module.source.segment(expression)
         found = self._class(expression)
         if found is None:
@@ -217,6 +232,9 @@ class EnumResolver:
         return EnumInfo(annotation, members)
 
     def _class(self, expression: ast.expr) -> tuple[SourceFile, ast.ClassDef] | None:
+        parts = _dotted(expression)
+        if not parts or not self._bound_once(self.module.source, parts[0]):
+            return None
         if isinstance(expression, ast.Name):
             local = next(
                 (
@@ -238,7 +256,6 @@ class EnumResolver:
                 self.module.source.path, module, level
             )
             return self._in_file(file, name, frozenset()) if file else None
-        parts = _dotted(expression)
         if len(parts) < 2:
             return None
         root, *path = parts
@@ -269,7 +286,7 @@ class EnumResolver:
     ) -> tuple[SourceFile, ast.ClassDef] | None:
         source = self.module.project.parse(file).source
         key = (file, name)
-        if source is None or key in seen:
+        if source is None or key in seen or not self._bound_once(source, name):
             return None
         cls = _enum_in_source(source, name)
         if cls is not None:
@@ -279,6 +296,11 @@ class EnumResolver:
             return None
         target, imported_name = origin
         return self._in_file(target, imported_name, seen | {key})
+
+    def _bound_once(self, source: SourceFile, name: str) -> bool:
+        if source.path not in self._trusted:
+            self._trusted[source.path] = single_top_level_bindings(source)
+        return name in self._trusted[source.path]
 
     def _reexported(self, source: SourceFile, name: str) -> tuple[Path, str] | None:
         """Return the module and name whose import re-exports ``name``."""
@@ -328,3 +350,84 @@ def _dotted(node: ast.AST) -> list[str]:
         parts.append(node.id)
         return parts[::-1]
     return []
+
+
+def single_top_level_bindings(source: SourceFile) -> set[str]:
+    """Return names bound once in module and class scopes, by a top-level statement.
+
+    A second binding, a conditional one, a class attribute or a ``global``
+    write leaves the value at a field declaration unknown from source alone.
+    """
+    tree = source.tree
+    counts: dict[str, int] = {}
+    declared_global: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Global):
+            declared_global.update(node.names)
+        for name in _bound_names(node):
+            if _in_function_scope(source, node):
+                continue
+            counts[name] = counts.get(name, 0) + 1
+    top_level = {
+        name
+        for statement in tree.body
+        for node in ast.walk(statement)
+        for name in _bound_names(node)
+        if _top_level_binding(statement, node)
+    }
+    return {
+        name
+        for name, count in counts.items()
+        if count == 1 and name in top_level and name not in declared_global
+    }
+
+
+def _bound_names(node: ast.AST) -> list[str]:
+    if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+        return [node.id]
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return [node.name]
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        return [
+            alias.asname or alias.name.split(".")[0]
+            for alias in node.names
+            if alias.name != "*"
+        ]
+    if isinstance(node, ast.ExceptHandler) and node.name:
+        return [node.name]
+    if isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+        return [node.name]
+    if isinstance(node, ast.MatchMapping) and node.rest:
+        return [node.rest]
+    return []
+
+
+def _in_function_scope(source: SourceFile, node: ast.AST) -> bool:
+    """Return whether ``node`` binds a name local to a function or comprehension."""
+    current = source.parents.get(node)
+    while current is not None:
+        if isinstance(current, _FUNCTION_SCOPES):
+            return True
+        current = source.parents.get(current)
+    return False
+
+
+def _top_level_binding(statement: ast.stmt, node: ast.AST) -> bool:
+    """Return whether ``statement`` itself binds the name ``node`` binds."""
+    if node is statement:
+        return isinstance(
+            node,
+            (
+                ast.FunctionDef,
+                ast.AsyncFunctionDef,
+                ast.ClassDef,
+                ast.Import,
+                ast.ImportFrom,
+            ),
+        )
+    if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
+        return False
+    targets = (
+        statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+    )
+    return any(node is target for target in targets)

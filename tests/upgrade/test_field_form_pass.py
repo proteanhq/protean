@@ -748,6 +748,27 @@ def test_empty_value_findings_and_their_negative_cases(tmp_path):
         )
 
 
+def test_required_string_with_a_default_keeps_refusing_empty_text(tmp_path):
+    path = _case(tmp_path, "required_empty_default.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1, result.stdout
+    for line in (5, 6):
+        assert any(
+            "refuses its own default" in text for text in _lines_at(result, line)
+        )
+    text = path.read_text()
+    assert 'note = String(max_length=20, required=True, default="")' in text
+    assert 'body = Text(required=True, default="")' in text
+    assert (
+        "nickname: str | None = field(max_length=20, min_length=1, default=None)"
+        in text
+    )
+    assert 'label: str = field(max_length=20, default="anon")' in text
+    assert not any("FIELD_REFUSES_EMPTY" in text for text in _lines_at(result, 8))
+
+
 def test_options_keep_source_order_and_choices_become_a_list(tmp_path):
     path = _case(tmp_path, "options.py")
 
@@ -1176,10 +1197,14 @@ def test_item_mutation_makes_a_named_mutable_default_ambiguous(tmp_path, mutatio
         ("unknown_conditional_literal.py", 8),
         ("unknown_redefined_function.py", 11),
         ("unknown_global_literal.py", 12),
+        ("unknown_class_enum_shadow.py", 16),
+        ("unknown_rebound_enum.py", 18),
+        ("unknown_rebound_indexes.py", 8),
+        ("unknown_mutated_indexes.py", 9),
     ],
 )
 def test_a_default_name_with_an_unknown_binding_is_left(tmp_path, name, line):
-    """A rebound, conditional, shadowed or shared default name has no known value."""
+    """A rebound, conditional, shadowed or shared name has no known value."""
     path = _case(tmp_path, name)
     before = path.read_bytes()
 

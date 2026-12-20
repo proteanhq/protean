@@ -495,7 +495,13 @@ class _Statement:
         values = [keyword.value for keyword in keywords if keyword.arg == "indexes"]
         values.extend(_meta_indexes(cls))
         mentions = [
-            _index_mentions(self.module, value, self.site.target, frozenset())
+            _index_mentions(
+                self.module,
+                self.defaults.trusted,
+                value,
+                self.site.target,
+                frozenset(),
+            )
             for value in values
         ]
         if any(mention is True for mention in mentions):
@@ -512,7 +518,10 @@ class _Statement:
                 expression = choices
         if expression is None:
             return None
-        self.enum = self.enums.resolve(expression)
+        assert self.site.cls is not None
+        root = _dotted(expression)
+        if not (root and class_binds(self.site.cls, root[0])):
+            self.enum = self.enums.resolve(expression)
         if self.enum is None:
             return "Left unchanged: the pass cannot resolve this Enum and its members. Import it from a readable project module, then write the Enum annotation and default by hand."
         return None
@@ -622,6 +631,8 @@ class _Statement:
             self.default_factory = True
         else:
             self._implicit_default()
+        if self.required and self._empty_text_default():
+            return 'Left unchanged: the old field is required and refuses its own default `""`. Remove `default=` to keep the field required, or remove `required=True` to allow an empty value.'
         if self._optional(default) and (
             self.has_default or self.site.kind not in {"List", "Dict"}
         ):
@@ -708,6 +719,8 @@ class _Statement:
             option.name == "min_length" for option in options
         ):
             options.append(_Option("min_length", rendered="0"))
+        elif self._keeps_required_floor():
+            options.append(_Option("min_length", rendered="1"))
         return options, error_keys, None
 
     def _field_option(
@@ -749,6 +762,10 @@ class _Statement:
         return _Option(name, value), [], None
 
     def _adds_empty_floor(self) -> bool:
+        return not self.required and self._empty_text_default()
+
+    def _empty_text_default(self) -> bool:
+        """Return whether a string with no ``min_length`` defaults to ``""``."""
         if (
             self.enum is not None
             or self.site.kind not in {"String", "Text"}
@@ -759,6 +776,20 @@ class _Statement:
             return self.default_text == "str"
         default = self.by_name.get("default")
         return default is not None and self.defaults.is_empty_text(default)
+
+    def _keeps_required_floor(self) -> bool:
+        """Return whether a required string needs ``min_length=1`` to keep refusing ``""``.
+
+        The old required string refuses ``""`` even with a default. A plain
+        ``str`` annotation keeps that floor, and ``str | None`` drops it.
+        """
+        return (
+            self.required
+            and self.enum is None
+            and self.site.kind in {"String", "Text"}
+            and "min_length" not in self.by_name
+            and self.annotation.endswith(" | None")
+        )
 
     def _declared_error_checks(self, options: list[_Option]) -> set[str]:
         """Return the checks that the rewritten arguments actually enable."""
@@ -856,6 +887,7 @@ class _Statement:
         if (
             self.site.kind in {"String", "Text"}
             and self.enum is None
+            and not self.required
             and self.has_default
             and "min_length" not in self.by_name
             and not self._adds_empty_floor()
@@ -1004,6 +1036,7 @@ def _indexes_value(option: ast.stmt) -> ast.expr | None:
 
 def _index_mentions(
     module: ModuleContext,
+    trusted: set[str],
     expression: ast.expr,
     field_name: str,
     seen: frozenset[str],
@@ -1012,13 +1045,15 @@ def _index_mentions(
     if isinstance(expression, ast.Name):
         if expression.id in seen:
             return None
-        value = _module_assignment(module, expression.id)
+        value = _index_binding(module, trusted, expression.id)
         if value is None:
             return None
-        return _index_mentions(module, value, field_name, seen | {expression.id})
+        return _index_mentions(
+            module, trusted, value, field_name, seen | {expression.id}
+        )
     if isinstance(expression, (ast.List, ast.Tuple, ast.Set)):
         mentions = [
-            _index_mentions(module, element, field_name, seen)
+            _index_mentions(module, trusted, element, field_name, seen)
             for element in expression.elts
         ]
         if any(mention is True for mention in mentions):
@@ -1030,6 +1065,47 @@ def _index_mentions(
             for argument in expression.args
         )
     return None
+
+
+def _index_binding(
+    module: ModuleContext, trusted: set[str], name: str
+) -> ast.expr | None:
+    """Return the value a module name holds when a class header reads it.
+
+    Only a name bound once, by a top-level statement, has a value known from
+    source. A list or set read anywhere other than as an ``indexes`` value can
+    change in place before the class header reads it.
+    """
+    if name not in trusted:
+        return None
+    value = _module_assignment(module, name)
+    if isinstance(value, (ast.List, ast.Set)) and _read_outside_indexes(module, name):
+        return None
+    return value
+
+
+def _read_outside_indexes(module: ModuleContext, name: str) -> bool:
+    for node in ast.walk(module.source.tree):
+        if not (
+            isinstance(node, ast.Name)
+            and node.id == name
+            and isinstance(node.ctx, ast.Load)
+        ):
+            continue
+        parent = module.source.parents.get(node)
+        if isinstance(parent, ast.keyword) and parent.arg == "indexes":
+            continue
+        if (
+            isinstance(parent, ast.Assign)
+            and parent.value is node
+            and all(
+                isinstance(target, ast.Name) and target.id == "indexes"
+                for target in parent.targets
+            )
+        ):
+            continue
+        return True
+    return False
 
 
 def _module_assignment(module: ModuleContext, name: str) -> ast.expr | None:
