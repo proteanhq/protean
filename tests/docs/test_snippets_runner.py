@@ -52,7 +52,11 @@ def _write(tmp_path: Path, text: str, name: str = "page.md") -> Path:
 
 
 def _run(
-    tmp_path: Path, pages: list[Path], bases: tuple[Path, Path], timeout: float = 30.0
+    tmp_path: Path,
+    pages: list[Path],
+    bases: tuple[Path, Path],
+    timeout: float = 30.0,
+    shutdown_timeout: float | None = None,
 ) -> list[dict]:
     return run_snippets(
         tmp_path / "docs",
@@ -60,6 +64,7 @@ def _run(
         tmp_path,
         timeout=timeout,
         expand=include_expander(bases),
+        shutdown_timeout=shutdown_timeout,
     )
 
 
@@ -1033,24 +1038,19 @@ LINGERING = (
 
 def test_a_page_that_leaves_a_thread_running_fails_at_cleanup(tmp_path, bases):
     page = _write(tmp_path, LINGERING, "a.md")
-    started = time.monotonic()
-    results = _run(tmp_path, [page], bases, timeout=0.5)
-    elapsed = time.monotonic() - started
-    assert results == [
+    assert _run(tmp_path, [page], bases, shutdown_timeout=0) == [
         {
             "file": "a.md",
             "failure": "cleanup: thread sleeper is still running",
             "not_run": [],
         }
     ]
-    # The shutdown watchdog ends the child at 1 second, far inside the outer limit.
-    assert elapsed < 10
 
 
 def test_only_the_page_that_left_a_thread_running_fails(tmp_path, bases):
     lingering = _write(tmp_path, LINGERING, "a.md")
     after = _write(tmp_path, "```python\nvalue = 1\n```\n", "b.md")
-    assert _run(tmp_path, [lingering, after], bases, timeout=0.5) == [
+    assert _run(tmp_path, [lingering, after], bases, shutdown_timeout=0) == [
         {
             "file": "a.md",
             "failure": "cleanup: thread sleeper is still running",
@@ -1076,7 +1076,7 @@ def test_a_daemon_or_finished_thread_passes(tmp_path, bases, start):
     page = _write(
         tmp_path, f"```python\nimport threading, time\n{start}\n```\n", "a.md"
     )
-    assert _run(tmp_path, [page], bases, timeout=0.5) == [
+    assert _run(tmp_path, [page], bases) == [
         {"file": "a.md", "failure": None, "not_run": []}
     ]
 
@@ -1097,7 +1097,7 @@ def test_a_thread_joined_by_a_teardown_callback_passes(tmp_path, bases):
         "```\n",
         "a.md",
     )
-    assert _run(tmp_path, [page], bases, timeout=0.5) == [
+    assert _run(tmp_path, [page], bases) == [
         {"file": "a.md", "failure": None, "not_run": []}
     ]
 
@@ -1112,7 +1112,7 @@ def test_a_block_failure_before_a_thread_check_keeps_the_block_failure(tmp_path,
         "```\n",
         "a.md",
     )
-    assert _run(tmp_path, [page], bases, timeout=0.5) == [
+    assert _run(tmp_path, [page], bases, shutdown_timeout=0) == [
         {"file": "a.md", "failure": "line 2: ValueError: boom", "not_run": []}
     ]
 
@@ -1124,7 +1124,7 @@ def test_a_child_that_exits_badly_after_every_result_fails_the_run(tmp_path, bas
         "a.md",
     )
     with pytest.raises(AssertionError, match=r"stopped after its last file \(exit 3\)"):
-        _run(tmp_path, [page], bases, timeout=0.5)
+        _run(tmp_path, [page], bases)
 
 
 def test_a_page_names_every_thread_it_left_running(tmp_path, bases):
@@ -1137,7 +1137,7 @@ def test_a_page_names_every_thread_it_left_running(tmp_path, bases):
         "```\n",
         "a.md",
     )
-    assert _run(tmp_path, [page], bases, timeout=0.5) == [
+    assert _run(tmp_path, [page], bases, shutdown_timeout=0) == [
         {
             "file": "a.md",
             "failure": (
@@ -1158,7 +1158,7 @@ def test_a_page_that_replaces_threading_enumerate_still_fails(tmp_path, bases):
         "```\n",
         "a.md",
     )
-    assert _run(tmp_path, [page], bases, timeout=0.5) == [
+    assert _run(tmp_path, [page], bases, shutdown_timeout=0) == [
         {
             "file": "a.md",
             "failure": "cleanup: thread sleeper is still running",
@@ -1180,7 +1180,7 @@ def test_a_thread_whose_name_raises_is_still_reported(tmp_path, bases):
         "```\n",
         "a.md",
     )
-    [result] = _run(tmp_path, [page], bases, timeout=0.5)
+    [result] = _run(tmp_path, [page], bases, shutdown_timeout=0)
     assert result["file"] == "a.md"
     assert re.fullmatch(
         r"cleanup: thread <_dx_snippet_0_0_\.Odd object at 0x[0-9a-f]+> is still running",
@@ -1216,7 +1216,7 @@ def test_a_thread_started_by_a_page_thread_is_not_blamed_on_the_next_page(
 ):
     first = _write(tmp_path, SPAWNS_LATER.format(daemon=False), "a.md")
     second = _write(tmp_path, SLEEPS, "b.md")
-    assert _run(tmp_path, [first, second], bases, timeout=0.5) == [
+    assert _run(tmp_path, [first, second], bases, shutdown_timeout=0) == [
         {
             "file": "a.md",
             "failure": "cleanup: thread spawner is still running",
@@ -1232,7 +1232,7 @@ def test_a_passing_page_whose_thread_starts_one_later_fails_the_run(tmp_path, ba
     with pytest.raises(
         AssertionError, match=r"exit 87; .*; still running: a\.md: thread child-of-a"
     ):
-        _run(tmp_path, [first, second], bases, timeout=0.5)
+        _run(tmp_path, [first, second], bases, shutdown_timeout=0)
 
 
 def test_a_failed_page_thread_does_not_hide_a_thread_started_after_the_last_page(
@@ -1254,7 +1254,7 @@ def test_a_failed_page_thread_does_not_hide_a_thread_started_after_the_last_page
         "b.md",
     )
     with pytest.raises(AssertionError, match=r"\(exit 87; its shutdown was still"):
-        _run(tmp_path, [lingering, spawns_at_shutdown], bases, timeout=0.5)
+        _run(tmp_path, [lingering, spawns_at_shutdown], bases, shutdown_timeout=1.0)
 
 
 def test_a_page_that_leaves_a_thread_does_not_hide_a_bad_exit(tmp_path, bases):
@@ -1268,7 +1268,7 @@ def test_a_page_that_leaves_a_thread_does_not_hide_a_bad_exit(tmp_path, bases):
         "a.md",
     )
     with pytest.raises(AssertionError, match=r"stopped after its last file \(exit 3\)"):
-        _run(tmp_path, [page], bases, timeout=0.5)
+        _run(tmp_path, [page], bases)
 
 
 def test_a_finished_page_thread_does_not_hide_a_hung_shutdown(tmp_path, bases):
@@ -1284,7 +1284,7 @@ def test_a_finished_page_thread_does_not_hide_a_hung_shutdown(tmp_path, bases):
         "a.md",
     )
     with pytest.raises(AssertionError, match=r"\(exit 87; its shutdown was still"):
-        _run(tmp_path, [page], bases, timeout=0.5)
+        _run(tmp_path, [page], bases, shutdown_timeout=1.0)
 
 
 def test_a_shutdown_that_never_finishes_fails_the_run(tmp_path, bases):

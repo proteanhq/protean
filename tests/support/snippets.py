@@ -505,6 +505,7 @@ def run_snippets(
     timeout: float = FILE_TIMEOUT,
     expand: Callable[[Block], Block] | None = None,
     pythonpath: Sequence[Path] = (),
+    shutdown_timeout: float | None = None,
 ) -> list[dict]:
     """Run each file's blocks in a child interpreter and return its results.
 
@@ -521,7 +522,8 @@ def run_snippets(
     then runs the files after it. A file fails at the cleanup step when it leaves a
     non-daemon thread running, unless it already failed at an earlier step. A
     watchdog ends the child's wait for its non-daemon threads and its
-    ``atexit`` handlers at twice ``timeout``.
+    ``atexit`` handlers at ``shutdown_timeout``, or at twice ``timeout`` when
+    that is ``None``.
 
     Raises :class:`AssertionError` when a child stops outside a file. Also
     raises it when the last child exits with a non-zero code, or is killed,
@@ -534,6 +536,8 @@ def run_snippets(
     work.mkdir()
     entries = [_job_entry(root, path, expand) for path in files]
     hard_timeout = timeout * 2
+    if shutdown_timeout is None:
+        shutdown_timeout = hard_timeout
     results: list[dict] = []
     attempt = 0
     while len(results) < len(entries):
@@ -542,6 +546,7 @@ def run_snippets(
         job = {
             "timeout": timeout,
             "hard_timeout": hard_timeout,
+            "shutdown_timeout": shutdown_timeout,
             "stuck_exit": _STUCK_EXIT,
             "shutdown_exit": _SHUTDOWN_EXIT,
             "held_exit": _HELD_EXIT,
@@ -554,7 +559,7 @@ def run_snippets(
         done, step, lingering, late = _read_report(Path(job["report"]))
         results.extend(done)
         if len(results) == len(entries):
-            _check_last_child(child, hard_timeout, lingering, late)
+            _check_last_child(child, shutdown_timeout, lingering, late)
             break
         assert step is not None, (
             f"the snippet runner stopped outside a file ({child.stopped}):\n"
@@ -615,13 +620,13 @@ def _run_child(work: Path, attempt: int, job: dict) -> _ChildExit:
 
 
 def _check_last_child(
-    child: _ChildExit, hard_timeout: float, lingering: bool, late: list[str]
+    child: _ChildExit, shutdown_timeout: float, lingering: bool, late: list[str]
 ) -> None:
     """Fail unless the child that reported the last file exited as expected."""
     stopped = child.stopped
     if child.returncode in (_SHUTDOWN_EXIT, _HELD_EXIT):
         stopped += (
-            f"; its shutdown was still running at {hard_timeout} "
+            f"; its shutdown was still running at {shutdown_timeout} "
             "seconds and the runner ended it"
         )
     if late:
