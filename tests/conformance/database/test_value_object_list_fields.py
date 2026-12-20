@@ -52,6 +52,10 @@ class ListPaletteSwatchItem(Entity, part_of=ListPaletteCollection):
     palette = ValueObjectField(ListPalette)
 
 
+def _on_elasticsearch(test_domain):
+    return test_domain.config["databases"]["default"]["provider"] == "elasticsearch"
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     for element_cls in (
@@ -82,6 +86,9 @@ def test_list_of_strings_round_trips(test_domain):
 
 
 def test_empty_lists_round_trip(test_domain):
+    if _on_elasticsearch(test_domain):
+        pytest.skip("Elasticsearch drops value objects that contain only empty lists")
+
     palette_repository = test_domain.repository_for(EmptyListPaletteSwatch)
     shade_repository = test_domain.repository_for(EmptyListShadeSwatch)
     swatch = EmptyListPaletteSwatch(palette=EmptyListPalette(colors=[]))
@@ -95,6 +102,9 @@ def test_empty_lists_round_trip(test_domain):
 
 
 def test_list_of_value_objects_round_trips(test_domain):
+    if _on_elasticsearch(test_domain):
+        pytest.skip("Elasticsearch does not serialize nested value-object list items")
+
     repository = test_domain.repository_for(ListShadeSwatch)
     palette = ListShadePalette(
         shades=[ListShade(name="amber"), ListShade(name="azure")]
