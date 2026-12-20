@@ -108,14 +108,15 @@ def upgrade(
     The command reads the source and imports none of it. It rewrites each
     element decorator, element call such as ``domain.aggregate(Order)``,
     ``register()`` call that passes options or sits in the domain's folder,
-    ``register_database_model()`` call, ``Base*`` name and type-named field
-    function in place, and lists each form it leaves unchanged. Behaviour
-    findings report field changes without changing the rewrite's exit code.
+    ``register_database_model()`` call, ``Base*`` name and supported type-named
+    field function assigned directly in a class body, and lists each form it
+    leaves unchanged. Behaviour findings report field changes without changing
+    the rewrite's exit code.
 
-    With --check, the command lists each old form with its fix, and each file
-    it cannot parse or read, and writes no file. With --check and --domain, it
-    also loads the domain and runs the readiness checks, or with
-    --opportunities the opportunity checks.
+    With --check, the command lists each old form with its fix, each field
+    behaviour finding, and each file it cannot parse or read, and writes no
+    file. With --check and --domain, it also loads the domain and runs the
+    readiness checks, or with --opportunities the opportunity checks.
 
     Exit codes:
       0: nothing left to change, or info findings only

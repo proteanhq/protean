@@ -9,5 +9,9 @@ class OrderStatus(Enum):
 
 class Order:
     status = String(
-        max_length=20, choices=OrderStatus, default=OrderStatus.PENDING.value
+        max_length=20,
+        min_length=1,
+        sanitize=True,
+        choices=OrderStatus,
+        default=OrderStatus.PENDING.value,
     )

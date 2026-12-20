@@ -2,6 +2,7 @@
 
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
@@ -69,53 +70,62 @@ def rewritten_models(tmp_path_factory):
 def model_check(tmp_path_factory):
     tree = _tree(tmp_path_factory.mktemp("model-check"))
     result = _upgrade("--check", tree, "--format", "json")
-    return json.loads(result.stdout), result
+    return json.loads(result.stdout), result, tree / "shop" / "models.py"
 
 
-@pytest.mark.parametrize(
-    ("name", "statement"),
-    [
-        ("required-string", "name: str = field(max_length=50)  # Keep this comment."),
-        (
-            "factory-default",
-            "code: str = field(max_length=8, default_factory=make_code)",
-        ),
-        ("unbounded-string", "title: str"),
-        ("text", "body: str"),
-        ("integer", "amount: int"),
-        ("float", "ratio: float"),
-        ("decimal", "price: decimal.Decimal = field(precision=10, scale=2)"),
-        ("optional-boolean", "flag: bool | None = None"),
-        ("date", "born_on: datetime.date"),
-        ("datetime", "placed_at: datetime.datetime"),
-        ("positional-list", "tags: list[str]"),
-        ("dict-items", "rows: list[dict[str, Any]]"),
-        ("untyped-list", "items: list[Any] = field(default_factory=list)"),
-        (
-            "untyped-dict",
-            "metadata: dict[str, Any] | list[Any] = field(default_factory=dict)",
-        ),
-        ("required-dict", "state: dict[str, Any] | list[Any]"),
-        ("default-wins", "count: int = 0"),
-        ("size", "size: str = field(max_length=2)"),
-        ("empty-default", 'note: str = field(max_length=50, min_length=0, default="")'),
-        ("nonempty-default", 'nickname: str = field(max_length=20, default="anon")'),
-        ("optional-string", "notes: str | None = field(max_length=100, default=None)"),
-        ("optional-list", "optional_tags: list[str] = field(default_factory=list)"),
-        ("enum-value", "color: Color = Color.RED"),
-        (
-            "status",
-            "status: OrderStatus = field(transitions=T, default=OrderStatus.DRAFT)",
-        ),
-        ("assign", "a: int | None = field(min_value=1, default=None)"),
-        ("annotation-call", "b: int | None = field(min_value=1, default=None)"),
-        ("annotated-value", "c: int | None = field(min_value=1, default=None)"),
-    ],
-)
-def test_rewrites_field_statements(rewritten_models, name, statement):
+FIELD_REWRITES = {
+    "name = String(max_length=50, required=True)": (
+        "name: str = field(max_length=50)  # Keep this comment."
+    ),
+    "code = String(max_length=8, default=make_code)": (
+        "code: str = field(max_length=8, default_factory=make_code)"
+    ),
+    "title = String(required=True)": "title: str",
+    "body = Text(required=True)": "body: str",
+    "amount = Integer(required=True)": "amount: int",
+    "ratio = Float(required=True)": "ratio: float",
+    "price = Decimal(precision=10, scale=2, required=True)": (
+        "price: decimal.Decimal = field(precision=10, scale=2)"
+    ),
+    "flag = Boolean()": "flag: bool | None = None",
+    "born_on = Date(required=True)": "born_on: datetime.date",
+    "placed_at = DateTime(required=True)": "placed_at: datetime.datetime",
+    "tags = List(String, required=True)": "tags: list[str]",
+    "rows = List(content_type=Dict(), required=True)": "rows: list[dict[str, Any]]",
+    "items = List()": "items: list[Any] = field(default_factory=list)",
+    "metadata = Dict()": (
+        "metadata: dict[str, Any] | list[Any] = field(default_factory=dict)"
+    ),
+    "state = Dict(required=True)": "state: dict[str, Any] | list[Any]",
+    "count = Integer(required=True, default=0)": "count: int = 0",
+    "size = String(max_length=2, required=True)": "size: str = field(max_length=2)",
+    'note = String(max_length=50, default="")': (
+        'note: str = field(max_length=50, min_length=0, default="")'
+    ),
+    'nickname = String(max_length=20, default="anon")': (
+        'nickname: str = field(max_length=20, default="anon")'
+    ),
+    "notes = String(max_length=100)": (
+        "notes: str | None = field(max_length=100, default=None)"
+    ),
+    "optional_tags = List(content_type=String)": (
+        "optional_tags: list[str] = field(default_factory=list)"
+    ),
+    'color = String(choices=Color, default="RED")': "color: Color = Color.RED",
+    "status = Status(OrderStatus, transitions=T, default=OrderStatus.DRAFT)": (
+        "status: OrderStatus = field(transitions=T, default=OrderStatus.DRAFT)"
+    ),
+    "a = Integer(min_value=1)": "a: int | None = field(min_value=1, default=None)",
+    "b: Integer(min_value=1)": "b: int | None = field(min_value=1, default=None)",
+    "c: int = Integer(min_value=1)": "c: int | None = field(min_value=1, default=None)",
+}
+
+
+@pytest.mark.parametrize(("old", "statement"), FIELD_REWRITES.items())
+def test_rewrites_field_statements(rewritten_models, old, statement):
     path, result = rewritten_models
     assert result.exit_code == 0, result.stdout
-    assert statement in path.read_text(), name
+    assert statement in path.read_text(), old
 
 
 def test_round_trip_matches_expected_loads_and_is_idempotent(tmp_path):
@@ -152,28 +162,55 @@ def test_round_trip_matches_expected_loads_and_is_idempotent(tmp_path):
 
 
 def test_json_entries_keep_source_fixes_and_behaviour_order(model_check, tmp_path):
-    entries, result = model_check
+    entries, result, path = model_check
     old = [entry for entry in entries if entry["code"] == "OLD_FIELD_FUNCTION"]
+    expected = {
+        path: FIELD_REWRITES,
+        path.parent / "layout.py": {
+            "name = String(max_length=50, required=True)": (
+                "name: str = field(max_length=50)  # After the field."
+            )
+        },
+    }
     assert result.exit_code == 1
-    assert len(old) > 20
+    assert len(old) == sum(len(rewrites) for rewrites in expected.values())
     assert len({entry["element"] for entry in old}) == len(old)
-    current = None
-    for entry in entries:
-        if entry["code"] == "OLD_FIELD_FUNCTION":
-            current = entry["element"]
-            assert entry["level"] == "warning"
-            assert entry["detail"]
-            assert entry["remediation"]
-        elif entry["code"] in BEHAVIOUR_CODES:
-            assert current == entry["element"]
-            assert entry["level"] == "warning"
+    for entry in old:
+        file, _line = entry["element"].rsplit(":", 1)
+        entry_path = Path(file)
+        detail = entry["detail"]
+        assert entry_path in expected
+        assert detail in expected[entry_path]
+        source_lines = entry_path.read_text().splitlines()
+        line = (
+            source_lines.index(next(text for text in source_lines if detail in text))
+            + 1
+        )
+        assert entry["element"] == f"{entry_path}:{line}"
+        assert entry["level"] == "warning"
+        assert entry["title"] == "Field declared with a legacy field function"
+        remediation = expected[entry_path][detail].split("  #", 1)[0]
+        assert entry["remediation"] == remediation
+    behaviours = [entry for entry in entries if entry["code"] in BEHAVIOUR_CODES]
+    assert behaviours
+    for entry in behaviours:
+        related = [
+            candidate
+            for candidate in entries
+            if candidate["element"] == entry["element"]
+        ]
+        assert related[0]["code"] == "OLD_FIELD_FUNCTION"
+        assert related[1:] == [
+            candidate for candidate in related if candidate["code"] in BEHAVIOUR_CODES
+        ]
+        assert entry["level"] == "warning"
     rich = _upgrade("--check", _tree(tmp_path))
     non_behaviour = [entry for entry in entries if entry["code"] not in BEHAVIOUR_CODES]
     assert f"{len(non_behaviour)} old form(s) found" in rich.stdout
 
 
 def test_main_tree_emits_only_the_expected_empty_and_length_findings(model_check):
-    entries, _ = model_check
+    entries, _, _ = model_check
     by_element = {}
     for entry in entries:
         by_element.setdefault(entry["element"], []).append(entry["code"])
@@ -187,8 +224,21 @@ def test_main_tree_emits_only_the_expected_empty_and_length_findings(model_check
         for entry in entries
         if entry["detail"] == 'color = String(choices=Color, default="RED")'
     )
+    body = next(
+        entry["element"]
+        for entry in entries
+        if entry["detail"] == "body = Text(required=True)"
+    )
     assert "FIELD_LENGTH_LIMIT_DROPPED" in by_element[title]
+    length = next(
+        entry
+        for entry in entries
+        if entry["element"] == title and entry["code"] == "FIELD_LENGTH_LIMIT_DROPPED"
+    )
+    assert length["title"] == "String field loses the limit of 255 characters"
     assert "FIELD_LENGTH_LIMIT_DROPPED" not in by_element[color]
+    assert "FIELD_HOLDS_ENUM_MEMBER" in by_element[color]
+    assert "FIELD_LENGTH_LIMIT_DROPPED" not in by_element[body]
 
 
 def test_value_object_alias_survives_merged_import_edits(tmp_path):
@@ -239,7 +289,9 @@ def test_module_level_call_is_left(tmp_path):
     result = _upgrade(path)
 
     assert check.exit_code == 1
-    assert "OLD_FIELD_FUNCTION" in check.stdout
+    assert _lines_at(check, 3) == [
+        f"{path}:3: OLD_FIELD_FUNCTION Left unchanged: a field call outside a class field statement becomes a shared field type. Declare that type, then reference it here."
+    ]
     assert result.exit_code == 1
     assert path.read_bytes() == before
 
@@ -325,6 +377,7 @@ def test_unresolved_enum_is_left(tmp_path):
     result = _upgrade(path)
 
     assert result.exit_code == 1
+    assert any("OLD_FIELD_FUNCTION" in line for line in _lines_at(result, 7))
     assert path.read_bytes() == before
 
 
@@ -369,7 +422,7 @@ def test_class_method_with_a_module_name_forces_a_from_import(tmp_path):
     assert result.exit_code == 0, result.stdout
     text = path.read_text()
     assert "from datetime import date" in text
-    assert "born_on: date" in text
+    assert "born_on: date\n" in text
 
 
 def test_dotted_enum_module_is_resolved(tmp_path):
@@ -481,6 +534,7 @@ def test_value_object_item_and_value_types_are_left(tmp_path, name):
     result = _upgrade(path)
 
     assert result.exit_code == 1
+    assert any("OLD_FIELD_FUNCTION" in line for line in _lines_at(result, 9))
     assert path.read_bytes() == before
 
 
@@ -491,6 +545,7 @@ def test_collection_inside_a_collection_is_left(tmp_path):
     result = _upgrade(path)
 
     assert result.exit_code == 1
+    assert any("OLD_FIELD_FUNCTION" in line for line in _lines_at(result, 5))
     assert path.read_bytes() == before
 
 
@@ -535,6 +590,15 @@ def test_unbounded_unique_and_indexed_strings_are_left(tmp_path):
         for line in result.stdout.splitlines()
         if "OLD_FIELD_FUNCTION" in line
     )
+    for line_number in (6, 8):
+        old = next(
+            line
+            for line in _lines_at(result, line_number)
+            if "OLD_FIELD_FUNCTION" in line
+        )
+        assert "The stored column holds 255 characters" in old
+    text = next(line for line in _lines_at(result, 7) if "OLD_FIELD_FUNCTION" in line)
+    assert "255 characters" not in text
     assert path.read_bytes() == before
 
 
@@ -582,7 +646,7 @@ def test_datetime_from_import_is_reused(tmp_path):
 
     assert result.exit_code == 0
     text = path.read_text()
-    assert "placed_at: datetime" in text
+    assert "placed_at: datetime\n" in text
     assert not text.startswith("import datetime")
 
 
@@ -594,7 +658,7 @@ def test_class_datetime_binding_forces_a_from_import(tmp_path):
     assert result.exit_code == 0
     text = path.read_text()
     assert "from datetime import date" in text
-    assert "born_on: date" in text
+    assert "born_on: date\n" in text
 
 
 def test_class_and_field_import_changes_merge(tmp_path):
@@ -605,12 +669,22 @@ def test_class_and_field_import_changes_merge(tmp_path):
 
     assert result.exit_code == 0, result.stdout
     text = path.read_text()
+    assert "import datetime\n" in text
     assert "from protean import Aggregate, Domain\n" in text
     assert "from protean.fields import field\n" in text
     entries = json.loads(check.stdout)
-    locations = {entry["code"]: entry["element"].rsplit(":", 1)[1] for entry in entries}
+    locations = {
+        entry["code"]: entry["element"].rsplit(":", 1)[1]
+        for entry in entries
+        if entry["code"] == "OLD_DECORATOR"
+    }
+    field_lines = [
+        entry["element"].rsplit(":", 1)[1]
+        for entry in entries
+        if entry["code"] == "OLD_FIELD_FUNCTION"
+    ]
     assert locations["OLD_DECORATOR"] == "7"
-    assert locations["OLD_FIELD_FUNCTION"] == "9"
+    assert field_lines == ["9", "10"]
 
 
 def test_rewrite_output_orders_left_and_behaviour_findings(tmp_path):
@@ -619,6 +693,7 @@ def test_rewrite_output_orders_left_and_behaviour_findings(tmp_path):
     result = _upgrade(path)
 
     assert result.exit_code == 1
+    assert "from protean.fields import String, field\n" in path.read_text()
     lines = result.stdout.splitlines()
     assert lines[0] == f"rewrote {path}"
     assert "module.py:3: OLD_FIELD_FUNCTION" in lines[1]
@@ -661,6 +736,10 @@ def test_empty_value_findings_and_their_negative_cases(tmp_path):
     tags = next(text for text in _lines_at(result, 5) if "FIELD_REFUSES_EMPTY" in text)
     assert "[]" in tags
     assert 'item `""`' in tags
+    metadata = next(
+        text for text in _lines_at(result, 6) if "FIELD_REFUSES_EMPTY" in text
+    )
+    assert "The new form refuses `{}` and `[]`." in metadata
     for line in (8, 9, 10):
         assert not any(
             "FIELD_REFUSES_EMPTY" in text for text in _lines_at(result, line)
@@ -712,7 +791,7 @@ def test_pickled_is_dropped(tmp_path):
 
     assert result.exit_code == 0
     text = path.read_text()
-    assert "numbers: list[int]" in text
+    assert "numbers: list[int]\n" in text
     assert "pickled" not in text
 
 
@@ -726,7 +805,8 @@ def test_enum_member_value_default_and_dropped_option(tmp_path):
     enum = next(
         line for line in result.stdout.splitlines() if "FIELD_HOLDS_ENUM_MEMBER" in line
     )
-    assert "max_length" in enum
+    for option in ("max_length", "min_length", "sanitize"):
+        assert f"`{option}`" in enum
     assert "FIELD_LENGTH_LIMIT_DROPPED" not in result.stdout
 
 
@@ -736,8 +816,12 @@ def test_optional_enum_gets_none_and_builds(tmp_path):
     result = _upgrade(path)
 
     assert result.exit_code == 0
-    assert "status: OrderStatus | None = None" in path.read_text()
-    assert "max_length" in result.stdout
+    assert "status: OrderStatus | None = None\n" in path.read_text()
+    enum = next(
+        line for line in _lines_at(result, 12) if "FIELD_HOLDS_ENUM_MEMBER" in line
+    )
+    assert "`max_length`" in enum
+    runpy.run_path(str(path))
 
 
 def test_crlf_and_trailing_comments_survive(tmp_path):
@@ -875,15 +959,228 @@ def test_a_member_of_another_enum_is_not_used_as_the_default(tmp_path):
     assert path.read_bytes() == before
 
 
-def test_parse_fallback_does_not_turn_behaviour_into_left_forms(tmp_path):
+def test_parse_fallback_drops_behaviour_and_marks_old_forms_left(tmp_path):
     tree = _tree(tmp_path)
     result = next(item for item in scan(tree) if item.path.name == "models.py")
-    behaviour = next(form for form in result.forms if form.behaviour)
-    before = behaviour.finding.remediation
+    assert any(form.behaviour for form in result.forms)
 
     result.rewritten = "def ("
     _check_parses(result)
 
-    assert behaviour.left is False
-    assert behaviour.behaviour is True
-    assert behaviour.finding.remediation == before
+    assert not any(form.behaviour for form in result.forms)
+    assert all(
+        form.left for form in result.forms if form.finding.code == "OLD_FIELD_FUNCTION"
+    )
+
+
+def test_datetime_imports_and_constant_defaults_build(tmp_path):
+    path = _case(tmp_path, "datetime_values.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    text = path.read_text()
+    assert "from datetime import date, datetime\n" in text
+    assert "born: date\n" in text
+    assert "earliest: datetime = datetime.min\n" in text
+    assert "latest: datetime = datetime.max\n" in text
+    runpy.run_path(str(path))
+
+
+def test_standard_annotation_aliases_preserve_other_bindings(tmp_path):
+    path = _case(tmp_path, "annotation_collisions.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1
+    text = path.read_text()
+    assert "from datetime import date, datetime as _protean_datetime\n" in text
+    assert "from decimal import Decimal as _protean_decimal\n" in text
+    assert "decimal: _protean_decimal\n" in text
+    assert "datetime: _protean_datetime\n" in text
+    assert "born: date\n" in text
+    namespace = runpy.run_path(str(path))
+    assert namespace["WINDOW"] == namespace["datetime"].timedelta(days=1)
+
+
+def test_an_imported_date_shadowed_by_the_class_uses_the_module(tmp_path):
+    path = _case(tmp_path, "date_class_collision.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    text = path.read_text()
+    assert "import datetime\n" in text
+    assert "born: datetime.date\n" in text
+    runpy.run_path(str(path))
+
+
+def test_a_class_field_named_field_blocks_only_calls_that_need_it(tmp_path):
+    path = _case(tmp_path, "field_class_clash.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1
+    text = path.read_text()
+    assert "field = String(max_length=5, required=True)" in text
+    assert "name = String(max_length=6, required=True)" in text
+    assert "active: bool\n" in text
+    assert "from protean.fields import String\n" in text
+    assert "from protean.fields import field\n" not in text
+    runpy.run_path(str(path))
+
+
+def test_an_existing_field_alias_is_reused(tmp_path):
+    path = _case(tmp_path, "field_alias.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    text = path.read_text()
+    assert "from protean.fields import field as fld\n" in text
+    assert "name: str = fld(max_length=5)\n" in text
+    assert "field as fld, field" not in text
+
+
+def test_the_field_function_imported_from_spec_is_not_a_clash(tmp_path):
+    path = _case(tmp_path, "field_spec_import.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    text = path.read_text()
+    assert "from protean.fields.spec import field  # noqa: F401\n" in text
+    assert "name: str = field(max_length=5)\n" in text
+    assert "from protean.fields import field\n" not in text
+
+
+def test_datetime_and_uuid_attributes_that_are_values_stay_values(tmp_path):
+    path = _case(tmp_path, "constant_defaults.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    text = path.read_text()
+    assert "placed: dt.datetime = dt.datetime.min\n" in text
+    assert "identifier: str = uuid.NAMESPACE_DNS\n" in text
+    assert "direct_identifier: str = NAMESPACE_DNS\n" in text
+    assert "default_factory=dt.datetime.min" not in text
+    assert "default_factory=uuid.NAMESPACE_DNS" not in text
+    assert "default_factory=NAMESPACE_DNS" not in text
+
+
+@pytest.mark.parametrize(
+    ("name", "line"),
+    [
+        ("mutable_default.py", 8),
+        ("required_constant.py", 5),
+        ("try_import.py", 8),
+        ("if_import.py", 6),
+    ],
+)
+def test_ambiguous_bindings_and_defaults_are_left(tmp_path, name, line):
+    path = _case(tmp_path, name)
+    before = path.read_bytes()
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1
+    assert any("OLD_FIELD_FUNCTION" in text for text in _lines_at(result, line))
+    assert path.read_bytes() == before
+
+
+def test_a_star_import_supplies_the_field_and_factory_names(tmp_path):
+    path = _case(tmp_path, "star_import.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    text = path.read_text()
+    assert "from protean.fields import *\n" in text
+    assert "name: str = field(max_length=5)\n" in text
+    assert "from protean.fields import field\n" not in text
+
+
+def test_named_and_dynamic_indexes_leave_unbounded_strings(tmp_path):
+    path = _case(tmp_path, "named_indexes.py")
+    before = path.read_bytes()
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1
+    assert result.stdout.count("OLD_FIELD_FUNCTION") == 2
+    assert result.stdout.count("max_length") == 2
+    assert path.read_bytes() == before
+
+
+def test_an_enum_member_declared_with_auto_is_a_readable_default(tmp_path):
+    path = _case(tmp_path, "enum_auto.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    assert "state: Local = Local.A\n" in path.read_text()
+
+
+def test_a_relative_module_import_resolves_an_enum(tmp_path):
+    root = tmp_path / "project"
+    package = root / "shop"
+    package.mkdir(parents=True)
+    (root / "pyproject.toml").touch()
+    (package / "__init__.py").touch()
+    path = package / "models.py"
+    shutil.copy(LEFT / "relative_enum.py", path)
+    shutil.copy(LEFT / "relative_enums.py", package / "enums.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    assert "color: enums.Color = enums.Color.RED\n" in path.read_text()
+
+
+def test_an_exported_field_function_import_is_kept(tmp_path):
+    path = _case(tmp_path, "exported_field.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    text = path.read_text()
+    assert '__all__ = ["String"]' in text
+    assert "from protean.fields import String, field\n" in text
+
+
+def test_two_field_calls_in_one_statement_are_both_left(tmp_path):
+    path = _case(tmp_path, "duplicate_calls.py")
+    before = path.read_bytes()
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1
+    lines = [line for line in _lines_at(result, 5) if "OLD_FIELD_FUNCTION" in line]
+    assert len(lines) == 2
+    assert all("more than one field call" in line for line in lines)
+    assert path.read_bytes() == before
+
+
+def test_dict_float_and_bool_items_and_a_left_status_item(tmp_path):
+    path = _case(tmp_path, "item_types.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1
+    text = path.read_text()
+    assert "objects: list[dict[str, Any]]\n" in text
+    assert "ratios: list[float]\n" in text
+    assert "flags: list[bool]\n" in text
+    assert "states = List(content_type=Status(Color), required=True)" in text
+    assert any("OLD_FIELD_FUNCTION" in line for line in _lines_at(result, 14))
+
+
+def test_a_str_factory_gets_the_same_empty_floor_as_an_empty_default(tmp_path):
+    path = _case(tmp_path, "default_str.py")
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    assert "name: str = field(min_length=0, default_factory=str)\n" in path.read_text()
+    assert "FIELD_REFUSES_EMPTY" not in result.stdout

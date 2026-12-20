@@ -10,6 +10,58 @@ from protean.upgrade_rewrite.field_types import EnumInfo, EnumResolver
 
 _MISSING = object()
 _FACTORY_MODULES = {"datetime", "uuid"}
+_FACTORY_PATHS = {
+    ("datetime", "date"),
+    ("datetime", "date", "today"),
+    ("datetime", "datetime"),
+    ("datetime", "datetime", "now"),
+    ("datetime", "datetime", "today"),
+    ("datetime", "datetime", "utcnow"),
+    ("datetime", "time"),
+    ("datetime", "timedelta"),
+    ("datetime", "timezone"),
+    ("datetime", "tzinfo"),
+    ("uuid", "uuid1"),
+    ("uuid", "uuid4"),
+}
+_VALUE_PATHS = {
+    ("datetime", "date", "max"),
+    ("datetime", "date", "min"),
+    ("datetime", "date", "resolution"),
+    ("datetime", "datetime", "max"),
+    ("datetime", "datetime", "min"),
+    ("datetime", "datetime", "resolution"),
+    ("datetime", "time", "max"),
+    ("datetime", "time", "min"),
+    ("datetime", "time", "resolution"),
+    ("datetime", "timezone", "utc"),
+    ("uuid", "NAMESPACE_DNS"),
+    ("uuid", "NAMESPACE_OID"),
+    ("uuid", "NAMESPACE_URL"),
+    ("uuid", "NAMESPACE_X500"),
+}
+_NESTED_SCOPES = (
+    ast.FunctionDef,
+    ast.AsyncFunctionDef,
+    ast.Lambda,
+    ast.ClassDef,
+    ast.ListComp,
+    ast.SetComp,
+    ast.DictComp,
+    ast.GeneratorExp,
+)
+_MUTATING_METHODS = {
+    "add",
+    "append",
+    "clear",
+    "discard",
+    "extend",
+    "insert",
+    "pop",
+    "remove",
+    "setdefault",
+    "update",
+}
 
 
 class DefaultSorter:
@@ -42,6 +94,7 @@ class DefaultSorter:
             for target in targets:
                 if isinstance(target, ast.Name):
                     self.literals[target.id] = value
+        self.changed = _changed_mutable_names(module, self.literals)
 
     def sort(
         self, expression: ast.expr, enum: EnumInfo | None
@@ -50,24 +103,17 @@ class DefaultSorter:
         if enum is not None:
             member = self._enum_member(expression, enum)
             return (member, False) if member is not None else None
-        named_display = (
-            self.literals.get(expression.id)
-            if isinstance(expression, ast.Name)
-            else None
-        )
-        if isinstance(named_display, (ast.List, ast.Dict, ast.Set)):
+        named_display = self._named_display(expression)
+        if named_display is not None:
+            assert isinstance(expression, ast.Name)
+            if expression.id in self.changed:
+                return None
             return self._display(named_display)
         if isinstance(expression, (ast.List, ast.Dict, ast.Set)):
             return self._display(expression)
         if isinstance(expression, ast.Lambda):
             return self.module.source.segment(expression), True
-        if (
-            isinstance(expression, ast.Call)
-            and isinstance(expression.func, ast.Name)
-            and expression.func.id == "set"
-            and not expression.args
-            and not expression.keywords
-        ):
+        if _empty_set_call(expression):
             return "set", True
         if (
             self._readable_enum_member(expression)
@@ -78,9 +124,16 @@ class DefaultSorter:
             expression.id in self.callables or _builtin_type(expression.id)
         ):
             return expression.id, True
-        if self._factory_binding(expression):
-            return self.module.source.segment(expression), True
+        factory = self._factory_binding(expression)
+        if factory is not None:
+            return self.module.source.segment(expression), factory
         return None
+
+    def _named_display(self, expression: ast.expr) -> ast.expr | None:
+        if not isinstance(expression, ast.Name):
+            return None
+        value = self.literals.get(expression.id)
+        return value if isinstance(value, (ast.List, ast.Dict, ast.Set)) else None
 
     def _display(self, expression: ast.expr) -> tuple[str, bool]:
         """Return a fresh factory for a list, dict or set display."""
@@ -130,15 +183,74 @@ class DefaultSorter:
         except (ValueError, TypeError):
             return _MISSING
 
-    def _factory_binding(self, expression: ast.expr) -> bool:
+    def _factory_binding(self, expression: ast.expr) -> bool | None:
+        """Return whether an imported path is a known factory or value."""
         parts = _dotted(expression)
         if not parts:
-            return False
+            return None
         root = parts[0]
         imported = self.module.scope.imported.get(root)
         if imported is not None and not imported[1] and imported[0] in _FACTORY_MODULES:
+            path = (imported[0], imported[2], *parts[1:])
+        elif self.module.scope.modules.get(root) in _FACTORY_MODULES:
+            path = (self.module.scope.modules[root], *parts[1:])
+        else:
+            return None
+        if path in _FACTORY_PATHS:
             return True
-        return self.module.scope.modules.get(root) in _FACTORY_MODULES
+        if path in _VALUE_PATHS:
+            return False
+        return None
+
+
+def _changed_mutable_names(
+    module: ModuleContext, literals: dict[str, ast.expr]
+) -> set[str]:
+    """Return mutable literal names that later source writes or mutates."""
+    names = {
+        name
+        for name, value in literals.items()
+        if isinstance(value, (ast.List, ast.Dict, ast.Set))
+    }
+    writes = dict.fromkeys(names, 0)
+    changed: set[str] = set()
+    for node in ast.walk(module.source.tree):
+        if not _at_module_level(module, node):
+            continue
+        if (
+            isinstance(node, ast.Name)
+            and node.id in names
+            and isinstance(node.ctx, (ast.Store, ast.Del))
+        ):
+            writes[node.id] += 1
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in _MUTATING_METHODS
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id in names
+        ):
+            changed.add(node.func.value.id)
+    return changed | {name for name, count in writes.items() if count > 1}
+
+
+def _at_module_level(module: ModuleContext, node: ast.AST) -> bool:
+    current = module.source.parents.get(node)
+    while current is not None:
+        if isinstance(current, _NESTED_SCOPES):
+            return False
+        current = module.source.parents.get(current)
+    return True
+
+
+def _empty_set_call(expression: ast.expr) -> bool:
+    return (
+        isinstance(expression, ast.Call)
+        and isinstance(expression.func, ast.Name)
+        and expression.func.id == "set"
+        and not expression.args
+        and not expression.keywords
+    )
 
 
 def _empty(expression: ast.expr) -> bool:

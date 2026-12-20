@@ -88,10 +88,9 @@ class TestRoundTrip:
         assert not any("@shop." in source for source in sources)
         before, after = _load(original), _load(rewritten)
         assert before["elements"]
-        # Field annotations intentionally change constraints in the IR.
         assert after["elements"] == before["elements"]
         committed = json.loads((TREES / "round_trip_registry.json").read_text())
-        assert after["elements"] == committed["elements"]
+        assert after == committed
 
     def test_rewritten_tree_matches_the_committed_class_form(self, tmp_path):
         rewritten = _tree("round_trip", tmp_path)
@@ -105,7 +104,7 @@ class TestRoundTrip:
     def test_committed_class_form_tree_loads_to_the_committed_registry(self):
         committed = json.loads((TREES / "round_trip_registry.json").read_text())
         loaded = _load(TREES / "round_trip_class_form")
-        assert loaded["elements"] == committed["elements"]
+        assert loaded == committed
 
     def test_rewritten_classes_state_no_domain(self, tmp_path):
         rewritten = _tree("round_trip", tmp_path)

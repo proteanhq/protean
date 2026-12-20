@@ -10,6 +10,8 @@ from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.imports import ImportChanges
 from protean.upgrade_rewrite.source import SourceFile
 
+_UNKNOWN_MEMBER = object()
+
 
 @dataclass
 class EnumInfo:
@@ -20,7 +22,7 @@ class EnumInfo:
 
 
 class TypeNames:
-    """Write standard types through the bindings a module already has."""
+    """Write standard types through bindings that resolve inside the class."""
 
     def __init__(
         self, module: ModuleContext, cls: ast.ClassDef, changes: ImportChanges
@@ -50,73 +52,106 @@ class TypeNames:
 
     def any(self) -> str:
         """Return the module's preferred spelling of ``typing.Any``."""
-        scope = self.module.scope
-        imported = [
-            local
-            for local, (module, level, name) in scope.imported.items()
-            if module == "typing" and not level and name == "Any"
-        ]
-        if imported:
-            return imported[0]
+        imported = self._direct("typing", "Any")
+        if imported is not None:
+            return imported
         bound = self._module_binding("typing")
         if bound is not None:
             return f"{bound}.Any"
-        if not self._class_binds("Any"):
+        if self._free("Any"):
             self.changes.require("typing", "Any")
             return "Any"
-        self.changes.plain.add("typing")
-        return "typing.Any"
+        if self._free("typing"):
+            self.changes.plain.add("typing")
+            return "typing.Any"
+        alias = self._alias("Any")
+        self.changes.require("typing", "Any", alias)
+        return alias
 
     def _standard(self, module: str, name: str) -> str:
-        scope = self.module.scope
-        imported = [
-            local
-            for local, (imported_module, level, imported_name) in scope.imported.items()
-            if imported_module == module and not level and imported_name == name
-        ]
-        if imported:
-            return imported[0]
+        imported = self._direct(module, name)
+        if imported is not None:
+            return imported
         bound = self._module_binding(module)
         if bound is not None:
             return f"{bound}.{name}"
-        if self._class_binds(module):
+        if self._free(module):
+            self.changes.plain.add(module)
+            return f"{module}.{name}"
+        if self._free(name):
             self.changes.require(module, name)
             return name
-        self.changes.plain.add(module)
-        return f"{module}.{name}"
+        alias = self._alias(name)
+        self.changes.require(module, name, alias)
+        return alias
 
-    def _module_binding(self, module: str) -> str | None:
-        """Return an existing local binding of ``module`` that the class does not shadow."""
+    def _direct(self, module: str, name: str) -> str | None:
         return next(
             (
                 local
-                for local, imported in self.module.scope.modules.items()
-                if imported == module and not self._class_binds(local)
+                for local, (
+                    imported_module,
+                    level,
+                    imported_name,
+                ) in self.module.scope.imported.items()
+                if imported_module == module
+                and not level
+                and imported_name == name
+                and not class_binds(self.cls, local)
             ),
             None,
         )
 
-    def _class_binds(self, name: str) -> bool:
-        for statement in self.cls.body:
-            if (
-                isinstance(
-                    statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-                )
-                and statement.name == name
-            ):
-                return True
-            targets: list[ast.AST] = []
-            if isinstance(statement, ast.Assign):
-                targets = list(statement.targets)
-            elif isinstance(statement, (ast.AnnAssign, ast.AugAssign)):
-                targets = [statement.target]
-            if any(
-                isinstance(node, ast.Name) and node.id == name
-                for target in targets
-                for node in ast.walk(target)
-            ):
-                return True
-        return False
+    def _module_binding(self, module: str) -> str | None:
+        """Return a module binding that no later import or class name shadows."""
+        return next(
+            (
+                local
+                for local, imported in self.module.scope.modules.items()
+                if imported == module
+                and local not in self.module.scope.imported
+                and local not in self.module.scope.module_names
+                and not class_binds(self.cls, local)
+            ),
+            None,
+        )
+
+    def _free(self, name: str) -> bool:
+        scope = self.module.scope
+        return (
+            name not in scope.imported
+            and name not in scope.modules
+            and name not in scope.module_names
+            and not class_binds(self.cls, name)
+        )
+
+    def _alias(self, name: str) -> str:
+        alias = f"_protean_{name.lower()}"
+        while not self._free(alias):
+            alias += "_"
+        return alias
+
+
+def class_binds(cls: ast.ClassDef, name: str) -> bool:
+    """Return whether the class body binds ``name``."""
+    for statement in cls.body:
+        if (
+            isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and statement.name == name
+        ):
+            return True
+        targets: list[ast.AST] = []
+        if isinstance(statement, ast.Assign):
+            targets = list(statement.targets)
+        elif isinstance(statement, (ast.AnnAssign, ast.AugAssign)):
+            targets = [statement.target]
+        if any(
+            isinstance(node, ast.Name) and node.id == name
+            for target in targets
+            for node in ast.walk(target)
+        ):
+            return True
+    return False
 
 
 class EnumResolver:
@@ -142,7 +177,7 @@ class EnumResolver:
             try:
                 value = ast.literal_eval(statement.value)
             except (ValueError, TypeError):
-                continue
+                value = _UNKNOWN_MEMBER
             members[target.id] = value
         return EnumInfo(annotation, members)
 
@@ -176,21 +211,23 @@ class EnumResolver:
         module_path = self._module_path(root, path)
         if module_path is None:
             return None
+        module_name, level = module_path
         file = self.module.project.resolve_import(
-            self.module.source.path, module_path, 0
+            self.module.source.path, module_name, level
         )
         return self._in_file(file, class_name, frozenset()) if file else None
 
-    def _module_path(self, root: str, path: list[str]) -> str | None:
+    def _module_path(self, root: str, path: list[str]) -> tuple[str, int] | None:
         if root in self.module.scope.modules:
             base = self.module.scope.modules[root]
+            level = 0
         else:
             imported = self.module.scope.imported.get(root)
-            if imported is None or imported[1]:
+            if imported is None:
                 return None
-            module, _, name = imported
+            module, level, name = imported
             base = ".".join(part for part in (module, name) if part)
-        return ".".join([base, *path])
+        return ".".join([base, *path]), level
 
     def _in_file(
         self, file: Path, name: str, seen: frozenset[tuple[Path, str]]

@@ -153,11 +153,13 @@ A default that the source cannot sort stays unchanged, and the fix names both
 Positional arguments become their parameter names. Other options keep their
 source order, and the default or factory comes last. A tuple of `choices`
 becomes a list. `pickled` on `List` goes away. `error_messages` renames `invalid`
-to `type` and `invalid_choice` to `choices`. A text field with `default=""` and
-no `min_length` gets `min_length=0`.
+to `type` and `invalid_choice` to `choices`. A text field with `default=""` or
+`default=str` and no `min_length` gets `min_length=0`.
 
 The pass adds `field` from `protean.fields` only when a statement needs it. It
-removes each field-function import that has no use left. Standard types reuse
+reuses an existing import of the same function, including an alias. It removes
+each field-function import that has no use left and that `__all__` does not
+export. Standard types reuse
 the module's `datetime`, `decimal`, and `typing` bindings, or the pass adds the
 needed import. Comments and line endings outside a rewritten statement stay as
 they were.
@@ -167,11 +169,13 @@ unchanged and explains the manual fix in these cases:
 
 - The call sits outside a class field statement, where it needs a shared field
   type.
+- The statement holds more than one field call.
+- A conditional import binds the field function.
 - The call unpacks arguments, passes too many positional arguments, repeats an
   argument, or declares both `default=` and a non-`None` `default_factory=`.
 - The call uses `identifier`, `auto_now`, `auto_now_add`, or `referenced_as`.
 - The call uses an option that `field()` does not declare, or its `required`
-  value is not a constant.
+  value is not one of the constants `True`, `False` and `None`.
 - An item type has options or has no supported annotation. A `Status` item, a
   value object, an association, a custom field, or `List(content_type=list)`
   needs a shared field type.
@@ -179,10 +183,11 @@ unchanged and explains the manual fix in these cases:
 - The source cannot resolve an Enum or sort a default.
 - `error_messages` is not a readable dictionary with string-literal keys, or a
   key has no check on the rewritten field.
-- A `String` or `Text` without a maximum has `unique=True` or appears in an
-  `Index`. Add `field(max_length=..., unique=True)` after choosing the length.
-- Another module-level binding already owns the name `field`, and the new
-  statement would need to call it.
+- A `String` or `Text` without a maximum has `unique=True`, appears in an
+  `Index`, or has an `indexes` value the pass cannot read. Add
+  `field(max_length=..., unique=True)` after choosing the length.
+- Another class-body or module-level binding already owns the name the new
+  statement would need for `field()`.
 
 ## Where each class gets its domain
 
@@ -309,8 +314,8 @@ findings, and the JSON list includes them with `level` set to `warning`.
 
 | Behaviour code | Title | Fix |
 |----------------|-------|-----|
-| `FIELD_LENGTH_LIMIT_DROPPED` | Text field loses the limit of 255 characters | Add `field(max_length=...)` to keep a limit. The stored column keeps 255 until a migration widens it. |
-| `FIELD_REFUSES_EMPTY` | Field now refuses an empty value | Add `field(min_length=0)` for a field, or use a shared item type with `min_length=0` for an item. The finding names every empty value that the rewritten field refuses. |
+| `FIELD_LENGTH_LIMIT_DROPPED` | String field loses the limit of 255 characters | Add `field(max_length=...)` to keep a limit. The stored column keeps 255 until a migration widens it. |
+| `FIELD_REFUSES_EMPTY` | Field now refuses an empty value | Add `field(min_length=0)` for a field, or use a shared field type with `min_length=0` for an item. The finding names every empty value that the rewritten field newly refuses. |
 | `FIELD_HOLDS_ENUM_MEMBER` | Field now holds the Enum member | Review the member default and each length or sanitize option that the rewrite drops. |
 
 When the domain given with `--domain` fails to load, to initialize or to run
@@ -328,7 +333,7 @@ fails to load.
 | `OLD_REGISTER_IN_FOLDER` | Element registered with `register()` inside its domain's folder |
 | `OLD_REGISTER_DATABASE_MODEL` | Database model registered with the removed `register_database_model()` |
 | `OLD_FIELD_FUNCTION` | Field declared with a legacy field function |
-| `FIELD_LENGTH_LIMIT_DROPPED` | Text field loses the limit of 255 characters |
+| `FIELD_LENGTH_LIMIT_DROPPED` | String field loses the limit of 255 characters |
 | `FIELD_REFUSES_EMPTY` | Field now refuses an empty value |
 | `FIELD_HOLDS_ENUM_MEMBER` | Field now holds the Enum member |
 | `SYNTAX_ERROR` | File that Python cannot parse |

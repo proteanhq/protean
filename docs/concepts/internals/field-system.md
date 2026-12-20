@@ -91,9 +91,9 @@ Protean supports three ways to define fields:
 --8<-- "concepts/internals/field-system/003/domain.py:three_styles"
 ```
 
-### Annotation style
+### Field-function annotation style
 
-This is the recommended style. Fields are declared as type annotations:
+Fields are declared as type annotations with field functions:
 
 ```python
 # fragment

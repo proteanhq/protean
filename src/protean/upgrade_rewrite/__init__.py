@@ -98,7 +98,7 @@ def scan(target: Path) -> list[FileResult]:
 
 
 def _check_parses(result: FileResult) -> None:
-    """Leave old forms when the rewrite does not parse, and keep behaviour notes unchanged."""
+    """Leave old forms and drop behaviour notes when the rewrite does not parse."""
     try:
         ast.parse(result.rewritten or "")
     except SyntaxError as exc:
@@ -109,11 +109,12 @@ def _check_parses(result: FileResult) -> None:
         result.rewritten = None
         result.forms = [
             form
-            if form.left or form.behaviour
+            if form.left
             else replace(
                 form, left=True, finding=replace(form.finding, remediation=reason)
             )
             for form in result.forms
+            if not form.behaviour
         ]
 
 

@@ -7,9 +7,14 @@ import json
 from dataclasses import dataclass, field
 
 from protean.upgrade_rewrite import findings as codes
-from protean.upgrade_rewrite.class_form import ModuleContext
+from protean.upgrade_rewrite.class_form import ModuleContext, _exported
 from protean.upgrade_rewrite.field_defaults import DefaultSorter
-from protean.upgrade_rewrite.field_types import EnumInfo, EnumResolver, TypeNames
+from protean.upgrade_rewrite.field_types import (
+    EnumInfo,
+    EnumResolver,
+    TypeNames,
+    class_binds,
+)
 from protean.upgrade_rewrite.findings import OldForm, old_form
 from protean.upgrade_rewrite.forms import collect
 from protean.upgrade_rewrite.imports import ImportChanges
@@ -154,32 +159,16 @@ class _Rewriter:
 
     def run(self) -> tuple[list[Edit], list[OldForm], ImportChanges]:
         needs_field = False
-        for site in self._calls():
-            if site.cls is None or site.target is None:
-                self._leave(site, _shared_type_reason())
-                continue
-            result = _Statement(self.module, site).run()
-            if result.text is not None and result.uses_field and self._field_clash():
-                self._leave(site, _field_clash_reason())
-                continue
-            if result.text is None:
-                self._leave(
-                    site, result.reason or "Left unchanged: rewrite this field by hand."
-                )
-                continue
-            self.edits.append(
-                Edit(
-                    self.source.start(site.statement),
-                    self.source.end(site.statement),
-                    result.text,
-                )
+        sites = self._calls()
+        counts: dict[ast.stmt, int] = {}
+        for site in sites:
+            counts[site.statement] = counts.get(site.statement, 0) + 1
+        field_binding = self._field_binding()
+        for site in sites:
+            rewritten = self._rewrite_site(
+                site, counts[site.statement] > 1, field_binding
             )
-            self.rewritten.append(site)
-            self.changes.extend(result.changes)
-            needs_field = needs_field or result.uses_field
-            self.forms.append(self._form(site, codes.OLD_FIELD_FUNCTION, result.text))
-            for code, fix in result.behaviours:
-                self.forms.append(self._form(site, code, fix, behaviour=True))
+            needs_field = rewritten or needs_field
         if needs_field:
             self.changes.require("protean.fields", "field")
         if self.rewritten:
@@ -188,6 +177,53 @@ class _Rewriter:
             key=lambda form: (_line(form), form.behaviour, form.finding.code)
         )
         return self.edits, self.forms, self.changes
+
+    def _rewrite_site(
+        self,
+        site: _Call,
+        several: bool,
+        field_binding: tuple[str, bool] | None,
+    ) -> bool:
+        """Rewrite one call and return whether it needs a new ``field`` import."""
+        if several:
+            self._leave(site, _several_calls_reason())
+            return False
+        if site.cls is None or site.target is None:
+            self._leave(site, _shared_type_reason())
+            return False
+        if self._conditional_import(site.call.func):
+            self._leave(site, _conditional_import_reason())
+            return False
+        field_name = field_binding[0] if field_binding else "field"
+        result = _Statement(self.module, site, field_name).run()
+        if (
+            result.text is not None
+            and result.uses_field
+            and (field_binding is None or class_binds(site.cls, field_name))
+        ):
+            self._leave(site, _field_clash_reason(field_name))
+            return False
+        if result.text is None:
+            self._leave(
+                site, result.reason or "Left unchanged: rewrite this field by hand."
+            )
+            return False
+        self.edits.append(
+            Edit(
+                self.source.start(site.statement),
+                self.source.end(site.statement),
+                result.text,
+            )
+        )
+        self.rewritten.append(site)
+        self.changes.extend(result.changes)
+        self.forms.append(self._form(site, codes.OLD_FIELD_FUNCTION, result.text))
+        for code, fix in result.behaviours:
+            self.forms.append(self._form(site, code, fix, behaviour=True))
+        if not result.uses_field:
+            return False
+        assert field_binding is not None
+        return field_binding[1]
 
     def _calls(self) -> list[_Call]:
         found: list[_Call] = []
@@ -231,13 +267,46 @@ class _Rewriter:
             target = None
         return _Call(kind, call, statement, cls, target)
 
-    def _field_clash(self) -> bool:
-        imported = self.module.scope.imported.get("field")
+    def _field_binding(self) -> tuple[str, bool] | None:
+        """Return the usable ``field`` spelling and whether it needs an import."""
+        scope = self.module.scope
+        protean_imports = {
+            ("protean.fields", 0, "field"),
+            ("protean.fields.spec", 0, "field"),
+        }
+        imported = next(
+            (
+                local
+                for local, binding in scope.imported.items()
+                if binding in protean_imports
+            ),
+            None,
+        )
         if imported is not None:
-            return imported != ("protean.fields", 0, "field")
-        return (
-            "field" in self.module.scope.module_names
-            or "field" in self.module.scope.modules
+            return imported, False
+        if (
+            "field" in scope.imported
+            or "field" in scope.module_names
+            or "field" in scope.modules
+        ):
+            return None
+        if any(
+            module == "protean.fields" and not level and not conditional
+            for module, level, conditional in scope.star_imports
+        ):
+            return "field", False
+        return "field", True
+
+    def _conditional_import(self, expression: ast.expr) -> bool:
+        parts = _dotted(expression)
+        if not parts:
+            return False
+        root = parts[0]
+        if root in self.module.scope.conditional_imports:
+            return True
+        return isinstance(expression, ast.Name) and any(
+            module in FIELD_MODULES and not level and conditional
+            for module, level, conditional in self.module.scope.star_imports
         )
 
     def _remove_imports(self) -> None:
@@ -252,6 +321,7 @@ class _Rewriter:
             and isinstance(node.ctx, ast.Load)
             and not any(start <= self.source.start(node) < end for start, end in spans)
         }
+        remaining.update(_exported(self.source.tree))
         for statement in self.source.tree.body:
             if (
                 not isinstance(statement, ast.ImportFrom)
@@ -289,9 +359,10 @@ class _Rewriter:
 
 
 class _Statement:
-    def __init__(self, module: ModuleContext, site: _Call) -> None:
+    def __init__(self, module: ModuleContext, site: _Call, field_name: str) -> None:
         self.module = module
         self.site = site
+        self.field_name = field_name
         self.source = module.source
         self.result = _Result()
         assert site.cls is not None
@@ -356,7 +427,10 @@ class _Statement:
             name = min(unknown)
             return f"Left unchanged: `field()` does not declare `{name}`. Write the new field statement by hand."
         required = self.by_name.get("required")
-        if required is not None and not isinstance(required, ast.Constant):
+        if required is not None and (
+            not isinstance(required, ast.Constant)
+            or not any(required.value is value for value in (True, False, None))
+        ):
             return "Left unchanged: the pass cannot settle `required`. Write the annotation and its default by hand."
         self.required = bool(required and required.value is True)
         return None
@@ -395,16 +469,17 @@ class _Statement:
         )
         if self.site.kind in {"String", "Text"} and unbounded:
             unique = self.by_name.get("unique")
+            indexed = self._indexed()
             if (
                 isinstance(unique, ast.Constant) and unique.value is True
-            ) or self._indexed():
+            ) or indexed is not False:
                 fix = "Left unchanged: add `field(max_length=..., unique=True)` and choose the length."
                 if self.site.kind == "String":
                     fix += " The stored column holds 255 characters on the old form."
                 return fix
         return None
 
-    def _indexed(self) -> bool:
+    def _indexed(self) -> bool | None:
         cls = self.site.cls
         assert cls is not None and self.site.target is not None
         keywords = list(cls.keywords)
@@ -412,7 +487,15 @@ class _Statement:
             keywords.extend(declaration.options)
         values = [keyword.value for keyword in keywords if keyword.arg == "indexes"]
         values.extend(_meta_indexes(cls))
-        return any(_index_mentions(value, self.site.target) for value in values)
+        mentions = [
+            _index_mentions(self.module, value, self.site.target, frozenset())
+            for value in values
+        ]
+        if any(mention is True for mention in mentions):
+            return True
+        if any(mention is None for mention in mentions):
+            return None
+        return False
 
     def _set_enum(self) -> str | None:
         expression = self.by_name.get("enum_cls")
@@ -571,7 +654,7 @@ class _Statement:
             if self.default_text is not None:
                 name = "default_factory" if self.default_factory else "default"
                 arguments.append(f"{name}={self.default_text}")
-            assignment = f" = field({', '.join(arguments)})"
+            assignment = f" = {self.field_name}({', '.join(arguments)})"
             self.result.uses_field = True
         elif self.default_text is not None:
             assignment = f" = {self.default_text}"
@@ -637,11 +720,9 @@ class _Statement:
         if self.enum is not None or self.site.kind not in {"String", "Text"}:
             return False
         default = self.by_name.get("default")
-        return (
-            isinstance(default, ast.Constant)
-            and default.value == ""
-            and "min_length" not in self.by_name
-        )
+        empty_literal = isinstance(default, ast.Constant) and default.value == ""
+        empty_factory = isinstance(default, ast.Name) and default.id == "str"
+        return (empty_literal or empty_factory) and "min_length" not in self.by_name
 
     def _declared_error_checks(self, options: list[_Option]) -> set[str]:
         """Return the checks that the rewritten arguments actually enable."""
@@ -741,6 +822,7 @@ class _Statement:
             and self.enum is None
             and self.has_default
             and "min_length" not in self.by_name
+            and not self._adds_empty_floor()
             and self.default_text not in {"None", '""', "''"}
         ):
             values.append('`""`')
@@ -767,9 +849,16 @@ def _direct_field(module: ModuleContext, expression: ast.Name) -> str | None:
     ):
         return None
     imported = module.scope.imported.get(expression.id)
-    if imported is None or imported[1] or imported[0] not in FIELD_MODULES:
-        return None
-    return imported[2] if imported[2] in FIELD_KINDS else None
+    if imported is not None:
+        if imported[1] or imported[0] not in FIELD_MODULES:
+            return None
+        return imported[2] if imported[2] in FIELD_KINDS else None
+    if expression.id in FIELD_KINDS and any(
+        imported_module in FIELD_MODULES and not level
+        for imported_module, level, _conditional in module.scope.star_imports
+    ):
+        return expression.id
+    return None
 
 
 def _dotted_field(module: ModuleContext, expression: ast.expr) -> str | None:
@@ -853,17 +942,50 @@ def _indexes_value(option: ast.stmt) -> ast.expr | None:
     return option.value
 
 
-def _index_mentions(expression: ast.expr, field_name: str) -> bool:
-    """Return whether an ``Index(...)`` in ``expression`` names ``field_name``."""
-    for node in ast.walk(expression):
-        if not isinstance(node, ast.Call) or _name(node.func) != "Index":
-            continue
-        if any(
-            isinstance(argument, ast.Constant) and argument.value == field_name
-            for argument in node.args
-        ):
+def _index_mentions(
+    module: ModuleContext,
+    expression: ast.expr,
+    field_name: str,
+    seen: frozenset[str],
+) -> bool | None:
+    """Return whether a readable ``indexes`` value names ``field_name``."""
+    if isinstance(expression, ast.Name):
+        if expression.id in seen:
+            return None
+        value = _module_assignment(module, expression.id)
+        if value is None:
+            return None
+        return _index_mentions(module, value, field_name, seen | {expression.id})
+    if isinstance(expression, (ast.List, ast.Tuple, ast.Set)):
+        mentions = [
+            _index_mentions(module, element, field_name, seen)
+            for element in expression.elts
+        ]
+        if any(mention is True for mention in mentions):
             return True
-    return False
+        return None if any(mention is None for mention in mentions) else False
+    if isinstance(expression, ast.Call) and _name(expression.func) == "Index":
+        return any(
+            isinstance(argument, ast.Constant) and argument.value == field_name
+            for argument in expression.args
+        )
+    return None
+
+
+def _module_assignment(module: ModuleContext, name: str) -> ast.expr | None:
+    for statement in reversed(module.source.tree.body):
+        if isinstance(statement, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == name
+            for target in statement.targets
+        ):
+            return statement.value
+        if (
+            isinstance(statement, ast.AnnAssign)
+            and isinstance(statement.target, ast.Name)
+            and statement.target.id == name
+        ):
+            return statement.value
+    return None
 
 
 def _name(expression: ast.expr) -> str | None:
@@ -890,8 +1012,16 @@ def _other_field_reason(kind: str) -> str:
     return f"Left unchanged: `{kind}` needs the value-object, association or custom-field rewrite. Write its new field form by hand."
 
 
-def _field_clash_reason() -> str:
-    return "Left unchanged: this module already binds `field` to another function. Rename that binding, import `protean.fields.field`, then write this field statement by hand."
+def _field_clash_reason(name: str) -> str:
+    return f"Left unchanged: this class or module already binds `{name}` to another function. Rename that binding, import `protean.fields.field` under a free name, then write this field statement by hand."
+
+
+def _several_calls_reason() -> str:
+    return "Left unchanged: this statement holds more than one field call. Write one annotation and one default by hand."
+
+
+def _conditional_import_reason() -> str:
+    return "Left unchanged: a conditional import binds this field function. Make the import unconditional, then write the new field statement by hand."
 
 
 def _line(form: OldForm) -> int:

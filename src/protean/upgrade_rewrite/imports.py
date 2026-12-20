@@ -131,7 +131,12 @@ def import_edits(source: SourceFile, changes: ImportChanges) -> list[Edit]:
             and statement.level == 0
             and statement.module == module
         ]
-        if not statements:
+        writable = [
+            statement
+            for statement in statements
+            if all(alias.name != "*" for alias in statement.names)
+        ]
+        if not writable:
             aliases = [
                 alias
                 for alias in changes.add.get(module, [])
@@ -141,7 +146,7 @@ def import_edits(source: SourceFile, changes: ImportChanges) -> list[Edit]:
             if aliases:
                 new.append(render_from(module, merge([], aliases), "", source.newline))
             continue
-        edits.extend(_merge_from(source, module, statements, changes))
+        edits.extend(_merge_from(source, module, writable, changes))
     standard = [text for text in new if _standard_text(text)]
     other = [text for text in new if not _standard_text(text)]
     edits.extend(_standard_import_edits(source, standard))

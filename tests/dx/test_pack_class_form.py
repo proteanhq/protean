@@ -17,13 +17,11 @@ pytestmark = pytest.mark.no_test_domain
 
 PACK_ROOT = Path(str(dx.pack_files()))
 
-_CLASS_FORM_CODES = {
-    "OLD_BASE_NAME",
-    "OLD_DECORATOR",
-    "OLD_KIND_CALL",
-    "OLD_REGISTER_DATABASE_MODEL",
-    "OLD_REGISTER_IN_FOLDER",
-    "OLD_REGISTER_OPTIONS",
+_FIELD_FORM_CODES = {
+    "OLD_FIELD_FUNCTION",
+    "FIELD_LENGTH_LIMIT_DROPPED",
+    "FIELD_REFUSES_EMPTY",
+    "FIELD_HOLDS_ENUM_MEMBER",
 }
 
 _KINDS = (
@@ -97,5 +95,5 @@ def test_protean_upgrade_finds_no_old_class_form_in_the_pack():
         form.line
         for result in results
         for form in result.forms
-        if form.finding.code in _CLASS_FORM_CODES
+        if form.finding.code not in _FIELD_FORM_CODES
     ] == []
