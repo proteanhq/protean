@@ -2844,15 +2844,15 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
         item_dict = cls._entity_to_dict(entity)
 
         columns = orm.class_mapper(cls).columns
-        # JSON and ARRAY(JSON) columns store value objects as dicts.
+        # Serialize list and dict values before constructing the database model.
         for attr_obj in attributes(cls.meta_.part_of).values():
             if isinstance(attr_obj, Reference):
                 continue
             key = attr_obj.referenced_as or attr_obj.attribute_name
             assert key is not None
             value = item_dict.get(key)
-            # A shadow field has no ``as_dict`` form of its own.
             if isinstance(attr_obj, _ShadowField):
+                # Use the column's inner field because shadow fields cannot serialize.
                 attr_obj = attr_obj.field_obj
             if _is_native_array(columns.get(key)):
                 continue
