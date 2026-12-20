@@ -83,9 +83,9 @@ Each step changes one aggregate.
 | Command | Purpose | Chapter |
 |---------|---------|---------|
 | `protean shell` | Interactive exploration | 1 |
-| `protean database setup` | Create database tables | 8 |
-| `protean database drop` | Drop database tables | 8 |
-| `protean database truncate` | Clear all data | 8 |
+| `protean db setup` | Create database tables | 8 |
+| `protean db drop` | Drop database tables | 8 |
+| `protean db truncate` | Clear all data | 8 |
 | `protean server` | Start async processing engine | 12 |
 | `protean events trace` | Trace message causation chains | 16 |
 | `protean dlq list` | List dead-letter queue entries | 17 |
@@ -152,7 +152,7 @@ docker run -d --name bookshelf-redis -p 6379:6379 redis:7-alpine
 
 # 2. Set up the database
 export PROTEAN_DOMAIN=bookshelf
-protean database setup
+protean db setup
 
 # 3. Start the async processing server
 protean server &

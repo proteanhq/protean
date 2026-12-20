@@ -137,7 +137,7 @@ pass `--domain` every time:
 ```shell
 $ export PROTEAN_DOMAIN=bookshelf
 $ protean shell
-$ protean database setup
+$ protean db setup
 ```
 
 ## Verifying the Structure

@@ -53,6 +53,19 @@ _SECTION_ANCHORS = {
 }
 
 
+def _reader_env() -> dict[str, str]:
+    """Return this process's environment without the variables that pick a Protean environment.
+
+    The pytest plugin sets ``PROTEAN_ENV=test``, which raises the log level to
+    WARNING and hides the access log lines. A reader's shell sets none of them.
+    """
+    return {
+        key: value
+        for key, value in os.environ.items()
+        if key not in {"PROTEAN_ENV", "ENV", "ENVIRONMENT", "PROTEAN_LOG_LEVEL"}
+    }
+
+
 def _read(path: str) -> str:
     with open(path, encoding="utf-8") as f:
         return f.read()
@@ -153,10 +166,14 @@ class TestDocsQuickstartSingleSourced:
             text=True,
             timeout=30,
             check=False,
+            env=_reader_env(),
         )
         assert result.returncode == 0, (
             f"blog.py failed to run.\nstdout:\n{result.stdout}\n"
             f"stderr:\n{result.stderr}"
+        )
+        assert result.stderr == "", (
+            "The run printed to stderr, which the page does not show"
         )
 
         shell_block = _extract_run_shell_block(doc_text)

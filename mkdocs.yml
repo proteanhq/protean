@@ -1,5 +1,6 @@
 site_name: Protean
 site_url: https://docs.proteanhq.com
+site_description: Protean is a Python framework for domain-driven design, CQRS and event sourcing.
 repo_name: proteanhq/protean
 repo_url: https://github.com/proteanhq/protean
 copyright: Copyright &copy; 2019 - 2026 Subhash Bhushan
@@ -74,8 +75,37 @@ exclude_docs: |
   adr/TEMPLATE.md
 
 plugins:
+  # Reads docs/adr/.meta.yml, which keeps the ADRs out of the search index.
+  - meta
   - privacy
   - search
+  - llmstxt:
+      full_output: llms-full.txt
+      markdown_description: >-
+        Protean is a Python framework for domain-driven design, CQRS and event
+        sourcing. You declare aggregates, entities, value objects, commands,
+        events, handlers and projections as Python classes, and run them on
+        in-memory adapters or on database, broker, cache and event store
+        adapters.
+      # fnmatch's `*` also matches `/`, so each `<folder>/*.md` covers the
+      # whole folder. The plugin skips a page that no pattern matches.
+      sections:
+        Home:
+          - index.md
+          - start-here.md
+          - why-protean.md
+          - how-do-i.md
+          - glossary.md
+        Guides:
+          - guides/*.md
+        Concepts:
+          - concepts/*.md
+        Patterns:
+          - patterns/*.md
+        Reference:
+          - reference/*.md
+        Python API:
+          - api/*.md
   - mkdocstrings:
       default_handler: python
       handlers:
@@ -144,13 +174,11 @@ nav:
     - index.md
     - start-here.md
     - why-protean.md
-    - concepts/philosophy/index.md
     - contents.md
     - how-do-i.md
 
   - Getting Started:
     - guides/getting-started/installation.md
-    - Changelog: changelog.md
     - "Hello, Protean!": guides/getting-started/hello.md
     - guides/getting-started/quickstart.md
     - Tutorial:
@@ -301,7 +329,6 @@ nav:
       - guides/evolving-events.md
       - guides/compatibility-checking.md
       - guides/architecture-fitness-functions.md
-      - "Migrating Architectures": guides/pathways/migrating-between-architectures.md
     - Test Your Application:
       - guides/testing/index.md
       - guides/testing/domain-model-tests.md
@@ -480,6 +507,9 @@ nav:
       - "0047 · Decorated elements subclass their base under mypy": adr/0047-mypy-plugin-subclasses-decorated-elements.md
       - "0048 · SQL event store for SQLite and PostgreSQL": adr/0048-sql-event-store.md
       - "0049 · Adapter ports as Protocols with framework services": adr/0049-adapter-ports-as-protocols.md
+      - "0050 · The annotation states the type, field() the rules": adr/0050-annotation-states-the-type-field-states-the-rules.md
+      - "0051 · Declare an element with a class statement": adr/0051-declare-an-element-with-a-class-statement.md
+      - "0052 · Track in-place changes to list and dict fields": adr/0052-track-in-place-changes-to-list-and-dict-fields.md
     - Troubleshooting:
       - reference/troubleshooting.md
 
@@ -563,7 +593,6 @@ nav:
       - patterns/command-idempotency.md
       - "Calling External Systems": patterns/calling-external-systems-from-handlers.md
       - "Long-Running Processes": patterns/coordinating-long-running-processes.md
-      - "Process Manager Lifecycle": patterns/process-manager-lifecycle.md
       - "Message Tracing": patterns/message-tracing.md
       - "Message Enrichment": patterns/message-enrichment.md
       - "Multi-Tenancy": patterns/multi-tenancy.md
@@ -632,6 +661,8 @@ nav:
       - api/eventing.md
 
   - glossary.md
+
+  - Changelog: changelog.md
 
   - Community:
     - community/index.md

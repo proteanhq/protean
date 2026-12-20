@@ -1,3 +1,6 @@
+---
+description: "Install Python and Protean, and choose the extras for the shell, the server and the database and broker adapters."
+---
 
 # Installation
 

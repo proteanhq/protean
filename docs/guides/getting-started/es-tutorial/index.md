@@ -1,3 +1,9 @@
+---
+description: "A tutorial that builds Fidelis, a banking ledger, with event-sourced aggregates in Protean."
+search:
+  boost: 2
+---
+
 # Tutorial: Building Fidelis
 
 We build **Fidelis**, a digital banking ledger platform, with Protean's Event

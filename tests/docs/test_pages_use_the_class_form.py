@@ -2,17 +2,20 @@
 
 import re
 
-from tests.docs.support import REPO_ROOT
-
-DOCS = REPO_ROOT / "docs"
-V0_19 = "reference/migration/v0-19.md"
+from tests.docs.support import DOCS
 
 # Pages that keep the old forms as written: ADRs, the released migration
-# guides, the changelog, the forms `protean upgrade` rewrites, and the
-# type-checking page that documents the decorator hooks.
+# guides, the changelog and the forms `protean upgrade` rewrites.
 EXCLUDED = re.compile(
     r"^(adr/|changelog\.md$|reference/migration/v0-1[5-8]\.md$|"
-    r"reference/cli/upgrade\.md$|reference/type-checking/index\.md$)"
+    r"reference/cli/upgrade\.md$)"
+)
+
+# The mypy message the type-checking page quotes names the class that defines
+# ``__init_subclass__``.
+KEPT_IN_TYPE_CHECKING = (
+    'Unexpected keyword argument "stream_categroy" for "__init_subclass__" of '
+    '"BaseAggregate"; did you mean "stream_category"?  [call-arg]'
 )
 
 _KINDS = (
@@ -65,6 +68,11 @@ KEPT_IN_V0_19 = (
     "as an `@domain.aggregate` decorator. It runs the readiness checks only when you",
 )
 
+KEPT_LINES = {
+    "reference/migration/v0-19.md": KEPT_IN_V0_19,
+    "reference/type-checking/index.md": (KEPT_IN_TYPE_CHECKING,),
+}
+
 
 def _old_form_lines():
     found = []
@@ -78,10 +86,13 @@ def _old_form_lines():
     return found
 
 
-def test_only_the_kept_v0_19_lines_show_the_old_forms():
+def test_only_the_kept_lines_show_the_old_forms():
     found = _old_form_lines()
 
     assert found
-    assert [entry for entry in found if entry[0] != V0_19] == []
-    on_v0_19 = [line for page, _, line in found if page == V0_19]
-    assert sorted(on_v0_19) == sorted(KEPT_IN_V0_19)
+    by_page: dict[str, list[str]] = {}
+    for page, _, line in found:
+        by_page.setdefault(page, []).append(line)
+    assert {page: sorted(lines) for page, lines in by_page.items()} == {
+        page: sorted(lines) for page, lines in KEPT_LINES.items()
+    }

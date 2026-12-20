@@ -9,12 +9,13 @@ manages books, orders, and inventory. We start with just a `Book`.
 
 ## Setting Up
 
-Create a new directory for the project and install Protean:
+Create a new directory for the project and install Protean. The `shell` extra
+adds the interactive shell that this chapter uses later:
 
 ```shell
 mkdir bookshelf
 cd bookshelf
-pip install protean
+pip install "protean[shell]"
 ```
 
 Now create a file called `bookshelf.py`. Every Protean application begins

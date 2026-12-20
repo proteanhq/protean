@@ -1,3 +1,9 @@
+---
+description: "A tutorial that builds Bookshelf, an online bookstore, with Protean: aggregates, commands, events, projections, an API, async processing and tests."
+search:
+  boost: 2
+---
+
 # Tutorial: Building Bookshelf
 
 We build **Bookshelf**, a complete online bookstore, with Protean. By the end,

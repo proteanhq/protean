@@ -3,6 +3,14 @@
 We switch Bookshelf from in-memory storage to PostgreSQL, with only a
 configuration change. Our domain code stays exactly the same.
 
+## Installing the PostgreSQL Adapter
+
+The PostgreSQL adapter comes with the `postgresql` extra:
+
+```shell
+pip install "protean[shell,postgresql]"
+```
+
 ## Creating the Configuration File
 
 Create a `domain.toml` file in your project directory:
@@ -52,17 +60,17 @@ control over when tables are created or dropped:
 
 ```shell
 # Create all tables (aggregates, entities, projections)
-$ protean database setup --domain bookshelf
+$ protean db setup --domain bookshelf
 
 # Drop all tables (use with care!)
-$ protean database drop --domain bookshelf
+$ protean db drop --domain bookshelf
 
 # Delete all data but keep the schema intact
-$ protean database truncate --domain bookshelf
+$ protean db truncate --domain bookshelf
 ```
 
 In development, Protean creates tables automatically. In production,
-use `protean database setup` as part of your deployment process.
+use `protean db setup` as part of your deployment process.
 
 ## Indexing for Performance
 
@@ -76,7 +84,7 @@ identifier lookups need indexes to stay fast. The catalog is browsed by
 --8<-- "guides/getting-started/tutorial/ch08/domain.py:indexes"
 ```
 
-`protean database setup` creates these indexes alongside the table. The same
+`protean db setup` creates these indexes alongside the table. The same
 declaration works unchanged on every SQL backend. The in-memory provider you
 used in earlier chapters has no indexes to create, but it still rejects a
 second book with the same `isbn`. See [Declaring
@@ -114,7 +122,7 @@ docker exec -it bookshelf-db psql -U postgres -d bookshelf -c "SELECT title FROM
   from memory to PostgreSQL.
 - **Zero code changes**: The same domain logic runs against any
   database adapter.
-- **`protean database setup/drop/truncate`**: CLI commands for schema
+- **`protean db setup/drop/truncate`**: CLI commands for schema
   management.
 
 Our domain logic is now decoupled from storage. In the next chapter,

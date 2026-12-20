@@ -243,7 +243,6 @@ PAGES = (
     "reference/server/supervisor.md",
     "reference/stable-surface.md",
     "reference/testing/conformance.md",
-    "reference/testing/pytest-plugin.md",
     "reference/troubleshooting.md",
     "why-protean.md",
 )

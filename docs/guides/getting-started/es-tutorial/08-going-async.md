@@ -21,6 +21,14 @@ projectors reliably. Protean uses the **outbox pattern**:
 This guarantees **at-least-once delivery**. Events are never lost, even if
 Redis is temporarily unavailable.
 
+## Installing the Redis Adapter
+
+The Redis broker comes with the `redis` extra:
+
+```shell
+pip install "protean[shell,redis]"
+```
+
 ## Configuration
 
 Create a `domain.toml` file in your project directory:

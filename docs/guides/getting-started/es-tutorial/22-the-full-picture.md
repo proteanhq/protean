@@ -27,6 +27,13 @@ projection.
 
 ## The Complete Production Configuration
 
+The production configuration uses the PostgreSQL, Redis and MessageDB
+adapters. Install their extras:
+
+```shell
+pip install "protean[shell,postgresql,redis,message-db]"
+```
+
 ```toml
 # domain.toml (production)
 
