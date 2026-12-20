@@ -3,7 +3,6 @@
 These tests need a running Redis and the ``--redis`` pytest flag.
 """
 
-import time
 from uuid import uuid4
 
 import pytest
@@ -184,9 +183,20 @@ class TestAsyncDuplication:
         assert len(messages) == 1
 
 
+TTL_SECONDS = 30
+
+
+def _expire(domain, idempotency_key: str) -> None:
+    """Expire the stored outcome now, after checking that it has the test's TTL."""
+    store = domain.idempotency_store
+    key = store._key(idempotency_key)
+    assert 0 < store._redis.ttl(key) <= TTL_SECONDS
+    store._redis.pexpire(key, 0)
+
+
 class TestFailureRecovery:
     def test_failed_sync_processing_allows_retry(self, test_domain):
-        test_domain.config["idempotency"]["error_ttl"] = 1
+        test_domain.config["idempotency"]["error_ttl"] = TTL_SECONDS
         test_domain._idempotency_store = None
 
         activate_fail_once["should_fail"] = True
@@ -202,8 +212,7 @@ class TestFailureRecovery:
                 idempotency_key="fail-retry-key",
             )
 
-        # Sleep past the 1-second error TTL so the retry runs the handler.
-        time.sleep(1.5)
+        _expire(test_domain, "fail-retry-key")
 
         result = test_domain.process(
             Activate(user_id=identifier),
@@ -214,7 +223,7 @@ class TestFailureRecovery:
 
 class TestTTLExpiry:
     def test_idempotency_store_ttl_expiry(self, test_domain):
-        test_domain.config["idempotency"]["ttl"] = 1
+        test_domain.config["idempotency"]["ttl"] = TTL_SECONDS
         test_domain._idempotency_store = None
 
         identifier = str(uuid4())
@@ -225,8 +234,7 @@ class TestTTLExpiry:
         )
         assert call_counter == 1
 
-        # Sleep past the 1-second TTL.
-        time.sleep(1.5)
+        _expire(test_domain, "ttl-key")
 
         test_domain.process(
             Register(user_id=identifier, email="a@example.com"),
@@ -260,7 +268,7 @@ class TestFullFlowIntegration:
         assert len(messages) == 1
 
     def test_full_flow_failed_then_retry(self, test_domain):
-        test_domain.config["idempotency"]["error_ttl"] = 1
+        test_domain.config["idempotency"]["error_ttl"] = TTL_SECONDS
         test_domain._idempotency_store = None
 
         update_email_fail_flag["should_fail"] = True
@@ -276,8 +284,7 @@ class TestFullFlowIntegration:
                 idempotency_key="fail-flow-1",
             )
 
-        # Sleep past the 1-second error TTL.
-        time.sleep(1.5)
+        _expire(test_domain, "fail-flow-1")
 
         result = test_domain.process(
             UpdateEmail(user_id=identifier, email="new@example.com"),

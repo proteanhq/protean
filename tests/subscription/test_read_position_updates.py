@@ -13,6 +13,7 @@ from protean.server import Engine
 from protean.server.subscription import TEST_MODE_MAX_TICK_PAUSE
 from protean.utils import Processing, fqn
 from protean.utils.mixins import handle
+from tests.support.waiting import wait_for_event
 
 
 def dummy(*args):
@@ -197,11 +198,12 @@ async def test_subscription_poll_exits_when_keep_going_false(test_domain, caplog
     engine = Engine(test_domain, test_mode=True)
     subscription = engine._subscriptions[fqn(UserEventHandler)]
 
-    subscription.tick = AsyncMock()
+    ticked = asyncio.Event()
+    subscription.tick = AsyncMock(side_effect=ticked.set)
 
     poll_task = asyncio.create_task(subscription.poll())
 
-    await asyncio.sleep(0.1)
+    await wait_for_event(ticked, poll_task)
 
     subscription.keep_going = False
 
@@ -215,11 +217,12 @@ async def test_subscription_poll_exits_when_engine_shutting_down(test_domain, ca
     engine = Engine(test_domain, test_mode=True)
     subscription = engine._subscriptions[fqn(UserEventHandler)]
 
-    subscription.tick = AsyncMock()
+    ticked = asyncio.Event()
+    subscription.tick = AsyncMock(side_effect=ticked.set)
 
     poll_task = asyncio.create_task(subscription.poll())
 
-    await asyncio.sleep(0.1)
+    await wait_for_event(ticked, poll_task)
 
     engine.shutting_down = True
 

@@ -1,6 +1,3 @@
-import time
-
-
 def test_consumer_group_creation_during_operations(broker):
     stream = "test_stream"
     consumer_group = "new_consumer_group"
@@ -148,7 +145,7 @@ def test_requeued_messages_are_redelivered_in_order_before_new_ones(broker):
     assert broker.get_next(stream, "group1")[1] == {"id": 2}
 
 
-def test_empty_consumer_group_cleanup(broker):
+def test_empty_consumer_group_cleanup(broker, clock):
     consumer_group = "test_consumer_group"
     identifier1 = "msg1"
     identifier2 = "msg2"
@@ -158,7 +155,7 @@ def test_empty_consumer_group_cleanup(broker):
     broker._adapter._store_operation_state(consumer_group, identifier1, "ACKNOWLEDGED")
     broker._adapter._store_operation_state(consumer_group, identifier2, "NACKED")
 
-    time.sleep(0.02)
+    clock.advance(0.02)
 
     broker._adapter._cleanup_expired_operation_states()
 

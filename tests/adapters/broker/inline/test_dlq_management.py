@@ -1,6 +1,8 @@
-import time
+from datetime import UTC, datetime, timedelta
 
 import pytest
+
+from tests.shared import FrozenClock
 
 
 def test_dlq_list_filters_by_stream(broker):
@@ -65,14 +67,15 @@ def test_dlq_purge_empty_stream(broker):
     assert count == 0
 
 
-def test_dlq_list_sorted_newest_first(broker):
+def test_dlq_list_sorted_newest_first(broker, test_domain):
     broker._adapter._max_retries = 0
+    test_domain.clock = clock = FrozenClock(datetime(2026, 1, 1, tzinfo=UTC))
 
     id1 = broker.publish("stream1", {"order": 1})
     broker.get_next("stream1", "group1")
     broker.nack("stream1", id1, "group1")
 
-    time.sleep(0.01)  # Small delay to ensure different timestamps
+    clock.advance(timedelta(seconds=1))
 
     id2 = broker.publish("stream1", {"order": 2})
     broker.get_next("stream1", "group1")

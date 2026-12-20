@@ -1,5 +1,4 @@
 import logging
-import time
 from unittest.mock import patch
 
 from protean.adapters.broker.inline import OperationState
@@ -99,7 +98,7 @@ def test_ack_nacked_message_not_in_failed_queue(broker):
     assert ack_result is False
 
 
-def test_nack_moves_message_to_retry_queue(broker):
+def test_nack_moves_message_to_retry_queue(broker, clock):
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"foo": "bar"}
@@ -125,7 +124,7 @@ def test_nack_moves_message_to_retry_queue(broker):
 
     assert len(broker._adapter._in_flight[group_key]) == 0
 
-    time.sleep(0.15)
+    clock.advance(0.15)
 
     retry_message = broker.get_next(stream, consumer_group)
     assert retry_message is not None
@@ -173,7 +172,7 @@ def test_nack_with_retry_mechanism(broker):
     assert retry_identifier_2 == identifier
 
 
-def test_nack_max_retries_exceeded(broker):
+def test_nack_max_retries_exceeded(broker, clock):
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"foo": "bar"}
@@ -188,14 +187,14 @@ def test_nack_max_retries_exceeded(broker):
     nack_result = broker.nack(stream, identifier, consumer_group)
     assert nack_result is True
 
-    time.sleep(0.02)
+    clock.advance(0.02)
     retrieved_message = broker.get_next(stream, consumer_group)
     assert retrieved_message is not None
     nack_result = broker.nack(stream, identifier, consumer_group)
     assert nack_result is True
 
     # Exponential backoff makes the second retry wait longer than the first.
-    time.sleep(0.04)
+    clock.advance(0.04)
     retrieved_message = broker.get_next(stream, consumer_group)
     assert retrieved_message is not None
     nack_result = broker.nack(stream, identifier, consumer_group)
@@ -226,7 +225,7 @@ def test_nack_removes_from_in_flight_tracking(broker):
     assert not broker._adapter._is_in_flight_message(stream, consumer_group, identifier)
 
 
-def test_nack_retry_count_tracking(broker):
+def test_nack_retry_count_tracking(broker, clock):
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"foo": "bar"}
@@ -237,7 +236,7 @@ def test_nack_retry_count_tracking(broker):
 
     for expected_retry_count in range(1, 4):
         if expected_retry_count > 1:
-            time.sleep(0.02 * (2 ** (expected_retry_count - 2)))
+            clock.advance(0.02 * (2 ** (expected_retry_count - 2)))
         retrieved_message = broker.get_next(stream, consumer_group)
         assert retrieved_message is not None
 

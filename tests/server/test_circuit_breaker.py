@@ -24,6 +24,7 @@ from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 from protean.utils.telemetry import _DOMAIN_METRICS_KEY
 from tests.server.test_trace_correlation import RecordingRedis, _attach_recording_redis
+from tests.support.waiting import wait_for_event
 
 _METRIC = "protean.subscription.circuit_breaker.state"
 
@@ -222,9 +223,12 @@ class TestCircuitBreakerOpens:
         # around to the gate. The gate's sleep returns at once so the loop
         # turns several times before the task is cancelled.
         slept: list[float] = []
+        came_back = asyncio.Event()
 
         async def _fast_sleep(seconds: float) -> None:
             slept.append(seconds)
+            if len(slept) >= 2:
+                came_back.set()
             await asyncio.sleep(0)  # yield so the task can be cancelled
 
         class _AsyncioProxy:
@@ -241,11 +245,11 @@ class TestCircuitBreakerOpens:
         sub.circuit_opened_at = time.monotonic()  # full window ahead, no probe
 
         task = asyncio.create_task(sub.poll())
-        await asyncio.sleep(0.05)
+        # The loop came back to the gate after a skip.
+        await wait_for_event(came_back, task)
         task.cancel()
         await task  # poll() swallows CancelledError and returns
 
-        assert len(slept) >= 2  # the loop came back to the gate after a skip
         # poll() never read the waiting message, so it is still there to read.
         assert len(_read(sub)) == 1
         assert sub.circuit_state == CircuitBreakerState.OPEN

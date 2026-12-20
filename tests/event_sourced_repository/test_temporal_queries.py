@@ -1,4 +1,3 @@
-import time
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -303,6 +302,14 @@ class TestGetAtVersionWithSnapshots:
         assert user_v0.name == "Original Name"
 
 
+def _last_event_time(identifier: str) -> datetime:
+    """Return when the store wrote the user's last event."""
+    last = current_domain.event_store._adapter.get_last_stream_message(
+        f"test::user-{identifier}"
+    )
+    return _parse_event_time(last["time"])
+
+
 class TestGetAsOf:
     @pytest.mark.eventstore
     def test_get_as_of_after_all_events(self):
@@ -330,10 +337,7 @@ class TestGetAsOf:
             )
         )
 
-        # The pauses keep the cutoff apart from both event timestamps.
-        time.sleep(0.05)
-        cutoff = datetime.now(UTC)
-        time.sleep(0.05)
+        cutoff = _last_event_time(identifier)
 
         UserCommandHandler().change_address(
             ChangeAddress(user_id=identifier, address="123 Main St")
@@ -377,16 +381,12 @@ class TestGetAsOf:
                 password_hash="hash",
             )
         )
-        time.sleep(0.05)
-        after_register = datetime.now(UTC)
-        time.sleep(0.05)
+        after_register = _last_event_time(identifier)
 
         UserCommandHandler().change_address(
             ChangeAddress(user_id=identifier, address="123 Main St")
         )
-        time.sleep(0.05)
-        after_address = datetime.now(UTC)
-        time.sleep(0.05)
+        after_address = _last_event_time(identifier)
 
         UserCommandHandler().change_name(
             ChangeName(user_id=identifier, name="Jane Doe")
@@ -417,9 +417,7 @@ class TestGetAsOf:
             )
         )
 
-        time.sleep(0.05)
-        after_register = datetime.now(UTC)
-        time.sleep(0.05)
+        after_register = _last_event_time(identifier)
 
         for i in range(test_domain.config["snapshot_threshold"] + 1):
             UserCommandHandler().change_name(

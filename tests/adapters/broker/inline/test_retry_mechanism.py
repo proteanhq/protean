@@ -14,7 +14,7 @@ from tests.adapters.broker.inline.retry_queue import (
 _CLOCK_EPSILON = 1e-6
 
 
-def test_basic_retry_mechanism(broker):
+def test_basic_retry_mechanism(broker, clock):
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"foo": "bar"}
@@ -31,7 +31,7 @@ def test_basic_retry_mechanism(broker):
     result = broker.get_next(stream, consumer_group)
     assert result is None
 
-    time.sleep(0.06)
+    clock.advance(0.06)
 
     result = broker.get_next(stream, consumer_group)
     assert result is not None
@@ -79,7 +79,7 @@ def test_exponential_backoff(broker):
         assert broker.get_next(stream, consumer_group) is not None
 
 
-def test_max_retries_enforcement(broker):
+def test_max_retries_enforcement(broker, clock):
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"foo": "bar"}
@@ -92,7 +92,7 @@ def test_max_retries_enforcement(broker):
 
     for i in range(3):
         if i > 0:
-            time.sleep(0.02 * (2 ** (i - 1)))
+            clock.advance(0.02 * (2 ** (i - 1)))
 
         result = broker.get_next(stream, consumer_group)
         assert result is not None
@@ -102,12 +102,12 @@ def test_max_retries_enforcement(broker):
     assert entry.original_id == identifier
     assert entry.consumer_group == consumer_group
 
-    time.sleep(0.1)
+    clock.advance(0.1)
     result = broker.get_next(stream, consumer_group)
     assert result is None
 
 
-def test_retry_count_persistence(broker):
+def test_retry_count_persistence(broker, clock):
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"foo": "bar"}
@@ -121,7 +121,7 @@ def test_retry_count_persistence(broker):
 
     for retry_num in range(4):
         if retry_num > 0:
-            time.sleep(0.02 * (2 ** (retry_num - 1)))
+            clock.advance(0.02 * (2 ** (retry_num - 1)))
 
         result = broker.get_next(stream, consumer_group)
         assert result is not None
@@ -202,7 +202,7 @@ def test_retry_with_mixed_ack_nack(broker):
     assert result is None
 
 
-def test_retry_cleanup_on_ack(broker):
+def test_retry_cleanup_on_ack(broker, clock):
     stream = "test_stream"
     consumer_group = "test_consumer_group"
     message = {"foo": "bar"}
@@ -217,7 +217,7 @@ def test_retry_cleanup_on_ack(broker):
     count = broker._adapter._get_retry_count(stream, consumer_group, identifier)
     assert count == 1
 
-    time.sleep(0.02)
+    clock.advance(0.02)
     result = broker.get_next(stream, consumer_group)
     assert result is not None
 
@@ -250,7 +250,7 @@ def test_retry_failed_message_structure(broker):
     assert failed_msg[3] > time.time()
 
 
-def test_get_retry_ready_messages(broker):
+def test_get_retry_ready_messages(broker, clock):
     stream = "test_stream"
     consumer_group = "test_consumer_group"
 
@@ -270,7 +270,7 @@ def test_get_retry_ready_messages(broker):
     ready = broker._adapter._get_retry_ready_messages(stream, consumer_group)
     assert len(ready) == 0
 
-    time.sleep(0.06)
+    clock.advance(0.06)
     ready = broker._adapter._get_retry_ready_messages(stream, consumer_group)
     assert len(ready) == 3
 
