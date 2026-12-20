@@ -288,7 +288,7 @@ def _standard_text(text: str) -> bool:
 
 
 def insert_import(source: SourceFile, text: str) -> Edit:
-    """Add ``text`` before the first top-level import outside the standard library."""
+    """Insert ``text`` at the module's top-level import position."""
     body = source.tree.body
     imports = [s for s in body if isinstance(s, (ast.Import, ast.ImportFrom))]
     newline = source.newline
