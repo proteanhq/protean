@@ -61,7 +61,8 @@ jobs:
             echo "docs-only=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
+          # With rename detection on, a moved file lists only its new path.
+          git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
           cat "$RUNNER_TEMP/changed-files.txt"
           if [ -s "$RUNNER_TEMP/changed-files.txt" ] \
             && ! grep -vqE '^(docs/|mkdocs\.yml$|changes/[^/]+\.md$)' "$RUNNER_TEMP/changed-files.txt"; then
@@ -213,7 +214,8 @@ jobs:
 
       - name: List the files the PR changed
         run: |
-          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
+          # With rename detection on, a moved file lists only its new path.
+          git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
           cat "$RUNNER_TEMP/changed-files.txt"
 
       - name: Build the adapter matrix
