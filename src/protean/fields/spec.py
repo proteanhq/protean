@@ -2077,15 +2077,19 @@ def _state_name(state: Any) -> str:
     return f"`{state!r}`"
 
 
-def refuse_transitions(cls: type, kind: str) -> None:
+def refuse_transitions(
+    cls: type, kind: str, specs: Mapping[str, FieldSpec] | None = None
+) -> None:
     """Raise when a field of ``cls`` declares a transition map.
 
     ``kind`` names the element kind in the message, such as ``"A command"``.
+    ``specs`` defaults to the fields already installed on ``cls``.
 
     Raises:
         IncorrectUsageError: A field declares ``transitions``.
     """
-    specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    if specs is None:
+        specs = getattr(cls, "__protean_field_meta__", {})
     for name, spec in specs.items():
         if spec.transitions is not None:
             raise IncorrectUsageError(
@@ -2095,15 +2099,19 @@ def refuse_transitions(cls: type, kind: str) -> None:
             )
 
 
-def refuse_frozen(cls: type, kind: str) -> None:
+def refuse_frozen(
+    cls: type, kind: str, specs: Mapping[str, FieldSpec] | None = None
+) -> None:
     """Raise when a field of ``cls`` declares ``frozen``.
 
     ``kind`` names the element kind in the message, such as ``"A command"``.
+    ``specs`` defaults to the fields already installed on ``cls``.
 
     Raises:
         IncorrectUsageError: A field declares ``frozen=True``.
     """
-    specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    if specs is None:
+        specs = getattr(cls, "__protean_field_meta__", {})
     for name, spec in specs.items():
         if spec.frozen:
             raise IncorrectUsageError(
@@ -2111,6 +2119,20 @@ def refuse_frozen(cls: type, kind: str) -> None:
                 f"{kind} never changes after it is built, so `frozen` adds "
                 f"nothing. Remove `frozen`."
             )
+
+
+def _refuse_deferred_immutable_options(cls: type, name: str, spec: FieldSpec) -> None:
+    """Apply an immutable element kind's rules to one deferred field spec."""
+    kinds: dict[Any, str] = {
+        DomainObjects.COMMAND: "A command",
+        DomainObjects.EVENT: "An event",
+        DomainObjects.QUERY: "A query",
+    }
+    kind = kinds.get(getattr(cls, "element_type", None))
+    if kind is not None:
+        specs = {name: spec}
+        refuse_transitions(cls, kind, specs)
+        refuse_frozen(cls, kind, specs)
 
 
 def _check_pattern(declarer: str, pattern: Any) -> None:
@@ -2526,6 +2548,7 @@ def build_deferred_field(cls: type, name: str, annotation: Any) -> FieldSpec:
     _check_spec_default(cls, name, spec, annotation)
     _check_frozen_init_false(owner, name, spec)
     _check_init_false(owner, name, spec)
+    _refuse_deferred_immutable_options(cls, name, spec)
 
     del vars(cls)[DEFERRED_FIELDS][name]
     resolved = spec.resolve_annotated()
@@ -3747,9 +3770,11 @@ def resolve_fieldspecs(cls: type) -> None:
     for name in [*assigned, *plain_defaults]:
         with contextlib.suppress(AttributeError):
             delattr(cls, name)
-    _defer_declarations(cls, deferred)
-
+    # Assignment-style overrides join the annotations above. Publish them
+    # before inherited declarations are collected so they block the parent's
+    # deferred ``field()`` just as an annotated override does.
     cls.__annotations__ = resolved_annots
+    _defer_declarations(cls, deferred)
 
     existing: dict[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
     # A plain annotation overrides an inherited field, so the parent's spec

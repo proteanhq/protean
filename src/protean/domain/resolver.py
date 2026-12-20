@@ -10,12 +10,15 @@ from collections.abc import Callable, Container, Mapping
 from types import UnionType
 from typing import (
     TYPE_CHECKING,
+    Annotated,
     Any,
     ForwardRef,
+    Literal,
     Union,
     cast,
     get_args,
     get_origin,
+    override,
 )
 
 from pydantic._internal._model_construction import unpack_lenient_weakvaluedict
@@ -186,17 +189,24 @@ class ElementResolver:
         self._forget_ambiguities(lambda entry: entry[0] == "ValueObjectName")
 
         # Every name binds before any class rebuilds, because rebuilding a
-        # class also builds the schema of each value object it embeds.
-        bindings = {
-            cls: self._bind_value_object_names(cls)
-            for cls in _value_object_classes(self._domain)
-        }
+        # class also builds the schema of each value object it embeds. Building
+        # a deferred field can expose an unregistered value object, so discovery
+        # repeats until every embedded class has been bound and built too.
+        bindings: dict[
+            type[BaseValueObject],
+            tuple[bool, list[str], dict[str, list[str]]],
+        ] = {}
         lookup = _NameLookup(self._domain)
-        built = {
-            cls
-            for cls in _value_object_classes(self._domain)
-            if _build_deferred_fields(cls, lookup)
-        }
+        built: set[type[BaseValueObject]] = set()
+        while True:
+            classes = _value_object_classes(self._domain)
+            discovered = [cls for cls in classes if cls not in bindings]
+            if not discovered:
+                break
+            for cls in discovered:
+                bindings[cls] = self._bind_value_object_names(cls)
+                if _build_deferred_fields(cls, lookup):
+                    built.add(cls)
 
         # A class that embeds a rebuilt class rebuilds after it, because its
         # schema holds a copy of the embedded class's old schema. The order is
@@ -768,18 +778,77 @@ def _names_in(annotation: Any) -> list[str]:
     """Return the names that the forward references in ``annotation`` use.
 
     The names inside one string come back sorted. The names of separate
-    union or generic arguments keep the order of the arguments.
+    union or generic arguments keep the order of the arguments. A quoted
+    generic argument is another type expression; a ``Literal`` value and
+    ``Annotated`` metadata are not.
     """
     if isinstance(annotation, (str, ForwardRef)):
         text = annotation if isinstance(annotation, str) else annotation.__forward_arg__
         # Pydantic refuses a string that is not an expression when it
         # creates the class, so the text always parses.
         tree = ast.parse(text, mode="eval")
-        return sorted(
-            {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
-        )
-    args = annotation if isinstance(annotation, list) else get_args(annotation)
+        collector = _TypeNameCollector()
+        collector.visit(tree)
+        return sorted(collector.names)
+    args: list[Any] | tuple[Any, ...]
+    if isinstance(annotation, list):
+        args = annotation
+    else:
+        origin = get_origin(annotation)
+        if origin is Literal:
+            return []
+        args = get_args(annotation)
+        if origin is Annotated:
+            args = args[:1]
     return [name for arg in args for name in _names_in(arg)]
+
+
+class _TypeNameCollector(ast.NodeVisitor):
+    """Collect names in type positions, including nested string annotations."""
+
+    def __init__(self) -> None:
+        self.names: set[str] = set()
+
+    @override
+    def visit_Name(self, node: ast.Name) -> None:
+        self.names.add(node.id)
+
+    @override
+    def visit_Constant(self, node: ast.Constant) -> None:
+        if not isinstance(node.value, str):
+            return
+        try:
+            tree = ast.parse(node.value, mode="eval")
+        except SyntaxError:
+            # The evaluator reports a string that is not a type expression.
+            return
+        self.visit(tree)
+
+    @override
+    def visit_Call(self, node: ast.Call) -> None:
+        # A field factory's arguments are values, not type positions.
+        self.visit(node.func)
+
+    @override
+    def visit_Subscript(self, node: ast.Subscript) -> None:
+        self.visit(node.value)
+        kind = (
+            node.value.id
+            if isinstance(node.value, ast.Name)
+            else node.value.attr
+            if isinstance(node.value, ast.Attribute)
+            else None
+        )
+        if kind == "Literal":
+            return
+        if kind == "Annotated":
+            if isinstance(node.slice, ast.Tuple):
+                if node.slice.elts:
+                    self.visit(node.slice.elts[0])
+            else:
+                self.visit(node.slice)
+            return
+        self.visit(node.slice)
 
 
 def _refresh_fields(cls: Any) -> None:
@@ -920,13 +989,11 @@ def _unknown_names(annotation: Any, known: Container[str]) -> list[str]:
     A string annotation such as ``"Geo | None"`` arrives as one forward
     reference to the whole expression, so the names come from parsing it.
     """
-    if isinstance(annotation, ForwardRef):
-        tree = ast.parse(annotation.__forward_arg__, mode="eval")
-        names = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
-        return sorted(
-            name for name in names if name not in known and not hasattr(builtins, name)
-        )
-    return [name for arg in get_args(annotation) for name in _unknown_names(arg, known)]
+    return [
+        name
+        for name in _names_in(annotation)
+        if name not in known and not hasattr(builtins, name)
+    ]
 
 
 def _cluster_root(cls: Any) -> Any:

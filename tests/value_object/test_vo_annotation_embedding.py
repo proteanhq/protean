@@ -4,6 +4,8 @@ The annotation can name the class, or name it in a string that
 ``Domain.init()`` resolves. ``field()`` gives such a field its options.
 """
 
+from typing import Annotated, Literal
+
 import pytest
 
 from protean import (
@@ -16,6 +18,7 @@ from protean import (
     Query,
     ValueObject,
 )
+from protean.domain.resolver import _names_in
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -43,6 +46,22 @@ class Email(ValueObject):
 
 class Tag(ValueObject):
     label: String(max_length=20)
+
+
+# Only DeferredParcel is registered in the test that uses this chain. Building
+# each deferred field exposes the next module-level value object.
+class DeferredParcel(ValueObject):
+    destination: "DeferredDestination | None" = field(
+        default=None, description="Where to ship"
+    )
+
+
+class DeferredDestination(ValueObject):
+    geo: "DeferredGeo | None" = field(default=None)
+
+
+class DeferredGeo(ValueObject):
+    lat: str
 
 
 MAX_STOPS = 5
@@ -434,6 +453,68 @@ class TestQuotedNames:
             exc_info.value
         )
 
+    def test_undefined_quoted_generic_argument_raises_at_init(self, test_domain):
+        class Order(Aggregate):
+            addresses: "list['Addres']" = None  # noqa: F821 - undefined on purpose
+
+        test_domain.register(Order)
+
+        with pytest.raises(ConfigurationError) as exc_info:
+            test_domain.init(traverse=False)
+
+        assert f"`Order.addresses` {_unresolved('Addres')}" in str(exc_info.value)
+
+    def test_ambiguous_quoted_generic_argument_raises_at_init(self, test_domain):
+        class Order(Aggregate):
+            addresses: "list['Place']" = None  # noqa: F821 - ambiguous on purpose
+
+        def declare_a_place():
+            class Place(ValueObject):
+                city: str
+
+            return Place
+
+        def declare_another_place():
+            class Place(ValueObject):
+                city: str
+
+            return Place
+
+        first, second = declare_a_place(), declare_another_place()
+        test_domain.register(Order)
+        test_domain.register(first)
+        test_domain.register(second)
+
+        with pytest.raises(ConfigurationError) as exc_info:
+            test_domain.init(traverse=False)
+
+        assert "matches more than one registered element" in str(exc_info.value)
+        assert "Place" in str(exc_info.value)
+
+    def test_type_name_scan_skips_literal_values_and_annotation_metadata(self):
+        assert _names_in("list['Addres']") == ["Addres", "list"]
+        assert _names_in("Literal['Addres']") == ["Literal"]
+        assert _names_in("Annotated['Destination', metadata]") == [
+            "Annotated",
+            "Destination",
+        ]
+        assert _names_in(Literal["Addres"]) == []
+        assert _names_in(Annotated[str, "metadata"]) == []
+        assert _names_in("String('Addres')") == ["String"]
+
+    def test_value_object_reports_an_undefined_quoted_generic_argument(
+        self, test_domain
+    ):
+        class Address(ValueObject):
+            addresses: "list['Addres']" = None  # noqa: F821 - undefined on purpose
+
+        test_domain.register(Address)
+
+        with pytest.raises(ConfigurationError) as exc_info:
+            test_domain.init(traverse=False)
+
+        assert f"`Address.addresses` {_unresolved('Addres')}" in str(exc_info.value)
+
     def test_aggregate_value_after_init(self, test_domain):
         order_cls = _aggregate(test_domain, "Destination | None")
         test_domain.init(traverse=False)
@@ -524,6 +605,15 @@ class TestQuotedNames:
         assert Parcel(destination={"city": "Pune"}).destination == Destination(
             city="Pune"
         )
+
+    def test_deferred_fields_discover_unregistered_value_objects(self, test_domain):
+        test_domain.register(DeferredParcel)
+        test_domain.init(traverse=False)
+
+        parcel = DeferredParcel(destination={"geo": {"lat": "18.5"}})
+
+        assert fields(DeferredParcel)["destination"].description == "Where to ship"
+        assert parcel.destination == DeferredDestination(geo=DeferredGeo(lat="18.5"))
 
     def test_illegal_resolved_type_raises_at_init(self, test_domain):
         for element in vo_annotation_elements.declare_an_int_keyed_tag_map():
@@ -686,6 +776,40 @@ class TestDeferredFieldCallChecks:
         domain.register(Destination)
         return Order, Destination
 
+    def _declare_on_immutable_element(self, domain, kind):
+        if kind == "query":
+
+            class Owner(Projection):
+                order_id = Identifier(identifier=True)
+        else:
+
+            class Owner(Aggregate):
+                name: str | None = None
+
+        base = {"command": Command, "event": Event, "query": Query}[kind]
+
+        class Element(base, part_of=Owner):
+            address: "Destination | None" = field(default=None, frozen=True)
+
+        class Destination(ValueObject):
+            city: str
+
+        domain.register(Owner)
+        domain.register(Element)
+        domain.register(Destination)
+        return Element
+
+    @pytest.mark.parametrize("kind", ["command", "event", "query"])
+    def test_frozen_on_an_immutable_element_raises_at_init(self, test_domain, kind):
+        element = self._declare_on_immutable_element(test_domain, kind)
+
+        with pytest.raises(IncorrectUsageError) as exc_info:
+            test_domain.init(traverse=False)
+
+        assert "Field `address`" in str(exc_info.value)
+        assert "never changes after it is built" in str(exc_info.value)
+        assert element.__name__ in str(exc_info.value)
+
     def test_a_default_the_field_rejects_raises_at_init(self, test_domain):
         self._declare(test_domain, default="nope")
 
@@ -825,6 +949,27 @@ class TestInheritedDeferredFieldCall:
 
         self._assert_options_kept(Order, Destination)
         self._assert_options_kept(RushOrder, Destination)
+
+    def test_an_assignment_style_override_replaces_the_deferred_parent(
+        self, test_domain
+    ):
+        class Base(Aggregate, abstract=True):
+            address: "Destination | None" = field(default=None, description="parent")
+
+        class Order(Base):
+            address = String(default="final", description="child")
+
+        class Destination(ValueObject):
+            city: str
+
+        child_spec = Order.__protean_field_meta__["address"]
+        test_domain.register(Order)
+        test_domain.register(Destination)
+        test_domain.init(traverse=False)
+
+        assert Order.__protean_field_meta__["address"] is child_spec
+        assert Order().address == "final"
+        assert fields(Order)["address"].description == "child"
 
     def test_a_type_bound_option_on_the_parent_raises_at_init(self, test_domain):
         class Base(Aggregate, abstract=True):
