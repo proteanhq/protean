@@ -212,6 +212,15 @@ def _separate_alias(alias: Alias, removed: set[str]) -> bool:
 
 def _delete_import(source: SourceFile, statement: ast.ImportFrom) -> Edit:
     start, end = source.statement_lines(statement)
+    # Another statement on the same line stays: drop the import and one `;`.
+    before = source.text[start : source.start(statement)]
+    after = source.text[source.end(statement) : end]
+    rest = after.lstrip(" \t")[1:].lstrip(" \t")
+    if after.lstrip(" \t").startswith(";") and rest.strip() and rest[0] != "#":
+        cut = len(after) - len(rest)
+        return Edit(source.start(statement), source.end(statement) + cut, "")
+    if before.strip():
+        return Edit(start + len(before.rstrip(" \t;")), source.end(statement), "")
     # Removing the only import before a class must not leave a blank first line.
     if start == 0:
         lineno = (statement.end_lineno or statement.lineno) + 1

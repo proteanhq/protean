@@ -838,6 +838,17 @@ def test_crlf_and_trailing_comments_survive(tmp_path):
     assert data.replace(b"\r\n", b"").find(b"\n") == -1
 
 
+@pytest.mark.parametrize("name", ["semicolon_import.py", "semicolon_import_last.py"])
+def test_removed_import_keeps_a_statement_on_its_line(tmp_path, name):
+    path = _case(tmp_path, name)
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0
+    assert path.read_text().splitlines()[2] == "FLAG = 1"
+    assert "count: int" in path.read_text()
+
+
 def test_an_import_shadowed_by_an_application_class_is_not_a_field(tmp_path):
     path = _case(tmp_path, "shadowed_import.py", "probe.py")
     before = path.read_bytes()
