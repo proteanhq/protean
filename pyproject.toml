@@ -251,7 +251,8 @@ test = [
     "psutil>=7.2.2",
     # Property-based testing (the serialization round-trip suite under tests/serialization/).
     "hypothesis>=6.156.6,<7",
-    "pytest-xdist>=3.8.0",
+    # Older releases ignore the worker groups that `--dist loadgroup` relies on.
+    "pytest-xdist>=3.9.0",
     # Shuffles the suite for `make test-audit`. Off by default (`-p no:randomly`
     # in addopts), so `protean test`, CI and `make mutation` keep the suite's order.
     "pytest-randomly>=5.0.0",
