@@ -667,3 +667,49 @@ def test_a_module_that_holds_the_module_of_an_old_class_raises(shop):
     shop.reload("helpers")
     with pytest.warns(RuntimeWarning, match=LEFT_OUT):
         shop.load().init()
+
+
+def test_the_file_of_a_module_resolves_links_in_its_name_and_folder(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "mod.py").touch()
+    (real / "link.py").symlink_to(real / "mod.py")
+    (tmp_path / "linked").symlink_to(real, target_is_directory=True)
+    module = ModuleType("fa_linked")
+
+    for file in ("real/link.py", "linked/mod.py", "linked/link.py"):
+        module.__file__ = str(tmp_path / file)
+        assert folders.real_module_file(module) == (real / "mod.py").resolve()
+
+
+def test_more_modules_in_one_folder_add_no_folder_lookups(shop, tmp_path, monkeypatch):
+    """``init()`` after a second load resolves paths per folder, not per module."""
+    library = tmp_path / "library"
+    library.mkdir()
+    resolve = Path.resolve
+    resolved: list[Path] = []
+
+    def counted(self: Path, strict: bool = False) -> Path:
+        if library in (self, *self.parents):
+            resolved.append(self)
+        return resolve(self, strict)
+
+    def lookups_with(count: int) -> int:
+        for number in range(count):
+            module = ModuleType(f"fa_library_{number}")
+            module.__file__ = str(library / f"mod_{number}.py")
+            monkeypatch.setitem(sys.modules, module.__name__, module)
+        domain = shop.load_again("forget")
+        resolved.clear()
+        with pytest.warns(RuntimeWarning, match=LEFT_OUT):
+            domain.init()
+        domain.close()
+        return len(resolved)
+
+    shop.first_load()
+    monkeypatch.setattr(Path, "resolve", counted)
+
+    few = lookups_with(2)
+
+    assert few > 0
+    assert lookups_with(100) == few
