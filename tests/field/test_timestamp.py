@@ -94,6 +94,12 @@ class TestTheCall:
 
         assert "`frozen=True`" in str(exc.value)
 
+    def test_save_with_identifier_names_identifier(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+            timestamp(on="save", identifier=True)
+
+        assert "`identifier=True`" in str(exc.value)
+
     def test_create_with_frozen_is_accepted(self):
         declaration = timestamp(on="create", frozen=True)
 
@@ -247,6 +253,23 @@ class TestCreateOnEveryElement:
         _register(test_domain, OrderView)
 
         assert OrderView(order_id="1").seen_at == T1
+
+    def test_a_rebuilt_event_leaves_an_embedded_value_object_unset(
+        self, test_domain, clock
+    ):
+        class Stamp(ValueObject):
+            label: str
+            made_at: datetime.datetime = timestamp(on="create")
+
+        class OrderStamped(Event):
+            stamp: Stamp | None = None
+
+        _register(test_domain, Stamp)
+        _register(test_domain, OrderStamped, part_of=_Owner)
+
+        event = OrderStamped._rebuild_from_values(stamp={"label": "a"})
+
+        assert event.stamp.made_at is None
 
     def test_an_event_with_init_false_is_filled_and_refuses_the_keyword(
         self, test_domain, clock

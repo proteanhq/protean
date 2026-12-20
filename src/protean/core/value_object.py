@@ -509,7 +509,9 @@ class BaseValueObject(
             refuse_init_false(
                 type(self), {k: v for k, v in kwargs.items() if k not in exempt}
             )
-        fill_time_roles(type(self), kwargs)
+            # A load keeps the stored values, so a value stored before the
+            # field existed leaves the field unset.
+            fill_time_roles(type(self), kwargs)
         try:
             super().__init__(**kwargs)
         except PydanticValidationError as e:
