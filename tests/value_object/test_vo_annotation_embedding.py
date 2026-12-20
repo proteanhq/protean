@@ -728,6 +728,22 @@ class TestModuleLevelFutureAnnotations:
         assert fields(order_cls)["shipping_address"].description == "Ship here"
         assert order.shipping_address == vo_annotation_elements.Address(city="Pune")
 
+    def test_later_unregistered_value_objects_finish_initialization(self, test_domain):
+        consignment_cls = vo_annotation_elements.Consignment
+        address_cls = vo_annotation_elements.ConsignmentAddress
+        geo_cls = vo_annotation_elements.ConsignmentGeo
+        test_domain.register(consignment_cls)
+        test_domain.init(traverse=False)
+
+        consignment = consignment_cls(address={"geo": {"lat": "18.5"}})
+        assert consignment.address == address_cls(geo=geo_cls(lat="18.5"))
+        assert fields(address_cls)["geo"].description == "Where to deliver"
+
+        ir = IRBuilder(test_domain).build()
+        value_objects = ir["clusters"][fqn(consignment_cls)]["value_objects"]
+        assert fqn(address_cls) in value_objects
+        assert fqn(geo_cls) in value_objects
+
 
 class TestIR:
     def test_field_call_gives_a_value_object_entry(self, test_domain):
@@ -1120,6 +1136,19 @@ class TestLookup:
 
         annotation = vo_annotation_elements.Depot.model_fields["crate"].annotation
         assert holds_forward_reference(annotation)
+
+    def test_a_module_value_object_wins_over_an_unrelated_entity_name(
+        self, test_domain
+    ):
+        class Place(Entity, part_of=vo_annotation_elements.Lodging):
+            code: str | None = None
+
+        test_domain.register(vo_annotation_elements.Lodging)
+        test_domain.register(Place)
+        test_domain.init(traverse=False)
+
+        lodging = vo_annotation_elements.Lodging(address={"city": "Pune"})
+        assert lodging.address == vo_annotation_elements.Place(city="Pune")
 
     def test_illegal_bare_annotation_raises_at_init_naming_the_owner(self, test_domain):
         class Basket(Aggregate):

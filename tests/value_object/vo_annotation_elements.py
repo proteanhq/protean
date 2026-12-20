@@ -50,3 +50,23 @@ class Depot(Aggregate):
 
 class Crate(Entity):
     code: str | None = None
+
+
+class Consignment(Aggregate):
+    address: ConsignmentAddress | None = None
+
+
+class ConsignmentAddress(ValueObject):
+    geo: ConsignmentGeo | None = field(default=None, description="Where to deliver")
+
+
+class ConsignmentGeo(ValueObject):
+    lat: str
+
+
+class Lodging(Aggregate):
+    address: Place | None = field(default=None)
+
+
+class Place(ValueObject):
+    city: str

@@ -128,8 +128,8 @@ class ElementResolver:
         """Register each value object outside every folder that a field names by class.
 
         Such a value object has no ``part_of``. Every domain that names it
-        registers the one class (ADR-0051 decision 7). A string target never
-        reaches it.
+        registers the one class (ADR-0051 decision 7). Domain initialization
+        calls this again after annotation resolution exposes more classes.
         """
         while True:
             # A stale class bound to a field before its name was redefined
@@ -268,7 +268,7 @@ class ElementResolver:
             unknown = [name for name in names if not lookup.knows(cls, name)]
             if self._record_unknown_names(cls, fname, unknown, lookup):
                 continue
-            associated = [name for name in names if lookup.is_associated(name)]
+            associated = [name for name in names if lookup.is_associated(cls, name)]
             if associated:
                 if fname in deferred_fields(cls):
                     _refuse_associated_field_call(cls, fname, associated)
@@ -299,7 +299,7 @@ class ElementResolver:
         for name in unknown:
             if name in lookup.shared:
                 self._record_ambiguity(name, entry, lookup.shared[name])
-            elif lookup.is_associated(name):
+            elif lookup.is_associated(cls, name):
                 continue
             self._add_pending(name, entry)
             recorded = True
@@ -690,11 +690,13 @@ class _NameLookup:
                 _fully_qualified_name(vo_cls)
             )
         self.shared = {name: fqns for name, fqns in by_name.items() if len(fqns) > 1}
-        self.associated = {
-            record.cls.__name__
+        associated = [
+            record.cls
             for records in (domain.registry.aggregates, domain.registry.entities)
             for record in records.values()
-        }
+        ]
+        self.associated = {cls.__name__ for cls in associated}
+        self.associated_classes = set(associated)
         self.other = _unique_names(
             [
                 other
@@ -704,13 +706,23 @@ class _NameLookup:
             ]
         )
 
-    def is_associated(self, name: str) -> bool:
-        """Return whether ``name`` names a registered entity or aggregate and no registered value object."""
-        return (
-            name in self.associated
-            and name not in self.unique
-            and name not in self.shared
-        )
+    def is_associated(self, cls: Any, name: str) -> bool:
+        """Return whether the binding that wins for ``cls`` is an entity or aggregate.
+
+        The fallback to a registered name applies only when no defining
+        function, value object, module, builtin or other element binding wins.
+        """
+        parent = _parent_namespace(cls)
+        if name in parent:
+            return parent[name] in self.associated_classes
+        if name in self.shared or name in self.unique:
+            return False
+        module = _module_namespace(cls)
+        if name in module:
+            return module[name] in self.associated_classes
+        if hasattr(builtins, name) or name in self.other:
+            return False
+        return name in self.associated
 
     def knows(self, cls: Any, name: str) -> bool:
         """Return whether ``name`` resolves to exactly one object for ``cls``."""
