@@ -60,7 +60,8 @@ The child links back through a `Reference` named after the parent, such as
 `order`, and stores the parent's identity in `order_id`. The link takes this
 name whatever the parent's identifier field is called. Pass
 `field(via="order_ref")` to give the link another name. When one child type
-sits in two fields of a parent, give each field its own `via`.
+sits in two fields of a parent, each field needs its own `via`. Without it,
+the domain raises `IncorrectUsageError` at init.
 
 ```python
 # fragment

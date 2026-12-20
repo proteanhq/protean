@@ -106,6 +106,10 @@ class LineItem(BaseEntity):
     sku: str
 
 
+class Warehouse(BaseAggregate):
+    name: str
+
+
 class Sku(str):
     pass
 
@@ -320,7 +324,7 @@ REFUSED = [
     ),
     (
         Annotated[LineItem, Field(description="Item")],
-        "Write `LineItem` with no options.",
+        "Write `LineItem` and state its rules in `field(...)`.",
     ),
 ]
 
@@ -355,6 +359,16 @@ class TestPydanticFieldDefault:
         message = _refusal(Money | None, value=Field(default=None))
 
         assert "state its rules in `field(...)`" in message
+
+    def test_a_field_default_on_an_optional_entity_keeps_none(self):
+        message = _refusal(LineItem | None, value=Field(default=None))
+
+        assert "Write `LineItem | None` and state its rules in `field(...)`." in message
+
+    def test_a_field_default_on_an_aggregate_names_the_identifier(self):
+        message = _refusal(Warehouse | None, value=Field(default=None))
+
+        assert "holds another aggregate only by its identifier" in message
 
     def test_an_auto_generated_marker_on_another_name_raises(self):
         message = _refusal(

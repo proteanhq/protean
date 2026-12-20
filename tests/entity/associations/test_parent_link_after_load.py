@@ -41,7 +41,7 @@ class Board(Aggregate):
 
 class Pin(Entity, part_of=Board):
     label = String(required=True)
-    parent = Reference("Board")
+    board = Reference("Board", referenced_as="parent_id")
 
 
 class Product(Aggregate):
@@ -211,18 +211,17 @@ def test_a_child_read_outside_a_parent_load_fetches_its_parent(
     assert comment.post.title == "t"
 
 
-def test_a_loaded_child_links_through_a_reference_named_apart_from_the_parent(
+def test_a_loaded_child_links_through_a_reference_with_a_renamed_link(
     test_domain,
 ):
-    board = Board(name="b")
+    board = Board(name="b", pins=[Pin(label="p")])
     test_domain.repository_for(Board).add(board)
-    # The aggregate cannot attach a ``Pin`` itself, so the row is written directly.
-    test_domain.repository_for(Pin)._dao.create(label="p", parent_id=board.id)
 
     loaded = test_domain.repository_for(Board).get(board.id)
 
     assert [pin.label for pin in loaded.pins] == ["p"]
-    assert loaded.pins[0].parent is loaded
+    assert loaded.pins[0].parent_id == loaded.id
+    assert loaded.pins[0].board is loaded
 
 
 def test_a_loaded_child_with_a_via_attribute_links_to_the_loaded_parent(

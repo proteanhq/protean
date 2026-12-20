@@ -815,7 +815,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         codes = fired_codes if fired_codes is not None else []
 
         failed_invariants = _run_own_invariants(self, stage, errors, codes)
-        if stage == "post" and not is_rebuilding():
+        if stage == "post":
             for field_name, rule_messages in child_rule_errors(self).items():
                 errors[field_name].extend(rule_messages)
         _run_association_invariants(self, stage, errors, codes)
@@ -1986,9 +1986,9 @@ def _target_name(target: Any) -> str:
 def _ensure_part_of_reference(entity_cls: type[BaseEntity]) -> None:
     """Add a ``Reference`` to the ``part_of`` element unless one is declared.
 
-    A declared field under the ``Reference``'s name also stops it. The domain
-    raises on that field at init, once it knows which field of the parent
-    holds the entity.
+    A declared field under the ``Reference``'s name also stops it. When a field
+    of the parent holds the entity, the domain raises on that declared field at
+    init.
     """
     part_of = _target_name(entity_cls.meta_.part_of)
     field_name = _reference_field_name(entity_cls.meta_.part_of)

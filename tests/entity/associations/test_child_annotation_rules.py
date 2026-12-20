@@ -6,8 +6,9 @@ import pytest
 
 from protean import Aggregate, Entity, Event
 from protean.core.aggregate import apply, atomic_change
+from protean.core.value_object import BaseValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Identifier, field
+from protean.fields import Dict, Identifier, List, field
 
 
 class OrderItem(Entity, part_of="Order"):
@@ -333,3 +334,154 @@ class TestRefusedOptions:
                 )
 
         assert "frozen" in str(exc.value)
+
+    @pytest.mark.parametrize(
+        "error_messages",
+        [["x"], {"min_length": "{min_length.foo}"}, {"min_length": "{min_length[0]}"}],
+        ids=["not_a_dict", "attribute", "index"],
+    )
+    def test_error_messages_that_do_not_build_a_text_raise(self, error_messages):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Order(Aggregate):
+                items: list[OrderItem] = field(
+                    min_length=1, error_messages=error_messages
+                )
+
+        assert "error_messages" in str(exc.value)
+
+    @pytest.mark.parametrize(
+        "options",
+        [
+            {"description": "The ordered items"},
+            {"deprecated": "0.19"},
+            {"renamed_from": "lines"},
+        ],
+        ids=["description", "deprecated", "renamed_from"],
+    )
+    def test_a_documentation_option_is_accepted(self, test_domain, options):
+        order_cls = declare_order(
+            test_domain, items=(list[OrderItem], field(default_factory=list, **options))
+        )
+
+        assert order_cls(items=[OrderItem(sku="A-1")]).items[0].sku == "A-1"
+
+
+class TestCountsOnEveryEntryPoint:
+    @pytest.fixture
+    def order_cls(self, test_domain):
+        return declare_order(
+            test_domain,
+            items=(list[OrderItem], field(default_factory=list, max_length=2)),
+        )
+
+    def test_the_constructor_checks_the_count(self, order_cls):
+        with pytest.raises(ValidationError) as exc:
+            order_cls(items=[OrderItem(sku=f"A-{n}") for n in range(3)])
+
+        assert exc.value.messages["items"] == ["should have at most 2 items"]
+
+    def test_assigning_a_whole_list_checks_the_count(self, order_cls):
+        order = order_cls(items=[OrderItem(sku="A-1")])
+
+        with pytest.raises(ValidationError) as exc:
+            order.items = [OrderItem(sku=f"B-{n}") for n in range(3)]
+
+        assert "items" in exc.value.messages
+        assert [item.sku for item in order.items] == ["A-1"]
+
+    def test_from_value_object_checks_the_count(self, test_domain, order_cls):
+        class OrderData(BaseValueObject):
+            items: List(content_type=Dict)
+
+        test_domain.register(OrderData)
+        data = OrderData(items=[{"sku": f"A-{n}"} for n in range(3)])
+
+        with pytest.raises(ValidationError) as exc:
+            order_cls.from_value_object(data)
+
+        assert exc.value.messages["items"] == ["should have at most 2 items"]
+
+    def test_the_constructor_runs_the_validators(self, test_domain):
+        order_cls = declare_order(
+            test_domain,
+            items=(
+                list[OrderItem],
+                field(default_factory=list, validators=[one_gift_at_most]),
+            ),
+        )
+
+        with pytest.raises(ValidationError) as exc:
+            order_cls(
+                items=[OrderItem(sku="A-1", gift=True), OrderItem(sku="B-1", gift=True)]
+            )
+
+        assert exc.value.messages["items"] == ["An order holds one gift at most"]
+
+    def test_a_single_child_validator_receives_the_child(self, test_domain):
+        def ship_with_dhl(shipment):
+            if shipment is not None and shipment.carrier != "DHL":
+                raise ValueError("Orders ship with DHL")
+
+        order_cls = declare_order(
+            test_domain,
+            shipment=(Shipment | None, field(default=None, validators=[ship_with_dhl])),
+        )
+        order = order_cls(shipment=Shipment(carrier="DHL"))
+
+        with pytest.raises(ValidationError) as exc:
+            order.shipment = Shipment(carrier="UPS")
+
+        assert exc.value.messages["shipment"] == ["Orders ship with DHL"]
+        assert order.shipment.carrier == "DHL"
+
+
+class TestAtomicChangeExit:
+    def test_a_change_that_ends_below_the_minimum_raises_at_exit(self, test_domain):
+        order_cls = declare_order(test_domain, items=(list[OrderItem],))
+        order = order_cls(items=[OrderItem(sku="A-1")])
+
+        with pytest.raises(ValidationError) as exc:
+            with atomic_change(order):
+                order.remove_items(order.items[0])
+
+        assert "items" in exc.value.messages
+
+
+class TestFrozenRefusals:
+    def test_a_remove_raises_and_keeps_the_item(self, test_domain):
+        order_cls = declare_order(
+            test_domain, items=(list[OrderItem], field(frozen=True))
+        )
+        order = order_cls(items=[OrderItem(sku="A-1"), OrderItem(sku="A-2")])
+
+        with pytest.raises(ValidationError) as exc:
+            order.remove_items(order.items[0])
+
+        assert "items" in exc.value.messages
+        assert [item.sku for item in order.items] == ["A-1", "A-2"]
+
+    def test_a_frozen_single_child_refuses_an_assignment(self, test_domain):
+        order_cls = declare_order(
+            test_domain, shipment=(Shipment | None, field(default=None, frozen=True))
+        )
+        order = order_cls(shipment=Shipment(carrier="DHL"))
+
+        with pytest.raises(ValidationError) as exc:
+            order.shipment = Shipment(carrier="UPS")
+
+        assert "shipment" in exc.value.messages
+        assert order.shipment.carrier == "DHL"
+
+    def test_an_atomic_change_refuses_the_add_at_the_call(self, test_domain):
+        order_cls = declare_order(
+            test_domain, items=(list[OrderItem], field(frozen=True))
+        )
+        order = order_cls(items=[OrderItem(sku="A-1")])
+
+        with atomic_change(order):
+            with pytest.raises(ValidationError) as exc:
+                order.add_items(OrderItem(sku="B-2"))
+
+        assert "items" in exc.value.messages
+        assert [item.sku for item in order.items] == ["A-1"]

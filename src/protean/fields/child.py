@@ -2,9 +2,10 @@
 
 An entity or aggregate field annotated ``list[Child]`` holds a list of child
 entities, and one annotated ``Child`` or ``Child | None`` holds one child. The
-field takes the ``field()`` options that have a meaning for a child, and the
-entity checks the options it records in ``ChildRules`` with its
-``@invariant.post`` checks.
+field takes the ``field()`` options that have a meaning for a child. The
+entity checks the required, count and validator options it records in
+``ChildRules`` with its ``@invariant.post`` checks, and refuses a change to a
+``frozen`` field at the call.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from protean.fields.spec import (
     holds_forward_reference,
 )
 from protean.utils import DomainObjects, _normalize_deprecated
-from protean.utils.reflection import _FIELDS
+from protean.utils.reflection import _FIELDS, attributes
 
 if TYPE_CHECKING:
     from protean.domain import Domain
@@ -149,7 +150,7 @@ def build_child_field(
         validators=tuple(options.get("validators", ())),
         frozen=bool(options.get("frozen", False)),
         init=options.get("init", True) is not False,
-        error_messages=dict(options.get("error_messages") or {}),
+        error_messages=_error_messages(owner, name, options.get("error_messages")),
     )
     _check_rules(owner, name, rules)
 
@@ -167,6 +168,17 @@ def build_child_field(
         options.get("renamed_from")
     )
     return descriptor
+
+
+def _error_messages(owner: str, name: str, value: Any) -> dict[str, Any]:
+    if value is None:
+        return {}
+    if not isinstance(value, Mapping):
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` declares `error_messages` as "
+            f"`{value!r}`. `error_messages` takes a dict of texts by check name."
+        )
+    return dict(value)
 
 
 def _check_option_names(
@@ -288,7 +300,7 @@ def _check_error_messages(owner: str, name: str, rules: ChildRules) -> None:
             )
         try:
             _format(text, key, getattr(rules, key, None))
-        except (KeyError, IndexError, ValueError) as exc:
+        except (KeyError, IndexError, ValueError, AttributeError, TypeError) as exc:
             raise IncorrectUsageError(
                 f"Field `{name}` of `{owner}` declares the `error_messages` text "
                 f"`{text}` under `{key}`, which does not format. Only "
@@ -512,31 +524,34 @@ def link_name(owner: type, descriptor: Association) -> str:
 
 
 def check_child_clashes(owner: type, name: str, descriptor: Association) -> None:
-    """Raise when the child declares a field under the link or parent object name of field ``name``.
+    """Raise when the link or the parent object of field ``name`` takes the name of a child field.
 
     Raises:
-        IncorrectUsageError: The child declares a field named like the link,
-            or a field other than its generated ``Reference`` named like the
-            parent object.
+        IncorrectUsageError: ``via`` names the parent object, or the child
+            declares a field or stores an attribute named like the link, or
+            declares a field other than its generated ``Reference`` named like
+            the parent object.
     """
     child = descriptor.to_cls
     if isinstance(child, str):
         return
-    declared = {
-        fname: fobj
-        for fname, fobj in getattr(child, _FIELDS, {}).items()
-        if not getattr(fobj, "_auto_generated", False)
-    }
     link = link_name(owner, descriptor)
     parent_object = underscore(owner.__name__)
-    if link in declared:
+    if link == parent_object:
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner.__name__}` names its link `{link}` with "
+            f"`via`, and `{child.__name__}.{parent_object}` holds the "
+            f"{parent_object} object. Name another link with `via`."
+        )
+    taken = _child_names(child, parent_object)
+    if link in taken:
         raise IncorrectUsageError(
             f"Field `{name}` of `{owner.__name__}` links each `{child.__name__}` "
             f"to its {parent_object} through `{child.__name__}.{link}`, and "
             f"`{child.__name__}` declares `{link}` itself. Remove "
             f"`{child.__name__}.{link}`, or name another link with `via`."
         )
-    if parent_object in declared:
+    if parent_object in taken:
         raise IncorrectUsageError(
             f"Field `{name}` of `{owner.__name__}` gives each `{child.__name__}` "
             f"its {parent_object} as `{child.__name__}.{parent_object}`, and "
@@ -545,27 +560,45 @@ def check_child_clashes(owner: type, name: str, descriptor: Association) -> None
         )
 
 
+def _child_names(child: type, parent_object: str) -> set[str]:
+    """Return the field and attribute names of ``child`` other than its generated parent ``Reference`` and that ``Reference``'s links."""
+    child_fields = getattr(child, _FIELDS, {})
+    stored = set(attributes(child))
+    generated = child_fields.get(parent_object)
+    if isinstance(generated, Reference) and getattr(
+        generated, "_auto_generated", False
+    ):
+        child_fields = {k: v for k, v in child_fields.items() if v is not generated}
+        stored -= {link for link, _ in generated.link_fields()}
+    return set(child_fields) | stored
+
+
 def wire_child_links(domain: Domain) -> None:
     """Give each child entity the link and the parent object that its parent's field reads.
 
-    A field built from an annotation renames the child's generated
-    ``Reference`` link to the field's link. A second field of the same parent
-    that holds the same child adds its own link. Running it again changes
-    nothing.
+    The descriptor fields keep their links. The first field built from an
+    annotation that holds a child renames the child's generated ``Reference``
+    link to the field's link, unless a descriptor field reads that link. Each
+    further field that holds the same child adds its own link. Running it
+    again changes nothing.
 
     Raises:
         IncorrectUsageError: A child of a field built from an annotation
             declares a ``Reference`` to its parent, or a field under the
-            link or parent object name. A child of a ``HasMany`` or
-            ``HasOne`` descriptor declares a ``Reference`` to its parent
-            that does not hold the link, or another kind of field named
-            ``<parent>``.
+            link or parent object name, or two fields of a parent read one
+            link. A child of a ``HasMany`` or ``HasOne`` descriptor declares
+            a ``Reference`` to its parent under another name than
+            ``<parent>`` or holding another link, or another kind of field
+            named ``<parent>``.
     """
-    for owner, name, field_obj in _resolved_associations(domain):
+    associations = list(_resolved_associations(domain))
+    claims: dict[tuple[int, str], tuple[type, str]] = {}
+    for owner, name, field_obj in associations:
+        if not getattr(field_obj, "_from_annotation", False):
+            _check_descriptor_link(owner, name, field_obj, claims)
+    for owner, name, field_obj in associations:
         if getattr(field_obj, "_from_annotation", False):
-            _wire_annotation_link(domain, owner, name, field_obj)
-        else:
-            _check_descriptor_link(owner, name, field_obj)
+            _wire_annotation_link(domain, owner, name, field_obj, claims)
 
 
 def _resolved_associations(domain: Domain) -> Iterator[tuple[type, str, Association]]:
@@ -591,7 +624,11 @@ def _declared_parent_references(owner: type, child: type) -> dict[str, Reference
 
 
 def _wire_annotation_link(
-    domain: Domain, owner: type, name: str, descriptor: Association
+    domain: Domain,
+    owner: type,
+    name: str,
+    descriptor: Association,
+    claims: dict[tuple[int, str], tuple[type, str]],
 ) -> None:
     child: Any = descriptor.to_cls
     link = link_name(owner, descriptor)
@@ -615,14 +652,41 @@ def _wire_annotation_link(
         getattr(child, _FIELDS)[parent_object] = reference
     assert isinstance(reference, Reference)
 
+    first = not any(key[0] == id(reference) for key in claims)
+    _claim_link(claims, reference, link, owner, name, child)
     if reference.attribute_name == link or link in reference.extra_links:
-        reference._wired = True  # type: ignore[attr-defined]
         return
-    if getattr(reference, "_wired", False):
-        reference.add_extra_link(child, link)
-    else:
+    if first:
         _rename_link(reference, child, link)
+    else:
+        reference.add_extra_link(child, link)
     domain._replace_element_by_class(child)
+
+
+def _claim_link(
+    claims: dict[tuple[int, str], tuple[type, str]],
+    reference: Reference,
+    link: str,
+    owner: type,
+    name: str,
+    child: Any,
+) -> None:
+    """Record that field ``name`` of ``owner`` reads ``link``, and raise when another field reads it.
+
+    Raises:
+        IncorrectUsageError: Another field already reads ``link``, so a load
+            would put each child in both fields.
+    """
+    holder = claims.setdefault((id(reference), link), (owner, name))
+    if holder == (owner, name):
+        return
+    other_owner, other_name = holder
+    raise IncorrectUsageError(
+        f"Fields `{other_owner.__name__}.{other_name}` and "
+        f"`{owner.__name__}.{name}` both link each `{child.__name__}` through "
+        f"`{child.__name__}.{link}`, so a load would put every child in both. "
+        f"Give `{owner.__name__}.{name}` its own link with `via`."
+    )
 
 
 def _rename_link(reference: Reference, child: type, link: str) -> None:
@@ -634,10 +698,14 @@ def _rename_link(reference: Reference, child: type, link: str) -> None:
     reference.relation = type(reference.relation)(reference)
     setattr(child, link, reference.relation)
     reference.relation.__set_name__(child, link)
-    reference._wired = True  # type: ignore[attr-defined]
 
 
-def _check_descriptor_link(owner: type, name: str, descriptor: Association) -> None:
+def _check_descriptor_link(
+    owner: type,
+    name: str,
+    descriptor: Association,
+    claims: dict[tuple[int, str], tuple[type, str]],
+) -> None:
     child: Any = descriptor.to_cls
     link = link_name(owner, descriptor)
     parent_object = underscore(owner.__name__)
@@ -645,20 +713,32 @@ def _check_descriptor_link(owner: type, name: str, descriptor: Association) -> N
         f"`{child.__name__}` links to `{owner.__name__}` through a `Reference` "
         f"named `{parent_object}` that holds the link `{link}`"
     )
-    # A Reference under another name is legal when it holds the link itself.
     for fname, reference in _declared_parent_references(owner, child).items():
-        if reference.get_attribute_name() != link:
+        held = reference.get_attribute_name()
+        if fname != parent_object or held != link:
             raise IncorrectUsageError(
                 f"Field `{name}` of `{owner.__name__}` cannot link to "
-                f"`{child.__name__}.{fname}`, which holds the link "
-                f"`{reference.get_attribute_name()}`. {expected}. Rename "
-                f"`{child.__name__}.{fname}` to `{parent_object}`."
+                f"`{child.__name__}.{fname}`, a `Reference` that holds the link "
+                f"`{held}`. {expected}. Rename `{child.__name__}.{fname}` to "
+                f"`{parent_object}`, and give it the link `{link}`."
             )
     other = getattr(child, _FIELDS, {}).get(parent_object)
-    if other is not None and not isinstance(other, Reference):
-        raise IncorrectUsageError(
-            f"Field `{name}` of `{owner.__name__}` gives each `{child.__name__}` "
-            f"its {parent_object} as `{child.__name__}.{parent_object}`, and "
-            f"`{child.__name__}` declares `{parent_object}` as another kind of "
-            f"field. {expected}. Rename `{child.__name__}.{parent_object}`."
-        )
+    if not isinstance(other, Reference) or _target_name(other.to_cls) != _target_name(
+        owner
+    ):
+        if other is not None:
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{owner.__name__}` gives each `{child.__name__}` "
+                f"its {parent_object} as `{child.__name__}.{parent_object}`, and "
+                f"`{child.__name__}` declares `{parent_object}` as a field that does "
+                f"not refer to `{owner.__name__}`. {expected}. Rename `{child.__name__}.{parent_object}`."
+            )
+        return
+    if other.get_attribute_name() == link:
+        # The descriptor field keeps this link, so a field built from an
+        # annotation that holds the same child adds its own link beside it.
+        claims.setdefault((id(other), link), (owner, name))
+
+
+def _target_name(target: Any) -> str:
+    return target.rsplit(".", 1)[-1] if isinstance(target, str) else target.__name__

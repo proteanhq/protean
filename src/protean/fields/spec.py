@@ -2491,6 +2491,17 @@ def _is_factory_item(item: Any) -> bool:
     return item in _FACTORY_TYPES or _split_optional(item)[0] is bytes
 
 
+def associated_field_message(owner: str, name: str, annotation: str) -> str:
+    """Return the error text for a ``field()`` whose annotation names an entity or aggregate in a shape no child field takes."""
+    return (
+        f"Field `{name}` of `{owner}` is annotated with `{annotation}`, which "
+        f"names an entity or an aggregate. A field holds another aggregate only "
+        f"by its identifier. Only an aggregate or an entity holds a child "
+        f"entity, in a field annotated `list[Child]`, `Child` or "
+        f"`Child | None`, written out in the field's own annotation."
+    )
+
+
 def _names_associated_element(annotation: Any) -> bool:
     """Return whether the annotation names an entity or aggregate class.
 
@@ -2639,9 +2650,7 @@ def _spec_from_declaration(
         )
     if _names_associated_element(python_type):
         raise IncorrectUsageError(
-            f"Field `{name}` is annotated with `{_type_name(annotation)}`, which "
-            f"names an entity or an aggregate. `field()` does not declare one "
-            f"yet. Declare it with `HasOne(...)` or `HasMany(...)`."
+            associated_field_message(owner, name, _type_name(annotation))
         )
     if declaration.default is None and python_type is annotation:
         raise IncorrectUsageError(
@@ -2739,7 +2748,8 @@ def _specs_from_namespace(
         elif isinstance(value, _FieldDeclaration):
             annotation = annotations.get(name, _UNSET)
             if (
-                annotation is _UNRESOLVED or _is_quoted_list(annotation)
+                annotation is _UNRESOLVED
+                or (_holds_child_fields(cls) and _is_quoted_list(annotation))
             ) and not name.startswith("_"):
                 deferred[name] = value
                 continue
@@ -3318,12 +3328,17 @@ def _is_quoted_list(annotation: Any) -> bool:
     """Return whether the annotation is a ``list`` whose item holds a forward reference, alone or with ``| None``.
 
     ``list["X"]`` matches, and so do ``list[Optional["X"]]`` and
-    ``list[dict[str, "X"]]``. The quoted name can be a child entity that
-    ``Domain.init()`` resolves, so its ``field()`` call waits for it.
+    ``list[dict[str, "X"]]``. On an aggregate or entity, the quoted name can
+    be a child entity that ``Domain.init()`` resolves, so its ``field()`` call
+    waits for it.
     """
     bare = _split_optional(annotation)[0]
     args = get_args(bare)
     return get_origin(bare) is list and len(args) == 1 and _holds_string(args[0])
+
+
+def _holds_child_fields(cls: type) -> bool:
+    return getattr(cls, "element_type", None) in _ASSOCIATED_ELEMENTS
 
 
 def _holds_string(annotation: Any) -> bool:

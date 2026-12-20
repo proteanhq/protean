@@ -717,6 +717,10 @@ class HasMany(Association):
 
             _remove_child_associations(item)
 
+        for item in items:
+            if getattr(item, entity_id_name) in removed_ids:
+                _unlink_from_shared_child(self, instance, item)
+
         if removed_ids:
             new_data = [
                 item
@@ -937,6 +941,19 @@ def _link_parent_object(field: Association, instance: Any, child: Any) -> None:
         _cache_link(reference, child, instance)
     else:
         setattr(child, linked_reference, instance)
+
+
+def _unlink_from_shared_child(field: Association, instance: Any, child: Any) -> None:
+    """Clear the link of ``field`` on a removed ``child`` that another field of the parent can hold."""
+    reference = fields(child).get(field._linked_reference(type(instance)))
+    if (
+        getattr(field, "_from_annotation", False)
+        and isinstance(reference, Reference)
+        and reference.extra_links
+    ):
+        # Moved to another field, the child would otherwise keep this link and
+        # load in both fields.
+        setattr(child, field._linked_attribute(type(instance)), None)
 
 
 def _link_loaded_child(field: Association, instance: Any, child: Any, key: str) -> None:

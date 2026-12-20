@@ -82,8 +82,7 @@ def refuse_pydantic_default(owner: str, name: str, annotation: Any) -> None:
     Raises:
         IncorrectUsageError: Always.
     """
-    members, _ = _split_none(annotation)
-    advice = _element_advice(members[0]) if len(members) == 1 else None
+    advice = _element_advice(annotation)
     raise IncorrectUsageError(
         f"Field `{name}` of `{owner}` has a Pydantic `Field(...)` default, and "
         f"no Pydantic name is legal on a domain field. {advice or _FIELD_CALL}"
@@ -91,10 +90,14 @@ def refuse_pydantic_default(owner: str, name: str, annotation: Any) -> None:
 
 
 def _element_advice(annotation: Any) -> str | None:
-    """Return the advice for an entity or aggregate annotation that carries options Protean does not read, or ``None`` for any other annotation."""
-    if _is_entity(annotation):
-        return f"Write `{annotation.__name__}` with no options."
-    return None
+    """Return the advice for an entity or aggregate annotation, alone or with ``| None``, that carries options Protean does not read, or ``None`` for any other annotation."""
+    members, accepts_none = _split_none(annotation)
+    if len(members) != 1 or not _is_entity(element := members[0]):
+        return None
+    if element.element_type == DomainObjects.AGGREGATE:
+        return "A field holds another aggregate only by its identifier."
+    written = f"{element.__name__} | None" if accepts_none else element.__name__
+    return f"Write `{written}` and state its rules in `field(...)`."
 
 
 # A dotted module path before a name, such as ``typing.`` or ``shop.orders.``.

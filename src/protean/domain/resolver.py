@@ -44,6 +44,7 @@ from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.legal_types import check_annotation
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
+    associated_field_message,
     build_deferred_field,
     deferred_fields,
     evaluate_annotation,
@@ -806,10 +807,7 @@ def _holds_child_fields(cls: Any) -> bool:
 def _refuse_associated_field_call(cls: Any, fname: str, names: list[str]) -> None:
     """Raise ``IncorrectUsageError`` for a ``field()`` whose annotation names an entity or aggregate."""
     raise IncorrectUsageError(
-        f"Field `{fname}` of `{cls.__name__}` is annotated with "
-        f"`{', '.join(names)}`, which names an entity or an aggregate. "
-        f"`field()` does not declare one yet. Declare it with `HasOne(...)` "
-        f"or `HasMany(...)`."
+        associated_field_message(cls.__name__, fname, ", ".join(names))
     )
 
 

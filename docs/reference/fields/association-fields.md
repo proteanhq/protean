@@ -160,8 +160,9 @@ These declarations raise `IncorrectUsageError` when the class is created:
 - A list default other than `field(default_factory=list)`, such as `= []`.
 - A single child with a default other than `None`, or a `None` default without `| None`.
 
-A quoted child, such as `list["OrderItem"]`, raises the same errors when the
-class is created or when the domain initializes.
+A quoted child, such as `list["OrderItem"]`, raises on these declarations too.
+Protean raises when it creates the class, or when the domain initializes for
+a name it resolves then.
 
 ### Options
 
@@ -198,11 +199,25 @@ The child raises `IncorrectUsageError` when it declares any of these:
 - A field named as the parent, such as `order`.
 - Its own `Reference` to the parent.
 
+The domain raises `IncorrectUsageError` at init when:
+
+- `via` names the parent, such as `order`, or another attribute of the
+  child, such as `id`.
+- Two fields of a parent hold the same child type on one link. Each field
+  needs its own `via`. A `HasMany` or `HasOne` field next to a child entity
+  annotation counts too.
+
+A `HasMany` or `HasOne` field accepts a `Reference` that the child declares
+when the `Reference` is named after the parent and holds the field's link.
+The domain raises at init when the child declares a `Reference` to the parent
+under another name, or a field named after the parent that does not refer to
+it.
+
 ## `Reference`
 
 A `Reference` field establishes the inverse relationship from child entities to their parent aggregate. While `HasOne` and `HasMany` define the forward relationship (parent to child), the `Reference` field enables navigation from child to parent.
 
-Protean automatically adds a `Reference` field to every entity associated with an aggregate, unless you define one explicitly. The field name is derived from the aggregate's name (e.g., `Post` becomes `post`).
+Protean adds a `Reference` field to every entity an aggregate holds. The field takes the aggregate's name, such as `post` for `Post`. An entity that a `HasMany` or `HasOne` field holds may declare this `Reference` itself, under the same name.
 
 ```python hl_lines="8"
 --8<-- "guides/domain-definition/fields/association-fields/003/domain.py:explicit_reference"
@@ -210,7 +225,7 @@ Protean automatically adds a `Reference` field to every entity associated with a
 
 ### Shadow Fields
 
-Reference fields automatically create shadow fields (foreign key attributes) that store the actual identifier values. These shadow fields follow the naming convention `<field_name>_<id_field>`:
+A `Reference` field stores the identifier in a shadow field, a foreign key attribute. The shadow field is named `<field_name>_<id_field>`, such as `post_id`. For a child entity annotation, the shadow field is `<parent>_id` or the `via` name.
 
 ```shell hl_lines="4"
 In [1]: from protean.utils.reflection import attributes

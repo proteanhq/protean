@@ -405,7 +405,7 @@
         "kind": { "const": "has_many" },
         "target": { "type": "string", "minLength": 1 },
         "via": { "type": "string" },
-        "min_length": { "type": "integer", "description": "1 on a required child list declared by annotation with no min_length." },
+        "min_length": { "type": "integer", "description": "1 on a required child list declared by annotation with no min_length. The entry records no declared min_length, so 1 is the only value it holds." },
         "auto_generated": { "type": "boolean" }
       },
       "required": ["kind", "target"],
