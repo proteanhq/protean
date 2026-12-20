@@ -44,6 +44,7 @@ _FIELD_FIXTURE_FILES = [
     "custom_field.py",
     "field_annotations.py",
     "field_function.py",
+    "auto_function.py",
 ]
 
 _DECORATOR_FIXTURE_FILES = [
@@ -290,6 +291,14 @@ class TestFieldFunction:
         assert len(errors) == 1
         assert 'Missing named argument "name" for "Customer"' in errors[0]
         assert "field_specifier.py:13:" in errors[0]
+
+
+class TestAutoFunction:
+    def test_auto_field_resolves_to_its_annotation(self) -> None:
+        notes, errors = _get_field_results("auto_function.py")
+
+        assert _extract_revealed_types(notes) == ["str"]
+        assert not errors
 
 
 class TestDecoratorAggregate:

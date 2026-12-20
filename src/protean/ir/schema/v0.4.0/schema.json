@@ -1109,7 +1109,7 @@
         "normalized_name": { "type": "string", "minLength": 1 },
         "camel_case_name": { "type": "string", "minLength": 1 },
         "identity_strategy": { "enum": ["uuid", "function", "database"] },
-        "identity_type": { "enum": ["string", "integer"] },
+        "identity_type": { "enum": ["string", "integer", "uuid"] },
         "event_processing": { "enum": ["sync", "async"] },
         "command_processing": { "enum": ["sync", "async"] }
       },

@@ -77,9 +77,16 @@ type to it for storage and indexing.
     work together. For example, the configured `identity_function` has to
     return values that match the type configured in `identity_type`.
 
+An `auto()` field reads `identity_strategy` and `identity_type` whenever it
+generates a value. It reads `identity_function` under the `function` strategy.
+`Domain.init()` checks the field's annotation against `identity_type`: `str`
+fits `string`, `int` fits `integer`, and `uuid.UUID` or `str` fits `uuid`.
+Pydantic validates the generated value against the annotation.
+
 ## Fields
 
-Protean can hold identity values in two field types: `Auto` and `Identifier`.
+Protean holds identity values in `auto()` declarations and in `Auto` and
+`Identifier` fields.
 
 `Auto` and `Identifier` fields are the same - they hold identities. The only
 difference is that values of `Auto` fields are auto-generated when not supplied.

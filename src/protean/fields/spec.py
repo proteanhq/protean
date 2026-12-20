@@ -38,7 +38,7 @@ from typing import (
     overload,
     override,
 )
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from annotated_types import MinLen
 from pydantic import (
@@ -210,6 +210,9 @@ class FieldSpec:
     _identity_strategy: str | None
     _identity_function: Callable[..., Any] | str | None
     _identity_type: str | None
+    # The ``auto`` factory sets this marker through its declaration. It keeps
+    # the annotation-driven factory distinct from ``Auto``, which shares its kind.
+    _annotated_auto: bool
     # The ``Custom`` factory sets it. ``resolve_type`` attaches these to the
     # annotation. Off ``python_type``, they leave the base type visible to the
     # type-specific constraints.
@@ -310,6 +313,7 @@ class FieldSpec:
         # checks each state against this one.
         self._declared_transitions = transitions
         self._auto_generated = False
+        self._annotated_auto = False
         self._default_is_value = False
         self._accepts_none = None
         self._none_default = False
@@ -805,6 +809,25 @@ def _add_decimal_precision(
         json_extra["scale"] = spec.scale
 
 
+def _set_identity_default(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
+    if spec._annotated_auto:
+        kwargs["default_factory"] = lambda: _generate_identity()
+    else:
+        _id_strategy = getattr(spec, "_identity_strategy", None)
+        _id_function = getattr(spec, "_identity_function", None)
+        _id_type = getattr(spec, "_identity_type", None)
+        kwargs["default_factory"] = lambda s=_id_strategy, f=_id_function, t=_id_type: (
+            _generate_identity(
+                identity_strategy=s,
+                identity_function=f,
+                identity_type=t,
+            )
+        )
+    # Validation checks the generated value against the annotation. On an old
+    # factory, it also lets ``_coerce_to_str`` turn the value into a string.
+    kwargs["validate_default"] = True
+
+
 def _add_identifier_default(
     spec: FieldSpec, kwargs: dict[str, Any], json_extra: dict[str, Any]
 ) -> None:
@@ -820,20 +843,7 @@ def _add_identifier_default(
         # The DAO generates an auto-increment identifier's value.
         kwargs["default"] = None
     elif spec.field_kind in ("identifier", "auto"):
-        _id_strategy = getattr(spec, "_identity_strategy", None)
-        _id_function = getattr(spec, "_identity_function", None)
-        _id_type = getattr(spec, "_identity_type", None)
-
-        kwargs["default_factory"] = lambda s=_id_strategy, f=_id_function, t=_id_type: (
-            _generate_identity(
-                identity_strategy=s,
-                identity_function=f,
-                identity_type=t,
-            )
-        )
-        # Validating the generated default lets ``_coerce_to_str`` turn a UUID
-        # into a string.
-        kwargs["validate_default"] = True
+        _set_identity_default(spec, kwargs)
 
 
 def _add_default(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
@@ -844,7 +854,7 @@ def _add_default(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
         and spec.default_factory is None
         and not getattr(spec, "_increment", False)
     ):
-        kwargs["default_factory"] = lambda: str(uuid4())
+        _set_identity_default(spec, kwargs)
 
     if spec.default_factory is not None:
         kwargs["default_factory"] = spec.default_factory
@@ -875,6 +885,8 @@ def _add_protean_flags(spec: FieldSpec, json_extra: dict[str, Any]) -> None:
         json_extra["increment"] = True
     if spec._auto_generated:
         json_extra["_auto_generated"] = True
+    if spec._annotated_auto:
+        json_extra["_annotated_auto"] = True
     if spec.frozen:
         json_extra["_frozen"] = True
 
@@ -908,8 +920,11 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     # Pydantic's strict mode rejects an int or a UUID for a string identity.
     # ``_coerce_to_str`` turns the value into a string first. The ``field_kind`` check covers an
     # ``Identifier()`` used as a reference. ``Auto(increment=True)`` stores an int.
-    if spec.python_type is str and (
-        spec.identifier or spec.field_kind in ("identifier", "auto")
+    # An annotation-driven ``auto`` field validates the value without this coercion.
+    if (
+        spec.python_type is str
+        and not spec._annotated_auto
+        and (spec.identifier or spec.field_kind in ("identifier", "auto"))
     ):
         validators.append(BeforeValidator(_coerce_to_str))
 
@@ -1146,14 +1161,14 @@ def _repr_factory_parts(spec: FieldSpec, factory_name: str) -> list[str]:
 
 @final
 class _FieldDeclaration:
-    """Hold the arguments of a ``field()`` call until its class is built.
+    """Hold the arguments of a ``field()`` or ``auto()`` call until its class is built.
 
     ``options`` holds the ``FieldSpec`` options the call sets, by keyword.
     ``passed`` holds every keyword the call passed, one at its default value
     included.
     """
 
-    __slots__ = ("default", "default_factory", "options", "passed")
+    __slots__ = ("_auto", "default", "default_factory", "options", "passed")
 
     def __init__(
         self,
@@ -1165,15 +1180,21 @@ class _FieldDeclaration:
         self.default_factory = default_factory
         self.options: dict[str, Any] = dict(options or {})
         self.passed: frozenset[str] = frozenset()
+        self._auto = False
 
     def __get_pydantic_core_schema__(self, source: Any, handler: Any) -> Any:
-        """Raise, because the field reader removes every ``field()`` it reads from ``Annotated[...]``.
+        """Raise when a declaration reaches Pydantic inside ``Annotated[...]``.
 
         Raises:
             IncorrectUsageError: Pydantic builds a type whose ``Annotated[...]``
-                holds this ``field()``, such as a shared type declared after
-                the class that uses it under deferred annotations.
+                holds this ``field()`` or ``auto()``, such as a shared type
+                declared after the class that uses it under deferred annotations.
         """
+        if self._auto:
+            raise IncorrectUsageError(
+                f"`Annotated[{_type_name(source)}, {self!r}]` holds `auto()`. "
+                "Declare `auto()` on the field, not inside `Annotated[...]`."
+            )
         raise IncorrectUsageError(
             f"`Annotated[{_type_name(source)}, {self!r}]` reached Pydantic "
             f"without its `field()` options. Declare each shared type before "
@@ -1193,7 +1214,8 @@ class _FieldDeclaration:
                 parts.append(f"validators=[{names}]")
             else:
                 parts.append(f"{keyword}={value!r}")
-        return f"field({', '.join(parts)})"
+        factory = "auto" if self._auto else "field"
+        return f"{factory}({', '.join(parts)})"
 
 
 def _records_passed_keywords[**P](
@@ -2257,8 +2279,9 @@ def _spec_from_annotation(
     default: Any,
     default_factory: Callable[[], Any] | None,
     options: Mapping[str, Any] | None = None,
+    annotated_auto: bool = False,
 ) -> FieldSpec:
-    """Build the spec an annotation, its default and its ``field()`` options declare."""
+    """Build the spec an annotation, its default and its declaration options declare."""
     python_type, accepts_none = _split_optional(annotation)
     none_default = default is None and accepts_none
     if none_default:
@@ -2272,6 +2295,7 @@ def _spec_from_annotation(
         required = default is _UNSET and default_factory is None
     spec = FieldSpec(
         python_type,
+        field_kind="auto" if annotated_auto else "standard",
         required=required,
         default=default,
         default_factory=default_factory,
@@ -2284,6 +2308,7 @@ def _spec_from_annotation(
     spec._default_is_value = True
     spec._accepts_none = accepts_none
     spec._none_default = none_default
+    spec._annotated_auto = annotated_auto
     return spec
 
 
@@ -2313,7 +2338,7 @@ def _spec_from_bare_annotation(
 def _spec_from_declaration(
     owner: str, name: str, declaration: _FieldDeclaration, annotation: Any
 ) -> FieldSpec:
-    """Return the spec a ``field()`` call and its annotation declare.
+    """Return the spec a ``field()`` or ``auto()`` call and its annotation declare.
 
     ``owner`` is the name of the class that declares the field.
 
@@ -2327,11 +2352,12 @@ def _spec_from_declaration(
             ``choices`` is not a non-empty list. ``transitions`` is set and
             the annotation is not an Enum class.
     """
+    declaration_name = "auto()" if declaration._auto else "field()"
     if annotation is _UNSET:
         raise IncorrectUsageError(
-            f"Field `{name}` is declared with `field()` and has no type "
+            f"Field `{name}` is declared with `{declaration_name}` and has no type "
             f"annotation. Annotate it with its type, as in "
-            f"`{name}: str = field()`."
+            f"`{name}: str = {declaration_name}`."
         )
     if annotation is _UNRESOLVED:
         raise IncorrectUsageError(
@@ -2343,7 +2369,12 @@ def _spec_from_declaration(
             f"`{name}` starts with an underscore, so it is not a field and takes "
             f"no `field()`. Rename it, or assign its value directly."
         )
-    python_type = _split_optional(annotation)[0]
+    python_type, accepts_none = _split_optional(annotation)
+    if declaration._auto and accepts_none:
+        raise IncorrectUsageError(
+            f"Field `{name}` uses `auto()`, so its annotation cannot accept "
+            f"`None`. Declare it as `{name}: {_type_name(python_type)} = auto()`."
+        )
     if annotation is ClassVar or get_origin(annotation) is ClassVar:
         raise IncorrectUsageError(
             f"`{name}` is a `ClassVar`, so it is not a field and takes no "
@@ -2380,6 +2411,7 @@ def _spec_from_declaration(
         declaration.default,
         declaration.default_factory,
         declaration.options,
+        annotated_auto=declaration._auto,
     )
 
 
@@ -2625,17 +2657,25 @@ def _refuse_misplaced_field(owner: str, name: str, annotation: Any) -> None:
     """
     if isinstance(annotation, TypeAliasType):
         return
-    if get_origin(annotation) is Annotated and any(
-        isinstance(m, _FieldDeclaration) for m in annotation.__metadata__
-    ):
-        raise IncorrectUsageError(
-            f"Field `{name}` of `{owner}` is annotated with "
-            f"`{_type_name(annotation)}`, which holds a `field()` call in "
-            f"`Annotated[...]`. Annotate the field with the plain type and "
-            f"write `= field(...)` after it, or declare a shared type with a "
-            f"`type` statement, as in `type Email = Annotated[str, "
-            f"field(max_length=254)]`."
-        )
+    if get_origin(annotation) is Annotated:
+        declarations = [
+            m for m in annotation.__metadata__ if isinstance(m, _FieldDeclaration)
+        ]
+        if any(declaration._auto for declaration in declarations):
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{owner}` is annotated with "
+                f"`{_type_name(annotation)}`, which holds `auto()`. Declare "
+                "`auto()` on the field, not inside `Annotated[...]`."
+            )
+        if declarations:
+            raise IncorrectUsageError(
+                f"Field `{name}` of `{owner}` is annotated with "
+                f"`{_type_name(annotation)}`, which holds a `field()` call in "
+                f"`Annotated[...]`. Annotate the field with the plain type and "
+                f"write `= field(...)` after it, or declare a shared type with a "
+                f"`type` statement, as in `type Email = Annotated[str, "
+                f"field(max_length=254)]`."
+            )
     for arg in get_args(annotation):
         _refuse_misplaced_field(owner, name, arg)
 
@@ -2678,6 +2718,12 @@ def _merge_shared_options(
 def _refuse_field_options(
     owner: str, name: str, shared: str, declaration: _FieldDeclaration
 ) -> None:
+    if declaration._auto:
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` uses the shared type `{shared}`, "
+            "which holds `auto()` in `Annotated[...]`. Declare `auto()` on "
+            "the field, not inside the shared type."
+        )
     refused = [
         key
         for key in _SHARED_TYPE_REFUSED_OPTIONS
@@ -2802,6 +2848,7 @@ def _spec_from_shared_use(
         own_passed = frozenset()
     options = _merge_shared_options(owner, name, use.levels, own, own_passed)
     declaration = _FieldDeclaration(default, factory, options)
+    declaration._auto = isinstance(value, _FieldDeclaration) and value._auto
     spec = _spec_from_declaration(owner, name, declaration, annotation)
     if any(level.declaration is not None for level in use.item_levels):
         item_options = _merge_shared_options(owner, name, use.item_levels, {})
@@ -3255,7 +3302,7 @@ def _check_frozen_init_false(owner: str, name: str, spec: FieldSpec) -> None:
     """Raise when a frozen ``init=False`` field has no value to start with.
 
     An ``| None`` annotation alone does not count as a default here. An
-    explicit ``default=None`` does, and so does a generated ``Auto`` value.
+    explicit ``default=None`` does, and so does a generated identity value.
 
     Raises:
         IncorrectUsageError: ``spec.frozen`` is ``True``, ``spec.init`` is
@@ -3280,12 +3327,16 @@ def _check_frozen_init_false(owner: str, name: str, spec: FieldSpec) -> None:
 def _check_init_false(owner: str, name: str, spec: FieldSpec) -> None:
     """Raise when an ``init=False`` field has no value to start with.
 
+    An annotation-driven ``auto`` field needs no declared default because its
+    factory generates the value.
+
     Raises:
         IncorrectUsageError: ``spec.init`` is ``False``, and the field has no
             default, no default factory and no ``| None``.
     """
     if (
         not spec.init
+        and not spec._annotated_auto
         and spec.required
         and spec.default is _UNSET
         and spec.default_factory is None

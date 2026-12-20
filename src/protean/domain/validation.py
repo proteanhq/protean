@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from protean.core.aggregate import refuse_unique_fields_under_event_sourcing
 from protean.core.index import (
@@ -19,6 +20,7 @@ from protean.exceptions import (
     NotSupportedError,
 )
 from protean.fields import HasMany, HasOne
+from protean.fields.ir_mapping import unwrap_type
 from protean.fields.spec import _UNSET
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import DomainObjects, folders, fqn
@@ -26,7 +28,7 @@ from protean.utils.class_form import HELD_BY, is_exempt_from_holding
 from protean.utils.reflection import declared_fields, has_fields
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from protean.domain import Domain
 
@@ -49,9 +51,8 @@ def _auto_field_uses_domain_identity_function(domain: Domain) -> bool:
                 continue
             specs = getattr(record.cls, "__protean_field_meta__", {})
             for spec in specs.values():
-                # A non-identifier field generates a UUID today. It counts so
-                # the check will not raise once it falls back to the domain's
-                # function.
+                # An identifier or surrogate ``Auto`` field with these options
+                # falls back to the domain's identity function.
                 if (
                     spec.field_kind == "auto"
                     and spec.default is _UNSET
@@ -61,6 +62,22 @@ def _auto_field_uses_domain_identity_function(domain: Domain) -> bool:
                 ):
                     return True
     return False
+
+
+def _concrete_auto_fields(domain: Domain) -> Iterator[tuple[type, str, Any]]:
+    """Yield each concrete element's annotation-driven ``auto`` fields."""
+    for elements in domain.registry._elements.values():
+        for record in elements.values():
+            element_cls = record.cls
+            meta = getattr(element_cls, "meta_", None)
+            # A concrete subclass checks the fields it inherits from an
+            # abstract element. Nothing instantiates the abstract element.
+            if meta is not None and meta.abstract:
+                continue
+            specs = getattr(element_cls, "__protean_field_meta__", {})
+            for name, spec in specs.items():
+                if spec._annotated_auto:
+                    yield element_cls, name, spec
 
 
 def _inherited_association_hint(owner_cls: type, field_name: str) -> str:
@@ -219,6 +236,7 @@ class DomainValidator:
             IncorrectUsageError: An element is declared or associated wrongly.
         """
         self._validate_identity_config()
+        self._validate_auto_identity_types()
         self._validate_association_fields()
         self._validate_event_sourced_aggregates()
         self._validate_event_sourced_entity_unique_fields()
@@ -251,6 +269,7 @@ class DomainValidator:
 
         validators = [
             self._validate_identity_config,
+            self._validate_auto_identity_types,
             self._validate_association_fields,
             self._validate_event_sourced_aggregates,
             self._validate_event_sourced_entity_unique_fields,
@@ -329,6 +348,30 @@ class DomainValidator:
                     )
                 }
             )
+
+    def _validate_auto_identity_types(self) -> None:
+        """Check each ``auto`` field's resolved type against ``identity_type``."""
+        identity_type = self._domain.config["identity_type"]
+        expected = {
+            "string": (str,),
+            "integer": (int,),
+            "uuid": (UUID, str),
+        }[identity_type]
+        for element_cls, name, spec in _concrete_auto_fields(self._domain):
+            python_type = unwrap_type(spec.python_type)
+            if python_type not in expected:
+                actual = getattr(python_type, "__name__", str(python_type))
+                allowed = " or ".join(tp.__name__ for tp in expected)
+                raise ConfigurationError(
+                    {
+                        "element": (
+                            f"`{element_cls.__name__}.{name}` uses `auto()` "
+                            f"with annotation `{actual}`, but the domain's "
+                            f"`identity_type` is `{identity_type}`. Use "
+                            f"`{allowed}` for this field."
+                        )
+                    }
+                )
 
     def _validate_association_fields(self) -> None:
         """Require each ``HasOne`` and ``HasMany`` target to be an entity.

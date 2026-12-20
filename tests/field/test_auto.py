@@ -398,3 +398,27 @@ class TestIdentityConsistencyAcrossPersistence:
 
             assert loaded.id == in_memory_id
             assert type(loaded.id) is type(in_memory_id) is str
+
+
+def test_legacy_auto_surrogate_keys_use_identity_settings(test_domain):
+    """Surrogate ``Auto`` fields use domain or field identity settings.
+
+    #2352
+    """
+
+    class Account(Aggregate):
+        email = String(identifier=True)
+        account_key = Auto()
+        invoice_key = Auto(
+            identity_strategy="function", identity_function=lambda: "INV-1"
+        )
+
+    test_domain.config["identity_strategy"] = "function"
+    test_domain._identity_function = lambda: "DOMAIN-1"
+    test_domain.register(Account)
+    test_domain.init(traverse=False)
+
+    account = Account(email="account@example.com")
+
+    assert account.account_key == "DOMAIN-1"
+    assert account.invoice_key == "INV-1"

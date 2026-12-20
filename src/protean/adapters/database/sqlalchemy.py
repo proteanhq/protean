@@ -480,11 +480,13 @@ def _identifier_column_type(field_obj: ResolvedField) -> typing.Any:
     """Return the column type of an identifier the database does not assign.
 
     The implicit ``id``, and an ``Auto`` or ``Identifier`` field, take the
-    ``identity_type`` the field sets, or the domain's when it sets none. Any
-    other identifier takes the column of its own Python type, and a union of
-    several types takes a string column.
+    ``identity_type`` the field sets, or the domain's when it sets none. An
+    annotation-driven ``auto`` field and any other identifier take the column
+    of their own Python type. A union of several types takes a string column.
     """
-    if field_obj._auto_generated or field_obj.field_kind in ("auto", "identifier"):
+    if not field_obj._annotated_auto and (
+        field_obj._auto_generated or field_obj.field_kind in ("auto", "identifier")
+    ):
         if field_obj._identity_type:
             return _identity_type_column(field_obj._identity_type)
         return _get_identity_type()

@@ -211,11 +211,20 @@ def _refuse_vo_identity(name: str, unique: bool, identifier: bool) -> None:
 
 
 def _validate_vo_fieldspec(name: str, value: FieldSpec) -> None:
+    if value._annotated_auto:
+        _refuse_vo_auto(name)
     _refuse_vo_identity(name, value.unique, value.identifier)
     if value.transitions is not None:
         _refuse_vo_transitions(name)
     if value.frozen:
         _refuse_vo_frozen(name)
+
+
+def _refuse_vo_auto(name: str) -> None:
+    raise IncorrectUsageError(
+        f"Value Objects have no identity, so they cannot contain `auto()` "
+        f"(field '{name}')"
+    )
 
 
 def _refuse_vo_frozen(name: str) -> None:
@@ -232,20 +241,26 @@ def _refuse_vo_transitions(name: str) -> None:
     )
 
 
+def _validate_vo_declaration(name: str, value: _FieldDeclaration) -> None:
+    if value._auto:
+        _refuse_vo_auto(name)
+    _refuse_vo_identity(
+        name,
+        bool(value.options.get("unique")),
+        bool(value.options.get("identifier")),
+    )
+    if "transitions" in value.options:
+        _refuse_vo_transitions(name)
+    if value.options.get("frozen"):
+        _refuse_vo_frozen(name)
+
+
 def _reject_vo_field_constraints(cls: type) -> None:
     for name, value in list(vars(cls).items()):
         if isinstance(value, FieldSpec):
             _validate_vo_fieldspec(name, value)
         elif isinstance(value, _FieldDeclaration):
-            _refuse_vo_identity(
-                name,
-                bool(value.options.get("unique")),
-                bool(value.options.get("identifier")),
-            )
-            if "transitions" in value.options:
-                _refuse_vo_transitions(name)
-            if value.options.get("frozen"):
-                _refuse_vo_frozen(name)
+            _validate_vo_declaration(name, value)
         elif isinstance(value, (HasOne, HasMany, Reference)):
             raise IncorrectUsageError(
                 f"Value Objects cannot have associations. "

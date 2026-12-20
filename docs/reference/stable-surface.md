@@ -249,6 +249,7 @@ or `protean.integrations.*`; see their own reference pages for those.
 | `ValueObject` | `protean.fields` | Stable |
 | `ValueObjectFromEntity` | `protean.fields` | Stable |
 | `ValueObjectList` | `protean.fields` | Internal |
+| `auto` | `protean.fields` | Stable |
 | `field` | `protean.fields` | Stable |
 | `validators` | `protean.fields` | Stable |
 | `CommandExpiredError` | `protean.exceptions` | Stable |
