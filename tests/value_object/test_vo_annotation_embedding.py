@@ -21,7 +21,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import HasOne, Identifier, String, field
+from protean.fields import HasOne, Identifier, List, String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import holds_forward_reference
 from protean.ir.builder import IRBuilder
@@ -43,6 +43,9 @@ class Email(ValueObject):
 
 class Tag(ValueObject):
     label: String(max_length=20)
+
+
+MAX_STOPS = 5
 
 
 def _ir_fields(domain, aggregate_cls) -> dict:
@@ -358,6 +361,22 @@ class TestCollections:
         assert event.addresses == [Address(city="Pune")]
         assert event.tags == {"a": Tag(label="x")}
 
+    def test_list_of_a_value_object_named_later(self, test_domain):
+        class Order(Aggregate):
+            stops = List(content_type=ValueObjectField("Destination"))
+
+        class Destination(ValueObject):
+            city: str
+
+        test_domain.register(Order)
+        test_domain.register(Destination)
+        test_domain.init(traverse=False)
+
+        order = Order(stops=[{"city": "Pune"}])
+
+        assert order.stops == [Destination(city="Pune")]
+        assert order.to_dict()["stops"] == [{"city": "Pune"}]
+
 
 class TestUnique:
     def _second_save_raises(self, domain):
@@ -483,6 +502,26 @@ class TestQuotedNames:
 
         assert fields(Order)["shipping_address"].description == "Where to ship"
         assert Order(shipping_address={"city": "Pune"}).shipping_address == Destination(
+            city="Pune"
+        )
+
+    def test_value_object_field_call_with_a_later_name_builds_its_spec(
+        self, test_domain
+    ):
+        class Parcel(ValueObject):
+            destination: "Destination | None" = field(
+                default=None, description="Where to ship"
+            )
+
+        class Destination(ValueObject):
+            city: str
+
+        test_domain.register(Parcel)
+        test_domain.register(Destination)
+        test_domain.init(traverse=False)
+
+        assert fields(Parcel)["destination"].description == "Where to ship"
+        assert Parcel(destination={"city": "Pune"}).destination == Destination(
             city="Pune"
         )
 
@@ -698,6 +737,25 @@ class TestDeferredFieldCallChecks:
         with pytest.raises(IncorrectUsageError, match="`shipping_address`"):
             test_domain.init(traverse=False)
 
+    def test_a_default_factory_builds_each_default(self, test_domain):
+        class Order(Aggregate):
+            stops: "list[Destination]" = field(
+                default_factory=list, description="Stops"
+            )
+
+        class Destination(ValueObject):
+            city: str
+
+        test_domain.register(Order)
+        test_domain.register(Destination)
+        test_domain.init(traverse=False)
+
+        first, second = Order(), Order()
+        first.stops.append(Destination(city="Pune"))
+
+        assert fields(Order)["stops"].description == "Stops"
+        assert second.stops == []
+
     def test_unique_reaches_the_field_meta(self, test_domain):
         class Customer(Aggregate):
             email: "Mailbox" = field(unique=True)
@@ -860,6 +918,40 @@ class TestLookup:
         parcel = vo_annotation_elements.Parcel(spot={"code": "x"})
 
         assert parcel.spot == Spot(code="x")
+
+    def test_a_function_name_defined_before_the_class_resolves(self, test_domain):
+        Region = str
+
+        class Order(Aggregate):
+            stops: "dict[Region, Stop] | None" = None
+
+        class Stop(ValueObject):
+            city: str
+
+        test_domain.register(Order)
+        test_domain.register(Stop)
+        test_domain.init(traverse=False)
+
+        order = Order(stops={"west": {"city": "Pune"}})
+        assert order.stops == {"west": Stop(city="Pune")}
+
+    def test_a_name_that_is_not_a_type_raises_at_init(self, test_domain):
+        class Order(Aggregate):
+            stop: "Stop | MAX_STOPS" = None
+
+        class Stop(ValueObject):
+            city: str
+
+        test_domain.register(Order)
+        test_domain.register(Stop)
+
+        with pytest.raises(IncorrectUsageError) as exc_info:
+            test_domain.init(traverse=False)
+
+        assert exc_info.value.args[0] == (
+            "Field `stop` of `Order` is annotated `Stop | MAX_STOPS`, "
+            "which does not evaluate to a type."
+        )
 
     def test_a_registered_event_name_is_refused_as_a_field_type(self, test_domain):
         class Order(Aggregate):

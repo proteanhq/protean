@@ -18,6 +18,7 @@ from typing import (
     get_origin,
 )
 
+from pydantic._internal._model_construction import unpack_lenient_weakvaluedict
 from pydantic.errors import PydanticSchemaGenerationError, PydanticUndefinedAnnotation
 from pydantic.fields import FieldInfo
 
@@ -174,6 +175,9 @@ class ElementResolver:
                 ``computed_field`` return type that names an unknown class, or
                 a field's annotation names a class that Pydantic cannot
                 validate.
+            IncorrectUsageError: A deferred ``field()`` declaration's
+                annotation does not evaluate to a type, or the declaration
+                fails a check that class creation runs.
         """
         registered: list[type[BaseValueObject]] = [
             record.cls for record in self._domain.registry.value_objects.values()
@@ -226,16 +230,17 @@ class ElementResolver:
         and the element rebuilds.
 
         A bare annotation that names a registered entity or aggregate stays
-        as it is, also when the defining module holds the class. A name that matches no class is recorded in
-        ``_pending_class_resolutions``, and a name that two registered value
-        objects share in ``_ambiguous_class_resolutions``. ``DomainValidator``
-        reports both.
+        as it is, also when the defining module holds the class. A name that
+        matches no class is recorded in ``_pending_class_resolutions``, and a
+        name that two registered value objects share in
+        ``_ambiguous_class_resolutions``. ``DomainValidator`` reports both.
 
         Raises:
-            IncorrectUsageError: A resolved annotation is not a legal field
-                type, such as a registered event, a deferred ``field()``
-                declaration names an entity or an aggregate, or it or its
-                default fails a check that class creation runs.
+            IncorrectUsageError: An annotation does not evaluate to a type, a
+                resolved annotation is not a legal field type, such as a
+                registered event, a deferred ``field()`` declaration names an
+                entity or an aggregate, or it or its default fails a check
+                that class creation runs.
         """
         lookup = _NameLookup(self._domain)
         self._forget_ambiguities(lambda entry: entry[0] == "ElementAnnotation")
@@ -259,7 +264,7 @@ class ElementResolver:
                     _refuse_associated_field_call(cls, fname, associated)
                 # An entity or aggregate in a bare annotation stays as written.
                 continue
-            annotation = evaluate_annotation(raw, namespace)
+            annotation = evaluate_annotation(cls.__name__, fname, raw, namespace)
             if fname in deferred_fields(cls):
                 build_deferred_field(cls, fname, annotation)
             else:
@@ -727,7 +732,8 @@ def _refuse_associated_field_call(cls: Any, fname: str, names: list[str]) -> Non
 
 def _parent_namespace(cls: Any) -> Mapping[str, Any]:
     """Return the names of the function that defines ``cls``, or none at module level."""
-    return cls.__pydantic_parent_namespace__ or {}
+    # Pydantic stores the namespace with each class behind a weak reference.
+    return unpack_lenient_weakvaluedict(cls.__pydantic_parent_namespace__) or {}
 
 
 def _module_namespace(cls: Any) -> Mapping[str, Any]:
@@ -762,10 +768,9 @@ def _names_in(annotation: Any) -> list[str]:
     """
     if isinstance(annotation, (str, ForwardRef)):
         text = annotation if isinstance(annotation, str) else annotation.__forward_arg__
-        try:
-            tree = ast.parse(text, mode="eval")
-        except SyntaxError:
-            return [text]
+        # Pydantic refuses a string that is not an expression when it
+        # creates the class, so the text always parses.
+        tree = ast.parse(text, mode="eval")
         return sorted(
             {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
         )
@@ -775,15 +780,11 @@ def _names_in(annotation: Any) -> list[str]:
 
 def _refresh_fields(cls: Any) -> None:
     """Point the ``ResolvedField`` entries of ``cls`` at its rebuilt model fields."""
-    fields_map = getattr(cls, _FIELDS, None)
-    if fields_map is None:
-        return
+    fields_map = getattr(cls, _FIELDS)
     for fname, finfo in cls.model_fields.items():
         current = fields_map.get(fname)
         if isinstance(current, ResolvedField):
             current._bind(finfo, finfo.annotation)
-        elif current is None:
-            fields_map[fname] = ResolvedField(fname, finfo, finfo.annotation)
 
 
 def _build_deferred_fields(cls: Any, lookup: _NameLookup) -> bool:
@@ -797,7 +798,8 @@ def _build_deferred_fields(cls: Any, lookup: _NameLookup) -> bool:
     for fname in list(deferred_fields(cls)):
         raw = cls.model_fields[fname].annotation
         if all(lookup.knows(cls, name) for name in _names_in(raw)):
-            build_deferred_field(cls, fname, evaluate_annotation(raw, namespace))
+            annotation = evaluate_annotation(cls.__name__, fname, raw, namespace)
+            build_deferred_field(cls, fname, annotation)
             built = True
     return built
 

@@ -91,7 +91,14 @@ same quoted names. When no class has the name, `domain.init()` raises
 `domain.init()` also raises `ConfigurationError` when two registered value
 objects share the name. A quoted name of a registered event, command or other
 element that is not a value object raises `IncorrectUsageError`, because the
-class is not a legal field type. A bare quoted name of a registered entity or
+class is not a legal field type. A quoted name that holds a value other than a
+type, such as a module constant, also raises `IncorrectUsageError`:
+
+```text
+Field `stop` of `Order` is annotated `Stop | MAX_STOPS`, which does not evaluate to a type.
+```
+
+A bare quoted name of a registered entity or
 aggregate stays as written, also when the class's module defines it. With
 `field()`, `domain.init()` raises `IncorrectUsageError` for that name.
 

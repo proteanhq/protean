@@ -2202,16 +2202,27 @@ class _NamespaceReader(_AnnotationReader):
         self._locals = {}
 
 
-def evaluate_annotation(annotation: Any, namespace: Mapping[str, Any]) -> Any:
-    """Return ``annotation`` with each forward reference inside it evaluated in ``namespace``.
+def evaluate_annotation(
+    owner: str, name: str, annotation: Any, namespace: Mapping[str, Any]
+) -> Any:
+    """Return the annotation of field ``name`` of ``owner`` with each forward reference inside it evaluated in ``namespace``.
 
     Raises:
-        NameError: A forward reference does not evaluate, or sits in a form
-            other than a union, ``Annotated[...]`` or a generic.
+        IncorrectUsageError: A forward reference does not evaluate, such as
+            ``"Address | LIMIT"`` where ``LIMIT`` is a number, or sits in a
+            form other than a union, ``Annotated[...]`` or a generic.
     """
     resolved = _resolve_strings(annotation, _NamespaceReader(namespace))
     if resolved is _UNRESOLVED:
-        raise NameError(f"`{annotation!r}` does not evaluate")
+        written = (
+            annotation.__forward_arg__
+            if isinstance(annotation, ForwardRef)
+            else annotation
+        )
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` is annotated `{written}`, "
+            f"which does not evaluate to a type."
+        )
     return resolved
 
 
@@ -2519,8 +2530,6 @@ def build_deferred_field(cls: type, name: str, annotation: Any) -> FieldSpec:
     del vars(cls)[DEFERRED_FIELDS][name]
     resolved = spec.resolve_annotated()
     cls.__annotations__[name] = resolved
-    if name in vars(cls):
-        delattr(cls, name)
     pydantic_fields = getattr(cls, "__pydantic_fields__", None)
     if pydantic_fields is not None:
         pydantic_fields[name] = FieldInfo.from_annotation(resolved)
@@ -3169,8 +3178,6 @@ def _check_spec_default(cls: type, name: str, spec: FieldSpec, annotation: Any) 
         IncorrectUsageError: The default is mutable, callable, an empty ``str``
             the field refuses, or a value the field rejects.
     """
-    if vars(cls).get(FRAMEWORK_BUILT) or not spec._default_is_value:
-        return
     default, validated = _spec_default(spec)
     if default is _UNSET:
         return
