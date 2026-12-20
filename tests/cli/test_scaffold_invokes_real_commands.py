@@ -25,7 +25,10 @@ TEMPLATE = (
     / "domain_template"
 )
 
-pytestmark = pytest.mark.no_test_domain
+pytestmark = [
+    pytest.mark.no_test_domain,
+    pytest.mark.usefixtures("no_git_call_per_rendered_file"),
+]
 
 
 def _real_commands() -> set[str]:

@@ -32,7 +32,10 @@ from tests.support.project_tests import passed_count, project_env, run_tests_in
 
 # Each test generates and starts its own project. The autouse domain fixture would
 # build an unrelated Domain per test.
-pytestmark = pytest.mark.no_test_domain
+pytestmark = [
+    pytest.mark.no_test_domain,
+    pytest.mark.usefixtures("no_git_call_per_rendered_file"),
+]
 
 # Real test files that the tests below copy into a generated project and run.
 _CHECKS = Path(__file__).parent / "project_checks"

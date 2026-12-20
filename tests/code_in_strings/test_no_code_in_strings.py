@@ -44,6 +44,7 @@ import functools
 import textwrap
 from collections.abc import Iterator, Mapping
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -421,19 +422,46 @@ def _python_c_args(call: ast.Call) -> list[ast.expr]:
     return []
 
 
+class _Helper(NamedTuple):
+    """A function with parameters, and the calls in its body."""
+
+    func: ast.FunctionDef | ast.AsyncFunctionDef
+    positional: tuple[str, ...]
+    params: frozenset[str]
+    calls: list[ast.Call]
+
+
+def _helpers(modules: list[_Module]) -> Iterator[_Helper]:
+    for module in modules:
+        for func, is_method in module.functions():
+            arguments = func.args
+            params = frozenset(
+                a.arg
+                for a in [
+                    *arguments.posonlyargs,
+                    *arguments.args,
+                    *arguments.kwonlyargs,
+                ]
+            )
+            if params:
+                calls = [node for node in ast.walk(func) if isinstance(node, ast.Call)]
+                yield _Helper(func, _positional(func, is_method), params, calls)
+
+
 def _helper_sinks(modules: list[_Module]) -> dict[str, set[_Sink]]:
     """Map each helper name to the parameters it writes or runs, followed to a fixed point."""
+    helpers = list(_helpers(modules))
     found: dict[ast.AST, tuple[str, _Sink]] = {}
     changed = True
     while changed:
         changed = False
         sinks = _by_name(found)
-        for module in modules:
-            for func, is_method in module.functions():
-                names = _params_run_by(func, sinks)
-                if names and (func not in found or found[func][1][1] != names):
-                    found[func] = (func.name, (_positional(func, is_method), names))
-                    changed = True
+        for helper in helpers:
+            func = helper.func
+            names = _params_run_by(helper, sinks)
+            if names and (func not in found or found[func][1][1] != names):
+                found[func] = (func.name, (helper.positional, names))
+                changed = True
     return _by_name(found)
 
 
@@ -451,21 +479,14 @@ def _positional(
     return tuple(params[1:] if is_method else params)
 
 
-def _params_run_by(
-    func: ast.FunctionDef | ast.AsyncFunctionDef, sinks: dict[str, set[_Sink]]
-) -> frozenset[str]:
-    """Return the names of the parameters that ``func`` writes or runs."""
-    arguments = func.args
-    params = {
-        a.arg for a in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]
-    }
-    calls = (node for node in ast.walk(func) if isinstance(node, ast.Call))
+def _params_run_by(helper: _Helper, sinks: dict[str, set[_Sink]]) -> frozenset[str]:
+    """Return the names of the parameters that ``helper`` writes or runs."""
     return frozenset(
         sub.id
-        for call in calls
+        for call in helper.calls
         for arg in _run_args(call, sinks)
         for sub in ast.walk(arg)
-        if isinstance(sub, ast.Name) and sub.id in params
+        if isinstance(sub, ast.Name) and sub.id in helper.params
     )
 
 
