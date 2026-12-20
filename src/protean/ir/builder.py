@@ -867,10 +867,12 @@ class IRBuilder:
     def _single_value_object(python_type: Any) -> type | None:
         """Return the value object class ``python_type`` names on its own, if any.
 
-        The check strips ``Annotated`` wrappers and ``None`` union members. Any
-        other type, including a union with a second non-``None`` member, returns
-        ``None``.
+        The check strips ``type`` statements, ``Annotated`` wrappers and ``None``
+        union members. Any other type, including a union with a second
+        non-``None`` member, returns ``None``.
         """
+        if isinstance(python_type, typing.TypeAliasType):
+            return IRBuilder._single_value_object(python_type.__value__)
         if typing.get_origin(python_type) is typing.Annotated:
             return IRBuilder._single_value_object(typing.get_args(python_type)[0])
         origin = typing.get_origin(python_type)
@@ -1112,7 +1114,7 @@ class IRBuilder:
 
     @staticmethod
     def _unwrap_type(python_type: type | None) -> type | None:
-        """Return the base concrete type under a union, ``Literal`` or ``Annotated``."""
+        """Return the base concrete type under a ``type`` statement, a union, ``Literal`` or ``Annotated``."""
         return ir_mapping.unwrap_type(python_type)
 
     @staticmethod

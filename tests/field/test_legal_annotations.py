@@ -192,6 +192,9 @@ LEGAL = [
     dict[str, int | None],
     list[LineItem],
     list[Money],
+    SkuAlias,
+    SkuAlias | None,
+    list[SkuAlias],
     Optional[int],  # noqa: UP045 - Optional is the case under test
     typing.List[int],  # noqa: UP006 - typing.List is the case under test
     typing.List[Any],  # noqa: UP006 - typing.List is the case under test
@@ -244,8 +247,6 @@ REFUSED = [
     (SkuType, "Write the base type, `str`"),
     (Sku, "legal field type. Declare a value object"),
     (IPv4Address, "legal field type. Declare a value object"),
-    (SkuAlias, "Write the alias's value, `str`"),
-    (list[SkuAlias], "Write the alias's value, `str`"),
     (Annotated[int, Field(gt=0)], "`field(...)`"),
     (Annotated[str, Field(max_length=10)], "`field(...)`"),
     (Annotated[float, Field(le=INF)], "`field(...)`"),
@@ -304,6 +305,15 @@ REFUSED = [
     (dataclasses.InitVar[int], "Write the type, `int`, without `InitVar`."),
     (Self, "legal field type. Write the type the field holds."),
     (Many[int], "Write the alias's value, `list[T]`, on the field."),
+    (Many, "Write the alias's value, `list[T]`, on the field."),
+    (
+        list[SkuAlias | None],
+        (
+            "Use the shared type `SkuAlias` alone, with `| None`, as the item of "
+            "a `list` or a `set`, or as the value of a `dict`, in a field the "
+            "element class declares."
+        ),
+    ),
     (
         Annotated[tuple[int, int], _ValueObjectFromDict()],
         "`list[T]`, or declare a value object for a fixed set",

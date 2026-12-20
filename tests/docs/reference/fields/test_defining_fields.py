@@ -160,3 +160,38 @@ def test_enum_and_uuid_fields_hold_the_member_and_a_uuid():
     assert data["tracking_ref"] == "6f1c1f3e-2b4a-4c55-9a0e-3d2b7f9c8e10"
     assert json.loads(json.dumps(data))["status"] == "packed"
     assert set(exc.value.messages) == {"priority", "tracking_ref"}
+
+
+def test_shared_types_carry_their_options_to_each_field():
+    example = load_example(
+        "guides/domain-definition/fields/defining-fields/008/domain.py"
+    )
+
+    with example.domain.domain_context():
+        order = example.Order(
+            order_id="ORD-1",
+            buyer_email="ann@example.com",
+            approver_email="bob@acme.com",
+            cc=["carl@example.com"],
+        )
+        with pytest.raises(ValidationError) as exc:
+            example.Order(
+                order_id="ORD-" + "1" * 12,
+                buyer_email="a" * 255,
+                approver_email="bob@example.com",
+                cc=["a" * 255],
+            )
+
+    fields = declared_fields(example.Order)
+    assert order.approver_email == "bob@acme.com"
+    assert fields["order_id"].identifier is True
+    assert "id" not in fields
+    assert fields["buyer_email"].max_length == 254
+    assert set(exc.value.messages) == {
+        "order_id",
+        "buyer_email",
+        "approver_email",
+        "cc",
+    }
+    assert exc.value.messages["approver_email"] == ["Use an acme.com address"]
+    assert exc.value.messages["cc"][0].startswith("item 0: ")

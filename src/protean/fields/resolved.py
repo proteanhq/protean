@@ -140,7 +140,13 @@ class ResolvedField:
                 item = typing.get_args(item)[0]
             return item
         if origin is dict:
-            return type_args[1] if len(type_args) == 2 else None
+            if len(type_args) != 2:
+                return None
+            value: type = type_args[1]
+            # A shared item type's options sit on each value, as on a list item.
+            if typing.get_origin(value) is typing.Annotated:
+                value = typing.get_args(value)[0]
+            return value
         return None
 
     def as_dict(self, value: Any) -> Any:
@@ -382,25 +388,33 @@ def convert_pydantic_errors(
     ``flatten_field_messages`` turns a dict that a field validator raised into dotted
     keys under the field. When ``model`` is the class that raised, an error that
     Pydantic locates inside an item of a list or set field names the item, as in
-    ``item 1: ...``. A field validator's error, such as the boolean check on a
+    ``item 1: ...``, and one inside a dict value names its key, as in
+    ``item 'k': ...``. A field validator's error, such as the boolean check on a
     ``list[int]``, sits on the whole field and names no item.
     """
     return pydantic_errors_and_codes(exc, model)[0]
 
 
 def _item_prefix(error: Any, model: type | None) -> str:
-    """Return the name of the list or set item an error sits in, as ``item <name>: ``.
+    """Return the name of the list item, set item or dict value an error sits in, as ``item <name>: ``.
 
     A list item is named by its position. A set item is named by its value in
     ``repr`` form, because Pydantic's position for a set item changes between runs.
+    A dict value is named by its key in ``repr`` form. An error on a dict key
+    names no item.
     """
     loc = error["loc"]
-    if model is None or len(loc) < 2 or not isinstance(loc[1], int):
+    if model is None or len(loc) < 2:
         return ""
     finfo = getattr(model, "model_fields", {}).get(loc[0])
     if finfo is None:
         return ""
     origin = typing.get_origin(_sole_member(finfo.annotation))
+    if origin is dict:
+        # Pydantic locates an error on a key after the key, under ``[key]``.
+        return "" if loc[2:3] == ("[key]",) else f"item {loc[1]!r}: "
+    if not isinstance(loc[1], int):
+        return ""
     if origin is list:
         return f"item {loc[1]}: "
     if origin is set and len(loc) == 2:
@@ -460,7 +474,15 @@ def pydantic_errors_and_codes(
                 codes.extend(cause.codes)
             continue
         if isinstance(cause, _FieldValidatorError):
-            merge_field_messages(errors, flatten_field_messages(field, cause.messages))
+            prefix = _item_prefix(error, model)
+            messages = flatten_field_messages(field, cause.messages)
+            merge_field_messages(
+                errors,
+                {
+                    key: [prefix + message for message in texts]
+                    for key, texts in messages.items()
+                },
+            )
             codes.extend(cause.codes)
             continue
         msg = error["msg"]

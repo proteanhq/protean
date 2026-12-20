@@ -92,7 +92,9 @@ that may be empty, and `HasMany` for child entities.
 An error that Pydantic reports on a list or set item names the item at the
 start of its message. A list item is named by its position, as in
 `item 1: String should have at least 1 character`. A set item is named by its
-value, as in `item '': String should have at least 1 character`. A field
+value, as in `item '': String should have at least 1 character`. A dict value
+is named by its key, as in `item 'home': String should have at least 1
+character`. A field
 validator's error, such as the boolean check on a `list[int]`, sits on the
 whole field and names no item.
 
@@ -155,6 +157,94 @@ has a positional or keyword parameter with no default. A function that takes
 only `*args` or `**kwargs` passes. Protean never calls the factory at class
 creation. It validates the factory's return value when it builds an instance.
 
+## Shared field types
+
+A `type` statement declares a field type that several fields share. Its value
+is `Annotated[T, field(...)]`, where `T` is a type that `field()` takes. The
+highlighted lines declare three shared types:
+
+```python hl_lines="14-16"
+--8<-- "guides/domain-definition/fields/defining-fields/008/domain.py:full"
+```
+
+Protean replaces the shared type with its value when it creates the class.
+`buyer_email: Email` declares the same field as
+`buyer_email: str = field(max_length=254)`. The field's `FieldSpec` in
+`__protean_field_meta__` holds the shared type's name in `shared_type`. A
+collection field holds its item's shared type name in `content_shared_type`. A `type` statement with no `field()`, such as
+`type CustomerId = str`, declares the plain type.
+
+A field can use a shared type in these positions:
+
+- alone, as in `buyer_email: Email`,
+- with `| None`, as in `approver_email: WorkEmail | None = None`,
+- as the item of a `list` or `set`, as in `cc: list[Email]`,
+- as the value of a `dict` with `str` keys, as in `contacts: dict[str, Email]`.
+
+A shared type in any other position, such as `list[Email | None]`, raises
+`IncorrectUsageError`.
+
+Declare each shared type before the class that uses it. Under
+`from __future__ import annotations`, a shared type declared after the class
+skips the field reader. Protean then raises `IncorrectUsageError` when
+Pydantic first builds the class, such as at the first instance.
+
+A collection item takes the options of its shared type. The collection field
+takes the options of its own `field()`, so `field(default_factory=list)` on
+`cc` gives each order its own list.
+
+### Combining options
+
+The field's own `field()` adds to the options of its shared type.
+`order_id: OrderId = field(identifier=True)` declares an identifier with a
+`max_length` of 12. A plain default, as in `approver_email: WorkEmail | None =
+None`, sets the field's default.
+
+Each option takes its value from one place, with two exceptions:
+
+| Option | When the shared type and the field both set it |
+|---|---|
+| `validators` | The field runs the shared type's validators, then its own. |
+| `error_messages` | The field's text for a key replaces the shared type's text. The other keys keep the shared type's text. |
+| any other option | Protean raises `IncorrectUsageError`. |
+
+A shared type can be built from another shared type, as `WorkEmail` is built
+from `Email`. The same rules combine the inner type's options with the outer
+type's options. The inner type's validators run first. For an
+`error_messages` key that both types set, the outer type's text wins. Two
+shared types that both
+set `max_length` raise `IncorrectUsageError`. A shared type built from itself
+also raises `IncorrectUsageError`.
+
+### Options a shared type cannot set
+
+These options describe one field, so only the field's own `field()` sets
+them: `identifier`, `unique`, `transitions`, `frozen`, `init`,
+`renamed_from`, `deprecated`, `default` and `default_factory`. A shared type
+whose `field()` passes one of them raises `IncorrectUsageError`, also when
+it passes the option's default value, as in `field(init=True)`. The message
+names the field, the shared type and the option. A shared type holds at most
+one `field()` call.
+
+A field that a field function declares, such as `buyer_email: Email =
+String()`, takes no options from its shared type. When the shared type holds
+a `field()` call, Protean raises `IncorrectUsageError`. When it holds none,
+as `type CustomerId = str` does, the field builds from its field function, and its `FieldSpec` holds `None` in
+`shared_type`.
+
+### `field()` inside `Annotated` on a field
+
+`field()` declares a shared type only inside a `type` statement. A field
+annotated `Annotated[str, field(max_length=8)]` raises
+`IncorrectUsageError`. So does an alias assigned with `=`, such as
+`OrderId = Annotated[str, field(max_length=8)]`, and a `field()` call inside
+the item of a collection. The message gives the two forms to write: the plain
+type with `= field(...)` after it, or a `type` statement.
+
+A generic `type` statement, such as `type Many[T] = list[T]`, is not a shared
+type. Protean refuses it as it refuses any other annotation outside the
+[legal field types](#legal-field-types).
+
 ## Legal field types
 
 Protean checks the type annotation of each field when it creates the class. A
@@ -167,6 +257,8 @@ field's type is one of these:
 - an entity class,
 - `list[T]`, `set[T]` or `dict[str, T]`, with an item type that follows the
   item rules below,
+- a shared type, in the positions that
+  [Shared field types](#shared-field-types) lists,
 - a free-form JSON form: `dict[str, Any]`, `list[Any]`, `list[dict[str, Any]]`
   or `dict[str, Any] | list[Any]`.
 
@@ -207,7 +299,8 @@ names the class, the field and the form to write:
 | a Pydantic type, such as `EmailStr` or `HttpUrl` | `str` |
 | `NewType("Sku", str)` | the base type, `str` |
 | a plain class | a value object |
-| a `type` statement alias, such as `type Sku = str` | the alias's value, written on the field |
+| a generic `type` statement alias, such as `type Many[T] = list[T]` | the alias's value, written on the field |
+| a shared type in another position, such as <code>list[Email &#124; None]</code> | the shared type alone, with <code>&#124; None</code>, as a `list` or `set` item, or as a `dict` value |
 | `Annotated[T, ...]` on a legal type `T`, with any metadata such as a Pydantic `Field(...)`, a constrained type such as `conint(gt=0)`, or a `= Field(...)` default | the plain type with `field(...)`, or a field function such as `String(max_length=50)` |
 | a collection inside a collection | a value object |
 | `dict[int, T]` | `dict[str, T]` |

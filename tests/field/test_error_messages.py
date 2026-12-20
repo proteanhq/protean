@@ -387,7 +387,10 @@ class TestCollectionCounts:
         }
         assert messages(Collections, plain_attributes={"a": "x"}) == {
             "plain_attributes": [
-                "Input should be a valid integer, unable to parse string as an integer"
+                (
+                    "item 'a': Input should be a valid integer, unable to parse "
+                    "string as an integer"
+                )
             ]
         }
 
@@ -676,7 +679,7 @@ class TestClassCreation:
 class TestReviewedPaths:
     def test_none_inside_a_dict_takes_the_type_text(self):
         assert messages(Ledger, counts={"a": None}, labels={"a"}, payload={"a": 1}) == {
-            "counts": ["Counts are numbers"]
+            "counts": ["item 'a': Counts are numbers"]
         }
 
     def test_each_failing_dict_value_keeps_its_type_text(self):
@@ -686,7 +689,7 @@ class TestReviewedPaths:
             "payload": {"a": 1},
         }
         assert messages(Ledger, **values) == {
-            "counts": ["Counts are numbers", "Counts are numbers"]
+            "counts": ["item 'a': Counts are numbers", "item 'b': Counts are numbers"]
         }
 
     def test_an_empty_dict(self):

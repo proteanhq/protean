@@ -195,3 +195,17 @@ def test_person_name_is_persisted_as_full_name():
         loaded = repo.get(person.id)
 
     assert loaded.name == "Jane Doe"
+
+
+def test_customer_and_supplier_share_the_email_type():
+    example = load_example("guides/domain-definition/fields/011/domain.py")
+
+    with example.domain.domain_context():
+        customer = example.Customer(email="ann@example.com")
+        with pytest.raises(ValidationError) as exc:
+            example.Supplier(contact_email="a" * 255)
+
+    assert customer.billing_email is None
+    assert declared_fields(example.Customer)["email"].max_length == 254
+    assert declared_fields(example.Supplier)["contact_email"].unique is True
+    assert "contact_email" in exc.value.messages
