@@ -17,7 +17,8 @@ Options:
 - `-c, --category [CORE|EVENTSTORE|DATABASE|BROKER|COVERAGE|FULL|PR]`: Specifies which category of tests to run
 - `-n, --workers TEXT`: Worker processes for the core suite in `CORE` and `PR`, and for the tests that need no service in `FULL` and `COVERAGE`. The value is a number, `auto`, or `logical` (the default, one per logical CPU). `0` runs them in one process. You can also set it with the `PROTEAN_TEST_WORKERS` environment variable.
 - `-a, --adapter TEXT`: `PR` only. An adapter, or a group of adapters, from `tests/adapters.toml` to run. Repeat it for more. Without it, `PR` runs the adapters every pull request runs; with it, only the ones you name.
-- `--no-core`, `--no-adapters`: `PR` only. Skip the core suite, or the adapter suites (not both).
+- `--no-core`: `PR` and `FULL` only. Skip the core suite in `PR`, and the tests that need no service in `FULL`.
+- `--no-adapters`: `PR` only. Skip the adapter suites. `PR` rejects it together with `--no-core`.
 - `--no-coverage`: `FULL` only. Run the suites without measuring coverage, and write no coverage data or report.
 
 Categories:
@@ -797,8 +798,8 @@ run keeps the usual order too, because `tests/conftest.py` sets
 Protean's CI runs in three lanes, so a pull request's cost follows the size of the change rather than the number of adapters:
 
 - **Pull request.** Lint, mypy, and the DX pack. The in-memory core suite on 3.12, 3.13, and 3.14 (the 3.14 leg at the lowest supported dependency versions). The `Adapters` check: PostgreSQL and Redis on every pull request, plus each adapter whose files the pull request changes. `tests/adapters.toml` lists every adapter, its paths, and the services it needs; a test fails if an adapter module is missing from it. The `Coverage` job combines the core and adapter coverage into one upload, and Codecov's `codecov/patch` check requires 96% of the changed lines to be covered.
-- **Push to `main`.** The same, plus the full adapter suite (`protean test -c FULL`) on 3.14, which uploads `main`'s coverage and enforces the 94% project floor. A red run opens or updates a `ci-failure` issue.
-- **Nightly.** The full adapter suite on every Python version, including the 3.15 prerelease (non-blocking). A red run opens or updates the same `ci-failure` issue.
+- **Push to `main`.** Lint, mypy, the DX pack and the core suite, plus the tests that need a service, for every adapter on 3.14 (`protean test -c FULL --no-core`). The `Coverage` job combines their coverage with the 3.14 core leg's, uploads it as `main`'s coverage and enforces the 94% project floor. A red run opens or updates a `ci-failure` issue.
+- **Nightly.** The full suite (`protean test -c FULL`) on every Python version, including the 3.15 prerelease (non-blocking). A red run opens or updates the same `ci-failure` issue.
 
 Pull requests cannot be merged until the required checks pass. The checks run the tests on every supported Python version, catch regressions, and keep code coverage high.
 

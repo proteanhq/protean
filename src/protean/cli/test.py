@@ -114,8 +114,8 @@ BROKER_ADAPTERS = {"REDIS": "redis", "INLINE": "inline", "REDIS_PUBSUB": "redis_
 
 # The two suites of FULL's first phase, split by the suite's own
 # ``--service-tests`` option (tests/conftest.py). The in-memory suite needs no
-# service, so it can spread over every CPU. The services suite stays in one
-# process, because its tests share databases, Redis keys and indexes.
+# service, so it can spread over every CPU by file. The services suite keeps the
+# tests of one server in one process, because they share its data.
 FULL_MATRIX_IN_MEMORY = "Full Matrix: in-memory"
 FULL_MATRIX_SERVICES = "Full Matrix: services"
 FULL_MATRIX_SUITES = (FULL_MATRIX_IN_MEMORY, FULL_MATRIX_SERVICES)
@@ -241,25 +241,27 @@ class TestRunner:
                 path.write_text(html, encoding="utf-8")
 
     def generate_test_suites(
-        self, workers: str = DEFAULT_CORE_WORKERS
+        self, workers: str = DEFAULT_CORE_WORKERS, core: bool = True
     ) -> list[TestSuite]:
         """Build every suite of the full test run.
 
         ``workers`` spreads each part of the full matrix over that many
-        processes. ``"0"`` runs each in one process.
+        processes. ``"0"`` runs each in one process. With ``core`` false, the
+        tests that need no service are left out.
         """
         suites = []
 
         matrix_flags = TEST_CONFIGS["full_matrix_flags"]
-        in_memory_cmd = self.build_coverage_command(
-            [
-                *self.build_core_command(workers),
-                "--service-tests=none",
-                *matrix_flags,
-                "tests",
-            ]
-        )
-        suites.append(TestSuite(FULL_MATRIX_IN_MEMORY, in_memory_cmd))
+        if core:
+            in_memory_cmd = self.build_coverage_command(
+                [
+                    *self.build_core_command(workers),
+                    "--service-tests=none",
+                    *matrix_flags,
+                    "tests",
+                ]
+            )
+            suites.append(TestSuite(FULL_MATRIX_IN_MEMORY, in_memory_cmd))
         services_cmd = self.build_coverage_command(
             [
                 # tests/conftest.py groups the tests that share a server.
@@ -514,15 +516,18 @@ class TestRunner:
                     self.track_exit_code(1)
 
     def run_full_suite(
-        self, sequential: bool = False, workers: str = DEFAULT_CORE_WORKERS
+        self,
+        sequential: bool = False,
+        workers: str = DEFAULT_CORE_WORKERS,
+        core: bool = True,
     ) -> int:
-        """Run the complete test suite.
+        """Run the complete test suite, or only its service tests without ``core``.
 
         By default the full-matrix suites run first, and the remaining suites
         then run in parallel. With ``sequential``, every suite runs one after
         another, each in one process, whatever ``workers`` says.
         """
-        suites = self.generate_test_suites("0" if sequential else workers)
+        suites = self.generate_test_suites("0" if sequential else workers, core)
 
         if sequential:
             return self.run_test_suites_sequentially(suites)
@@ -1166,7 +1171,13 @@ def test(
     ] = None,
     no_core: Annotated[
         bool,
-        typer.Option("--no-core", help="PR category only: skip the CORE suite."),
+        typer.Option(
+            "--no-core",
+            help=(
+                "PR and FULL categories only: skip the CORE suite in PR, and the "
+                "tests that need no service in FULL."
+            ),
+        ),
     ] = False,
     no_adapters: Annotated[
         bool,
@@ -1208,7 +1219,7 @@ def test(
 
         case "FULL":
             exit_code = runner.run_full_suite(
-                sequential, _core_workers(sequential, workers)
+                sequential, _core_workers(sequential, workers), core=not no_core
             )
 
         case "COVERAGE":
