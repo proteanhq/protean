@@ -41,6 +41,7 @@ from protean.server.subscription_status import SubscriptionStatus
 from protean.utils import fqn
 from protean.utils.mixins import handle
 from tests.shared import FrozenClock
+from tests.support.waiting import wait_for_event
 
 
 async def _readiness(engine, **kwargs):
@@ -899,10 +900,10 @@ class TestSubscriptionHealthBlock:
 @pytest.mark.no_test_domain
 class TestSubscriptionBlockRefresher:
     def _blocking_collector(self, started, release):
-        """Return a collector that sets *started*, then blocks until *release* is set."""
+        """Return a collector that calls *started*, then blocks until *release* is set."""
 
         def _collect(_domain):
-            started.set()
+            started()
             release.wait(timeout=10)
             return [_status("orders-handler", lag=1, status="lagging")]
 
@@ -942,7 +943,12 @@ class TestSubscriptionBlockRefresher:
     async def test_a_hung_collection_cannot_delay_a_probe(self):
         domain = Domain(name="Test")
         domain.init(traverse=False)
-        collecting, release = threading.Event(), threading.Event()
+        collecting, release = asyncio.Event(), threading.Event()
+        loop = asyncio.get_running_loop()
+
+        def started():  # called on the collector's thread
+            loop.call_soon_threadsafe(collecting.set)
+
         try:
             with domain.domain_context():
                 engine = Engine(domain, test_mode=True)
@@ -950,14 +956,16 @@ class TestSubscriptionBlockRefresher:
 
                 with patch(
                     "protean.server.health.collect_subscription_statuses",
-                    side_effect=self._blocking_collector(collecting, release),
+                    side_effect=self._blocking_collector(started, release),
                 ):
-                    await refresher.start()
-                    await asyncio.to_thread(collecting.wait)
+                    # One refresh ends when it fails. The loop that ``start``
+                    # runs would retry forever.
+                    refresher._task = asyncio.create_task(refresher._refresh_once())
+                    await wait_for_event(collecting, refresher._task)
 
-                    started = time.monotonic()
+                    before = time.monotonic()
                     result = await _check_readiness(engine, refresher.block)
-                    elapsed = time.monotonic() - started
+                    elapsed = time.monotonic() - before
 
                     await refresher.stop()
 

@@ -24,6 +24,7 @@ from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 from protean.utils.telemetry import _DOMAIN_METRICS_KEY
 from tests.server.test_trace_correlation import RecordingRedis, _attach_recording_redis
+from tests.support.waiting import wait_for_event
 
 _METRIC = "protean.subscription.circuit_breaker.state"
 
@@ -244,7 +245,8 @@ class TestCircuitBreakerOpens:
         sub.circuit_opened_at = time.monotonic()  # full window ahead, no probe
 
         task = asyncio.create_task(sub.poll())
-        await came_back.wait()  # the loop came back to the gate after a skip
+        # The loop came back to the gate after a skip.
+        await wait_for_event(came_back, task)
         task.cancel()
         await task  # poll() swallows CancelledError and returns
 

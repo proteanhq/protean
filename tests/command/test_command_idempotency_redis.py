@@ -183,17 +183,20 @@ class TestAsyncDuplication:
         assert len(messages) == 1
 
 
+TTL_SECONDS = 30
+
+
 def _expire(domain, idempotency_key: str) -> None:
-    """Expire the stored outcome now, after checking that its TTL is one second."""
+    """Expire the stored outcome now, after checking that it has the test's TTL."""
     store = domain.idempotency_store
     key = store._key(idempotency_key)
-    assert 0 < store._redis.pttl(key) <= 1000
+    assert 0 < store._redis.ttl(key) <= TTL_SECONDS
     store._redis.pexpire(key, 0)
 
 
 class TestFailureRecovery:
     def test_failed_sync_processing_allows_retry(self, test_domain):
-        test_domain.config["idempotency"]["error_ttl"] = 1
+        test_domain.config["idempotency"]["error_ttl"] = TTL_SECONDS
         test_domain._idempotency_store = None
 
         activate_fail_once["should_fail"] = True
@@ -220,7 +223,7 @@ class TestFailureRecovery:
 
 class TestTTLExpiry:
     def test_idempotency_store_ttl_expiry(self, test_domain):
-        test_domain.config["idempotency"]["ttl"] = 1
+        test_domain.config["idempotency"]["ttl"] = TTL_SECONDS
         test_domain._idempotency_store = None
 
         identifier = str(uuid4())
@@ -265,7 +268,7 @@ class TestFullFlowIntegration:
         assert len(messages) == 1
 
     def test_full_flow_failed_then_retry(self, test_domain):
-        test_domain.config["idempotency"]["error_ttl"] = 1
+        test_domain.config["idempotency"]["error_ttl"] = TTL_SECONDS
         test_domain._idempotency_store = None
 
         update_email_fail_flag["should_fail"] = True
