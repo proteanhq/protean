@@ -696,7 +696,11 @@ class _NameLookup:
 
     def is_associated(self, name: str) -> bool:
         """Return whether ``name`` names a registered entity or aggregate and no registered value object."""
-        return name in self.associated and name not in self.unique
+        return (
+            name in self.associated
+            and name not in self.unique
+            and name not in self.shared
+        )
 
     def knows(self, cls: Any, name: str) -> bool:
         """Return whether ``name`` resolves to exactly one object for ``cls``."""
