@@ -345,7 +345,7 @@ class TestCLICommands:
                 standalone_mode=False,
             )
 
-            mock_instance.run_full_suite.assert_called_once_with(True, "0")
+            mock_instance.run_full_suite.assert_called_once_with(True, "0", core=True)
 
     def test_coverage_with_diff_report(self, cli_runner):
         with patch("protean.cli.test.TestRunner") as mock_runner_class:
@@ -665,6 +665,26 @@ class TestFullMatrixSplit:
 
         assert "-n" not in cmd
 
+    @pytest.mark.parametrize("extra", [[], ["--sequential"]])
+    def test_full_without_core_leaves_out_only_the_in_memory_suite(
+        self, cli_runner, extra
+    ):
+        def commands(*args: str) -> list[list[str]]:
+            with patch(
+                "protean.cli.test.TestRunner.run_command", return_value=0
+            ) as run:
+                result = cli_runner.invoke(
+                    app, ["test", "-c", "FULL", *extra, *args], standalone_mode=False
+                )
+            assert result.exit_code == 0
+            return sorted(call.args[0] for call in run.call_args_list)
+
+        everything = commands()
+        in_memory = [cmd for cmd in everything if "--service-tests=none" in cmd]
+
+        assert len(in_memory) == 1
+        assert commands("--no-core") == [c for c in everything if c not in in_memory]
+
     def test_services_suite_spreads_the_service_tests_by_group(self):
         cmd = self._suites("4")[FULL_MATRIX_SERVICES].command
 
@@ -867,8 +887,10 @@ class TestFullMatrixSplit:
                 app, ["test", "--category", category, *args], standalone_mode=False
             )
 
-            mock_instance.run_full_suite.assert_called_once_with(
-                args == ["--sequential"], workers
+            mock_instance.run_full_suite.assert_called_once()
+            assert mock_instance.run_full_suite.call_args.args == (
+                args == ["--sequential"],
+                workers,
             )
 
 

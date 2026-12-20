@@ -229,8 +229,9 @@ missing pre-commit hook, a `--no-verify`, or a web edit:
 3. **Test suite**: the in-memory core suite (`protean test`) on every stable
    Python version, and the `Adapters` check: PostgreSQL and Redis always, plus
    each adapter whose files the pull request changes (`tests/adapters.toml`).
-   A push to `main` runs the full adapter suite (`protean test -c FULL`) on the
-   newest stable Python, and the nightly run extends it to every version.
+   A push to `main` runs the core suite and every adapter's tests
+   (`protean test -c FULL --no-core`) on the newest stable Python, and the
+   nightly run extends the full suite to every version.
 4. **Coverage**: Codecov requires 96% of a pull request's changed lines to be
    covered (`codecov/patch`). The overall floor of 94%
    (`coverage report --fail-under=94`) is enforced on every push to `main`,

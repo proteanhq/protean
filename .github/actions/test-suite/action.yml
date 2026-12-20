@@ -21,24 +21,12 @@ inputs:
     description: "'highest' uses the locked latest-compatible versions; 'lowest-direct' re-resolves declared dependencies to their floor and exports UV_RESOLUTION=lowest-direct for the rest of the job, so any uv command in a later caller step also resolves at the floors."
     required: false
     default: "highest"
-  enforce-coverage:
-    description: "'true' fails the run if coverage drops below the project floor. Only meaningful for a FULL leg."
-    required: false
-    default: "false"
-  upload-coverage:
-    description: "'true' uploads coverage to Codecov. Only meaningful for a FULL leg."
-    required: false
-    default: "false"
-  codecov-token:
-    description: "Codecov upload token (required only when upload-coverage is 'true')."
-    required: false
-    default: ""
   services:
     description: "Space-separated service containers to start for a non-FULL leg (names as in tests/adapters.toml). A FULL leg starts all of them."
     required: false
     default: ""
   test-args:
-    description: "Arguments for `protean test`, replacing the CORE or `-c FULL` default. The PR lane passes `-c PR ...`, and the nightly passes `-c FULL --no-coverage`."
+    description: "Arguments for `protean test`, replacing the CORE or `-c FULL` default. A leg measured for coverage passes `-c PR ...` or `-c FULL --no-core`, and the nightly passes `-c FULL --no-coverage`."
     required: false
     default: ""
   coverage-artifact:
@@ -326,12 +314,10 @@ runs:
       run: uv sync --all-extras --all-groups --no-group mutation
 
     - name: Tests
-      # FULL runs the adapter suite against the service containers, in one
-      # process. CORE and floors run the fast in-memory suite, spread over the
-      # runner's CPUs with pytest-xdist (the POSTGRES/etc. env below is simply
-      # unused there). Both runs include tests/ext, the mypy plugin tests.
-      # `test-args` replaces both: the PR lane passes `-c PR ...`, and the
-      # nightly passes `-c FULL --no-coverage`.
+      # FULL runs the adapter suite against the service containers. CORE and
+      # floors run the fast in-memory suite (the POSTGRES/etc. env below is
+      # simply unused there). Both spread over the runner's CPUs with
+      # pytest-xdist. `test-args` replaces both.
       shell: bash
       env:
         POSTGRES_PASSWORD: postgres
@@ -352,9 +338,9 @@ runs:
         MARIADB_HOST: localhost
       run: uv run protean test ${{ inputs.test-args != '' && inputs.test-args || (inputs.full == 'true' && '-c FULL' || '') }}
 
-    # The PR lane's legs each keep their coverage data, and ci.yml's `Coverage`
-    # job combines them into one upload. Saved even when tests fail (`-c PR`
-    # then leaves the raw `.coverage.*` files uncombined), so partial coverage
+    # The legs measured for coverage each keep their data, and ci.yml's `Coverage`
+    # job combines them into one upload. Saved even when tests fail (the raw
+    # `.coverage.*` files are then left uncombined), so partial coverage
     # still reaches Codecov. Kept for 7 days so a stuck Codecov check can be
     # fixed by re-running only the `Coverage` job, which needs these files.
     - name: Save coverage data
@@ -366,24 +352,3 @@ runs:
         include-hidden-files: true
         if-no-files-found: error
         retention-days: 7
-
-    # Project coverage floor. `protean test -c FULL` already ran `coverage
-    # combine`, so the merged `.coverage` exists; re-report it with a hard
-    # threshold so a change that drops overall coverage fails. `success() &&`
-    # keeps it from running after the Tests step failed (no merged `.coverage`).
-    - name: Enforce coverage floor
-      if: ${{ success() && inputs.enforce-coverage == 'true' }}
-      shell: bash
-      run: uv run coverage report --fail-under=94
-
-    # Upload from the FULL leg even when tests fail, so partial coverage is
-    # visible; skip only on cancellation. `fail_ci_if_error` makes a rejected
-    # upload (missing/invalid token, Codecov outage) fail this leg instead of
-    # silently leaving the required `codecov/patch` check unreported.
-    - name: CodeCOV
-      if: ${{ !cancelled() && inputs.upload-coverage == 'true' }}
-      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-      with:
-        files: coverage.xml
-        token: ${{ inputs.codecov-token }}
-        fail_ci_if_error: true
