@@ -27,7 +27,11 @@ from protean import (
     ValueObject,
 )
 from protean.core.value_object import value_object_from_entity
-from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.exceptions import (
+    ConfigurationError,
+    IncorrectUsageError,
+    ValidationError,
+)
 from protean.fields import (
     Boolean,
     Date,
@@ -845,22 +849,6 @@ class TestFieldCallRefusals:
 
         assert "`name`" in str(exc_info.value)
 
-    def test_value_object_annotation(self):
-        with pytest.raises(IncorrectUsageError) as exc_info:
-
-            class Customer(Aggregate):
-                address: Address = field()
-
-        message = str(exc_info.value)
-        assert "`address`" in message
-        assert "Address" in message
-
-    def test_value_object_annotation_in_a_list(self):
-        with pytest.raises(IncorrectUsageError, match="`addresses`"):
-
-            class Customer(Aggregate):
-                addresses: list[Address] = field(default_factory=list)
-
     def test_classvar_annotation(self):
         with pytest.raises(IncorrectUsageError, match="`limit`"):
 
@@ -879,15 +867,11 @@ class TestFieldCallRefusals:
             class Customer(Aggregate):
                 _cache: int = field()
 
-    @pytest.mark.parametrize(
-        "annotation", [tuple[Address, ...], set[Address]], ids=["tuple", "set"]
-    )
-    def test_value_object_annotation_in_a_tuple_or_set(self, annotation):
+    def test_value_object_annotation_in_a_tuple(self):
         with pytest.raises(IncorrectUsageError, match="`addresses`"):
 
             class Customer(Aggregate):
-                __annotations__ = {"addresses": annotation}
-                addresses = field()
+                addresses: tuple[Address, ...] = field()
 
     def test_aggregate_annotation_names_an_aggregate(self):
         with pytest.raises(IncorrectUsageError, match="an aggregate"):
@@ -1118,9 +1102,17 @@ class TestDeferredAnnotations:
         assert "address" not in _meta(deferred.Customer)
         assert customer.address.street == "Main"
 
-    def test_field_call_on_an_unknown_name_fails(self):
-        with pytest.raises(IncorrectUsageError, match="`owner`"):
-            deferred.declare_a_field_of_an_unknown_type()
+    def test_field_call_on_an_unknown_name_fails_at_init(self, test_domain):
+        broken = deferred.declare_a_field_of_an_unknown_type()
+        test_domain.register(broken)
+
+        with pytest.raises(ConfigurationError) as exc_info:
+            test_domain.init(traverse=False)
+
+        assert (
+            "`Broken.owner` has a type annotation that names undefined `Missing`"
+            in str(exc_info.value)
+        )
 
     def test_quoted_annotation_resolves_to_its_type(self):
         meta = _meta(deferred.Tally)

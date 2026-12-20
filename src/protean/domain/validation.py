@@ -116,7 +116,7 @@ def _reference_text(target_name: str, resolution_type: str, params: Any) -> str:
                 f"`{vo_cls.__name__}.{field_name}` "
                 f"references `{target_name}` via ValueObject"
             )
-        case "ValueObjectAnnotation":
+        case "ValueObjectAnnotation" | "ElementAnnotation":
             field_name, vo_cls = params
             return (
                 f"`{vo_cls.__name__}.{field_name}` has a type "

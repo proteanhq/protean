@@ -85,9 +85,8 @@ Two declarations lift the rule for a field whose empty value is valid:
   still refuse `""`.
 - `tags: list[str] = field(default_factory=list)` accepts `[]`.
 
-`field()` does not declare a collection of value objects. Declare
-`items = List(content_type=ValueObject(Money))` for a list of value objects
-that may be empty, and `HasMany` for child entities.
+`addresses: list[Address] = field(default_factory=list)` declares a list of
+value objects that accepts `[]`. Declare child entities with `HasMany`.
 
 An error that Pydantic reports on a list or set item names the item at the
 start of its message. A list item is named by its position, as in
@@ -127,16 +126,15 @@ Protean raises `IncorrectUsageError` when `field()` sits on:
 
 - a name with no annotation,
 - a `ClassVar` or an `Annotated[...]` annotation,
-- a value object, entity or aggregate class, alone or in a `list`, `dict`,
-  `tuple` or `set`,
+- an entity or aggregate class, alone or in a `list`, `dict`, `tuple` or
+  `set`,
 - an annotation that is itself a field declaration, such as
   `orders: HasMany("Order")`,
 - a name that starts with `_`.
 
 Protean also raises `IncorrectUsageError` for `field(default=None)` on an
 annotation that does not accept `None`, such as `str`. Annotate the field as
-`str | None`. Declare a value object field with `ValueObject(...)`, and an
-entity with `HasOne(...)` or `HasMany(...)`.
+`str | None`. Declare an entity with `HasOne(...)` or `HasMany(...)`.
 
 Protean checks each default when it creates the class, and raises
 `IncorrectUsageError` when the default is:
@@ -306,7 +304,7 @@ names the class, the field and the form to write:
 | `dict[int, T]` | `dict[str, T]` |
 | `set[LineItem]` or `dict[str, LineItem]` with a child entity `LineItem` | `list[LineItem]` |
 | <code>list[LineItem &#124; None]</code> with a child entity `LineItem` | `list[LineItem]` |
-| `Annotated[Money, ...]` with a value object `Money` | `ValueObject(Money, ...)` |
+| `Annotated[Money, ...]` with a value object `Money` | `Money` with `field(...)` |
 | `Annotated[LineItem, ...]` with a child entity `LineItem` | `LineItem`, with no options |
 | `list[int, str]`, `set[int, str]` or `dict[str]` | `list[T]`, `set[T]` or `dict[str, T]` |
 | `None` | the type of the value, with <code>&#124; None</code> when it may be empty |
@@ -319,7 +317,8 @@ annotations of a base class that is not a Pydantic model, such as a mixin, and
 the message then names the mixin. It skips a name that starts with `_`, a
 `ClassVar`, a field function such as `String()`, an association such as
 `ValueObject(Money)`, and a string annotation that names a class Protean cannot
-find yet. It also skips the `id` field that Protean adds, and the classes that
+find yet. `domain.init()` checks that annotation once it resolves the name.
+It also skips the `id` field that Protean adds, and the classes that
 Protean builds itself, such as a fact event.
 
 ## Enum and UUID fields
@@ -423,8 +422,9 @@ Under this import, Python stores each annotation as a string. Protean evaluates
 each string against the class's module and the class body. A string that names
 a class declared later in the module does not evaluate yet. A name local to
 the function that declares the class does not evaluate either. For a bare
-annotation on a class statement, Pydantic resolves the name later. For a
-`field()` call, Protean raises `IncorrectUsageError` and names the field.
+annotation and for a `field()` call, `domain.init()` resolves the name. It
+raises `ConfigurationError` and names the field when the name matches no
+class.
 
 Protean checks a string annotation against the
 [legal field types](#legal-field-types) once the string evaluates. So

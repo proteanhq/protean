@@ -233,6 +233,7 @@ paths = [
     "src/protean/utils/dlq.py",
     "tests/ir/diagnostics/test_es_append_mixed_with_database_write.py",
     "tests/aggregate/test_container_tracking_persistence.py",
+    "tests/value_object/test_vo_annotation_embedding.py",
 ]
 markers = ["sqlite"]
 conformance = ["event_store:sql", "database:sqlite"]

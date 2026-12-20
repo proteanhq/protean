@@ -837,26 +837,28 @@ class IRBuilder:
     ) -> dict[str, Any]:
         """Return the IR entry of a ``ResolvedField`` declared on ``cls``."""
         entry = self._extract_resolved_field(field, spec)
-        message_vo = self._message_value_object(cls, field)
-        if message_vo is not None:
+        field_vo = self._field_value_object(cls, field)
+        if field_vo is not None:
             # Keep the field's own metadata (default, description, deprecated)
             # and replace only what it says about the field's type.
             entry.pop("type", None)
-            entry.update(self._value_object_entry(message_vo, field.required))
+            entry.update(self._value_object_entry(field_vo, field.required))
         return entry
 
-    def _message_value_object(self, cls: Any, field: ResolvedField) -> type | None:
+    def _field_value_object(self, cls: Any, field: ResolvedField) -> type | None:
         """Return the value object class a single-value field holds, if any.
 
         In a command, an event or a value object, each ``ValueObject`` field
         resolves to a plain field. That field has the value object class as its
         type (``Addr`` or ``Addr | None``). A bare annotation such as ``addr:
-        Addr`` gives the same type. Fields of any other element, list and dict
-        fields, and unions of more than one type besides ``None`` (``Addr |
-        str``) return ``None``. ``_dict_value_object`` reads a value-object
-        ``Dict`` field.
+        Addr`` gives the same type, on these elements and on an aggregate or
+        an entity. Fields of any other element, list and dict fields, and
+        unions of more than one type besides ``None`` (``Addr | str``) return
+        ``None``. ``_dict_value_object`` reads a value-object ``Dict`` field.
         """
         if getattr(cls, "element_type", None) not in (
+            DomainObjects.AGGREGATE,
+            DomainObjects.ENTITY,
             DomainObjects.COMMAND,
             DomainObjects.EVENT,
             DomainObjects.VALUE_OBJECT,
@@ -1991,8 +1993,9 @@ class IRBuilder:
     def _embedded_vo_fqn(self, field_obj: Any) -> str | None:
         """Return the FQN of the value object a field embeds, or ``None``.
 
-        Covers ``ValueObject`` and ``ValueObjectList`` fields and a ``Dict``
-        field whose values are a value object.
+        Covers ``ValueObject`` and ``ValueObjectList`` fields, a field whose
+        type is one value object, and a ``Dict`` field whose values are a
+        value object.
         """
         if isinstance(field_obj, ValueObject):
             return self._resolved_fqn(field_obj.value_object_cls)
@@ -2001,9 +2004,11 @@ class IRBuilder:
                 return self._resolved_fqn(field_obj.content_type.value_object_cls)
             return fqn(field_obj.content_type)
         if isinstance(field_obj, ResolvedField):
-            dict_vo = self._dict_value_object(field_obj)
-            if dict_vo is not None:
-                return self._resolved_fqn(dict_vo)
+            vo_cls = self._single_value_object(
+                field_obj._python_type
+            ) or self._dict_value_object(field_obj)
+            if vo_cls is not None:
+                return self._resolved_fqn(vo_cls)
         return None
 
     def _build_vo_cluster_map(self) -> dict[str, type]:
@@ -2015,8 +2020,9 @@ class IRBuilder:
 
         1. A value object that declares ``part_of`` goes to that aggregate.
         2. An aggregate or entity places each value object it holds in a
-           ``ValueObject``, ``ValueObjectList`` or value-object ``Dict`` field in
-           its aggregate's cluster.
+           ``ValueObject``, ``ValueObjectList`` or value-object ``Dict`` field,
+           or in a field annotated with the value object class, in its
+           aggregate's cluster.
         3. A command or event places each value object it holds in a
            single-value field or a value-object ``Dict`` field in the message's
            aggregate cluster.
@@ -2123,7 +2129,7 @@ class IRBuilder:
         vo_classes: list[type] = []
         for field_obj in declared_fields(holder_cls).values():
             if isinstance(field_obj, ResolvedField):
-                vo_cls = self._message_value_object(
+                vo_cls = self._field_value_object(
                     holder_cls, field_obj
                 ) or self._dict_value_object(field_obj)
                 if vo_cls is not None:

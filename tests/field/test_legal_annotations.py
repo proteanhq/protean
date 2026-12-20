@@ -261,7 +261,7 @@ REFUSED = [
     (Annotated[decimal.Decimal, {"scale": 2}], "`field(...)`"),
     (
         Annotated[Money, Field(description="Cost")],
-        "Write `ValueObject(Money, ...)` to give the field options.",
+        "`field(...)`",
     ),
     (
         Annotated[Cash | Card, Field(discriminator="kind")],
@@ -351,10 +351,10 @@ class TestPydanticFieldDefault:
 
         assert "Pydantic `Field(...)` default" in message
 
-    def test_a_field_default_on_a_value_object_names_the_value_object_field(self):
+    def test_a_field_default_on_a_value_object_names_the_field_call(self):
         message = _refusal(Money | None, value=Field(default=None))
 
-        assert "Write `ValueObject(Money, ...)` to give the field options." in message
+        assert "state its rules in `field(...)`" in message
 
     def test_an_auto_generated_marker_on_another_name_raises(self):
         message = _refusal(

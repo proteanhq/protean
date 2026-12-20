@@ -591,11 +591,21 @@ class Domain:
         if traverse is True:
             claim_and_assign(self)
 
-        self._resolver.register_shared_value_objects()
+        while True:
+            self._resolver.register_shared_value_objects()
 
-        # An aggregate builds the shadow fields of an embedded value object
-        # from its fields, so value objects resolve their class names first.
-        self._rebuild_value_objects()
+            # An aggregate builds the shadow fields of an embedded value object
+            # from its fields, so value objects resolve their class names first.
+            self._rebuild_value_objects()
+            self._resolver.resolve_element_annotations()
+
+            # Resolving an element's annotation can expose another shared value
+            # object. Register it and repeat so its own references and deferred
+            # fields resolve before initialization finishes.
+            registered = set(self.registry.value_objects)
+            self._resolver.register_shared_value_objects()
+            if registered == self.registry.value_objects.keys():
+                break
 
         self._resolve_references()
 
