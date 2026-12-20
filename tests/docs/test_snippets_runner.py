@@ -753,9 +753,11 @@ def test_a_page_left_open_is_rolled_back_and_torn_down_before_the_next_page(
 # The closing tests combine three inputs. These are the result of the page's
 # own blocks (passed, raised or timed out), what the page left open, and how
 # closing behaves. Every combination must give the page one result and leave nothing
-# open for the next page. On a busy CI runner the child shares the CPUs with
-# every other test worker, so the limit allows extra time for a page's setup.
-CLOSE_TIMEOUT = 2.0
+# open for the next page. A page times out by sending the runner's signal, and
+# reaches the hard limit by running the watchdog's function, so no case waits.
+# The limit is only for a page that hangs by mistake.
+CLOSE_TIMEOUT = 30.0
+TIME_OUT = "signal.raise_signal(signal.SIGALRM)"
 
 LEFT_OPEN = {
     "nothing": "",
@@ -793,14 +795,22 @@ CLOSING = {
         False,
     ),
     "hangs": (
-        "time.sleep(30)",
+        TIME_OUT,
         f"cleanup: timed out after {CLOSE_TIMEOUT} seconds",
         False,
     ),
     "catches the timeout": (
         (
-            "while True:\n        try:\n            time.sleep(10)\n"
-            "        except BaseException:\n            pass"
+            f"try:\n        {TIME_OUT}\n"
+            "    except BaseException:\n"
+            "        [watchdog] = [\n"
+            "            thread\n"
+            "            for thread in threading.enumerate()\n"
+            # The watchdog of the page before may still be stopping.
+            "            if isinstance(thread, threading.Timer)\n"
+            "            and not thread.finished.is_set()\n"
+            "        ]\n"
+            "        watchdog.function(*watchdog.args)"
         ),
         (
             f"cleanup: still running at {CLOSE_TIMEOUT * 2} seconds, past the "
@@ -813,7 +823,7 @@ CLOSING = {
 BLOCKS = {
     "pass": "x = 1",
     "raise": "raise ValueError('block broke')",
-    "time out": "time.sleep(30)",
+    "time out": TIME_OUT,
 }
 
 READER = (
@@ -827,7 +837,7 @@ READER = (
 
 def _close_page(left_open: str, closing: str, block: str) -> str:
     setup = (
-        "import time\n\ndef close(*args):\n    "
+        "import signal\nimport threading\n\ndef close(*args):\n    "
         + CLOSING[closing][0]
         + "\n\n"
         + LEFT_OPEN[left_open]
