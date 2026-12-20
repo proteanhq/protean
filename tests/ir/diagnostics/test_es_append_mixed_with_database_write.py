@@ -194,6 +194,86 @@ class TestHandlerMix:
 
         _assert_no_finding(report)
 
+    @pytest.mark.parametrize(
+        "handler",
+        [
+            mod.ExclusiveBranchesHandler,
+            mod.ExclusiveElifHandler,
+            mod.ExclusiveMatchCasesHandler,
+            mod.ConditionalExpressionHandler,
+            mod.EarlyReturnHandler,
+            mod.RaiseAfterMixHandler,
+            mod.ReraisedMixHandler,
+            mod.FinallyCallBeforeLaterWriteHandler,
+            mod.LoopReturnsHandler,
+            mod.AssertMessageDoesNotMixHandler,
+        ],
+        ids=[
+            "if-else",
+            "if-elif",
+            "match-cases",
+            "conditional-expression",
+            "early-return",
+            "raise-after-second-write",
+            "except-re-raises",
+            "finally-call-keeps-exits-separate",
+            "each-loop-path-returns",
+            "assert-message-runs-only-on-exception",
+        ],
+    )
+    def test_writes_on_separate_runs_are_not_reported(self, handler):
+        report = _domain(handler.__name__, handlers=(handler,)).check(traverse=False)
+
+        _assert_no_finding(report)
+
+    @pytest.mark.parametrize(
+        "handler",
+        [
+            mod.WriteAfterBranchHandler,
+            mod.BranchAfterWriteHandler,
+            mod.LoopMixHandler,
+            mod.CaughtExceptionMixHandler,
+            mod.FinallyMixHandler,
+            mod.SequentialOppositeConditionsHandler,
+            mod.ExceptStarMixHandler,
+            mod.NonCallExceptionMixHandler,
+            mod.ExceptStarReraiseMixHandler,
+            mod.FailedMatchGuardMixHandler,
+        ],
+        ids=[
+            "write-after-branch",
+            "branch-after-write",
+            "writes-across-loop-iterations",
+            "caught-exception",
+            "write-in-finally-after-return",
+            "opposite-conditions-are-not-evaluated",
+            "several-except-star-handlers",
+            "non-call-exception",
+            "except-star-handler-reraises",
+            "failed-match-guard",
+        ],
+    )
+    def test_writes_that_can_share_a_run_are_reported(self, handler):
+        report = _domain(handler.__name__, handlers=(handler,)).check(traverse=False)
+
+        findings = _findings(report)
+        assert len(findings) == 1
+        assert report["status"] == "fail"
+        assert report["errors"] == []
+
+    def test_the_message_names_only_writes_participating_in_a_mixed_pair(self):
+        report = _domain(
+            "ParticipatingWrites", handlers=(mod.ParticipatingWritesHandler,)
+        ).check(traverse=False)
+
+        findings = _findings(report)
+        assert len(findings) == 1
+        assert report["status"] == "fail"
+        message = findings[0]["message"]
+        assert "`Account`" in message
+        assert "`Customer`" in message
+        assert "`Ledger`" not in message
+
     def test_suppress_checks_silences_it(self):
         domain = _new_domain("Suppressed")
         domain.register(mod.Account)

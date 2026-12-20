@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, override
 
+from protean.ir.analysis._repository_write_pairs import find_write_pairs
 from protean.ir.analysis.dataflow import DataflowAnalyzer
 from protean.ir.analysis.element_index import ElementIndex
 from protean.ir.analysis.facts import FactCatalog, ReceiverRole, SourceLocation
@@ -162,16 +163,18 @@ class BehavioralView:
     - Fail open. For an element with no source, the queries return empty
       methods, empty facts, empty call lists and an empty :class:`MethodFlow`.
       They never raise. Most queries delegate to a layer that fails open.
-      :meth:`repository_writes` and :meth:`process_calls` also walk the method
-      AST in the view. They read a file path only through the provider's
+      :meth:`repository_writes`, :meth:`repository_write_pairs` and
+      :meth:`process_calls` also walk the method AST in the view. They read a
+      file path only through the provider's
       ``origin``, which fails open too.
     - Deterministic. A query that delegates to a layer keeps that layer's order.
       Methods and facts come in name order. Facts within a method come in
       ``(line, col)`` order. :meth:`filter_call_sites` returns methods in name
       order and the call sites within a method in source order.
-      :meth:`repository_writes` and :meth:`process_calls` read the method
-      bodies themselves. They return methods in name order and sort the calls
-      within a method into ``(line, col)`` order.
+      :meth:`repository_writes`, :meth:`repository_write_pairs` and
+      :meth:`process_calls` read the method bodies themselves. They return
+      methods in name order and sort the calls within a method into
+      ``(line, col)`` order. Pairs follow the same source order.
     - Read-only. The view returns nodes and facts that belong to the provider's
       cached trees and the layers' caches. A rule must treat them as immutable,
       as it must with the layers directly.
@@ -293,6 +296,45 @@ class BehavioralView:
                     )
                 )
         return tuple(writes)
+
+    def repository_write_pairs(
+        self, cls: type
+    ) -> dict[str, tuple[tuple[RepositoryWrite, RepositoryWrite], ...]]:
+        """Return write pairs that one normal run of each method can make.
+
+        A normal run ends at the method's end or at a ``return``. Each pair is
+        unordered and holds two distinct writes. Methods with repository writes
+        but no pair have an empty tuple, and methods without writes are absent.
+        When nesting exceeds the analysis bound or the interpreter stack, the
+        result contains every pair of distinct writes in that method.
+        """
+        grouped: dict[str, list[RepositoryWrite]] = {}
+        for write in self.repository_writes(cls):
+            grouped.setdefault(write.method_name, []).append(write)
+
+        entry = self._index.element_class_entry(cls)
+        if entry is None:
+            return {}
+        result: dict[str, tuple[tuple[RepositoryWrite, RepositoryWrite], ...]] = {}
+        for method in entry.methods:
+            writes = tuple(grouped.get(method.name, ()))
+            if not writes:
+                continue
+            calls = {
+                (call.lineno, call.col_offset): call
+                for call in _calls_in_body(method.node)
+                if isinstance(call.func, ast.Attribute)
+                and call.func.attr == _WRITE_METHOD
+            }
+            writes_by_call: dict[ast.Call, int] = {}
+            for index, write in enumerate(writes):
+                call = calls[(write.location.line, write.location.col)]
+                writes_by_call[call] = index
+            pairs = find_write_pairs(method.node, writes_by_call)
+            result[method.name] = tuple(
+                (writes[first], writes[second]) for first, second in pairs
+            )
+        return result
 
     def process_calls(self, cls: type) -> tuple[ProcessCall, ...]:
         """Return every ``current_domain.process()`` call written in the methods of ``cls``.

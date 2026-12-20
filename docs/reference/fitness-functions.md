@@ -556,6 +556,30 @@ The rule reports two shapes:
    passes `asynchronous=False`, or passes no `asynchronous` argument or
    `asynchronous=None` while `command_processing` is `"sync"`.
 
+For the handler shape, the rule's control-flow analysis reports a method only
+when it can place both writes in one normal run. A normal run ends at the
+method's end or at a `return`. The rule drops a run that ends in an exception
+the method does not catch.
+
+The rule does not evaluate conditions. It also treats a generator expression as
+consumed where the expression appears, even when the method never iterates it.
+If nesting exceeds the analysis bound, the rule uses every pair of writes in
+the method. These approximations can report a method even when no concrete run
+makes both writes. The two tests in the following example exclude each other at
+run time:
+
+```python
+# fragment
+if event.name:
+    current_domain.repository_for(Account).add(account)
+if not event.name:
+    current_domain.repository_for(Customer).add(customer)
+```
+
+For this example, split the method to keep the writes on separate runs, or add
+`ES_APPEND_MIXED_WITH_DATABASE_WRITE` to the handler's `suppress_checks`. The
+suppression silences the rule for every method of the handler class.
+
 A SQL event store with no `database_uri` shares the default database's
 transaction, so the rule reports nothing for it.
 
