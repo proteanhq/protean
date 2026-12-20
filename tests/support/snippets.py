@@ -595,8 +595,9 @@ def _run_child(work: Path, attempt: int, job: dict) -> _ChildExit:
     runner = work / _RUNNER.name
     shutil.copyfile(_RUNNER, runner)
     # Each file may use the hard limit for its blocks and again for its
-    # cleanup, and the shutdown after the last file gets one more.
-    budget = job["hard_timeout"] * (2 * len(job["files"]) + 1) + 60
+    # cleanup, and the shutdown after the last file has its own limit.
+    files_budget = job["hard_timeout"] * 2 * len(job["files"])
+    budget = files_budget + job["shutdown_timeout"] + 60
     try:
         result = subprocess.run(
             [sys.executable, str(runner), str(job_path)],

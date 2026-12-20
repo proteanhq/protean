@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 import shutil
 import signal
+import subprocess
 import time
 from pathlib import Path
 
@@ -1285,6 +1286,47 @@ def test_a_finished_page_thread_does_not_hide_a_hung_shutdown(tmp_path, bases):
     )
     with pytest.raises(AssertionError, match=r"\(exit 87; its shutdown was still"):
         _run(tmp_path, [page], bases, shutdown_timeout=1.0)
+
+
+@pytest.mark.parametrize(
+    ("shutdown_timeout", "limit"), [(None, 60.0), (0, 0), (200.0, 200.0)]
+)
+def test_the_child_and_its_parent_use_the_shutdown_limit(
+    tmp_path, bases, monkeypatch, shutdown_timeout, limit
+):
+    # The page swaps in a timer that records its interval and never fires. The
+    # runner starts its shutdown timer last.
+    intervals = tmp_path / "intervals"
+    page = _write(
+        tmp_path,
+        "```python\n"
+        "import threading\n"
+        "class Recorder(threading.Timer):\n"
+        "    def __init__(self, interval, *args, **kwargs):\n"
+        f"        with open({str(intervals)!r}, 'a') as file:\n"
+        "            print(interval, file=file)\n"
+        "        super().__init__(600, *args, **kwargs)\n"
+        "threading.Timer = Recorder\n"
+        "```\n",
+        "a.md",
+    )
+    budgets = []
+    real_run = subprocess.run
+
+    def recording_run(*args, **kwargs):
+        budgets.append(kwargs["timeout"])
+        return real_run(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", recording_run)
+
+    assert _run(tmp_path, [page], bases, shutdown_timeout=shutdown_timeout) == [
+        {"file": "a.md", "failure": None, "not_run": []}
+    ]
+    assert float(intervals.read_text().splitlines()[-1]) == limit
+    # The page may use its 60 second hard limit for its blocks and again for its
+    # cleanup before the shutdown starts.
+    [budget] = budgets
+    assert budget > 2 * 60 + limit
 
 
 def test_a_shutdown_that_never_finishes_fails_the_run(tmp_path, bases):
