@@ -54,20 +54,17 @@ dict in create mode.
 
 ```python
 # fragment
-@domain.value_object
-class Address:
+class Address(ValueObject):
     street: String(required=True)
     city: String(required=True)
 
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     sku: String(required=True)
     quantity: Integer(min_value=1)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer: String(required=True)
     shipping_address = ValueObject(Address)
     items = HasMany(LineItem)
