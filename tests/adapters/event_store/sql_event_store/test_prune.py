@@ -607,6 +607,91 @@ class TestSnapshotsAfterAPrune:
         )
 
 
+def rename_user(domain: Domain, first: int, last: int) -> None:
+    """Write user ``1``'s ``Renamed`` events ``first`` to ``last``."""
+    with UnitOfWork():
+        user = domain.repository_for(User).get("1")
+        for index in range(first, last + 1):
+            user.raise_(Renamed(user_id="1", name=f"name-{index}"))
+        domain.repository_for(User).add(user)
+
+
+def prune_covered(store: SqlEventStore) -> None:
+    prune_events(
+        store,
+        read_positions={},
+        failed_positions=frozenset(),
+        category=None,
+        stream=None,
+        dry_run=False,
+    )
+
+
+@pytest.mark.no_test_domain
+class TestOlderSnapshotWrites:
+    def test_a_delayed_older_snapshot_leaves_the_newer_one(self, domain):
+        store = domain.event_store._require_adapter()
+        write_user(domain, renames=5)
+        domain.create_snapshot(User, "1")
+        older = store.get_last_stream_message(user_stream(":snapshot"))["data"]
+        rename_user(domain, 6, 9)
+        domain.create_snapshot(User, "1")
+        prune_covered(store)
+        assert stream_positions(store, user_stream()) == [9]
+
+        store.write_message(user_stream(":snapshot"), "SNAPSHOT", older)
+
+        row = store.get_last_stream_message(user_stream(":snapshot"))
+        assert (row["data"]["_version"], row["position"]) == (9, 1)
+        user = domain.repository_for(User).get("1")
+        assert (user.name, user._version) == ("name-9", 9)
+
+    def test_a_load_that_lost_a_race_leaves_the_newer_snapshot(
+        self, make_shared_domain, monkeypatch
+    ):
+        domain = make_shared_domain(register_user, snapshot_threshold=3)
+        write_user(domain, renames=2)
+        store = domain.event_store._require_adapter()
+        write = store.write_message
+        load_writes: list[int] = []
+
+        def write_after_another_writer(
+            stream_name, message_type, data, *args, **kwargs
+        ):
+            if ":snapshot-" in stream_name and not load_writes:
+                load_writes.append(data["_version"])
+                # The other writer runs before the load's snapshot write lands.
+                domain.config["snapshot_threshold"] = 1000
+                rename_user(domain, 3, 9)
+                newer = domain.event_store.load_aggregate(User, "1").to_dict()
+                write(stream_name, message_type, newer)
+                prune_covered(store)
+                assert stream_positions(store, user_stream()) == [9]
+            return write(stream_name, message_type, data, *args, **kwargs)
+
+        monkeypatch.setattr(store, "write_message", write_after_another_writer)
+
+        loaded = domain.event_store.load_aggregate(User, "1")
+
+        assert (loaded._version, load_writes) == (2, [2])
+        row = store.get_last_stream_message(user_stream(":snapshot"))
+        assert row["data"]["_version"] == 9
+        user = domain.event_store.load_aggregate(User, "1")
+        assert (user.name, user._version) == ("name-9", 9)
+
+    def test_a_rebuild_replaces_a_snapshot_ahead_of_its_stream(self, domain):
+        store = domain.event_store._require_adapter()
+        write_user(domain, renames=3)
+        store.write_message(user_stream(":snapshot"), "SNAPSHOT", {"_version": 50})
+
+        domain.create_snapshot(User, "1")
+
+        row = store.get_last_stream_message(user_stream(":snapshot"))
+        assert (row["data"]["_version"], row["data"]["name"]) == (3, "name-3")
+        user = domain.repository_for(User).get("1")
+        assert (user.name, user._version) == ("name-3", 3)
+
+
 @pytest.mark.no_test_domain
 class TestAsOfLoadsAfterAPrune:
     @pytest.fixture

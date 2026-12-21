@@ -288,6 +288,13 @@ A load that reads a snapshot while another process writes a newer snapshot
 and prunes the stream can find the events after the older snapshot deleted.
 That load raises `ObjectNotFoundError`, and a retry reads the newer snapshot.
 
+A snapshot write without an expected version never replaces a snapshot that
+covers deleted events with an older one. The load and `create_snapshot` write
+snapshots that way. A snapshot write that was built before the prune therefore
+leaves the newer snapshot in place, and the aggregate stays loadable. The
+[`sql` event store](../../adapters/eventstore/sql.md#snapshots) page states
+the full rule.
+
 A load with `at_version` starts from the snapshot when the snapshot's version
 is at or below `at_version`, and from position 0 otherwise. It raises
 `ObjectNotFoundError` when an event it would replay was deleted.

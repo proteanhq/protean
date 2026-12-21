@@ -4,13 +4,21 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 from sqlalchemy import Engine, inspect
 
-from protean.adapters.event_store.sql.store import SqlEventStore
+from protean.adapters.event_store.sql.store import (
+    SqlEventStore,
+    _keeps_stored_snapshot,
+)
 from protean.exceptions import ExpectedVersionError, NotSupportedError
 from tests.shared import FrozenClock
 
 from .conftest import backend_config
 
 SNAPSHOT = "user:snapshot-1"
+
+
+def write_events(store: SqlEventStore, count: int) -> None:
+    for index in range(count):
+        store.write_message("user-1", "Happened", {"n": index})
 
 
 class TestSnapshots:
@@ -84,6 +92,86 @@ class TestSnapshots:
     def test_a_missing_snapshot_reads_as_none(self, store):
         assert store.get_stream_messages(SNAPSHOT) == []
         assert store.get_last_stream_message(SNAPSHOT) is None
+
+    @pytest.fixture
+    def covered(self, store):
+        """Events at positions 0 to 9, and a snapshot of 9 at position 1."""
+        write_events(store, 10)
+        store.write_message(SNAPSHOT, "SNAPSHOT", {"_version": 9})
+        store.write_message(SNAPSHOT, "SNAPSHOT", {"_version": 9})
+        (row,) = store.get_stream_messages(SNAPSHOT)
+        assert (row["position"], row["data"]) == (1, {"_version": 9})
+        return row
+
+    @pytest.mark.parametrize("data", [{"_version": 5}, {"name": "x"}])
+    def test_an_older_write_keeps_the_stored_row(self, store, covered, data):
+        assert store.write_message(SNAPSHOT, "SNAPSHOT", data) == 1
+
+        assert store.get_stream_messages(SNAPSHOT) == [covered]
+
+    def test_a_write_of_the_same_version_replaces_the_row(self, store, covered):
+        assert store.write_message(SNAPSHOT, "SNAPSHOT", {"_version": 9}) == 2
+
+        (row,) = store.get_stream_messages(SNAPSHOT)
+        assert (row["position"], row["data"]) == (2, {"_version": 9})
+        assert row["id"] != covered["id"]
+
+    def test_a_newer_write_replaces_the_row(self, store):
+        write_events(store, 10)
+        store.write_message(SNAPSHOT, "SNAPSHOT", {"_version": 5})
+
+        assert store.write_message(SNAPSHOT, "SNAPSHOT", {"_version": 9}) == 1
+
+        assert store.get_last_stream_message(SNAPSHOT)["data"] == {"_version": 9}
+
+    def test_a_first_write_stores_the_row(self, store):
+        write_events(store, 10)
+
+        assert store.write_message(SNAPSHOT, "SNAPSHOT", {"_version": 5}) == 0
+
+        assert store.get_last_stream_message(SNAPSHOT)["data"] == {"_version": 5}
+
+    @pytest.mark.parametrize(
+        "stored", [{"name": "x"}, {"_version": "9"}, {"_version": True}]
+    )
+    def test_a_stored_row_without_an_integer_version_is_replaced(self, store, stored):
+        write_events(store, 10)
+        store.write_message(SNAPSHOT, "SNAPSHOT", stored)
+
+        assert store.write_message(SNAPSHOT, "SNAPSHOT", {"_version": 0}) == 1
+
+        assert store.get_last_stream_message(SNAPSHOT)["data"] == {"_version": 0}
+
+    def test_a_stored_row_ahead_of_its_stream_is_replaced(self, store):
+        write_events(store, 4)
+        store.write_message(SNAPSHOT, "SNAPSHOT", {"_version": 50})
+
+        assert store.write_message(SNAPSHOT, "SNAPSHOT", {"_version": 3}) == 1
+
+        assert store.get_last_stream_message(SNAPSHOT)["data"] == {"_version": 3}
+
+
+class TestKeepsStoredSnapshot:
+    @pytest.mark.parametrize(
+        ("stored", "new", "newest", "kept"),
+        [
+            (9, 5, 9, True),
+            (9, None, 9, True),
+            (9, "10", 9, True),
+            (9, True, 9, True),
+            (9, 9, 9, False),
+            (9, 10, 9, False),
+            (None, 5, 9, False),
+            ("9", 5, 9, False),
+            (True, 0, 9, False),
+            (50, 3, 3, False),
+            (3, 2, 3, True),
+        ],
+    )
+    def test_the_stored_row_stays_only_when_it_covers_events_and_is_newer(
+        self, stored, new, newest, kept
+    ):
+        assert _keeps_stored_snapshot(stored, new, newest) is kept
 
 
 class TestCategories:

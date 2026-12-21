@@ -414,6 +414,20 @@ def _check_expected_version(
         )
 
 
+def _keeps_stored_snapshot(stored: object, new: object, newest: int) -> bool:
+    """Return whether a snapshot write keeps the stored row.
+
+    It keeps the row when ``stored``, the stored ``_version``, is an integer at
+    or below ``newest``, the event stream's newest position, and ``new``, the
+    written ``_version``, is not an integer at or above ``stored``. This is the
+    test ``protean eventstore prune`` uses to decide that a snapshot covers
+    events. A boolean is not an integer here.
+    """
+    if type(stored) is not int or stored > newest:
+        return False
+    return type(new) is not int or new < stored
+
+
 def _check_limit(limit: int) -> None:
     # SQLite reads a negative LIMIT as no limit and PostgreSQL refuses it, so
     # the store refuses it on both.
@@ -796,12 +810,15 @@ class SqlEventStore(EventStorePort):
     ) -> int:
         """Upsert the snapshot stream's one row and return its position.
 
-        The position counts the writes to the stream from 0. No category lock
-        is taken: ``ON CONFLICT`` makes two first writes safe, and a write with
-        ``expected_version`` changes the row only when it is at that position.
-        The row's ``metadata`` is always NULL, whatever the caller passes.
-        Inside a Unit of Work on a shared store, the upsert runs in the Unit of
-        Work's transaction and is not held.
+        The position counts the writes that replaced the row, from 0. No
+        category lock is taken: ``ON CONFLICT`` makes two first writes safe,
+        and a write with ``expected_version`` changes the row only when it is
+        at that position. A write without ``expected_version`` keeps a stored
+        row that covers events and is newer, as ``_keeps_stored_snapshot``
+        decides, and returns the stored position. The row's ``metadata`` is
+        always NULL, whatever the caller passes. Inside a Unit of Work on a
+        shared store, the upsert runs in the Unit of Work's transaction and is
+        not held.
         """
         table = self._snapshots
         insert = postgresql_insert if self._backend == "postgresql" else sqlite_insert
@@ -814,12 +831,9 @@ class SqlEventStore(EventStorePort):
         }
         first = insert(table).values(stream_name=stream_name, position=0, **values)
         if expected_version is None:
-            statement: Any = first.on_conflict_do_update(
-                index_elements=[table.c.stream_name],
-                set_={"position": table.c.position + 1, **values},
-            )
-        elif expected_version == -1:
-            statement = first.on_conflict_do_nothing(
+            return self._replace_snapshot(stream_name, first, values)
+        if expected_version == -1:
+            statement: Any = first.on_conflict_do_nothing(
                 index_elements=[table.c.stream_name]
             )
         else:
@@ -849,6 +863,50 @@ class SqlEventStore(EventStorePort):
                 f"{-1 if current is None else current})"
             )
         return int(position)
+
+    def _replace_snapshot(
+        self, stream_name: str, first: Any, values: Mapping[str, Any]
+    ) -> int:
+        """Insert the snapshot row with ``first``, or replace the stored row.
+
+        The stored row stays when ``_keeps_stored_snapshot`` says so, and the
+        stored position is returned. ``values`` holds the new row's columns.
+        """
+        table = self._snapshots
+        with self._writing() as conn:
+            position = conn.execute(
+                first.on_conflict_do_nothing(
+                    index_elements=[table.c.stream_name]
+                ).returning(table.c.position)
+            ).scalar_one_or_none()
+            if position is not None:
+                return int(position)
+            # The row lock makes a second writer wait until this transaction
+            # ends, so the stream head read below is current when the row is
+            # compared. SQLite ignores FOR UPDATE: BEGIN IMMEDIATE already
+            # serializes the writers.
+            stored = conn.execute(
+                select(table.c.position, table.c.data)
+                .where(table.c.stream_name == stream_name)
+                .with_for_update()
+            ).one()
+            # The head is read in a later statement than the lock, so on
+            # PostgreSQL it sees every event committed before the lock.
+            newest = self._last_position(
+                conn, stream_name.replace(_SNAPSHOT_MARKER, "-", 1)
+            )
+            if _keeps_stored_snapshot(
+                stored.data.get("_version"), values["data"].get("_version"), newest
+            ):
+                return int(stored.position)
+            return int(
+                conn.execute(
+                    table.update()
+                    .where(table.c.stream_name == stream_name)
+                    .values(position=table.c.position + 1, **values)
+                    .returning(table.c.position)
+                ).scalar_one()
+            )
 
     @override
     def get_stream_messages(
