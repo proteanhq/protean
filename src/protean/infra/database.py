@@ -12,7 +12,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping
 from importlib import metadata
-from typing import TYPE_CHECKING, Any, cast, override
+from typing import TYPE_CHECKING, Any, Protocol, cast, override, runtime_checkable
 
 from protean.core.repository import BaseRepository, repository_factory
 from protean.exceptions import ConfigurationError, NotSupportedError
@@ -48,6 +48,13 @@ _CAPABILITY_PORTS: dict[DatabaseCapabilities, type[object]] = {
     DatabaseCapabilities.RAW_QUERIES: RawQueryDatabasePort,
     DatabaseCapabilities.SCHEMA_MIGRATIONS: SchemaMigrationDatabasePort,
 }
+
+
+@runtime_checkable
+class _FlushesWithoutHold(Protocol):
+    """An adapter whose flush holds a lock until commit, with a check that holds none."""
+
+    def _flush_without_hold(self, session: SessionProtocol) -> None: ...
 
 
 def owns(domain: "Domain", provider_name: str, element_cls: type[Any]) -> bool:
@@ -210,6 +217,20 @@ class Database:
 
     def _flush(self, session: SessionProtocol) -> None:
         self._adapter.flush(session)
+
+    def _flush_early(self, session: SessionProtocol) -> None:
+        """Flush ``session`` before its Unit of Work commits.
+
+        On an adapter with a flush check that takes no hold, such as the memory
+        adapter, the flush holds no provider lock after it returns. Other
+        adapters run their ``flush``.
+        """
+        # A lock held until commit would let two Units of Work that flush two
+        # memory providers early, in opposite orders, deadlock.
+        if isinstance(self._adapter, _FlushesWithoutHold):
+            self._adapter._flush_without_hold(session)
+        else:
+            self._adapter.flush(session)
 
     def _commit(self, session: SessionProtocol) -> None:
         self._adapter.commit(session)
