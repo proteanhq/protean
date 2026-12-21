@@ -14,11 +14,13 @@ import difflib
 import importlib.machinery
 import json
 import multiprocessing
-import sys
+import os
+import site
+import sysconfig
 from collections.abc import Callable
 from pathlib import Path
 from types import CodeType
-from typing import TYPE_CHECKING, Any, TypedDict, override
+from typing import TYPE_CHECKING, Any, TypedDict
 
 # This import loads the ``protean.cli`` package. The module imports no MCP SDK,
 # so it imports and unit-tests without the ``mcp`` extra.
@@ -27,7 +29,6 @@ from protean.exceptions import NoDomainException
 from protean.utils.domain_discovery import derive_domain
 
 if TYPE_CHECKING:
-    from importlib.abc import PathEntryFinder
     from multiprocessing.connection import Connection
 
     from protean.domain import Domain
@@ -153,57 +154,42 @@ def _introspect_in_process(domain: str) -> dict[str, Any]:
         raise McpToolError(f"Error introspecting Protean domain: {exc}") from exc
 
 
-class _SourceOnlyLoader(importlib.machinery.SourceFileLoader):
-    """Compile a module from its source file and ignore any ``.pyc``."""
-
-    @override
-    def get_code(self, fullname: str) -> CodeType:
-        path = self.get_filename(fullname)
-        return self.source_to_code(self.get_data(path), path)
-
-
 def _import_sources_without_bytecode_cache() -> None:
     """Make later imports compile project modules from source.
 
     CPython accepts a ``.pyc`` when the source's size and whole-second mtime
     match. An edit that keeps the size and lands in the same second as the
-    last write would then load the old code. Modules under the Python
-    installation, the environment and the ``protean`` package keep their
+    last write would then load the old code. Modules in the standard library,
+    the site-packages directories and the ``protean`` package keep their
     cache: they change only on an install, and compiling them from source
     costs about a second per call.
     """
+    paths = sysconfig.get_paths()
+    library_dirs = [
+        paths["stdlib"],
+        paths["platstdlib"],
+        paths["purelib"],
+        paths["platlib"],
+        *site.getsitepackages(),
+    ]
     cached_roots = tuple(
         Path(root).resolve()
-        for root in (
-            sys.prefix,
-            sys.base_prefix,
-            sys.exec_prefix,
-            Path(__file__).parents[1],
-        )
+        for root in [*library_dirs, str(Path(__file__).parent.parent)]
     )
-    project_finder = importlib.machinery.FileFinder.path_hook(
-        (
-            importlib.machinery.ExtensionFileLoader,
-            importlib.machinery.EXTENSION_SUFFIXES,
-        ),
-        (_SourceOnlyLoader, importlib.machinery.SOURCE_SUFFIXES),
-        (
-            importlib.machinery.SourcelessFileLoader,
-            importlib.machinery.BYTECODE_SUFFIXES,
-        ),
-    )
+    loader = importlib.machinery.SourceFileLoader
+    load_cached = loader.get_code
 
-    def hook(entry: str) -> PathEntryFinder:
-        resolved = Path(entry or ".").resolve()
-        if any(resolved.is_relative_to(root) for root in cached_roots):
-            # The next hook in ``sys.path_hooks`` handles the entry.
-            raise ImportError(entry)
-        return project_finder(entry)
+    def get_code(
+        self: importlib.machinery.SourceFileLoader, fullname: str
+    ) -> CodeType | None:
+        path = self.get_filename(fullname)
+        if any(Path(path).resolve().is_relative_to(root) for root in cached_roots):
+            return load_cached(self, fullname)
+        return self.source_to_code(self.get_data(path), path)
 
-    sys.path_hooks.insert(0, hook)
-    # The cache holds finders built before the hook existed. Clearing it sends
-    # every ``sys.path`` entry through the hook.
-    sys.path_importer_cache.clear()
+    # Path finders and ``importlib.util.spec_from_file_location``, which domain
+    # traversal uses, both build this class, so the patch covers both routes.
+    setattr(loader, "get_code", get_code)
 
 
 # Seconds the parent waits for the child to exit after the child sends its
@@ -220,6 +206,10 @@ def _child_main(
     The result travels as JSON text, so the parent never unpickles an object
     whose class lives in a domain or lint rule module.
     """
+    # The child inherits the server's stdout, which carries the MCP messages.
+    # Pointing file descriptor 1 at stderr for the child's whole life keeps
+    # every write off that channel, including one from an ``atexit`` callback.
+    os.dup2(2, 1)
     _import_sources_without_bytecode_cache()
     message = _child_result(operation, domain)
     conn.send(message)

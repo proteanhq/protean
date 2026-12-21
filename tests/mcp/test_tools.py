@@ -378,6 +378,16 @@ class TestDomainOutputStaysOffStdout:
         assert captured.out == ""
         assert "LINTRUN" in captured.err
 
+    def test_an_atexit_print_goes_to_stderr(self, tmp_path, capfd):
+        module = tmp_path / "mcp_atexit_2726.py"
+        shutil.copyfile(DOMAINS / "atexit_domain.py", module)
+
+        assert tools.check(f"{module}:domain")["domain"] == "McpAtexit"
+
+        captured = capfd.readouterr()
+        assert captured.out == ""
+        assert "ATEXIT" in captured.err
+
 
 def _aggregate_names(ir: dict) -> set[str]:
     names = {cluster["aggregate"]["name"] for cluster in ir["clusters"].values()}
@@ -477,6 +487,25 @@ class TestReadToolsSeeEdits:
         assert module.stat().st_size == written.st_size
 
         assert _aggregate_names(tools.introspect(f"{module}:domain")) == {"Invoice"}
+
+    def test_a_same_size_edit_to_a_traversed_module_is_seen(self, tmp_path):
+        # ``domain.py`` does not import ``models.py``, so only domain traversal
+        # loads it, through ``importlib.util.spec_from_file_location``.
+        package = tmp_path / "mcp_traversed_2726"
+        package.mkdir()
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        shutil.copyfile(DOMAINS / "traversed_domain.py", package / "domain.py")
+        models = package / "models.py"
+        shutil.copyfile(DOMAINS / "traversed_account.py", models)
+        py_compile.compile(str(models), doraise=True)
+        written = models.stat()
+
+        shutil.copyfile(DOMAINS / "traversed_invoice_same_size.py", models)
+        os.utime(models, ns=(written.st_atime_ns, written.st_mtime_ns))
+        assert models.stat().st_size == written.st_size
+
+        path = f"{package / 'domain.py'}:domain"
+        assert _aggregate_names(tools.introspect(path)) == {"Invoice"}
 
     def test_a_broken_second_module_of_the_package_is_reported(self, tmp_path):
         package = tmp_path / "mcp_edit_pkg_broken_2726"
