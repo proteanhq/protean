@@ -65,6 +65,7 @@ from pydantic_core import PydanticCustomError, PydanticKnownError, PydanticUndef
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.exceptions import ValidationError as ProteanValidationError
 from protean.fields import ir_mapping
+from protean.fields.association import Association, Reference
 from protean.fields.base import (
     EMPTY_VALUES,
     FieldBase,
@@ -3847,22 +3848,45 @@ def _check_each_annotation(
                 default, FieldInfo
             ):
                 refuse_pydantic_default(owner.__name__, name, annotation)
+            if _states_a_field_type(name, annotation, default):
+                _check_element_reference(cls, owner, name, annotation, reader)
             continue
-        # A quoted item, such as ``list["Item"]``, is judged once it resolves.
-        resolved = _resolve_strings(annotation, reader)
-        checked = annotation if resolved is _UNRESOLVED else resolved
-        check_element_reference(
-            owner.__name__, getattr(cls, "element_type", None), name, checked
-        )
+        checked = _check_element_reference(cls, owner, name, annotation, reader)
         check_annotation(owner.__name__, name, checked)
         if isinstance(default, FieldInfo):
             refuse_pydantic_default(owner.__name__, name, annotation)
 
 
+def _check_element_reference(
+    cls: type, owner: type, name: str, annotation: Any, reader: _AnnotationReader
+) -> Any:
+    """Return ``annotation`` with its quoted names resolved, and raise when it names an entity or aggregate ``cls`` cannot hold."""
+    # A quoted item, such as ``list["Item"]``, is judged once it resolves.
+    resolved = _resolve_strings(annotation, reader)
+    checked = annotation if resolved is _UNRESOLVED else resolved
+    check_element_reference(
+        owner.__name__, getattr(cls, "element_type", None), name, checked
+    )
+    return checked
+
+
+def _states_a_field_type(name: str, annotation: Any, default: Any) -> bool:
+    """Return whether ``annotation`` is a type written beside a field function, such as ``g: Address | None = ValueObject(Address)``."""
+    # The annotation beside an association field gives a type checker the
+    # field's type, such as ``order: Order | None = Reference(Order)``, and
+    # the association field's own rules judge its target.
+    return (
+        isinstance(default, (FieldSpec, FieldBase))
+        and not isinstance(default, (Association, Reference))
+        and not name.startswith("_")
+        and annotation is not _UNRESOLVED
+        and not isinstance(annotation, (FieldSpec, FieldBase))
+        and not _is_class_variable(annotation, annotation)
+    )
+
+
 def _check_assigned_references(cls: type, assigned: Mapping[str, FieldSpec]) -> None:
     """Raise when a field function, such as ``List(content_type=Item)``, holds an entity or aggregate ``cls`` cannot hold."""
-    if _is_framework_class(cls):
-        return
     kind = getattr(cls, "element_type", None)
     for name, spec in assigned.items():
         check_element_reference(cls.__name__, kind, name, spec.python_type)

@@ -374,9 +374,9 @@ Out[6]: {'user_id': '1'}
 An event field holds a plain value or a value object. A field whose type
 names an entity or an aggregate raises `IncorrectUsageError` when the class
 statement runs. The check reads unions such as `Item | None`, type arguments
-such as `list[Item]`, and type aliases. A quoted name raises at
-`domain.init()`. A `HasOne`, `HasMany` or `Reference` field raises the same
-error.
+such as `list[Item]`, and type aliases. A quoted name raises once it
+resolves, when the class statement runs or at `domain.init()`. A `HasOne`,
+`HasMany` or `Reference` field raises the same error.
 
 Declare a value object with the fields the event needs, and use it as the
 type:

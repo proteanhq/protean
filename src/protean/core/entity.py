@@ -63,6 +63,7 @@ from protean.fields.child import (
     same_target,
 )
 from protean.fields.embedded import _ShadowField
+from protean.fields.legal_types import check_annotations_beside
 from protean.fields.resolved import (
     ResolvedField,
     identity_value,
@@ -661,6 +662,11 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                     value.__set_name__(cls, name)
                 to_remove.append(name)
             elif isinstance(namespace.get(name), _DESCRIPTOR_TYPES):
+                # The annotation beside an association field gives a type
+                # checker the field's type, such as ``order: Order | None =
+                # Reference(Order)``.
+                if isinstance(namespace.get(name), ValueObject):
+                    check_annotations_beside(cls, own_annots, [name])
                 to_remove.append(name)
         if to_remove:
             annots = dict(own_annots)

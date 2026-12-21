@@ -6,6 +6,9 @@ neither. A class named directly raises when Python creates the element, and a
 quoted name raises at ``Domain.init()``.
 """
 
+from collections.abc import Callable
+from typing import NewType, Optional
+
 import pytest
 
 from protean.core.aggregate import BaseAggregate
@@ -24,6 +27,7 @@ from protean.fields import (
     List,
     Reference,
     String,
+    ValueObject,
     ValueObjectFromEntity,
     field,
 )
@@ -53,6 +57,8 @@ type Line = Item
 type Tree = dict[str, Tree | Item]
 type Pair[T] = tuple[T, T]
 type Broken = Item.missing
+type Wrap[T] = list[Item]
+ItemId = NewType("ItemId", Item)
 
 
 def _value_object_advice(owner: str, name: str) -> str:
@@ -120,6 +126,49 @@ class TestAnAggregateInAnAggregateOrEntity:
 
         assert "identifier" in str(exc.value)
         assert "child entities" not in str(exc.value)
+
+    def test_field_call_and_bare_annotation_get_one_message(self):
+        with pytest.raises(IncorrectUsageError) as bare:
+
+            class Shipment(BaseAggregate):
+                customer: Customer | None = None
+
+        with pytest.raises(IncorrectUsageError) as called:
+
+            class Shipment(BaseAggregate):
+                customer: Customer | None = field(default=None)
+
+        assert "identifier" in str(bare.value)
+        assert str(called.value) == str(bare.value)
+
+    def test_aggregate_beside_a_value_object_field(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Shipment(BaseAggregate):
+                customer: Customer | None = ValueObject(Address)
+
+        assert "the aggregate `Customer`" in str(exc.value)
+        assert "identifier" in str(exc.value)
+
+    def test_aggregate_beside_a_reference_states_its_type(self):
+        class OrderNote(BaseEntity, part_of=Order):
+            order: Order | None = Reference(Order)
+
+        assert isinstance(declared_fields(OrderNote)["order"], Reference)
+
+    def test_aggregate_names_itself_at_init(self, test_domain):
+        @test_domain.aggregate
+        class Node(BaseAggregate):
+            parent: "Node | None" = None
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert str(exc.value) == (
+            "Field `parent` of `Node` names the aggregate `Node`. A field holds "
+            "its own aggregate only by its identifier. Declare a field that holds "
+            "the identifier of `Node` in its place."
+        )
 
     def test_aggregate_in_a_type_statement(self):
         type Buyer = Customer
@@ -215,6 +264,7 @@ class TestAnEntityOrAggregateInAMessageOrValue:
             _declare(kind, "Holder", {"order": Order | None}, {"order": None})
 
         assert "the aggregate `Order`" in str(exc.value)
+        assert f"{DATA_BASES[kind][1]} holds no entity" in str(exc.value)
         assert _value_object_advice("Holder", "order") in str(exc.value)
 
     @pytest.mark.parametrize(
@@ -222,6 +272,7 @@ class TestAnEntityOrAggregateInAMessageOrValue:
         [
             (Item, {}),
             (Item | None, {"item": None}),
+            (Optional[Item], {"item": None}),  # noqa: UP045 - the form under test
             (list[Item], {"item": field(default_factory=list)}),
             (list[Item] | None, {"item": None}),
             (set[Item], {"item": field(default_factory=set)}),
@@ -233,6 +284,7 @@ class TestAnEntityOrAggregateInAMessageOrValue:
         ids=[
             "bare",
             "optional",
+            "typing-optional",
             "list",
             "optional-list",
             "set",
@@ -248,7 +300,54 @@ class TestAnEntityOrAggregateInAMessageOrValue:
             _declare(kind, "Holder", {"item": annotation}, namespace)
 
         assert "the entity `Item`" in str(exc.value)
+        assert f"{DATA_BASES[kind][1]} holds no entity" in str(exc.value)
         assert _value_object_advice("Holder", "item") in str(exc.value)
+
+    @pytest.mark.parametrize(
+        "annotation",
+        [Wrap[int], Callable[[Item], None], ItemId],
+        ids=["generic-alias-value", "callable-argument", "new-type"],
+    )
+    def test_entity_inside_another_form(self, annotation):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare("event", "Holder", {"item": annotation}, {})
+
+        assert "the entity `Item`" in str(exc.value)
+        assert _value_object_advice("Holder", "item") in str(exc.value)
+
+    @pytest.mark.parametrize("kind", list(DATA_BASES))
+    def test_entity_beside_a_value_object_field(self, kind):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare(
+                kind, "Holder", {"item": Item | None}, {"item": ValueObject(Address)}
+            )
+
+        assert "the entity `Item`" in str(exc.value)
+        assert _value_object_advice("Holder", "item") in str(exc.value)
+
+    @pytest.mark.parametrize(
+        "annotation, namespace",
+        [
+            (Item, {}),
+            (Item | None, {"item": None}),
+            (list[Customer] | None, {"item": None}),
+        ],
+        ids=["entity", "optional-entity", "optional-list-of-aggregates"],
+    )
+    @pytest.mark.parametrize("kind", list(DATA_BASES))
+    def test_field_call_and_bare_annotation_get_one_message(
+        self, kind, annotation, namespace
+    ):
+        with pytest.raises(IncorrectUsageError) as bare:
+            _declare(kind, "Holder", {"item": annotation}, namespace)
+        default = namespace.get("item")
+        with pytest.raises(IncorrectUsageError) as called:
+            _declare(
+                kind, "Holder", {"item": annotation}, {"item": field(default=default)}
+            )
+
+        assert "holds no entity or aggregate" in str(bare.value)
+        assert str(called.value) == str(bare.value)
 
     def test_event_names_an_entity_in_a_list_function(self):
         with pytest.raises(IncorrectUsageError) as exc:
@@ -316,6 +415,15 @@ class TestAProcessManager:
         assert "`items`" in message
         assert "`Item`" in message
         assert _value_object_advice("Fulfillment", "items") in message
+
+    def test_aggregate_beside_a_value_object_field(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Fulfillment(BaseProcessManager):
+                order: Order | None = ValueObject(Address)
+
+        assert "the aggregate `Order`" in str(exc.value)
+        assert "identifier" in str(exc.value)
 
     def test_quoted_reference_gets_the_identifier_advice(self):
         with pytest.raises(IncorrectUsageError) as exc:
@@ -519,6 +627,104 @@ class TestQuotedNamesAtInit:
             test_domain.init(traverse=False)
 
         assert _value_object_advice("Holder", "item") in str(exc.value)
+
+    def test_value_object_names_an_entity_beside_an_unknown_name(self, test_domain):
+        @test_domain.value_object
+        class Holder(BaseValueObject):
+            item: "Thing | Unknown | None" = None  # noqa: F821 - the name under test
+
+        @test_domain.entity(part_of=Order)
+        class Thing(BaseEntity):
+            sku: str | None = None
+
+        test_domain.register(Order)
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "the entity `Thing`" in str(exc.value)
+        assert _value_object_advice("Holder", "item") in str(exc.value)
+
+    def test_process_manager_names_a_registered_entity(self, test_domain):
+        @test_domain.process_manager(stream_categories=["fulfillment"])
+        class Fulfillment(BaseProcessManager):
+            item: "Thing | None" = None
+
+        @test_domain.entity(part_of=Order)
+        class Thing(BaseEntity):
+            sku: str | None = None
+
+        test_domain.register(Order)
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "A process manager holds no entity" in str(exc.value)
+        assert _value_object_advice("Fulfillment", "item") in str(exc.value)
+
+    def test_process_manager_names_a_registered_aggregate(self, test_domain):
+        @test_domain.process_manager(stream_categories=["fulfillment"])
+        class Fulfillment(BaseProcessManager):
+            buyer: "Buyer | None" = None
+
+        @test_domain.aggregate
+        class Buyer(BaseAggregate):
+            name: str | None = None
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "the aggregate `Buyer`" in str(exc.value)
+        assert "identifier" in str(exc.value)
+
+    def test_process_manager_list_function_names_a_registered_entity(self, test_domain):
+        @test_domain.process_manager(stream_categories=["fulfillment"])
+        class Fulfillment(BaseProcessManager):
+            items = List(content_type="Thing")
+
+        @test_domain.entity(part_of=Order)
+        class Thing(BaseEntity):
+            sku: str | None = None
+
+        test_domain.register(Order)
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert _value_object_advice("Fulfillment", "items") in str(exc.value)
+
+    def test_projection_names_a_registered_entity(self, test_domain):
+        @test_domain.projection
+        class Board(BaseProjection):
+            id = Identifier(identifier=True)
+            item: "Thing | None" = None
+
+        @test_domain.entity(part_of=Order)
+        class Thing(BaseEntity):
+            sku: str | None = None
+
+        test_domain.register(Order)
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "A projection holds no entity" in str(exc.value)
+        assert _value_object_advice("Board", "item") in str(exc.value)
+
+    def test_query_names_a_registered_aggregate(self, test_domain):
+        @test_domain.projection
+        class Board(BaseProjection):
+            id = Identifier(identifier=True)
+
+        @test_domain.query(part_of=Board)
+        class FindBoard(BaseQuery):
+            buyer: "Buyer | None" = None
+
+        @test_domain.aggregate
+        class Buyer(BaseAggregate):
+            name: str | None = None
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "A query holds no entity" in str(exc.value)
+        assert _value_object_advice("FindBoard", "buyer") in str(exc.value)
 
     def test_value_object_names_a_registered_value_object(self, test_domain):
         @test_domain.value_object

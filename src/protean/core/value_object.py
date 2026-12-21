@@ -32,7 +32,10 @@ from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject as ValueObjectDescriptor
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.embedded import _ValueObjectFromDict
-from protean.fields.legal_types import refuse_association_field
+from protean.fields.legal_types import (
+    check_annotations_beside,
+    refuse_association_field,
+)
 from protean.fields.resolved import (
     ResolvedField,
     custom_field_declaration,
@@ -432,6 +435,7 @@ class BaseValueObject(
             for fname, entry in getattr(cls, "__value_object_names__", {}).items()
             if fname not in own_annots and fname not in processed
         }
+        check_annotations_beside(cls, own_annots, processed)
         for name, descriptor in processed.items():
             own_annots[name] = _vo_descriptor_annotation(descriptor)
             if isinstance(descriptor.value_object_cls, str):

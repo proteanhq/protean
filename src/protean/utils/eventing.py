@@ -35,7 +35,10 @@ from protean.exceptions import (
 from protean.fields.base import FieldBase
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.embedded import _ValueObjectFromDict
-from protean.fields.legal_types import refuse_association_field
+from protean.fields.legal_types import (
+    check_annotations_beside,
+    refuse_association_field,
+)
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
     FieldSpec,
@@ -525,6 +528,7 @@ class BaseMessageType(
             for name, value in vars(cls).items()
             if isinstance(value, ValueObjectField)
         }
+        check_annotations_beside(cls, own_annots, assigned)
         defaults_to_set = _annotate_value_object_fields(own_annots, assigned, vars(cls))
 
         # Annotation form: ``email: ValueObject(Email)``.

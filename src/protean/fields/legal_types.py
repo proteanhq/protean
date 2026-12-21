@@ -16,7 +16,7 @@ import re
 import types
 import typing
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from enum import Enum
 from typing import (
     Annotated,
@@ -78,8 +78,8 @@ def check_annotation(owner: str, name: str, annotation: Any) -> None:
         )
 
 
-# The kinds that carry data across a boundary or describe a value, so a field
-# of theirs holds no entity or aggregate.
+# The kinds whose fields hold no entity or aggregate, with the phrase that
+# names each kind in a message.
 _DATA_KINDS = {
     DomainObjects.COMMAND: "A command",
     DomainObjects.EVENT: "An event",
@@ -94,7 +94,8 @@ def check_element_reference(owner: str, kind: Any, name: str, annotation: Any) -
     """Raise when ``annotation`` names an entity or aggregate that an element of ``kind`` cannot hold.
 
     The check reads the whole annotation: a union, ``Annotated[...]``, each
-    type argument and the value of a ``type`` statement. An aggregate or an
+    type argument, the argument list of a ``Callable``, the base type of a
+    ``NewType`` and the value of a ``type`` statement. An aggregate or an
     entity holds a child entity and no aggregate. A command, an event, a value
     object, a projection, a query and a process manager hold neither. A
     quoted name passes, and ``Domain.init()`` checks it once it resolves.
@@ -114,6 +115,23 @@ def check_element_reference(owner: str, kind: Any, name: str, annotation: Any) -
             )
         if kind in _DATA_KINDS:
             raise IncorrectUsageError(_value_object_message(owner, kind, name, subject))
+
+
+def check_annotations_beside(
+    cls: type, annotations: Mapping[str, Any], names: Iterable[str]
+) -> None:
+    """Raise when the annotation written beside a field function, such as ``item: Item | None = ValueObject(Address)``, names an entity or aggregate ``cls`` cannot hold.
+
+    ``names`` lists the fields that a field function declares. A name with no
+    entry in ``annotations`` has no annotation to check.
+
+    Raises:
+        IncorrectUsageError: As ``check_element_reference`` raises.
+    """
+    kind = getattr(cls, "element_type", None)
+    for name in names:
+        if name in annotations:
+            check_element_reference(cls.__name__, kind, name, annotations[name])
 
 
 def refuse_association_field(owner: str, kind: Any, name: str, value: Any) -> None:
@@ -141,9 +159,10 @@ def refuse_association_field(owner: str, kind: Any, name: str, value: Any) -> No
 
 
 def _identifier_message(owner: str, name: str, subject: str, target: str) -> str:
+    held = "its own aggregate" if target == owner else "another aggregate"
     return (
-        f"Field `{name}` of `{owner}` {subject}. A field holds another aggregate "
-        f"only by its identifier. Declare a field that holds the identifier of "
+        f"Field `{name}` of `{owner}` {subject}. A field holds {held} only by "
+        f"its identifier. Declare a field that holds the identifier of "
         f"`{target}` in its place."
     )
 
@@ -172,6 +191,11 @@ def _element_classes(annotation: Any, seen: tuple[Any, ...]) -> list[type]:
     """
     if _is_entity(annotation):
         return [annotation]
+    if isinstance(annotation, list):
+        # The argument list of ``Callable[[Item], None]``.
+        return [found for arg in annotation for found in _element_classes(arg, seen)]
+    if isinstance(annotation, typing.NewType):
+        return _element_classes(annotation.__supertype__, seen)
     if isinstance(annotation, typing.TypeAliasType):
         if annotation in seen:
             return []
@@ -181,8 +205,6 @@ def _element_classes(annotation: Any, seen: tuple[Any, ...]) -> list[type]:
             return []
         return _element_classes(value, (*seen, annotation))
     origin = get_origin(annotation)
-    if origin is typing.ClassVar or origin is Literal:
-        return []
     args = get_args(annotation)
     if origin is Annotated:
         # The metadata after the type is not a type.

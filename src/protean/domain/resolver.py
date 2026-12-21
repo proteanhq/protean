@@ -45,7 +45,6 @@ from protean.fields.embedded import _ValueObjectFromDict
 from protean.fields.legal_types import check_annotation, check_element_reference
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
-    _is_framework_class,
     associated_field_message,
     build_deferred_field,
     deferred_fields,
@@ -826,33 +825,33 @@ def _check_associated_names(cls: Any, lookup: _NameLookup) -> None:
     """Raise when a value object's quoted annotation names a registered entity or aggregate.
 
     A value object resolves its names from the registered value objects, so
-    such a name never resolves there. An annotation with a name that matches
-    no class stays for ``rebuild_value_objects`` to record.
+    such a name never resolves there. Each name is checked alone, so a name
+    in the same annotation that matches no class stays for
+    ``rebuild_value_objects`` to record.
 
     Raises:
         IncorrectUsageError: As ``check_element_reference`` raises.
     """
+    namespace = {**lookup.associated_by_name, **lookup.namespace(cls)}
     for fname, raw in _named_annotations(cls).items():
-        names = _names_in(raw)
-        associated = [name for name in names if lookup.is_associated(cls, name)]
-        if associated and all(
-            name in associated or lookup.knows(cls, name) for name in names
-        ):
-            _checked_associated_annotation(cls, fname, raw, lookup)
+        for name in _names_in(raw):
+            if lookup.is_associated(cls, name):
+                check_element_reference(
+                    cls.__name__, cls.element_type, fname, namespace.get(name)
+                )
 
 
 def _check_resolved_references(cls: Any) -> None:
     """Raise when a field annotation that holds no name names an entity or aggregate ``cls`` cannot hold.
 
-    Pydantic resolves a quoted name from the function that defines ``cls``
-    when it builds the class, and a value object resolves its names when it
-    rebuilds, so the class creation check never sees the class.
+    The class creation check passes a quoted name it cannot resolve. Pydantic
+    can resolve that name from the function that defines ``cls``, and a value
+    object resolves its names when it rebuilds, so this check reads the
+    resolved field annotations.
 
     Raises:
         IncorrectUsageError: As ``check_element_reference`` raises.
     """
-    if _is_framework_class(cls):
-        return
     for fname, finfo in cls.model_fields.items():
         # A ``ValueObject(...)`` descriptor writes this marker, and domain
         # validation refuses its target when it is not a value object.

@@ -33,7 +33,10 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.fields import HasMany, HasOne, Reference, ValueObject
-from protean.fields.legal_types import refuse_association_field
+from protean.fields.legal_types import (
+    check_annotations_beside,
+    refuse_association_field,
+)
 from protean.fields.resolved import (
     ResolvedField,
     pydantic_errors_and_codes,
@@ -252,6 +255,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
                 value.__set_name__(cls, name)
                 to_remove.append(name)
             elif isinstance(namespace.get(name), ValueObject):
+                check_annotations_beside(cls, own_annots, [name])
                 to_remove.append(name)
         if to_remove:
             annots = dict(own_annots)
