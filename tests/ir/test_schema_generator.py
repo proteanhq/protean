@@ -649,9 +649,9 @@ class TestMinimalElementsAndFieldShapes:
     @pytest.mark.parametrize(
         ("field", "expected"),
         [
-            ({"kind": "list", "type": "List"}, {"type": "array"}),
+            ({"kind": "standard", "type": "List"}, {"type": "array"}),
             (
-                {"kind": "list", "type": "List", "content_type": "UnknownType"},
+                {"kind": "standard", "type": "List", "content_type": "UnknownType"},
                 {"type": "array"},
             ),
             ({"kind": "auto", "type": "Auto", "increment": True}, {"type": "integer"}),

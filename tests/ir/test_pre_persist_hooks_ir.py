@@ -90,7 +90,7 @@ class TestAutoNowFlags:
 
     def test_a_plain_temporal_field_carries_neither_flag(self):
         closed_at = _account_fields(_build())["closed_at"]
-        assert closed_at == {"kind": "standard", "type": "DateTime"}
+        assert closed_at == {"kind": "standard", "type": "DateTime", "nullable": True}
 
     def test_turning_a_flag_on_shows_in_the_diff(self):
         left = _build()

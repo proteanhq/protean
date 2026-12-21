@@ -133,7 +133,7 @@ class TestProtobufMapping:
     def test_repeated_for_list(self):
         with pytest.warns(RemovedInProtean021Warning):
             proto = generate_proto_schema(
-                _elem("E", {"tags": {"kind": "list", "type": "List"}})
+                _elem("E", {"tags": {"kind": "standard", "type": "List"}})
             )
         assert "  repeated string tags = 1;" in proto
 
@@ -310,7 +310,7 @@ class TestAvroComplexFields:
             _elem(
                 "E",
                 {
-                    "meta": {"kind": "dict", "type": "Dict", "required": True},
+                    "meta": {"kind": "standard", "type": "Dict", "required": True},
                     "owner": {
                         "kind": "reference",
                         "type": "Reference",
@@ -329,7 +329,7 @@ class TestAvroComplexFields:
         ids=["no-content-type", "integer-items", "identifier-items-are-plain-strings"],
     )
     def test_list_becomes_array_of_its_content_type(self, content_type, items):
-        field = {"kind": "list", "type": "List", "required": True}
+        field = {"kind": "standard", "type": "List", "required": True}
         if content_type is not None:
             field["content_type"] = content_type
         schema = generate_avro_schema(_elem("E", {"values": field}))
@@ -575,7 +575,7 @@ class TestProtobufComplexFields:
                             "required": True,
                         },
                         "ref": {"kind": "reference", "type": "Ref"},
-                        "meta": {"kind": "dict", "type": "Dict"},
+                        "meta": {"kind": "standard", "type": "Dict"},
                     },
                 )
             )

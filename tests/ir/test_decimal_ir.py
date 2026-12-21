@@ -58,8 +58,13 @@ class TestBuilder:
             "type": "Decimal",
             "precision": 19,
             "scale": 4,
+            "nullable": True,
         }
-        assert _field(ir, "y") == {"kind": "standard", "type": "Float"}
+        assert _field(ir, "y") == {
+            "kind": "standard",
+            "type": "Float",
+            "nullable": True,
+        }
         jsonschema.validate(ir, json.loads(SCHEMA_PATH.read_text()))
 
     def test_decimal_default_is_recorded_as_a_string(self):
@@ -76,12 +81,20 @@ class TestBuilder:
     @pytest.mark.parametrize(
         ("spec", "expected"),
         [
-            (Decimal(), {"kind": "standard", "type": "Decimal"}),
+            (Decimal(), {"kind": "standard", "type": "Decimal", "nullable": True}),
             (
                 Decimal(precision=10),
-                {"kind": "standard", "type": "Decimal", "precision": 10},
+                {
+                    "kind": "standard",
+                    "type": "Decimal",
+                    "precision": 10,
+                    "nullable": True,
+                },
             ),
-            (Custom(decimal.Decimal), {"kind": "custom", "type": "Decimal"}),
+            (
+                Custom(decimal.Decimal),
+                {"kind": "standard", "type": "Decimal", "nullable": True},
+            ),
         ],
         ids=["bare-decimal", "precision-alone", "custom-decimal"],
     )
@@ -219,7 +232,7 @@ class TestDecimalBounds:
         ir = _build(x=Custom(decimal.Decimal, **{key: decimal.Decimal(written)}))
 
         field = _field(ir, "x")
-        assert field["kind"] == "custom"
+        assert field["kind"] == "standard"
         assert field["type"] == "Decimal"
         assert field[key] == written
         _validate(ir)
@@ -232,7 +245,7 @@ class TestDecimalBounds:
 
         assert _field(ir, "x")["min_value"] == 5
         assert type(_field(ir, "x")["min_value"]) is int
-        assert _field(ir, "y")["kind"] == "custom"
+        assert _field(ir, "y")["kind"] == "standard"
         assert _field(ir, "y")["max_value"] == 7
         assert type(_field(ir, "y")["max_value"]) is int
         _validate(ir)
@@ -258,13 +271,9 @@ class TestDecimalBounds:
         "ir_type", ["String", "Integer", "Float", "Boolean", "Date", "DateTime"]
     )
     @pytest.mark.parametrize("key", ["min_value", "max_value"])
-    @pytest.mark.parametrize("kind", ["standard", "custom"])
-    def test_schema_rejects_a_string_bound_on_a_non_decimal_field(
-        self, ir_type, key, kind
-    ):
+    def test_schema_rejects_a_string_bound_on_a_non_decimal_field(self, ir_type, key):
         ir = _build(x=Integer(min_value=1, max_value=2))
         field = _field(ir, "x")
-        field["kind"] = kind
         field["type"] = ir_type
         field[key] = "5"
 

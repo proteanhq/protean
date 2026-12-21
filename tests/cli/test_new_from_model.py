@@ -48,7 +48,7 @@ _VALID_MODEL = textwrap.dedent(
         field quantity: integer
 
     projection ItemSummary:
-        field item_id: identifier(key)
+        field item_id: string(key)
         field name: string(max_length=100)
 
     projector ItemProjector:
@@ -102,6 +102,12 @@ def test_from_model_builds_and_verifies_a_project(tmp_path):
         aggregate_source
     )
     assert "quantity: int" in aggregate_source, aggregate_source
+    projection_source = (project / "src/modelapp/item/projection.py").read_text(
+        encoding="utf-8"
+    )
+    assert "item_id: Identifier(identifier=True)" in projection_source, (
+        projection_source
+    )
     assert "PASS" in completed.stdout, completed.stdout
 
 

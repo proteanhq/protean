@@ -773,7 +773,8 @@ def _field_change_detail(
     """
     if change == "type":
         return (
-            f"type changed from '{old_field.get('type')}' to '{new_field.get('type')}'"
+            f"type changed from '{_shape_type(old_field)}' "
+            f"to '{_shape_type(new_field)}'"
         )
     if change == "decimal_breaking":
         return f"Decimal shape changed ({_decimal_shape_delta(old_field, new_field)})"
@@ -801,8 +802,8 @@ def _classify_contract_rename(
                 "fqn": event_fqn,
                 "field": old_name,
                 "renamed_to": new_name,
-                "left": old_field.get("type"),
-                "right": new_field.get("type"),
+                "left": _shape_type(old_field),
+                "right": _shape_type(new_field),
                 "message": (
                     f"Field '{old_name}' renamed to '{new_name}' with a {detail} "
                     f"in published event '{left_type}'"
@@ -844,8 +845,8 @@ def _classify_contract_field_change(
             "type": "contract_field_type_changed",
             "fqn": event_fqn,
             "field": field_name,
-            "left": old_field.get("type"),
-            "right": new_field.get("type"),
+            "left": _shape_type(old_field),
+            "right": _shape_type(new_field),
             "message": (
                 f"Field '{field_name}' {detail} in published event '{left_type}'"
             ),
@@ -2150,17 +2151,17 @@ def _field_change_kind(left: dict[str, Any], right: dict[str, Any]) -> str | Non
     """Classify how a field changed between two field dicts.
 
     Returns ``"type"`` when the ``type`` differs, ``"content_type"`` when a
-    ``Dict`` or ``List`` field's value type is added, changed or removed,
+    collection field's item or value type is added, changed or removed,
     ``"decimal_breaking"`` or ``"decimal_widened"`` when only a Decimal
     field's precision or scale differs (see ``_classify_decimal_shape``), and
     ``None`` otherwise. Both the compatibility report and the
     published-contract check call this, so they agree on which field changes
     break old payloads. It accepts full field dicts or a field delta: only
-    Decimal fields carry ``precision`` and ``scale``, only ``Dict`` and
-    ``List`` fields carry ``content_type``, and a key absent from both sides
+    Decimal fields carry ``precision`` and ``scale``, only collection
+    fields carry ``content_type``, and a key absent from both sides
     compares equal.
     """
-    if left.get("type") != right.get("type"):
+    if _shape_type(left) != _shape_type(right):
         return "type"
     # A reader still on the old value type can reject rows written under the
     # new one, so every content_type difference breaks, widening included.
@@ -2170,6 +2171,20 @@ def _field_change_kind(left: dict[str, Any], right: dict[str, Any]) -> str | Non
     if shape is None:
         return None
     return "decimal_widened" if shape == "widened" else "decimal_breaking"
+
+
+_VALUE_OBJECT_COLLECTION_TYPES = {
+    "value_object_list": "List",
+    "value_object_set": "Set",
+    "value_object_dict": "Dict",
+}
+
+
+def _shape_type(field: dict[str, Any]) -> Any:
+    """Return the field's IR ``type``, or the collection type of a value-object kind."""
+    # A dict that gains a value-object value moves from ``standard``/``Dict`` to
+    # ``value_object_dict``. Both store a dict, so only the value type changed.
+    return _VALUE_OBJECT_COLLECTION_TYPES.get(field.get("kind", ""), field.get("type"))
 
 
 def _is_breaking_addition(field: dict[str, Any]) -> bool:

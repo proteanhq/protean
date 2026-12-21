@@ -80,8 +80,9 @@ is not meant to be event-sourced.
 | **Category** | `aggregate_design` |
 | **Level** | `warning` |
 
-**Why.** Value objects are compared by value and must be immutable. A `List` or
-`Dict` field gives the value object mutable internal state, so two instances that
+**Why.** Value objects are compared by value and must be immutable. A `List`,
+`Set` or `Dict` field, or a list, set or dict of value objects, gives the value
+object mutable internal state, so two instances that
 should be equal can diverge and value equality no longer holds.
 
 **Fix.** Replace the mutable collection with an immutable representation, or move

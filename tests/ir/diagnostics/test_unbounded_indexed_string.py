@@ -3,7 +3,7 @@ import pytest
 from protean import Aggregate, DatabaseModel, Domain, ValueObject
 from protean.core.index import Index
 from protean.fields import ValueObject as ValueObjectField
-from protean.fields.simple import Integer, String, Text
+from protean.fields.simple import Identifier, Integer, String, Text
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 
@@ -18,6 +18,10 @@ class Note(Aggregate, indexes=[Index("body")]):
 
 class Coupon(Aggregate, indexes=[Index("code")]):
     code = String(max_length=None)
+
+
+class Voucher(Aggregate, indexes=[Index("external_ref")]):
+    external_ref = Identifier()
 
 
 class Article(Aggregate, indexes=[Index("slug", "body")]):
@@ -111,7 +115,7 @@ class TestUnboundedIndexedString:
             # An index declared without a name shows as `(unnamed)`.
             assert "Note" in finding["message"]
             assert "body" in finding["message"]
-            assert "`Text`" in finding["message"]
+            assert "`String`" in finding["message"]
             assert "`(unnamed)`" in finding["message"]
             assert finding["rule"]["rationale"]
             assert finding["rule"]["fix"]
@@ -131,6 +135,21 @@ class TestUnboundedIndexedString:
             findings = _unbounded_findings(ir)
             assert len(findings) == 1, findings
             assert findings[0]["field"] == "code"
+            assert "`String`" in findings[0]["message"]
+        finally:
+            domain.close()
+
+    def test_indexed_non_identity_identifier_flagged(self):
+        domain = Domain(name="UnboundedIdentifier", root_path=".")
+        try:
+            domain.register(Voucher)
+
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+
+            findings = _unbounded_findings(ir)
+            assert len(findings) == 1, findings
+            assert findings[0]["field"] == "external_ref"
             assert "`String`" in findings[0]["message"]
         finally:
             domain.close()

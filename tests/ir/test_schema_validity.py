@@ -21,9 +21,9 @@ class TestSchemaFile:
         schema = load_schema()
         assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
         assert (
-            schema["$id"] == "https://docs.proteanhq.com/assets/ir/v0.4.0/schema.json"
+            schema["$id"] == "https://docs.proteanhq.com/assets/ir/v0.5.0/schema.json"
         )
-        assert schema["title"] == "Protean IR v0.4.0"
+        assert schema["title"] == "Protean IR v0.5.0"
         assert "$defs" in schema
 
 
@@ -57,17 +57,14 @@ class TestSchemaCompleteness:
         defs = load_schema()["$defs"]
         field_kinds = [
             "field_auto",
-            "field_dict",
             "field_has_many",
             "field_has_one",
-            "field_identifier",
-            "field_list",
             "field_reference",
             "field_standard",
-            "field_status",
-            "field_text",
             "field_value_object",
+            "field_value_object_dict",
             "field_value_object_list",
+            "field_value_object_set",
         ]
         for kind in field_kinds:
             assert kind in defs, f"Missing $defs/{kind}"

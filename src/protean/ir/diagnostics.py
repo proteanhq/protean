@@ -994,7 +994,7 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
         meaning="A value object has a mutable collection field.",
         rationale=(
             "Value objects are compared by value and must be immutable. A "
-            "`List` or `Dict` field gives the value object mutable internal "
+            "`List`, `Set` or `Dict` field gives the value object mutable internal "
             "state, so two instances that should be equal can diverge and "
             "value equality no longer holds."
         ),

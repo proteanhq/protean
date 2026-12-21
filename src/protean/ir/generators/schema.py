@@ -13,15 +13,16 @@ DECIMAL_PATTERN = r"^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$"
 
 _TYPE_MAP: dict[str, dict[str, Any]] = {
     "String": {"type": "string"},
-    "Text": {"type": "string"},
-    "Identifier": {"type": "string"},
     "Integer": {"type": "integer"},
     "Float": {"type": "number"},
     "Decimal": {"type": "string", "pattern": DECIMAL_PATTERN},
     "Boolean": {"type": "boolean"},
     "Date": {"type": "string", "format": "date"},
     "DateTime": {"type": "string", "format": "date-time"},
-    "Status": {"type": "string"},
+    "Time": {"type": "string"},
+    "Duration": {"type": "string"},
+    "UUID": {"type": "string", "format": "uuid"},
+    "Bytes": {"type": "string", "contentEncoding": "base64"},
     "Auto": {"type": "string"},
 }
 
@@ -53,11 +54,12 @@ def _target_ref(target: str, ref_path: RefPath | None) -> str:
     return _file_ref(target, ref_path) or _def_ref(target)
 
 
-def _dict_schema(field: dict[str, Any], ref_path: RefPath | None) -> dict[str, Any]:
+def _dict_schema(
+    field: dict[str, Any], values: dict[str, Any] | None
+) -> dict[str, Any]:
     schema: dict[str, Any] = {"type": "object"}
-    target = field.get("target")
-    if target:
-        schema["additionalProperties"] = {"$ref": _target_ref(target, ref_path)}
+    if values:
+        schema["additionalProperties"] = values
     _add_counts(schema, field, "maxProperties", "minProperties")
     return dict(sorted(schema.items()))
 
@@ -84,11 +86,14 @@ def _field_to_schema(
     if kind == "reference":
         return {"type": "string"}
 
-    if kind == "list":
-        return _list_schema(field)
+    if kind == "value_object_dict":
+        return _dict_schema(field, {"$ref": _target_ref(field["target"], ref_path)})
 
-    if kind == "dict":
-        return _dict_schema(field, ref_path)
+    if ir_type in ("List", "Set"):
+        return _array_schema(field, _item_schema(field.get("content_type")))
+
+    if ir_type == "Dict":
+        return _dict_schema(field, None)
 
     if kind == "auto" or ir_type == "Auto":
         if field.get("increment"):
@@ -98,7 +103,13 @@ def _field_to_schema(
     return _scalar_schema(field, ir_type)
 
 
-_REF_KINDS = ("value_object", "has_one", "has_many", "value_object_list")
+_REF_KINDS = (
+    "value_object",
+    "has_one",
+    "has_many",
+    "value_object_list",
+    "value_object_set",
+)
 
 
 def _ref_schema(
@@ -107,14 +118,27 @@ def _ref_schema(
     ref = {"$ref": _target_ref(field.get("target", ""), ref_path)}
     if kind in ("value_object", "has_one"):
         return ref
-    return {"items": ref, "type": "array"}
+    if kind == "has_many":
+        return {"items": ref, "type": "array"}
+    return _array_schema(field, ref)
 
 
-def _list_schema(field: dict[str, Any]) -> dict[str, Any]:
+def _item_schema(content_type: str | None) -> dict[str, Any] | None:
+    """Return the schema of a List or Set item, or a Dict value, of ``content_type``."""
+    if content_type not in _TYPE_MAP:
+        return None
+    return dict(sorted(_TYPE_MAP[content_type].items()))
+
+
+def _array_schema(
+    field: dict[str, Any], items: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Return the array schema of a list or set field whose items match ``items``."""
     schema: dict[str, Any] = {"type": "array"}
-    content_type = field.get("content_type")
-    if content_type and content_type in _TYPE_MAP:
-        schema["items"] = dict(sorted(_TYPE_MAP[content_type].items()))
+    if items:
+        schema["items"] = items
+    if field.get("type") == "Set" or field.get("kind") == "value_object_set":
+        schema["uniqueItems"] = True
     _add_counts(schema, field, "maxItems", "minItems")
     return dict(sorted(schema.items()))
 
@@ -182,9 +206,14 @@ def _collect_defs(
         _visited = set()
 
     defs: dict[str, dict[str, Any]] = {}
-    # A dict field carries a ``target`` only when its values are a value
-    # object. An untyped dict has none and is skipped below.
-    ref_kinds = ("value_object", "value_object_list", "has_one", "has_many", "dict")
+    ref_kinds = (
+        "value_object",
+        "value_object_list",
+        "value_object_set",
+        "value_object_dict",
+        "has_one",
+        "has_many",
+    )
 
     for field in fields.values():
         kind = field.get("kind")

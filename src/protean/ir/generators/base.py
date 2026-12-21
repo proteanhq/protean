@@ -105,14 +105,15 @@ def field_type_label(field: dict[str, Any]) -> str:
     The label depends on the field's ``kind``, which defaults to ``standard``:
 
     - ``auto``: ``"Auto"``
-    - ``standard``: the ``type`` name, such as ``"String"``, or ``"?"``
-    - ``list``: ``"List[ContentType]"``, or ``"List"`` with no content type
-    - ``dict``: ``"Dict"``
+    - ``standard``: the ``type`` name, such as ``"String"``, or ``"?"``. A
+      ``List`` or ``Set`` field gives ``"List[ContentType]"`` or
+      ``"Set[ContentType]"``, or the bare type name with no content type.
     - ``value_object``, ``has_one``, ``reference``: the target's short name,
       such as ``"Address"``, or the kind itself with no target
     - ``has_many``: ``"Target[]"``, or ``"?[]"`` with no target
-    - ``value_object_list``: ``"List[Target]"``, or ``"List[?]"`` with no
-      target
+    - ``value_object_list``, ``value_object_set``: ``"List[Target]"`` or
+      ``"Set[Target]"``, with ``?`` in place of a missing target
+    - ``value_object_dict``: ``"Dict"``
 
     Examples::
 
@@ -120,7 +121,7 @@ def field_type_label(field: dict[str, Any]) -> str:
         'String'
         >>> field_type_label({"kind": "has_many", "target": "app.OrderItem"})
         'OrderItem[]'
-        >>> field_type_label({"kind": "list", "type": "List", "content_type": "String"})
+        >>> field_type_label({"kind": "standard", "type": "List", "content_type": "String"})
         'List[String]'
         >>> field_type_label({"kind": "value_object", "target": "app.Address"})
         'Address'
@@ -139,19 +140,19 @@ def field_type_label(field: dict[str, Any]) -> str:
         name = short_name(target) if target else "?"
         return f"{name}[]"
 
-    if kind == "value_object_list":
+    if kind in ("value_object_list", "value_object_set"):
         target = field.get("target", "")
         name = short_name(target) if target else "?"
-        return f"List[{name}]"
+        collection = "List" if kind == "value_object_list" else "Set"
+        return f"{collection}[{name}]"
 
-    if kind == "list":
-        content = field.get("content_type", "")
-        return f"List[{content}]" if content else "List"
-
-    if kind == "dict":
+    if kind == "value_object_dict":
         return "Dict"
 
     type_name: str = field.get("type", "?")
+    content = field.get("content_type", "")
+    if type_name in ("List", "Set") and content:
+        return f"{type_name}[{content}]"
     return type_name
 
 

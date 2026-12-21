@@ -23,7 +23,8 @@ from tests.scaffold.value_object_field_domain import build_ir as value_object_fi
 from tests.scaffold.write_side_only_domain import build_ir as write_side_only_ir
 
 # The Order slice text and its fragment. ADR-0041 gives them as its normative worked
-# example.
+# example. The projection key takes the ``string(key)`` form that replaces the
+# ADR's ``identifier(key)``.
 ORDER_MODEL = """aggregate Order:
     field name: string(max_length=100)
 
@@ -35,7 +36,7 @@ event OrderCreated:
     field name: string(max_length=100)
 
 projection OrderSummary:
-    field order_id: identifier(key)
+    field order_id: string(key)
     field name: string(max_length=100)
 
 projector OrderProjector:
@@ -82,8 +83,8 @@ ORDER_FRAGMENT = {
         "name": "OrderSummary",
         "fields": {
             "order_id": {
-                "kind": "identifier",
-                "type": "Identifier",
+                "kind": "standard",
+                "type": "String",
                 "identifier": True,
             },
             "name": {
@@ -252,6 +253,54 @@ event OrderCreated:
     field name: string(max_length=100)
 """
     return base + "".join(extra_blocks)
+
+
+_KEYED_PROJECTION = (
+    (
+        "\nprojection OrderSummary:\n    field order_id: {key}\n"
+        "    field name: string(max_length=100)\n"
+    ),
+    "\nprojector OrderProjector:\n    for OrderSummary\n    consumes OrderCreated\n",
+)
+
+
+@pytest.mark.no_test_domain
+class TestParseProjectionKey:
+    def test_string_key_is_a_flagged_string_with_no_required(self):
+        head, tail = _KEYED_PROJECTION
+        fragment = parse_model(_write_side(head.format(key="string(key)"), tail))
+
+        assert fragment["projection"]["fields"]["order_id"] == {
+            "kind": "standard",
+            "type": "String",
+            "identifier": True,
+        }
+
+    def test_identifier_key_keeps_the_identifier_kind(self):
+        head, tail = _KEYED_PROJECTION
+        fragment = parse_model(_write_side(head.format(key="identifier(key)"), tail))
+
+        assert fragment["projection"]["fields"]["order_id"] == {
+            "kind": "identifier",
+            "type": "Identifier",
+            "identifier": True,
+        }
+
+    @pytest.mark.parametrize(
+        ("block", "line"),
+        [
+            ("aggregate Order:\n    field order_id: string(key)\n", 2),
+            ("command CreateOrder:\n    field order_id: string(key)\n", 2),
+            ("event OrderCreated:\n    field order_id: string(key)\n", 2),
+        ],
+        ids=["aggregate", "command", "event"],
+    )
+    def test_string_key_outside_a_projection_raises(self, block, line):
+        with pytest.raises(ModelParseError) as exc:
+            parse_model(block)
+
+        assert exc.value.line == line
+        assert "'key' is valid only on a string field of a projection" in str(exc.value)
 
 
 @pytest.mark.no_test_domain
@@ -533,18 +582,18 @@ class TestParseRejections:
         assert exc.value.line == 12
         assert "duplicate 'key' constraint" in str(exc.value)
 
-    def test_key_on_non_identifier_field(self):
+    def test_key_on_an_integer_projection_field(self):
         model = _write_side(
-            "\nprojection OrderSummary:\n    field order_id: identifier(key)\n"
-            "    field name: string(key)\n",
+            "\nprojection OrderSummary:\n    field order_id: string(key)\n"
+            "    field count: integer(key)\n",
             "\nprojector OrderProjector:\n    for OrderSummary\n"
             "    consumes OrderCreated\n",
         )
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
-        # The offending 'field name: string(key)' is the 13th physical line.
+        # The offending 'field count: integer(key)' is the 13th physical line.
         assert exc.value.line == 13
-        assert "'key' is valid only on" in str(exc.value)
+        assert "'key' is valid only on a string field of a projection" in str(exc.value)
 
     def test_key_outside_a_projection(self):
         model = "aggregate Order:\n    field order_id: identifier(key)\n"
@@ -841,6 +890,12 @@ command CreateOrder:
 
 @pytest.mark.no_test_domain
 class TestEmitter:
+    def test_string_key_is_emitted_as_string_key(self):
+        read_side = _order_read_side(key_extra={"kind": "standard", "type": "String"})
+        text = emit_model(_synthetic_ir(projections=read_side), "m.Order")
+
+        assert "    field order_id: string(key)" in text.splitlines()
+
     def test_eligible_cluster_emits_parseable_text(self):
         ir = order_slice_ir()
         text = emit_model(ir, _cluster_fqn(ir))

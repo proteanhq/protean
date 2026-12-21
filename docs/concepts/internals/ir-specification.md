@@ -122,8 +122,8 @@ baseline against the current schema to clear it.
 
 ```json
 {
-  "$schema": "https://docs.proteanhq.com/assets/ir/v0.4.0/schema.json",
-  "ir_version": "0.4.0",
+  "$schema": "https://docs.proteanhq.com/assets/ir/v0.5.0/schema.json",
+  "ir_version": "0.5.0",
   "generated_at": "2026-03-01T12:00:00Z",
   "checksum": "sha256:a1b2c3...",
 
@@ -440,19 +440,21 @@ rules govern field representation:
 
 | `kind` | Source | Description |
 |--------|--------|-------------|
-| `"standard"` | `String`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime` | Basic data field |
-| `"text"` | `Text` | Unbounded text |
-| `"identifier"` | `Identifier` | Identity-capable field |
+| `"standard"` | A field that holds a plain value or a collection of plain values: `String`, `Text`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Identifier`, `List`, `Dict`, `Status`, `Custom`, or an annotation such as `str`, `uuid.UUID` or `set[str]` | Data field. `type` names the value type |
 | `"auto"` | `Auto` | Auto-generated identity |
-| `"list"` | `List` | Typed list container |
-| `"dict"` | `Dict` | Dictionary container |
-| `"value_object"` | `ValueObject(SomeVO)` | Embedded value object |
-| `"value_object_list"` | `ValueObjectList` _(framework-internal)_ | List of embedded VOs |
+| `"value_object"` | `ValueObject(SomeVO)`, or a `SomeVO` annotation | Embedded value object |
+| `"value_object_list"` | `ValueObjectList(ValueObject(SomeVO))`, or a `list[SomeVO]` annotation | List of embedded value objects |
+| `"value_object_set"` | A `set[SomeVO]` annotation | Set of embedded value objects |
+| `"value_object_dict"` | `Dict(value_type=ValueObject(SomeVO))`, or a `dict[str, SomeVO]` annotation | Map of keys to embedded value objects |
 | `"has_one"` | `HasOne(SomeEntity)`, or a `SomeEntity` annotation | 1:1 child association |
 | `"has_many"` | `HasMany(SomeEntity)`, or a `list[SomeEntity]` annotation | 1:N child association |
 | `"reference"` | `Reference(SomeAggregate)` | Back-reference to parent |
-| `"status"` | `Status` | State field with a closed set of values |
-| `"custom"` | `Custom(SomeType, ...)` | Field over a custom Python type |
+
+The builder derives the kind from what the field holds, so the annotation form
+and the field function give the same entry. A `ValueObjectList` over a plain
+type, such as `ValueObjectList(content_type=float)`, is a `standard` field of
+type `List`. Before v0.5.0, the IR also had the kinds `text`, `identifier`,
+`list`, `dict`, `status` and `custom`.
 
 ### Field Attributes
 
@@ -461,25 +463,27 @@ All possible keys (no single field has all of them):
 | Attribute | Description |
 |-----------|-------------|
 | `kind` | Field kind discriminator (always present) |
-| `type` | Protean type name (present on data fields, omitted on associations) |
+| `type` | IR type name (present on `standard` and `auto` fields, omitted on associations and value-object fields) |
 | `required` | Must have a value after construction |
+| `nullable` | `true` on a field that accepts `None`. A field that rejects `None` leaves the key out, and the schema rejects `false` (added in v0.5.0) |
 | `identifier` | Marks the identity field |
 | `unique` | Uniqueness constraint |
 | `default` | Default value (see serialization rules below) |
 | `description` | Human-readable description |
-| `max_length`, `min_length` | The length bounds of a string, or the item or key count of a `List` or `Dict` field. A `set[...]` field has the `type` `String`, and its entry leaves these keys out (counts added in v0.4.0). A `has_many` entry records `min_length: 1` for a child list declared by annotation with no default and no `min_length`. It records no `min_length` that the declaration states |
+| `max_length`, `min_length` | The length bounds of a string, or the item or key count of a `List`, `Set` or `Dict` field or of a value-object collection (counts on `List` and `Dict` added in v0.4.0, on `Set` in v0.5.0). A `has_many` entry records `min_length: 1` for a child list declared by annotation with no default and no `min_length`. It records no `min_length` that the declaration states |
 | `max_value`, `min_value` | Value bounds. A `decimal.Decimal` bound on a field whose `type` is `Decimal` (a `Decimal` field, or a `Custom` field over `decimal.Decimal`) is written as a decimal string (`"0.01"`). An `Integer` field writes an integral `decimal.Decimal` or numeric-string bound as an integer. Any other `decimal.Decimal` bound, and a numeric-string bound on a `Float` field, is written as a float. An `int` or `float` bound stays a number. A field raises `ValidationError` when it is declared with a NaN or infinite bound, or with a bound that this rule would write as an infinite float or an integer with more digits than Python writes as text |
 | `greater_than`, `less_than` | Exclusive value bounds: the bound itself fails. The builder writes them by the rule for `max_value` and `min_value`, so a `decimal.Decimal` bound on a `Decimal` field is a decimal string (added in v0.4.0) |
 | `pattern` | Regular expression that the whole string value must match, as declared on `field()` or `String()` (added in v0.4.0) |
 | `precision`, `scale` | Total digits and digits after the decimal point, on a `Decimal` field that sets them (added in v0.3.0) |
-| `choices` | Allowed values, sorted by value. Strings, numbers and booleans keep their type, so an `Integer` field lists integers. A `decimal.Decimal` choice is written as a decimal string, and a date or datetime choice as an ISO 8601 string. Equal values of different types, such as `True` and `1`, sort by type name. When the values cannot all be compared, such as strings mixed with numbers, they sort by type name and then by value |
+| `choices` | Allowed values, sorted by value. A `Status` field and a field annotated with an `Enum` list the enum's values. Strings, numbers and booleans keep their type, so an `Integer` field lists integers. A `decimal.Decimal` choice is written as a decimal string, and a date or datetime choice as an ISO 8601 string. Equal values of different types, such as `True` and `1`, sort by type name. When the values cannot all be compared, such as strings mixed with numbers, they sort by type name and then by value |
 | `sanitize` | Present only for an explicit `sanitize=True` (declared intent); absent for an unset field, even one sanitized via a domain default |
 | `increment` | Auto-increment flag |
 | `auto_now` | `true` on a `Date` or `DateTime` field that is set to the current time on every save (added in v0.3.0) |
 | `auto_now_add` | `true` on a `Date` or `DateTime` field that is set to the current time on the save that creates the record (added in v0.3.0) |
-| `content_type` | Element type of a `List`, or short name of a typed `Dict`'s value type. A `ValueObjectList` records its value object in `target` instead |
+| `content_type` | IR type of the items of a `List` or `Set` field, or of the values of a typed `Dict` field. On a value-object collection, the short name of the value object, with its FQN in `target` |
+| `transitions` | Map of each `Status` value to the values it may change to |
 | `auto_generated` | `true` for framework-injected fields |
-| `target` | FQN of the associated element (associations), of a `ValueObject` or `ValueObjectList` field's value object, or of the value object a `Dict` field's values hold (on a `Dict` field, added in v0.4.0) |
+| `target` | FQN of the associated element (associations), or of the value object a `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` field holds |
 | `via` | FK field name on the child entity |
 | `linked_attribute` | Identity field on the reference target |
 
@@ -494,10 +498,14 @@ All possible keys (no single field has all of them):
 
 ### Type Names
 
-Data fields use Protean type names: `String`, `Text`, `Integer`, `Float`,
-`Decimal`, `Boolean`, `Date`, `DateTime`, `Identifier`, `Auto`, `List`, `Dict`.
-`Decimal` was added in v0.3.0; earlier versions recorded a `Decimal` field as
-`String`.
+Data fields use these type names: `String`, `Integer`, `Float`, `Decimal`,
+`Boolean`, `Date`, `DateTime`, `Time`, `Duration`, `UUID`, `Bytes`, `List`,
+`Set` and `Dict`. An `auto` field has the type `Auto`. A `Text`, `Identifier`
+or `Status` field has the type of the value it holds, such as `String`. An
+`Enum` field has the type of its values, so an enum with integer values gives
+`Integer`. `Decimal` was added in v0.3.0. Earlier versions recorded a `Decimal`
+field as `String`. v0.5.0 added `Time`, `Duration`, `UUID`, `Bytes` and `Set`,
+and removed `Text`, `Identifier` and `Status`.
 Association fields omit `type`, the `target` FQN provides type information.
 
 ---
@@ -940,18 +948,18 @@ references are valid. The IR builder places each VO in four steps, and a VO
 that an earlier step places keeps that cluster:
 
 1. A VO that declares `part_of` goes to that aggregate.
-2. A VO that an aggregate or entity holds in a field, including a list or dict
-   field, goes to that aggregate.
-3. A VO that a command or event holds in a single-value field or a value-object
-   `Dict` field goes to the message's aggregate. The builder scans commands
-   before events, each in registration order.
-4. A VO that a placed VO holds in a single-value field or a value-object `Dict`
-   field goes to the holder's cluster. The builder visits VOs breadth-first,
-   starting with the ones the first three steps placed, in the order they
-   placed them. It visits each VO once.
+2. A VO that an aggregate or entity holds in a `value_object`,
+   `value_object_list`, `value_object_set` or `value_object_dict` field goes
+   to that aggregate.
+3. A VO that a command or event holds in one of those four kinds of field goes
+   to the message's aggregate. The builder scans commands before events, each
+   in registration order.
+4. A VO that a placed VO holds in one of those four kinds of field goes to the
+   holder's cluster. The builder visits VOs breadth-first, starting with the
+   ones the first three steps placed, in the order they placed them. It visits
+   each VO once.
 
-A `List` field on a command, an event or a VO does not place a VO. If none of
-the four steps places the VO, it appears only in the elements index.
+If none of the four steps places the VO, it appears only in the elements index.
 
 ### Diagnostics in Checksum
 
@@ -963,11 +971,11 @@ checksum. The expected workflow: upgrade → regenerate IR → review diff → c
 
 ## JSON Schema
 
-The complete JSON Schema (Draft 2020-12) for IR v0.4.0 is available at:
+The complete JSON Schema (Draft 2020-12) for IR v0.5.0 is available at:
 
 - **In the package**: `protean.ir.SCHEMA_PATH`
-  (`src/protean/ir/schema/v0.4.0/schema.json`)
-- **Canonical URL**: `https://docs.proteanhq.com/assets/ir/v0.4.0/schema.json`,
+  (`src/protean/ir/schema/v0.5.0/schema.json`)
+- **Canonical URL**: `https://docs.proteanhq.com/assets/ir/v0.5.0/schema.json`,
   also available as `protean.ir.SCHEMA_URL`
 
 ### Reference Examples

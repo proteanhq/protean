@@ -17,9 +17,6 @@ _TIMESTAMP = ".google.protobuf.Timestamp"
 # well-known types. The generator avoids that dependency.
 _TYPE_MAP: dict[str, str] = {
     "String": "string",
-    "Text": "string",
-    "Status": "string",
-    "Identifier": "string",
     "Auto": "string",
     "Integer": "int64",
     "Float": "double",
@@ -27,6 +24,10 @@ _TYPE_MAP: dict[str, str] = {
     "Boolean": "bool",
     "Date": _TIMESTAMP,
     "DateTime": _TIMESTAMP,
+    "Time": "string",
+    "Duration": "string",
+    "UUID": "string",
+    "Bytes": "bytes",
 }
 
 
@@ -56,17 +57,16 @@ def _field_proto_type(
 
     if kind in ("value_object", "has_one"):
         return resolve(field.get("target", ""), referenced), False
-    if kind in ("value_object_list", "has_many"):
+    if kind in ("value_object_list", "value_object_set", "has_many"):
         return resolve(field.get("target", ""), referenced), True
     if kind == "reference":
         return "string", False
-    if kind == "list":
+    if kind == "value_object_dict":
+        return f"map<string, {resolve(field.get('target', ''), referenced)}>", False
+    if field.get("type") in ("List", "Set"):
         content = field.get("content_type")
         return (_TYPE_MAP.get(content, "string") if content else "string"), True
-    if kind == "dict":
-        target = field.get("target")
-        if target:
-            return f"map<string, {resolve(target, referenced)}>", False
+    if field.get("type") == "Dict":
         return "map<string, string>", False
     return _scalar_proto_type(field), False
 
@@ -329,7 +329,7 @@ def _map_entry_names(element: dict[str, Any]) -> set[str]:
     return {
         _map_entry_name(fname)
         for fname, fspec in element.get("fields", {}).items()
-        if fspec.get("kind") == "dict"
+        if fspec.get("kind") == "value_object_dict" or fspec.get("type") == "Dict"
     }
 
 

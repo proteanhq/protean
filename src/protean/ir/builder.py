@@ -206,8 +206,25 @@ FILTER_PATH_QUERY_METHODS = frozenset({"filter", "get", "find", "find_by", "excl
 # The rule checks scalar fields only, the same scope as the sibling
 # ``UNBOUNDED_INDEXED_STRING`` rule.
 NON_SCALAR_FILTER_FIELD_KINDS = frozenset(
-    {"value_object", "value_object_list", "has_one", "has_many", "reference"}
+    {
+        "value_object",
+        "value_object_list",
+        "value_object_set",
+        "value_object_dict",
+        "has_one",
+        "has_many",
+        "reference",
+    }
 )
+
+# The IR type of a ``standard`` list, set or dict field, and the kind of a
+# list, set or dict of value objects.
+_COLLECTION_TYPES: dict[type, str] = {list: "List", set: "Set", dict: "Dict"}
+_VALUE_OBJECT_COLLECTION_KINDS: dict[type, str] = {
+    list: "value_object_list",
+    set: "value_object_set",
+    dict: "value_object_dict",
+}
 
 
 def validate_lint_suppressions(suppressions: Any) -> str | None:
@@ -739,7 +756,12 @@ class IRBuilder:
 
     @staticmethod
     def _resolved_fqn(target: type | str) -> str:
-        """Return the FQN of an association or value object target class.
+        """Return the FQN of an association or value object target class."""
+        return fqn(IRBuilder._resolved_class(target))
+
+    @staticmethod
+    def _resolved_class(target: type | str) -> type:
+        """Return an association or value object target class.
 
         Association (``HasOne``, ``HasMany``, ``Reference``) and embedded
         (``ValueObject``) fields hold their target as a class, or as a string
@@ -749,7 +771,7 @@ class IRBuilder:
         assert not isinstance(target, str), (
             f"unresolved target {target!r}; IRBuilder requires an initialised domain"
         )
-        return fqn(target)
+        return target
 
     def _extract_fields(self, cls: type[_ElementCls]) -> dict[str, Any]:
         """Return a dict that maps each declared field name to its sparse IR entry."""
@@ -785,12 +807,8 @@ class IRBuilder:
 
         Returns ``None`` for a field type the IR does not describe.
         """
-        if isinstance(field_obj, ValueObject):
-            return self._value_object_entry(
-                field_obj.value_object_cls, field_obj.required
-            )
-        if isinstance(field_obj, ValueObjectList):
-            return self._value_object_list_entry(field_obj)
+        if isinstance(field_obj, (ValueObject, ValueObjectList)):
+            return self._value_object_descriptor_entry(cls, field_obj)
         if isinstance(field_obj, (HasOne, HasMany)):
             return self._association_entry(field_obj)
         if isinstance(field_obj, Reference):
@@ -799,19 +817,35 @@ class IRBuilder:
             return self._resolved_field_entry(cls, field_obj, spec)
         return None
 
-    def _value_object_list_entry(self, field_obj: ValueObjectList) -> dict[str, Any]:
-        """Return the IR entry of a ``ValueObjectList`` field."""
-        entry: dict[str, Any] = {"kind": "value_object_list"}
-        if isinstance(field_obj.content_type, ValueObject):
-            entry["target"] = self._resolved_fqn(
-                field_obj.content_type.value_object_cls
-            )
+    def _value_object_descriptor_entry(
+        self, cls: Any, field_obj: ValueObject | ValueObjectList
+    ) -> dict[str, Any]:
+        """Return the IR entry of a ``ValueObject`` or ``ValueObjectList`` field.
+
+        A ``ValueObjectList`` over a type other than a value object gives a
+        ``standard`` list entry. Either field holds ``None`` until it is set, so
+        the entry of one that is not required is nullable.
+        """
+        held = self._held_value_object(cls, field_obj)
+        if held is not None:
+            entry = self._value_object_entry(*held)
         else:
-            entry["target"] = fqn(field_obj.content_type)
+            # Only a ``ValueObjectList`` over a non-value-object type holds none.
+            content_type = typing.cast(ValueObjectList, field_obj).content_type
+            entry = self._standard_collection_entry(list, content_type)
+        if field_obj.required and isinstance(field_obj, ValueObject):
+            entry["required"] = True
+        if not field_obj.required:
+            entry["nullable"] = True
         return entry
 
     def _association_entry(self, field_obj: HasOne | HasMany) -> dict[str, Any]:
-        """Return the IR entry of a ``HasOne`` or ``HasMany`` field."""
+        """Return the IR entry of a ``HasOne`` or ``HasMany`` field.
+
+        A ``HasOne`` descriptor is never required, so its entry is nullable. A
+        ``HasOne`` built from an annotation is nullable when the annotation
+        accepts ``None``.
+        """
         entry: dict[str, Any] = {
             "kind": "has_one" if isinstance(field_obj, HasOne) else "has_many",
             "target": self._resolved_fqn(field_obj.to_cls),
@@ -821,6 +855,10 @@ class IRBuilder:
         min_length = _child_list_floor(field_obj)
         if min_length:
             entry["min_length"] = min_length
+        if isinstance(field_obj, HasOne):
+            rules = child_rules(field_obj)
+            if rules is None or rules.accepts_none:
+                entry["nullable"] = True
         return entry
 
     def _reference_entry(self, field_obj: Reference) -> dict[str, Any]:
@@ -834,14 +872,23 @@ class IRBuilder:
             entry["auto_generated"] = True
         return entry
 
-    def _value_object_entry(self, target: type | str, required: bool) -> dict[str, Any]:
-        """Return the IR entry of a field that embeds one value object."""
-        entry: dict[str, Any] = {
-            "kind": "value_object",
-            "target": self._resolved_fqn(target),
-        }
-        if required:
-            entry["required"] = True
+    def _value_object_entry(self, kind: str, vo_cls: type) -> dict[str, Any]:
+        """Return the type keys of a field of a value-object kind.
+
+        A collection kind also carries the value object's short name as
+        ``content_type``. ``target`` holds the FQN, because two value objects in
+        different modules can share a short name.
+        """
+        entry: dict[str, Any] = {"kind": kind, "target": self._resolved_fqn(vo_cls)}
+        if kind != "value_object":
+            entry["content_type"] = vo_cls.__name__
+        return entry
+
+    def _standard_collection_entry(self, origin: type, item: Any) -> dict[str, Any]:
+        """Return the type keys of a list, set or dict of anything but a value object."""
+        entry: dict[str, Any] = {"kind": "standard", "type": _COLLECTION_TYPES[origin]}
+        if item is not None:
+            entry["content_type"] = self._python_type_name(item)
         return entry
 
     def _resolved_field_entry(
@@ -849,13 +896,44 @@ class IRBuilder:
     ) -> dict[str, Any]:
         """Return the IR entry of a ``ResolvedField`` declared on ``cls``."""
         entry = self._extract_resolved_field(field, spec)
-        field_vo = self._field_value_object(cls, field)
-        if field_vo is not None:
+        held = self._held_value_object(cls, field)
+        if held is not None:
             # Keep the field's own metadata (default, description, deprecated)
             # and replace only what it says about the field's type.
             entry.pop("type", None)
-            entry.update(self._value_object_entry(field_vo, field.required))
+            entry.pop("content_type", None)
+            entry.update(self._value_object_entry(*held))
         return entry
+
+    def _held_value_object(self, cls: Any, field_obj: Any) -> tuple[str, type] | None:
+        """Return the value-object kind of a field on ``cls`` and the value object it holds.
+
+        The entry builder and the cluster map both read this, so a field's kind
+        and its value object's cluster come from one place. Returns ``None`` for
+        a field that holds no value object.
+        """
+        if isinstance(field_obj, ValueObject):
+            return "value_object", self._resolved_class(field_obj.value_object_cls)
+        if isinstance(field_obj, ValueObjectList):
+            content = field_obj.content_type
+            item: Any = (
+                self._resolved_class(content.value_object_cls)
+                if isinstance(content, ValueObject)
+                else content
+            )
+            if _is_value_object_class(item):
+                return "value_object_list", typing.cast(type, item)
+            return None
+        if not isinstance(field_obj, ResolvedField):
+            return None
+        single = self._field_value_object(cls, field_obj)
+        if single is not None:
+            return "value_object", single
+        origin = self._collection_origin(field_obj._python_type)
+        item = field_obj.content_type
+        if origin is not None and _is_value_object_class(item):
+            return _VALUE_OBJECT_COLLECTION_KINDS[origin], typing.cast(type, item)
+        return None
 
     def _field_value_object(self, cls: Any, field: ResolvedField) -> type | None:
         """Return the value object class a single-value field holds, if any.
@@ -864,10 +942,10 @@ class IRBuilder:
         resolves to a plain field. That field has the value object class as its
         type (``Addr`` or ``Addr | None``). A bare annotation such as ``addr:
         Addr`` gives the same type, on these elements and on an aggregate, an
-        entity or a projection. Fields of any other element, list and dict
+        entity or a projection. Fields of any other element, list, set and dict
         fields, and
         unions of more than one type besides ``None`` (``Addr | str``) return
-        ``None``. ``_dict_value_object`` reads a value-object ``Dict`` field.
+        ``None``.
         """
         if getattr(cls, "element_type", None) not in (
             DomainObjects.AGGREGATE,
@@ -902,35 +980,10 @@ class IRBuilder:
         # so the class check returns ``None`` for them.
         return python_type if _is_value_object_class(python_type) else None
 
-    def _dict_value_object(self, field: ResolvedField) -> type | None:
-        """Return the value object class a ``Dict`` field's values hold, if any."""
-        python_type: Any = field._python_type
-        if not self._is_dict_type(self._unwrap_type(python_type), python_type):
-            return None
-        content_type = field.content_type
-        return content_type if _is_value_object_class(content_type) else None
-
-    def _dict_field_entry(self, content_type: Any) -> dict[str, Any]:
-        """Return the IR entry of a ``Dict`` field.
-
-        The entry always has ``kind`` and ``type``. A typed dict adds its value
-        type's short name as ``content_type``. When the value type is a value
-        object, it also adds the value object's FQN as ``target``.
-        """
-        entry: dict[str, Any] = {"kind": "dict", "type": "Dict"}
-        if content_type is None:
-            return entry
-        entry["content_type"] = self._python_type_name(content_type)
-        # The short name in ``content_type`` can be ambiguous across modules,
-        # so a value-object map also carries the FQN that the schema
-        # generators resolve the map's values through.
-        if _is_value_object_class(content_type):
-            entry["target"] = self._resolved_fqn(content_type)
-        return entry
-
     def _extract_resolved_field(self, field: Any, spec: Any | None) -> dict[str, Any]:
         """Return the IR field dict of a ``ResolvedField`` and its FieldSpec, if any."""
         entry = self._resolved_type_entry(field)
+        self._add_nullable(field, entry)
         self._add_identity_flags(field, entry)
         self._add_bounds(field, entry)
         self._add_behaviour_flags(field, entry)
@@ -939,33 +992,48 @@ class IRBuilder:
         return entry
 
     def _resolved_type_entry(self, field: Any) -> dict[str, Any]:
-        """Return the type keys of a resolved field's entry.
+        """Return the kind and type keys of a resolved field's entry.
 
-        The entry always has ``kind`` and ``type``. A typed list or dict also
-        has ``content_type``, and a dict of value objects also has ``target``.
+        A typed list, set or dict also has ``content_type``. The entry names a
+        list, set or dict of value objects as ``standard``, and
+        ``_resolved_field_entry`` gives it its value-object kind.
         """
-        entry: dict[str, Any] = {}
-        python_type = field._python_type
-        base_type = self._unwrap_type(python_type)
-
         # ``__init_subclass__`` injects an auto-generated identifier with
-        # ``field_kind="standard"``. The IR gives it the kind ``auto``.
-        if field._auto_generated and field.identifier:
-            entry["kind"] = "auto"
-            entry["type"] = "Auto"
-        elif self._is_list_type(base_type):
-            entry["kind"] = "list"
-            entry["type"] = "List"
-            ct = field.content_type
-            if ct is not None:
-                entry["content_type"] = self._python_type_name(ct)
-        elif self._is_dict_type(base_type, python_type):
-            entry = self._dict_field_entry(field.content_type)
-        else:
-            kind = field.field_kind
-            entry["kind"] = kind
-            entry["type"] = self._resolve_type_name(base_type, kind)
-        return entry
+        # ``field_kind="standard"``. The IR gives it the kind ``auto``, as it
+        # gives an authored ``Auto()`` field.
+        if field.field_kind == "auto" or (field._auto_generated and field.identifier):
+            return {"kind": "auto", "type": "Auto"}
+        origin = self._collection_origin(field._python_type)
+        if origin is not None:
+            return self._standard_collection_entry(origin, field.content_type)
+        return {
+            "kind": "standard",
+            "type": ir_mapping.value_type_name(self._unwrap_type(field._python_type)),
+        }
+
+    @staticmethod
+    def _add_nullable(field: Any, entry: dict[str, Any]) -> None:
+        """Add ``nullable`` when the field's annotation is a union with ``None``."""
+        if IRBuilder._accepts_none(field._python_type):
+            entry["nullable"] = True
+
+    @staticmethod
+    def _accepts_none(python_type: Any) -> bool:
+        """Return whether ``python_type`` is a union with ``None``.
+
+        The check looks through ``type`` statements and ``Annotated`` wrappers.
+        """
+        if isinstance(python_type, typing.TypeAliasType):
+            return IRBuilder._accepts_none(python_type.__value__)
+        origin = typing.get_origin(python_type)
+        if origin is typing.Annotated:
+            return IRBuilder._accepts_none(typing.get_args(python_type)[0])
+        if origin is _types.UnionType or origin is typing.Union:
+            return any(
+                arg is type(None) or IRBuilder._accepts_none(arg)
+                for arg in typing.get_args(python_type)
+            )
+        return False
 
     @staticmethod
     def _add_identity_flags(field: Any, entry: dict[str, Any]) -> None:
@@ -982,11 +1050,10 @@ class IRBuilder:
 
     def _add_bounds(self, field: Any, entry: dict[str, Any]) -> None:
         """Add the sparse length, value, exclusive, precision and scale bounds, and the pattern."""
-        if self._takes_length_bounds(field, entry):
-            if field.max_length is not None:
-                entry["max_length"] = field.max_length
-            if field.min_length is not None:
-                entry["min_length"] = field.min_length
+        if field.max_length is not None:
+            entry["max_length"] = field.max_length
+        if field.min_length is not None:
+            entry["min_length"] = field.min_length
         if field.min_value is not None:
             entry["min_value"] = self._ir_bound(field.min_value, entry["type"])
         if field.max_value is not None:
@@ -1117,18 +1184,6 @@ class IRBuilder:
         """
         return field.as_dict(default)
 
-    def _takes_length_bounds(self, field: Any, entry: dict[str, Any]) -> bool:
-        """Return whether the entry carries the field's ``max_length`` and ``min_length``.
-
-        A set, or a bare ``list``, gets a ``String`` entry until the IR has a
-        type for it. Its count would read there as a limit on characters, so
-        the entry leaves it out.
-        """
-        if entry["kind"] in ("list", "dict"):
-            return True
-        base = self._unwrap_type(field._python_type)
-        return (typing.get_origin(base) or base) not in (list, set, dict)
-
     @staticmethod
     def _unwrap_type(python_type: type | None) -> type | None:
         """Return the base concrete type under a ``type`` statement, a union, ``Literal`` or ``Annotated``."""
@@ -1139,49 +1194,27 @@ class IRBuilder:
         """Return the type of a ``Literal``'s values."""
         return ir_mapping.literal_type(literal_args)
 
-    @staticmethod
-    def _is_list_type(python_type: type | None) -> bool:
-        if python_type is None:
-            return False
-        return typing.get_origin(python_type) is list
-
-    @staticmethod
-    def _is_dict_type(base_type: type | None, original_type: type | None) -> bool:
-        """Return whether a field type is a dict.
+    def _collection_origin(self, python_type: Any) -> type | None:
+        """Return ``list``, ``set`` or ``dict`` for a field of that collection, else ``None``.
 
         Bare ``dict``, ``dict[K, V]`` (from ``Dict(value_type=...)``) and
-        ``dict | list`` (from an untyped ``Dict()`` field) count.
+        ``dict | list`` (from an untyped ``Dict()`` field) count as a dict.
         """
-        if base_type is dict or typing.get_origin(base_type) is dict:
-            return True
-        origin = typing.get_origin(original_type)
-        if origin is _types.UnionType or origin is typing.Union:
-            args = [a for a in typing.get_args(original_type) if a is not type(None)]
-            if dict in args:
-                return True
-        return False
+        base = self._unwrap_type(python_type)
+        if base is dict or typing.get_origin(base) is dict:
+            return dict
+        origin = typing.get_origin(python_type)
+        if (
+            origin is _types.UnionType or origin is typing.Union
+        ) and dict in typing.get_args(python_type):
+            return dict
+        base_origin = typing.get_origin(base) or base
+        return base_origin if base_origin in (list, set) else None
 
     @staticmethod
-    def _resolve_type_name(python_type: type | None, kind: str) -> str:
-        """Return the IR type name of a Python type and field kind, else ``String``."""
-        return ir_mapping.resolve_type_name(python_type, kind)
-
-    @staticmethod
-    def _python_type_name(python_type: type | None) -> str:
-        """Return the IR ``content_type`` name of a Python type."""
-        _CONTENT_TYPE_MAP: dict[type, str] = {
-            str: "String",
-            int: "Integer",
-            float: "Float",
-            decimal.Decimal: "Decimal",
-            bool: "Boolean",
-            dict: "dict",
-            _dt.date: "Date",
-            _dt.datetime: "DateTime",
-        }
-        if python_type is not None:
-            return _CONTENT_TYPE_MAP.get(python_type, python_type.__name__)
-        return "String"
+    def _python_type_name(python_type: Any) -> str:
+        """Return the IR ``content_type`` name of a collection's item type."""
+        return ir_mapping.content_type_name(python_type)
 
     def _extract_invariants(self, cls: type[_ElementCls]) -> dict[str, list[str]]:
         invariants = getattr(cls, "_invariants", {})
@@ -2004,27 +2037,6 @@ class IRBuilder:
             part_of = getattr(getattr(part_of, "meta_", None), "part_of", None)
         return None
 
-    def _embedded_vo_fqn(self, field_obj: Any) -> str | None:
-        """Return the FQN of the value object a field embeds, or ``None``.
-
-        Covers ``ValueObject`` and ``ValueObjectList`` fields, a field whose
-        type is one value object, and a ``Dict`` field whose values are a
-        value object.
-        """
-        if isinstance(field_obj, ValueObject):
-            return self._resolved_fqn(field_obj.value_object_cls)
-        if isinstance(field_obj, ValueObjectList):
-            if isinstance(field_obj.content_type, ValueObject):
-                return self._resolved_fqn(field_obj.content_type.value_object_cls)
-            return fqn(field_obj.content_type)
-        if isinstance(field_obj, ResolvedField):
-            vo_cls = self._single_value_object(
-                field_obj._python_type
-            ) or self._dict_value_object(field_obj)
-            if vo_cls is not None:
-                return self._resolved_fqn(vo_cls)
-        return None
-
     def _build_vo_cluster_map(self) -> dict[str, type]:
         """Return value object FQN -> aggregate class.
 
@@ -2033,19 +2045,17 @@ class IRBuilder:
         earlier step placed.
 
         1. A value object that declares ``part_of`` goes to that aggregate.
-        2. An aggregate or entity places each value object it holds in a
-           ``ValueObject``, ``ValueObjectList`` or value-object ``Dict`` field,
-           or in a field annotated with the value object class, in its
+        2. An aggregate or entity places each value object it holds in its
            aggregate's cluster.
-        3. A command or event places each value object it holds in a
-           single-value field or a value-object ``Dict`` field in the message's
-           aggregate cluster.
-        4. A placed value object places each value object it holds in a
-           single-value field or a value-object ``Dict`` field in its own
+        3. A command or event places each value object it holds in the
+           message's aggregate cluster.
+        4. A placed value object places each value object it holds in its own
            cluster. This step runs breadth-first from the value objects the
            first three steps placed.
 
-        A ``List`` field on a command, an event or a value object places nothing.
+        A field holds a value object when its kind is ``value_object``,
+        ``value_object_list``, ``value_object_set`` or ``value_object_dict``,
+        whatever the field's declaration form.
         """
         vo_map: dict[str, type] = {}
         self._map_part_of_value_objects(vo_map)
@@ -2067,10 +2077,8 @@ class IRBuilder:
                 # back to itself.
                 agg_cls = getattr(owner_cls.meta_, "aggregate_cluster", owner_cls)
 
-                for field_obj in declared_fields(owner_cls).values():
-                    vo_fqn = self._embedded_vo_fqn(field_obj)
-                    if vo_fqn is not None and vo_fqn not in vo_map:
-                        vo_map[vo_fqn] = agg_cls
+                for vo_cls in self._held_value_objects(owner_cls):
+                    vo_map.setdefault(self._resolved_fqn(vo_cls), agg_cls)
 
     def _map_part_of_value_objects(self, vo_map: dict[str, type]) -> None:
         """Add to ``vo_map`` each value object that declares ``part_of``.
@@ -2088,8 +2096,7 @@ class IRBuilder:
     def _map_message_value_objects(self, vo_map: dict[str, type]) -> None:
         """Add to ``vo_map`` each value object a command or event field holds.
 
-        Covers single-value fields and value-object ``Dict`` fields. A value
-        object already in ``vo_map`` keeps its cluster. When messages of two
+        A value object already in ``vo_map`` keeps its cluster. When messages of two
         aggregates hold the same value object, the first message scanned wins:
         commands are scanned before events, each in registration order.
         Messages with no resolvable aggregate, such as an abstract base event,
@@ -2135,20 +2142,12 @@ class IRBuilder:
                         queue.append(registered[vo_fqn])
 
     def _held_value_objects(self, holder_cls: Any) -> list[type]:
-        """Return the value object classes a message's or value object's fields hold.
-
-        Lists each single-value field's value object and each value-object
-        ``Dict`` field's value object, in field declaration order.
-        """
-        vo_classes: list[type] = []
-        for field_obj in declared_fields(holder_cls).values():
-            if isinstance(field_obj, ResolvedField):
-                vo_cls = self._field_value_object(
-                    holder_cls, field_obj
-                ) or self._dict_value_object(field_obj)
-                if vo_cls is not None:
-                    vo_classes.append(vo_cls)
-        return vo_classes
+        """Return the value object classes the fields of ``holder_cls`` hold, in declaration order."""
+        held = (
+            self._held_value_object(holder_cls, field_obj)
+            for field_obj in declared_fields(holder_cls).values()
+        )
+        return [vo_cls for _, vo_cls in filter(None, held)]
 
     def _build_clusters(self) -> dict[str, Any]:
         """Return the clusters section, keyed by aggregate FQN."""
@@ -3378,11 +3377,10 @@ class IRBuilder:
     def _diagnose_unbounded_indexed_string(self, ir: dict[str, Any]) -> None:
         """Report UNBOUNDED_INDEXED_STRING for each indexed string field with no bound.
 
-        The rule checks the aggregate fields a declared index includes. A string
-        field is unbounded when its IR ``type`` is ``"Text"``, which has no
-        bound. A ``"String"`` field with no ``max_length`` key is also
-        unbounded. ``String(max_length=None)`` declares such a field. A plain
-        ``String()`` has ``max_length=255`` by default. An index on an unbounded
+        The rule checks the aggregate fields a declared index includes. A
+        ``"String"`` field with no ``max_length`` key is unbounded.
+        ``String(max_length=None)``, ``Text()`` and ``Identifier()`` declare
+        such a field. A plain ``String()`` has ``max_length=255`` by default. An index on an unbounded
         field produces DDL that fails on SQL Server, needs a prefix length on
         MySQL, and is inefficient on PostgreSQL.
 
@@ -3420,10 +3418,7 @@ class IRBuilder:
                 continue
 
             field_type = field.get("type")
-            unbounded = field_type == "Text" or (
-                field_type == "String" and "max_length" not in field
-            )
-            if not unbounded:
+            if field_type != "String" or "max_length" in field:
                 continue
 
             self._diagnostics.append(
@@ -4216,7 +4211,12 @@ class IRBuilder:
                 )
 
     def _diagnose_value_object_mutable_field(self, ir: dict[str, Any]) -> None:
-        """Report VALUE_OBJECT_MUTABLE_FIELD for each ``list`` or ``dict`` field.
+        """Report VALUE_OBJECT_MUTABLE_FIELD for each list, set or dict field.
+
+        A list, set or dict field is a ``standard`` field of type ``List``,
+        ``Set`` or ``Dict``, or a field of kind ``value_object_list``,
+        ``value_object_set`` or ``value_object_dict``. The message names the
+        type of a ``standard`` field and the kind of any other.
 
         A value object with such a field has mutable state. Mutable state breaks
         equality by value.
@@ -4227,9 +4227,8 @@ class IRBuilder:
 
         - one that carries ``part_of``
         - one an aggregate or an entity holds in a field
-        - one a command or an event holds in a single-value or value-object
-          ``Dict`` field
-        - one a placed value object holds in such a field
+        - one a command or an event holds in a field
+        - one a placed value object holds in a field
 
         The rule skips a value object whose ``part_of`` names an abstract
         aggregate, because it goes into that abstract cluster. The skip holds
@@ -4247,18 +4246,29 @@ class IRBuilder:
         value_objects.extend(ir.get("value_objects", {}).values())
         for vo in value_objects:
             for field_name, field in vo["fields"].items():
-                if field.get("kind") not in ("list", "dict"):
+                shape = self._collection_shape(field)
+                if shape is None:
                     continue
                 self._diagnostics.append(
                     build_diagnostic(
                         DiagnosticCode.VALUE_OBJECT_MUTABLE_FIELD,
                         element=vo["fqn"],
                         message=f"Value object `{vo['name']}` has mutable field "
-                        f"`{field_name}` (`{field['kind']}`); value "
+                        f"`{field_name}` (`{shape}`); value "
                         f"objects must be immutable.",
                         field=field_name,
                     )
                 )
+
+    @staticmethod
+    def _collection_shape(field: dict[str, Any]) -> str | None:
+        """Return the IR type of a ``standard`` collection field or a value-object collection kind, else ``None``."""
+        kind = field.get("kind")
+        if kind in _VALUE_OBJECT_COLLECTION_KINDS.values():
+            return typing.cast(str, kind)
+        if kind == "standard" and field.get("type") in _COLLECTION_TYPES.values():
+            return typing.cast(str, field["type"])
+        return None
 
     def _diagnose_projector_handles_orphaned_event(self, ir: dict[str, Any]) -> None:
         """Report PROJECTOR_HANDLES_ORPHANED_EVENT for each unregistered handled event.

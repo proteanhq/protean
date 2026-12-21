@@ -115,14 +115,14 @@ class TestIRField:
     def test_typed_dict_carries_the_value_object_target(self, flat):
         _, index = flat
         field = _element(index, Contact)["fields"]["address_book"]
-        assert field["kind"] == "dict"
+        assert field["kind"] == "value_object_dict"
         assert field["content_type"] == "Address"
         assert field["target"] == fqn(Address)
 
     def test_untyped_dict_has_neither_content_type_nor_target(self, flat):
         _, index = flat
         field = _element(index, Contact)["fields"]["tags"]
-        assert field["kind"] == "dict"
+        assert field["kind"] == "standard"
         assert "content_type" not in field
         assert "target" not in field
 
@@ -143,7 +143,7 @@ class TestIRField:
         jsonschema.validate(ir, load_schema())
 
     def test_bundled_schema_declares_dict_content_type_and_target(self):
-        properties = load_schema()["$defs"]["field_dict"]["properties"]
+        properties = load_schema()["$defs"]["field_value_object_dict"]["properties"]
         assert properties["content_type"]["type"] == "string"
         assert properties["target"]["type"] == "string"
         assert properties["target"]["minLength"] == 1
@@ -422,7 +422,7 @@ class TestProtobuf:
             "name": "X",
             "fqn": "app.X",
             "fields": {
-                "ys": {"kind": "dict", "type": "Dict", "target": "app.Y"},
+                "ys": {"kind": "value_object_dict", "target": "app.Y"},
             },
         }
         y = {
@@ -435,7 +435,7 @@ class TestProtobuf:
             "element_type": "AGGREGATE",
             "name": "Root",
             "fqn": "app.Root",
-            "fields": {"id": {"kind": "standard", "type": "Identifier"}},
+            "fields": {"id": {"kind": "standard", "type": "String"}},
         }
         ir = {
             "clusters": {
@@ -472,7 +472,7 @@ class TestProtobuf:
             "name": "Book",
             "fqn": "app.Book",
             "fields": {
-                "ledger": {"kind": "dict", "type": "Dict", "target": "app.LedgerEntry"},
+                "ledger": {"kind": "value_object_dict", "target": "app.LedgerEntry"},
                 "latest": {"kind": "value_object", "target": "app.LedgerEntry"},
             },
         }
@@ -480,7 +480,7 @@ class TestProtobuf:
             "element_type": "AGGREGATE",
             "name": "Root",
             "fqn": "app.Root",
-            "fields": {"id": {"kind": "standard", "type": "Identifier"}},
+            "fields": {"id": {"kind": "standard", "type": "String"}},
         }
         ir = {
             "clusters": {
@@ -520,7 +520,7 @@ class TestProtobuf:
             "name": "Book",
             "fqn": "app.Book",
             "fields": {
-                "ledger": {"kind": "dict", "type": "Dict", "target": "app.LedgerEntry"},
+                "ledger": {"kind": "value_object_dict", "target": "app.LedgerEntry"},
                 "other": {"kind": "value_object", "target": "app.LedgerEntry_"},
             },
         }
@@ -528,7 +528,7 @@ class TestProtobuf:
             "element_type": "AGGREGATE",
             "name": "Root",
             "fqn": "app.Root",
-            "fields": {"id": {"kind": "standard", "type": "Identifier"}},
+            "fields": {"id": {"kind": "standard", "type": "String"}},
         }
         ir = {
             "clusters": {
@@ -856,6 +856,7 @@ class TestSelfReference:
         assert cluster["value_objects"][fqn(Node)]["fields"]["parent"] == {
             "kind": "value_object",
             "target": fqn(Node),
+            "nullable": True,
         }
 
     def test_json_schema_refers_to_itself(self, ir):
@@ -915,13 +916,13 @@ class TestWalkReach:
         assert _clusters_holding(ir, Ghost) == []
         assert _clusters_holding(ir, Shade) == []
 
-    def test_list_on_a_placed_value_object_places_nothing(self, test_domain):
+    def test_list_on_a_placed_value_object_places_its_item(self, test_domain):
         for cls in (Charm, Bracelet, Jeweller):
             test_domain.register(cls)
         test_domain.init(traverse=False)
         ir = test_domain.to_ir()
         assert _clusters_holding(ir, Bracelet) == [fqn(Jeweller)]
-        assert _clusters_holding(ir, Charm) == []
+        assert _clusters_holding(ir, Charm) == [fqn(Jeweller)]
 
     def test_shared_value_object_named_by_a_field_is_followed(self, test_domain):
         # Seam lies outside every domain's folder and Vein names it in a field,
@@ -980,6 +981,7 @@ class TestPriceBookReproduction:
         assert cluster["value_objects"][fqn(PriceBook)]["fields"]["geo"] == {
             "kind": "value_object",
             "target": fqn(Geo),
+            "nullable": True,
         }
 
     def test_json_schema_defines_each_value_object(self, ir):
@@ -1063,8 +1065,7 @@ class TestStringReference:
 
         assert by_name == by_class
         assert by_name == {
-            "kind": "dict",
-            "type": "Dict",
+            "kind": "value_object_dict",
             "content_type": "Rate",
             "target": "tariff.Rate",
             "default": "<callable>",
@@ -1077,9 +1078,9 @@ class TestStringReference:
 
         assert by_name == by_class
         assert by_name == {
-            "kind": "list",
-            "type": "List",
+            "kind": "value_object_list",
             "content_type": "Rate",
+            "target": "tariff.Rate",
             "default": "<callable>",
         }
 

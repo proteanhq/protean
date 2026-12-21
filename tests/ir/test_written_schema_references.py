@@ -100,7 +100,7 @@ def _ir() -> dict[str, Any]:
         {
             "id": _f("Identifier", identifier=True),
             "addr": _ref("value_object", ADDRESS, required=True),
-            "book": _ref("dict", ADDRESS),
+            "book": _ref("value_object_dict", ADDRESS),
             "lines": _ref("has_many", LINE),
             "node": _ref("value_object", NODE),
             # The aggregate holds two members of the RingA -> RingB -> RingC ring.

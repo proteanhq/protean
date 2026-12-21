@@ -123,7 +123,11 @@ class TestTheIRCarriesTheValueType:
             "tiers"
         ]
 
-        assert (field["type"], field.get("content_type")) == ("Dict", "TierPrice")
+        assert (field["kind"], field["content_type"]) == (
+            "value_object_dict",
+            "TierPrice",
+        )
+        assert "type" not in field
 
     def test_an_untyped_dict_has_no_value_type(self):
         field = _build(tiers=untyped_dict)["clusters"][PRICE_FQN]["aggregate"][
@@ -200,6 +204,23 @@ class TestValueTypeChangesAreBreaking:
                 "tiers",
                 (
                     "Field 'tiers' type changed from 'List' to 'String' in "
+                    f"AGGREGATE '{PRICE_FQN}'"
+                ),
+            )
+        ]
+
+    def test_a_value_object_dict_to_list_reports_the_collection_type(self):
+        left = _build(tiers=tier_dict)
+        right = _build(
+            tiers=lambda vos: List(content_type=ValueObjectField(vos["TierPrice"]))
+        )
+
+        assert _breaks(left, right) == [
+            (
+                "field_type_changed",
+                "tiers",
+                (
+                    "Field 'tiers' type changed from 'Dict' to 'List' in "
                     f"AGGREGATE '{PRICE_FQN}'"
                 ),
             )

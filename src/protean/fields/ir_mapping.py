@@ -12,6 +12,8 @@ import math
 import sys
 import types as _types
 import typing
+import uuid
+from enum import Enum
 from typing import Any
 
 _TYPE_MAP: dict[tuple[type, str], str] = {
@@ -27,6 +29,10 @@ _TYPE_MAP: dict[tuple[type, str], str] = {
     (bool, "standard"): "Boolean",
     (_dt.date, "standard"): "Date",
     (_dt.datetime, "standard"): "DateTime",
+    (_dt.time, "standard"): "Time",
+    (_dt.timedelta, "standard"): "Duration",
+    (uuid.UUID, "standard"): "UUID",
+    (bytes, "standard"): "Bytes",
 }
 
 TOO_LARGE = "is too large to write out: it has more digits than Python writes as text"
@@ -109,6 +115,34 @@ def resolve_type_name(python_type: type | None, kind: str) -> str:
             if primitive:
                 return primitive
     return "String"
+
+
+def value_type_name(python_type: type | None) -> str:
+    """Return the IR type name of the value a field of ``python_type`` holds.
+
+    An Enum takes the IR type of its members' values, and any type the IR has
+    no name for gives ``String``.
+    """
+    if isinstance(python_type, type) and issubclass(python_type, Enum):
+        python_type = literal_type(tuple(member.value for member in python_type))
+    return resolve_type_name(python_type, "standard")
+
+
+def content_type_name(python_type: Any) -> str:
+    """Return the IR ``content_type`` of a list or set item or a dict value.
+
+    A type the IR has a name for, or an Enum, gives that IR type name. Any
+    other class gives its own name.
+    """
+    if python_type is None:
+        return "String"
+    if python_type is dict:
+        return "dict"
+    if (python_type, "standard") in _TYPE_MAP or (
+        isinstance(python_type, type) and issubclass(python_type, Enum)
+    ):
+        return value_type_name(python_type)
+    return str(python_type.__name__)
 
 
 def ir_bound(value: Any, ir_type: str) -> Any:

@@ -12,10 +12,13 @@ An aggregate field that is **both** included in a declared index **and** an
 unbounded string. `protean check` reports one finding per flagged field per
 index occurrence.
 
-A string field is *unbounded* when it carries no length bound:
+A string field is *unbounded* when its IR type is `String` and it carries no
+`max_length`. These declarations give such a field:
 
-- its type is `Text` (unbounded by construction), or
-- its type is `String` declared with `String(max_length=None)`.
+- `Text()`
+- `Identifier()` with no `max_length`
+- `Status` over an enum with string values
+- `String(max_length=None)`
 
 A normal `String()` defaults to `max_length=255` and is therefore bounded. It
 is never flagged. Non-string fields (`Integer`, `Date`, and so on) are never
@@ -28,9 +31,6 @@ on it. It deliberately does **not** cover:
 
 - **Abstract aggregates**: A non-instantiable base emits no table, so its
   declared indexes are never flagged; the concrete subclass is checked instead.
-- **Other string-like types**: Only `String` and `Text` are inspected.
-  `Identifier` and `Status` fields are string-backed and can be unbounded, but
-  are out of scope for this rule.
 - **Value-object attributes**: An index over a value object's mapped column
   name (for example `Index("address_street")`) is not flagged.
 - **Field-level `unique=True`**: An implicit unique index created by

@@ -111,12 +111,9 @@ class TestSchemaFileListsTheNewKeys:
         schema = load_schema()
         return schema.get("$defs") or schema["definitions"]
 
-    @pytest.mark.parametrize("definition", ["field_standard", "field_custom"])
     @pytest.mark.parametrize("key", ["greater_than", "less_than"])
-    def test_bounds_take_a_number_or_a_decimal_string(
-        self, definitions, definition, key
-    ):
-        assert definitions[definition]["properties"][key]["type"] == [
+    def test_bounds_take_a_number_or_a_decimal_string(self, definitions, key):
+        assert definitions["field_standard"]["properties"][key]["type"] == [
             "number",
             "string",
         ]
@@ -126,8 +123,7 @@ class TestSchemaFileListsTheNewKeys:
             definitions["field_standard"]["properties"]["pattern"]["type"] == "string"
         )
 
-    @pytest.mark.parametrize("definition", ["field_standard", "field_custom"])
-    def test_a_non_decimal_field_takes_a_number_only(self, definitions, definition):
-        then = definitions[definition]["then"]["properties"]
+    def test_a_non_decimal_field_takes_a_number_only(self, definitions):
+        then = definitions["field_standard"]["then"]["properties"]
         assert then["greater_than"] == {"type": "number"}
         assert then["less_than"] == {"type": "number"}
