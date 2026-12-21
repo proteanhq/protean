@@ -1,0 +1,171 @@
+"""Tests for ``scripts/docs_versions.py``, which the docs workflow runs.
+
+Each test builds its input in a temporary folder, so no test writes to the
+repository or runs git.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.no_test_domain
+
+ROOT = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location(
+    "docs_versions", ROOT / "scripts" / "docs_versions.py"
+)
+docs_versions = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(docs_versions)
+
+TAGS = ["v0.17.0", "v0.17.1", "v0.18.0rc1", "v0.18.0", "v0.18.2", "v0.19.0rc1"]
+
+
+class TestDocsVersion:
+    def test_a_final_release_of_the_newest_minor_becomes_latest(self):
+        assert docs_versions.docs_version("v0.19.0", [*TAGS, "v0.19.0"]) == {
+            "version": "0.19",
+            "channel": "release",
+            "latest": "true",
+        }
+
+    def test_a_patch_of_the_newest_minor_stays_latest(self):
+        assert docs_versions.docs_version("v0.18.3", TAGS)["latest"] == "true"
+
+    def test_a_patch_of_an_older_minor_leaves_latest_alone(self):
+        result = docs_versions.docs_version("v0.17.2", TAGS)
+        assert result["version"] == "0.17"
+        assert result["latest"] == "false"
+
+    def test_a_release_candidate_publishes_its_minor_without_latest(self):
+        assert docs_versions.docs_version("v0.19.0rc1", TAGS) == {
+            "version": "0.19",
+            "channel": "pre",
+            "latest": "false",
+        }
+
+    def test_a_tag_missing_from_the_tag_list_still_counts(self):
+        assert docs_versions.docs_version("v0.20.0", TAGS)["latest"] == "true"
+
+    def test_a_tag_that_is_not_a_release_raises(self):
+        with pytest.raises(ValueError, match="not a release tag"):
+            docs_versions.docs_version("nightly", TAGS)
+
+
+class TestPrepare:
+    def checkout(self, tmp_path: Path, config: str, template: str | None) -> Path:
+        (tmp_path / "mkdocs.yml").write_text(config)
+        if template is not None:
+            overrides = tmp_path / "docs" / "overrides"
+            overrides.mkdir(parents=True)
+            (overrides / "main.html").write_text(template)
+        return tmp_path
+
+    def test_a_checkout_that_uses_mike_is_left_alone(self, tmp_path):
+        checkout = self.checkout(
+            tmp_path, "extra:\n  version:\n    provider: mike\n", None
+        )
+        assert docs_versions.prepare(checkout) == "mkdocs.yml"
+        assert not (checkout / docs_versions.OVERLAY_CONFIG).exists()
+        assert not (checkout / "docs").exists()
+
+    def test_an_older_checkout_gets_the_overlay_config(self, tmp_path):
+        checkout = self.checkout(tmp_path, "site_name: Protean\n", None)
+        assert docs_versions.prepare(checkout) == docs_versions.OVERLAY_CONFIG
+        overlay = (checkout / docs_versions.OVERLAY_CONFIG).read_text()
+        assert "INHERIT: mkdocs.yml" in overlay
+        assert "provider: mike" in overlay
+
+    def test_a_missing_template_is_created_with_the_banner(self, tmp_path):
+        checkout = self.checkout(tmp_path, "site_name: Protean\n", None)
+        docs_versions.prepare(checkout)
+        template = (checkout / "docs" / "overrides" / "main.html").read_text()
+        assert template.startswith('{% extends "base.html" %}')
+        assert "{% block outdated %}" in template
+
+    def test_an_existing_template_keeps_its_content_and_gets_the_banner(self, tmp_path):
+        original = '{% extends "base.html" %}\n{% block htmltitle %}x{% endblock %}\n'
+        checkout = self.checkout(tmp_path, "site_name: Protean\n", original)
+        docs_versions.prepare(checkout)
+        template = (checkout / "docs" / "overrides" / "main.html").read_text()
+        assert template.startswith(original.rstrip())
+        assert template.count("{% block outdated %}") == 1
+
+    def test_the_banner_matches_the_one_on_main(self, tmp_path):
+        checkout = self.checkout(tmp_path, "site_name: Protean\n", None)
+        docs_versions.prepare(checkout)
+        template = (checkout / "docs" / "overrides" / "main.html").read_text()
+        on_main = docs_versions.BANNER_BLOCK.search(
+            docs_versions.BANNER_SOURCE.read_text()
+        )
+        assert on_main.group(0) in template
+
+
+class TestAssemble:
+    def page(self, root: Path, version: str, path: str = "") -> None:
+        folder = root / version / path
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "index.html").write_text(f"{version} {path}")
+
+    def gh_pages(self, tmp_path: Path, *, with_latest: bool = True) -> Path:
+        root = tmp_path / "gh-pages"
+        root.mkdir()
+        versions = [{"version": "dev", "title": "dev", "aliases": []}]
+        self.page(root, "dev")
+        self.page(root, "dev", "guides")
+        self.page(root, "dev", "guides/new-page")
+        (root / "dev" / "llms.txt").write_text("dev llms")
+        if with_latest:
+            versions.append({"version": "0.18", "title": "0.18", "aliases": ["latest"]})
+            self.page(root, "0.18")
+            self.page(root, "0.18", "guides")
+            (root / "0.18" / "llms.txt").write_text("0.18 llms")
+            (root / "latest").symlink_to("0.18")
+        (root / "versions.json").write_text(json.dumps(versions))
+        return root
+
+    def redirect_target(self, page: Path) -> str:
+        text = page.read_text()
+        return text.split("url=/", 1)[1].split('"', 1)[0]
+
+    def test_the_root_opens_latest(self, tmp_path):
+        out = tmp_path / "site"
+        docs_versions.assemble(self.gh_pages(tmp_path), out)
+        assert self.redirect_target(out / "index.html") == "latest/"
+
+    def test_the_root_opens_dev_before_any_release_is_published(self, tmp_path):
+        out = tmp_path / "site"
+        docs_versions.assemble(self.gh_pages(tmp_path, with_latest=False), out)
+        assert self.redirect_target(out / "index.html") == "dev/"
+        assert self.redirect_target(out / "guides" / "index.html") == "dev/guides/"
+
+    def test_an_alias_becomes_a_real_folder(self, tmp_path):
+        out = tmp_path / "site"
+        docs_versions.assemble(self.gh_pages(tmp_path), out)
+        assert not (out / "latest").is_symlink()
+        assert (out / "latest" / "guides" / "index.html").read_text() == "0.18 guides"
+
+    def test_a_page_in_latest_redirects_there(self, tmp_path):
+        out = tmp_path / "site"
+        docs_versions.assemble(self.gh_pages(tmp_path), out)
+        assert self.redirect_target(out / "guides" / "index.html") == "latest/guides/"
+
+    def test_a_page_only_in_dev_redirects_to_dev(self, tmp_path):
+        out = tmp_path / "site"
+        docs_versions.assemble(self.gh_pages(tmp_path), out)
+        target = self.redirect_target(out / "guides" / "new-page" / "index.html")
+        assert target == "dev/guides/new-page/"
+
+    def test_version_folders_are_left_as_published(self, tmp_path):
+        out = tmp_path / "site"
+        docs_versions.assemble(self.gh_pages(tmp_path), out)
+        assert (out / "dev" / "index.html").read_text() == "dev "
+        assert (out / "0.18" / "index.html").read_text() == "0.18 "
+
+    def test_root_files_come_from_latest(self, tmp_path):
+        out = tmp_path / "site"
+        docs_versions.assemble(self.gh_pages(tmp_path), out)
+        assert (out / "llms.txt").read_text() == "0.18 llms"

@@ -1,9 +1,10 @@
 {#-
   Extends material/templates/base.html.
 
-  It sets the page title, adds the web app manifest, and writes the Open Graph
-  and Twitter card tags. MkDocs renders theme templates without autoescape, so
-  each attribute value is escaped with `e`.
+  It sets the page title, adds the web app manifest, writes the Open Graph and
+  Twitter card tags, and fills the banner that Material shows on every docs
+  version other than `latest`. MkDocs renders theme templates without
+  autoescape, so each attribute value is escaped with `e`.
 -#}
 {% extends "base.html" %}
 
@@ -37,4 +38,19 @@
     <meta name="twitter:title" content="{{ pt_title | e }}">
     <meta name="twitter:description" content="{{ pt_description | e }}">
   {% endif %}
+{% endblock %}
+
+{#- `scripts/docs_versions.py prepare` copies this block into the builds of
+    older releases, which predate it. The docs workflow sets `docs_channel`. -#}
+{% block outdated %}
+  {% if config.extra.docs_channel == "dev" %}
+    You are reading the docs for unreleased code on the main branch.
+  {% elif config.extra.docs_channel == "pre" %}
+    You are reading the docs for a release candidate.
+  {% else %}
+    You are reading the docs for an older release.
+  {% endif %}
+  <a href="{{ '../' ~ base_url }}">
+    <strong>Go to the latest release.</strong>
+  </a>
 {% endblock %}
