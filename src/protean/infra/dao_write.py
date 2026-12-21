@@ -14,8 +14,9 @@ The write operations keep these guarantees:
 - Unit of Work. Inside a Unit of Work, a write commits when the Unit of Work
   does, unless the write runs through the `DAO` that `DAO.outside_uow` returns.
   While a Unit of Work is active, a saved or created aggregate enters its
-  identity map as saved, unless the write runs through that standalone `DAO`. A pending ``Auto(increment=True)`` key is flushed and
-  copied back onto the entity before the save returns.
+  identity map as saved, unless the write runs through that standalone `DAO`.
+  A pending ``Auto(increment=True)`` key is flushed and copied back onto the
+  entity before the save returns.
 - Pre-persist hooks. The save stamps ``auto_now``, ``auto_now_add`` and
   ``timestamp(on="save")`` fields first, then runs the domain's aggregate
   enrichers. The enrichers skip the framework's internal aggregates.
