@@ -310,7 +310,7 @@ the same values, whatever the clock reads at the replay.
   `@apply` method added. `getattr()` with a default and `hasattr()` raise
   it too. `to_dict()`,
   `deepcopy`, `repr()` and `==` work on the unset field.
-- A fact event carries the times of the last applied event.
+- A fact event copies the time fields as the aggregate holds them at save.
 - A snapshot load keeps the stored times. When a snapshot holds no value for
   a time field of the aggregate or a child, the repository discards the
   snapshot and replays the events.
