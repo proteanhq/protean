@@ -48,9 +48,7 @@ event, projection or process manager raises `NotSupportedError`.
 ## `from_dict`
 
 Every element kind that declares fields has a `from_dict(data)` class method.
-Aggregates, entities, value objects, commands, events, projections, queries and
-process managers all have it. The method builds a new instance from a plain
-dict in create mode.
+The method builds a new instance from a plain dict in create mode.
 
 ```python
 # fragment
@@ -92,7 +90,7 @@ included.
 `from_dict` builds a nested dict through the `from_dict` method of the class
 the field names. This covers a `ValueObject` field, a field annotated with a
 value object class, a `HasOne` field, each item of a `HasMany` field, each item
-of a list of value objects and each value of a dict of value objects. In the
+of a list or set of value objects and each value of a dict of value objects. In the
 example, `from_dict` builds `shipping_address` as an `Address` and each item as
 a `LineItem`. `from_dict` passes an object that is already built through
 unchanged.
@@ -101,7 +99,8 @@ unchanged.
 
 `from_dict` collects the failures of every nested build and of the outer
 class into one `ValidationError`. Each failure keeps the key the constructor
-gives it:
+gives it. When a value fails, `from_dict` runs no invariant, as the constructor
+does:
 
 ```python
 # fragment

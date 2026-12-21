@@ -15,6 +15,9 @@ from protean.utils.reflection import _FIELDS
 
 UNDERSCORE_KEY_MESSAGE = "is an internal key, and from_dict does not take it"
 INIT_FALSE_KEY_MESSAGE = "is an `init=False` field, and from_dict does not take it"
+# No field can take this name, and every element kind refuses an undeclared key
+# at the field checks, before it links children or runs an invariant.
+_PROBE_KEY = "from_dict probe"
 
 
 class _Buildable(Protocol):
@@ -27,6 +30,8 @@ class _Shape(Enum):
 
     SINGLE = "single"
     LIST = "list"
+    # A ``HasMany`` field takes a list of children or one child.
+    CHILDREN = "children"
     MAPPING = "mapping"
 
 
@@ -59,10 +64,14 @@ def build_from_dict[T](cls: type[T], data: object) -> T:
     if not errors:
         return cls(**values)
 
+    # The probe key makes the constructor stop at the field checks, as it stops
+    # on a bad value. It then reports the root errors and builds nothing.
+    # An input key of the same name keeps its own error.
+    probe = set() if _PROBE_KEY in values else {_PROBE_KEY}
     try:
-        cls(**values)
+        cls(**{**values, _PROBE_KEY: None})
     except ValidationError as err:
-        _merge_root_error(errors, codes, err, failed)
+        _merge_root_error(errors, codes, err, failed | probe)
     # Items of one list that fail the same check give the same message once.
     raise ValidationError(
         {key: list(dict.fromkeys(texts)) for key, texts in errors.items()},
@@ -125,15 +134,14 @@ def _build_nested_values(
 
 def _build_value(nested: _Nested, value: Any, failures: list[ValidationError]) -> Any:
     """Return ``value`` with each nested dict built, adding each build's error to ``failures``."""
-    if nested.shape is _Shape.LIST and isinstance(value, list):
+    if nested.shape in (_Shape.LIST, _Shape.CHILDREN) and isinstance(value, list):
         return [_build_item(nested.target, item, failures) for item in value]
     if nested.shape is _Shape.MAPPING and isinstance(value, dict):
         return {
             key: _build_item(nested.target, item, failures)
             for key, item in value.items()
         }
-    # A ``HasMany`` field also takes one child in place of a list.
-    if nested.shape is not _Shape.MAPPING:
+    if nested.shape in (_Shape.SINGLE, _Shape.CHILDREN):
         return _build_item(nested.target, value, failures)
     return value
 
@@ -160,7 +168,7 @@ def _nested_target(cls: type, name: str) -> _Nested | None:
         target = field.to_cls
         if not isinstance(target, type):
             return None
-        shape = _Shape.LIST if isinstance(field, HasMany) else _Shape.SINGLE
+        shape = _Shape.CHILDREN if isinstance(field, HasMany) else _Shape.SINGLE
         return _Nested(target, shape, isinstance(field, HasOne))
     if isinstance(field, ResolvedField):
         return _annotated_target(field)
@@ -177,8 +185,9 @@ def _annotated_target(field: ResolvedField) -> _Nested | None:
         prefixed = any(isinstance(item, _ValueObjectFromDict) for item in metadata)
         return _Nested(python_type, _Shape.SINGLE, prefixed)
     origin = typing.get_origin(python_type)
-    item = field.content_type
-    if origin is list and _is_value_object(item):
+    item = _sole_member(field.content_type)
+    # A set field takes a list, as the constructor does.
+    if origin in (list, set) and _is_value_object(item):
         return _Nested(item, _Shape.LIST, False)
     if origin is dict and _is_value_object(item):
         return _Nested(item, _Shape.MAPPING, False)

@@ -723,8 +723,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         Every field check, ``post`` invariant and default fill runs as in the
         constructor. Each dict on a value object, ``HasOne`` or ``HasMany``
-        field is built through its class's ``from_dict``. ``data`` and the
-        dicts inside it stay unchanged.
+        field, or in a list, set or dict of value objects, is built through
+        its class's ``from_dict``. ``data`` and the dicts inside it stay
+        unchanged.
 
         Args:
             data: The field values, keyed by field name.

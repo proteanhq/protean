@@ -232,9 +232,54 @@ class Order(Aggregate):
     note = HasOne(Note)
 
 
+UNDERSCORE_KEY_MESSAGE = "is an internal key, and from_dict does not take it"
+
+
 class Depot(Aggregate):
     name: String(required=True)
     addrs: dict[str, Addr] = field(default_factory=dict)
+    stops: list[Addr] = field(default_factory=list)
+    optional_stops: list[Addr | None] = field(default_factory=list)
+    zones: set[Addr] = field(default_factory=set)
+
+
+class Site(ValueObject):
+    city: String(required=True)
+
+    @invariant.post(code="CITY_UNKNOWN")
+    def city_is_known(self):
+        if self.city == "nowhere":
+            raise ValidationError({"city": ["is unknown"]})
+
+
+def refuse_x(value):
+    if value == "x":
+        raise ValidationError("cannot be x", codes=["NAME_IS_X"])
+
+
+class Branch(Aggregate):
+    name: String(required=True, validators=[refuse_x])
+    site = ValueObjectField(Site, required=True)
+
+
+class Crate(Entity):
+    qty: Integer()
+
+
+class Guarded(Aggregate):
+    name: String(required=True)
+    addr = ValueObjectField(Addr)
+    crates = HasMany(Crate)
+
+    @invariant.post
+    def city_is_not_x(self):
+        if self.addr.city == "x":
+            raise ValidationError({"addr": ["cannot be x"]})
+
+    @invariant.post
+    def has_crates(self):
+        if not self.crates:
+            raise ValidationError({"_entity": ["needs crates"]})
 
 
 class Ledger(Aggregate, event_sourced=True):
@@ -261,6 +306,10 @@ class TestAggregateFromDict:
         test_domain.register(Item, part_of=Order)
         test_domain.register(Note, part_of=Order)
         test_domain.register(Depot)
+        test_domain.register(Branch)
+        test_domain.register(Site, part_of=Branch)
+        test_domain.register(Guarded)
+        test_domain.register(Crate, part_of=Guarded)
         test_domain.register(Ledger)
         test_domain.register(Signup)
         test_domain.init(traverse=False)
@@ -304,6 +353,32 @@ class TestAggregateFromDict:
         assert set(depot.addrs) == {"home", "work"}
         assert all(isinstance(addr, Addr) for addr in depot.addrs.values())
         assert depot.addrs["work"].city == "Goa"
+
+    def test_builds_each_value_of_a_dict_of_value_objects_through_from_dict(self):
+        with pytest.raises(ValidationError) as exc:
+            Depot.from_dict({"name": "a", "addrs": {"home": {"city": "P", "_x": 1}}})
+
+        assert exc.value.messages == {"_x": [UNDERSCORE_KEY_MESSAGE]}
+
+    @pytest.mark.parametrize("name", ["stops", "optional_stops", "zones"])
+    def test_builds_each_item_of_a_collection_of_value_objects_through_from_dict(
+        self, name
+    ):
+        depot = Depot.from_dict({"name": "a", name: [{"city": "Pune"}]})
+        assert [addr.city for addr in getattr(depot, name)] == ["Pune"]
+
+        with pytest.raises(ValidationError) as exc:
+            Depot.from_dict({"name": "a", name: [{"city": "P", "_x": 1}]})
+        assert exc.value.messages == {"_x": [UNDERSCORE_KEY_MESSAGE]}
+
+    @pytest.mark.parametrize("value", [{"city": "c"}, {}])
+    def test_reports_the_constructor_error_for_one_dict_on_a_list_field(self, value):
+        with pytest.raises(ValidationError) as from_dict_exc:
+            Depot.from_dict({"name": "a", "stops": value})
+        with pytest.raises(ValidationError) as constructor_exc:
+            Depot(name="a", stops=copy.deepcopy(value))
+
+        assert from_dict_exc.value.messages == constructor_exc.value.messages
 
     def test_keeps_a_child_object_given_in_the_dict(self):
         item = Item(qty=4)
@@ -386,9 +461,45 @@ class TestAggregateFromDict:
 
     def test_leaves_out_the_root_error_on_a_failed_nested_field(self):
         with pytest.raises(ValidationError) as exc:
-            Order.from_dict({"name": "a", "note": {}, "items": [{"qty": "abc"}]})
+            Branch.from_dict({"name": "a", "site": {}})
 
-        assert set(exc.value.messages) == {"note.text", "qty"}
+        assert exc.value.messages == {"site.city": ["is required"]}
+
+    def test_keeps_the_codes_of_nested_and_root_failures(self):
+        with pytest.raises(ValidationError) as exc:
+            Branch.from_dict({"name": "x", "site": {"city": "nowhere"}})
+
+        assert exc.value.messages == {
+            "site.city": ["is unknown"],
+            "name": ["cannot be x"],
+        }
+        assert exc.value.codes == ["CITY_UNKNOWN", "NAME_IS_X"]
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            {"name": "a", "addr": {}},
+            {"name": "a", "addr": {}, "crates": [{"qty": 1}]},
+            {"name": "a", "crates": [{"qty": "abc"}]},
+        ],
+    )
+    def test_runs_no_invariant_when_a_nested_value_fails(self, data):
+        with pytest.raises(ValidationError) as from_dict_exc:
+            Guarded.from_dict(data)
+        with pytest.raises(ValidationError) as constructor_exc:
+            Guarded(**copy.deepcopy(data))
+
+        assert from_dict_exc.value.messages == constructor_exc.value.messages
+
+    def test_leaves_a_given_child_with_its_owner_when_it_raises(self):
+        owner = Order.from_dict({"name": "o", "items": [{"qty": 1}]})
+        item = owner.items[0]
+
+        with pytest.raises(ValidationError):
+            Order.from_dict({"name": "a", "addr": {}, "items": [item]})
+
+        assert item._owner is owner
+        assert owner.items == [item]
 
     def test_reports_a_message_shared_by_several_items_once(self):
         with pytest.raises(ValidationError) as exc:
@@ -423,7 +534,9 @@ class TestAggregateFromDict:
         with pytest.raises(ValidationError) as exc:
             Order.from_dict({"name": "a", "_version": 3})
 
-        assert list(exc.value.messages) == ["_version"]
+        assert exc.value.messages == {
+            "_version": ["is an internal key, and from_dict does not take it"]
+        }
 
     def test_refuses_owner_key_in_a_child(self):
         with pytest.raises(ValidationError) as exc:
@@ -444,7 +557,9 @@ class TestAggregateFromDict:
         with pytest.raises(ValidationError) as exc:
             Signup.from_dict({"name": "a", "signup_channel": "web", "reference": "R-1"})
 
-        assert list(exc.value.messages) == ["reference"]
+        assert exc.value.messages == {
+            "reference": ["is an `init=False` field, and from_dict does not take it"]
+        }
 
     def test_refuses_init_false_key_in_a_child(self):
         with pytest.raises(ValidationError) as exc:
