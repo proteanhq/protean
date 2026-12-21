@@ -95,11 +95,14 @@ path, they refresh and enrich as well. Two notes:
   `apply_hooks=False` to `save()` / `update()` / `QuerySet.update()`. It skips
   the refresh and the enrichers (optimistic-concurrency version management still
   applies). See [ADR-0022](../adr/0022-pre-persist-aggregate-enricher.md).
-- **Event-sourced aggregates**: Protean sets no value on the `timestamp()`
-  fields of an event-sourced aggregate or its entities, and their constructors
-  leave the fields unset. Record who and when *in the events* themselves (see
+- **Event-sourced aggregates**: The `timestamp()` fields of an event-sourced
+  aggregate and its entities take the applied event's `headers.time`, and the
+  constructor raises `TypeError` for them. See
+  [timestamp](../reference/fields/simple-fields.md#timestamp) for the rules.
+  Record who acted *in the events* themselves (see
   [Message Enrichment](../guides/domain-behavior/message-enrichment.md) for
-  event-level metadata). This recipe is for state-based (DDD/CQRS) aggregates.
+  event-level metadata). The enricher in this recipe runs on state-based
+  (DDD/CQRS) aggregates.
 
 ## Anti-Patterns
 
