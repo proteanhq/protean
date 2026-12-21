@@ -118,6 +118,16 @@ class TestAnAggregateInAnAggregateOrEntity:
         assert "the aggregate `Customer`" in str(exc.value)
         assert "identifier" in str(exc.value)
 
+    def test_aggregate_names_aggregates_in_a_list_annotation(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Shipment(BaseAggregate):
+                customers: List(content_type=Customer)
+
+        assert "`customers`" in str(exc.value)
+        assert "the aggregate `Customer`" in str(exc.value)
+        assert "identifier" in str(exc.value)
+
     def test_optional_list_of_aggregates_gets_the_identifier_advice(self):
         """The check runs before the child-list rule that refuses ``| None``."""
         with pytest.raises(IncorrectUsageError) as exc:
@@ -359,6 +369,16 @@ class TestAnEntityOrAggregateInAMessageOrValue:
         assert "`items`" in str(exc.value)
         assert _value_object_advice("ItemsAdded", "items") in str(exc.value)
 
+    @pytest.mark.parametrize("kind", list(DATA_BASES))
+    def test_list_function_as_the_annotation_on_each_kind(self, kind):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare(kind, "Holder", {"items": List(content_type=Item)}, {})
+
+        message = str(exc.value)
+        assert "`items`" in message
+        assert f"{DATA_BASES[kind][1]} holds no entity or aggregate" in message
+        assert _value_object_advice("Holder", "items") in message
+
     @pytest.mark.parametrize(
         "declared",
         [HasMany(Item), HasOne(Item), Reference(Order)],
@@ -425,6 +445,15 @@ class TestAProcessManager:
 
         assert "the aggregate `Order`" in str(exc.value)
         assert "identifier" in str(exc.value)
+
+    def test_list_function_as_the_annotation(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Fulfillment(BaseProcessManager):
+                items: List(content_type=Item)
+
+        assert "`items`" in str(exc.value)
+        assert _value_object_advice("Fulfillment", "items") in str(exc.value)
 
     def test_quoted_reference_gets_the_identifier_advice(self):
         with pytest.raises(IncorrectUsageError) as exc:
@@ -603,6 +632,21 @@ class TestQuotedNamesAtInit:
         @test_domain.event(part_of=Order)
         class ItemsAdded(BaseEvent):
             items = List(content_type="Thing")
+
+        @test_domain.entity(part_of=Order)
+        class Thing(BaseEntity):
+            sku: str | None = None
+
+        test_domain.register(Order)
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert _value_object_advice("ItemsAdded", "items") in str(exc.value)
+
+    def test_list_annotation_names_a_registered_entity(self, test_domain):
+        @test_domain.event(part_of=Order)
+        class ItemsAdded(BaseEvent):
+            items: List(content_type="Thing")
 
         @test_domain.entity(part_of=Order)
         class Thing(BaseEntity):

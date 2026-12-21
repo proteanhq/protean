@@ -3886,7 +3886,7 @@ def _states_a_field_type(name: str, annotation: Any, default: Any) -> bool:
 
 
 def _check_assigned_references(cls: type, assigned: Mapping[str, FieldSpec]) -> None:
-    """Raise when a field function, such as ``List(content_type=Item)``, holds an entity or aggregate ``cls`` cannot hold."""
+    """Raise when a field function, such as ``List(content_type=Item)`` as the value or the annotation, holds an entity or aggregate ``cls`` cannot hold."""
     kind = getattr(cls, "element_type", None)
     for name, spec in assigned.items():
         check_element_reference(cls.__name__, kind, name, spec.python_type)
@@ -4201,8 +4201,12 @@ def resolve_fieldspecs(
     _check_legal_annotations(cls, evaluated, reader)
     shared_specs = _specs_from_shared_types(cls, evaluated, shared_uses)
     assigned, deferred = _specs_from_namespace(cls, evaluated, shared_specs)
-    _check_assigned_references(cls, assigned)
     annotated, plain_defaults = _specs_from_annotations(cls, evaluated, assigned)
+    # The legal-type check skipped a field function written as the annotation.
+    declared = {
+        name: spec for name, spec in annotated.items() if spec is evaluated[name]
+    }
+    _check_assigned_references(cls, {**assigned, **declared})
     field_meta = {**assigned, **annotated}
     _name_shared_types(cls, field_meta, shared_uses)
     for name, spec in field_meta.items():
