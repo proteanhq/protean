@@ -18,6 +18,8 @@ _SOURCES = [
         "protean database",
         # The page was folded into coordinating-long-running-processes.md.
         "process-manager-lifecycle",
+        # The page was merged into the home page.
+        "start-here",
         "FIXME",
     ],
 )

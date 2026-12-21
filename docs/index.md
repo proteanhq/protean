@@ -1,5 +1,5 @@
 ---
-description: "Protean is a Python framework for domain-driven design, CQRS and event sourcing. You declare aggregates, commands and events as classes and run them on in-memory or production adapters."
+description: "Protean is an opinionated Python framework for building event-driven applications with Domain-Driven Design. You declare aggregates, commands, events and handlers as Python classes and run them on in-memory or production adapters."
 ---
 
 <div class="pt-home-brand">
@@ -8,7 +8,20 @@ description: "Protean is a Python framework for domain-driven design, CQRS and e
   <span class="pt-home-brand__word">Protean</span>
 </div>
 
-# Your whiteboard, shipped.
+# Domain-Driven Design in Python
+
+Protean is an opinionated Python framework for building event-driven
+applications with Domain-Driven Design. You declare aggregates, commands,
+events and handlers as Python classes. Protean checks your business rules on
+every change. The same code runs on in-memory adapters or on PostgreSQL,
+Redis, Elasticsearch and MessageDB.
+
+Each aggregate can use CQRS or event sourcing on its own, so you add them
+where you need them.
+
+[Quickstart](./guides/getting-started/quickstart.md){ .md-button .md-button--primary }
+[Why Protean?](./why-protean.md){ .md-button }
+[How Do I...?](./how-do-i.md){ .md-button }
 
 [![Python](https://img.shields.io/pypi/pyversions/protean?label=Python)](https://github.com/proteanhq/protean/)
 [![Release](https://img.shields.io/pypi/v/protean?label=Release)](https://pypi.org/project/protean/)
@@ -17,108 +30,87 @@ description: "Protean is a Python framework for domain-driven design, CQRS and e
 [![Tests](https://img.shields.io/badge/tests-20%2C000%2B-brightgreen)](community/quality.md)
 [![Maintainability](https://img.shields.io/badge/maintainability-A-brightgreen)](https://docs.proteanhq.com/community/quality/)
 
-Protean is a Python framework for domain-driven systems. You sketch aggregates,
-events, and bounded contexts on a whiteboard, then write them in Python as you
-drew them.
-
-Start with plain domain-driven design, move to CQRS or event sourcing where you
-need it, and change infrastructure through configuration.
-
-It is built for **ambitious systems**: the ones whose shape you can't fully see
-on day one, and that have to grow safely instead of being rewritten.
-
-**Your domain model is the architecture.**
-
-[Ship the Whiteboard](./guides/getting-started/hello.md){ .md-button .md-button--primary }
-[Tutorial](./guides/getting-started/tutorial/index.md){ .md-button }
-[Why Protean?](./why-protean.md){ .md-button }
-[How Do I...?](./how-do-i.md){ .md-button }
-
 ---
 
-## Why Protean?
+## Example
 
-<div class="grid cards" markdown>
-
-- __:material-magnify-scan: Domain compiler__
-
-    ---
-
-    Your domain model is a machine-readable specification. Protean builds an
-    Intermediate Representation of it, which other tools read to derive docs,
-    API specs, contracts, and visual exploration.
-
-- __:material-shield-check-outline: Always-valid domain__
-
-    ---
-
-    Domain objects are always valid, or they don't exist. Four layers of
-    validation run on every change: field constraints, value object invariants,
-    aggregate rules, and handler guards.
-
-- __:material-call-split: Progressive architecture__
-
-    ---
-
-    Start with domain-driven design, move to CQRS, adopt event sourcing, all
-    within the same framework. You can mix patterns per aggregate.
-
-- __:material-power-plug-battery-outline: Infrastructure portability__
-
-    ---
-
-    Start with in-memory adapters, so you need no database, broker, or setup.
-    When you're ready, change `domain.toml` to point at PostgreSQL, Redis,
-    Elasticsearch, or MessageDB. Your domain code stays as it is.
-
-</div>
-
-[:material-arrow-right-box: Read more about why Protean exists](./why-protean.md){ .md-button }
-
----
-
-## See it in action
+A blog `Post` aggregate publishes itself and raises an event. A command
+handler receives the `PublishPost` command, creates the post and saves it.
 
 ```python
 --8<-- "index/001/domain.py:post"
 ```
 
-1. :material-domain: **Domain.** The central registry that wires all elements together.
-2. :material-cube-outline: **Aggregate.** The core building block, holding fields and business logic.
-3. :material-bell-ring-outline: **Raising an event.** `raise_()` emits a domain event to notify the rest of the system.
-4. :material-lightning-bolt: **Event.** An immutable record of something that happened in the domain.
-5. :material-play-circle-outline: **Command.** An intent to change state, carrying the data needed to do it.
-6. :material-cog-outline: **Command handler.** Receives a command, creates or updates aggregates, and persists them.
-7. :material-database-outline: **Repository.** The built-in persistence layer for adding, getting, and removing aggregates without touching the database directly.
+1. :material-domain: **Domain**: Registers every element and connects each handler to the messages it handles.
+2. :material-cube-outline: **Aggregate**: Holds the fields and the business rules of a post.
+3. :material-bell-ring-outline: **Raising an event**: `raise_()` records a domain event for the rest of the system.
+4. :material-lightning-bolt: **Event**: An immutable record that a post was published.
+5. :material-play-circle-outline: **Command**: A request to publish a post, with the data the handler needs.
+6. :material-cog-outline: **Command handler**: Receives the command, creates the aggregate and saves it.
+7. :material-database-outline: **Repository**: Adds and loads aggregates on whichever database the domain is configured with.
 
-Aggregates, commands, events, and handlers are all pure Python, declared as
-classes on Protean's bases that wire them together. You need no
-infrastructure to get started.
-
----
-
-## Choose your path
-
-Protean supports three architectural approaches, and each builds on the one
-before it. Start simple and add sophistication as your needs change.
-
-| | Path | Best for |
-|---|---|---|
-| :material-shield-outline: | [**Domain-Driven Design**](./guides/pathways/ddd.md) | Clean domain modeling, and the simplest way to start |
-| :material-call-split: | [**CQRS**](./guides/pathways/cqrs.md) | Separating reads from writes with commands and projections |
-| :material-history: | [**Event Sourcing**](./guides/pathways/event-sourcing.md) | A full audit trail, temporal queries, and event replay |
-
-If you have no strong reason to choose, start with domain-driven design and
-evolve later. [Choose a path](./guides/pathways/index.md) compares the three
-paths in detail.
-
-To check whether Protean suits your system at all, read the
-[Applicability Charter](./reference/applicability.md). It states plainly what
-Protean is built for and which kinds of systems it does not suit.
+The [quickstart](./guides/getting-started/quickstart.md) builds this domain,
+adds an event handler and a read-optimized projection, and runs it in memory.
 
 ---
 
-## Built to last
+## Where to start
+
+<div class="grid cards" markdown>
+
+-   __:material-rocket-launch-outline: New to Protean__
+
+    ---
+
+    [Install Protean](./guides/getting-started/installation.md) first. Then
+    work through the [quickstart](./guides/getting-started/quickstart.md) and
+    the [Bookshelf tutorial](./guides/getting-started/tutorial/index.md).
+    Start with an aggregate, then add commands and handlers. The quickstart
+    and the tutorial both follow that order.
+
+-   __:material-swap-horizontal: Coming from another framework__
+
+    ---
+
+    [Comparisons](./concepts/comparisons.md) sets Protean beside FastAPI with
+    SQLAlchemy, the `eventsourcing` library, Axon and Marten.
+    [Choose a path](./guides/pathways/index.md) lists the Protean elements
+    that Domain-Driven Design, CQRS and event sourcing each use.
+
+-   __:material-robot-outline: Using an AI assistant__
+
+    ---
+
+    Run [`protean dx install`](./reference/cli/project/dx.md) in your
+    project. It writes the instruction files your assistant reads and
+    registers Protean's MCP server. [Giving an agent domain
+    context](./guides/giving-agents-domain-context.md) shows how the
+    assistant reads your domain through that server. The documentation is
+    also published as [`llms.txt`](https://docs.proteanhq.com/llms.txt) and
+    [`llms-full.txt`](https://docs.proteanhq.com/llms-full.txt).
+
+</div>
+
+---
+
+## Is Protean ready for my project?
+
+Protean is under the [Apache License 2.0](https://github.com/proteanhq/protean/blob/main/LICENSE).
+It is pre-1.0 and has one maintainer.
+
+A deprecated Stable API keeps working, with a warning, for at least two minor
+releases: an API deprecated in 0.N still works in 0.N+1 and is removed in 0.N+2
+at the earliest. The warning names the release that removes it. A security fix
+may remove an API sooner. The [versioning
+policy](./reference/versioning-policy.md) states the full contract. The [stable
+surface](./reference/stable-surface.md) lists the names it covers.
+
+The [applicability charter](./reference/applicability.md) describes the
+systems Protean is built for and the systems it does not suit.
+
+---
+
+## Quality
 
 <div class="grid cards" markdown>
 
@@ -144,12 +136,13 @@ Protean is built for and which kinds of systems it does not suit.
     95% of source files score in the highest maintainability tier, at an average
     cyclomatic complexity of 3.38.
 
-- __:material-puzzle-outline: 12 adapters, 4 ports__
+- __:material-puzzle-outline: Adapters__
 
     ---
 
-    Pluggable infrastructure across databases, brokers, event stores, and
-    caches, tested on every supported Python version.
+    Databases, message brokers, event stores and caches, each tested on every
+    supported Python version. The [adapters reference](./reference/adapters/index.md)
+    lists them.
 
 </div>
 
@@ -157,82 +150,34 @@ Protean is built for and which kinds of systems it does not suit.
 
 ---
 
-## Explore the documentation
+## Documentation map
 
-<div class="grid cards" markdown>
-
--   __:material-hand-wave-outline: Hello, Protean!__
-
-    ---
-
-    Define, save, and load your first aggregate in under 20 lines.
-
-    [:material-arrow-right-box: Hello, Protean!](./guides/getting-started/hello.md)
-
--   __:material-rocket-launch-outline: Quickstart__
-
-    ---
-
-    Commands, events, and handlers in 5 minutes.
-
-    [:material-arrow-right-box: Quickstart](./guides/getting-started/quickstart.md)
-
--   __:material-school-outline: Tutorial__
-
-    ---
-
-    A 22-chapter tutorial, from your first aggregate to running in production.
-
-    [:material-arrow-right-box: Tutorial](./guides/getting-started/tutorial/index.md)
-
--   __:material-magnify: How Do I...?__
-
-    ---
-
-    A task-oriented index. Look up what you're trying to do and go straight to
-    the right guide.
-
-    [:material-arrow-right-box: How Do I...?](./how-do-i.md)
-
--   __:material-book-open-page-variant-outline: Guides__
-
-    ---
-
-    Step-by-step instructions for every task Protean supports.
-
-    [:material-arrow-right-box: Guides](./guides/index.md)
-
-- __:material-lightbulb-outline: Core concepts__
-
-    ---
-
-    Domain-driven design, CQRS, and event sourcing explained.
-
-    [:material-arrow-right-box: Core concepts](./concepts/architecture/ddd.md)
-
--   __:material-puzzle-outline: Adapters__
-
-    ---
-
-    PostgreSQL, SQL Server, Redis, Elasticsearch, MessageDB, and more.
-
-    [:material-arrow-right-box: Adapters](./reference/adapters/index.md)
-
-- __:material-flask-outline: Patterns & recipes__
-
-    ---
-
-    Recurring designs, with the trade-offs spelled out.
-
-    [:material-arrow-right-box: Patterns](./patterns/index.md)
-
-- __:material-arrow-up-bold-circle-outline: Upgrading?__
-
-    ---
-
-    Migration guides per version, covering required changes, behavioural
-    differences, and what's new.
-
-    [:material-arrow-right-box: Migration guides](./reference/migration/index.md)
-
-</div>
+- [Getting started](./guides/getting-started/installation.md): Installation,
+  [Hello, Protean!](./guides/getting-started/hello.md), the
+  [quickstart](./guides/getting-started/quickstart.md), the
+  [Bookshelf tutorial](./guides/getting-started/tutorial/index.md), and the
+  [Fidelis tutorial](./guides/getting-started/es-tutorial/index.md), which
+  builds an event-sourced banking ledger.
+- [Guides](./guides/index.md): How to define a domain, add business rules,
+  change state through commands and handlers, react to events, and run in
+  production.
+- [How Do I...?](./how-do-i.md): A task index that links each task to its
+  guide.
+- [Testing](./guides/testing/index.md): Pytest fixtures, from in-memory
+  domain model tests to integration tests against real databases.
+- [Concepts](./concepts/index.md): The [philosophy](./concepts/philosophy/index.md),
+  Domain-Driven Design, CQRS, event sourcing, and the building blocks Protean
+  is made of.
+- [Patterns & recipes](./patterns/index.md): Recurring designs and their
+  trade-offs, such as aggregate sizing, idempotent handlers and event
+  versioning.
+- [Reference](./reference/index.md): [Configuration](./reference/configuration/index.md)
+  in `domain.toml`, [adapters](./reference/adapters/index.md), the
+  [server](./reference/server/index.md), the
+  [CLI](./reference/cli/index.md) and fields.
+- [Migration guides](./reference/migration/index.md): The required changes
+  and behaviour differences in each release.
+- [Glossary](./glossary.md): The terms these pages use.
+- [Contents](./contents.md): Every page, with a one-line description.
+- [Community](./community/index.md): Where to ask questions, report a
+  problem, or contribute.

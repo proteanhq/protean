@@ -1,9 +1,12 @@
 # Domain-Driven Design with Protean
 
-!!! info "The Foundation"
-    Pure DDD is the simplest way to use Protean and the foundation for the
-    other two approaches. Start here if you're new to Protean or building a
-    straightforward application.
+!!! info "When to use this path"
+    This path suits an application that needs no commands: application
+    services call the aggregates directly. If you are new to Protean, start
+    with an aggregate, then commands and handlers, in the order the
+    [quickstart](../getting-started/quickstart.md) and the
+    [tutorial](../getting-started/tutorial/index.md) follow. The
+    [CQRS path](./cqrs.md) covers commands and handlers.
 
 ## Overview
 

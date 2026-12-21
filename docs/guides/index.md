@@ -12,8 +12,9 @@ reference you'll return to as your application grows.
 ## Choose Your Path
 
 Protean supports three architectural approaches (**DDD**, **CQRS**, and **Event
-Sourcing**) each building on the one before it. Not sure which to use? Start
-with DDD and evolve later.
+Sourcing**) each building on the one before it. If you are new to Protean,
+start with an aggregate, then add commands and handlers, as the quickstart and
+the tutorial do.
 
 [:material-arrow-right-box: Compare pathways and choose](./pathways/index.md){ .md-button }
 

@@ -18,6 +18,15 @@ For step-by-step instructions, see [Guides](../guides/index.md).
 
     [:material-arrow-right-box: Philosophy](philosophy/index.md)
 
+-   **:material-swap-horizontal: Comparisons**
+
+    ---
+
+    How Protean compares with FastAPI and SQLAlchemy, the `eventsourcing`
+    library, Axon Framework and Marten.
+
+    [:material-arrow-right-box: Comparisons](comparisons.md)
+
 -   **:material-pillar: Foundations**
 
     ---

@@ -10,7 +10,6 @@ one level carry forward to the next:
 
 1. **[Domain-Driven Design](./ddd.md)**: Model your domain with aggregates,
    application services, and repositories. Events propagate side effects.
-   This is the foundation.
 
 2. **[CQRS](./cqrs.md)**: Separate reads from writes with explicit commands,
    command handlers, and read-optimized projections. Builds on everything in
@@ -20,12 +19,15 @@ one level carry forward to the next:
    replay instead of storing snapshots. Adds full audit trails and temporal
    queries. Builds on everything in CQRS.
 
-!!! tip "Not sure which to pick?"
-    Start with **DDD**. It's the simplest path and covers the majority of
-    use cases. You can always evolve to CQRS or Event Sourcing later. Protean
-    is designed to make that transition smooth. See the [Architecture
-    Decision](../../concepts/architecture/architecture-decision.md) guide for a
-    systematic framework.
+!!! tip "New to Protean"
+    Start with an aggregate, then add commands and command handlers. The
+    [quickstart](../getting-started/quickstart.md) and the
+    [tutorial](../getting-started/tutorial/index.md) follow that order. Add
+    projections when reads need their own model. The DDD path calls the
+    aggregate from application services and suits an application that needs no
+    commands. The [Architecture
+    Decision](../../concepts/architecture/architecture-decision.md) page helps
+    you choose a path for each aggregate.
 
 ## What a pathway gives you
 

@@ -1,9 +1,11 @@
 # CQRS with Protean
 
-!!! info "Builds on DDD"
-    This approach adds Commands, Command Handlers, and Projections on top of
-    the [DDD foundation](./ddd.md). If you haven't read the DDD pathway yet,
-    start there, because CQRS builds on those concepts.
+!!! info "Builds on the domain model"
+    This path adds commands, command handlers and projections to the
+    aggregates, entities and value objects of the [DDD path](./ddd.md). The
+    [quickstart](../getting-started/quickstart.md) and the
+    [tutorial](../getting-started/tutorial/index.md) follow this path: they
+    start with an aggregate, then add commands and handlers.
 
 ## Overview
 
@@ -82,7 +84,7 @@ Everything from the [DDD pathway](./ddd.md), **plus**:
 If you've already worked through the DDD pathway, pick up from step 4.
 Otherwise, start from the beginning:
 
-### Start with DDD foundations
+### Start with the domain model
 
 | Step | Guide | What You'll Learn |
 |------|-------|-------------------|

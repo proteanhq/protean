@@ -140,7 +140,7 @@ inspect the event store interactively:
 
 ## What We Built
 
-- A **Domain** named "fidelis", the container for our banking logic.
+- A **Domain** named "fidelis", the registry that holds our domain elements.
 - An **AccountOpened** event describing the fact of account creation.
 - An event-sourced **Account** aggregate with an `@apply` handler.
 - A factory method that uses `_create_new()` and `raise_()`.

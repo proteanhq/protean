@@ -82,17 +82,16 @@ plugins:
   - llmstxt:
       full_output: llms-full.txt
       markdown_description: >-
-        Protean is a Python framework for domain-driven design, CQRS and event
-        sourcing. You declare aggregates, entities, value objects, commands,
-        events, handlers and projections as Python classes, and run them on
-        in-memory adapters or on database, broker, cache and event store
-        adapters.
+        Protean is an opinionated Python framework for building event-driven
+        applications with Domain-Driven Design. You declare aggregates,
+        entities, value objects, commands, events, handlers and projections as
+        Python classes, and run them on in-memory adapters or on database,
+        broker, cache and event store adapters.
       # fnmatch's `*` also matches `/`, so each `<folder>/*.md` covers the
       # whole folder. The plugin skips a page that no pattern matches.
       sections:
         Home:
           - index.md
-          - start-here.md
           - why-protean.md
           - how-do-i.md
           - glossary.md
@@ -177,7 +176,6 @@ markdown_extensions:
 nav:
   - Protean:
     - index.md
-    - start-here.md
     - why-protean.md
     - contents.md
     - how-do-i.md
@@ -520,6 +518,7 @@ nav:
 
   - Concepts:
     - concepts/index.md
+    - concepts/comparisons.md
     - Philosophy & Principles:
       - concepts/philosophy/index.md
       - concepts/philosophy/always-valid.md

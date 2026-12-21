@@ -204,4 +204,4 @@ Protean itself.
 - [Versioning policy](versioning-policy.md): What a version number promises, so you can plan upgrades.
 - [Stable surface](stable-surface.md): Which parts of Protean the compatibility contract covers.
 - [Philosophy & design principles](../concepts/philosophy/index.md): The thinking behind the boundaries above.
-- [Choose a path](../guides/pathways/index.md): The simplest approach to start with, and how to grow from it.
+- [Choose a path](../guides/pathways/index.md): Where to start, and how to grow from it.

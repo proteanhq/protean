@@ -18,8 +18,8 @@ post back. Everything runs in-memory, with no infrastructure to set up.
 
 ## Create a domain
 
-Every Protean application starts with a `Domain`, the container for your
-business logic.
+Every Protean application starts with a `Domain`, the registry that holds
+your domain elements.
 
 Create a new, empty folder for this sample with `mkdir blog`, then run
 `cd blog`. A folder belongs to one domain, subfolders included, so each

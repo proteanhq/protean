@@ -139,7 +139,7 @@ The shell is a great way to experiment as you build out the domain.
 
 ## What We Built
 
-- A **Domain**, the container for our business logic.
+- A **Domain**, the registry that holds our domain elements.
 - A **Book aggregate** with fields that describe its data.
 - **Created** a Book instance, which got an auto-generated ID.
 - **Persisted** it through a repository and **retrieved** it back.
