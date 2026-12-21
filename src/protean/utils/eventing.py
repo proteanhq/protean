@@ -153,8 +153,8 @@ class TraceParent(BaseValueObject):
 class MessageHeaders(BaseValueObject):
     """The transport headers of a message."""
 
-    # Event Format: <domain-name>.<class-name>.<version>.<aggregate-id>.<aggregate-version>
-    # Command Format: <domain-name>.<class-name>.<version>
+    # Event: <stream>-<version>, or <stream>-<version>.<event_number> outside
+    # event sourcing. Command: a UUID4.
     id: str | None = None
 
     time: OptionalStdlibDatetime = None
