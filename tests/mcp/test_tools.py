@@ -9,7 +9,6 @@ import re
 import shutil
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -21,18 +20,6 @@ from tests.shared import module_unavailable
 CLEAN_DOMAIN = "tests/support/domains/test19/domain19.py:domain"
 
 DOMAINS = Path(__file__).parent / "domains"
-
-
-def _stub_domain() -> MagicMock:
-    domain = MagicMock()
-    domain.check.return_value = {
-        "domain": "STUB",
-        "status": "pass",
-        "errors": [],
-        "diagnostics": [],
-        "counts": {"errors": 0, "warnings": 0, "infos": 0},
-    }
-    return domain
 
 
 def _write_project(root: Path, package: str = "myproj") -> Path:
@@ -93,23 +80,19 @@ class TestReadTools:
             tools.check(str(bad))
 
     def test_read_tools_default_the_domain_path_to_the_working_directory(
-        self, monkeypatch
+        self, tmp_path, monkeypatch
     ):
-        # With no `domain`, the read tools pass derive_domain the "." default of
-        # `protean check`. Discovery then runs in the working directory. The test
-        # captures the path, because real discovery depends on sys.modules
-        # caching across the full suite.
-        captured: list[str | None] = []
+        # With no `domain`, the read tools use the "." default of `protean
+        # check`. The child process inherits the working directory, so discovery
+        # finds the package the test changes into.
+        package = tmp_path / "mcp_default_cwd_2726"
+        package.mkdir()
+        shutil.copyfile(
+            "tests/support/domains/test19/domain19.py", package / "__init__.py"
+        )
+        monkeypatch.chdir(package)
 
-        def fake_derive(path):
-            captured.append(path)
-            return _stub_domain()
-
-        monkeypatch.setattr("protean.mcp.tools.derive_domain", fake_derive)
-
-        tools.check()
-
-        assert captured == ["."]
+        assert tools.check()["domain"] == "TEST19"
 
     @pytest.mark.parametrize("blank", ["", "   "])
     def test_an_empty_domain_path_is_rejected(self, blank):
@@ -126,8 +109,10 @@ class TestReadTools:
 
         monkeypatch.setattr("protean.domain.Domain.check", boom)
 
+        # A parent-side patch does not reach the child process, so the test calls
+        # the function the child runs.
         with pytest.raises(tools.McpToolError, match="Error checking Protean domain"):
-            tools.check(CLEAN_DOMAIN)
+            tools._check_in_process(CLEAN_DOMAIN)
 
     @pytest.mark.parametrize("tool", [tools.check, tools.validate])
     def test_a_bad_lint_option_is_an_error(self, tool, tmp_path, monkeypatch):
@@ -150,7 +135,7 @@ class TestReadTools:
         with pytest.raises(
             tools.McpToolError, match="Error initialising Protean domain"
         ):
-            tools.introspect(CLEAN_DOMAIN)
+            tools._introspect_in_process(CLEAN_DOMAIN)
 
     def test_introspect_translates_a_to_ir_failure(self, monkeypatch):
         def boom(self, *args, **kwargs):
@@ -161,7 +146,7 @@ class TestReadTools:
         with pytest.raises(
             tools.McpToolError, match="Error introspecting Protean domain"
         ):
-            tools.introspect(CLEAN_DOMAIN)
+            tools._introspect_in_process(CLEAN_DOMAIN)
 
 
 @pytest.mark.no_test_domain
@@ -336,23 +321,12 @@ _NOISY_DOMAIN = (DOMAINS / "noisy_domain.py").read_text(encoding="utf-8")
 _LINT_RULE = (DOMAINS / "lint_rule_prints.py").read_text(encoding="utf-8")
 
 
-def _forget_module(module_name):
-    """Drop ``module_name`` from ``sys.modules``, under any package prefix.
-
-    Traversal imports the domain file a second time as ``<dir>.<module_name>``.
-    """
-    for key in [
-        k for k in sys.modules if k == module_name or k.endswith(f".{module_name}")
-    ]:
-        del sys.modules[key]
-
-
 @pytest.mark.no_test_domain
 class TestDomainOutputStaysOffStdout:
-    """Each test uses its own module name and directory.
+    """The domain loads in a child process that shares the parent's file descriptors.
 
-    A module imports once per process, so a reused name would print nothing,
-    and the test would pass without checking the output.
+    ``capfd`` captures at the descriptor level, so it sees what the child
+    writes to stdout and stderr.
     """
 
     @pytest.mark.parametrize(
@@ -363,23 +337,20 @@ class TestDomainOutputStaysOffStdout:
         ],
     )
     def test_the_tool_writes_nothing_to_stdout(
-        self, tool, module_name, tmp_path, monkeypatch, capsys
+        self, tool, module_name, tmp_path, monkeypatch, capfd
     ):
         module = tmp_path / f"{module_name}.py"
         module.write_text(_NOISY_DOMAIN, encoding="utf-8")
         monkeypatch.syspath_prepend(str(tmp_path))
 
-        try:
-            assert tool(f"{module}:domain")
-        finally:
-            _forget_module(module_name)
+        assert tool(f"{module}:domain")
 
-        captured = capsys.readouterr()
+        captured = capfd.readouterr()
         assert captured.out == ""
         assert "LOADING" in captured.err
 
     def test_introspect_sends_a_lint_rule_output_to_stderr(
-        self, tmp_path, monkeypatch, capsys
+        self, tmp_path, monkeypatch, capfd
     ):
         module_name = "noisy_mcp_lint_2103"
         rule_name = "noisy_mcp_lint_rule_2103"
@@ -398,12 +369,123 @@ class TestDomainOutputStaysOffStdout:
         monkeypatch.syspath_prepend(str(rules))
         monkeypatch.syspath_prepend(str(domain_dir))
 
-        try:
-            assert tools.introspect(f"{module}:domain")
-        finally:
-            _forget_module(module_name)
-            _forget_module(rule_name)
+        assert tools.introspect(f"{module}:domain")
 
-        captured = capsys.readouterr()
+        captured = capfd.readouterr()
         assert captured.out == ""
         assert "LINTRUN" in captured.err
+
+
+_ACCOUNT_DOMAIN = """\
+from protean import Aggregate, Domain
+from protean.fields import String
+
+domain = Domain(name="Edited")
+
+
+class Account(Aggregate):
+    name = String(max_length=50)
+"""
+
+_CUSTOMER = """
+
+class Customer(Aggregate):
+    name = String(max_length=50)
+"""
+
+
+def _aggregate_names(ir: dict) -> set[str]:
+    names = {cluster["aggregate"]["name"] for cluster in ir["clusters"].values()}
+    assert names
+    return names
+
+
+@pytest.mark.no_test_domain
+class TestReadToolsSeeEdits:
+    """Each call loads the domain in a new process, so it reads the files as they are now."""
+
+    def test_introspect_shows_an_aggregate_added_after_the_first_call(self, tmp_path):
+        module = tmp_path / "mcp_edit_single_2726.py"
+        module.write_text(_ACCOUNT_DOMAIN, encoding="utf-8")
+
+        before = _aggregate_names(tools.introspect(f"{module}:domain"))
+        module.write_text(_ACCOUNT_DOMAIN + _CUSTOMER, encoding="utf-8")
+        after = _aggregate_names(tools.introspect(f"{module}:domain"))
+
+        assert before == {"Account"}
+        assert after == {"Account", "Customer"}
+
+    def test_introspect_shows_an_edit_to_a_second_module_of_the_package(self, tmp_path):
+        package = tmp_path / "mcp_edit_pkg_2726"
+        package.mkdir()
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        (package / "domain.py").write_text(
+            "from protean import Domain\n\n"
+            'domain = Domain(name="Edited")\n\n'
+            "from . import models  # noqa: E402, F401\n",
+            encoding="utf-8",
+        )
+        models = package / "models.py"
+        account = _ACCOUNT_DOMAIN.replace(
+            'domain = Domain(name="Edited")', "from .domain import domain"
+        ).replace(
+            "from protean import Aggregate, Domain", "from protean import Aggregate"
+        )
+        models.write_text(account, encoding="utf-8")
+        path = f"{package / 'domain.py'}:domain"
+
+        before = _aggregate_names(tools.introspect(path))
+        models.write_text(account + _CUSTOMER, encoding="utf-8")
+        after = _aggregate_names(tools.introspect(path))
+
+        assert before == {"Account"}
+        assert after == {"Account", "Customer"}
+
+    @pytest.mark.parametrize(
+        ("tool", "module_name"),
+        [
+            (tools.validate, "mcp_edit_break_validate_2726"),
+            (tools.check, "mcp_edit_break_check_2726"),
+            (tools.introspect, "mcp_edit_break_introspect_2726"),
+        ],
+    )
+    def test_a_file_broken_after_a_good_call_reports_the_syntax_error(
+        self, tool, module_name, tmp_path
+    ):
+        module = tmp_path / f"{module_name}.py"
+        module.write_text(_ACCOUNT_DOMAIN, encoding="utf-8")
+        assert tool(f"{module}:domain")
+
+        module.write_text("this is not python(\n", encoding="utf-8")
+
+        with pytest.raises(
+            tools.McpToolError,
+            match=r"Error loading Protean domain: .*was never closed",
+        ):
+            tool(f"{module}:domain")
+
+    def test_the_calling_process_never_imports_the_domain(self, tmp_path):
+        module_name = "mcp_edit_parent_clean_2726"
+        module = tmp_path / f"{module_name}.py"
+        module.write_text(_ACCOUNT_DOMAIN, encoding="utf-8")
+
+        assert tools.check(f"{module}:domain")["domain"] == "Edited"
+        assert not [name for name in sys.modules if module_name in name]
+
+    def test_a_domain_that_calls_sys_exit_raises_a_tool_error(self, tmp_path):
+        module = tmp_path / "mcp_sys_exit_2726.py"
+        module.write_text("import sys\n\nsys.exit(3)\n", encoding="utf-8")
+
+        with pytest.raises(
+            tools.McpToolError, match=r"the domain code called sys\.exit\(3\)"
+        ):
+            tools.check(f"{module}:domain")
+
+    def test_a_domain_that_kills_its_process_raises_a_tool_error(self, tmp_path):
+        module = tmp_path / "mcp_os_exit_2726.py"
+        module.write_text("import os\n\nos._exit(3)\n", encoding="utf-8")
+
+        with pytest.raises(
+            tools.McpToolError, match="exited before it returned a result"
+        ):
+            tools.introspect(f"{module}:domain")

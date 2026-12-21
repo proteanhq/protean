@@ -14,11 +14,10 @@ the installed domain, so the agent always reasons about the code that is
 actually there, at the version of Protean the project actually runs.
 
 Because the answers come from the domain itself, there is no copy to
-regenerate and commit, and no refresh step in your build. The server imports
-your domain modules on the first call, and Python holds them in memory for the
-life of that process. A running server therefore keeps answering from the
-version it first imported. Restart it after you change the source, and the next
-`introspect` reflects the change.
+regenerate and commit, and no refresh step in your build. Each `validate`,
+`check` and `introspect` call loads the domain in a new process. Each answer
+therefore reflects the source files at the moment of that call. An agent can
+edit a file and call `validate` straight away to confirm the change.
 
 Register the server in a `.mcp.json` file and point your agent at it. The
 [`protean mcp` reference](../reference/cli/runtime/mcp.md) covers installation,

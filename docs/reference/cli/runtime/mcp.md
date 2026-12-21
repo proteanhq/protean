@@ -14,6 +14,10 @@ The server exposes five tools:
 - `explain`: what a diagnostic code means and how to fix it.
 - `scaffold`: preview a new element slice, and write it only on consent.
 
+`validate`, `check` and `introspect` load the domain in a new process on every
+call. Each answer reflects the source files at the moment of the call, so the
+server needs no restart after an edit.
+
 ## Installation
 
 The server needs the optional `mcp` extra:
