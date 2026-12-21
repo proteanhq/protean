@@ -41,11 +41,14 @@ from protean.fields.spec import (
     FieldSpec,
     _base64_reader,
     _FieldDeclaration,
+    fill_time_roles,
     is_rebuilding,
     rebuilding,
     refuse_field_call_on_descriptor,
     refuse_init_false,
+    refuse_save_time_role,
     resolve_fieldspecs,
+    time_role_fields,
 )
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
@@ -446,6 +449,7 @@ class BaseValueObject(
         for name, spec in getattr(cls, "__protean_field_meta__", {}).items():
             if spec.frozen:
                 _refuse_vo_frozen(name)
+        refuse_save_time_role(cls, "A value object")
 
     @classmethod
     @override
@@ -505,6 +509,9 @@ class BaseValueObject(
             refuse_init_false(
                 type(self), {k: v for k, v in kwargs.items() if k not in exempt}
             )
+            # A load keeps the stored values, so a value stored before the
+            # field existed leaves the field unset.
+            fill_time_roles(type(self), kwargs)
         try:
             super().__init__(**kwargs)
         except PydanticValidationError as e:
@@ -804,8 +811,13 @@ def _project_resolved_field(
     finfo: FieldInfo,
     annotations: dict[str, Any],
     namespace: dict[str, Any],
+    time_role: bool = False,
 ) -> None:
-    """Project a plain field with its annotation and default."""
+    """Project a plain field with its annotation and default.
+
+    ``time_role`` marks a ``timestamp()`` field. Its copy accepts ``None``,
+    because an event-sourced aggregate holds an unset time role as ``None``.
+    """
     # A custom field (built by ``Custom``) needs its Pydantic metadata and its
     # kind marker on the projected field, and ``custom_field_declaration``
     # builds both. Without the metadata, the projection fails when Pydantic
@@ -825,7 +837,10 @@ def _project_resolved_field(
     annotations[key] = (
         Annotated[finfo.annotation, *metadata] if metadata else finfo.annotation
     )
-    if finfo.default is not PydanticUndefined:
+    if time_role:
+        annotations[key] = annotations[key] | None
+        namespace[key] = None
+    elif finfo.default is not PydanticUndefined:
         namespace[key] = finfo.default
     elif finfo.default_factory is not None:
         namespace[key] = PydanticField(default_factory=finfo.default_factory)
@@ -885,6 +900,7 @@ def value_object_from_entity(
     # to avoid referencing it at module-import time.
     association_descriptors: dict[str, Any] = {}
     model_field_info = getattr(entity_cls, "model_fields", {})
+    time_roles = set(time_role_fields(entity_cls))
 
     for key, value in get_fields(entity_cls).items():
         if key in exclude or isinstance(value, Reference) or key.startswith("_"):
@@ -900,7 +916,9 @@ def value_object_from_entity(
         elif isinstance(value, ResolvedField):
             finfo = model_field_info.get(key)
             if finfo:
-                _project_resolved_field(key, value, finfo, annotations, namespace)
+                _project_resolved_field(
+                    key, value, finfo, annotations, namespace, key in time_roles
+                )
 
     _make_identity_fields_optional(entity_cls, annotations, namespace)
 

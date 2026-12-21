@@ -28,6 +28,7 @@ from typing import (
     ForwardRef,
     Literal,
     NamedTuple,
+    Never,
     Optional,
     TypeAliasType,
     TypeGuard,
@@ -90,7 +91,7 @@ from protean.utils import (
     _utc_datetime_each,
 )
 from protean.utils.class_form import FRAMEWORK_BUILT
-from protean.utils.globals import current_domain
+from protean.utils.globals import _domain_now, current_domain
 
 
 @final
@@ -114,6 +115,10 @@ class _UNSET_TYPE:
 
 
 _UNSET = _UNSET_TYPE()
+
+# When Protean sets a ``timestamp`` field: at construction, or at each save too.
+TimeRole = Literal["create", "save"]
+_TIME_ROLES: tuple[TimeRole, ...] = ("create", "save")
 
 
 class FieldSpec:
@@ -190,6 +195,11 @@ class FieldSpec:
         frozen: ``True`` refuses every assignment to the field after the
             element is built, except from an ``@apply`` handler of the
             element's own aggregate.
+        time_role: ``"create"`` or ``"save"`` for a field declared with
+            ``timestamp(on=...)``, and ``None`` for any other field. Protean
+            fills a time-role field from the domain clock when the
+            constructor gets no value for it, and refreshes a ``"save"``
+            field before each save.
 
     Raises:
         ValidationError: ``auto_now`` or ``auto_now_add`` is set on a field that is
@@ -260,6 +270,7 @@ class FieldSpec:
         pattern: str | None = None,
         init: bool = True,
         frozen: bool = False,
+        time_role: TimeRole | None = None,
     ) -> None:
         self.python_type = python_type
         self.field_kind = field_kind
@@ -287,6 +298,7 @@ class FieldSpec:
         # ``field()`` passes only ``frozen=True``. The legacy form takes any
         # value, so a truthy non-bool such as ``1`` does not freeze the field.
         self.frozen = frozen is True
+        self.time_role = time_role
         self.precision = precision
         self.scale = scale
         self.content_type = content_type
@@ -847,6 +859,13 @@ def _add_identifier_default(
 
 
 def _add_default(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
+    if spec.time_role is not None:
+        # The constructor fills the field. On an event-sourced aggregate it
+        # does not, and the field starts unset. An unvalidated ``None`` default
+        # gives that state while a passed ``None`` still fails.
+        kwargs["default"] = None
+        kwargs["validate_default"] = False
+        return
     if (
         not spec.identifier
         and spec.field_kind == "auto"
@@ -1212,9 +1231,16 @@ class _FieldDeclaration:
             if keyword == "validators":
                 names = ", ".join(_callable_name(fn) for fn in value)
                 parts.append(f"validators=[{names}]")
+            elif keyword == "time_role":
+                parts.insert(0, f"on={value!r}")
             else:
                 parts.append(f"{keyword}={value!r}")
-        factory = "auto" if self._auto else "field"
+        if self._auto:
+            factory = "auto"
+        elif "time_role" in self.options:
+            factory = "timestamp"
+        else:
+            factory = "field"
         return f"{factory}({', '.join(parts)})"
 
 
@@ -1483,6 +1509,126 @@ def field(
         keyword: value for keyword, value in declared.items() if value is not None
     }
     return _FieldDeclaration(default, default_factory, options)
+
+
+# Passed to ``timestamp()``, these give the field a second source of its value.
+_TIME_ROLE_REFUSED = ("default", "default_factory")
+
+
+@_records_passed_keywords
+def timestamp(
+    *,
+    on: TimeRole,
+    max_length: int | None = None,
+    min_length: int | None = None,
+    min_value: float | decimal.Decimal | None = None,
+    max_value: float | decimal.Decimal | None = None,
+    greater_than: float | decimal.Decimal | None = None,
+    less_than: float | decimal.Decimal | None = None,
+    precision: int | None = None,
+    scale: int | None = None,
+    pattern: str | None = None,
+    choices: list[Any] | None = None,
+    unique: bool = False,
+    identifier: bool = False,
+    sanitize: bool | None = None,
+    validators: Iterable[Callable[..., Any]] = (),
+    description: str = "",
+    deprecated: str | dict[str, Any] | None = None,
+    renamed_from: str | list[str] | tuple[str, ...] | None = None,
+    init: bool = True,
+    frozen: bool = False,
+    error_messages: dict[str, str] | None = None,
+    transitions: Mapping[Any, Sequence[Any]] | None = None,
+    **refused: Never,
+) -> Any:
+    """Declare a ``datetime.datetime`` field whose value Protean sets from the domain clock.
+
+    ``placed_at: datetime.datetime = timestamp(on="create")`` declares a field
+    that holds the time its object was built. With ``on="save"``, the field
+    also takes the time of each save. The time comes from the domain's clock
+    as an aware UTC datetime, and from the system clock outside a domain
+    context.
+
+    The constructor fills every time-role field the caller gives no value
+    for, from one reading of the clock, so a new object holds equal
+    ``on="create"`` and ``on="save"`` values until its first save. A value the caller
+    passes or assigns is kept, and a passed ``None`` fails validation. A
+    repository load keeps the stored values. Before each save of an
+    aggregate, an entity or a projection, and before a ``Cache.add`` of a
+    projection, Protean sets each ``on="save"`` field to the clock time. A
+    save with ``apply_hooks=False`` skips it. Aggregate enrichers run after
+    it, so an enricher may set the field. A process manager fills both roles
+    when it starts and refreshes ``on="save"`` at each transition. On an
+    event-sourced aggregate and its entities, Protean sets no value.
+
+    ``on`` is required. The other keywords are those of
+    [`field()`][protean.fields.spec.field], with the same meaning.
+
+    Raises:
+        TypeError: ``on`` is missing, or ``default`` or ``default_factory``
+            is passed.
+        IncorrectUsageError: ``on`` is neither ``"create"`` nor ``"save"``,
+            or ``on="save"`` is passed with ``frozen=True`` or
+            ``identifier=True``. When the class
+            is created: the annotation is not ``datetime.datetime``, it
+            accepts ``None``, ``on="save"`` is set on a value object, a
+            command, an event or a query, or a shared type holds the
+            ``timestamp()`` call. Every check ``field()`` runs on its
+            keywords applies too.
+    """
+    for keyword in _TIME_ROLE_REFUSED:
+        if keyword in refused:
+            raise TypeError(
+                f"timestamp() got `{keyword}`. The time role fills the value "
+                f"from the domain clock, so the field takes no `{keyword}`."
+            )
+    if refused:
+        raise TypeError(
+            f"timestamp() got an unexpected keyword argument `{next(iter(refused))}`."
+        )
+    # A ``str`` subclass could override ``__eq__`` and pass the membership test.
+    if type(on) is not str or on not in _TIME_ROLES:
+        raise IncorrectUsageError(
+            f'timestamp() got `on={on!r}`. `on` takes `"create"` or `"save"`.'
+        )
+    if on == "save" and frozen is True:
+        raise IncorrectUsageError(
+            'timestamp(on="save") got `frozen=True`. The value changes at each '
+            "save, and a frozen field never changes after it is built. Use "
+            '`on="create"`, or remove `frozen`.'
+        )
+    if on == "save" and identifier is True:
+        raise IncorrectUsageError(
+            'timestamp(on="save") got `identifier=True`. The value changes at '
+            "each save, and an identifier never changes after it is set. Use "
+            '`on="create"`, or a separate identifier field.'
+        )
+    declaration: _FieldDeclaration = field(
+        max_length=max_length,
+        min_length=min_length,
+        min_value=min_value,
+        max_value=max_value,
+        greater_than=greater_than,
+        less_than=less_than,
+        precision=precision,
+        scale=scale,
+        pattern=pattern,
+        choices=choices,
+        unique=unique,
+        identifier=identifier,
+        sanitize=sanitize,
+        validators=validators,
+        description=description,
+        deprecated=deprecated,
+        renamed_from=renamed_from,
+        init=init,
+        frozen=frozen,
+        error_messages=error_messages,
+        transitions=transitions,
+    )
+    declaration.options["time_role"] = on
+    return declaration
 
 
 _NUMERIC_TYPES: tuple[type, ...] = (int, float, decimal.Decimal)
@@ -2143,18 +2289,46 @@ def refuse_frozen(
             )
 
 
+def refuse_save_time_role(
+    cls: type, kind: str, specs: Mapping[str, FieldSpec] | None = None
+) -> None:
+    """Raise when a field of ``cls`` declares ``timestamp(on="save")``.
+
+    ``kind`` names the element kind in the message, such as ``"A command"``.
+    ``specs`` defaults to the fields already installed on ``cls``.
+
+    Raises:
+        IncorrectUsageError: A field declares ``timestamp(on="save")``.
+    """
+    if specs is None:
+        specs = getattr(cls, "__protean_field_meta__", {})
+    for name, spec in specs.items():
+        if spec.time_role == "save":
+            raise IncorrectUsageError(
+                f'Field `{name}` of `{cls.__name__}` declares `timestamp(on="save")`. '
+                f"{kind} is never saved after it is built, so nothing refreshes "
+                f'the value. Use `timestamp(on="create")`.'
+            )
+
+
+_IMMUTABLE_KINDS: dict[Any, str] = {
+    DomainObjects.COMMAND: "A command",
+    DomainObjects.EVENT: "An event",
+    DomainObjects.QUERY: "A query",
+}
+
+
 def _refuse_deferred_immutable_options(cls: type, name: str, spec: FieldSpec) -> None:
     """Apply an immutable element kind's rules to one deferred field spec."""
-    kinds: dict[Any, str] = {
-        DomainObjects.COMMAND: "A command",
-        DomainObjects.EVENT: "An event",
-        DomainObjects.QUERY: "A query",
-    }
-    kind = kinds.get(getattr(cls, "element_type", None))
+    element_type = getattr(cls, "element_type", None)
+    specs = {name: spec}
+    kind = _IMMUTABLE_KINDS.get(element_type)
     if kind is not None:
-        specs = {name: spec}
         refuse_transitions(cls, kind, specs)
         refuse_frozen(cls, kind, specs)
+        refuse_save_time_role(cls, kind, specs)
+    elif element_type == DomainObjects.VALUE_OBJECT:
+        refuse_save_time_role(cls, "A value object", specs)
 
 
 def _check_pattern(declarer: str, pattern: Any) -> None:
@@ -2350,6 +2524,9 @@ def _spec_from_annotation(
     elif accepts_none and options and options.get("init") is False:
         # The class's own methods set the field, so its value starts as ``None``.
         required = False
+    elif options and options.get("time_role") is not None:
+        # The constructor fills the field when the caller gives no value.
+        required = False
     else:
         required = default is _UNSET and default_factory is None
     # The options are checked as on ``field()``, before the spec becomes ``auto``.
@@ -2460,6 +2637,7 @@ def _spec_from_declaration(
             f"`{_type_name(annotation)}` does not accept `None`. Annotate it as "
             f"`{_type_name(annotation)} | None`."
         )
+    _check_time_role_annotation(owner, name, declaration.options, annotation)
     _check_options_fit(owner, name, declaration.options, annotation)
     return _spec_from_annotation(
         annotation,
@@ -2467,6 +2645,46 @@ def _spec_from_declaration(
         declaration.default_factory,
         declaration.options,
         annotated_auto=declaration._auto,
+    )
+
+
+def _check_time_role_annotation(
+    owner: str, name: str, options: Mapping[str, Any], annotation: Any
+) -> None:
+    """Raise when a ``timestamp()`` field is not annotated ``datetime.datetime``.
+
+    Raises:
+        IncorrectUsageError: The annotation accepts ``None`` or names another type.
+    """
+    role = options.get("time_role")
+    if role is None:
+        return
+    python_type, accepts_none = _split_optional(annotation)
+    declares = f'Field `{name}` of `{owner}` declares `timestamp(on="{role}")`'
+    if accepts_none:
+        raise IncorrectUsageError(
+            f"{declares}, and its annotation `{_type_name(annotation)}` accepts "
+            f"`None`. Outside event sourcing a time role always holds a value. "
+            f"Annotate it as `datetime.datetime`."
+        )
+    if python_type is _dt.datetime:
+        return
+    if python_type is _dt.date and role == "create":
+        advice = (
+            "The date of an instant depends on a time zone. Declare the field "
+            "with `field(default_factory=...)`, whose function reads the "
+            "domain clock (`domain.clock`) and converts the time in a named zone."
+        )
+    elif python_type is _dt.date:
+        advice = (
+            "The date of an instant depends on a time zone. Declare a "
+            "`datetime` field, and derive the date in the zone a reader needs."
+        )
+    else:
+        advice = "Annotate it as `datetime.datetime`."
+    raise IncorrectUsageError(
+        f"{declares}, and its annotation is `{_type_name(annotation)}`. A time "
+        f"role fits only `datetime.datetime`. {advice}"
     )
 
 
@@ -2864,6 +3082,14 @@ def _refuse_field_options(
             f"Field `{name}` of `{owner}` uses the shared type `{shared}`, "
             "which holds `auto()` in `Annotated[...]`. Declare `auto()` on "
             "the field, not inside the shared type."
+        )
+    role = declaration.options.get("time_role")
+    if role is not None:
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` uses the shared type `{shared}`, "
+            f'whose `Annotated[...]` holds `timestamp(on="{role}")`. A time '
+            f"role describes one field, so declare it in the field's own "
+            f'`= timestamp(on="{role}")`.'
         )
     refused = [
         key
@@ -3465,12 +3691,13 @@ def _check_frozen_init_false(owner: str, name: str, spec: FieldSpec) -> None:
     """Raise when a frozen ``init=False`` field has no value to start with.
 
     An ``| None`` annotation alone does not count as a default here. An
-    explicit ``default=None`` does, and so does a generated identity value.
+    explicit ``default=None`` does, and so do a generated identity value and
+    a time role, which the constructor fills.
 
     Raises:
         IncorrectUsageError: ``spec.frozen`` is ``True``, ``spec.init`` is
-            ``False``, the field is not generated, and it has no default and
-            no default factory.
+            ``False``, the field is not generated, has no time role, and has
+            no default and no default factory.
     """
     if (
         spec.frozen
@@ -3479,6 +3706,7 @@ def _check_frozen_init_false(owner: str, name: str, spec: FieldSpec) -> None:
         and spec.default is _UNSET
         and spec.default_factory is None
         and not spec._none_default
+        and spec.time_role is None
     ):
         raise IncorrectUsageError(
             f"Field `{name}` of `{owner}` has `frozen=True`, `init=False` and "
@@ -3714,6 +3942,46 @@ def refuse_init_false(cls: type, kwargs: Mapping[str, Any]) -> None:
             f"{cls.__name__}() got {noun} {names}, which {verb} `init=False`, "
             f"so the constructor does not take {pronoun}."
         )
+
+
+def fill_time_roles(cls: type, kwargs: dict[str, Any]) -> None:
+    """Set each time-role field of ``cls`` that ``kwargs`` leaves out to the clock time.
+
+    Every field gets the one reading of the domain clock. A key in ``kwargs``,
+    one holding ``None`` included, is left as it is.
+    """
+    specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    missing = [
+        name
+        for name, spec in specs.items()
+        if spec.time_role is not None and name not in kwargs
+    ]
+    if missing:
+        now = _domain_now()
+        for name in missing:
+            kwargs[name] = now
+
+
+def drop_unset_time_roles(cls: type, kwargs: dict[str, Any]) -> None:
+    """Remove each time-role key of ``cls`` whose value in ``kwargs`` is ``None``.
+
+    The field then starts unset, as when the caller leaves it out. An
+    event-sourced aggregate holds an unset time role as ``None``, so its
+    ``to_dict()``, its snapshot and its rebuild carry ``None``.
+    """
+    for name in time_role_fields(cls):
+        if name in kwargs and kwargs[name] is None:
+            del kwargs[name]
+
+
+def time_role_fields(cls: type, role: TimeRole | None = None) -> list[str]:
+    """Return the names of the fields of ``cls`` with the time role ``role``, or with any time role."""
+    specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    return [
+        name
+        for name, spec in specs.items()
+        if spec.time_role is not None and role in (None, spec.time_role)
+    ]
 
 
 def resolve_fieldspecs(cls: type) -> None:

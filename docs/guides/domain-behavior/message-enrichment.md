@@ -118,8 +118,9 @@ apply to a status field it changes. When one of these checks fails, Protean
 undoes the enricher's writes and aborts the save with a `ValidationError`. The
 error's `location` names the enricher, for example
 `aggregate enricher myapp.audit.stamp_audit on Account`. `auto_now` and
-`auto_now_add` stamping works the same way, and its `location` names the
-stamped fields. An enricher that raises has its writes undone too, and its own
+`auto_now_add` stamping and the `timestamp(on="save")` refresh work the same
+way, and their `location` names the fields, for example
+`auto_now stamping of updated_at and timestamp refresh of changed_at on Account`. An enricher that raises has its writes undone too, and its own
 exception reaches the caller.
 
 Aggregate enrichers never fire for the records Protean saves for itself, such
@@ -128,8 +129,8 @@ enricher works in a domain where some aggregates have no audit fields.
 
 Keep aggregate enrichers to cross-cutting lifecycle/audit metadata; they are
 not a hook for business logic or for raising events. For the complete recipe
-(an abstract audit base with `auto_now`/`auto_now_add` timestamps plus
-`created_by`/`updated_by`), see
+(an abstract audit base with `timestamp(on="create")` and
+`timestamp(on="save")` fields plus `created_by`/`updated_by`), see
 [Track Audit and Lifecycle Fields](../../patterns/track-audit-fields.md).
 
 ## Accessing Extensions

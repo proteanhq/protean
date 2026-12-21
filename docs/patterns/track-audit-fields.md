@@ -6,8 +6,8 @@
 
 Almost every persisted aggregate needs four cross-cutting fields:
 
-- `created_at` / `updated_at`. When the row was first written and last
-  changed.
+- `created_at` / `updated_at`. When the aggregate was built and last
+  saved.
 - `created_by` / `updated_by`, which user made those changes.
 
 These fields have nothing to do with the aggregate's business rules. If you
@@ -17,16 +17,17 @@ current user into the domain by hand. Miss one method and the audit trail is
 quietly wrong.
 
 The two halves of the problem are different in nature. Timestamps are a pure
-function of *when* the save happens. Audit users are a function of *who* is
+function of *when* the aggregate is built and saved. Audit users are a function of *who* is
 acting. Context the aggregate should not have to know about. Protean solves
 each with the mechanism that fits it.
 
 ## The Pattern
 
 Put the cross-cutting fields on an **abstract base aggregate** and inherit it.
-Let the framework fill them in on save:
+Let the framework fill them in:
 
-- Timestamps are **declarative**, `auto_now_add` / `auto_now` flags on the `DateTime` fields.
+- Timestamps are **declarative**: `timestamp(on="create")` and
+  `timestamp(on="save")` declare the `datetime` fields.
 - Audit users come from a **pre-persist enricher** that reads the acting user
   from the domain context and stamps them just before the save.
 
@@ -41,9 +42,10 @@ own code contains only its business behavior.
 --8<-- "patterns/track-audit-fields/001/domain.py:base"
 ```
 
-`auto_now_add` and `auto_now` are Django-parity flags on `DateTime` (and
-`Date`). They are stamped in the persistence path, so an `auto_now*` field is
-`None` until the first save. The two are mutually exclusive.
+Protean sets both fields from the domain clock when it builds the article, so
+an unsaved article already holds the time it was built. Each save sets
+`updated_at` to the clock time again. `created_at` keeps its first value. A
+repository load keeps the stored values.
 
 ### A pre-persist enricher for the acting user
 
@@ -82,21 +84,22 @@ Create and update, end to end:
 
 ## Where it applies
 
-Protean runs the stamping and the enricher on the `repository.add()` → save
-path (the same place Protean manages aggregate versions). Because `update()`
-and `QuerySet.update()` persist through the same path, they stamp and enrich as
-well. Two notes:
+Protean refreshes `timestamp(on="save")` fields and runs the enricher on the
+`repository.add()` → save path (the same place Protean manages aggregate
+versions). Because `update()` and `QuerySet.update()` persist through the same
+path, they refresh and enrich as well. Two notes:
 
 - **Bulk / raw updates**: `QuerySet.update(...)` updates each matched row
-  individually, so it stamps and enriches like a save. When you need a raw write
-  that must *not* touch audit fields (e.g. a data backfill), pass
+  individually, so it refreshes and enriches like a save. When you need a raw
+  write that must *not* touch audit fields (e.g. a data backfill), pass
   `apply_hooks=False` to `save()` / `update()` / `QuerySet.update()`. It skips
-  the stamping and enrichers (optimistic-concurrency version management still
+  the refresh and the enrichers (optimistic-concurrency version management still
   applies). See [ADR-0022](../adr/0022-pre-persist-aggregate-enricher.md).
-- **Event-sourced aggregates**: These persist as a stream of events, not rows in
-  a table, so there are no columns to stamp. Record who and when *in the events*
-  themselves (see [Message Enrichment](../guides/domain-behavior/message-enrichment.md)
-  for event-level metadata). This recipe is for state-based (DDD/CQRS) aggregates.
+- **Event-sourced aggregates**: Protean sets no value on the `timestamp()`
+  fields of an event-sourced aggregate or its entities, and their constructors
+  leave the fields unset. Record who and when *in the events* themselves (see
+  [Message Enrichment](../guides/domain-behavior/message-enrichment.md) for
+  event-level metadata). This recipe is for state-based (DDD/CQRS) aggregates.
 
 ## Anti-Patterns
 
@@ -104,7 +107,7 @@ well. Two notes:
 
 You can set `updated_at = utc_now()` at the top of each business method, but
 the one method that forgets it leaves a stale timestamp. With this approach,
-there is no single place to audit. `auto_now` removes the need entirely.
+there is no single place to audit. `timestamp(on="save")` removes the need entirely.
 
 ### Overloading the enricher with business logic
 
@@ -123,8 +126,7 @@ your application layer.
 ---
 
 !!! seealso "See also"
-    - [Simple Fields, Auto-populated
-      timestamps](../reference/fields/simple-fields.md#auto-populated-timestamps):
-      The `auto_now`/`auto_now_add` reference
+    - [Simple Fields, timestamp](../reference/fields/simple-fields.md#timestamp):
+      The `timestamp()` reference
     - [Message Enrichment](../guides/domain-behavior/message-enrichment.md#aggregate-pre-persist-enrichers): The aggregate enricher alongside event/command enrichers
     - [Multi-Tenancy](multi-tenancy.md): The same context-propagation approach applied to tenant isolation

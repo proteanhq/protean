@@ -232,6 +232,79 @@ stamp. If one fails, the save is aborted with a `ValidationError` whose
 See [Track Audit and Lifecycle Fields](../../patterns/track-audit-fields.md) for
 the full recipe (abstract base + timestamps + `created_by`/`updated_by`).
 
+## timestamp
+
+`timestamp(on=...)` declares a `datetime.datetime` field whose value Protean
+sets from the domain clock (`domain.clock`). The value is an aware UTC
+`datetime`. A value object built outside a domain context takes the time from
+the system clock.
+
+```python
+--8<-- "guides/domain-definition/fields/simple-fields/013/domain.py:timestamp"
+```
+
+- **`on="create"`**: Protean sets the value when it builds the object.
+- **`on="save"`**: Protean sets the value when it builds the object, and again
+  before each save.
+
+**Fill and refresh**
+
+- The constructor fills each `timestamp()` field the caller passes no value
+  for. All the fields of one object take one clock reading, so a new `Order`
+  holds equal `placed_at` and `updated_at` values.
+- The constructor keeps a value the caller passes. A passed `None` raises
+  `ValidationError` on the field.
+- A value object compares by its field values. Two value objects built from
+  the same data at different clock times are unequal.
+- A repository load keeps the stored values.
+- A command or an event that Protean rebuilds from a stored message keeps the
+  stored payload. When the payload holds no value for the field, the field
+  stays unset.
+- Before each save of an aggregate, an entity or a projection, Protean sets each
+  `on="save"` field to the clock time. A value you assigned before the save is
+  replaced. Protean never changes an `on="create"` field on save.
+- Aggregate enrichers run after the refresh, so an enricher can set an
+  `on="save"` field.
+- When an `@invariant.post` check fails after the refresh, the
+  `ValidationError` names the refresh in its `location`, for example
+  `timestamp refresh of updated_at on Order`. When the class also has
+  `auto_now` fields, the `location` names both steps, as in
+  `auto_now stamping of changed_at and timestamp refresh of updated_at on Order`.
+- `apply_hooks=False` on `save()`, `update()` or `QuerySet.update()` skips the
+  refresh.
+- `Cache.add` sets each `on="save"` field of the projection before it caches
+  the data, so the object and the cached data hold the same time.
+- A process manager fills both roles when it starts. Each transition sets the
+  `on="save"` fields again.
+- On an event-sourced aggregate and its entities, Protean sets no value, and
+  the object builds without one. A passed `None` leaves the field unset too.
+  The aggregate's fact event and snapshot carry `None` for an unset field.
+
+**Arguments**
+
+`timestamp()` requires `on`. It takes the other keywords of `field()`, except
+`default` and `default_factory`. The two keywords raise `TypeError` at the
+call, because the clock supplies the value.
+
+`init=False` keeps the field out of the constructor's keywords. Protean still
+fills it. On an aggregate, an entity, a projection or a process manager,
+`frozen=True` is valid with `on="create"` and refuses each assignment after
+construction.
+
+**Refused declarations**
+
+- `on` holds a value other than `"create"` or `"save"`.
+- `on="save"` with `frozen=True` or `identifier=True`.
+- The annotation is not `datetime.datetime`. For a `datetime.date` field with
+  `on="create"`, use `field(default_factory=...)` with a factory that reads
+  the domain clock.
+- The annotation accepts `None`, as in `datetime | None`.
+- `on="save"` on a value object, a command, an event or a query. These
+  elements never change after they are built, so they take `on="create"`.
+- A shared type holds the `timestamp()` call, as in
+  `type CreatedAt = Annotated[datetime, timestamp(on="create")]`. Declare
+  `timestamp()` on each field.
+
 ## Time and timedelta
 
 A field annotated `datetime.time` holds a time of day. A field annotated

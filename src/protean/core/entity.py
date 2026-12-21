@@ -60,8 +60,10 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    drop_unset_time_roles,
     field,
     field_text,
+    fill_time_roles,
     is_rebuilding,
     rebuilding,
     refuse_field_call_on_descriptor,
@@ -638,6 +640,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             _refuse_positional(type(self))
         if not is_rebuilding():
             refuse_init_false(type(self), kwargs)
+        if _in_event_sourced_cluster(type(self)):
+            drop_unset_time_roles(type(self), kwargs)
+        else:
+            fill_time_roles(type(self), kwargs)
         owner = kwargs.pop("_owner", None)
         root = kwargs.pop("_root", None)
         # ``_version`` is a private attribute. ``kwargs`` accepts it for
@@ -1136,10 +1142,12 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         A ``None`` on an identifier or unique field is dropped, so an
         auto-generated identity field gets its default and passes validation.
-        An explicit ``None`` on any other field is kept. The entity takes the
-        value object's value for an ``init=False`` field.
+        A ``None`` on a ``timestamp`` field is dropped, so the entity fills it
+        from the domain clock. An explicit ``None`` on any other field is kept.
+        The entity takes the value object's value for an ``init=False`` field.
         """
         data = vo.to_dict()
+        drop_unset_time_roles(cls, data)
 
         id_or_unique = set()
         for fname, field_obj in getattr(cls, _FIELDS, {}).items():
@@ -1380,6 +1388,26 @@ def _separate_init_kwargs(
             into.shadow_kwargs[name] = values.pop(name)
         elif is_descriptor(name):
             into.descriptor_kwargs[name] = values.pop(name)
+
+
+def _in_event_sourced_cluster(entity_cls: type) -> bool:
+    """Return whether ``entity_cls`` is an event-sourced aggregate or an entity inside one.
+
+    Before ``Domain.init()``, an entity whose ``part_of`` chain names a class by
+    string counts as outside event sourcing.
+    """
+    meta = getattr(entity_cls, "meta_", None)
+    # ``Domain.init()`` sets ``aggregate_cluster``. Before it, the ``part_of``
+    # chain leads to the aggregate when it names classes.
+    element: Any = getattr(meta, "aggregate_cluster", None) or entity_cls
+    seen: set[type] = set()
+    while isinstance(element, type) and element not in seen:
+        seen.add(element)
+        element_meta = getattr(element, "meta_", None)
+        if getattr(element_meta, "is_event_sourced", False):
+            return True
+        element = getattr(element_meta, "part_of", None)
+    return False
 
 
 def _split_init_values(

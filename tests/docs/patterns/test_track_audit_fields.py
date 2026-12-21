@@ -1,8 +1,13 @@
+from datetime import UTC, datetime
+
 import pytest
 
 from tests.docs.support import load_example
+from tests.shared import FrozenClock
 
 pytestmark = pytest.mark.no_test_domain
+
+BUILT_AT = datetime(2026, 3, 1, 9, 30, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -13,10 +18,11 @@ def example():
 
 
 def test_an_unsaved_article_has_no_audit_values(example):
+    example.domain.clock = FrozenClock(BUILT_AT)
     article = example.Article(title="Draft", body="...")
 
-    assert article.created_at is None
-    assert article.updated_at is None
+    assert article.created_at == BUILT_AT
+    assert article.updated_at == BUILT_AT
     assert article.created_by is None
     assert article.updated_by is None
 

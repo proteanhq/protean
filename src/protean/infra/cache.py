@@ -14,6 +14,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
+from protean.fields.spec import time_role_fields
 from protean.infra.registry import caches as cache_registry
 from protean.port.cache import (
     CAPABILITY_PORTS,
@@ -22,6 +23,7 @@ from protean.port.cache import (
     CachePort,
     CacheTTLPort,
 )
+from protean.utils.globals import _domain_now
 from protean.utils.inflection import underscore
 from protean.utils.reflection import id_field
 
@@ -297,6 +299,9 @@ class Cache:
     def add(self, projection: "BaseProjection", ttl: TTLValue | None = None) -> None:
         """Cache the projection's `to_dict()` data under its key.
 
+        Each `timestamp(on="save")` field of the projection takes the domain
+        clock's time first, so the object and the cached data both hold it.
+
         Args:
             projection: The projection to cache.
             ttl: Seconds the entry lives, as a number or a string holding one.
@@ -314,7 +319,13 @@ class Cache:
                 Nothing is cached.
         """
         resolved_ttl = self._write_ttl(ttl)
-        self._adapter.put(self._key_for(projection), projection.to_dict(), resolved_ttl)
+        key = self._key_for(projection)
+        refreshed = time_role_fields(type(projection), "save")
+        if refreshed:
+            now = _domain_now()
+            for name in refreshed:
+                setattr(projection, name, now)
+        self._adapter.put(key, projection.to_dict(), resolved_ttl)
 
     def get(self, key: str) -> "BaseProjection | None":
         """Return the projection cached under `key`, or `None` when there is none.

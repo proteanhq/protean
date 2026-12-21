@@ -42,6 +42,7 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    fill_time_roles,
     is_rebuilding,
     rebuilding,
     refuse_field_call_on_descriptor,
@@ -317,6 +318,9 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
         if not is_rebuilding():
             refuse_init_false(type(self), kwargs)
+            # A load keeps the stored values, so a value stored before the
+            # field existed leaves the field unset.
+            fill_time_roles(type(self), kwargs)
 
         # Protean generates shadow fields such as ``address_street``. They and
         # the ``ValueObject`` values must not reach Pydantic's ``__init__``,

@@ -1,13 +1,15 @@
 # --8<-- [start:base]
+from datetime import datetime
+
 from protean import Aggregate, Domain
-from protean.fields import DateTime, String
+from protean.fields import String, timestamp
 
 domain = Domain()
 
 
 class Audited(Aggregate, abstract=True, auto_add_id_field=False):
-    created_at: DateTime(auto_now_add=True)  # stamped once, on create
-    updated_at: DateTime(auto_now=True)  # stamped on every save
+    created_at: datetime = timestamp(on="create")  # set once, when built
+    updated_at: datetime = timestamp(on="save")  # set when built and on every save
     created_by: String(max_length=50)
     updated_by: String(max_length=50)
 

@@ -12,7 +12,12 @@ from protean.exceptions import (
     NotSupportedError,
 )
 from protean.fields.resolved import validation_error_from_pydantic
-from protean.fields.spec import is_rebuilding, rebuilding, refuse_init_false
+from protean.fields.spec import (
+    fill_time_roles,
+    is_rebuilding,
+    rebuilding,
+    refuse_init_false,
+)
 from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
@@ -111,6 +116,9 @@ class BaseEvent(BaseMessageType):
         rebuild = bool(kwargs.pop("_rebuild", False))
         if not rebuild and not is_rebuilding():
             refuse_init_false(type(self), kwargs)
+            # A load keeps the stored payload, so a payload stored before the
+            # field existed leaves the field unset.
+            fill_time_roles(type(self), kwargs)
         expected_version = kwargs.pop("_expected_version", -1)
         # ``_version`` belongs to the aggregate and is not in the event schema,
         # so the event drops it.

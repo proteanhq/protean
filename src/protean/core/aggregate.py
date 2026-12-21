@@ -39,7 +39,7 @@ from protean.fields import HasMany, HasOne, Reference, ValueObject
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import _ValueObjectFromDict
 from protean.fields.resolved import ResolvedField
-from protean.fields.spec import field_text
+from protean.fields.spec import field_text, time_role_fields
 from protean.fields.tempdata import AssociationCache
 from protean.utils import (
     DomainObjects,
@@ -724,6 +724,7 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
     namespace: dict[str, Any] = {}
     association_descriptors: dict[str, ValueObject | ValueObjectList] = {}
     model_field_info = getattr(element_cls, "model_fields", {})
+    time_roles = set(time_role_fields(element_cls))
 
     for key, value in fields(element_cls).items():
         # Pydantic treats a ``_`` prefix as private, so internal fields such as
@@ -751,7 +752,9 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
             # leaves off its metadata (length bounds, sanitize).
             finfo = model_field_info.get(key)
             if finfo:
-                _project_resolved_field(key, value, finfo, annotations, namespace)
+                _project_resolved_field(
+                    key, value, finfo, annotations, namespace, key in time_roles
+                )
 
     ns = {"__annotations__": annotations, **namespace, FRAMEWORK_BUILT: True}
     event_cls = type(
@@ -1175,8 +1178,9 @@ class _pre_persist_change(atomic_change):
     Args:
         aggregate: The aggregate that the hook writes to.
         location: The name of the hook, used as the error ``location``.
-        writes_only: The one entity the hook writes to. The ``auto_now`` stamp
-            writes fields of one entity. The block then snapshots only the
+        writes_only: The one entity the hook writes to. The ``auto_now``
+            stamp and the ``timestamp(on="save")`` refresh write fields of one
+            entity. The block then snapshots only the
             aggregate and that entity. Without ``writes_only``, the block
             snapshots the whole tree, because an enricher can change any
             child.

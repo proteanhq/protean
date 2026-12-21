@@ -16,9 +16,10 @@ The write operations keep these guarantees:
   While a Unit of Work is active, a saved or created aggregate enters its
   identity map as saved. A pending ``Auto(increment=True)`` key is flushed and
   copied back onto the entity before the save returns.
-- Pre-persist hooks. The save stamps ``auto_now`` and ``auto_now_add`` fields
-  first, then runs the domain's aggregate enrichers. The enrichers skip the
-  framework's internal aggregates. ``apply_hooks=False`` skips both. When a
+- Pre-persist hooks. The save stamps ``auto_now``, ``auto_now_add`` and
+  ``timestamp(on="save")`` fields first, then runs the domain's aggregate
+  enrichers. The enrichers skip the framework's internal aggregates.
+  ``apply_hooks=False`` skips both. When a
   hook on an aggregate raises or breaks an invariant, the save undoes the
   hook's writes and aborts.
   The ``ValidationError`` names the hook in ``location``, unless the hook
@@ -53,6 +54,7 @@ from protean.core.aggregate import (
 from protean.core.entity import filling_on_save
 from protean.core.index import Index
 from protean.exceptions import ObjectNotFoundError, ValidationError
+from protean.fields.spec import time_role_fields
 from protean.port.dao import InsertIfAbsentPort
 from protean.port.database import DatabaseCapabilities, DatabaseModelPort
 from protean.utils import DomainObjects, _callable_qualname
@@ -81,13 +83,10 @@ def _lifecycle_timestamp_fields(
     }
 
 
-def _stamp_lifecycle_timestamps(entity_obj: Any, to_stamp: dict[str, Field]) -> None:
-    """Set each DateTime/Date field in ``to_stamp`` to the current time.
-
-    All the fields get one ``now`` from the domain's clock. A test that freezes
-    the clock controls the value.
-    """
-    now = _domain_now()
+def _stamp_lifecycle_timestamps(
+    entity_obj: Any, to_stamp: dict[str, Field], now: datetime.datetime
+) -> None:
+    """Set each DateTime/Date field in ``to_stamp`` to ``now``."""
     for name, field_obj in to_stamp.items():
         # An ``auto_now`` field is optional, so ``_python_type`` can be an ``Optional``.
         base_type: Any = getattr(field_obj, "_python_type", None)
@@ -302,13 +301,21 @@ def apply_pre_persist_hooks(dao: DAO, entity_obj: Any) -> None:
     """
     is_create = not entity_obj.state_.is_persisted
     stamped = _lifecycle_timestamp_fields(entity_obj, is_create=is_create)
-    if stamped:
-        location = (
-            f"auto_now stamping of {', '.join(stamped)} "
-            f"on {type(entity_obj).__qualname__}"
-        )
+    refreshed = time_role_fields(type(entity_obj), "save")
+    if stamped or refreshed:
+        steps = []
+        if stamped:
+            steps.append(f"auto_now stamping of {', '.join(stamped)}")
+        if refreshed:
+            steps.append(f"timestamp refresh of {', '.join(refreshed)}")
+        location = f"{' and '.join(steps)} on {type(entity_obj).__qualname__}"
+        # The fields share one clock reading, so a test that freezes the clock
+        # controls every value.
+        now = _domain_now()
         with _pre_persist_hook(entity_obj, location, writes_only_to_self=True):
-            _stamp_lifecycle_timestamps(entity_obj, stamped)
+            _stamp_lifecycle_timestamps(entity_obj, stamped, now)
+            for name in refreshed:
+                setattr(entity_obj, name, now)
     if (
         entity_obj.element_type == DomainObjects.AGGREGATE
         and current_domain

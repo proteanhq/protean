@@ -43,6 +43,7 @@ from protean.fields.spec import (
     rebuilding,
     refuse_field_call_on_descriptor,
     refuse_frozen,
+    refuse_save_time_role,
     refuse_transitions,
     resolve_fieldspecs,
 )
@@ -545,6 +546,7 @@ class BaseMessageType(
         kind = "A command" if cls.element_type == DomainObjects.COMMAND else "An event"
         refuse_transitions(cls, kind)
         refuse_frozen(cls, kind)
+        refuse_save_time_role(cls, kind)
 
     @classmethod
     def __validate_for_basic_field_types(cls) -> None:
