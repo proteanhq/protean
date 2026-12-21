@@ -116,7 +116,8 @@ def get(dao: DAO, identifier: Any) -> BaseEntity:
     Raises:
         ObjectNotFoundError: No entity has the identifier.
         TooManyObjectsError: More than one entity has the identifier.
-        ValidationError: ``identifier`` is no valid identity for the field.
+        ValidationError: The identifier field holds a ``UUID`` and ``identifier``
+            is not a UUID.
     """
     logger.debug(
         f"Lookup `{dao.entity_cls.__name__}` object with identifier {identifier}"

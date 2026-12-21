@@ -183,8 +183,8 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
                 position the load replays is missing because
                 ``protean eventstore prune`` deleted it.
             IncorrectUsageError: When the domain has no event store configured.
-            ValidationError: When ``identifier`` is not a value the
-                identifier field can hold.
+            ValidationError: When the identifier field holds a ``UUID`` and
+                ``identifier`` is not a UUID.
         """
         tracer = self._domain.tracer
 

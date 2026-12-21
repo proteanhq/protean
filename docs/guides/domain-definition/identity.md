@@ -83,9 +83,10 @@ Supported types are `string`, `uuid`, and `integer`:
 | `integer` | `154702789254628181...` | Your persistence layer requires integer ids (on SQL, see below) |
 
 A `uuid` identity is a `uuid.UUID` object, and `to_dict()` writes its text.
-You can pass the object or its text to the constructor and to a
-repository's `get()`. Compare the identity with a `UUID` or with
-`str(customer.id)`. An `auto()` field annotated `str` holds the text.
+For the added `id`, you can pass the object or its text to the constructor
+and to a repository's `get()`. Compare the identity with a `UUID` or with
+`str(customer.id)`. An `auto()` field annotated `str` holds the text and
+takes text in the constructor.
 
 An `integer` identity under the default `uuid` strategy is a 128-bit
 number. The memory provider holds it, and Elasticsearch stores it as a
