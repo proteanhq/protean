@@ -3,16 +3,17 @@
 import copy
 import logging
 import math
-from collections.abc import Callable, Iterator, KeysView, Mapping
+from collections.abc import Callable, Iterable, Iterator, KeysView, Mapping
 from typing import TYPE_CHECKING, Any, Self, override
 
 from protean._deprecation import warn_from_registry
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields.embedded import _ShadowField
 from protean.fields.resolved import (
+    holds_one_str,
     holds_one_uuid,
     is_free_form_list,
-    is_list_field,
+    is_list_or_set_field,
     serialize_custom_value,
 )
 from protean.utils.globals import _find_uow
@@ -39,6 +40,8 @@ _ELEMENT_LOOKUPS = frozenset({"any", "overlap", "contains"})
 # adapter.
 _TEXT_LOOKUPS = frozenset({"iexact", "contains", "icontains", "startswith", "endswith"})
 
+_ITEM_COLLECTIONS = (list, tuple, set, frozenset)
+
 
 def _refuse_element_lookup(
     field_obj: Any, name: str, lookup_name: str, value: Any
@@ -48,8 +51,8 @@ def _refuse_element_lookup(
     Raises:
         NotImplementedError: The lookup filters a free-form list by element, or
             a ``uuid.UUID`` field that is not an identifier by text.
-        IncorrectUsageError: A ``contains`` on a list field has a value that is
-            not a list, tuple or ``F`` column reference.
+        IncorrectUsageError: A ``contains`` value does not fit the field, as
+            ``_check_contains_value`` states.
     """
     if isinstance(field_obj, _ShadowField):
         # A value object's field reaches the query as the column that holds it.
@@ -66,16 +69,47 @@ def _refuse_element_lookup(
             f"a `uuid.UUID`, which is stored in a UUID column. Filter it with "
             f"`exact` or `in`."
         )
-    if (
-        lookup_name == "contains"
-        and is_list_field(field_obj)
-        and not isinstance(value, (list, tuple, F))
-    ):
+    if lookup_name == "contains":
+        _check_contains_value(field_obj, name, value)
+
+
+def _check_contains_value(field_obj: Any, name: str, value: Any) -> None:
+    """Raise ``IncorrectUsageError`` for a ``contains`` value the field cannot take.
+
+    A list or set field takes an ``F`` column reference, or a non-empty list or
+    tuple of single values. A ``str`` field takes no list, tuple or set.
+    """
+    if holds_one_str(field_obj) and isinstance(value, _ITEM_COLLECTIONS):
         raise IncorrectUsageError(
-            f"`contains` on the list field `{name}` takes a list and matches "
-            f"records whose list holds every item. Pass `[{value!r}]`, or use "
+            f"`contains` on the text field `{name}` takes a string and matches "
+            f"a substring, and {value!r} is a collection."
+        )
+    if not is_list_or_set_field(field_obj) or isinstance(value, F):
+        return
+    if not isinstance(value, (list, tuple)):
+        raise IncorrectUsageError(
+            f"`contains` on `{name}` takes a list and matches records whose "
+            f"`{name}` holds every item. Pass {_list_hint(value)}, or use "
             f"`{name}__any`."
         )
+    if not value:
+        # Elasticsearch cannot tell an empty list from a missing one, so an
+        # empty filter list would match a different set of rows there.
+        raise IncorrectUsageError(f"`contains` on `{name}` takes at least one item.")
+    if any(isinstance(item, (*_ITEM_COLLECTIONS, dict)) for item in value):
+        raise IncorrectUsageError(
+            f"`contains` on `{name}` takes a list of single values, and an "
+            f"item of {value!r} is itself a collection."
+        )
+
+
+def _list_hint(value: Any) -> str:
+    """Return the list a caller meant to pass for a ``contains`` value."""
+    if value is not None and (
+        isinstance(value, (str, bytes)) or not isinstance(value, Iterable)
+    ):
+        return f"`[{value!r}]`"
+    return "a list"
 
 
 def _filter_value(field_obj: Any, lookup_name: str, value: Any) -> Any:
@@ -236,8 +270,6 @@ class QuerySet:
         # negates them as a whole. A negated empty ``Q`` would match no record,
         # so the code leaves an empty ``Q`` out.
         conditions = [arg for arg in args if not (isinstance(arg, Q) and not arg)]
-        for condition in conditions:
-            self._check_q_leaves(condition)
         conditions = [self._stored_form_q(condition) for condition in conditions]
         clone._add_q(Q(*conditions, _negated=negate, **new_kwargs))
         return clone
@@ -340,36 +372,18 @@ class QuerySet:
         clone._only_fields = resolved
         return clone
 
-    def _check_q_leaves(self, node: Any) -> None:
-        """Refuse a lookup the field's stored form cannot run anywhere inside a ``Q``.
-
-        A leaf whose name matches no field passes unchecked.
-
-        Raises:
-            NotImplementedError: A leaf filters a free-form list by element, or
-                a ``uuid.UUID`` field that is not an identifier by text.
-            IncorrectUsageError: A leaf runs ``contains`` on a list field with
-                a value that is not a list, tuple or ``F`` column reference.
-        """
-        if isinstance(node, Q):
-            for child in node.children:
-                self._check_q_leaves(child)
-            return
-
-        # Every adapter reads a leaf that is not a ``Q`` as a ``(key, value)`` pair.
-        key, value = node
-        field_name, lookup_name = split_lookup_key(key)
-        try:
-            field_obj = self._resolve_field(field_name)
-        except KeyError:
-            return
-        _refuse_element_lookup(field_obj, field_name, lookup_name, value)
-
     def _stored_form_q(self, node: Any) -> Any:
         """Return a copy of a ``Q`` with each leaf value in its stored form.
 
         A keyword filter's value goes through the same conversion. A leaf whose
-        name matches no field keeps its value. The caller's ``Q`` is unchanged.
+        name matches no field keeps its value and passes unchecked. The caller's
+        ``Q`` is unchanged.
+
+        Raises:
+            NotImplementedError: A leaf filters a free-form list by element, or
+                a ``uuid.UUID`` field that is not an identifier by text.
+            IncorrectUsageError: A leaf's ``contains`` value does not fit its
+                field, as ``_check_contains_value`` states.
         """
         if isinstance(node, Q):
             return Q._new_instance(
@@ -378,12 +392,14 @@ class QuerySet:
                 node.negated,
             )
 
+        # Every adapter reads a leaf that is not a ``Q`` as a ``(key, value)`` pair.
         key, value = node
         field_name, lookup_name = split_lookup_key(key)
         try:
             field_obj = self._resolve_field(field_name)
         except KeyError:
             return node
+        _refuse_element_lookup(field_obj, field_name, lookup_name, value)
         return (key, _filter_value(field_obj, lookup_name, value))
 
     def _stored_form_values(self, values: Mapping[str, Any]) -> dict[str, Any]:

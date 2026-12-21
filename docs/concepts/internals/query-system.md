@@ -391,14 +391,16 @@ runs. PostgreSQL stores a free-form list in a `JSON` column. A `JSON` column
 has no equality or ordering operator, so PostgreSQL raises an error for
 `exact`, `in`, the comparison lookups and `order_by` on such a field.
 
-On a list that declares its item type, such as `list[str]`, `contains` takes a
-list. It matches a row whose list holds every item in the given list. The query layer
-also accepts a tuple or an `F` column reference, and raises
-`IncorrectUsageError` for any other value. PostgreSQL runs it as `@>`,
-Elasticsearch as one `term` query per item, and the in-memory store compares
-items by equality. A database without native array columns stores a list as
-JSON text, and its SQLAlchemy lookups raise `NotImplementedError` for
-`contains`, `any` and `overlap` on a list field.
+On a list or set that declares its item type, such as `list[str]`, `contains`
+takes a non-empty list of single values. It matches a row whose field holds
+every item in the given list. The query layer also accepts a tuple or an `F`
+column reference. It raises `IncorrectUsageError` for any other value, and for
+a list, tuple or set on a `str` field. PostgreSQL runs `contains` as `@>`.
+Elasticsearch runs one `term` query per item on the `.keyword` sub-field of a
+string item. The in-memory store compares items by equality. Every SQL database
+except PostgreSQL stores a list or set as JSON text. On these databases the
+SQLAlchemy lookups raise `NotImplementedError` for `contains`, `any` and
+`overlap` on a list or set field.
 
 **Key source files:**
 

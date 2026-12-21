@@ -307,17 +307,29 @@ def is_free_form_list(field: Any) -> bool:
     return is_free_form_list_type(_sole_member(field._python_type))
 
 
-def is_list_field(field: Any) -> bool:
-    """Return ``True`` when ``field`` is a list, typed or free-form.
+def is_list_or_set_field(field: Any) -> bool:
+    """Return ``True`` when ``field`` is a list or a set, typed or free-form.
 
-    ``list[str]`` and ``list[str] | None`` are lists. A union of a list with
-    another type, such as ``list[str] | dict[str, Any]``, is not a list. A field
-    that is not a ``ResolvedField`` returns ``False``.
+    ``list[str]``, ``set[str]`` and ``list[str] | None`` qualify. A union with
+    another type, such as ``list[str] | dict[str, Any]``, does not. A field that
+    is not a ``ResolvedField`` returns ``False``.
     """
     if not isinstance(field, ResolvedField):
         return False
     python_type = _sole_member(field._python_type)
-    return python_type is list or typing.get_origin(python_type) is list
+    if python_type in (list, set, frozenset):
+        return True
+    return typing.get_origin(python_type) in (list, set, frozenset)
+
+
+def holds_one_str(field: Any) -> bool:
+    """Return ``True`` when ``field`` holds one ``str``, optional or not."""
+    if not isinstance(field, ResolvedField):
+        return False
+    python_type = _sole_member(field._python_type)
+    if typing.get_origin(python_type) is typing.Annotated:
+        python_type = typing.get_args(python_type)[0]
+    return python_type is str
 
 
 def is_free_form_list_type(python_type: Any) -> bool:

@@ -1533,20 +1533,20 @@ class IExact(MemoryLookup):
 class Contains(MemoryLookup):
     """Matches a stored value that contains the filter value.
 
-    A stored list matches a filter list when it holds every item of the filter
-    list. Otherwise the filter value must be ``in`` the stored value, so a
-    stored string matches a substring.
+    A stored list or set matches a filter list when it holds every item of the
+    filter list. Otherwise the filter value must be ``in`` the stored value, so
+    a stored string matches a substring.
     """
 
     lookup_name = "contains"
 
     @override
     def evaluate(self) -> bool:
-        if isinstance(self.source, (list, tuple)) and isinstance(
+        if isinstance(self.source, (list, tuple, set, frozenset)) and isinstance(
             self.target, (list, tuple)
         ):
-            # Items such as dicts are not hashable, so each pair compares by
-            # equality, as in ``Any``.
+            # Each pair goes through ``_matches``, as in ``Any``, so a UUID or a
+            # datetime item compares in the same form there.
             return all(
                 any(self._matches(x, t) for x in self.source) for t in self.target
             )

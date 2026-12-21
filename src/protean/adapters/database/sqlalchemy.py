@@ -82,7 +82,7 @@ from protean.fields.resolved import (
     enum_value_type,
     is_free_form_list,
     is_free_form_list_type,
-    is_list_field,
+    is_list_or_set_field,
     json_form,
 )
 from protean.fields.spec import _UNSET, FieldSpec
@@ -4902,22 +4902,25 @@ class DefaultLookup(LookupPort):
         return lookup_func(self.process_target())
 
     def _refuse_list_on_json(self) -> None:
-        """Raise ``NotImplementedError`` when ``source`` is a list field stored as JSON.
+        """Raise ``NotImplementedError`` when ``source`` is a list or set field stored as JSON.
 
-        A database without a native array type stores a list as JSON text. An
-        element lookup on that text would match a substring or fail, so it is
-        refused.
+        Every SQL database except PostgreSQL stores a list or a set as JSON
+        text, SQL Server included. An element lookup on that text would match a
+        substring or fail, so it is refused.
         """
         model_cls = typing.cast(type[BaseDatabaseModel], self.database_model_cls)
         field_obj = attributes(model_cls.meta_.part_of).get(self.source)
         if isinstance(field_obj, _ShadowField):
             field_obj = field_obj.field_obj
         column = getattr(model_cls, self.source)
-        if is_list_field(field_obj) and not isinstance(column.type, sa_types.ARRAY):
+        if is_list_or_set_field(field_obj) and not isinstance(
+            column.type, sa_types.ARRAY
+        ):
             raise NotImplementedError(
                 f"Lookup `{self.lookup_name}` on `{self.source}` is not supported: "
-                f"this database stores a list field as JSON and cannot filter it "
-                f"by item. Use PostgreSQL or Elasticsearch to filter list items."
+                f"this database stores a list or set field as JSON and cannot "
+                f"filter it by item. Use the memory, PostgreSQL or Elasticsearch "
+                f"adapter to filter by item."
             )
 
 

@@ -1,10 +1,12 @@
-"""``contains`` on a typed list takes a list and matches every item.
+"""``contains`` on a typed list or set takes a list and matches every item.
 
 A scalar value raises ``IncorrectUsageError`` in the query layer on every
 adapter. A database that stores a list as JSON refuses ``contains``, ``any``
-and ``overlap`` on a list field with ``NotImplementedError``.
+and ``overlap`` on a list or set field with ``NotImplementedError``.
 """
 
+import uuid
+from enum import Enum
 from typing import Any
 
 import pytest
@@ -15,15 +17,29 @@ from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
 from protean.fields import List, ValueObject
 from protean.utils.query import F, Q
-from tests.shared import ELASTICSEARCH_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
+from tests.shared import (
+    ELASTICSEARCH_URI,
+    MARIADB_URI,
+    MSSQL_URI,
+    MYSQL_URI,
+    POSTGRES_URI,
+)
 
 pytestmark = pytest.mark.no_test_domain
+
+
+class Level(Enum):
+    LOW = "low"
+    HIGH = "high"
 
 
 class Item(BaseAggregate):
     name: str
     tags: list[str] | None = None
     labels: List(str, referenced_as="label_list")
+    marks: set[str] | None = None
+    levels: list[Level] | None = None
+    refs: list[uuid.UUID] | None = None
 
 
 class Palette(BaseValueObject):
@@ -46,6 +62,7 @@ def _database_config(provider: str, tmp_path: Any) -> dict[str, Any]:
         "postgresql": {"provider": "postgresql", "database_uri": POSTGRES_URI},
         "mssql": {"provider": "mssql", "database_uri": MSSQL_URI},
         "mysql": {"provider": "mysql", "database_uri": MYSQL_URI},
+        "mariadb": {"provider": "mysql", "database_uri": MARIADB_URI},
         "elasticsearch": {
             "provider": "elasticsearch",
             "database": "elasticsearch",
@@ -79,11 +96,23 @@ def domain(request, tmp_path):
         domain.close()
 
 
+REF = uuid.UUID("12345678-1234-5678-1234-567812345678")
+
+
 @pytest.fixture
 def repo(domain):
     repo = domain.repository_for(Item)
-    repo.add(Item(name="John Doe", tags=["a", "b"], labels=["a"]))
-    repo.add(Item(name="Jane Roe", tags=["c"], labels=["c"]))
+    repo.add(
+        Item(
+            name="John Doe",
+            tags=["a", "b"],
+            labels=["a"],
+            marks={"a", "b"},
+            levels=[Level.LOW, Level.HIGH],
+            refs=[REF],
+        )
+    )
+    repo.add(Item(name="Jane Roe", tags=["c"], labels=["c"], marks={"c"}))
     return repo
 
 
@@ -108,6 +137,7 @@ JSON_LIST_PROVIDERS = [
     pytest.param("sqlite", marks=pytest.mark.sqlite),
     pytest.param("mssql", marks=pytest.mark.mssql),
     pytest.param("mysql", marks=pytest.mark.mysql),
+    pytest.param("mariadb", marks=pytest.mark.mysql),
 ]
 
 
@@ -127,6 +157,43 @@ class TestContainsMatchesEveryItem:
     def test_tuple(self, repo):
         items = repo.query.filter(tags__contains=("b",)).all().items
         assert _names(items) == ["John Doe"]
+
+    def test_attribute_name(self, repo):
+        items = repo.query.filter(labels__contains=["a"]).all().items
+        assert _names(items) == ["John Doe"]
+
+    def test_set_field(self, repo):
+        assert _names(repo.query.filter(marks__contains=["a"]).all().items) == [
+            "John Doe"
+        ]
+        assert repo.query.filter(marks__contains=["a", "c"]).all().items == []
+
+    def test_enum_items(self, repo):
+        items = repo.query.filter(levels__contains=[Level.HIGH]).all().items
+        assert _names(items) == ["John Doe"]
+
+    def test_uuid_items(self, repo):
+        items = repo.query.filter(refs__contains=[REF]).all().items
+        assert _names(items) == ["John Doe"]
+
+
+@pytest.mark.parametrize("domain", ARRAY_PROVIDERS, indirect=True)
+@pytest.mark.parametrize(
+    ("value", "matches"),
+    [
+        (["JUDGE"], True),
+        (["x y"], True),
+        (["judge"], False),
+        (["x"], False),
+    ],
+)
+def test_items_match_whole_and_case_sensitive(domain, value, matches):
+    repo = domain.repository_for(Item)
+    repo.add(Item(name="Case", tags=["JUDGE", "x y"], labels=[]))
+
+    items = repo.query.filter(tags__contains=value).all().items
+
+    assert _names(items) == (["Case"] if matches else [])
 
 
 @pytest.mark.parametrize("domain", ARRAY_PROVIDERS, indirect=True)
@@ -157,9 +224,40 @@ SCALAR_CRITERIA = [
 def test_scalar_contains_on_a_list_raises(repo, build):
     with pytest.raises(
         IncorrectUsageError,
-        match="`contains` on the list field `tags` takes a list",
+        match="`contains` on `tags` takes a list",
     ):
         build(repo.query).all()
+
+
+BAD_VALUES = [
+    pytest.param({"name__contains": ["Doe"]}, "on the text field `name`", id="str"),
+    pytest.param({"tags__contains": [["a"]]}, "itself a collection", id="nested"),
+    pytest.param({"tags__contains": []}, "at least one item", id="empty"),
+    pytest.param({"marks__contains": "a"}, "`marks` takes a list", id="set-field"),
+]
+
+
+@pytest.mark.parametrize("domain", QUERY_LAYER_PROVIDERS, indirect=True)
+@pytest.mark.parametrize(("criteria", "message"), BAD_VALUES)
+def test_filter_refuses_a_value_the_field_cannot_take(repo, criteria, message):
+    with pytest.raises(IncorrectUsageError, match=message):
+        repo.query.filter(**criteria)
+
+
+@pytest.mark.parametrize("domain", QUERY_LAYER_PROVIDERS, indirect=True)
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(lambda dao, q: dao.count(q), id="count"),
+        pytest.param(lambda dao, q: dao.delete_all(q), id="delete_all"),
+        pytest.param(lambda dao, q: dao.update_all(q, {"name": "x"}), id="update_all"),
+    ],
+)
+def test_dao_methods_that_take_a_q_refuse_a_scalar(repo, call):
+    with pytest.raises(IncorrectUsageError, match="`tags` takes a list"):
+        call(repo._dao, Q(tags__contains="a"))
+
+    assert _names(repo.query.all().items) == ["Jane Roe", "John Doe"]
 
 
 @pytest.mark.parametrize("domain", ["memory"], indirect=True)
@@ -182,6 +280,11 @@ class TestEveryEntryPointRefusesAScalar:
         ):
             repo.query.filter(tags__contains="a")
 
+    @pytest.mark.parametrize("value", [None, {"a"}])
+    def test_message_asks_for_a_list_when_the_value_is_no_item(self, repo, value):
+        with pytest.raises(IncorrectUsageError, match="Pass a list, or use"):
+            repo.query.filter(tags__contains=value)
+
 
 @pytest.mark.parametrize("domain", JSON_LIST_PROVIDERS, indirect=True)
 @pytest.mark.parametrize(
@@ -191,6 +294,7 @@ class TestEveryEntryPointRefusesAScalar:
         ({"tags__any": "a"}, "any", "tags"),
         ({"tags__overlap": ["a"]}, "overlap", "tags"),
         ({"labels__any": "a"}, "any", "label_list"),
+        ({"marks__contains": ["a"]}, "contains", "marks"),
     ],
 )
 def test_element_lookup_on_a_json_list_raises(repo, criteria, lookup, attribute):
@@ -251,3 +355,19 @@ class TestContainsOnOtherFieldsOnMemory:
         items = repo.query.filter(counts__contains=[2]).all().items
 
         assert [board.counts for board in items] == [[2]]
+
+
+@pytest.mark.elasticsearch
+@pytest.mark.parametrize("domain", ["elasticsearch"], indirect=True)
+class TestContainsOnElasticsearch:
+    def test_column_reference_is_refused(self, repo):
+        with pytest.raises(NotImplementedError, match=r"F\('label_list'\)"):
+            repo.query.filter(tags__contains=F("label_list")).all()
+
+    def test_lookup_refuses_a_target_that_is_not_a_list(self, repo):
+        lookup = repo._dao.provider._get_lookup("contains")(
+            "tags", "ab", database_model_cls=repo._dao.database_model_cls
+        )
+
+        with pytest.raises(IncorrectUsageError, match="`tags` takes a list"):
+            lookup.as_expression()

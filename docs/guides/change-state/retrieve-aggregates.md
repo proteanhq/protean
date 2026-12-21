@@ -206,8 +206,8 @@ is assumed.
 
 - **`exact`**: Match exact value (default when no suffix is used)
 - **`iexact`**: Case-insensitive exact match
-- **`contains`**: Substring containment (case-sensitive). On a list field it
-  takes a list and matches a row whose list holds every item in it
+- **`contains`**: Substring containment (case-sensitive). On a list or set
+  field it takes a list and matches a row whose field holds every item in it
 - **`icontains`**: Substring containment (case-insensitive)
 - **`startswith`**: Starts with a given prefix
 - **`endswith`**: Ends with a given suffix
@@ -224,13 +224,15 @@ On a list with no item type, such as `List()` or `list[Any]`, `any`, `overlap`
 and `contains` raise `NotImplementedError` on every adapter. On a list that
 declares its item type, such as `list[str]`, the memory, PostgreSQL and
 Elasticsearch adapters compare the items. SQLite, MySQL, MariaDB and SQL Server
-have no native array type and store a list as JSON text. On these databases,
-`contains`, `any` and `overlap` on a list field raise `NotImplementedError`.
+store a list or set as JSON text. On these databases, `contains`, `any` and
+`overlap` on a list or set field raise `NotImplementedError`.
 
 `tags__contains=["a", "b"]` matches a row whose `tags` holds both `"a"` and
-`"b"`. A value that is not a list, a tuple or an `F` column reference, such
-as `tags__contains="a"`, raises `IncorrectUsageError` on every adapter. To match one item, pass a one-item
-list or use `tags__any="a"`.
+`"b"`. On every adapter, `contains` on a list or set field raises
+`IncorrectUsageError` for an empty list, a list that holds a list, and a value
+that is not a list, a tuple or an `F` column reference, such as
+`tags__contains="a"`. To match one item, pass a one-item list or use
+`tags__any="a"`.
 
 ```shell
 In [1]: repository.query.filter(name__contains="Doe").all().total

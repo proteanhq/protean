@@ -2,6 +2,7 @@ import datetime
 import typing
 import uuid
 from enum import Enum
+from typing import Annotated
 from unittest.mock import MagicMock
 
 import pytest
@@ -10,7 +11,8 @@ from protean.exceptions import ValidationError
 from protean.fields.resolved import (
     ResolvedField,
     convert_pydantic_errors,
-    is_list_field,
+    holds_one_str,
+    is_list_or_set_field,
 )
 
 
@@ -406,18 +408,38 @@ class TestResolvedFieldGetAttributeName:
         assert rf.get_attribute_name() == "name"
 
 
-class TestIsListField:
-    @pytest.mark.parametrize("python_type", [list, list[str], list[str] | None])
-    def test_list_types_are_lists(self, python_type):
-        assert is_list_field(ResolvedField("f", None, python_type)) is True
+class TestIsListOrSetField:
+    @pytest.mark.parametrize(
+        "python_type",
+        [list, list[str], list[str] | None, set, set[str], frozenset[int] | None],
+    )
+    def test_list_and_set_types_qualify(self, python_type):
+        assert is_list_or_set_field(ResolvedField("f", None, python_type)) is True
 
-    @pytest.mark.parametrize("python_type", [str, list[str] | dict[str, int]])
-    def test_other_types_are_not_lists(self, python_type):
-        assert is_list_field(ResolvedField("f", None, python_type)) is False
+    @pytest.mark.parametrize(
+        "python_type", [str, tuple[str, ...], list[str] | dict[str, int]]
+    )
+    def test_other_types_do_not_qualify(self, python_type):
+        assert is_list_or_set_field(ResolvedField("f", None, python_type)) is False
 
     @pytest.mark.parametrize("field", [None, ["a"]])
-    def test_a_value_that_is_not_a_resolved_field_is_not_a_list(self, field):
-        assert is_list_field(field) is False
+    def test_a_value_that_is_not_a_resolved_field_does_not_qualify(self, field):
+        assert is_list_or_set_field(field) is False
+
+
+class TestHoldsOneStr:
+    @pytest.mark.parametrize(
+        "python_type", [str, str | None, Annotated[str, "meta"] | None]
+    )
+    def test_str_types_qualify(self, python_type):
+        assert holds_one_str(ResolvedField("f", None, python_type)) is True
+
+    @pytest.mark.parametrize("python_type", [int, list[str], str | int])
+    def test_other_types_do_not_qualify(self, python_type):
+        assert holds_one_str(ResolvedField("f", None, python_type)) is False
+
+    def test_a_value_that_is_not_a_resolved_field_does_not_qualify(self):
+        assert holds_one_str("name") is False
 
 
 class TestConvertPydanticErrors:

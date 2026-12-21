@@ -56,6 +56,7 @@ from protean.exceptions import (
     ConfigurationError,
     DatabaseError,
     ExpectedVersionError,
+    IncorrectUsageError,
     ObjectNotFoundError,
 )
 from protean.fields.association import _ReferenceField
@@ -66,7 +67,7 @@ from protean.fields.resolved import (
     _without_optional,
     enum_value_type,
     identity_value,
-    is_list_field,
+    is_list_or_set_field,
     json_form,
 )
 from protean.infra.database import owns
@@ -264,6 +265,21 @@ def _needs_wildcard_subfield(field_obj: _Any) -> bool:
         return False
     max_length = _max_length(field_obj)
     return max_length is None or max_length > _KEYWORD_MAX_CHARS
+
+
+def _holds_text_items(field_obj: _Any) -> bool:
+    """Return whether a list or set field holds items stored as strings.
+
+    Such a field has no explicit mapping, so Elasticsearch maps a string item
+    as ``text`` with a ``keyword`` sub-field. A ``str``, ``uuid.UUID`` or
+    ``str`` Enum item is stored as a string.
+    """
+    if isinstance(field_obj, _ShadowField):
+        field_obj = field_obj.field_obj
+    if not is_list_or_set_field(field_obj):
+        return False
+    item_type = _without_optional(field_obj.content_type)
+    return item_type in (str, UUID) or enum_value_type(item_type) is str
 
 
 def _max_length(field_obj: ResolvedField) -> int | None:
@@ -1155,15 +1171,21 @@ class ESDatabase(RegisterLookupMixin, DatabasePort):
     ) -> set[str]:
         """Return the fields whose lookups and sorts read the ``.keyword`` sub-field.
 
-        These are the ``Text`` fields of a custom model and the entity
-        attributes the model builds as ``text`` with a ``wildcard`` sub-field.
-        A custom model builds the entity attributes it does not define.
+        These are the ``Text`` fields of a custom model, the entity attributes
+        the model builds as ``text`` with a ``wildcard`` sub-field, and the list
+        and set attributes whose string items Elasticsearch maps as ``text``. A
+        custom model builds the entity attributes it does not define.
         """
         custom_attrs = custom_attrs or {}
         keyword_fields: set[str] = {
             attr_name
             for attr_name, attr_value in custom_attrs.items()
             if isinstance(attr_value, elasticsearch_dsl.Text)
+        }
+        keyword_fields |= {
+            attr_name
+            for attr_name, field_obj in attributes(entity_cls).items()
+            if attr_name not in custom_attrs and _holds_text_items(field_obj)
         }
         return keyword_fields | self._compute_wildcard_fields(entity_cls, custom_attrs)
 
@@ -1641,8 +1663,13 @@ class LessThanOrEqual(DefaultLookup):
 class Contains(DefaultLookup):
     """A case-sensitive ``wildcard`` query for values that contain the target.
 
-    On a list field the target is a list, and the query matches a document
-    whose list holds every item.
+    On a list or set field the target is a list, and the query has one
+    ``term`` filter per item, so it matches a document whose field holds every
+    item.
+
+    Raises:
+        IncorrectUsageError: The target on a list or set field is not a list
+            or a tuple.
     """
 
     lookup_name = "contains"
@@ -1655,17 +1682,22 @@ class Contains(DefaultLookup):
         field_obj = attributes(meta.part_of).get(source.removesuffix(".keyword"))
         if isinstance(field_obj, _ShadowField):
             field_obj = field_obj.field_obj
-        return is_list_field(field_obj)
+        return is_list_or_set_field(field_obj)
 
     @override
     def as_expression(self) -> _Any:
         field_name = self._query_field()
         if self._is_list_source():
+            items = self.process_target()
+            if not isinstance(items, list):
+                # A scalar would be split into its characters.
+                raise IncorrectUsageError(
+                    f"`contains` on `{self.source}` takes a list, not {items!r}."
+                )
             return query.Q(
                 "bool",
                 filter=[
-                    query.Q("term", **{field_name: item})
-                    for item in self.process_target()
+                    query.Q("term", **{field_name: json_form(item)}) for item in items
                 ],
             )
 
