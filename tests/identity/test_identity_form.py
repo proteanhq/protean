@@ -56,12 +56,24 @@ class Tag(Aggregate):
     name = String(identifier=True)
 
 
+class Journal(Aggregate):
+    ref: str = field(identifier=True)
+
+
+def next_invoice_ref() -> str:
+    return "INV-1"
+
+
+class Invoice(Aggregate):
+    ref: str = field(identifier=True, default_factory=next_invoice_ref)
+
+
 class Made(Event):
     ref = Identifier()
 
 
 class Stamp(Aggregate):
-    ref: UUID = field(identifier=True)
+    ref: UUID = field(identifier=True, default_factory=uuid4)
 
     @classmethod
     def make(cls) -> "Stamp":
@@ -283,6 +295,32 @@ class TestCreateNewOnAUUIDDomain:
             Catalogue._create_new(isbn="9" * 20)
 
         assert exc.value.messages == {"isbn": ["Too long"]}
+
+
+class TestCreateNewWithAFieldIdentifier:
+    @pytest.fixture(autouse=True)
+    def register(self, test_domain):
+        for cls in (Journal, Invoice, Ledger, Tag):
+            test_domain.register(cls, event_sourced=True)
+        test_domain.init(traverse=False)
+
+    def test_no_default_factory_and_no_value_raises_naming_the_field(self):
+        with pytest.raises(ValidationError) as exc:
+            Journal._create_new()
+
+        assert exc.value.messages == {"ref": ["is required"]}
+
+    def test_a_given_value_is_kept(self):
+        assert Journal._create_new(ref="L-1").ref == "L-1"
+
+    def test_the_default_factory_value_is_used(self):
+        assert Invoice._create_new().ref == "INV-1"
+
+    def test_the_added_id_is_still_generated(self):
+        assert Ledger._create_new().id
+
+    def test_an_old_form_identifier_is_still_generated(self):
+        assert Tag._create_new().name
 
 
 class TestCreateNewWithADeclaredUUIDIdentifier:

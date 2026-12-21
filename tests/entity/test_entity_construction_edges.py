@@ -3,14 +3,9 @@ import pytest
 from protean import Aggregate, Entity, Projection, ValueObject
 from protean.core import entity as entity_module
 from protean.core.entity import _init_context
-from protean.exceptions import ValidationError
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import HasMany, Identifier, String
 from protean.fields import ValueObject as ValueObjectField
-
-
-class PlainId(Entity):
-    id: str = "fixed"
-    name: str | None = None
 
 
 class Address(ValueObject):
@@ -31,10 +26,15 @@ def register_elements(test_domain):
 
 
 class TestAutoIdInjection:
-    def test_a_declared_id_annotation_is_not_replaced(self):
-        id_field = PlainId.model_fields["id"]
-        assert id_field.default == "fixed"
-        assert id_field.json_schema_extra is None
+    def test_a_declared_id_that_is_not_the_identifier_raises(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class PlainId(Entity):
+                id: str = "fixed"
+                name: str | None = None
+
+        assert "`PlainId` declares a field named `id`" in str(exc.value)
+        assert "identifier=True" in str(exc.value)
 
 
 class TestModelConstruct:

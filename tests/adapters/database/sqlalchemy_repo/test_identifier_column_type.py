@@ -1,4 +1,5 @@
 from enum import Enum
+from uuid import UUID
 
 import pytest
 from sqlalchemy import types as sa_types
@@ -14,7 +15,7 @@ from protean.adapters.database.sqlalchemy import (
 )
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import Auto, Integer, Reference, String
+from protean.fields import Auto, Integer, Reference, String, field
 from protean.utils.reflection import attributes, fields
 
 pytestmark = pytest.mark.no_test_domain
@@ -90,3 +91,30 @@ def test_an_integer_identifier_and_a_link_to_an_increment_bind_a_string_as_int()
         bind = column_type.bind_processor(dialect)
         assert bind is not None
         assert bind("7") == 7
+
+
+class TextKeyed(Aggregate):
+    ref: str = field(identifier=True)
+
+
+class NumberKeyed(Aggregate):
+    ref: int = field(identifier=True)
+
+
+class UUIDKeyed(Aggregate):
+    ref: UUID = field(identifier=True)
+
+
+@pytest.mark.parametrize(
+    ("element", "column_type"),
+    [(TextKeyed, sa_types.String), (NumberKeyed, _IntegerIdentity), (UUIDKeyed, GUID)],
+)
+def test_a_field_identifier_takes_the_column_of_its_annotation(element, column_type):
+    domain = Domain(name="Columns", config={"identity_type": "string"})
+    try:
+        domain.register(element)
+        domain.init(traverse=False)
+        with domain.domain_context():
+            assert _identifier_column_type(fields(element)["ref"]) is column_type
+    finally:
+        domain.close()

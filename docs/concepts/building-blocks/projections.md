@@ -41,9 +41,10 @@ database storage suits complex queries and long-term retention.
 
 ### Every projection has exactly one identifier. { data-toc-label="Identity" }
 
-Each projection must define exactly one identifier field. This ensures every
-projection record can be uniquely addressed for retrieval, updating, and
-deletion.
+A projection has exactly one identifier field, so every projection record can
+be uniquely addressed for retrieval, updating, and deletion. A projection
+declares at most one identifier. When it declares none, Protean adds a field
+named `id` as its identifier, the same as on an aggregate.
 
 ### Projections are populated by projectors. { data-toc-label="Populated by Projectors" }
 

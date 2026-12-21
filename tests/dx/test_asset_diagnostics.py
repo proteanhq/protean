@@ -58,11 +58,8 @@ COMPLETENESS_CODES = frozenset(
 # error code, for a domain whose validation passes but whose IR fails to build.
 IR_BUILD_FAILED = "IR_BUILD_FAILED"
 
-# Asset folders exempt by name. Every asset file is ``domain.py``. The domain
-# of ``missing_identifier`` fails its own ``init()`` on purpose.
-EXEMPT_NAMES = frozenset(
-    {"saga_before_unclosed", "audit_sample_codebase", "missing_identifier"}
-)
+# Asset folders exempt by name. Every asset file is ``domain.py``.
+EXEMPT_NAMES = frozenset({"saga_before_unclosed", "audit_sample_codebase"})
 
 # (asset path relative to the skills root, diagnostic code). Each entry is a
 # finding the asset has today. Fix the asset, then delete the entry.

@@ -22,6 +22,7 @@ from protean.core.entity import (
     _refuse_flattened_value_object_name,
     _split_init_values,
     check_status_assignment,
+    inject_id_when_undeclared,
     refuse_frozen_assignment,
 )
 from protean.core.index import reject_raw_indexes
@@ -57,6 +58,7 @@ from protean.utils import (
     _derive_element_class,
     _refuse_positional,
     _reject_invariants,
+    id_without_identifier_role_message,
     inflection,
 )
 from protean.utils.class_form import ElementModelMetaclass, check_held
@@ -95,7 +97,9 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
     Projections are mutable. Two projections are equal when their
     identifiers are equal. They accept basic field types and ``ValueObject``
     fields. ``Reference``, ``HasOne`` and ``HasMany`` fields are not allowed.
-    Every projection must have exactly one field marked ``identifier=True``.
+    A projection has exactly one identifier. It declares at most one field
+    marked ``identifier=True``, and a projection that declares none gets an
+    added ``id`` field. A field named ``id`` is always the identifier.
     Each attribute of a ``ValueObject`` field can be queried on its own. See
     the Projections guide for storage and querying.
 
@@ -103,7 +107,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
     | Option | Type | Default | Description |
     |--------|------|---------|-------------|
-    | ``abstract`` | ``bool`` | ``False`` | The class is a base for other projections. It needs no identifier and cannot be instantiated. |
+    | ``abstract`` | ``bool`` | ``False`` | The class is a base for other projections. It cannot be instantiated. Registered with ``@domain.projection(abstract=True)``, it gets no added ``id``. |
     | ``cache`` | ``str`` | ``None`` | The cache that stores the projection, by its name in the cache config. When set, it replaces ``database``. |
     | ``externally_populated`` | ``bool`` | ``False`` | A subscriber or event handler fills the projection, instead of a ``@projector`` in this domain. Turns off the ``PROJECTION_WITHOUT_PROJECTOR`` check. |
     | ``indexes`` | ``tuple`` | ``()`` | ``Index`` declarations for the persistence layer. A raw SQL index from ``Index.from_sql`` raises ``IncorrectUsageError``, because it belongs in a database model's ``indexes``. |
@@ -167,6 +171,10 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         # Resolve FieldSpec declarations before Pydantic processes annotations
         cls._resolve_fieldspecs()
         cls.__validate_for_basic_field_types()
+
+        # Pydantic builds a model field from the added ``id`` annotation after
+        # this hook.
+        inject_id_when_undeclared(cls)
 
     model_config = ConfigDict(
         validate_assignment=True,
@@ -496,12 +504,18 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 def _track_projection_id_field(cls: type) -> None:
     """Record the name of the field marked ``identifier=True`` on projection *cls*.
 
-    Raises ``NotSupportedError`` when more than one field is marked.
+    Raises:
+        IncorrectUsageError: *cls* has a field named ``id`` that is not its
+            identifier.
+        NotSupportedError: More than one field is marked, such as the ``id``
+            a base adds and an identifier the subclass declares.
     """
+    fields = getattr(cls, _FIELDS, {})
+    id_named = fields.get("id")
+    if id_named is not None and not getattr(id_named, "identifier", False):
+        raise IncorrectUsageError(id_without_identifier_role_message(cls.__name__))
     id_fields = [
-        field
-        for _, field in getattr(cls, _FIELDS, {}).items()
-        if getattr(field, "identifier", False)
+        field for field in fields.values() if getattr(field, "identifier", False)
     ]
 
     if len(id_fields) > 1:
@@ -527,10 +541,11 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
     A negative ``limit`` becomes ``None``. A ``cache`` option clears ``database``.
 
     Raises:
-        IncorrectUsageError: The projection is not abstract and has no
-            identifier, or it is not abstract, is stored in a cache, and its
-            identifier is assigned by a database (``increment=True``).
-        NotSupportedError: The projection names neither a database nor a cache.
+        IncorrectUsageError: The projection has a field named ``id`` that is
+            not its identifier, or it is not abstract, is stored in a cache,
+            and its identifier is assigned by a database (``increment=True``).
+        NotSupportedError: The projection marks more than one identifier
+            field, or names neither a database nor a cache.
     """
     if "limit" in opts and opts["limit"] is not None and opts["limit"] < 0:
         opts["limit"] = None
@@ -549,11 +564,6 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
         # creation, and it can inherit the identifier marker of its base. So the
         # check runs again here, whether or not the marker is set.
         _track_projection_id_field(projection_cls)
-
-        if not hasattr(projection_cls, _ID_FIELD_NAME):
-            raise IncorrectUsageError(
-                f"Projection `{projection_cls.__name__}` needs to have at least one identifier"
-            )
 
     if not (projection_cls.meta_.database or projection_cls.meta_.cache):
         raise NotSupportedError(

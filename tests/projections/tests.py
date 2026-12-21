@@ -5,7 +5,6 @@ import pytest
 
 from protean import DatabaseModel, Projection
 from protean.exceptions import (
-    IncorrectUsageError,
     InvalidOperationError,
     NotSupportedError,
     ValidationError,
@@ -178,11 +177,11 @@ class TestProjectionRegistration:
 
         assert _fully_qualified_name(Comment) in test_domain.registry.projections
 
-    def test_id_field_mandatory_in_projections(self, test_domain):
-        with pytest.raises(IncorrectUsageError) as excinfo:
-            test_domain.register(PersonWithoutIdField)
+    def test_a_projection_without_an_identifier_gets_an_added_id(self, test_domain):
+        test_domain.register(PersonWithoutIdField)
+        test_domain.init(traverse=False)
 
-        assert "needs to have at least one identifier" in str(excinfo.value)
+        assert id_field(PersonWithoutIdField).field_name == "id"
 
 
 class TestProperties:
@@ -322,8 +321,12 @@ class TestIdentity:
         assert id_field(PersonExplicitID).field_name == "ssn"
         assert id_field(PersonExplicitID) == declared_fields(PersonExplicitID)["ssn"]
 
-    def test_id_field_not_required_for_abstract_projections(self):
-        assert id_field(AbstractPerson) is None
+    def test_id_field_not_required_for_abstract_projections(self, test_domain):
+        @test_domain.projection(abstract=True)
+        class AbstractCustomer:
+            age: Integer(default=5)
+
+        assert id_field(AbstractCustomer) is None
 
 
 class TestIdentityValues:

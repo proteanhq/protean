@@ -867,15 +867,13 @@ class TestAnnotationIdentifier:
         assert "id" not in d
 
     def test_annot_identifier_on_projection(self, test_domain):
-        """A projection with no identifier raises ``IncorrectUsageError`` at registration.
-
-        An annotation-style identifier counts as one.
-        """
+        """An annotation-style identifier is the projection's identifier, so it gets no added ``id``."""
         test_domain.register(OrderView)
         test_domain.init(traverse=False)
 
         df = declared_fields(OrderView)
         assert df["order_id"].identifier is True
+        assert "id" not in df
 
     def test_annot_identifier_projection_instantiation(self, test_domain):
         test_domain.register(DashboardView)

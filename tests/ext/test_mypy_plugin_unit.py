@@ -437,6 +437,32 @@ class TestMaybeInjectAutoId:
             assert "id" in info.names
             MockVar.assert_called_once()
 
+    def test_injects_id_for_projection(self):
+        from unittest.mock import patch
+
+        from protean.ext.mypy_plugin import _maybe_inject_auto_id
+
+        ctx = MagicMock()
+        ctx.api.named_type.return_value = MagicMock()
+        info = MagicMock()
+        info.names = {}
+        info.fullname = "test.MyProjection"
+        mro_entry = MagicMock()
+        mro_entry.names = {}
+        info.mro = [mro_entry]
+
+        mock_sym = MagicMock()
+        with (
+            patch("protean.ext.mypy_plugin.Var") as MockVar,
+            patch(
+                "protean.ext.mypy_plugin._make_symbol_table_node", return_value=mock_sym
+            ),
+        ):
+            MockVar.return_value = MagicMock()
+            _maybe_inject_auto_id(ctx, info, "projection")
+            assert "id" in info.names
+            MockVar.assert_called_once()
+
 
 class TestInjectBaseClass:
     def test_returns_when_base_sym_is_none(self):

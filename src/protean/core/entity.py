@@ -73,6 +73,7 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    deferred_fields,
     drop_unset_time_roles,
     field,
     field_text,
@@ -102,6 +103,7 @@ from protean.utils import (
     _register_invariants,
     _to_identity_form,
     inflection,
+    refuse_id_without_identifier_role,
 )
 from protean.utils.class_form import (
     CLASS_KEYWORDS,
@@ -678,13 +680,17 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
     @classmethod
     def _maybe_inject_auto_id(cls) -> None:
-        """Inject an ``id`` field when the class declares no identifier field.
+        """Refuse an ``id`` that is not the identifier, and inject ``id`` when the class declares no identifier field.
 
         The method runs for classes that subclass ``BaseEntity`` or
-        ``BaseAggregate`` directly. It skips the two base classes, classes
+        ``BaseAggregate`` directly. It skips the two base classes and classes
         that ``_prepare_pydantic_namespace`` marks with
-        ``__auto_id_handled__``, and classes whose own class keywords set
-        ``abstract=True`` or ``auto_add_id_field=False``.
+        ``__auto_id_handled__``. It adds no ``id`` to a class whose own class
+        keywords set ``abstract=True`` or ``auto_add_id_field=False``.
+
+        Raises:
+            IncorrectUsageError: The class declares a field named ``id`` that
+                is not its identifier.
         """
         if (cls.__module__, cls.__qualname__) in _ELEMENT_BASES:
             return
@@ -1457,11 +1463,32 @@ _ELEMENT_BASES = frozenset(
 
 
 def maybe_inject_auto_id(cls: type[BaseModel]) -> None:
-    """Add an ``id`` field to *cls* when it declares no identifier field.
+    """Refuse a field named ``id`` that is not the identifier, then add ``id`` when *cls* declares no identifier.
 
     A class built by ``_prepare_pydantic_namespace``, which carries
-    ``__auto_id_handled__``, is left alone. So is a class whose own class
-    keywords set ``abstract`` or turn ``auto_add_id_field`` off.
+    ``__auto_id_handled__``, is left alone, because that function already ran
+    both steps. See ``inject_id_when_undeclared`` for when ``id`` is added.
+
+    Raises:
+        IncorrectUsageError: *cls* declares a field named ``id`` that is not
+            its identifier, also with ``abstract`` or ``auto_add_id_field=False``.
+    """
+    if vars(cls).get("__auto_id_handled__"):
+        return
+    refuse_id_without_identifier_role(
+        cls.__name__,
+        {**vars(cls), **deferred_fields(cls)},
+        inspect.get_annotations(cls),
+    )
+    inject_id_when_undeclared(cls)
+
+
+def inject_id_when_undeclared(cls: type[BaseModel]) -> None:
+    """Add an ``id`` field to *cls* when it and its ancestors declare no identifier field.
+
+    A class that carries ``__auto_id_handled__``, a class whose own class
+    keywords set ``abstract`` or turn ``auto_add_id_field`` off, and a class
+    that annotates ``id`` itself are left alone.
     """
     if vars(cls).get("__auto_id_handled__"):
         return

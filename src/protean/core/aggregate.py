@@ -106,6 +106,18 @@ def _identity_validator(
     return model
 
 
+def _takes_identity_from_caller(cls: type["BaseAggregate"], id_field_name: str) -> bool:
+    """Return whether *cls* declares its identifier with ``field(identifier=True)``.
+
+    Only a spec that ``field()`` builds from an annotation records whether the
+    annotation accepts ``None``, and an ``auto()`` spec marks itself.
+    """
+    spec = getattr(cls, "__protean_field_meta__", {}).get(id_field_name)
+    return (
+        spec is not None and spec._accepts_none is not None and not spec._annotated_auto
+    )
+
+
 def _dropped_helper(*args: Any, **kwargs: Any) -> None:
     """Accept any arguments and do nothing, in place of a reserved association's helper during replay."""
     return
@@ -711,18 +723,31 @@ class BaseAggregate(BaseEntity):
         """Return the identity ``_create_new`` sets, converted as the constructor converts it.
 
         A given value, or one from the field's default factory, goes through the
-        identifier field's validation. A field with no default factory gets a
-        generated identity in the form the field holds, validated the same way.
+        identifier field's validation. A ``field(identifier=True)`` identifier
+        with no default factory takes its value from the caller only. Any other
+        identifier with no default factory, such as ``String(identifier=True)``,
+        gets a generated identity in the form the field holds, validated the
+        same way.
 
         Raises:
-            ValidationError: The value fails the identifier field's validation.
-                The error carries the field's own ``error_messages`` text.
+            ValidationError: The value fails the identifier field's validation,
+                or a ``field(identifier=True)`` identifier with no default
+                factory gets no value. The error carries the field's own
+                ``error_messages`` text.
         """
         field_info = cls.model_fields[id_field_name]
+        values: dict[str, Any]
         if id_field_name in identity_kwargs:
-            value = identity_kwargs[id_field_name]
+            values = {id_field_name: identity_kwargs[id_field_name]}
         elif field_info.default_factory is not None:
-            value = field_info.get_default(call_default_factory=True, validated_data={})
+            values = {
+                id_field_name: field_info.get_default(
+                    call_default_factory=True, validated_data={}
+                )
+            }
+        elif _takes_identity_from_caller(cls, id_field_name):
+            # Validation of no value raises the field's "required" error.
+            values = {}
         else:
             # A field with no default factory, such as ``String(identifier=True)``,
             # gets the generated identity in the form the field holds.
@@ -730,12 +755,10 @@ class BaseAggregate(BaseEntity):
             if isinstance(generated, UUID):
                 generated = str(generated)
             id_field_obj = getattr(cls, _FIELDS, {}).get(id_field_name)
-            value = identity_value(id_field_obj, generated)
+            values = {id_field_name: identity_value(id_field_obj, generated)}
 
         try:
-            validated = _identity_validator(cls, id_field_name).model_validate(
-                {id_field_name: value}
-            )
+            validated = _identity_validator(cls, id_field_name).model_validate(values)
         except PydanticValidationError as exc:
             errors, codes = pydantic_errors_and_codes(exc, cls)
             raise ValidationError(errors, codes=codes) from exc

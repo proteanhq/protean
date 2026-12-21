@@ -1,25 +1,24 @@
 # Projection Anti-Patterns
 
-## 1. Missing identifier field
+## 1. More than one identifier field
 
 ```python
 # fragment
-# Wrong! No identifier field
+# Wrong! Two identifier fields
 class UserView(Projection):
-    name: String()
-    email: String()
+    user_id: Identifier(identifier=True)
+    email: String(identifier=True)
 ```
 
-**Fix**: Add one field with `identifier=True`:
+**Fix**: Keep one field with `identifier=True`. A projection has at most one identifier. A projection that declares none gets an added `id` field as its identifier, the same as an aggregate:
 
 ```python
 class UserView(Projection):
     user_id: Identifier(identifier=True)
-    name: String()
     email: String()
 ```
 
-Error: `` "Projection `UserView` needs to have at least one identifier" ``
+Error: `` "Multiple identifier fields found in projection UserView: user_id, email. Only one identifier field is allowed." ``
 
 ## 2. Projection with no projector
 

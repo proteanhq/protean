@@ -4,10 +4,13 @@ A non-abstract projection with two fields marked ``identifier=True`` raises
 ``NotSupportedError`` when its class is created.
 """
 
+from uuid import UUID
+
 import pytest
 
 from protean import Projection
-from protean.exceptions import NotSupportedError
+from protean.domain import Domain
+from protean.exceptions import ConfigurationError, NotSupportedError
 from protean.fields import Identifier, Integer, String
 from protean.utils.reflection import id_field
 
@@ -137,3 +140,73 @@ def test_subclass_of_explicit_abstract_base_adding_second_identifier_raises(
 
     message = exc.value.args[0]["_projection"][0]
     assert "projection Pair: customer_id, product_id." in message
+
+
+@pytest.fixture
+def uuid_domain():
+    domain = Domain(name="Test")
+    domain.config["identity_type"] = "uuid"
+    try:
+        with domain.domain_context():
+            yield domain
+    finally:
+        domain.close()
+
+
+class Tally(Projection):
+    count: int = 0
+
+
+class TestAddedId:
+    def test_a_subclass_path_projection_gets_a_uuid_id(self, uuid_domain):
+        uuid_domain.register(Tally)
+        uuid_domain.init(traverse=False)
+
+        assert id_field(Tally).field_name == "id"
+        assert type(Tally().id) is UUID
+
+    def test_a_decorator_registered_projection_gets_a_uuid_id(self, uuid_domain):
+        @uuid_domain.projection
+        class Score:
+            points: int = 0
+
+        uuid_domain.init(traverse=False)
+
+        assert id_field(Score).field_name == "id"
+        assert type(Score().id) is UUID
+
+    def test_auto_add_id_field_false_raises(self, test_domain):
+        with pytest.raises(ConfigurationError) as exc:
+
+            @test_domain.projection(auto_add_id_field=False)
+            class Score:
+                points: int = 0
+
+        assert "auto_add_id_field" in str(exc.value)
+
+    def test_a_subclass_of_an_abstract_decorator_base_gets_an_id(self, test_domain):
+        @test_domain.projection(abstract=True)
+        class ScoreBase:
+            points: int = 0
+
+        class Score(ScoreBase):
+            pass
+
+        test_domain.register(Score)
+        test_domain.init(traverse=False)
+
+        assert id_field(ScoreBase) is None
+        assert id_field(Score).field_name == "id"
+
+    def test_a_subclass_declaring_an_identifier_under_a_base_with_the_added_id_raises(
+        self,
+    ):
+        class Base(Projection):
+            points: int = 0
+
+        with pytest.raises(NotSupportedError) as exc:
+
+            class Pair(Base):
+                pair_id = Identifier(identifier=True)
+
+        assert "found in projection Pair: id, pair_id." in str(exc.value)

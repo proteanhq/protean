@@ -15,9 +15,9 @@ import sys
 
 from protean.domain import Domain
 
-# The error cases of ``projection_field_validation`` show a field or a missing
-# identifier that raises, so their domains register no projection.
-NO_ELEMENT_CASES = frozenset({"reference_field", "has_one_field", "missing_identifier"})
+# The error cases of ``projection_field_validation`` show a field that raises,
+# so their domains register no projection.
+NO_ELEMENT_CASES = frozenset({"reference_field", "has_one_field"})
 
 
 def discover(skills_root):

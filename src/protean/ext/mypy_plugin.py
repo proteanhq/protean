@@ -200,7 +200,7 @@ _BASE_CLASS_FQNS: frozenset[str] = frozenset(DECORATOR_BASE_CLASS_MAP.values())
 _FIELD_FUNCTION_FULLNAME = "protean.fields.spec.field"
 
 # Elements from these decorators get an ``id`` field at runtime.
-_AUTO_ID_DECORATORS: set[str] = {"aggregate", "entity"}
+_AUTO_ID_DECORATORS: set[str] = {"aggregate", "entity", "projection"}
 
 _DOMAIN_FQN = "protean.domain.Domain"
 
@@ -582,7 +582,7 @@ def _is_subclass(info: TypeInfo, base_info: TypeInfo) -> bool:
 def _maybe_inject_auto_id(
     ctx: ClassDefContext, info: TypeInfo, decorator_name: str
 ) -> None:
-    """Declare ``id`` on an aggregate or entity that does not declare it.
+    """Declare ``id`` on an aggregate, entity or projection that does not declare it.
 
     ``_prepare_pydantic_namespace()`` adds the field at runtime.
     """

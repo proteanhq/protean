@@ -190,6 +190,33 @@ Do not use `Identifier(identifier=True)` for a natural key. That field behaves
 like `Auto`: leave the value out and Protean generates one with the configured
 identity generator, a UUID by default.
 
+### Declare the identifier with `field()`
+
+The annotation form declares the same identifier with `field(identifier=True)`.
+Annotate the field `str`, `int` or `uuid.UUID`. With no `default_factory`, the
+caller gives the value. With a `default_factory`, Protean calls the function
+for each new object that gets no value:
+
+```python
+--8<-- "guides/domain-definition/identity/008/domain.py:aggregate"
+```
+
+```shell
+In [1]: Customer(email="jane@example.com", name="Jane Doe").to_dict()
+Out[1]: {'email': 'jane@example.com', 'name': 'Jane Doe', '_version': -1}
+
+In [2]: Customer(name="Jane Doe")
+...
+ValidationError: {'email': ['is required']}
+
+In [3]: Order().order_id, Order().order_id, Order(order_id="X-9").order_id
+Out[3]: ('A-1', 'A-2', 'X-9')
+```
+
+`Customer._create_new()` raises the same `ValidationError` when it gets no
+`email`. The identifier takes no `default`, because a default gives every
+object the same identity.
+
 !!! tip "Natural keys are rarely stable"
     If the "natural" identifier of a concept can change (an email address being
     the classic example) then it is not an identity. Treat it as a regular
@@ -259,8 +286,10 @@ the aggregate during that save.
 
 | Exception | When it occurs |
 |---|---|
-| `NotSupportedError` | Two or more fields on the same aggregate are declared `identifier=True`. Protean doesn't support composite keys, use a value object for multi-attribute uniqueness. |
+| `NotSupportedError` | Two or more fields on the same aggregate are declared `identifier=True`, or a projection declares an identifier under a base that holds the added `id`. Protean doesn't support composite keys, use a value object for multi-attribute uniqueness. |
 | `ValidationError` | An identity field that generates nothing (for example `String(identifier=True, required=True)`) is left empty. The caller must supply a value. |
+| `IncorrectUsageError` | A `field(identifier=True)` identifier is annotated with a type other than `str`, `int` or `uuid.UUID`, accepts `None`, or sets a `default`. Raised when the class is created. |
+| `IncorrectUsageError` | An aggregate, an entity or a projection declares a field named `id` without `identifier=True`. Mark `id` with `identifier=True`, or rename the field. Raised when the class is created. |
 | `InvalidOperationError` | An aggregate with `increment=True` on its identifier raises an event before its first save. An event-sourced aggregate with `increment=True` raises it whenever no id was passed to the constructor. |
 | `ConfigurationError` | `identity_strategy="function"` is configured but no `identity_function` was passed to `Domain(...)` or `Auto(...)`. |
 | `ConfigurationError` | `Domain(...)` gets an `identity_function`, but the domain's `identity_strategy` is not `"function"` and no `Auto` field sets `identity_strategy="function"` without a function, default or `increment=True` of its own. Raised by `Domain.init()`. |

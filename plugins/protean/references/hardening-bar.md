@@ -26,8 +26,8 @@ the following hold.
   `tests/dx/test_extract_bounded_context_example.py` runs it.
   Assets that show a problem on purpose are exempt from the next check: each
   `domain.py` in a folder whose name ends in `_before`, and
-  `saga_before_unclosed/domain.py`, `audit_sample_codebase/domain.py` and
-  `projection_field_validation/missing_identifier/domain.py`. `tests/dx/test_asset_diagnostics.py` runs `check` on every other asset
+  `saga_before_unclosed/domain.py` and `audit_sample_codebase/domain.py`.
+  `tests/dx/test_asset_diagnostics.py` runs `check` on every other asset
   and fails on any validation error, any warning or error outside the four
   completeness codes, or a domain whose IR does not build, unless the asset and
   code are on its allowlist.
