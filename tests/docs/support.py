@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import structlog
+import yaml
 from structlog.testing import capture_logs
 from structlog.typing import EventDict
 
@@ -378,3 +379,20 @@ def _package_files_for(name: str, root: Path, packages: dict[str, Path]) -> set[
         if not folder.is_dir():
             break
     return loaded
+
+
+class _MkDocsLoader(yaml.SafeLoader): ...
+
+
+# mkdocs.yml names Python callables with ``!!python/name:`` tags, which
+# ``SafeLoader`` refuses. The tests read only plain keys, so the tags load as None.
+_MkDocsLoader.add_multi_constructor(
+    "tag:yaml.org,2002:python/", lambda loader, suffix, node: None
+)
+
+
+def load_mkdocs_config() -> dict:
+    """Return ``mkdocs.yml`` as a dict, with each ``!!python/`` tag loaded as None."""
+    return yaml.load(
+        (REPO_ROOT / "mkdocs.yml").read_text(encoding="utf-8"), Loader=_MkDocsLoader
+    )

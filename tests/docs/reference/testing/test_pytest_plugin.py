@@ -16,16 +16,6 @@ pytestmark = pytest.mark.no_test_domain
 PLUGIN_CHECKS = Path(__file__).parent / "plugin_checks"
 
 
-def test_the_opt_in_examples_pass():
-    result = run_example_tests(
-        "reference/testing/pytest-plugin/opt_in/test_opt_in.py",
-        args=["-W", "error::pytest.PytestUnknownMarkWarning"],
-    )
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert outcome_counts(result) == {"passed": 4}
-
-
 @pytest.fixture
 def bare_root(tmp_path):
     (tmp_path / "test_nothing.py").write_text("")

@@ -39,8 +39,8 @@ from protean import (
     Projector,
     current_domain,
     handle,
+    on,
 )
-from protean.core.projector import on
 from protean.fields import Identifier, String, Text
 
 domain = Domain()
@@ -104,6 +104,7 @@ class PublishedPostsFeedProjector(
 if __name__ == "__main__":
     domain.config["command_processing"] = "sync"
     domain.config["event_processing"] = "sync"
+    domain.config["logging"]["level"] = "WARNING"
 
     domain.init()
 
@@ -140,15 +141,16 @@ Online docs are available at [https://docs.proteanhq.com](https://docs.proteanhq
 ### Versioning
 
 Protean does not use strict semantic versioning. The promise is:
-**Code that runs warning-free on 1.N runs unmodified on 1.N+1.** Every removal
-is announced by a deprecation warning naming the release it lands in, at least
-one release ahead, so you can turn "will this upgrade break us?" into a test run.
+**Code that runs warning-free on 1.N runs unmodified on 1.N+1.** A deprecated
+API keeps working, with a warning, for at least two minor releases. The warning
+names the release that removes the API, so you can turn "will this upgrade break
+us?" into a test run.
 See the [versioning policy](https://docs.proteanhq.com/reference/versioning-policy/)
 for the full contract.
 
 ## Quality
 
-Every pull request runs the in-memory core suite on Python 3.12, 3.13 and 3.14. It also runs the PostgreSQL and Redis adapters and each adapter it changes, on the newest stable Python. A push to `main` runs all 7 backing services, and the nightly run covers them on those versions and the 3.15 prerelease.
+Every pull request runs the in-memory core suite on Python 3.12, 3.13 and 3.14. It also runs the PostgreSQL and Redis adapters and each adapter it changes, on the newest stable Python. A push to `main` runs every [CI backing service](https://docs.proteanhq.com/community/quality/#at-a-glance), and the nightly run covers them on those versions and the 3.15 prerelease.
 
 | Metric | Value |
 |---|---|

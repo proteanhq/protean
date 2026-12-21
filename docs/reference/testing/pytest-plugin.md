@@ -31,32 +31,12 @@ without configuration:
 Markers are tags for filtering with `-m`; they do not change test
 behavior on their own.
 
-## Protean's own `test_domain` fixture
+## Domain fixtures
 
-The autouse `test_domain` fixture described in some Protean test suites
-is defined in `protean.integrations.pytest.adapter_conformance` and is
-**not** auto-loaded by this plugin. That module is deprecated and removed in
-0.21.0; see [Adapter Conformance Testing](./conformance.md#pytest-plugin). It is function-scoped: every test gets
-a fresh, initialized domain. It activates only when your root `conftest.py`
-opts in explicitly:
-
-```python
-# fragment
---8<-- "reference/testing/pytest-plugin/opt_in/conftest.py:opt_in"
-```
-
-When opted in, tests that construct their own `Domain(name="Test")`
-should add `@pytest.mark.no_test_domain`. The fixture then yields `None`
-for that test instead of building a domain:
-
-```python
-# fragment
---8<-- "reference/testing/pytest-plugin/opt_in/test_opt_in.py:tests"
-```
-
-User application tests should construct their domain lifecycle with
-`DomainFixture` instead, see [Fixtures and
-Patterns](../../guides/testing/fixtures-and-patterns.md).
+The plugin defines no domain fixture. Application tests build the domain
+lifecycle with [`DomainFixture`](../../guides/testing/fixtures-and-patterns.md#domainfixture).
+The `test_domain` fixture of the deprecated `adapter_conformance` plugin is
+described in [Adapter Conformance Testing](./conformance.md#pytest-plugin).
 
 ## Query-shape assertions
 

@@ -12,10 +12,10 @@ into domain commands and projection queries.
 
 ## Setting Up FastAPI
 
-Install FastAPI and Uvicorn:
+The `server` extra installs FastAPI and Uvicorn:
 
 ```shell
-pip install fastapi uvicorn
+pip install "protean[shell,postgresql,server]"
 ```
 
 Create `bookshelf/api.py`:

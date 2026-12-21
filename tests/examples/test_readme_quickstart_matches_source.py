@@ -24,6 +24,19 @@ _END_MARKER = "# --8<-- [end:quickstart]"
 _SNIPPET_SECTION_MARKER_RE = re.compile(r"^# --8<-- \[(?:start|end):[a-z][\w-]*\]$")
 
 
+def _reader_env() -> dict[str, str]:
+    """Return this process's environment without the variables that pick a Protean environment.
+
+    The pytest plugin sets ``PROTEAN_ENV=test``, which raises the log level to
+    WARNING and hides the access log lines. A reader's shell sets none of them.
+    """
+    return {
+        key: value
+        for key, value in os.environ.items()
+        if key not in {"PROTEAN_ENV", "ENV", "ENVIRONMENT", "PROTEAN_LOG_LEVEL"}
+    }
+
+
 def _strip_snippet_section_markers(text: str) -> str:
     return "\n".join(
         line for line in text.split("\n") if not _SNIPPET_SECTION_MARKER_RE.match(line)
@@ -120,11 +133,15 @@ class TestReadmeQuickstartMatchesSource:
             text=True,
             timeout=30,
             check=False,
+            env=_reader_env(),
         )
 
         assert result.returncode == 0, (
             f"README Quick Start block failed to run.\nstdout:\n{result.stdout}\n"
             f"stderr:\n{result.stderr}"
+        )
+        assert result.stderr == "", (
+            "The run printed to stderr, which the page does not show"
         )
         assert "Event handled: post published (Hello, Protean!)" in result.stdout
         assert "Post created: Hello, Protean! (status: PUBLISHED)" in result.stdout

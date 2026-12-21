@@ -51,15 +51,15 @@ architectural approach:
 | Entities             |  ✓  |  ✓   |  ✓             |
 | Value Objects        |  ✓  |  ✓   |  ✓             |
 | Domain Services      |  ✓  |  ✓   |  ✓             |
-| Repositories         |  ✓  |  ✓   |  —             |
-| Application Services |  ✓  |  —   |  —             |
-| Commands             |  —  |  ✓   |  ✓             |
-| Command Handlers     |  —  |  ✓   |  ✓             |
+| Repositories         |  ✓  |  ✓   |  ✓             |
+| Application Services |  ✓  |      |                |
+| Commands             |     |  ✓   |  ✓             |
+| Command Handlers     |     |  ✓   |  ✓             |
 | Events               |  ✓  |  ✓   |  ✓             |
 | Event Handlers       |  ✓  |  ✓   |  ✓             |
 | Subscribers          |  ✓  |  ✓   |  ✓             |
-| Projections          |  —  |  ✓   |  ✓             |
-| Projectors           |  —  |  ✓   |  ✓             |
-| `@apply` decorator   |  —  |  —   |  ✓             |
+| Projections          |     |  ✓   |  ✓             |
+| Projectors           |     |  ✓   |  ✓             |
+| `@apply` decorator   |     |      |  ✓             |
 
-✓ = core to this path, = not used
+✓ = core to this path. An empty cell means the path does not use the element.

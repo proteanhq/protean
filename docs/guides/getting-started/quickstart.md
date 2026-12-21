@@ -1,3 +1,9 @@
+---
+description: "Build a Protean domain with a command, an event handler and a projection, running on in-memory adapters."
+search:
+  boost: 2
+---
+
 # Quickstart
 
 Build your first Protean domain in a few minutes. You will model a blog
@@ -104,6 +110,16 @@ projector recorded:
 ```python
 --8<-- "reference_app/blog.py:usage"
 ```
+
+With the two `"sync"` lines, `domain.process()` runs the command handler, the
+event handlers and the projector before it returns. The default is `"async"`.
+In async mode, Protean stores the command in the event store, and the
+[Protean server](../../concepts/async-processing/index.md) handles it later.
+This script runs no server. Without the two lines, the command handler never
+runs, and `repository_for(Post).get()` raises `ObjectNotFoundError`.
+
+The `logging` line sets the log level to `WARNING`. Protean logs one access
+line per handler call at `INFO`, and the higher level hides those lines.
 
 Run it:
 

@@ -1,3 +1,7 @@
+---
+description: "Define, save and load your first Protean aggregate in under 20 lines of Python."
+---
+
 # Hello, Protean!
 
 Define an aggregate, save it, load it, in under 20 lines of Python.

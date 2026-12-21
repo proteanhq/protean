@@ -65,6 +65,16 @@ protean db upgrade
 To undo the last migration on the dev box, run `protean db downgrade -1`, edit
 the file, and run `protean db upgrade` again.
 
+`protean new` writes three Makefile targets that run `protean db migrate`,
+`protean db upgrade` and `protean db check`. It writes them only for a project
+on the `postgresql`, `sqlite` or `mssql` database.
+
+```shell
+make db-migrate m="add price to product"  # protean db migrate -m "..."
+make db-upgrade                           # protean db upgrade
+make db-check                             # protean db check
+```
+
 ---
 
 ## Know what autogenerate cannot do

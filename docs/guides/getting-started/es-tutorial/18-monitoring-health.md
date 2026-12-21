@@ -41,9 +41,11 @@ $ protean subscriptions status --domain=fidelis --json
 ## The Observatory
 
 For real-time monitoring, launch the **Observatory**, Protean's built-in
-observability dashboard:
+observability dashboard. It runs on FastAPI and Uvicorn, which come with the
+`server` extra:
 
 ```shell
+$ pip install "protean[shell,redis,message-db,server]"
 $ protean observatory --domain=fidelis --port=9000
 Observatory running at http://0.0.0.0:9000
 ```

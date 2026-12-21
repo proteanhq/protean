@@ -27,6 +27,13 @@ projection.
 
 ## The Complete Production Configuration
 
+The production configuration uses the PostgreSQL, Redis and MessageDB
+adapters, and the Observatory needs the `server` extra. Install the extras:
+
+```shell
+pip install "protean[shell,postgresql,redis,message-db,server]"
+```
+
 ```toml
 # domain.toml (production)
 

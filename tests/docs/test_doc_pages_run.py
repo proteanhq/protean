@@ -39,9 +39,8 @@ import re
 from pathlib import Path
 
 import pytest
-import yaml
 
-from tests.docs.support import DOCS, REPO_ROOT
+from tests.docs.support import DOCS, REPO_ROOT, load_mkdocs_config
 from tests.support.snippets import (
     evaluate_one,
     extract_blocks,
@@ -213,18 +212,8 @@ def test_the_count_skips_a_python_fence_inside_a_fence_with_a_quoted_brace():
     assert count_python_fences(text) == 0
 
 
-class _MkDocsLoader(yaml.SafeLoader): ...
-
-
-_MkDocsLoader.add_multi_constructor(
-    "tag:yaml.org,2002:python/", lambda loader, suffix, node: None
-)
-
-
 def test_snippet_bases_match_mkdocs():
-    config = yaml.load(
-        (REPO_ROOT / "mkdocs.yml").read_text(encoding="utf-8"), Loader=_MkDocsLoader
-    )
+    config = load_mkdocs_config()
     options = next(
         entry["pymdownx.snippets"]
         for entry in config["markdown_extensions"]

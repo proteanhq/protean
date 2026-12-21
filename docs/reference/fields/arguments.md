@@ -182,8 +182,8 @@ appears in only one aggregate. Protean raises `IncorrectUsageError` when you
 register an event-sourced aggregate with such a field. For a field on one of its
 entities, `domain.init()` raises the error.
 
-We will explore more about persistence in Application Layer guide.
-<!-- FIXME Add link to database persistence and aggregate lifecycle -->
+[Persist Aggregates](../../guides/change-state/persist-aggregates.md) shows how a
+repository saves an aggregate.
 
 ## `choices`
 

@@ -130,3 +130,17 @@ every interface.
 
 If one of these services listens on anything wider than loopback, put it behind
 an authenticating reverse proxy on a trusted network.
+
+## Verifying a release
+
+Each GitHub release attaches a Sigstore bundle (`<file>.sigstore.json`) for its
+wheel and source archive. The release workflow signs them with its GitHub
+identity. Releases before v0.19.0 carry no bundle.
+
+To verify a downloaded file, keep its bundle in the same directory and run:
+
+```shell
+pip install sigstore
+sigstore verify github protean-<version>-py3-none-any.whl \
+  --cert-identity https://github.com/proteanhq/protean/.github/workflows/publish.yml@refs/tags/v<version>
+```

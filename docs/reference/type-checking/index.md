@@ -2,20 +2,19 @@
 
 Protean ships a **mypy plugin** that tells static type checkers what the
 framework changes at runtime. The plugin resolves field factories to native
-Python types and adds the base classes that decorators inject. Without the
-plugin, mypy reports false errors on perfectly correct Protean code.
+Python types and adds the members that each element base adds at runtime.
+Without the plugin, mypy reports false errors on correct Protean code.
 
 The plugin handles three patterns:
 
 1. **Field factories**: `String()`, `Integer()`, and peers return
    `FieldSpec` at the class level but resolve to `str`, `int`, etc. at
    runtime. The plugin maps each factory to its Python type.
-2. **Decorator-based registration**: `@domain.aggregate`,
-   `@domain.entity`, and the other element decorators make the class a
-   subclass of its Protean base at runtime. The plugin adds the same base
-   during type analysis, so mypy sees methods like `raise_()` and `to_dict()`,
-   the injected `id`, and a keyword `__init__`. mypy also accepts the decorated
-   class wherever a signature names its base class.
+2. **Element bases**: a class that subclasses `Aggregate`, `Entity` or
+   another element base gets members at runtime that its class statement does
+   not declare. The plugin adds them during type analysis, so mypy sees the
+   added `id`, a keyword `__init__`, and the `add_<field>()` and
+   `remove_<field>()` methods of a `HasMany` field.
 3. **Class keywords**: the plugin makes mypy check the keywords in the class
    statement of an aggregate, entity, value object, command, event, query,
    projection or process manager. See [Class keywords](#class-keywords).
@@ -33,8 +32,8 @@ Add the plugin to `[tool.mypy]` in `pyproject.toml` (or an equivalent
 plugins = ["protean.ext.mypy_plugin"]
 ```
 
-Field type resolution and decorator base class injection are both enabled by
-this single entry. There are no further flags.
+Field type resolution and the element members are both enabled by this
+single entry. There are no further flags.
 
 Debug mode: set `PROTEAN_MYPY_DEBUG=1` to print plugin diagnostic
 traces to stderr while mypy runs.
@@ -79,27 +78,23 @@ The typed-annotation form gives every field its real type. mypy checks the
 annotation against the field call and reports a mismatch as an error:
 
 ```python
-from protean import Domain
-from protean.fields import Float, HasMany, String, ValueObject
+from protean import Aggregate, Entity, ValueObject
+from protean.fields import Float, HasMany, String
+from protean.fields import ValueObject as ValueObjectField
 
-domain = Domain(name="Shop")
 
-
-@domain.value_object
-class Money:
+class Money(ValueObject):
     amount: float = Float(required=True)
 
 
-@domain.entity(part_of="Order")
-class LineItem:
+class LineItem(Entity, part_of="Order"):
     sku: str = String(required=True)
 
 
-@domain.aggregate
-class Order:
+class Order(Aggregate):
     customer: str = String(required=True, max_length=50)
     note: str | None = String()
-    total: Money = ValueObject(Money, required=True)
+    total: Money = ValueObjectField(Money, required=True)
     items: list[LineItem] = HasMany(LineItem)
 ```
 
@@ -117,9 +112,8 @@ same way. See
 for why the typed-annotation form is the canonical one.
 
 The annotation-only form (`customer: String(required=True)`) also passes
-`mypy --strict`, in a decorated element and in a class that inherits a
-Protean base. mypy rejects a call in an annotation and keeps no type for it,
-so the plugin replaces the annotation with `Any` and accepts the field as an
+`mypy --strict` in a class that inherits a Protean base. mypy rejects a call in
+an annotation and keeps no type for it, so the plugin replaces the annotation with `Any` and accepts the field as an
 optional keyword argument. mypy reports no error when you construct the element
 by keyword or use the field, but it does not check the field's type. When a
 function declared to return `str` returns the field, mypy reports
@@ -131,49 +125,35 @@ the plugin accepts any such call in an annotation as a field. A call without
 keyword arguments counts only when it names a Protean field factory:
 `label: str()` still reports `valid-type`.
 
-## Decorator Base Class Injection
+## Element Members
 
-A class decorated with `@domain.aggregate` (or another element decorator)
-is a subclass of the matching base class for mypy, as it is at runtime. For
-aggregates, this exposes:
+An element class subclasses its base in the class statement, so mypy sees the
+base's methods and properties, such as `raise_()`, `to_dict()` and `state_`,
+without the plugin. The plugin adds what the base adds at runtime:
 
-- `.id`: Auto-injected `str`
-- `.raise_(event)`
-- `.to_dict()`
-- `.state_` and the other properties
-- All other `BaseAggregate` methods and attributes
+- `.id`: the identifier of an aggregate or entity, typed `str`
+- a keyword `__init__`
+- `add_<field>()` and `remove_<field>()` for each `HasMany` field
 
-As a real subtype, the class is accepted wherever the framework asks for the
-base: `domain.cache_for(Leaderboard)`, `cache.add(Leaderboard(...))`,
-`x: BaseValueObject = Money(...)`, and `isinstance(aggregate, Auditable)` all
-type-check. In a decorated domain service, `super().__init__(...)` reaches
-`BaseDomainService.__init__`. Aggregates, entities, value objects, commands,
-events, projections and queries also get a keyword `__init__` built from their
-Protean field declarations and their plain annotations. A plain annotation such
+Aggregates, entities, value objects, commands, events, projections and queries
+get a keyword `__init__` built from their Protean field declarations and their
+plain annotations. A plain annotation such
 as `note: str` or `note: str = "draft"` is a pydantic field at runtime, and it is
 accepted as a keyword of its annotated type. The `__init__` leaves out a field
 declared with `field(init=False)`, so mypy reports a call that passes it. A
 class that redeclares a parent's field with `init=False` leaves it out too,
 and so do its subclasses. With two parents, the first parent that declares
 the field decides. `init` counts only as a literal `True` or `False`. A class that defines its own
-`__init__`, with or without a decorator, keeps it, because that `__init__` is
-the one that runs. A decorated class that
+`__init__` keeps it, because that `__init__` is the one that runs. A class that
 extends such a class keeps that `__init__` for the same reason.
 
-Supported decorators: `aggregate`, `entity`, `value_object`, `command`,
-`event`, `domain_service`, `command_handler`, `event_handler`,
-`application_service`, `subscriber`, `projection`, `projector`, `query`,
-`query_handler`, `process_manager`, `repository`, `database_model`, `email`,
-`upcaster`.
-
-Both `@domain.aggregate` (bare) and `@domain.aggregate()` (called) forms
-are detected. The decorator rebuilds the class on its Protean base alone, so
-a mixin listed as a base is dropped at runtime, and the plugin drops it too.
-A class that extends a decorated element, such as an aggregate extending a
-decorated abstract aggregate, keeps its parent, and its `__init__` takes the
-parent's fields. See
+This section describes the class form. The plugin also gives a class declared
+with an element decorator its base, as
 [ADR-0047](../../adr/0047-mypy-plugin-subclasses-decorated-elements.md)
-for how the base is added.
+describes, along with the limits of that form. In the class form, a mixin listed as a base stays in the class, as at
+runtime. A class that
+extends another element class, such as an aggregate that extends an abstract
+aggregate, keeps its parent, and its `__init__` takes the parent's fields.
 
 ## Class keywords
 
@@ -209,16 +189,8 @@ that defines `__init_subclass__`. When that class is a mixin or a base that
 defines its own `__init_subclass__(**kwargs)`, mypy accepts every keyword, as
 it does without the plugin.
 
-The plugin leaves these class keywords unchecked:
-
-- Keywords passed as `**opts`, because mypy's parser drops them.
-- Keywords on a class that also carries an element decorator, such as
-  `@domain.aggregate` on `class Order(Aggregate, ...)`.
-
-A class-form aggregate, entity, value object, command, event, projection or
-query gets the same keyword `__init__` as a decorated one. A class-form
-process manager gets no keyword `__init__`, so mypy reports its field keywords
-in a constructor call as unexpected.
+The plugin leaves keywords passed as `**opts` unchecked, because mypy's parser
+drops them.
 
 An aggregate or entity gets no `id` attribute and no `id` keyword in its
 `__init__` when its class statement holds the literal `abstract=True` or the
@@ -226,14 +198,12 @@ literal `auto_add_id_field=False`, as at runtime. A subclass of an abstract
 class can then declare its own identifier, such as
 `id = Integer(identifier=True)`. On `class Note(Aggregate,
 auto_add_id_field=False)`, mypy reports `Note(id="x")` as an unexpected
-keyword. A name or an expression in place of the literal still adds the `id`.
+keyword.
 
 ## Typed framework entry points
 
 - `domain.view_for(Projection)` returns `ReadView[Projection]`, so `.get()`
-  and `.find_by()` return the projection class. Without the plugin, a
-  decorated projection is not a `BaseProjection` subclass to a checker, and
-  `view_for` returns `ReadView[Any]`. `.query` returns a
+  and `.find_by()` return the projection class. `.query` returns a
   `ReadOnlyQuerySet`, and its results are not typed by projection.
 - `QuerySet` chain methods (`filter`, `exclude`, `order_by`, `limit`,
   `offset`, `only`) return the queryset's own type, so a `ReadOnlyQuerySet`
@@ -246,8 +216,9 @@ keyword. A name or an expression in place of the literal still adds the `id`.
   positionally with the message, so passing the message by keyword is a
   `call-arg` error. A redelivery that consume-side idempotency skips returns
   `None`.
-- `@domain.upcaster(event_type=..., from_version=..., to_version=...)` keeps
-  the decorated class's type.
+- An upcaster declared as
+  `class V1ToV2(Upcaster, event_type=..., from_version=..., to_version=...)`
+  keeps its own class type.
 
 ## VS Code
 
@@ -268,14 +239,16 @@ Protean's own repository ships this configuration in its
 
 ## Known Limitations
 
-- **`auto_add_id_field=False`**: The plugin does not inspect decorator
-  arguments. If you pass `auto_add_id_field=False` to `@domain.aggregate`,
-  the plugin still injects `id`. Use `# type: ignore[attr-defined]` if needed.
+- **Process manager `__init__`**: The plugin does not build the keyword
+  `__init__` of a process manager. mypy builds one from the Pydantic base, with
+  or without the plugin. That `__init__` accepts a field declared with
+  `field(init=False)` as a keyword, and it types each keyword from the field's
+  annotation.
 
-- **Autocomplete for injected methods**: The base class is added for mypy
-  only. IDE engines that do not run the plugin, such as Pylance, may not
-  show the base's methods in suggestions.
+- **`abstract` and `auto_add_id_field` as a name**: The plugin reads only the
+  literal `abstract=True` or `auto_add_id_field=False` in the class statement.
+  A name or an expression in its place still adds the `id`.
 
-- **Explicit inheritance**: If you already inherit from a base class
-  (e.g. `class Order(BaseAggregate):`), the plugin detects this and skips
-  injection to avoid duplicates.
+- **Autocomplete for added members**: The plugin adds `id` and the `HasMany`
+  methods for mypy only. IDE engines that do not run the plugin, such as
+  Pylance, may not show them in suggestions.

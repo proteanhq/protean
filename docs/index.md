@@ -1,3 +1,7 @@
+---
+description: "Protean is a Python framework for domain-driven design, CQRS and event sourcing. You declare aggregates, commands and events as classes and run them on in-memory or production adapters."
+---
+
 <div class="pt-home-brand">
   <img class="pt-home-brand__mark pt-home-brand__mark--light" src="./assets/protean-mark-light.svg" alt="Protean" width="48" height="48">
   <img class="pt-home-brand__mark pt-home-brand__mark--dark" src="./assets/protean-mark-dark.svg" alt="" width="48" height="48" aria-hidden="true">
@@ -123,8 +127,8 @@ Protean is built for and which kinds of systems it does not suit.
     ---
 
     About three lines of test per line of code. Every pull request runs
-    PostgreSQL, Redis and each adapter it touches; every merge to `main` runs
-    all eight databases and brokers.
+    PostgreSQL, Redis and each adapter it touches. Every merge to `main` runs
+    every [CI backing service](./community/quality.md#at-a-glance).
 
 - __:material-check-decagram: Zero lint violations__
 

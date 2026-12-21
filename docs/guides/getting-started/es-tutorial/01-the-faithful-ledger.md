@@ -17,7 +17,7 @@ Create a new directory for the project and install Protean:
 ```shell
 mkdir fidelis
 cd fidelis
-pip install protean
+pip install "protean[shell]"
 ```
 
 Create a file called `fidelis.py`. Every Protean application begins

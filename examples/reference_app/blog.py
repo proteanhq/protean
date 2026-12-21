@@ -27,8 +27,8 @@ from protean import (
     Projector,
     current_domain,
     handle,
+    on,
 )
-from protean.core.projector import on
 from protean.fields import Identifier, String, Text
 
 domain = Domain()
@@ -104,6 +104,7 @@ class PublishedPostsFeedProjector(
 if __name__ == "__main__":
     domain.config["command_processing"] = "sync"
     domain.config["event_processing"] = "sync"
+    domain.config["logging"]["level"] = "WARNING"
 
     domain.init()
 

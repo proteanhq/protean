@@ -180,8 +180,11 @@ When the deadline runs out between those two checks, the engine skips the
 command and the position is still recorded resolved. A command whose handler is
 no longer registered is refused as well: the dispatcher would find nothing to
 route it to, and the replay would report the position resolved without running
-anything. Protean does not yet have a handler-level idempotency declaration, so
-replay cannot refuse a non-idempotent target.
+anything. Projectors and subscribers declare idempotency with
+`idempotent=True`. Command handlers, event handlers and process managers have
+no such option. That option records a per-handler delivery marker, which is a
+separate store from the command idempotency keys. Replay does not refuse a
+target for being non-idempotent.
 
 ### The replay return contract
 

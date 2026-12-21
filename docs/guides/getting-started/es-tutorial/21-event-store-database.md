@@ -105,6 +105,12 @@ replayed in global order) and for subscription position tracking.
 
 ## Memory vs. MessageDB
 
+The MessageDB event store comes with the `message-db` extra:
+
+```shell
+pip install "protean[shell,redis,message-db]"
+```
+
 Throughout this tutorial we used the **memory event store**, great for
 development and testing, but not persistent across restarts.
 

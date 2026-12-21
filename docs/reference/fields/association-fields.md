@@ -65,8 +65,9 @@ Out[3]:
     Out[3]: ['name', 'id', 'book_id']
     ```
 
-We will further review persistence related aspects around associations in the Repository section.
-<!-- FIXME Link Repository section -->
+When a repository saves an aggregate, it saves the associated entities in the
+same transaction. See
+[Cascade Behavior](../../guides/domain-definition/relationships.md#cascade-behavior).
 
 ## `HasMany`
 

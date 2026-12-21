@@ -21,6 +21,15 @@ projectors reliably. Protean uses the **outbox pattern**:
 This guarantees **at-least-once delivery**. Events are never lost, even if
 Redis is temporarily unavailable.
 
+## Installing the Adapters
+
+This chapter uses PostgreSQL for storage and Redis as the message broker.
+Install both extras:
+
+```shell
+pip install "protean[shell,postgresql,redis,server]"
+```
+
 ## Configuration
 
 Update `domain.toml` to add a broker and switch to async processing:

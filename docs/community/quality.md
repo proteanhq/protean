@@ -17,7 +17,6 @@ practices and metrics behind the framework.
 | **Maintainability Index** | A rank (95% of files) |
 | **Python Versions** | 3.12, 3.13, 3.14, and the 3.15 prerelease |
 | **CI Backing Services** | PostgreSQL, Redis, Elasticsearch, MessageDB, MSSQL, MySQL, MariaDB, SQLite |
-| **Releases** | 55 |
 | **Project Age** | Since July 2018 |
 | **License** | Apache 2.0 |
 
@@ -198,11 +197,11 @@ Protean's source is organized into 10 top-level packages:
 
 ### Test Matrix
 
-Protean tests across the stable Python versions, the newest prerelease and seven backing services, split
+Protean tests across the stable Python versions, the newest prerelease and the backing services below, split
 between per-PR CI and a nightly run:
 
 - **Python versions**: 3.12, 3.13, 3.14, and the 3.15 prerelease
-- **7 backing services** (started as Docker containers for the adapter suite):
+- **Backing services** (started as Docker containers for the adapter suite):
     - PostgreSQL 16
     - Redis 7
     - Elasticsearch 8.7.0
@@ -280,9 +279,6 @@ pip install protean[elasticsearch] # Adds the elasticsearch client
 | Total commits | 1,619 |
 | Commits since Jan 2024 | 647 |
 | Contributors | 14 |
-| Published releases | 46 |
-| Current version | 0.14.2 |
-| Latest releases | v0.14.0, v0.14.1, v0.14.2 |
 
 ---
 

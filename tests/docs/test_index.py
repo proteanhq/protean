@@ -12,13 +12,13 @@ def example():
         yield module
 
 
-def test_the_command_handler_creates_a_draft_post(example):
+def test_the_command_handler_saves_a_published_post(example):
     post_id = example.domain.process(
-        example.CreatePost(title="Hello", body="World"), asynchronous=False
+        example.PublishPost(title="Hello", body="World"), asynchronous=False
     )
 
     post = example.domain.repository_for(example.Post).get(post_id)
-    assert (post.title, post.body, post.status) == ("Hello", "World", "DRAFT")
+    assert (post.title, post.body, post.status) == ("Hello", "World", "PUBLISHED")
 
 
 def test_publishing_a_post_raises_post_published(example):
