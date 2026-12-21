@@ -73,8 +73,9 @@ def _filter_value(field_obj: Any, lookup_name: str, value: Any) -> Any:
 def _copy_bind_values(data: Mapping[Any, Any]) -> dict[Any, Any]:
     """Return a deep copy of each bind value in ``data``.
 
-    A value ``copy.deepcopy`` cannot copy, such as a ``memoryview``, is kept
-    as the caller's object.
+    A value that ``copy.deepcopy`` rejects with ``TypeError`` or
+    ``copy.Error``, such as a ``memoryview``, is kept as the caller's object.
+    Any other error from the copy propagates.
     """
     copied: dict[Any, Any] = {}
     for key, value in data.items():
