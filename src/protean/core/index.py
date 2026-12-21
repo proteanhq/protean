@@ -229,6 +229,8 @@ def validate_indexes(element_cls: type) -> None:
             - ``indexes`` is not a list or tuple of :class:`Index` entries.
             - An :class:`Index` names a field in ``fields``, ``desc`` or
               ``include`` that the element does not declare.
+            - An :class:`Index` names a value object field in ``fields`` or
+              ``include``. The field has no column of its own.
             - A ``desc`` entry is not also in ``fields``.
     """
     meta = getattr(element_cls, "meta_", None)
