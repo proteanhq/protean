@@ -43,8 +43,9 @@ database storage suits complex queries and long-term retention.
 
 A projection has exactly one identifier field, so every projection record can
 be uniquely addressed for retrieval, updating, and deletion. A projection
-declares at most one identifier. When it declares none, Protean adds a field
-named `id` as its identifier, the same as on an aggregate.
+declares at most one identifier. When a projection declares none, Protean adds
+a field named `id` as its identifier, the same as on an aggregate. An abstract
+projection (`abstract=True`) gets no added `id`.
 
 ### Projections are populated by projectors. { data-toc-label="Populated by Projectors" }
 

@@ -633,8 +633,8 @@ def test_bounded_event_id_with_an_authored_aggregate_id_raises():
 def test_explicit_projection_without_the_surfaced_key_raises(projection_fields, reason):
     """A projection is keyed on exactly one field, the surfaced ``<slug>_id`` (ADR-0041).
 
-    The framework rejects a projection with no identifier. A key on any other field
-    makes the projector read the projection by the wrong value.
+    The framework adds an ``id`` key to a projection that marks none. That key, or a
+    key on any other field, makes the projector read the projection by the wrong value.
     """
     fragment = _fragment_with(
         projection=SliceElement("OrderView", projection_fields),
@@ -1291,7 +1291,7 @@ def test_aggregate_id_declared_as_an_integer_raises():
 
 
 def test_aggregate_id_with_a_bound_raises():
-    """The identity field replaces the declaration, bound included.
+    """The generated base declares ``id`` as the identifier with no bound.
 
     A bounded ``id`` would render a slice that silently accepts a value past the bound.
     """

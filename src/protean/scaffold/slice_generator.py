@@ -104,10 +104,10 @@ _KIND_FOR_TYPE: dict[str, str] = {
 _BOUNDED_TYPES = frozenset({"String", "Text"})
 
 # An authored ``id`` on the aggregate may take only these ``(kind, type)`` pairs.
-# Only these pairs render the ``id`` the fragment declares. The registered subclass in ``aggregate.py``
-# replaces an authored ``id`` with the framework identity field, which holds a string,
-# an integer or a UUID. An ``id`` of any other type renders a create factory whose
-# ``id`` parameter the aggregate rejects at runtime.
+# The generated base declares an authored ``id`` as ``<type>(identifier=True)``, and
+# the registered subclass in ``aggregate.py`` inherits it. An identifier holds a
+# string, an integer or a UUID. An ``id`` of any other type renders a create factory
+# whose ``id`` parameter the aggregate rejects at runtime.
 #
 # ``Integer`` is left out, although the identity field holds an integer. The create
 # factory passes the id into the event's surfaced ``<slug>_id``. The v1 string-id
@@ -826,9 +826,9 @@ def _validate_aggregate_id(fragment: SliceFragment, slug: str, id_name: str) -> 
         if aggregate_id.max_length is not None:
             raise SliceGeneratorError(
                 f"The aggregate {fragment.aggregate.name!r} bounds its 'id' field at "
-                f"{aggregate_id.max_length}. The registered subclass takes 'id' from "
-                "the framework identity, which replaces the declaration, so the bound "
-                "would be dropped without a word. Drop the bound."
+                f"{aggregate_id.max_length}. The generated base declares 'id' as the "
+                "identifier with no bound, so the bound would be dropped without a "
+                "word. Drop the bound."
             )
 
 
@@ -1261,8 +1261,8 @@ def _validate_projection_fields(
 def _validate_projection_key(projection: SliceElement, id_name: str) -> None:
     """Reject a projection not keyed on exactly the surfaced ``<slug>_id`` (ADR-0041).
 
-    The framework rejects a projection with no identifier. A key of any other name
-    keys the projection on the wrong field.
+    The framework adds an ``id`` key to a projection that marks none. That key, or a
+    key of any other name, keys the projection on the wrong field.
     """
     keys = sorted(
         field_name
@@ -1275,9 +1275,9 @@ def _validate_projection_key(projection: SliceElement, id_name: str) -> None:
         )
         raise SliceGeneratorError(
             f"The projection {projection.name!r} must mark exactly one identity key, "
-            f"its {id_name!r} field, but {found}. The framework rejects a projection "
-            "without an identifier, and any other key reads the projection on the "
-            "wrong field."
+            f"its {id_name!r} field, but {found}. The framework adds an 'id' key to a "
+            "projection that marks none, and that key or any other key reads the "
+            "projection on the wrong field."
         )
 
     key_field = projection.fields[id_name]

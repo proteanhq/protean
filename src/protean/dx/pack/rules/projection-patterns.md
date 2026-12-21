@@ -60,4 +60,4 @@ class DashboardProjector(
 
 ## Must Have an Identifier
 
-Every projection has exactly one identifier. A projection declares at most one field with `identifier=True`. When it declares none, Protean adds a field named `id` as its identifier. A field named `id` is always the identifier, so declare it with `identifier=True` or rename it.
+Every projection has exactly one identifier. A projection declares at most one field with `identifier=True`. When it declares none, Protean adds a field named `id` as its identifier. An abstract projection (`abstract=True`) gets no added `id`. A field named `id` is always the identifier, so declare it with `identifier=True` or rename it.
