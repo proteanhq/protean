@@ -501,6 +501,7 @@ of those entities.
 | `IncorrectUsageError` | Trying to modify a value object attribute after creation (value objects are immutable). Use `replace()` instead. |
 | `IncorrectUsageError` | Passing an unknown field name to `replace()`. |
 | `IncorrectUsageError` | Defining a field with `unique=True` or `identifier=True`, value objects have no concept of identity. |
+| `IncorrectUsageError` | A field names an entity or an aggregate, or is a `HasOne`, `HasMany` or `Reference` field. Declare a value object with the fields it needs, and use it as the type. A quoted name raises at `domain.init()`. |
 | `IncorrectUsageError` | Projecting an entity with `value_object_from_entity()` or `ValueObjectFromEntity` while a `HasOne`, `HasMany` or `ValueObject` field it projects still names its target as a string. Pass the target class itself. A `value_object_from_entity()` call can also run after `domain.init()`, which resolves the string. A `ValueObjectFromEntity` field in a module-level class body runs before `domain.init()`, so it needs the class. A top-level field named in the `exclude` argument of `value_object_from_entity()` is skipped and never raises. |
 
 ---

@@ -29,7 +29,11 @@ from pydantic.fields import FieldInfo
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields.association import Association, HasMany, HasOne, Reference
 from protean.fields.base import normalize_field_renamed_from
-from protean.fields.legal_types import check_annotation, refuse_pydantic_default
+from protean.fields.legal_types import (
+    check_annotation,
+    check_element_reference,
+    refuse_pydantic_default,
+)
 from protean.fields.spec import (
     _UNSET,
     DEFERRED_FIELDS,
@@ -122,9 +126,11 @@ def build_child_field(
 
     Raises:
         IncorrectUsageError: The annotation is not ``list[Child]``, ``Child``
-            or ``Child | None``, the child is abstract, or the default or an
-            option does not fit it.
+            or ``Child | None``, it names an aggregate, the child is abstract,
+            or the default or an option does not fit it.
     """
+    # The owner is an aggregate or an entity, and both refuse an aggregate.
+    check_element_reference(owner, DomainObjects.ENTITY, name, annotation)
     check_annotation(owner, name, annotation)
     shape = child_shape(annotation)
     if shape is None:
@@ -503,6 +509,9 @@ def build_child_fields(cls: type) -> dict[str, Any]:
             continue
         annotation = _resolve_nested(reader.evaluate(raw), reader)
         evaluated[name] = annotation
+        check_element_reference(
+            cls.__name__, getattr(cls, "element_type", None), name, annotation
+        )
         refuse_shared_child_type(cls.__name__, name, annotation)
         if not _is_child_annotation(annotation):
             continue

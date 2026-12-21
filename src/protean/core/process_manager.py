@@ -25,6 +25,8 @@ from protean.exceptions import (
     NotSupportedError,
 )
 from protean.exceptions import ValidationError as ProteanValidationError
+from protean.fields.association import HasMany, HasOne, Reference
+from protean.fields.legal_types import refuse_association_field
 from protean.fields.resolved import (
     ResolvedField,
     validation_error_from_pydantic,
@@ -216,6 +218,9 @@ class BaseProcessManager(
     def _init_process_manager_subclass(cls) -> None:
         setattr(cls, _FIELDS, {})
 
+        for name, value in vars(cls).items():
+            refuse_association_field(cls.__name__, cls.element_type, name, value)
+
         # Resolve FieldSpec declarations before Pydantic processes annotations
         cls._resolve_fieldspecs()
 
@@ -223,9 +228,13 @@ class BaseProcessManager(
         validate_assignment=True,
         validate_default=True,
         extra="forbid",
+        # An association field reaches ``__init_subclass__``, which refuses it.
         ignored_types=(
             FieldSpec,
             _FieldDeclaration,
+            HasOne,
+            HasMany,
+            Reference,
             str,
             int,
             float,

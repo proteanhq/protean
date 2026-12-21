@@ -244,7 +244,7 @@ class TestAssignment:
             gc.enable()
 
         views = trees.module("fa_shop.views")
-        assert "Remove order (Reference)" in views.error
+        assert "Field `order` of `OrderView` is a `Reference`" in views.error
         assert _records(shop) == {trees.module("fa_shop.order").Order}
 
     def test_a_class_no_module_name_binds_is_registered(self, trees):

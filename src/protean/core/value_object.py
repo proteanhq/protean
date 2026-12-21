@@ -32,6 +32,7 @@ from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject as ValueObjectDescriptor
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.embedded import _ValueObjectFromDict
+from protean.fields.legal_types import refuse_association_field
 from protean.fields.resolved import (
     ResolvedField,
     custom_field_declaration,
@@ -265,10 +266,9 @@ def _reject_vo_field_constraints(cls: type) -> None:
             _validate_vo_fieldspec(name, value)
         elif isinstance(value, _FieldDeclaration):
             _validate_vo_declaration(name, value)
-        elif isinstance(value, (HasOne, HasMany, Reference)):
-            raise IncorrectUsageError(
-                f"Value Objects cannot have associations. "
-                f"Remove {name} ({type(value).__name__}) from class {cls.__name__}"
+        else:
+            refuse_association_field(
+                cls.__name__, DomainObjects.VALUE_OBJECT, name, value
             )
 
     for name, value in inspect.get_annotations(cls).items():

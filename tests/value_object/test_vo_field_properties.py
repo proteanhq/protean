@@ -42,5 +42,7 @@ def test_vo_cannot_have_association_fields():
             addresses = HasMany(Address)
 
     assert str(exception.value) == (
-        "Value Objects cannot have associations. Remove addresses (HasMany) from class Office"
+        "Field `addresses` of `Office` is a `HasMany` field of `Address`. "
+        "A value object holds no entity or aggregate. Declare a value object "
+        "with the fields `Office.addresses` needs, and use it as the type."
     )

@@ -76,6 +76,7 @@ from protean.fields.legal_types import (
     _is_json_list,
     _is_json_union,
     check_annotation,
+    check_element_reference,
     refuse_pydantic_default,
 )
 from protean.fields.tracked import is_dict, is_list
@@ -2833,6 +2834,7 @@ def build_deferred_field(cls: type, name: str, annotation: Any) -> FieldSpec:
             ``resolve_fieldspecs`` runs on a ``field()`` call.
     """
     owner = cls.__name__
+    check_element_reference(owner, getattr(cls, "element_type", None), name, annotation)
     check_annotation(owner, name, annotation)
     declaration = vars(cls)[DEFERRED_FIELDS][name]
     spec = _spec_from_declaration(owner, name, declaration, annotation)
@@ -3849,9 +3851,21 @@ def _check_each_annotation(
         # A quoted item, such as ``list["Item"]``, is judged once it resolves.
         resolved = _resolve_strings(annotation, reader)
         checked = annotation if resolved is _UNRESOLVED else resolved
+        check_element_reference(
+            owner.__name__, getattr(cls, "element_type", None), name, checked
+        )
         check_annotation(owner.__name__, name, checked)
         if isinstance(default, FieldInfo):
             refuse_pydantic_default(owner.__name__, name, annotation)
+
+
+def _check_assigned_references(cls: type, assigned: Mapping[str, FieldSpec]) -> None:
+    """Raise when a field function, such as ``List(content_type=Item)``, holds an entity or aggregate ``cls`` cannot hold."""
+    if _is_framework_class(cls):
+        return
+    kind = getattr(cls, "element_type", None)
+    for name, spec in assigned.items():
+        check_element_reference(cls.__name__, kind, name, spec.python_type)
 
 
 def _is_framework_class(cls: type) -> bool:
@@ -4163,6 +4177,7 @@ def resolve_fieldspecs(
     _check_legal_annotations(cls, evaluated, reader)
     shared_specs = _specs_from_shared_types(cls, evaluated, shared_uses)
     assigned, deferred = _specs_from_namespace(cls, evaluated, shared_specs)
+    _check_assigned_references(cls, assigned)
     annotated, plain_defaults = _specs_from_annotations(cls, evaluated, assigned)
     field_meta = {**assigned, **annotated}
     _name_shared_types(cls, field_meta, shared_uses)

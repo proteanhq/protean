@@ -30,6 +30,29 @@ option, as seen in the example above. You can use a class reference or a string
 forward reference (`part_of="Article"`) when the aggregate is defined later in
 the same module.
 
+A command field holds a plain value or a value object. A field whose type
+names an entity or an aggregate raises `IncorrectUsageError` when the class
+statement runs. The check reads unions, type arguments such as `list[Item]`,
+and type aliases. A quoted name raises at `domain.init()`. A `HasOne`,
+`HasMany` or `Reference` field raises the same error. Declare a value object
+with the fields the command needs, and use it as the type:
+
+```python
+# fragment
+class OrderLine(ValueObject):
+    sku: String(required=True)
+    quantity: Integer(required=True)
+
+
+class PlaceOrder(Command, part_of=Order):
+    order_id: Identifier(required=True)
+    lines: List(content_type=OrderLine)
+```
+
+`ValueObjectFromEntity` builds such a value object from an entity. See
+[Projecting Entities into Value
+Objects](../domain-definition/value-objects.md#projecting-entities-into-value-objects).
+
 ### Class keywords
 
 The [`Command`](../../reference/domain-elements/element-bases.md#command)

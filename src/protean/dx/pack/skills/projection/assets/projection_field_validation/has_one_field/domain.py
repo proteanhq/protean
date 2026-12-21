@@ -28,5 +28,5 @@ domain.init()
 
 if __name__ == "__main__":
     print(f"Association restriction: {error}")
-    assert "Projections can only contain basic field types" in error
-    assert "HasOne" in error
+    assert "A projection holds no entity or aggregate" in error
+    assert "`HasOne`" in error

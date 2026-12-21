@@ -64,7 +64,10 @@ has `increment=True` raises `IncorrectUsageError`.
 
 Projections support basic field types (`String`, `Integer`, `Float`,
 `Identifier`, `DateTime`, `Boolean`, etc.) and `ValueObject` fields.
-References and Associations (`HasOne`, `HasMany`) are not supported.
+A field whose type names an entity or an aggregate raises
+`IncorrectUsageError` when the class statement runs, and so does a
+`Reference`, `HasOne` or `HasMany` field. Declare a value object with the
+fields the projection needs, and use it as the type.
 
 ValueObject fields preserve domain semantics while being stored as flattened
 shadow fields for efficient querying:
