@@ -202,9 +202,9 @@ aggregate's `HasMany` about the new name with `via`:
 --8<-- "guides/domain-definition/entities/009/domain.py:explicit_reference"
 ```
 
-A `Reference` field may point only to the entity's parent: the aggregate root,
-or the parent entity when the entity is nested. To link to a different
-aggregate, store its identity in an `Identifier` field.
+A `Reference` field points to the entity's parent: the aggregate root, or the
+parent entity when the entity is nested. To link to a different aggregate,
+store its identity in an `Identifier` field.
 
 ### Navigation Between Entities
 

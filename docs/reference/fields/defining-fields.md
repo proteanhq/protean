@@ -86,7 +86,9 @@ Two declarations lift the rule for a field whose empty value is valid:
 - `tags: list[str] = field(default_factory=list)` accepts `[]`.
 
 `addresses: list[Address] = field(default_factory=list)` declares a list of
-value objects that accepts `[]`. Declare child entities with `HasMany`.
+value objects that accepts `[]`. `items: list[OrderItem]` declares a list of
+child entities as a `HasMany` field. See
+[Child entity annotations](association-fields.md#child-entity-annotations).
 
 An error that Pydantic reports on a list or set item names the item at the
 start of its message. A list item is named by its position, as in
@@ -126,15 +128,22 @@ Protean raises `IncorrectUsageError` when `field()` sits on:
 
 - a name with no annotation,
 - a `ClassVar` or an `Annotated[...]` annotation,
-- an entity or aggregate class, alone or in a `list`, `dict`, `tuple` or
-  `set`,
+- an aggregate class, alone or in a `list`, `dict`, `tuple` or `set`,
+- an entity class on any element other than an aggregate or entity,
+- an entity class on an aggregate or entity in a form other than
+  `list[Child]`, `Child` or `Child | None` in the field's own annotation,
+  such as a shared type,
 - an annotation that is itself a field declaration, such as
   `orders: HasMany("Order")`,
 - a name that starts with `_`.
 
+On an aggregate or entity, `field()` on `list[Child]`, `Child` or
+`Child | None` declares a child entity field. See
+[Child entity annotations](./association-fields.md#child-entity-annotations).
+
 Protean also raises `IncorrectUsageError` for `field(default=None)` on an
 annotation that does not accept `None`, such as `str`. Annotate the field as
-`str | None`. Declare an entity with `HasOne(...)` or `HasMany(...)`.
+`str | None`.
 
 Protean checks each default when it creates the class, and raises
 `IncorrectUsageError` when the default is:
@@ -218,7 +227,7 @@ also raises `IncorrectUsageError`.
 
 These options describe one field, so only the field's own `field()` sets
 them: `identifier`, `unique`, `transitions`, `frozen`, `init`,
-`renamed_from`, `deprecated`, `default` and `default_factory`. A shared type
+`renamed_from`, `deprecated`, `default`, `default_factory` and `via`. A shared type
 whose `field()` passes one of them raises `IncorrectUsageError`, also when
 it passes the option's default value, as in `field(init=True)`. The message
 names the field, the shared type and the option. A shared type holds at most
@@ -305,7 +314,7 @@ names the class, the field and the form to write:
 | `set[LineItem]` or `dict[str, LineItem]` with a child entity `LineItem` | `list[LineItem]` |
 | <code>list[LineItem &#124; None]</code> with a child entity `LineItem` | `list[LineItem]` |
 | `Annotated[Money, ...]` with a value object `Money` | `Money` with `field(...)` |
-| `Annotated[LineItem, ...]` with a child entity `LineItem` | `LineItem`, with no options |
+| `Annotated[LineItem, ...]` with a child entity `LineItem` | `LineItem` with `field(...)` |
 | `list[int, str]`, `set[int, str]` or `dict[str]` | `list[T]`, `set[T]` or `dict[str, T]` |
 | `None` | the type of the value, with <code>&#124; None</code> when it may be empty |
 | `Final[T]` or `InitVar[T]` | `T` |

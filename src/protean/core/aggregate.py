@@ -646,11 +646,8 @@ class BaseAggregate(BaseEntity):
         # ``reference_fields`` returns only ``Reference`` fields. The cast
         # narrows the generic ``Field`` type to reach ``get_shadow_field``.
         for ref_field in reference_fields(cls).values():
-            shadow_name, _ = cast(Reference, ref_field).get_shadow_field()
-            # ``shadow_name`` is ``str | None``, and a bound reference field
-            # always resolves it, so this assert never fires at run time.
-            assert shadow_name is not None
-            aggregate.__dict__[shadow_name] = None  # pyright: ignore[reportIndexIssue]
+            for shadow_name, _ in cast(Reference, ref_field).link_fields():
+                aggregate.__dict__[shadow_name] = None  # pyright: ignore[reportIndexIssue]
 
         for field_name, field_obj in association_fields(cls).items():
             if isinstance(field_obj, HasMany):

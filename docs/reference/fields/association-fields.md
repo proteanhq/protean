@@ -140,11 +140,113 @@ In [4]: comments[0].to_dict()
 Out[4]: {'content': 'Bar', 'rating': 2.5, 'id': '3b7fd92e-be11-4b3b-96e9-1caf02779f14'}
 ```
 
+## Child Entity Annotations
+
+A type annotation that names a child entity declares a `HasOne` or `HasMany`
+field.
+
+| Annotation | Field | Required |
+|------------|-------|----------|
+| `items: list[OrderItem]` | `HasMany` | Yes, and it holds at least one item |
+| `items: list[OrderItem] = field(min_length=0)` | `HasMany` | Yes, and it accepts an empty list |
+| `items: list[OrderItem] = field(default_factory=list)` | `HasMany` | No |
+| `shipment: Shipment` | `HasOne` | Yes |
+| <code>shipment: Shipment &#124; None = None</code> | `HasOne` | No |
+
+These declarations raise `IncorrectUsageError` when the class is created:
+
+- `list[OrderItem] | None`. Write `field(default_factory=list)` for an optional list.
+- `set[OrderItem]`, `dict[str, OrderItem]` and `list[OrderItem | None]`.
+- A list default other than `field(default_factory=list)`, such as `= []`.
+- A single child with a default other than `None`, or a `None` default without `| None`.
+- An abstract entity, such as `list[BaseItem]` for an entity declared with `abstract=True`.
+
+A quoted child, such as `list["OrderItem"]`, raises on these declarations too.
+Protean raises when it creates the class, or when the domain initializes for
+a name it resolves then.
+
+### Options
+
+A child entity field takes these `field()` options. Any other option set to a
+value other than its default raises `IncorrectUsageError` that names the field
+and the option. `unique=False` and `identifier=False` pass.
+
+| Option | Meaning on a child entity field |
+|--------|---------------------------------|
+| `min_length`, `max_length` | Fewest and most children a list holds. A single child refuses both. |
+| `validators` | Callables that take the list of children, or the single child when it is set. A `ValueError` or `ValidationError` they raise becomes an error under the field. |
+| `frozen` | Refuses an assignment and each `add_` or `remove_` call after construction. The constructor, a repository load, an event replay and an `@apply` method set the field. |
+| `init` | `init=False` leaves the field out of the constructor. A list then needs `default_factory=list`, and a single child needs <code>&#124; None</code>. |
+| `error_messages` | Replaces the text of a check the field has: `required`, `min_length`, `max_length` or `frozen`. |
+| `description`, `deprecated`, `renamed_from` | Behave as on any field. |
+| `via` | Names the link on the child. |
+
+The required check, `min_length`, `max_length` and `validators` run with the
+`@invariant.post` checks. They run in the constructor, on an assignment and on
+each `add_` or `remove_` call. Inside an `atomic_change` block they run once at
+exit. A refused change leaves the field as it was.
+
+Assigning a whole list adds each child in it to the list, so the checks count
+the children already in the list too. An `Order` with `max_length=2` that
+holds two items refuses `order.items = [item_c]`.
+
+A repository load builds the aggregate through its constructor, so a stored
+list that breaks a check raises `ValidationError` on load. A rebuild from
+events runs no checks, as it runs no `@invariant.post` method. A rebuild from
+an event store snapshot also goes through the constructor and runs the checks.
+When the snapshot breaks a check, the event store discards the snapshot and
+replays the events.
+
+A child sits in one field of its parent, once. The checks raise
+`ValidationError` under the field when a list holds one child twice, or when
+a child is in a second field of the parent. Moving a child from one field to
+another keeps its row and updates its link on save.
+
+### Link to the parent
+
+Protean adds a `Reference` to the child named after the parent, such as
+`order`. The link field on the child is `<parent>_id`, such as `order_id`,
+whatever the parent's identifier field is called. `via` replaces that name.
+The `HasOne` and `HasMany` descriptors keep the name
+`<parent>_<identifier>`, such as `book_isbn` for a `Book` whose identifier is
+`isbn`.
+
+The parent raises `IncorrectUsageError` when the child declares any of these:
+
+- A field named as the link, such as `order_id`. Pass `via` to name the link apart.
+- A field named as the parent, such as `order`.
+- Its own `Reference` to the parent.
+
+The parent raises on the first two when its class is created. A `Reference`
+named as the parent, such as `order`, is a field named as the parent, so the
+parent raises on it then too. The domain raises at init on a `Reference` to
+the parent under another name. For a child named by a string, the domain
+raises on all three at init.
+
+The parent raises `IncorrectUsageError` when `via` names the parent, such as
+`order`, or another attribute of the child, such as `id`, `sku` or
+`add_notes`. A name with `__` in it raises too, because a query reads `__` as
+a lookup. The parent raises
+when its class is created. For a child named by a string, the domain raises
+at init.
+
+The domain raises `IncorrectUsageError` at init when a child entity
+annotation holds the same child type on one link as another field of the
+parent. The other field can be an annotation, a `HasMany` or a `HasOne`.
+Give the annotation its own `via`. Two `HasMany` or `HasOne` fields on one
+link do not raise.
+
+A `HasMany` or `HasOne` field accepts a `Reference` that the child declares
+when the `Reference` is named after the parent and holds the field's link.
+The domain raises at init when the child declares a `Reference` to the parent
+under another name, or a field named after the parent that does not refer to
+it.
+
 ## `Reference`
 
 A `Reference` field establishes the inverse relationship from child entities to their parent aggregate. While `HasOne` and `HasMany` define the forward relationship (parent to child), the `Reference` field enables navigation from child to parent.
 
-Protean automatically adds a `Reference` field to every entity associated with an aggregate, unless you define one explicitly. The field name is derived from the aggregate's name (e.g., `Post` becomes `post`).
+Protean adds a `Reference` field to every entity an aggregate holds. The field takes the aggregate's name, such as `post` for `Post`. An entity that a `HasMany` or `HasOne` field holds may declare this `Reference` itself, under the same name.
 
 ```python hl_lines="8"
 --8<-- "guides/domain-definition/fields/association-fields/003/domain.py:explicit_reference"
@@ -152,7 +254,7 @@ Protean automatically adds a `Reference` field to every entity associated with a
 
 ### Shadow Fields
 
-Reference fields automatically create shadow fields (foreign key attributes) that store the actual identifier values. These shadow fields follow the naming convention `<field_name>_<id_field>`:
+A `Reference` field stores the identifier in a shadow field, a foreign key attribute. The shadow field is named `<field_name>_<id_field>`, such as `post_id`. For a child entity annotation, the shadow field is `<parent>_id` or the `via` name.
 
 ```shell hl_lines="4"
 In [1]: from protean.utils.reflection import attributes

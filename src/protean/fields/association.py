@@ -11,9 +11,7 @@ from protean.exceptions import ValidationError
 from protean.utils.globals import current_domain
 from protean.utils.inflection import underscore
 from protean.utils.reflection import (
-    association_fields,
     fields,
-    has_association_fields,
     id_field,
 )
 
@@ -47,11 +45,25 @@ class _ReferenceField(Field):
         self.reference = reference
         super().__init__(**kwargs)
 
+    @property
+    def is_extra_link(self) -> bool:
+        """Return whether the field holds a link other than the reference's own attribute."""
+        return self.field_name in self.reference.extra_links
+
     @override
     def __set__(self, instance: Any, value: Any) -> None:
         value = self._load(value)
 
-        if value:
+        if self.is_extra_link:
+            # Another field of the parent reads this link. The reference's own
+            # link stays as it is.
+            before = self.reference.link_value(instance)
+            if value:
+                instance.__dict__[self.field_name] = value
+            else:
+                instance.__dict__.pop(self.field_name, None)
+            self.reference.drop_parent_if_moved(instance, before)
+        elif value:
             self.reference.drop_stale_link(instance, value)
             instance.__dict__[self.field_name] = value
         else:
@@ -59,7 +71,12 @@ class _ReferenceField(Field):
 
     @override
     def __delete__(self, instance: Any) -> None:
-        self._reset_values(instance)
+        if self.is_extra_link:
+            before = self.reference.link_value(instance)
+            instance.__dict__.pop(self.field_name, None)
+            self.reference.drop_parent_if_moved(instance, before)
+        else:
+            self._reset_values(instance)
 
     @override
     def _cast_to_type(self, value: Any) -> Any:
@@ -106,6 +123,9 @@ class Reference(FieldCacheMixin, Field):
         self._to_cls = to_cls
 
         self.relation = _ReferenceField(self)
+        #: The links to the same parent that other fields of the parent read,
+        #: keyed by attribute name. Each holds the parent's identifier.
+        self.extra_links: dict[str, _ReferenceField] = {}
 
     @property
     def to_cls(self) -> "str | type":
@@ -122,6 +142,20 @@ class Reference(FieldCacheMixin, Field):
         Entity initialization registers the shadow field from it.
         """
         return (self.attribute_name, self.relation)
+
+    def link_fields(self) -> "list[tuple[str, _ReferenceField]]":
+        """Return the ``(attribute name, shadow field)`` pair of each link the reference stores."""
+        links = [(name, link) for name, link in self.extra_links.items()]
+        if self.attribute_name is not None:
+            links.insert(0, (self.attribute_name, self.relation))
+        return links
+
+    def add_extra_link(self, owner_cls: type, name: str) -> None:
+        """Add attribute ``name`` to ``owner_cls`` as a further link to the reference's target."""
+        link = _ReferenceField(self)
+        self.extra_links[name] = link
+        setattr(owner_cls, name, link)
+        link.__set_name__(owner_cls, name)
 
     @override
     def get_cache_name(self) -> "str | None":
@@ -174,8 +208,27 @@ class Reference(FieldCacheMixin, Field):
         try:
             return self.get_cached_value(instance)
         except KeyError:
-            id_value = getattr(instance, self.get_attribute_name(), None)
+            id_value = self.link_value(instance)
             return self._resolve_link(instance, id_value) if id_value else None
+
+    def link_value(self, instance: Any) -> Any:
+        """Return the identifier a read of the reference resolves, or ``None`` when no link holds one."""
+        id_value = getattr(instance, self.get_attribute_name(), None)
+        # A child held by another field of the parent holds only that field's
+        # link.
+        for name in self.extra_links:
+            id_value = id_value or instance.__dict__.get(name)
+        return id_value
+
+    def drop_parent_if_moved(self, instance: Any, before: Any) -> None:
+        """Drop the linked object of ``instance`` when its link no longer holds ``before``.
+
+        The next read resolves the link again.
+        """
+        # A SQL adapter can hold a ``UUID`` where the caller passes a ``str``.
+        if str(self.link_value(instance)) != str(before):
+            instance.__dict__.pop(self.field_name, None)
+            self.delete_cached_value(instance)
 
     def _resolve_link(self, instance: Any, id_value: Any) -> Any:
         reference_obj = self._loading_owner(id_value)
@@ -353,6 +406,10 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
         """Return the attribute on the target that holds the owner's identifier."""
         if self.via:
             return self.via
+        # A field built from an annotation links as ``<parent>_id`` whatever the
+        # parent's identifier is called. The descriptor keeps its stored name.
+        if getattr(self, "_from_annotation", False):
+            return underscore(owner.__name__) + "_id"
 
         id_fld = id_field(owner)
         assert id_fld is not None
@@ -454,8 +511,8 @@ class HasOne(Association):
     Assigning a stored, unchanged child back records no change for the child and marks
     the parent changed. Assigning an unsaved child back keeps its pending ``ADDED``.
 
-    Removing a child also removes the entities linked under it. The aggregate checks
-    its invariants after the assignment.
+    The save that deletes a removed child also deletes the entities stored under
+    it. The aggregate checks its invariants after the assignment.
 
     Args:
         to_cls: The target entity class, or its name.
@@ -490,13 +547,12 @@ class HasOne(Association):
 
         assert self.field_name is not None
         current_value = getattr(instance, self.field_name)
+        if current_value is not None and current_value is not value:
+            _unlink_from_shared_child(self, instance, current_value)
         cache = instance._temp_cache.setdefault(self.field_name, HasOneChanges())
         _record_has_one_change(cache, current_value, value)
 
         self._set_own_value(instance, value)
-
-        if value is None and current_value is not None:
-            _remove_child_associations(current_value)
 
         _postcheck_root(instance)
 
@@ -632,8 +688,8 @@ class HasMany(Association):
 
         Available on the parent as ``remove_<field name>``. The parent's
         ``_temp_cache`` records each removed child that was stored, and forgets an
-        added child that was never stored. It also removes the entities
-        linked under each child. The aggregate checks its invariants before and after the
+        added child that was never stored. The save that deletes a removed
+        child also deletes the entities stored under it. The aggregate checks its invariants before and after the
         change.
 
         Args:
@@ -675,7 +731,9 @@ class HasMany(Association):
                 cache.removed[identity] = item
                 removed_ids.add(identity)
 
-            _remove_child_associations(item)
+        for item in items:
+            if getattr(item, entity_id_name) in removed_ids:
+                _unlink_from_shared_child(self, instance, item)
 
         if removed_ids:
             new_data = [
@@ -837,7 +895,7 @@ def _link_has_one_child(field: HasOne, instance: Any, value: Any) -> None:
     linked_reference = field._linked_reference(type(instance))
     if value.__dict__.get(linked_reference) is not instance:
         unchanged = value.state_.is_persisted and not value.state_.is_changed
-        setattr(value, linked_reference, instance)
+        _link_parent_object(field, instance, value)
         if unchanged:
             value.state_.mark_retrieved()
 
@@ -884,7 +942,28 @@ def _link_has_many_child(
     )
 
     # The link from the child to the parent object is temporary.
-    setattr(item, field._linked_reference(type(instance)), instance)
+    _link_parent_object(field, instance, item)
+
+
+def _link_parent_object(field: Association, instance: Any, child: Any) -> None:
+    linked_reference = field._linked_reference(type(instance))
+    reference = fields(child).get(linked_reference)
+    if getattr(field, "_from_annotation", False) and isinstance(reference, Reference):
+        # Assigning the parent through the ``Reference`` writes the reference's
+        # own link, which belongs to another field of the parent when the child
+        # sits in two of them.
+        _cache_link(reference, child, instance)
+    else:
+        setattr(child, linked_reference, instance)
+
+
+def _unlink_from_shared_child(field: Association, instance: Any, child: Any) -> None:
+    """Clear the link of ``field`` on a removed ``child`` that another field of the parent can hold."""
+    reference = fields(child).get(field._linked_reference(type(instance)))
+    if isinstance(reference, Reference) and reference.extra_links:
+        # Moved to another field, the child would otherwise keep this link and
+        # load in both fields.
+        setattr(child, field._linked_attribute(type(instance)), None)
 
 
 def _link_loaded_child(field: Association, instance: Any, child: Any, key: str) -> None:
@@ -923,12 +1002,3 @@ def _replace_by_identity(
         if getattr(existing, id_field_name) == identity:
             entities[i] = item
             break
-
-
-def _remove_child_associations(entity: Any) -> None:
-    if has_association_fields(entity):
-        for field_name, field_obj in association_fields(entity).items():
-            if isinstance(field_obj, HasMany):
-                field_obj.remove(entity, getattr(entity, field_name))
-            elif isinstance(field_obj, HasOne):
-                setattr(entity, field_name, None)

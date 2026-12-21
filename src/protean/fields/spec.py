@@ -1291,6 +1291,7 @@ def field[T](
     init: bool = True,
     frozen: bool = False,
     error_messages: dict[str, str] | None = None,
+    via: str | None = None,
     transitions: Mapping[T, Sequence[T]] | None,
 ) -> T: ...  # pragma: no cover
 
@@ -1320,6 +1321,7 @@ def field(
     init: bool = True,
     frozen: bool = False,
     error_messages: dict[str, str] | None = None,
+    via: str | None = None,
 ) -> Any: ...  # pragma: no cover
 
 
@@ -1351,6 +1353,7 @@ def field(
     frozen: bool = False,
     error_messages: dict[str, str] | None = None,
     transitions: Mapping[Any, Sequence[Any]] | None = None,
+    via: str | None = None,
 ) -> _FieldDeclaration:
     """Declare the rules of a field whose annotation states its type.
 
@@ -1369,7 +1372,11 @@ def field(
     ``Decimal``. Protean compares the type exactly for these keywords.
     ``choices`` fits one type, and refuses the collection types that
     ``max_length`` fits, any other union, ``Any``, a ``Literal`` and a
-    ``NewType``. ``transitions`` fits any Enum class. The other keywords fit any type.
+    ``NewType``. ``transitions`` fits any Enum class. ``via`` fits only a
+    child entity field. A child entity field takes ``validators``, ``frozen``,
+    ``init``, ``error_messages``, ``description``, ``deprecated``,
+    ``renamed_from`` and ``via``, and a child list also takes ``min_length``
+    and ``max_length``. The other keywords fit any other type.
     So ``bool`` takes no value bound, and an Enum takes no length bound.
 
     Args:
@@ -1448,6 +1455,8 @@ def field(
             not a key in the map is terminal, so an empty map makes every state
             terminal. A field with no value takes any first state. An aggregate,
             an entity, a projection and a process manager enforce the map.
+        via: For a child entity field: the name of the child's attribute
+            that holds the parent's identifier, in place of ``<parent>_id``.
 
     Raises:
         IncorrectUsageError: Both ``default`` and ``default_factory`` are passed,
@@ -1509,6 +1518,7 @@ def field(
             dict(error_messages) if isinstance(error_messages, dict) else error_messages
         ),
         "transitions": transitions,
+        "via": via,
     }
     options = {
         keyword: value for keyword, value in declared.items() if value is not None
@@ -1689,8 +1699,14 @@ def _check_options_fit(
             side, ``pattern`` is not a string, does not compile or opens
             with a global flag, ``choices`` has a form ``_check_choices_form``
             refuses, or ``transitions`` is set and the type is not an Enum
-            class.
+            class. ``via`` is set, which fits only a child entity field.
     """
+    if "via" in options:
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` declares `via`, and its annotation is "
+            f"`{_type_name(annotation)}`. `via` fits only a child entity field: "
+            f"`list[Child]`, `Child` or `Child | None`."
+        )
     python_type = _split_optional(annotation)[0]
     _check_keyword_types(owner, name, options, annotation, python_type)
     _check_bounds_form(owner, name, options)
@@ -1706,6 +1722,12 @@ def _check_options_fit(
         )
 
 
+def _is_type_checked(keyword: str) -> bool:
+    return (
+        keyword in _KEYWORD_FITS or keyword in _LENGTH_KEYWORDS or keyword == "choices"
+    )
+
+
 def _check_keyword_types(
     owner: str,
     name: str,
@@ -1715,12 +1737,7 @@ def _check_keyword_types(
 ) -> None:
     """Raise when a rule keyword in ``options`` does not fit ``python_type``."""
     for keyword in options:
-        type_checked = (
-            keyword in _KEYWORD_FITS
-            or keyword in _LENGTH_KEYWORDS
-            or keyword == "choices"
-        )
-        if type_checked and isinstance(python_type, ForwardRef):
+        if _is_type_checked(keyword) and isinstance(python_type, ForwardRef):
             raise IncorrectUsageError(
                 f"Field `{name}` of `{owner}` declares `{keyword}`, and its "
                 f"annotation holds the quoted type "
@@ -2484,6 +2501,17 @@ def _is_factory_item(item: Any) -> bool:
     return item in _FACTORY_TYPES or _split_optional(item)[0] is bytes
 
 
+def associated_field_message(owner: str, name: str, annotation: str) -> str:
+    """Return the error text for a ``field()`` whose annotation names an entity or aggregate in a shape no child field takes."""
+    return (
+        f"Field `{name}` of `{owner}` is annotated with `{annotation}`, which "
+        f"names an entity or an aggregate. A field holds another aggregate only "
+        f"by its identifier. Only an aggregate or an entity holds a child "
+        f"entity, in a field annotated `list[Child]`, `Child` or "
+        f"`Child | None`, written out in the field's own annotation."
+    )
+
+
 def _names_associated_element(annotation: Any) -> bool:
     """Return whether the annotation names an entity or aggregate class.
 
@@ -2632,9 +2660,7 @@ def _spec_from_declaration(
         )
     if _names_associated_element(python_type):
         raise IncorrectUsageError(
-            f"Field `{name}` is annotated with `{_type_name(annotation)}`, which "
-            f"names an entity or an aggregate. `field()` does not declare one "
-            f"yet. Declare it with `HasOne(...)` or `HasMany(...)`."
+            associated_field_message(owner, name, _type_name(annotation))
         )
     if declaration.default is None and python_type is annotation:
         raise IncorrectUsageError(
@@ -2731,7 +2757,9 @@ def _specs_from_namespace(
             specs[name] = value
         elif isinstance(value, _FieldDeclaration):
             annotation = annotations.get(name, _UNSET)
-            if annotation is _UNRESOLVED and not name.startswith("_"):
+            if (
+                annotation is _UNRESOLVED or _waits_for_child(cls, annotation, value)
+            ) and not name.startswith("_"):
                 deferred[name] = value
                 continue
             specs[name] = _spec_from_declaration(cls.__name__, name, value, annotation)
@@ -2870,6 +2898,7 @@ _SHARED_TYPE_REFUSED_OPTIONS = (
     "deprecated",
     "default",
     "default_factory",
+    "via",
 )
 
 # A shared type and the field's own ``field()`` combine these options. Any
@@ -3302,6 +3331,28 @@ def _plain_default(value: Any, annotation: Any) -> tuple[Any, Any]:
     if info.metadata:
         return default, Annotated[info.annotation, *info.metadata]
     return default, info.annotation
+
+
+def _waits_for_child(
+    cls: type, annotation: Any, declaration: _FieldDeclaration
+) -> bool:
+    """Return whether a ``field()`` call on an aggregate or entity waits for ``Domain.init()``.
+
+    A quoted name in the annotation can be a child entity, whose field
+    ``Domain.init()`` builds with the call's options. A keyword checked
+    against a quoted type alone, such as ``max_length`` on ``Optional["X"]``,
+    raises at class creation as on any other element.
+    """
+    if not _holds_child_fields(cls) or not _holds_string(annotation):
+        return False
+    bare = _split_optional(annotation)[0]
+    return not (
+        isinstance(bare, ForwardRef) and any(map(_is_type_checked, declaration.options))
+    )
+
+
+def _holds_child_fields(cls: type) -> bool:
+    return getattr(cls, "element_type", None) in _ASSOCIATED_ELEMENTS
 
 
 def _holds_string(annotation: Any) -> bool:
@@ -3933,10 +3984,13 @@ def refuse_init_false(cls: type, kwargs: Mapping[str, Any]) -> None:
         TypeError: A key in ``kwargs`` is an ``init=False`` field of ``cls``.
     """
     specs: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    # A child entity field keeps its rules on its ``HasMany`` or ``HasOne``.
+    children: Mapping[str, Any] = getattr(cls, "__container_fields__", {})
     refused = [
         name
         for name in kwargs
-        if (spec := specs.get(name)) is not None and not spec.init
+        if ((spec := specs.get(name)) is not None and not spec.init)
+        or not getattr(getattr(children.get(name), "_child_rules", None), "init", True)
     ]
     if refused:
         names = ", ".join(f"`{name}`" for name in refused)
@@ -3989,7 +4043,9 @@ def time_role_fields(cls: type, role: TimeRole | None = None) -> list[str]:
     ]
 
 
-def resolve_fieldspecs(cls: type) -> None:
+def resolve_fieldspecs(
+    cls: type, evaluated_annots: Mapping[str, Any] | None = None
+) -> None:
     """Replace the field declarations on ``cls`` with Pydantic annotations.
 
     Each domain element base class calls it from ``__init_subclass__``. It reads
@@ -4022,7 +4078,10 @@ def resolve_fieldspecs(cls: type) -> None:
         IncorrectUsageError: A ``field()`` declaration has no annotation, or
             an annotation that takes no ``field()``: a ``ClassVar``, an
             ``Annotated[...]``, a field declaration such as ``String()``, an
-            entity or aggregate class, or a name that starts with ``_``. A ``field()`` default of
+            aggregate class, an entity class on an owner other than an
+            aggregate or entity, or a name that starts with ``_``. ``build_child_fields``
+            has already replaced a child entity annotation on an aggregate or
+            entity. A ``field()`` default of
             ``None`` on an annotation that does not accept ``None``. A
             ``field()`` keyword that does not fit the annotated type, two
             bounds on one side, or a ``pattern`` that does not compile. A
@@ -4058,8 +4117,13 @@ def resolve_fieldspecs(cls: type) -> None:
     """
     own_annots = inspect.get_annotations(cls)
     reader = _AnnotationReader(cls, own_annots)
+    # An annotation evaluates once, so a caller that already evaluated some
+    # passes them in.
+    known = evaluated_annots or {}
     evaluated = {
-        name: _resolve_nested(reader.evaluate(value), reader)
+        name: known[name]
+        if name in known
+        else _resolve_nested(reader.evaluate(value), reader)
         for name, value in own_annots.items()
     }
     evaluated, shared_uses = _expand_shared_types(cls, evaluated)

@@ -39,10 +39,12 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
+from protean.fields.child import names_child_entity, replace_with_child_field
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.legal_types import check_annotation
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
+    associated_field_message,
     build_deferred_field,
     deferred_fields,
     evaluate_annotation,
@@ -239,8 +241,11 @@ class ElementResolver:
         elements. A deferred ``field()`` declaration then builds its spec,
         and the element rebuilds.
 
-        A bare annotation that names a registered entity or aggregate stays
-        as it is, also when the defining module holds the class. A name that
+        On an aggregate or entity, an annotation that names a child entity
+        becomes a ``HasMany`` or ``HasOne`` field, also when Pydantic
+        resolved the name from the defining function. Any other bare
+        annotation that names a registered entity or aggregate stays as it
+        is, also when the defining module holds the class. A name that
         matches no class is recorded in ``_pending_class_resolutions``, and a
         name that two registered value objects share in
         ``_ambiguous_class_resolutions``. ``DomainValidator`` reports both.
@@ -249,8 +254,8 @@ class ElementResolver:
             IncorrectUsageError: An annotation does not evaluate to a type, a
                 resolved annotation is not a legal field type, such as a
                 registered event, a deferred ``field()`` declaration names an
-                entity or an aggregate, or it or its default fails a check
-                that class creation runs.
+                aggregate, or an entity outside a child entity field, or it
+                or its default fails a check that class creation runs.
         """
         lookup = _NameLookup(self._domain)
         self._forget_ambiguities(lambda entry: entry[0] == "ElementAnnotation")
@@ -262,7 +267,7 @@ class ElementResolver:
     def _resolve_annotations_of(self, cls: Any, lookup: _NameLookup) -> None:
         """Resolve the names in the field annotations of ``cls``, and rebuild it when one resolves."""
         namespace = lookup.namespace(cls)
-        resolved_any = False
+        resolved_any = self._build_resolved_child_fields(cls)
         for fname, raw in _named_annotations(cls).items():
             names = _names_in(raw)
             unknown = [name for name in names if not lookup.knows(cls, name)]
@@ -270,6 +275,9 @@ class ElementResolver:
                 continue
             associated = [name for name in names if lookup.is_associated(cls, name)]
             if associated:
+                if self._build_child_field(cls, fname, raw, lookup):
+                    resolved_any = True
+                    continue
                 if fname in deferred_fields(cls):
                     _refuse_associated_field_call(cls, fname, associated)
                 # An entity or aggregate in a bare annotation stays as written.
@@ -285,6 +293,48 @@ class ElementResolver:
                 force=True, raise_errors=False, _types_namespace=namespace
             )
             _refresh_fields(cls)
+
+    def _build_resolved_child_fields(self, cls: Any) -> bool:
+        """Replace each field of ``cls`` whose resolved annotation names a child entity, and return whether one was replaced.
+
+        Pydantic resolves a quoted name from the function that defines
+        ``cls``, so such an annotation holds no name for the other steps to
+        read.
+
+        Raises:
+            IncorrectUsageError: The annotation is not a legal child entity
+                field, as at class creation.
+        """
+        if not _holds_child_fields(cls):
+            return False
+        replaced = False
+        for fname, finfo in list(cls.model_fields.items()):
+            annotation = finfo.annotation
+            if holds_forward_reference(annotation) or not names_child_entity(
+                annotation
+            ):
+                continue
+            replace_with_child_field(self._domain, cls, fname, annotation)
+            replaced = True
+        return replaced
+
+    def _build_child_field(
+        self, cls: Any, fname: str, raw: Any, lookup: _NameLookup
+    ) -> bool:
+        """Replace field ``fname`` of an entity or aggregate with its child entity field, and return whether it did.
+
+        Raises:
+            IncorrectUsageError: The annotation names a child entity and is
+                not a legal child entity field, as at class creation.
+        """
+        if not _holds_child_fields(cls):
+            return False
+        namespace = {**lookup.associated_by_name, **lookup.namespace(cls)}
+        annotation = evaluate_annotation(cls.__name__, fname, raw, namespace)
+        if not names_child_entity(annotation):
+            return False
+        replace_with_child_field(self._domain, cls, fname, annotation)
+        return True
 
     def _record_unknown_names(
         self, cls: Any, fname: str, unknown: list[str], lookup: _NameLookup
@@ -697,6 +747,7 @@ class _NameLookup:
         ]
         self.associated = {cls.__name__ for cls in associated}
         self.associated_classes = set(associated)
+        self.associated_by_name = _unique_names(associated)
         self.other = _unique_names(
             [
                 other
@@ -746,13 +797,17 @@ class _NameLookup:
         }
 
 
+def _holds_child_fields(cls: Any) -> bool:
+    return getattr(cls, "element_type", None) in (
+        DomainObjects.AGGREGATE,
+        DomainObjects.ENTITY,
+    )
+
+
 def _refuse_associated_field_call(cls: Any, fname: str, names: list[str]) -> None:
     """Raise ``IncorrectUsageError`` for a ``field()`` whose annotation names an entity or aggregate."""
     raise IncorrectUsageError(
-        f"Field `{fname}` of `{cls.__name__}` is annotated with "
-        f"`{', '.join(names)}`, which names an entity or an aggregate. "
-        f"`field()` does not declare one yet. Declare it with `HasOne(...)` "
-        f"or `HasMany(...)`."
+        associated_field_message(cls.__name__, fname, ", ".join(names))
     )
 
 

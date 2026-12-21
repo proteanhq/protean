@@ -527,7 +527,8 @@ class Product(Aggregate):
 | `min_value`, `max_value`, `greater_than`, `less_than` | `int`, `float`, `Decimal` |
 | `precision`, `scale` | `Decimal` |
 | `transitions` | An Enum class |
-| `default`, `default_factory`, `unique`, `identifier`, `validators`, `description`, `deprecated`, `renamed_from`, `init`, `frozen` | Any type |
+| `default`, `default_factory`, `unique`, `identifier` | Any type except a child entity, which takes the narrower set below |
+| `validators`, `description`, `deprecated`, `renamed_from`, `init`, `frozen` | Any type |
 | [`choices`](#choices) | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal` and a `NewType` |
 
 Protean compares the type exactly for each keyword with a listed type, so it
@@ -538,8 +539,17 @@ functions, such as `Integer()`, keep their own arguments. A field function
 raises `IncorrectUsageError` for `greater_than` or `less_than` on a type other
 than `int`, `float` or `Decimal`, and for `pattern` outside `String()`.
 
-`field()` accepts no other keyword. A Pydantic name such as `max_digits` raises
-`TypeError`.
+A child entity field, such as `items: list[OrderItem]`, takes a narrower set
+than the table. A child list takes `min_length`, `max_length`, `validators`,
+`frozen`, `init`, `error_messages`, `description`, `deprecated`,
+`renamed_from` and `via`, and its only default is `default_factory=list`. A
+single child takes the same keywords except `min_length` and `max_length`, and
+its only default is `None`. `via` names the link on the child. Any other
+keyword set to a value other than its default, such as `unique=True`, raises
+`IncorrectUsageError`. See
+[Child entity annotations](association-fields.md#child-entity-annotations).
+`field()` accepts no keyword outside this page. A Pydantic name such
+as `max_digits` raises `TypeError`.
 
 ### `max_length` and `min_length`
 

@@ -70,9 +70,10 @@ def test_reference_fields_on_instance(test_domain):
     author = Author(first_name="John", last_name="Doe")
     ref_fields = reference_fields(author)
 
-    assert len(ref_fields) == 1
-    assert "account" in ref_fields
-    assert isinstance(ref_fields["account"], Reference)
+    # ``Author`` declares no ``Reference`` to its parent ``Post``, so
+    # registration adds the generated ``post`` link.
+    assert set(ref_fields) == {"account", "post"}
+    assert all(isinstance(field, Reference) for field in ref_fields.values())
 
 
 def test_reference_fields_excludes_non_reference_fields():

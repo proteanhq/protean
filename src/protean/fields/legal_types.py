@@ -82,8 +82,7 @@ def refuse_pydantic_default(owner: str, name: str, annotation: Any) -> None:
     Raises:
         IncorrectUsageError: Always.
     """
-    members, _ = _split_none(annotation)
-    advice = _element_advice(members[0]) if len(members) == 1 else None
+    advice = _element_advice(annotation)
     raise IncorrectUsageError(
         f"Field `{name}` of `{owner}` has a Pydantic `Field(...)` default, and "
         f"no Pydantic name is legal on a domain field. {advice or _FIELD_CALL}"
@@ -91,10 +90,14 @@ def refuse_pydantic_default(owner: str, name: str, annotation: Any) -> None:
 
 
 def _element_advice(annotation: Any) -> str | None:
-    """Return the advice for options on an entity, which ``field()`` refuses."""
-    if _is_entity(annotation):
-        return f"Write `{annotation.__name__}` with no options."
-    return None
+    """Return the advice for an entity or aggregate annotation, alone or with ``| None``, that carries options Protean does not read, or ``None`` for any other annotation."""
+    members, accepts_none = _split_none(annotation)
+    if len(members) != 1 or not _is_entity(element := members[0]):
+        return None
+    if element.element_type == DomainObjects.AGGREGATE:
+        return "A field holds another aggregate only by its identifier."
+    written = f"{element.__name__} | None" if accepts_none else element.__name__
+    return f"Write `{written}` and state its rules in `field(...)`."
 
 
 # A dotted module path before a name, such as ``typing.`` or ``shop.orders.``.
@@ -260,8 +263,8 @@ def _dict_advice(args: tuple[Any, ...]) -> str | None:
     key, value = args
     if key is not str:
         return "A dict's key is `str`. Write `dict[str, T]`."
-    if _is_entity(_split_none(value)[0][0]):
-        return "A collection of child entities is a list. Write `list[Item]`."
+    if _is_entity(child := _split_none(value)[0][0]):
+        return _child_list_advice("A collection of child entities is a list.", child)
     return _item_advice(value, in_list=False)
 
 
@@ -273,11 +276,19 @@ def _item_advice(item: Any, *, in_list: bool) -> str | None:
     (member,) = members
     if _is_entity(member):
         if not in_list:
-            return "A collection of child entities is a list. Write `list[Item]`."
+            return _child_list_advice(
+                "A collection of child entities is a list.", member
+            )
         if accepts_none:
-            return "A list of child entities holds no `None`. Write `list[Item]`."
+            return _child_list_advice(
+                "A list of child entities holds no `None`.", member
+            )
         return None
     return _value_advice(member, allow_collection=False)
+
+
+def _child_list_advice(reason: str, child: Any) -> str:
+    return f"{reason} Write `list[{getattr(child, '__name__', child)}]`."
 
 
 def _single_type_advice(annotation: Any) -> str | None:

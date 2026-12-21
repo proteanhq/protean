@@ -106,6 +106,10 @@ class LineItem(BaseEntity):
     sku: str
 
 
+class Warehouse(BaseAggregate):
+    name: str
+
+
 class Sku(str):
     pass
 
@@ -277,12 +281,12 @@ REFUSED = [
     (dict[str, list[int]], "A collection does not hold a collection"),
     (set[frozenset[int]], "A collection does not hold a collection"),
     (dict[int, str], "A dict's key is `str`"),
-    (set[LineItem], "A collection of child entities is a list. Write `list[Item]`"),
+    (set[LineItem], "A collection of child entities is a list. Write `list[LineItem]`"),
     (
         dict[str, LineItem],
-        "A collection of child entities is a list. Write `list[Item]`",
+        "A collection of child entities is a list. Write `list[LineItem]`",
     ),
-    (list[LineItem | None], "holds no `None`. Write `list[Item]`"),
+    (list[LineItem | None], "holds no `None`. Write `list[LineItem]`"),
     (MixedValues, f"The values of `MixedValues` mix types. {ENUM_VALUES}"),
     (BoolValues, f"The values of `BoolValues` are `bool`. {ENUM_VALUES}"),
     (FloatValues, f"The values of `FloatValues` are `float`. {ENUM_VALUES}"),
@@ -320,7 +324,7 @@ REFUSED = [
     ),
     (
         Annotated[LineItem, Field(description="Item")],
-        "Write `LineItem` with no options.",
+        "Write `LineItem` and state its rules in `field(...)`.",
     ),
 ]
 
@@ -355,6 +359,16 @@ class TestPydanticFieldDefault:
         message = _refusal(Money | None, value=Field(default=None))
 
         assert "state its rules in `field(...)`" in message
+
+    def test_a_field_default_on_an_optional_entity_keeps_none(self):
+        message = _refusal(LineItem | None, value=Field(default=None))
+
+        assert "Write `LineItem | None` and state its rules in `field(...)`." in message
+
+    def test_a_field_default_on_an_aggregate_names_the_identifier(self):
+        message = _refusal(Warehouse | None, value=Field(default=None))
+
+        assert "holds another aggregate only by its identifier" in message
 
     def test_an_auto_generated_marker_on_another_name_raises(self):
         message = _refusal(

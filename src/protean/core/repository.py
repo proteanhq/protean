@@ -314,7 +314,8 @@ class BaseRepository(Element, OptionsMixin):
         """Write the changes to child entities at every depth.
 
         ``deleted`` collects the ``(class, identity)`` of each row this save
-        deletes, so a row reached twice is deleted once.
+        deletes, so a row reached twice is deleted once. A child that moved
+        from one field of ``entity`` to another keeps its row.
 
         The association temp caches are cleared only after every DAO operation
         succeeds. When a failure mid-sync rolls back the database, the caches
@@ -325,10 +326,14 @@ class BaseRepository(Element, OptionsMixin):
         if deleted is None:
             deleted = set()
         cache_clears: list[tuple[Any, str]] = []
+        moved = _moved_children(entity)
+        # A child that one field removed and another field holds keeps its
+        # row, and the field that holds it now updates the row.
+        deleted |= moved
 
         for field_name, field in association_fields(entity).items():
             if isinstance(field, HasMany):
-                _sync_has_many(self, entity, field_name, field, deleted)
+                _sync_has_many(self, entity, field_name, field, deleted, moved)
                 cache_clears.append((entity, field_name))
                 _sync_grandchildren(self, entity, field_name, field, deleted)
             else:
@@ -477,8 +482,12 @@ def _sync_has_many(
     field_name: str,
     field: HasMany,
     deleted: set[tuple[type[Any], Any]],
+    moved: set[tuple[type[Any], Any]],
 ) -> None:
-    """Write the direct updates, removals, updates and additions of one ``HasMany``."""
+    """Write the direct updates, removals, updates and additions of one ``HasMany``.
+
+    An added child in ``moved`` already has a row, so the write updates it.
+    """
     # Associations resolve ``to_cls`` to a class when the domain initializes.
     child_cls = cast("type[Any]", field.to_cls)
     cache = entity._temp_cache.get(field_name)
@@ -499,8 +508,46 @@ def _sync_has_many(
         repo._persist_child(child_cls, item)
 
     for item in cache.added.values():
-        item.state_.mark_new()
+        if (child_cls, _identity_of(item)) in moved:
+            item.state_.mark_changed()
+        else:
+            item.state_.mark_new()
         repo._persist_child(child_cls, item)
+
+
+def _identity_of(entity: Any) -> Any:
+    return getattr(entity, getattr(entity, _ID_FIELD_NAME))
+
+
+def _moved_children(entity: Any) -> set[tuple[type[Any], Any]]:
+    """Return the ``(class, identity)`` of each child that one field of ``entity`` removed and another field holds."""
+    held: dict[tuple[type[Any], Any], str] = {}
+    removed: dict[tuple[type[Any], Any], str] = {}
+    for field_name, field in association_fields(entity).items():
+        # ``HasOne`` and ``HasMany`` are the only association fields.
+        assert isinstance(field, (HasMany, HasOne))
+        # Associations resolve ``to_cls`` to a class when the domain initializes.
+        child_cls = cast("type[Any]", field.to_cls)
+        current, gone = _held_and_removed(entity, field_name, field)
+        held.update(dict.fromkeys(_keys(child_cls, current), field_name))
+        removed.update(dict.fromkeys(_keys(child_cls, gone), field_name))
+    return {key for key, name in removed.items() if held.get(key, name) != name}
+
+
+def _held_and_removed(
+    entity: Any, field_name: str, field: HasMany | HasOne
+) -> tuple[list[Any], list[Any]]:
+    """Return the children ``field`` holds and the children it removed since the last save."""
+    cache = entity._temp_cache.get(field_name)
+    if isinstance(field, HasMany):
+        gone = list(cache.removed.values()) if cache else []
+        return list(getattr(entity, field_name)), gone
+    gone = [cache.old_value] if isinstance(cache, HasOneChanges) else []
+    return [getattr(entity, field_name)], gone
+
+
+def _keys(child_cls: type[Any], children: list[Any]) -> list[tuple[type[Any], Any]]:
+    return [(child_cls, _identity_of(child)) for child in children if child is not None]
 
 
 def _sync_has_one(
@@ -567,7 +614,7 @@ def _remove_with_descendants(
     A row whose ``(class, identity)`` is in ``deleted`` is skipped, and each
     deleted row's key is added to it.
     """
-    key = (child_cls, getattr(item, getattr(item, _ID_FIELD_NAME)))
+    key = (child_cls, _identity_of(item))
     if key in deleted:
         return
     deleted.add(key)
@@ -611,9 +658,8 @@ def _children_in_field(
 ) -> list[Any]:
     """Return the children one association field holds or has removed, ``None`` included.
 
-    Removing ``entity`` from a ``HasMany`` also removes its own children, and
-    then only its association temp cache holds them. A replaced ``HasOne``
-    child keeps its children in the field.
+    A removed or replaced child keeps its own children in its fields, and its
+    temp cache holds the children removed from it.
     """
     cache = entity._temp_cache.get(field_name)
     if isinstance(field, HasMany):

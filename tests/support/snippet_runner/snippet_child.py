@@ -134,7 +134,9 @@ def evaluate_annotations(obj, module):
     if annotate is not None:
         annotate(1)
     if isinstance(obj, type):
-        for member in vars(obj).values():
+        # Reading a member of a Pydantic model that has not finished building
+        # can rebuild the model, which adds keys to the class dictionary.
+        for member in list(vars(obj).values()):
             member = getattr(member, "__func__", member)
             if isinstance(member, property):
                 member = member.fget

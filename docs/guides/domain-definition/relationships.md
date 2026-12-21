@@ -36,6 +36,47 @@ A `HasMany` relationship represents a one-to-many association where an aggregate
 --8<-- "guides/domain-definition/relationships/002/domain.py:aggregate"
 ```
 
+### Child Entity Annotations
+
+You can also declare a child entity field with a type annotation. Protean
+builds a `HasMany` field from `list[OrderItem]` and a `HasOne` field from
+`Shipment` or `Shipment | None`:
+
+```python
+--8<-- "guides/domain-definition/relationships/010/domain.py:aggregate"
+```
+
+Each form sets whether the field is required:
+
+- `items: list[OrderItem]` with no default is required. The constructor, an
+  assignment and `remove_items` each raise `ValidationError` when the list
+  would be empty.
+- `field(default_factory=list)` makes the list optional, so it starts empty.
+- `field(min_length=0)` keeps the list required and accepts an empty list.
+- `shipment: Shipment` is required, and `shipment: Shipment | None = None` is
+  optional. A single child with no default is required, with or without
+  `| None`. `shipment: Shipment | None = field(init=False)` is optional.
+
+The child links back through a `Reference` named after the parent, such as
+`order`, and stores the parent's identity in `order_id`. The link takes this
+name whatever the parent's identifier field is called. Pass
+`field(via="order_ref")` to give the link another name. When a child entity
+annotation holds the same child type as another field of the parent, each of
+the two fields needs its own link. One field may keep the default link, and
+the other names its link with `via`. The domain raises `IncorrectUsageError`
+at init when the two share a link.
+
+```python
+# fragment
+--8<-- "guides/domain-definition/relationships/010/domain.py:usage"
+```
+
+A child declared later in the module goes in quotes, such as `list["Note"]`.
+Protean resolves the name when the domain initializes. The
+[association fields reference](../../reference/fields/association-fields.md#child-entity-annotations)
+lists the `field()` options a child field takes and the declarations that
+raise.
+
 ### Value Object Embedding
 
 Value objects are embedded using the `ValueObject` field type, not
@@ -71,6 +112,14 @@ You can explicitly define reference fields for more control:
 ```python
 --8<-- "guides/domain-definition/relationships/003/domain.py:entity"
 ```
+
+A `Reference` to the parent has to carry the parent's name and hold the link
+that the parent's field uses. Under `comments = HasMany("Comment")`, the
+declaration `article = Reference(Post)` holds the link `article_id`, and the
+parent loads its comments by `post_id`. `domain.init()` raises
+`IncorrectUsageError` for it. Name the field `post`. For a child entity field
+declared by annotation, Protean adds the `Reference`, so a child that declares
+its own `Reference` to that parent raises.
 
 ### Shadow Fields
 
@@ -204,6 +253,8 @@ The save also deletes the entities enclosed in a removed entity, at every
 depth. This holds for an entity removed with `remove_<field>`, an entity
 dropped by assigning an empty list to a `HasMany`, and a `HasOne` entity set
 to `None` or replaced. The save deletes each row after the rows enclosed in it.
+An entity removed from one field of its parent and added to another field
+keeps its row and the entities enclosed in it.
 
 ## Loading Behavior
 

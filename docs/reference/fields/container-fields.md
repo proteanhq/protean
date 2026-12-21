@@ -98,9 +98,13 @@ type, such as a module constant, also raises `IncorrectUsageError`:
 Field `stop` of `Order` is annotated `Stop | MAX_STOPS`, which does not evaluate to a type.
 ```
 
-A bare quoted name of a registered entity or
-aggregate stays as written, also when the class's module defines it. With
-`field()`, `domain.init()` raises `IncorrectUsageError` for that name.
+On an aggregate or entity, a quoted name of a registered entity declares a
+`HasOne` or `HasMany` field at `domain.init()`, as
+[Child Entity Annotations](association-fields.md#child-entity-annotations)
+describes. A bare quoted name of a registered aggregate stays as written, also
+when the class's module defines it. A bare quoted entity name on any other
+element also stays as written. With `field()`, `domain.init()` raises
+`IncorrectUsageError` for both names.
 
 ## `ValueObjectFromEntity`
 
