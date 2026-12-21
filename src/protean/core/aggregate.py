@@ -722,13 +722,12 @@ class BaseAggregate(BaseEntity):
             value = field_info.get_default(call_default_factory=True, validated_data={})
         else:
             # A field with no default factory, such as ``String(identifier=True)``,
-            # gets the generated identity unvalidated, as main does. The text of a
-            # generated ``UUID`` takes the form the field holds.
+            # gets the generated identity in the form the field holds.
             generated = _generate_identity()
-            if not isinstance(generated, UUID):
-                return generated
+            if isinstance(generated, UUID):
+                generated = str(generated)
             id_field_obj = getattr(cls, _FIELDS, {}).get(id_field_name)
-            return identity_value(id_field_obj, str(generated))
+            return identity_value(id_field_obj, generated)
 
         try:
             validated = _identity_validator(cls, id_field_name).model_validate(

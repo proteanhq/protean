@@ -590,7 +590,8 @@ def identity_value(id_field_obj: Any, value: Any) -> Any:
     """Return *value* in the form the identifier field *id_field_obj* holds.
 
     - The added ``id`` gets ``_to_identity_form``, by the domain's ``identity_type``.
-    - A field annotated ``uuid.UUID`` turns UUID text into a ``UUID`` on every domain.
+    - A field annotated ``uuid.UUID`` turns UUID text into a ``UUID`` on every
+      domain, and rejects a value that is neither text nor a ``UUID``.
     - An ``Auto`` or ``Identifier`` field turns a ``UUID`` into its text.
     - Any other field returns *value* unchanged.
 
@@ -608,7 +609,14 @@ def identity_value(id_field_obj: Any, value: Any) -> Any:
             return _to_identity_form(value)
         python_type = _without_optional(getattr(id_field_obj, "_python_type", None))
         if python_type is uuid.UUID:
-            return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
+            if isinstance(value, uuid.UUID):
+                return value
+            if not isinstance(value, str):
+                raise ValueError(
+                    f"A `uuid.UUID` identity must be a UUID or UUID text, not "
+                    f"`{type(value).__name__}`"
+                )
+            return uuid.UUID(value)
     except ValueError as exc:
         raise ValidationError({field_name: [str(exc)]}) from exc
     if (

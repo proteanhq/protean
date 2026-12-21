@@ -291,6 +291,22 @@ class TestCreateNewWithADeclaredUUIDIdentifier:
         assert type(stamp.ref) is UUID
 
 
+class TestCreateNewWithADeclaredUUIDIdentifierOnAStringDomain:
+    @pytest.fixture(autouse=True)
+    def register(self):
+        with _domain("string") as domain:
+            domain.register(Stamp, event_sourced=True)
+            domain.register(Made, part_of=Stamp)
+            domain.init(traverse=False)
+            yield
+
+    def test_a_generated_identity_is_a_uuid(self):
+        assert type(Stamp._create_new().ref) is UUID
+
+    def test_an_apply_handler_sets_the_identity_from_event_text(self):
+        assert type(Stamp.make().ref) is UUID
+
+
 class TestToIdentityForm:
     def test_none_passes_on_a_uuid_domain(self, uuid_domain):
         assert _to_identity_form(None) is None
@@ -315,6 +331,15 @@ class TestIdentityValue:
         uuid_domain.register(Stamp, event_sourced=True)
 
         assert identity_value(id_field(Stamp), None) is None
+
+    @pytest.mark.parametrize("value", [10**31, 5, b"0" * 16])
+    def test_a_value_that_is_neither_text_nor_a_uuid_raises(self, uuid_domain, value):
+        uuid_domain.register(Stamp, event_sourced=True)
+
+        with pytest.raises(ValidationError) as exc:
+            identity_value(id_field(Stamp), value)
+
+        assert "ref" in exc.value.messages
 
 
 class TestEventSourcedAggregateOnAUUIDDomain:
