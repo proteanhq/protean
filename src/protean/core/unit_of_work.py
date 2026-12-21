@@ -123,6 +123,10 @@ class UnitOfWork:
     sync event handler defers belongs to the handler's own UnitOfWork. It runs
     before the deferred commands of the UnitOfWork that raised the event. A
     rollback means they never run.
+
+    ``commit()`` and ``rollback()`` run under the domain context the
+    UnitOfWork started in, and raise ``TransactionError`` under another
+    domain's context.
     """
 
     def __init__(self) -> None:
@@ -211,18 +215,14 @@ class UnitOfWork:
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
     ) -> bool | None:
+        # Checked before the commit or rollback below, so the UnitOfWork stays
+        # in progress and on the stack. The ``finally`` reset would otherwise
+        # end it while it stays on the stack.
+        if self._in_progress:
+            self._reject_other_domain("commit" if exc_type is None else "roll back")
+
         if exc_type is not None:
-            # An explicit commit or rollback inside the block may have ended the
-            # transaction already. A second rollback would raise
-            # InvalidOperationError and hide the exception in flight. A
-            # participant that has ended does not doom the transaction here, so
-            # its exception is not the cause either.
-            if self._in_progress:
-                if self._nested:
-                    outermost = _uow_stack.top
-                    if outermost is not None and outermost._rollback_cause is None:
-                        outermost._rollback_cause = exc_val
-                self.rollback()
+            self._roll_back_on_exit(exc_val)
             return False
 
         try:
@@ -399,6 +399,20 @@ class UnitOfWork:
             else:
                 item._next_version = item._version + 1
 
+    def _roll_back_on_exit(self, exc_val: BaseException | None) -> None:
+        # An explicit commit or rollback inside the block may have ended the
+        # transaction already. A second rollback would raise
+        # InvalidOperationError and hide the exception in flight. A
+        # participant that has ended does not doom the transaction here, so
+        # its exception is not the cause either.
+        if not self._in_progress:
+            return
+        if self._nested:
+            outermost = _uow_stack.top
+            if outermost is not None and outermost._rollback_cause is None:
+                outermost._rollback_cause = exc_val
+        self.rollback()
+
     def start(self) -> None:
         """Begin the transaction and push this UnitOfWork onto the context stack.
 
@@ -463,9 +477,11 @@ class UnitOfWork:
             ExpectedVersionError: On optimistic concurrency conflict.
             TransactionError: If the underlying database commit fails, or if a
                 nested UnitOfWork called ``rollback()`` without an exception.
-                The transaction is rolled back first. Also raised after the
-                commit, when a synchronously dispatched event handler or a
-                deferred command fails.
+                The transaction is rolled back first. Also raised before any
+                step when another domain's context is active. Nothing is
+                committed or rolled back, and the UnitOfWork stays in
+                progress. Also raised after the commit, when a synchronously
+                dispatched event handler or a deferred command fails.
             BaseException: The exception that failed a nested UnitOfWork, when
                 one did. The transaction is rolled back first.
             IncorrectUsageError: An aggregate saved in this transaction is
@@ -479,6 +495,8 @@ class UnitOfWork:
         logger.debug("uow.committing", extra={"uow_id": id(self)})
         if not self._in_progress:
             raise InvalidOperationError("UnitOfWork is not in progress")
+
+        self._reject_other_domain("commit")
 
         if self._nested:
             # The outermost UnitOfWork commits for a nested one. A nested
@@ -836,10 +854,37 @@ class UnitOfWork:
         self._pending_idempotency_results = {}
         self._in_progress = False
 
+    def _reject_other_domain(self, action: str) -> None:
+        """Raise ``TransactionError`` when another domain's context is active.
+
+        Runs before any step of a commit or rollback, so the UnitOfWork stays
+        in progress and on the stack. A nested UnitOfWork, a UnitOfWork started
+        with no domain context, and a call with no domain context pass.
+        """
+        if self._nested or self._started_in is None:
+            return
+        active = _quiet_find_domain()
+        # Two domains can share a name, so they are compared by identity.
+        if active is None or active is self._started_in:
+            return
+        raise TransactionError(
+            f"UnitOfWork started in domain '{self._started_in.name}' cannot "
+            f"{action} while domain '{active.name}' is active. A UnitOfWork "
+            "commits and rolls back under the domain context it started in."
+        )
+
     def rollback(self) -> None:
-        """Roll back all changes and close sessions."""
+        """Roll back all changes and close sessions.
+
+        Raises:
+            InvalidOperationError: If the UnitOfWork is not in progress.
+            TransactionError: If another domain's context is active. Nothing is
+                rolled back, and the UnitOfWork stays in progress.
+        """
         if not self._in_progress:
             raise InvalidOperationError("UnitOfWork is not in progress")
+
+        self._reject_other_domain("roll back")
 
         if self._nested:
             # With no savepoints, a nested UnitOfWork cannot roll back only its
