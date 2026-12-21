@@ -349,7 +349,7 @@ class QuerySet:
             NotImplementedError: A leaf filters a free-form list by element, or
                 a ``uuid.UUID`` field that is not an identifier by text.
             IncorrectUsageError: A leaf runs ``contains`` on a list field with
-                a value that is not a list.
+                a value that is not a list, tuple or ``F`` column reference.
         """
         if isinstance(node, Q):
             for child in node.children:
