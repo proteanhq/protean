@@ -96,19 +96,26 @@ def declared_ids(text: str) -> list[str]:
     return _ids_in(unfenced_lines(text))
 
 
+def _explicit_id(title: str) -> str | None:
+    """Return the id a heading's own trailing attribute list declares, if any."""
+    declared = _ATTR_LIST_ID.search(title)
+    if declared and not title[declared.end() :].strip():
+        return declared.group(1).replace("\\_", "_")
+    return None
+
+
 def _headings(lines: list[str], taken: set[str]) -> list[tuple[str, str]]:
+    titles = [
+        (line, line.lstrip("#").strip()) for line in lines if line.startswith("#")
+    ]
+    explicit = {title: _explicit_id(title) for _, title in titles}
+    # `toc` reserves every explicit heading id before it slugs any heading, so
+    # `## Foo` above `## Renamed {#foo}` publishes `foo_1`.
+    used = set(taken) | {anchor for anchor in explicit.values() if anchor}
     published: list[tuple[str, str]] = []
-    used = set(taken)
-    for line in lines:
-        if not line.startswith("#"):
-            continue
-        title = line.lstrip("#").strip()
-        # A heading's own attribute list sets its anchor in place of the slug.
-        declared = _ATTR_LIST_ID.search(title)
-        if declared and not title[declared.end() :].strip():
-            explicit = declared.group(1).replace("\\_", "_")
-            used.add(explicit)
-            published.append((line, explicit))
+    for line, title in titles:
+        if anchor := explicit[title]:
+            published.append((line, anchor))
             continue
         base = slug(title)
         candidate, repeat = base, 0

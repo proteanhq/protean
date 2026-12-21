@@ -34,6 +34,18 @@ _GUIDE_URL = re.compile(
 _MIGRATION_LINK = re.compile(
     r"\*\*Migration:\*\*\s*\[(?:[^\]\[]|\[[^\]]*\])+\]\(([^)]+)\)"
 )
+_MIGRATION_PARAGRAPH = re.compile(r"\*\*Migration:\*\*(.*?)(?:\n\s*\n|\Z)", re.DOTALL)
+_LINK_TARGET = re.compile(r"\[(?:[^\]\[]|\[[^\]]*\])+\]\(([^)]+)\)")
+
+
+def _migration_urls(text: str) -> list[str]:
+    """Return the target of every link in each `**Migration:**` paragraph of ``text``."""
+    return [
+        url
+        for paragraph in _MIGRATION_PARAGRAPH.findall(text)
+        for url in _LINK_TARGET.findall(paragraph)
+    ]
+
 
 # These phrases describe a break even when the author did not call it one. Code
 # that raises on an input it used to accept is a break. A fragment filed under
@@ -164,9 +176,9 @@ class TestDeclaredBreaksReachTheMigrationGuide:
         assert guides, "no migration guides found"
 
         urls = [
-            (p.name, match.group(1))
+            (p.name, url)
             for p in fragments
-            for match in _MIGRATION_LINK.finditer(p.read_text(encoding="utf-8"))
+            for url in _migration_urls(p.read_text(encoding="utf-8"))
         ]
         broken = []
         for name, url in urls:
@@ -198,6 +210,20 @@ class TestDeclaredBreaksReachTheMigrationGuide:
 )
 def test_a_link_outside_a_guide_anchor_is_refused(url):
     assert _GUIDE_URL.fullmatch(url) is None
+
+
+def test_every_link_of_a_migration_paragraph_is_checked():
+    text = (
+        "Text. (#1)\n\n**Migration:** [First](https://a/#one), "
+        "[`dict[str, int]` keys](https://a/#two)\nand [Third](https://a/#three)\n\n"
+        "[Unrelated](https://a/#four)\n"
+    )
+
+    assert _migration_urls(text) == [
+        "https://a/#one",
+        "https://a/#two",
+        "https://a/#three",
+    ]
 
 
 class TestTheAuditedBreaksAreCovered:
@@ -404,10 +430,16 @@ class TestAnchorsMatchWhatMkdocsPublishes:
     def test_a_fence_closes_only_on_its_own_run(self, page, published):
         assert anchors(page) == rendered_ids(page) == published
 
-    def test_a_heading_id_reserves_its_anchor(self):
-        page = "## Foo {#bar}\n\n## Bar\n"
-
-        assert anchors(page) == rendered_ids(page) == {"bar", "bar_1"}
+    @pytest.mark.parametrize(
+        "page,published",
+        [
+            ("## Foo {#bar}\n\n## Bar\n", {"bar", "bar_1"}),
+            ("## Foo\n\n## Renamed {#foo}\n", {"foo", "foo_1"}),
+        ],
+        ids=["id-first", "id-second"],
+    )
+    def test_a_heading_id_reserves_its_anchor(self, page, published):
+        assert anchors(page) == rendered_ids(page) == published
 
 
 class TestFragmentLinksSurviveAssembly:
