@@ -356,7 +356,7 @@ class TestIndexKeyColumnsOnSqlServer:
         ]
 
 
-class Place(Aggregate, indexes=[Index("window", "city", name="ix_place")]):
+class Place(Aggregate, indexes=[Index("window_opens_at", "city", name="ix_place")]):
     city: String(max_length=None)
     window: ValueObjectField(Window)
 

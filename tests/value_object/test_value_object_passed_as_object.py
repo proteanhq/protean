@@ -8,7 +8,7 @@ import pytest
 
 from protean import Aggregate, Entity, Index, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, Reference, String, field
+from protean.fields import Date, DateTime, HasMany, Reference, String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.outbox import Outbox
 from protean.utils.reflection import attributes
@@ -368,3 +368,38 @@ class TestDeclarationErrors:
         test_domain.init(traverse=False)
 
         assert Parcel(destination=Address(city="Pune")).destination.city == "Pune"
+
+    def test_index_on_a_two_column_value_object_names_both_columns(self, test_domain):
+        class Window(ValueObject):
+            opens_at: DateTime()
+            opens_on: Date()
+
+        class Venue(Aggregate, indexes=[Index("window", "city")]):
+            city: String(max_length=50)
+            window = ValueObjectField(Window)
+
+        test_domain.register(Venue)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "names 'window', a value object field" in str(exc.value)
+        assert "['window_opens_at', 'window_opens_on']" in str(exc.value)
+
+    def test_index_on_one_value_object_column_and_a_field_initializes(
+        self, test_domain
+    ):
+        class Window(ValueObject):
+            opens_at: DateTime()
+            opens_on: Date()
+
+        class Venue(Aggregate, indexes=[Index("window_opens_at", "city")]):
+            city: String(max_length=50)
+            window = ValueObjectField(Window)
+
+        test_domain.register(Venue)
+        test_domain.init(traverse=False)
+
+        assert [index.fields for index in Venue.meta_.indexes] == [
+            ("window_opens_at", "city")
+        ]
