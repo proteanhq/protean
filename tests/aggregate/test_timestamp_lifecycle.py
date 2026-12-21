@@ -16,7 +16,7 @@ from protean import (
     apply,
 )
 from protean.core.entity import invariant
-from protean.exceptions import ValidationError
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import DateTime, HasMany, Identifier, String, timestamp
 from protean.infra.event_store import _aggregate_from_snapshot
 from protean.utils.mixins import handle
@@ -385,19 +385,23 @@ class TestEventSourced:
     def test_the_aggregate_and_its_child_build_without_a_value(self, clock):
         journal = Journal(name="j", steps=[Step(note="n")])
 
-        assert journal.opened_at is None
-        assert journal.changed_at is None
-        assert journal.steps[0].changed_at is None
+        with pytest.raises(IncorrectUsageError):
+            journal.opened_at
+        with pytest.raises(IncorrectUsageError):
+            journal.changed_at
+        with pytest.raises(IncorrectUsageError):
+            journal.steps[0].changed_at
 
-    def test_a_passed_none_leaves_the_fields_unset(self, clock):
-        journal = Journal(name="j", opened_at=None, steps=[Step(changed_at=None)])
+    def test_a_passed_none_raises(self, clock):
+        with pytest.raises(TypeError, match="opened_at"):
+            Journal(name="j", opened_at=None)
+        with pytest.raises(TypeError, match="changed_at"):
+            Step(note="n", changed_at=None)
 
-        assert journal.opened_at is None
-        assert journal.steps[0].changed_at is None
-
-    def test_a_save_raises_a_fact_event_with_the_unset_roles(self, test_domain, clock):
+    def test_a_save_raises_a_fact_event_with_the_event_times(self, test_domain, clock):
         ledger = Ledger(name="l", entries=[Entry(note="n")])
         ledger.raise_(LedgerOpened(ledger_id=ledger.id, name="l"))
+        opened_time = ledger._events[-1]._metadata.headers.time
 
         test_domain.repository_for(Ledger).add(ledger)
 
@@ -405,13 +409,16 @@ class TestEventSourced:
         facts = test_domain.event_store.read(f"{category}-fact-{ledger.id}")
         assert len(facts) == 1
         fact = facts[0].to_domain_object()
-        assert fact.opened_at is None
+        assert fact.opened_at == opened_time
+        # The constructor added the entry outside an ``@apply`` handler, so
+        # no event set its time.
         assert len(fact.entries) == 1
         assert fact.entries[0].changed_at is None
 
-    def test_a_snapshot_rebuilds_with_the_unset_roles(self, test_domain, clock):
-        journal = Journal(name="j", steps=[Step(note="n")])
+    def test_a_snapshot_rebuilds_with_the_event_times(self, test_domain, clock):
+        journal = Journal(name="j")
         journal.raise_(JournalOpened(journal_id=journal.id, name="j"))
+        opened_time = journal._events[-1]._metadata.headers.time
         test_domain.repository_for(Journal).add(journal)
         test_domain.create_snapshot(Journal, journal.id)
 
@@ -426,7 +433,8 @@ class TestEventSourced:
 
         assert rebuilt is not None
         assert rebuilt.name == "j"
-        assert rebuilt.opened_at is None
+        assert rebuilt.opened_at == opened_time
+        assert rebuilt.changed_at == opened_time
 
 
 class TestMessageRebuild:

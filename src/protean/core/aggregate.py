@@ -21,13 +21,16 @@ from pydantic import ValidationError as PydanticValidationError
 from protean._deprecation import warn_deprecated
 from protean.core.entity import (
     BaseEntity,
+    _ApplyRun,
     _bind_reference_shadows,
     _EntitySnapshot,
     _EntityState,
     _restore_entities,
+    _rewind_stamps,
     _snapshot_entity,
     _snapshot_entity_trees,
-    applying_aggregate,
+    _stamp_mark,
+    applying,
 )
 from protean.core.event import BaseEvent
 from protean.core.index import reject_raw_indexes
@@ -515,6 +518,12 @@ class BaseAggregate(BaseEntity):
 
         ``applying_aggregate`` holds this aggregate while the handlers run, and
         gets its previous value back when they return or raise.
+
+        Before the handlers run, each ``on="save"`` field takes the event's
+        ``headers.time``, and each ``on="create"`` field that holds no value
+        takes it too. An event whose ``headers.time`` is ``None`` sets no
+        time. A handler may assign either field from the event, and its value
+        stays.
         """
         event_name = fqn(event.__class__)
 
@@ -524,12 +533,19 @@ class BaseAggregate(BaseEntity):
                 f"in `{self.__class__.__name__}`"
             )
 
-        token = applying_aggregate.set(self)
-        try:
+        time = event._metadata.headers.time
+        if time is not None:
+            # A direct write skips the time-role refusal. The ``atomic_change``
+            # block around a live write restores ``__dict__`` when a check fails.
+            for name in time_role_fields(type(self), "save"):
+                self.__dict__[name] = time
+            for name in time_role_fields(type(self), "create"):
+                if self.__dict__.get(name) is None:
+                    self.__dict__[name] = time
+
+        with applying(self, time):
             for fn in self._projections[event_name]:
                 fn(self, event)
-        finally:
-            applying_aggregate.reset(token)
 
     def _apply(self, event: Any) -> None:
         """Apply ``event`` during replay and increment ``_version`` by one.
@@ -1079,11 +1095,13 @@ class atomic_change:
         self._entity_snapshots: list[_EntitySnapshot] = []
         self._event_mark: tuple[int, int, int] = (0, 0, 0)
         self._checks_were_disabled = False
+        self._stamps: tuple[_ApplyRun, dict[int, Any]] | None = None
 
     def __enter__(self) -> None:
         if self._run_precheck:
             self.aggregate._precheck()
         self._entity_snapshots = self._take_snapshots()
+        self._stamps = _stamp_mark()
         self.aggregate._atomic_snapshots.append(self._entity_snapshots)
         self._event_mark = self.aggregate._event_mark()
         # An enclosing block, such as the one around an ``@apply`` handler
@@ -1119,6 +1137,7 @@ class atomic_change:
             self.aggregate._postcheck()
         except BaseException:
             _restore_entities(self._entity_snapshots)
+            _rewind_stamps(self._stamps)
             # Events raised inside the block describe changes that were just
             # undone, so they go too.
             self.aggregate._rewind_events(self._event_mark)
@@ -1281,6 +1300,7 @@ class _pre_persist_change(atomic_change):
             self.aggregate._atomic_snapshots.pop()
             self.aggregate._disable_invariant_checks = self._checks_were_disabled
             _restore_entities(self._entity_snapshots)
+            _rewind_stamps(self._stamps)
             self.aggregate._rewind_events(self._event_mark)
             # A location the hook set on its own error is more specific.
             if isinstance(exc_val, ValidationError) and exc_val.location is None:

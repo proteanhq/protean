@@ -8,6 +8,7 @@ from collections.abc import Iterator, Mapping
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from protean.core.entity import unset_time_roles
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -131,6 +132,41 @@ def _log_snapshot_discarded(
     )
 
 
+def _rebuild_snapshot(
+    part_of: type[BaseAggregate], data: Mapping[str, Any]
+) -> BaseAggregate:
+    """Build the aggregate a stored snapshot holds.
+
+    Raises:
+        ValidationError: The data no longer validates, or it holds no value
+            for a time field of the aggregate or of a child entity.
+    """
+    # The check runs first, because an invariant that reads a missing time
+    # during construction raises ``IncorrectUsageError``.
+    unset = unset_time_roles(part_of, data)
+    if unset:
+        raise ValidationError(
+            {name: ["has no value in the snapshot"] for name in unset}
+        )
+    return part_of._rebuild_from_values(**data)
+
+
+def _apply_after_snapshot(
+    aggregate: BaseAggregate, event_stream: deque[RawMessage]
+) -> None:
+    """Apply the events of ``event_stream`` to ``aggregate`` with invariant checks off, as ``from_events`` does.
+
+    The checks get their previous setting back afterwards.
+    """
+    previous = aggregate._disable_invariant_checks
+    aggregate._disable_invariant_checks = True
+    try:
+        for event_message in event_stream:
+            aggregate._apply(Message.deserialize(event_message).to_domain_object())
+    finally:
+        aggregate._disable_invariant_checks = previous
+
+
 def _aggregate_from_snapshot(
     service: EventStore,
     part_of: type[BaseAggregate],
@@ -155,7 +191,7 @@ def _aggregate_from_snapshot(
         return None
 
     try:
-        aggregate = part_of._rebuild_from_values(**snapshot_data)
+        aggregate = _rebuild_snapshot(part_of, snapshot_data)
     except ValidationError as exc:
         _log_snapshot_discarded(part_of, identifier, exc)
         return None
@@ -168,9 +204,7 @@ def _aggregate_from_snapshot(
             max_rows=remaining,
         )
         _check_not_pruned(part_of, stream, event_stream, aggregate._version + 1)
-        for event_message in event_stream:
-            event = Message.deserialize(event_message).to_domain_object()
-            aggregate._apply(event)
+        _apply_after_snapshot(aggregate, event_stream)
     return aggregate
 
 
@@ -742,9 +776,7 @@ class EventStore:
 
         if snapshot_message:
             try:
-                aggregate = part_of._rebuild_from_values(
-                    **(snapshot_message["data"] or {})
-                )
+                aggregate = _rebuild_snapshot(part_of, snapshot_message["data"] or {})
             except ValidationError as exc:
                 # The snapshot predates the current schema (a field was
                 # renamed, removed, or newly required), so it no longer
@@ -762,9 +794,7 @@ class EventStore:
                     stream, start_position=aggregate._version + 1
                 )
                 _check_not_pruned(part_of, stream, event_stream, aggregate._version + 1)
-                for event_message in event_stream:
-                    event = Message.deserialize(event_message).to_domain_object()
-                    aggregate._apply(event)
+                _apply_after_snapshot(aggregate, event_stream)
 
         if aggregate is None:
             stream = f"{part_of.meta_.stream_category}-{identifier}"

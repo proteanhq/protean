@@ -249,6 +249,9 @@ the system clock.
 
 **Fill and refresh**
 
+These rules hold outside event sourcing. An event-sourced aggregate follows
+the rules under **Event-sourced aggregates** below.
+
 - The constructor fills each `timestamp()` field the caller passes no value
   for. All the fields of one object take one clock reading, so a new `Order`
   holds equal `placed_at` and `updated_at` values.
@@ -276,9 +279,41 @@ the system clock.
   the data, so the object and the cached data hold the same time.
 - A process manager fills both roles when it starts. Each transition sets the
   `on="save"` fields again.
-- On an event-sourced aggregate and its entities, Protean sets no value, and
-  the object builds without one. A passed `None` leaves the field unset too.
-  The aggregate's fact event and snapshot carry `None` for an unset field.
+
+**Event-sourced aggregates**
+
+On an event-sourced aggregate and its entities, the value comes from the
+applied event's `_metadata.headers.time`. A replay of the stored events sets
+the same values, whatever the clock reads at the replay.
+
+- Before an `@apply` method runs, Protean sets the aggregate's `on="save"`
+  fields to the event time. It sets an `on="create"` field only when the
+  field has no value yet.
+- A child that the method adds with `add_<field>()` or assigns to a `HasOne`
+  field takes the event time in its unset `on="create"` fields and in its
+  `on="save"` fields. A child added below another child takes it too.
+- When the method assigns a field of an existing child, the child's
+  `on="save"` fields take the event time. Other children keep their time.
+  A change to a child below the child moves the times of that lower child
+  only.
+- A child built with `from_value_object()` takes no time from the value
+  object. The event that adds it sets its time.
+- A value the method assigns to a time field wins over the event time.
+- The constructor raises `TypeError` for a time field, with a value or with
+  `None`. The rule holds for `init=False` fields and for children built
+  inside an `@apply` method.
+- An assignment to a time field outside an `@apply` method raises
+  `IncorrectUsageError`, and the field keeps its value. A `frozen=True` field
+  raises the same error.
+- A read of a time field that holds no value raises `IncorrectUsageError`.
+  The field holds no value before the first event, and on a child that no
+  `@apply` method added. `getattr()` with a default and `hasattr()` raise
+  it too. `to_dict()`,
+  `deepcopy`, `repr()` and `==` work on the unset field.
+- A fact event copies the time fields as the aggregate holds them at save.
+- A snapshot load keeps the stored times. When a snapshot holds no value for
+  a time field of the aggregate or a child, the repository discards the
+  snapshot and replays the events.
 
 **Arguments**
 
