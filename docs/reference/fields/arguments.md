@@ -67,7 +67,7 @@ ValidationError: {'email': ['is required']}
 An aggregate, an entity and a projection each have one identifier. When the
 class declares none, Protean adds a field named `id` as its identifier. Protean
 adds no `id` to a class that passes `abstract=True` in its class statement, as
-in `class Base(BaseProjection, abstract=True)`, or to an aggregate or entity
+in `class Base(Projection, abstract=True)`, or to an aggregate or entity
 declared with `auto_add_id_field=False`.
 
 A field named `id` on an aggregate, an entity or a projection is always the
