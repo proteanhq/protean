@@ -70,7 +70,7 @@ domain-specific section of message metadata:
             "version": 1,
             "sequence_id": "0.1",
             "correlation_id": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6",
-            "causation_id": "myapp::order:command-abc123"
+            "causation_id": "7c2f9e4a-1b3d-4e5f-8a6b-9c0d1e2f3a4b"
         }
     }
 }
@@ -113,9 +113,9 @@ Protean maintains two distinct tracing layers:
 
 Both layers carry the `correlation_id`. It identifies the same business
 operation whether you're looking at Protean's domain metadata or a W3C trace.
-`causation_id`, however, is domain-layer only because Protean's message IDs
-(like `"myapp::order-abc123-0.1"`) are intentionally human-readable and cannot
-fit in W3C's 16-hex-char `parent_id` format.
+`causation_id` stays in the domain layer. It holds a Protean message ID, such
+as the event ID `"myapp::order-abc123-0.1"` or a command's 36-character UUID4.
+Neither format fits W3C's 16-hex-char `parent_id`.
 
 ## Using Trace IDs in the Test DSL
 
@@ -207,10 +207,10 @@ The default tree view reconstructs the parent-child causation relationships and
 displays them as an indented tree:
 
 ```
-CMD App.PlaceOrder.v1 (myapp::order:command-abc123-0) @ 2026-02-22 10:30:00
-├── EVT App.OrderPlaced.v1 (myapp::order-abc123-0) @ 2026-02-22 10:30:00
-│   └── CMD App.ReserveInventory.v1 (myapp::inventory:command-inv456-0) @ 2026-02-22 10:30:01
-│       └── EVT App.InventoryReserved.v1 (myapp::inventory-inv456-0) @ 2026-02-22 10:30:02
+CMD App.PlaceOrder.v1 (7c2f9e4a-1b3d-4e5f-8a6b-9c0d1e2f3a4b) @ 2026-02-22 10:30:00
+├── EVT App.OrderPlaced.v1 (myapp::order-abc123-0.1) @ 2026-02-22 10:30:00
+│   └── CMD App.ReserveInventory.v1 (3e8d1c6b-5a4f-4b2e-9d7c-0f1a2b3c4d5e) @ 2026-02-22 10:30:01
+│       └── EVT App.InventoryReserved.v1 (myapp::inventory-inv456-0.1) @ 2026-02-22 10:30:02
 
 Causation tree: 4 message(s) for correlation ID 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6'
 ```

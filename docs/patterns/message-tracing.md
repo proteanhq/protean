@@ -82,9 +82,9 @@ The `correlation_id` is a flexible string, not strictly a UUID. It can be:
 This flexibility lets you integrate with existing infrastructure without
 reformatting IDs.
 
-The `causation_id` is always a Protean message ID (e.g.,
-`myapp::order-abc123-0.1`), which is intentionally human-readable for
-debugging.
+The `causation_id` holds the ID of the message that caused this one. An event
+ID names its stream and version (`myapp::order-abc123-0.1`). A command ID is a
+UUID4 (`3f2b8c1e-7d4a-4e6b-9c5f-1a2b3c4d5e6f`).
 
 ### Separation from W3C TraceParent
 
@@ -100,9 +100,9 @@ domain-level `correlation_id` and `causation_id` serve a different purpose:
 | **Required** | Always present | Optional integration |
 
 Both layers carry the `correlation_id`. It identifies the same operation. But
-you cannot store `causation_id` in `TraceParent.parent_id`, because Protean's
-message IDs are human-readable strings and `TraceParent.parent_id` takes a
-16-hex-char span ID.
+you cannot store `causation_id` in `TraceParent.parent_id`. A Protean message
+ID is a stream-based string or a 36-character UUID4, and
+`TraceParent.parent_id` takes a 16-hex-char span ID.
 
 ## Protean's Implementation
 
@@ -171,10 +171,10 @@ protean events trace "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6" --flat
 The tree view reconstructs parent-child relationships from `causation_id` links:
 
 ```
-CMD App.PlaceOrder.v1 (myapp::order:command-abc123-0) @ 2026-02-22 10:30:00
-├── EVT App.OrderPlaced.v1 (myapp::order-abc123-0) @ 2026-02-22 10:30:00
-│   └── CMD App.ReserveInventory.v1 (myapp::inventory:command-inv456-0) @ 2026-02-22 10:30:01
-│       └── EVT App.InventoryReserved.v1 (myapp::inventory-inv456-0) @ 2026-02-22 10:30:02
+CMD App.PlaceOrder.v1 (7c2f9e4a-1b3d-4e5f-8a6b-9c0d1e2f3a4b) @ 2026-02-22 10:30:00
+├── EVT App.OrderPlaced.v1 (myapp::order-abc123-0.1) @ 2026-02-22 10:30:00
+│   └── CMD App.ReserveInventory.v1 (3e8d1c6b-5a4f-4b2e-9d7c-0f1a2b3c4d5e) @ 2026-02-22 10:30:01
+│       └── EVT App.InventoryReserved.v1 (myapp::inventory-inv456-0.1) @ 2026-02-22 10:30:02
 ```
 
 ## When to Use External Correlation IDs

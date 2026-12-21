@@ -173,7 +173,8 @@ class _CommandLineage(NamedTuple):
     deadline: datetime | None
 
 
-def _command_identifier(command: BaseCommand) -> Any:
+def _stream_identifier(command: BaseCommand) -> Any:
+    """Return the identity value that names the command's stream, or a fresh UUID4."""
     identity_field = id_field(command)
     if identity_field is not None and identity_field.field_name is not None:
         return getattr(command, identity_field.field_name)
@@ -348,7 +349,7 @@ class CommandProcessor:
         with tracer.start_as_current_span("protean.command.enrich") as span:
             span.set_attribute("protean.command.type", command.__class__.__type__)
 
-            identifier = _command_identifier(command)
+            identifier = _stream_identifier(command)
 
             stream = (
                 f"{command.meta_.part_of.meta_.stream_category}:command-{identifier}"
@@ -370,7 +371,7 @@ class CommandProcessor:
             traceparent = inject_traceparent_from_context()
 
             headers = MessageHeaders(
-                id=identifier,
+                id=str(uuid4()),
                 type=command.__class__.__type__,
                 stream=stream,
                 time=command._metadata.headers.time

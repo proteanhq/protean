@@ -192,7 +192,7 @@ class TestCausationChainViaEventHandler:
             assert msg.metadata.domain.causation_id is not None
 
     @pytest.mark.eventstore
-    def test_chained_events_causation_points_to_root_command(
+    def test_each_chained_event_names_the_command_that_raised_it(
         self, test_domain, order_id
     ):
         test_domain.process(
@@ -201,15 +201,15 @@ class TestCausationChainViaEventHandler:
         )
 
         command_messages = _read_commands(test_domain, order_id)
-        root_cmd_id = command_messages[0].metadata.headers.id
+        assert len(command_messages) == 2
+        root_cmd_id, confirm_cmd_id = (m.metadata.headers.id for m in command_messages)
+        assert root_cmd_id != confirm_cmd_id
 
         event_messages = _read_events(test_domain, order_id)
-        assert len(event_messages) >= 2
+        assert len(event_messages) == 2
 
         assert event_messages[0].metadata.domain.causation_id == root_cmd_id
-
-        # In the sync path, the root command also causes OrderConfirmed.
-        assert event_messages[1].metadata.domain.causation_id == root_cmd_id
+        assert event_messages[1].metadata.domain.causation_id == confirm_cmd_id
 
     @pytest.mark.eventstore
     def test_chained_auto_correlation_id_propagates(self, test_domain, order_id):

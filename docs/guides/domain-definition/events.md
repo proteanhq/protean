@@ -197,7 +197,7 @@ Sample metadata from an event:
         "expected_version": null,
         "priority": 0,
         "correlation_id": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6",
-        "causation_id": "test::user:command-411b2ceb-9513-45d7-9e03-bbc0846fae93"
+        "causation_id": "5d2e8f1a-3c4b-4a6e-9f7d-1b2c3d4e5f60"
     },
     "event_store": null,
     "extensions": {}

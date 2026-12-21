@@ -220,7 +220,14 @@ class TestCommandProcessSpan:
             span_exporter.get_finished_spans(), "protean.command.process"
         )
         assert process_span.attributes["protean.command.type"] == OpenAccount.__type__
-        assert process_span.attributes["protean.command.id"] == acct_id
+        stored = test_domain.event_store.read_last_message(
+            f"{Account.meta_.stream_category}:command-{acct_id}"
+        )
+        assert stored is not None
+        assert (
+            process_span.attributes["protean.command.id"] == stored.metadata.headers.id
+        )
+        assert process_span.attributes["protean.command.id"] != acct_id
         assert process_span.attributes["protean.stream"] != ""
         assert process_span.attributes["protean.correlation_id"] != ""
 

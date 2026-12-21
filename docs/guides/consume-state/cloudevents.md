@@ -59,7 +59,7 @@ the event was raised outside a command handler, so it has no
 | CloudEvents | Derived from | Notes |
 |---|---|---|
 | `specversion` | Literal `"1.0"` | Always CloudEvents v1.0 |
-| `id` | `metadata.headers.id` | Protean's composite message ID |
+| `id` | `metadata.headers.id` | Protean's message ID. An event from an event-sourced aggregate gets `<stream>-<version>`. An event from any other aggregate gets `<stream>-<version>.<event_number>`. An event built from metadata that already holds an id keeps that id. A command gets a UUID4. |
 | `type` | `metadata.headers.type` | Protean format `Domain.Event.v1`, valid per spec |
 | `source` | `source_uri` config or domain name | See [Configuring source](#configuring-source) |
 
