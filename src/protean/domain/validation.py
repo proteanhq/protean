@@ -20,6 +20,7 @@ from protean.exceptions import (
     NotSupportedError,
 )
 from protean.fields import HasMany, HasOne
+from protean.fields.embedded import stored_columns
 from protean.fields.ir_mapping import unwrap_type
 from protean.fields.spec import _UNSET
 from protean.ir.diagnostics import DiagnosticCode
@@ -28,6 +29,7 @@ from protean.utils.class_form import HELD_BY, is_exempt_from_holding
 from protean.utils.reflection import (
     _field_attributes,
     declared_fields,
+    fields,
     has_fields,
     value_object_fields,
 )
@@ -884,19 +886,57 @@ def _under_root(cls: type, root: Path) -> bool:
 def _refuse_stored_column_clash(element_cls: type) -> None:
     """Raise when a value object field stores a column that another field stores.
 
+    Two fields of one value object that store one column also raise, and so
+    does a column named after an internal field such as ``_version``.
+
     Raises:
         IncorrectUsageError: Naming the column and both fields.
     """
     # A ``Reference`` may share its link column with a declared field on
     # purpose, so only a clash that involves a value object field raises.
     embedded = value_object_fields(element_cls)
-    owners: dict[str, str] = {}
-    for field_name, field_obj in declared_fields(element_cls).items():
-        for column in _field_attributes(field_obj):
-            other = owners.setdefault(column, field_name)
-            if other != field_name and (field_name in embedded or other in embedded):
-                raise IncorrectUsageError(
-                    f"Fields `{other}` and `{field_name}` of "
-                    f"`{element_cls.__name__}` both store a column named "
-                    f"`{column}`. Rename one of the fields."
-                )
+    owners: dict[str, tuple[str, str | None]] = {}
+    for field_name, field_obj in fields(element_cls).items():
+        for column, inner_name in _stored_by(field_obj, field_name in embedded):
+            owner = (field_name, inner_name)
+            other = owners.setdefault(column, owner)
+            if other != owner:
+                _refuse_shared_column(element_cls, column, other, owner, embedded)
+
+
+def _stored_by(field_obj: Any, is_embedded: bool) -> list[tuple[str, str | None]]:
+    """Return each column the field stores, with the inner field that stores it."""
+    if not is_embedded:
+        return [(column, None) for column in _field_attributes(field_obj)]
+    # ``_field_attributes`` keys by column, so two inner fields that store one
+    # column would collapse into one entry there.
+    return [
+        (column.attribute_name, inner_name)
+        for inner_name, column in stored_columns(field_obj).items()
+        if column.attribute_name is not None
+    ]
+
+
+def _refuse_shared_column(
+    element_cls: type,
+    column: str,
+    first: tuple[str, str | None],
+    second: tuple[str, str | None],
+    embedded: dict[str, Any],
+) -> None:
+    """Raise when two owners of ``column`` include a value object field."""
+    (first_field, first_inner), (second_field, second_inner) = first, second
+    if first_field == second_field:
+        raise IncorrectUsageError(
+            f"Fields `{first_inner}` and `{second_inner}` of the value "
+            f"object in `{element_cls.__name__}.{second_field}` both store "
+            f"a column named `{column}`. Give them distinct "
+            f"`referenced_as` names."
+        )
+    if first_field in embedded or second_field in embedded:
+        raise IncorrectUsageError(
+            f"Fields `{first_field}` and `{second_field}` of "
+            f"`{element_cls.__name__}` both store a column named "
+            f"`{column}`. Rename one of the fields, or change the "
+            f"column name with `referenced_as`."
+        )

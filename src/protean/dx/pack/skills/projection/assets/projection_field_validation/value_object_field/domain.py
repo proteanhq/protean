@@ -1,4 +1,4 @@
-"""Hold a value object field in a projection, which flattens it into shadow fields.
+"""Hold a value object field in a projection, passed and read as one object.
 
 The sibling folders show the fields a projection rejects.
 

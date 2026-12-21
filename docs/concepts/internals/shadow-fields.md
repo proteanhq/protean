@@ -5,8 +5,9 @@ records *shadow fields*: the flat column names that the database stores for
 that field.
 
 A `Reference` keeps its link value on the instance, and you can read and write it. A value object
-field keeps only the value object on the instance. Its column names exist only
-in the database model.
+field keeps only the value object on the instance. Its column names appear in
+`attributes()`, in repository filters and in the stored record, and the instance
+holds no attribute under a column name.
 
 ---
 
@@ -161,9 +162,10 @@ from its columns. It passes them to the entity as a dict:
 SELECT * FROM customers → {billing_address_street: "123 Main", ...} → Customer(billing_address={"street": "123 Main", ...})
 ```
 
-When every column is empty, a `ValueObject` field and an optional annotation
-load as `None`. A required annotation such as `phone: Phone` loads a `Phone`
-whose fields are `None`.
+When every column is empty, a `ValueObject` field loads as `None`. An
+annotation whose type accepts `None`, such as `phone: Phone | None`, also loads
+as `None`. An annotation whose type refuses `None`, such as `phone: Phone`,
+loads a `Phone` whose fields are `None`, with or without a default.
 
 Repository filters use the column names, as in
 `filter(billing_address_city="NYC")`.

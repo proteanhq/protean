@@ -101,6 +101,20 @@ class TestConstructor:
             "return_address_city": ["Pass return_address=Address(...) instead"]
         }
 
+    def test_flattened_keyword_beside_the_value_object_on_a_child_entity_raises(
+        self,
+    ):
+        with pytest.raises(ValidationError) as exc:
+            OrderLine(
+                sku="A1",
+                return_address=Address(city="Pune"),
+                return_address_city="Goa",
+            )
+
+        assert exc.value.messages == {
+            "return_address_city": ["Pass return_address=Address(...) instead"]
+        }
+
     def test_declared_field_that_starts_with_a_value_object_name_is_accepted(self):
         order = Order(
             shipping_address=Address(city="Pune"), shipping_address_note="Gate 2"
@@ -121,10 +135,9 @@ class TestConstructor:
         with pytest.raises(ValidationError) as exc:
             Order(shipping_address_zzz="Pune")
 
-        assert list(exc.value.messages) == ["shipping_address_zzz"]
-        assert exc.value.messages["shipping_address_zzz"] != [
-            "Pass shipping_address=Address(...) instead"
-        ]
+        assert exc.value.messages == {
+            "shipping_address_zzz": ["Extra inputs are not permitted"]
+        }
 
     def test_reference_link_keyword_is_accepted(self):
         comment = Comment(text="First", post_id="p-1")
@@ -138,6 +151,12 @@ class TestAttributeAccess:
 
         with pytest.raises(AttributeError):
             customer.billing_address_city
+
+    def test_reading_a_flattened_name_of_an_annotated_value_object_raises(self):
+        order = Order(shipping_address=Address(city="Pune"))
+
+        with pytest.raises(AttributeError):
+            order.shipping_address_city
 
     def test_reading_a_flattened_name_on_a_loaded_element_raises(self, test_domain):
         repo = test_domain.repository_for(Customer)
@@ -162,6 +181,24 @@ class TestAttributeAccess:
         }
         assert order.shipping_address == Address(city="Pune")
         assert not order._state.is_changed
+
+    def test_child_filter_on_a_flattened_name_raises(self):
+        order = Order(lines=[OrderLine(sku="A1", return_address=Address(city="B"))])
+
+        with pytest.raises(AttributeError):
+            order.filter_lines(return_address_city="B")
+
+    def test_child_filter_on_the_value_object_finds_the_child(self):
+        order = Order(
+            lines=[
+                OrderLine(sku="A1", return_address=Address(city="B")),
+                OrderLine(sku="A2", return_address=Address(city="C")),
+            ]
+        )
+
+        found = order.get_one_from_lines(return_address=Address(city="B"))
+
+        assert found.sku == "A1"
 
     def test_assigning_a_declared_field_with_a_value_object_prefix_works(self):
         order = Order(shipping_address=Address(city="Pune"))
@@ -215,6 +252,23 @@ class TestStoredColumns:
         loaded = repo.get(order.id)
 
         assert loaded.lines[0].return_address == Address(city="Pune")
+
+    @pytest.mark.parametrize(
+        ("element_cls", "field_name"),
+        [(Order, "shipping_address"), (Customer, "billing_address")],
+    )
+    def test_sort_on_a_column(self, test_domain, element_cls, field_name):
+        repo = test_domain.repository_for(element_cls)
+        for city in ("Pune", "Agra", "Delhi"):
+            repo.add(element_cls(**{field_name: Address(city=city)}))
+
+        results = repo.query.order_by(f"{field_name}_city").all()
+
+        assert [getattr(item, field_name).city for item in results] == [
+            "Agra",
+            "Delhi",
+            "Pune",
+        ]
 
     def test_annotated_value_object_writes_its_columns(self, test_domain):
         order = Order(shipping_address=Address(city="Pune"))
@@ -359,6 +413,18 @@ class TestDeclarationErrors:
             " has no column of its own. Name its columns instead:"
             " ['destination_city', 'destination_country']."
         )
+
+    def test_index_that_includes_a_value_object_field_raises(self, test_domain):
+        class Parcel(Aggregate, indexes=[Index("code", include=("destination",))]):
+            code: String(max_length=10)
+            destination: Address | None = None
+
+        test_domain.register(Parcel)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "names 'destination', a value object field" in str(exc.value)
 
     def test_index_on_a_value_object_column_initializes(self, test_domain):
         class Parcel(Aggregate, indexes=[Index("destination_city")]):

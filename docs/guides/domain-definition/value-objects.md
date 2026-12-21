@@ -196,8 +196,8 @@ Build a nested value object and pass it in:
 --8<-- "guides/domain-definition/value-objects/002/domain.py:nested"
 ```
 
-The column names exist only in the database. The aggregate takes a value
-object or a dict of its fields, and has no attribute for a column name. A keyword or an
+The aggregate takes a value object or a dict of its fields, and has no
+attribute for a column name. A keyword or an
 assignment such as `address_city="Springfield"` raises a `ValidationError` that
 says to pass `address=Address(...)` instead. Repository filters still use the
 column names, as in `filter(address_city="Springfield")`.

@@ -3,7 +3,7 @@
 from abc import abstractmethod
 from collections.abc import Callable, Mapping
 from functools import partial
-from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, get_args, override
 
 from protean.core.index import validate_model_indexes
 from protean.core.queryset import Record
@@ -303,12 +303,14 @@ def value_object_from_columns(
 def loads_empty_as_none(field_obj: Any) -> bool:
     """Return whether a value object whose columns are all ``None`` loads as ``None``.
 
-    A ``ValueObject`` field and an optional annotation load as ``None``. A
-    required annotation such as ``phone: Phone`` loads a value object whose
-    fields are ``None``.
+    A ``ValueObject`` field and an annotation whose type accepts ``None``, such
+    as ``phone: Phone | None``, load as ``None``. An annotation whose type
+    refuses ``None``, such as ``phone: Phone`` with or without a default, loads
+    a value object whose fields are ``None``.
     """
-    # The annotation's type refuses ``None``, so loading ``None`` would raise.
-    return isinstance(field_obj, ValueObject) or not field_obj.required
+    if isinstance(field_obj, ValueObject):
+        return True
+    return type(None) in get_args(field_obj._python_type)
 
 
 def check_target_takes_database_model(

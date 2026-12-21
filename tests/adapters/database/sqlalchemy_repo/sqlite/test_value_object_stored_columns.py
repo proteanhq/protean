@@ -1,10 +1,12 @@
 """Both value object field forms store one column per inner field on SQLite."""
 
+from typing import Any
+
 import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import String, field
+from protean.fields import Float, String, field
 from protean.fields import ValueObject as ValueObjectField
 from tests.shared import provider_adapter
 
@@ -21,6 +23,21 @@ class Email(ValueObject):
 class Phone(ValueObject):
     country_code: String(max_length=4)
     number: String(max_length=15)
+
+
+class Point(ValueObject):
+    x: Float()
+    y: Float(default=5.0)
+
+
+class Pin(ValueObject):
+    label: String(max_length=20)
+    point: Point | None = None
+
+
+class Tag(ValueObject):
+    label: String(max_length=20)
+    meta: dict[str, Any] | None = None
 
 
 class Shipment(Aggregate):
@@ -40,12 +57,20 @@ class Contact(Aggregate):
     phone: Phone = field(unique=True)
 
 
-_ELEMENTS = (Shipment, Account, Member, Contact)
+class Map(Aggregate):
+    pin = ValueObjectField(Pin, unique=True)
+
+
+class Badge(Aggregate):
+    tag = ValueObjectField(Tag, unique=True)
+
+
+_ELEMENTS = (Shipment, Account, Member, Contact, Map, Badge)
 
 
 @pytest.fixture
 def sqlite_domain(test_domain):
-    for element_cls in (Address, Email, Phone, *_ELEMENTS):
+    for element_cls in (Address, Email, Phone, Point, Pin, Tag, *_ELEMENTS):
         test_domain.register(element_cls)
     test_domain.init(traverse=False)
     provider = provider_adapter(test_domain, "default")
@@ -158,3 +183,35 @@ class TestUnique:
             repo.add(Contact(phone=Phone(number="12345")))
 
         assert list(exc.value.messages) == ["phone"]
+
+    def test_equal_nested_value_objects_clash(self, sqlite_domain):
+        repo = sqlite_domain.repository_for(Map)
+        repo.add(Map(pin=Pin(label="home", point=Point(x=1.0, y=5.0))))
+
+        with pytest.raises(ValidationError) as exc:
+            repo.add(Map(pin=Pin(label="home", point=Point(x=1.0))))
+
+        assert list(exc.value.messages) == ["pin"]
+
+    def test_different_nested_value_objects_are_distinct(self, sqlite_domain):
+        repo = sqlite_domain.repository_for(Map)
+        repo.add(Map(pin=Pin(label="home", point=Point(x=1.0))))
+        repo.add(Map(pin=Pin(label="home", point=Point(x=2.0))))
+
+        assert len(repo.query.all()) == 2
+
+    def test_equal_dict_values_clash(self, sqlite_domain):
+        repo = sqlite_domain.repository_for(Badge)
+        repo.add(Badge(tag=Tag(label="a", meta={"k": 1, "j": 2})))
+
+        with pytest.raises(ValidationError) as exc:
+            repo.add(Badge(tag=Tag(label="a", meta={"j": 2, "k": 1})))
+
+        assert list(exc.value.messages) == ["tag"]
+
+    def test_different_dict_values_are_distinct(self, sqlite_domain):
+        repo = sqlite_domain.repository_for(Badge)
+        repo.add(Badge(tag=Tag(label="a", meta={"k": 1})))
+        repo.add(Badge(tag=Tag(label="a", meta={"k": 2})))
+
+        assert len(repo.query.all()) == 2

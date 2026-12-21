@@ -238,6 +238,21 @@ class TestEmailVOEmbedding:
         assert user.email == Email.from_address("john.doe@gmail.com")
         assert not user._state.is_changed
 
+    def test_that_a_rejected_assignment_leaves_the_stored_value(self, test_domain):
+        repo = test_domain.repository_for(User)
+        user = User(email=Email.from_address("john.doe@gmail.com"), name="John Doe")
+        repo.add(user)
+        loaded = repo.get(user.id)
+
+        with pytest.raises(ValidationError) as exc:
+            loaded.email_address = "changed@b.c"
+        repo.add(loaded)
+
+        assert exc.value.messages == {
+            "email_address": ["Pass email=Email(...) instead"]
+        }
+        assert repo.get(user.id).email.address == "john.doe@gmail.com"
+
     def test_that_reading_a_flattened_name_raises(self):
         user = User(email=Email.from_address("john.doe@gmail.com"))
 

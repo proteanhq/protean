@@ -33,7 +33,8 @@ def test_declared_field_that_matches_a_column_raises(test_domain):
 
     assert str(exc.value) == (
         "Fields `shipping_address` and `shipping_address_city` of `Order` both"
-        " store a column named `shipping_address_city`. Rename one of the fields."
+        " store a column named `shipping_address_city`. Rename one of the fields,"
+        " or change the column name with `referenced_as`."
     )
 
 
@@ -79,7 +80,8 @@ def test_two_value_object_fields_that_store_one_column_raise(test_domain):
 
     assert str(exc.value) == (
         "Fields `home` and `home_address` of `Store` both store a column named"
-        " `home_address_city`. Rename one of the fields."
+        " `home_address_city`. Rename one of the fields, or change the column"
+        " name with `referenced_as`."
     )
 
 
@@ -116,6 +118,44 @@ def test_clash_on_a_projection_raises(test_domain):
         test_domain.init(traverse=False)
 
     assert "`OrderView` both store a column named `shipping_address_city`" in str(
+        exc.value
+    )
+
+
+def test_two_inner_fields_that_store_one_column_raise(test_domain):
+    class Pair(ValueObject):
+        a = String(max_length=50)
+        b = String(max_length=50, referenced_as="v_a")
+
+    class Holder(Aggregate):
+        v = ValueObjectField(Pair)
+
+    test_domain.register(Pair)
+    test_domain.register(Holder)
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        test_domain.init(traverse=False)
+
+    assert str(exc.value) == (
+        "Fields `a` and `b` of the value object in `Holder.v` both store a"
+        " column named `v_a`. Give them distinct `referenced_as` names."
+    )
+
+
+def test_inner_referenced_as_that_names_an_internal_field_raises(test_domain):
+    class Stamp(ValueObject):
+        number = String(max_length=50, referenced_as="_version")
+
+    class Letter(Aggregate):
+        stamp = ValueObjectField(Stamp)
+
+    test_domain.register(Stamp)
+    test_domain.register(Letter)
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        test_domain.init(traverse=False)
+
+    assert "`stamp` and `_version` of `Letter` both store a column named" in str(
         exc.value
     )
 

@@ -58,8 +58,8 @@ from protean.core.database_model import (
 )
 from protean.core.entity import filling_on_save
 from protean.core.index import Index
+from protean.core.value_object import BaseValueObject
 from protean.exceptions import ObjectNotFoundError, ValidationError
-from protean.fields.embedded import _ShadowField
 from protean.fields.spec import time_role_fields
 from protean.port.dao import InsertIfAbsentPort
 from protean.port.database import DatabaseCapabilities, DatabaseModelPort
@@ -659,9 +659,6 @@ def _validate_unique(dao: DAO, entity_obj: Any, create: bool = True) -> None:
     # the field name under ``referenced_as``. The entity, ``exists()`` and
     # ``declared_fields()`` all take the field name.
     for field_obj in unique_fields(dao.entity_cls).values():
-        # A value object's columns are checked together, below.
-        if isinstance(field_obj, _ShadowField):
-            continue
         field_name = field_obj.field_name
         assert field_name is not None
         lookup_value = getattr(entity_obj, field_name, None)
@@ -691,11 +688,10 @@ def _validate_unique(dao: DAO, entity_obj: Any, create: bool = True) -> None:
 def _validate_unique_value_objects(
     dao: DAO, entity_obj: Any, excludes: dict[str, Any]
 ) -> None:
-    """Check that no stored row holds every column of a unique value object.
+    """Check that no stored row holds the value of a unique value object field.
 
     ``excludes`` names the rows left out of the check. A value object whose
-    columns are all ``None`` is not checked when it loads as ``None``. A
-    ``None`` column matches a row whose column is empty.
+    columns are all ``None`` is not checked when it loads as ``None``.
 
     Raises:
         ValidationError: Keyed by the value object field's name.
@@ -709,19 +705,40 @@ def _validate_unique_value_objects(
             column_value is None for column_value in columns.values()
         ):
             continue
-        column_filters: dict[str, Any] = {}
-        for column, column_value in columns.items():
-            if column_value is None:
-                column_filters[f"{column}__isnull"] = True
-            else:
-                column_filters[column] = column_value
-        if dao.exists(excludes, **column_filters):
+        if _value_object_is_stored(dao, field_name, value, columns, excludes):
             field_obj.fail(
                 "unique",
                 entity_name=dao.entity_cls.__name__,
                 field_name=field_name,
                 value=value,
             )
+
+
+# The forms of a column value that a database cannot compare as a plain value.
+_STRUCTURED = (dict, list, tuple, set, frozenset, BaseValueObject)
+
+
+def _value_object_is_stored(
+    dao: DAO,
+    field_name: str,
+    value: Any,
+    columns: dict[str, Any],
+    excludes: dict[str, Any],
+) -> bool:
+    """Return whether a row outside ``excludes`` loads ``value`` under ``field_name``."""
+    # A database compares a column that holds a dict, a list or a nested value
+    # object by its stored bytes or refuses to compare it, and a JSON ``null``
+    # is not SQL ``NULL``. Only plain values filter in the database, and the
+    # loaded value object decides the match.
+    filters = {
+        column: column_value
+        for column, column_value in columns.items()
+        if column_value is not None and not isinstance(column_value, _STRUCTURED)
+    }
+    if len(filters) == len(columns):
+        return dao.exists(excludes, **filters)
+    candidates = dao.query.filter(**filters).exclude(**excludes).limit(None).all()
+    return any(getattr(row, field_name) == value for row in candidates)
 
 
 def _own_identifier(dao: DAO, entity_obj: Any) -> dict[str, Any]:

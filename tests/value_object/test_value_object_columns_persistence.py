@@ -1,11 +1,14 @@
 """A value object field saves and loads through its columns on every database."""
 
+from typing import Any
+
 import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
 from protean.fields import Float, String, field
 from protean.fields import ValueObject as ValueObjectField
+from protean.utils.reflection import attributes
 
 
 class Location(ValueObject):
@@ -49,6 +52,23 @@ class Lead(Aggregate):
     phone: Phone | None = field(default=None, unique=True)
 
 
+class Tag(ValueObject):
+    label: String(max_length=20)
+    meta: dict[str, Any] | None = None
+
+
+class Badge(Aggregate):
+    tag = ValueObjectField(Tag, unique=True)
+
+
+class Site(Aggregate):
+    address = ValueObjectField(Address, unique=True)
+
+
+class Card(Aggregate):
+    phone: Phone = field(default_factory=lambda: Phone(country_code="91"))
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     for element_cls in (
@@ -61,6 +81,10 @@ def register_elements(test_domain):
         Invoice,
         Contact,
         Lead,
+        Card,
+        Tag,
+        Badge,
+        Site,
     ):
         test_domain.register(element_cls)
     test_domain.init(traverse=False)
@@ -132,6 +156,26 @@ class TestRoundTrip:
 
         assert loaded.phone == Phone()
 
+    def test_annotation_with_a_default_and_empty_columns_loads_as_an_object(
+        self, test_domain
+    ):
+        repo = test_domain.repository_for(Card)
+        card = Card(phone=Phone())
+        repo.add(card)
+
+        loaded = repo.get(card.id)
+
+        assert loaded.phone == Phone()
+
+
+@pytest.mark.parametrize("field_name", ["shipping_address", "billing_address"])
+def test_nested_value_object_is_one_column(field_name):
+    names = set(attributes(Order))
+
+    assert f"{field_name}_location" in names
+    assert f"{field_name}_location_latitude" not in names
+    assert field_name not in names
+
 
 @pytest.mark.basic_storage
 class TestUnique:
@@ -173,3 +217,28 @@ class TestUnique:
 
         assert list(exc.value.messages) == ["phone"]
         assert repo.get(contact.id).phone == Phone(country_code="91", number="2")
+
+    def test_equal_dict_values_clash(self, test_domain):
+        repo = test_domain.repository_for(Badge)
+        repo.add(Badge(tag=Tag(label="a", meta={"k": 1})))
+
+        with pytest.raises(ValidationError) as exc:
+            repo.add(Badge(tag=Tag(label="a", meta={"k": 1})))
+
+        assert list(exc.value.messages) == ["tag"]
+
+    def test_different_dict_values_are_distinct(self, test_domain):
+        repo = test_domain.repository_for(Badge)
+        repo.add(Badge(tag=Tag(label="a", meta={"k": 1})))
+        repo.add(Badge(tag=Tag(label="a", meta={"k": 2})))
+
+        assert len(repo.query.all()) == 2
+
+    def test_equal_nested_value_objects_clash(self, test_domain):
+        repo = test_domain.repository_for(Site)
+        repo.add(Site(address=_address()))
+
+        with pytest.raises(ValidationError) as exc:
+            repo.add(Site(address=_address()))
+
+        assert list(exc.value.messages) == ["address"]
