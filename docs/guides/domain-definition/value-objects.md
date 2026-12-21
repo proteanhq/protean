@@ -179,8 +179,9 @@ as `ValueObject(Address)`, `List(content_type=ValueObject(Address))` or
 
 When a value object is embedded in an aggregate, the database stores its
 fields flattened one level. Each column name joins the aggregate's field name
-and the value object's field name with an underscore. A nested value object
-is not flattened further: it is stored whole in one column.
+and the value object's field name with an underscore. A value object field that
+sets `referenced_as` uses that name as its column name. A nested value object
+is stored whole in one column.
 
 | Aggregate field | VO field | Database column |
 |---|---|---|
