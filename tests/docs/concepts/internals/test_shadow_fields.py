@@ -61,13 +61,20 @@ def test_referenced_as_renames_the_shadow_fields():
         )
         assert supplier.billing_address.city == "Oslo"
 
-        # A renamed column name and a default name both raise.
-        for name in ("addr_street", "billing_address_street"):
-            with pytest.raises(ValidationError) as exc:
-                example.Supplier(name="Acme", **{name: "1 Dock"})
-            assert exc.value.messages == {
-                name: ["Pass billing_address=SupplierAddress(...) instead"]
-            }
+        # A renamed column name raises with the value object message. The
+        # default name is no column, so it raises as an unknown field.
+        with pytest.raises(ValidationError) as exc:
+            example.Supplier(name="Acme", addr_street="1 Dock")
+        assert exc.value.messages == {
+            "addr_street": ["Pass billing_address=SupplierAddress(...) instead"]
+        }
+
+        with pytest.raises(ValidationError) as exc:
+            example.Supplier(name="Acme", billing_address_street="1 Dock")
+        assert list(exc.value.messages) == ["billing_address_street"]
+        assert exc.value.messages["billing_address_street"] != [
+            "Pass billing_address=SupplierAddress(...) instead"
+        ]
 
 
 def test_shadow_fields_are_not_pydantic_fields():

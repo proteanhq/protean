@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 from protean.core.index import validate_model_indexes
 from protean.core.queryset import Record
 from protean.exceptions import IncorrectUsageError, NotSupportedError
-from protean.fields.embedded import _ShadowField, stored_columns
+from protean.fields.embedded import ValueObject, _ShadowField, stored_columns
 from protean.fields.resolved import identity_value, serialize_custom_value
 from protean.utils import (
     DomainObjects,
@@ -110,6 +110,10 @@ class BaseDatabaseModel(Element, OptionsMixin):
         """Return the entity's attribute values keyed by storage name.
 
         A subclass's ``from_entity()`` can call it and post-process the dict.
+
+        Raises:
+            IncorrectUsageError: When a value object adds fields that have no
+                column.
         """
         return _entity_to_dict(cls, entity)
 
@@ -206,6 +210,10 @@ def _entity_to_dict(
     A field with ``referenced_as`` is keyed by that name. An embedded value
     object adds one key per stored column. Every adapter's ``from_entity()``
     uses it.
+
+    Raises:
+        IncorrectUsageError: When a value object is a subclass of its field's
+            declared class and adds fields that have no column.
     """
     part_of = model_cls.meta_.part_of
     item_dict: dict[str, Any] = {}
@@ -244,9 +252,24 @@ def value_object_to_columns(field_obj: Any, value: Any) -> dict[str, Any]:
     ``field_obj`` is a field that embeds a value object. Every column is
     ``None`` when ``value`` is ``None``. Each value passes through
     ``serialize_custom_value`` with the inner field.
+
+    Raises:
+        IncorrectUsageError: ``value`` is a subclass instance with a field that
+            has no column.
     """
+    embedded = stored_columns(field_obj)
+    if value is not None:
+        unstored = sorted(set(declared_fields(value)) - set(embedded))
+        if unstored:
+            raise IncorrectUsageError(
+                f"`{field_obj.field_name}` stores the fields of its declared value "
+                f"object, and `{type(value).__name__}` adds "
+                f"{', '.join(f'`{name}`' for name in unstored)}, which have no "
+                f"column. Assign the declared class or declare the field with "
+                f"`{type(value).__name__}`."
+            )
     columns: dict[str, Any] = {}
-    for inner_name, column in stored_columns(field_obj).items():
+    for inner_name, column in embedded.items():
         # ``_build_columns`` names every column.
         assert column.attribute_name is not None
         inner_value = None if value is None else getattr(value, inner_name, None)
@@ -262,17 +285,30 @@ def value_object_from_columns(
     ``read`` returns the stored value of one column name. The result is keyed
     by the value object's field names, and holds every column as stored,
     ``None`` included, so a stored ``None`` does not take the field's default.
-    It is ``None`` when every column is ``None`` and the field is optional. A
-    required field cannot hold ``None``, so it gets the values even then.
+    It is ``None`` when every column is ``None`` and
+    :func:`loads_empty_as_none` holds for the field.
     """
     values = {
         inner_name: read(column.attribute_name)
         for inner_name, column in stored_columns(field_obj).items()
         if column.attribute_name is not None
     }
-    if not field_obj.required and all(value is None for value in values.values()):
+    if loads_empty_as_none(field_obj) and all(
+        value is None for value in values.values()
+    ):
         return None
     return values
+
+
+def loads_empty_as_none(field_obj: Any) -> bool:
+    """Return whether a value object whose columns are all ``None`` loads as ``None``.
+
+    A ``ValueObject`` field and an optional annotation load as ``None``. A
+    required annotation such as ``phone: Phone`` loads a value object whose
+    fields are ``None``.
+    """
+    # The annotation's type refuses ``None``, so loading ``None`` would raise.
+    return isinstance(field_obj, ValueObject) or not field_obj.required
 
 
 def check_target_takes_database_model(

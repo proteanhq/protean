@@ -52,7 +52,10 @@ from protean.core.aggregate import (
     _pre_persist_change,
     _reject_save_inside_atomic_change,
 )
-from protean.core.database_model import value_object_to_columns
+from protean.core.database_model import (
+    loads_empty_as_none,
+    value_object_to_columns,
+)
 from protean.core.entity import filling_on_save
 from protean.core.index import Index
 from protean.exceptions import ObjectNotFoundError, ValidationError
@@ -451,11 +454,17 @@ def _write_update(
     """Write ``entity_obj``'s values to its stored row.
 
     Raises:
+        ValidationError: Another row holds the value of a unique value object
+            field.
         ExpectedVersionError: The stored version differs from
             ``expected_version``.
         _UniqueKeyTaken: With ``if_absent``, another row holds a unique
             key of the entity.
     """
+    # The database holds no constraint across a value object's columns, so the
+    # check runs on every update, unlike the check of a plain unique field.
+    _validate_unique_value_objects(dao, entity_obj, _own_identifier(dao, entity_obj))
+
     model_obj = dao.database_model_cls.from_entity(entity_obj)
     with dao._write_scope() as session:
         if not if_absent:
@@ -684,8 +693,9 @@ def _validate_unique_value_objects(
 ) -> None:
     """Check that no stored row holds every column of a unique value object.
 
-    A ``None`` value object is not checked. A ``None`` column matches a row
-    whose column is empty.
+    ``excludes`` names the rows left out of the check. A value object whose
+    columns are all ``None`` is not checked when it loads as ``None``. A
+    ``None`` column matches a row whose column is empty.
 
     Raises:
         ValidationError: Keyed by the value object field's name.
@@ -694,8 +704,13 @@ def _validate_unique_value_objects(
         value = getattr(entity_obj, field_name, None)
         if not field_obj.unique or value is None:
             continue
+        columns = value_object_to_columns(field_obj, value)
+        if loads_empty_as_none(field_obj) and all(
+            column_value is None for column_value in columns.values()
+        ):
+            continue
         column_filters: dict[str, Any] = {}
-        for column, column_value in value_object_to_columns(field_obj, value).items():
+        for column, column_value in columns.items():
             if column_value is None:
                 column_filters[f"{column}__isnull"] = True
             else:
@@ -707,6 +722,13 @@ def _validate_unique_value_objects(
                 field_name=field_name,
                 value=value,
             )
+
+
+def _own_identifier(dao: DAO, entity_obj: Any) -> dict[str, Any]:
+    """Return a filter that matches the row stored under ``entity_obj``'s identifier."""
+    id_f = id_field(dao.entity_cls)
+    assert id_f is not None and id_f.field_name is not None
+    return {id_f.field_name: getattr(entity_obj, id_f.field_name)}
 
 
 def delete(dao: DAO, entity_obj: Any) -> Any:

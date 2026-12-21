@@ -217,7 +217,7 @@ class Order(Aggregate):
 
 ## Initialization patterns
 
-Building an aggregate needs an initialized domain and an active domain context. Pass a value object field as a whole `Balance` object: `Account(balance=Balance(currency="USD", amount=D("100.00")), account_number="ACC-12345")`.
+Building an aggregate needs an initialized domain and an active domain context. Pass a value object field as a whole `Balance` object, or as a dict of its fields: `Account(balance=Balance(currency="USD", amount=D("100.00")), account_number="ACC-12345")`.
 
 A keyword named after a column, such as `balance_currency` or `balance_amount`, raises `ValidationError` instead. This holds for an aggregate, an entity, and a value object's own constructor alike. Read and change a value object only as an object: `account.balance.amount` to read, `account.balance = Balance(...)` to change, as the [example at the end of this page](#a-runnable-example) shows.
 

@@ -39,8 +39,7 @@ Out[2]:
 An annotation that names a value object class also embeds the value object.
 The field holds one nested value, and accepts an instance or a dict. Both
 forms store one column per field of the value object, such as
-`shipping_address_city`. Neither form adds that name as an attribute or a
-keyword on the entity:
+`shipping_address_city`. Pass and read the value object as a whole:
 
 ```python
 # fragment

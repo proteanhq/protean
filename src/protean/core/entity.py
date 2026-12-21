@@ -62,7 +62,7 @@ from protean.fields.child import (
     frozen_text,
     same_target,
 )
-from protean.fields.embedded import embedded_value_object_cls, stored_columns
+from protean.fields.embedded import embedded_value_object_cls, flattened_names
 from protean.fields.legal_types import check_annotations_beside
 from protean.fields.resolved import (
     ResolvedField,
@@ -781,7 +781,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         flattened = _pop_flattened_value_object_keys(entity_cls, kwargs)
 
         # Pydantic's ``__init__`` rejects ``Reference`` link fields
-        # (``order_id``) under ``extra="forbid"``. Domain resolution sets them.
+        # (``order_id``) under ``extra="forbid"``. ``_write_shadow_values`` sets them.
         # ``_split_init_values`` takes them out of ``kwargs`` before Pydantic
         # init, with the association and value object descriptor values.
         values = _split_init_values(
@@ -1563,11 +1563,10 @@ def _shadow_field_names(entity_cls: type[BaseEntity]) -> set[str]:
 def _flattened_value_object_field(element_cls: type[Any], name: str) -> str | None:
     """Return the value object field that ``name`` flattens, or ``None``.
 
-    A field whose stored column names include ``name`` wins first. Otherwise
-    ``name`` flattens a field when it starts with ``<field>_``, and the longest
-    such field name wins.
-    A private name, a declared field, a ``Reference`` link name and a class
-    attribute flatten no field.
+    ``name`` flattens a field when it is one of the field's stored column
+    names, or a deeper name of a nested value object such as
+    ``address_location_latitude``. A declared field, a ``Reference`` link name
+    and a class attribute flatten no field.
     """
     if name.startswith("_") or name in getattr(element_cls, _FIELDS, {}):
         return None
@@ -1575,19 +1574,10 @@ def _flattened_value_object_field(element_cls: type[Any], name: str) -> str | No
         name in vars(klass) for klass in element_cls.__mro__
     ):
         return None
-    vo_fields = value_object_fields(element_cls)
-    for field_name, field_obj in vo_fields.items():
-        if any(
-            column.attribute_name == name
-            for column in stored_columns(field_obj).values()
-        ):
+    for field_name, field_obj in value_object_fields(element_cls).items():
+        if name in flattened_names(field_obj):
             return field_name
-    prefixes = [
-        field_name
-        for field_name in vo_fields
-        if name.startswith(f"{field_name}_") and len(name) > len(field_name) + 1
-    ]
-    return max(prefixes, key=len) if prefixes else None
+    return None
 
 
 def _flattened_value_object_error(

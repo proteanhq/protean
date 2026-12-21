@@ -2,7 +2,6 @@
 
 from types import NoneType
 from typing import TYPE_CHECKING, Any, get_args, override
-from weakref import WeakKeyDictionary
 
 from pydantic import GetCoreSchemaHandler
 from pydantic_core import CoreSchema, core_schema
@@ -214,7 +213,12 @@ class ValueObject(Field):
 
     @override
     def __set__(self, instance: Any, value: Any) -> None:
-        value = self._load(value)
+        from protean.fields.spec import is_rebuilding  # noqa: PLC0415
+
+        # A stored record whose columns are all empty loads the field as
+        # ``None``, even when it is required.
+        if not (value is None and is_rebuilding()):
+            value = self._load(value)
 
         # ``if value`` would reset a falsy value object of all defaults, as in
         # ``as_dict``.
@@ -255,14 +259,6 @@ def embedded_value_object_cls(field_obj: Any) -> "type[BaseValueObject] | None":
     return None
 
 
-# The columns of each annotated value object field, kept with the class they
-# were built from. A rebuild after ``domain.init()`` resolves a quoted name can
-# change the class.
-_annotated_columns: "WeakKeyDictionary[Any, tuple[type, dict[str, _ShadowField]]]" = (
-    WeakKeyDictionary()
-)
-
-
 def stored_columns(field_obj: Any) -> dict[str, _ShadowField]:
     """Return the stored columns of an embedded value object field.
 
@@ -276,14 +272,46 @@ def stored_columns(field_obj: Any) -> dict[str, _ShadowField]:
     value_object_cls = embedded_value_object_cls(field_obj)
     if value_object_cls is None:
         return {}
-    cached = _annotated_columns.get(field_obj)
+    # The columns are kept on the field with the class they were built from. A
+    # rebuild after ``domain.init()`` resolves a quoted name can change the class.
+    cached = getattr(field_obj, "_value_object_columns", None)
     if cached is None or cached[0] is not value_object_cls:
         cached = (
             value_object_cls,
             _build_columns(field_obj, value_object_cls, field_obj.field_name),
         )
-        _annotated_columns[field_obj] = cached
+        field_obj._value_object_columns = cached
     return cached[1]
+
+
+def flattened_names(field_obj: Any) -> set[str]:
+    """Return every flattened name of an embedded value object field.
+
+    The names are the field's stored column names. A column that holds a
+    nested value object adds ``<column>_<nested field>`` for each field of the
+    nested value object, at every depth.
+    """
+    names: set[str] = set()
+    for column in stored_columns(field_obj).values():
+        assert column.attribute_name is not None
+        names.add(column.attribute_name)
+        nested_cls = embedded_value_object_cls(column.field_obj)
+        if nested_cls is not None:
+            names |= _nested_flattened_names(nested_cls, column.attribute_name)
+    return names
+
+
+def _nested_flattened_names(
+    value_object_cls: "type[BaseValueObject]", prefix: str
+) -> set[str]:
+    names: set[str] = set()
+    for inner_name, inner_obj in declared_fields(value_object_cls).items():
+        name = f"{prefix}_{inner_name}"
+        names.add(name)
+        nested_cls = embedded_value_object_cls(inner_obj)
+        if nested_cls is not None:
+            names |= _nested_flattened_names(nested_cls, name)
+    return names
 
 
 class ValueObjectFromEntity(ValueObject):

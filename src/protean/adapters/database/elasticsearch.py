@@ -61,7 +61,11 @@ from protean.exceptions import (
 )
 from protean.fields.association import _ReferenceField
 from protean.fields.basic import ValueObjectList
-from protean.fields.embedded import _ShadowField
+from protean.fields.embedded import (
+    ValueObject,
+    _ShadowField,
+    embedded_value_object_cls,
+)
 from protean.fields.resolved import (
     ResolvedField,
     _without_optional,
@@ -338,7 +342,12 @@ def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
     dynamically.
     """
     if isinstance(field_obj, _ShadowField):
-        return _es_field_mapping_for(field_obj.field_obj)
+        inner = field_obj.field_obj
+        # A value object nested in a stored column is an object, which
+        # Elasticsearch maps dynamically.
+        if isinstance(inner, ValueObject) or embedded_value_object_cls(inner):
+            return None
+        return _es_field_mapping_for(inner)
 
     if isinstance(field_obj, ResolvedField):
         return _es_resolved_field_mapping(field_obj)

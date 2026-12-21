@@ -37,6 +37,34 @@ def test_declared_field_that_matches_a_column_raises(test_domain):
     )
 
 
+def test_declared_field_whose_referenced_as_matches_a_column_raises(test_domain):
+    class Order(Aggregate):
+        shipping_address: Address | None = None
+        destination = String(max_length=50, referenced_as="shipping_address_city")
+
+    test_domain.register(Address)
+    test_domain.register(Order)
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        test_domain.init(traverse=False)
+
+    assert "both store a column named `shipping_address_city`" in str(exc.value)
+
+
+def test_value_object_field_named_by_a_string_clash_raises(test_domain):
+    class Order(Aggregate):
+        shipping_address = ValueObjectField("Address")
+        shipping_address_city = String(max_length=50)
+
+    test_domain.register(Address)
+    test_domain.register(Order)
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        test_domain.init(traverse=False)
+
+    assert "both store a column named `shipping_address_city`" in str(exc.value)
+
+
 def test_two_value_object_fields_that_store_one_column_raise(test_domain):
     class Store(Aggregate):
         home = ValueObjectField(Region)

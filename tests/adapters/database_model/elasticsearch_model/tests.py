@@ -335,36 +335,30 @@ class TestModelWithVO:
     def test_conversion_from_entity_to_model(self, test_domain):
         database_model_cls = test_domain.repository_for(ComplexUser)._database_model
 
-        user1 = ComplexUser(email_address="john.doe@gmail.com", password="d4e5r6")
-        user2 = ComplexUser(
+        user1 = ComplexUser(
             email=Email(address="john.doe@gmail.com"), password="d4e5r6"
         )
 
         user1_model_obj = database_model_cls.from_entity(user1)
-        user2_model_obj = database_model_cls.from_entity(user2)
 
         assert user1_model_obj is not None
         assert isinstance(user1_model_obj, ElasticsearchModel)
         assert user1_model_obj.email_address == "john.doe@gmail.com"
         assert user1_model_obj.password == "d4e5r6"
 
-        assert user2_model_obj is not None
-        assert isinstance(user2_model_obj, ElasticsearchModel)
-        assert user2_model_obj.email_address == "john.doe@gmail.com"
-        assert user2_model_obj.password == "d4e5r6"
-
         # The model holds attributes, so the value object field ``email`` appears
         # only as ``email_address``.
         assert hasattr(user1_model_obj, "email") is False
-        assert hasattr(user2_model_obj, "email") is False
 
     def test_conversion_from_model_to_entity(self, test_domain):
         database_model_cls = test_domain.repository_for(ComplexUser)._database_model
-        user1 = ComplexUser(email_address="john.doe@gmail.com", password="d4e5r6")
+        user1 = ComplexUser(
+            email=Email(address="john.doe@gmail.com"), password="d4e5r6"
+        )
         user1_model_obj = database_model_cls.from_entity(user1)
 
         user_copy = database_model_cls.to_entity(user1_model_obj)
-        assert user_copy is not None
+        assert user_copy.email == Email(address="john.doe@gmail.com")
 
 
 @pytest.mark.elasticsearch

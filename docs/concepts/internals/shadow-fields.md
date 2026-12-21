@@ -2,11 +2,9 @@
 
 When a domain element contains a `ValueObject` or `Reference` field, Protean
 records *shadow fields*: the flat column names that the database stores for
-that field. The domain model works with rich objects. The database stores flat
-columns.
+that field.
 
-The two field types use shadow fields in different ways. A `Reference` keeps
-its link value on the instance, and you can read and write it. A value object
+A `Reference` keeps its link value on the instance, and you can read and write it. A value object
 field keeps only the value object on the instance. Its column names exist only
 in the database model.
 
@@ -16,8 +14,8 @@ in the database model.
 
 ### ValueObject fields
 
-Each field inside an embedded Value Object produces one shadow field on the
-parent entity:
+Each field inside an embedded value object produces one shadow field, which
+names a column of the parent entity's table:
 
 ```python
 --8<-- "concepts/internals/shadow-fields/001/domain.py:value_object"
@@ -95,8 +93,8 @@ object as a nested dict.
 
 ### Value object columns
 
-A value object field takes its value only as an object. The element has no
-attribute for a column name:
+A value object field takes a value object or a dict of its fields. The
+element has no attribute for a column name:
 
 ```python
 # fragment
@@ -156,15 +154,16 @@ Customer instance → {billing_address_street: "123 Main", ...} → INSERT INTO 
 
 ### Model-to-entity conversion
 
-When it loads an entity, the database model builds each value object from its
-columns. It passes the built object to the entity:
+When it loads an entity, the database model reads each value object's fields
+from its columns. It passes them to the entity as a dict:
 
 ```
-SELECT * FROM customers → {billing_address_street: "123 Main", ...} → Customer(billing_address=Address(street="123 Main", ...))
+SELECT * FROM customers → {billing_address_street: "123 Main", ...} → Customer(billing_address={"street": "123 Main", ...})
 ```
 
-When every column of an optional value object is empty, the field loads as
-`None`. A required value object loads as an object whose fields are `None`.
+When every column is empty, a `ValueObject` field and an optional annotation
+load as `None`. A required annotation such as `phone: Phone` loads a `Phone`
+whose fields are `None`.
 
 Repository filters use the column names, as in
 `filter(billing_address_city="NYC")`.

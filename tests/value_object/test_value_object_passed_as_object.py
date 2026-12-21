@@ -6,8 +6,8 @@ database model still stores the value object as one column per inner field.
 
 import pytest
 
-from protean import Aggregate, Entity, ValueObject
-from protean.exceptions import ValidationError
+from protean import Aggregate, Entity, Index, ValueObject
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import HasMany, Reference, String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.outbox import Outbox
@@ -109,6 +109,23 @@ class TestConstructor:
         assert order.shipping_address_note == "Gate 2"
         assert order.shipping_address == Address(city="Pune")
 
+    def test_flattened_keyword_beside_the_value_object_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            Customer(billing_address=Address(city="Pune"), billing_address_city="Goa")
+
+        assert exc.value.messages == {
+            "billing_address_city": ["Pass billing_address=Address(...) instead"]
+        }
+
+    def test_unknown_keyword_with_a_value_object_prefix_is_an_unknown_field(self):
+        with pytest.raises(ValidationError) as exc:
+            Order(shipping_address_zzz="Pune")
+
+        assert list(exc.value.messages) == ["shipping_address_zzz"]
+        assert exc.value.messages["shipping_address_zzz"] != [
+            "Pass shipping_address=Address(...) instead"
+        ]
+
     def test_reference_link_keyword_is_accepted(self):
         comment = Comment(text="First", post_id="p-1")
 
@@ -117,10 +134,10 @@ class TestConstructor:
 
 class TestAttributeAccess:
     def test_reading_a_flattened_name_raises(self):
-        order = Order(shipping_address=Address(city="Pune"))
+        customer = Customer(billing_address=Address(city="Pune"))
 
         with pytest.raises(AttributeError):
-            order.shipping_address_city
+            customer.billing_address_city
 
     def test_reading_a_flattened_name_on_a_loaded_element_raises(self, test_domain):
         repo = test_domain.repository_for(Customer)
@@ -291,3 +308,63 @@ class TestUnique:
         repo.add(repo.get(account.id))
 
         assert len(repo.query.all()) == 1
+
+
+class TestDeclarationErrors:
+    def test_property_named_after_a_column_is_assignable(self, test_domain):
+        class Shipment(Aggregate):
+            destination: Address | None = None
+
+            @property
+            def destination_city(self) -> str | None:
+                return self.destination.city if self.destination else None
+
+            @destination_city.setter
+            def destination_city(self, city: str) -> None:
+                self.destination = Address(city=city)
+
+        test_domain.register(Shipment)
+        test_domain.init(traverse=False)
+        shipment = Shipment()
+
+        shipment.destination_city = "Pune"
+
+        assert shipment.destination == Address(city="Pune")
+
+    def test_subclass_with_extra_fields_raises_on_save(self, test_domain):
+        class FrenchAddress(Address):
+            zip: String(max_length=10)
+
+        test_domain.register(FrenchAddress)
+        repo = test_domain.repository_for(Order)
+        order = Order(shipping_address=FrenchAddress(city="Paris", zip="75001"))
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            repo.add(order)
+
+        assert "`FrenchAddress` adds `zip`, which have no column" in str(exc.value)
+        assert repo.query.all().items == []
+
+    def test_index_on_a_value_object_field_raises(self, test_domain):
+        class Parcel(Aggregate, indexes=[Index("destination")]):
+            destination: Address | None = None
+
+        test_domain.register(Parcel)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert str(exc.value) == (
+            "Index on 'Parcel' names 'destination', a value object field, which"
+            " has no column of its own. Name its columns instead:"
+            " ['destination_city', 'destination_country']."
+        )
+
+    def test_index_on_a_value_object_column_initializes(self, test_domain):
+        class Parcel(Aggregate, indexes=[Index("destination_city")]):
+            destination: Address | None = None
+
+        test_domain.register(Parcel)
+        test_domain.init(traverse=False)
+
+        assert Parcel(destination=Address(city="Pune")).destination.city == "Pune"

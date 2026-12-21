@@ -92,6 +92,15 @@ class TestRequiredValueObject:
             "price": ["is required"],
         }
 
+    def test_flattened_keyword_and_a_missing_field_raise_together(self):
+        with pytest.raises(ValidationError) as exc:
+            NamedPrice(pid="p", price=Money(amount=1.0), price_amount=1.0)
+
+        assert exc.value.messages == {
+            "name": ["is required"],
+            "price_amount": ["Pass price=Money(...) instead"],
+        }
+
     def test_flattened_keyword_beside_the_value_object_raises(self):
         with pytest.raises(ValidationError) as exc:
             CostedItem(pid="p", cost=Cost(amount=1.0), cost_currency="INR")
@@ -123,8 +132,7 @@ class TestPersistenceRoundTrip:
         assert loaded.price == Money(amount=2.5)
 
     def test_required_value_object_stored_with_empty_columns_loads(self, test_domain):
-        # A required value object loads from all-empty columns as an object of
-        # ``None`` values, so the record still loads.
+        # A record whose columns are all empty loads, with the field ``None``.
         repo = test_domain.repository_for(Price)
         repo.add(Price(pid="r1", price=Money(amount=1.0)))
         record = provider_adapter(test_domain)._databases[Price.meta_.schema_name]["r1"]
@@ -133,7 +141,7 @@ class TestPersistenceRoundTrip:
         loaded = repo.get("r1")
 
         assert loaded.pid == "r1"
-        assert loaded.price == Money(amount=None)
+        assert loaded.price is None
 
     def test_optional_value_object_stored_with_empty_columns_loads_as_none(
         self, test_domain
