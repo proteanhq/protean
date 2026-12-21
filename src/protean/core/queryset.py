@@ -70,6 +70,24 @@ def _filter_value(field_obj: Any, lookup_name: str, value: Any) -> Any:
     return serialize_custom_value(field_obj, value)
 
 
+def _copy_bind_values(data: Mapping[Any, Any]) -> dict[Any, Any]:
+    """Return a deep copy of each bind value in ``data``.
+
+    A value that ``copy.deepcopy`` raises on, such as a ``memoryview``, is
+    kept as the caller's object.
+    """
+    copied: dict[Any, Any] = {}
+    for key, value in data.items():
+        try:
+            copied[key] = copy.deepcopy(value)
+        except Exception:  # noqa: BLE001 - a copy hook can raise any error
+            # A driver can still bind a value it cannot copy, such as
+            # ``psycopg2.Binary``, so the value stays shared instead of failing
+            # a read that works without the copy.
+            copied[key] = value
+    return copied
+
+
 class QuerySet:
     """A chainable, lazy query over one aggregate's or entity's data store.
 
@@ -522,14 +540,14 @@ class QuerySet:
             f"Query `{self.__class__.__name__}` objects with raw query {query}"
         )
 
+        # Copy ``data`` deeply so a re-run binds this call's values, even after
+        # the caller changes its dict or a value in it in place.
+        data_copy = _copy_bind_values(data) if isinstance(data, Mapping) else data
         results = self._owner_dao.raw(query, data)
 
         # Reset the cache only once the read succeeds, so a raise leaves it as
         # it was.
         self._result_cache = None
-        # Copy ``data`` so a re-run of an empty result binds this call's values,
-        # even after the caller changes its dict.
-        data_copy = dict(data) if isinstance(data, Mapping) else data
         self._cache(results, lambda: self.raw(query, data_copy))
         return results
 
