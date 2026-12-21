@@ -1283,27 +1283,31 @@ class Domain:
 
     def factory_for(self, domain_object_type: DomainObjects) -> Callable[..., Any]:
         """Return the factory that builds elements of ``domain_object_type``."""
-        factories: dict[str, Callable[..., Any]] = {
-            DomainObjects.AGGREGATE.value: aggregate_factory,
-            DomainObjects.APPLICATION_SERVICE.value: application_service_factory,
-            DomainObjects.COMMAND.value: command_factory,
-            DomainObjects.COMMAND_HANDLER.value: command_handler_factory,
-            DomainObjects.EVENT.value: domain_event_factory,
-            DomainObjects.EVENT_HANDLER.value: event_handler_factory,
-            DomainObjects.EVENT_SOURCED_REPOSITORY.value: event_sourced_repository_factory,
-            DomainObjects.DOMAIN_SERVICE.value: domain_service_factory,
-            DomainObjects.ENTITY.value: entity_factory,
-            DomainObjects.DATABASE_MODEL.value: database_model_factory,
-            DomainObjects.PROCESS_MANAGER.value: process_manager_factory,
-            DomainObjects.REPOSITORY.value: repository_factory,
-            DomainObjects.SUBSCRIBER.value: subscriber_factory,
-            DomainObjects.VALUE_OBJECT.value: value_object_factory,
-            DomainObjects.PROJECTION.value: projection_factory,
-            DomainObjects.PROJECTOR.value: projector_factory,
-            DomainObjects.QUERY.value: query_factory,
-            DomainObjects.QUERY_HANDLER.value: query_handler_factory,
-            DomainObjects.UPCASTER.value: upcaster_factory,
-        }
+        # mypy 2.5 rejects a dict display of generic factories whose type
+        # variables have different bounds, even with the annotation, so each
+        # factory is assigned on its own line.
+        factories: dict[str, Callable[..., Any]] = {}
+        factories[DomainObjects.AGGREGATE.value] = aggregate_factory
+        factories[DomainObjects.APPLICATION_SERVICE.value] = application_service_factory
+        factories[DomainObjects.COMMAND.value] = command_factory
+        factories[DomainObjects.COMMAND_HANDLER.value] = command_handler_factory
+        factories[DomainObjects.EVENT.value] = domain_event_factory
+        factories[DomainObjects.EVENT_HANDLER.value] = event_handler_factory
+        factories[DomainObjects.EVENT_SOURCED_REPOSITORY.value] = (
+            event_sourced_repository_factory
+        )
+        factories[DomainObjects.DOMAIN_SERVICE.value] = domain_service_factory
+        factories[DomainObjects.ENTITY.value] = entity_factory
+        factories[DomainObjects.DATABASE_MODEL.value] = database_model_factory
+        factories[DomainObjects.PROCESS_MANAGER.value] = process_manager_factory
+        factories[DomainObjects.REPOSITORY.value] = repository_factory
+        factories[DomainObjects.SUBSCRIBER.value] = subscriber_factory
+        factories[DomainObjects.VALUE_OBJECT.value] = value_object_factory
+        factories[DomainObjects.PROJECTION.value] = projection_factory
+        factories[DomainObjects.PROJECTOR.value] = projector_factory
+        factories[DomainObjects.QUERY.value] = query_factory
+        factories[DomainObjects.QUERY_HANDLER.value] = query_handler_factory
+        factories[DomainObjects.UPCASTER.value] = upcaster_factory
 
         if domain_object_type.value not in factories:
             raise IncorrectUsageError(
