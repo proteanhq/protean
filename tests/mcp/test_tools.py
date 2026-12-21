@@ -5,9 +5,12 @@ tests run them on a real fixture domain and on a scaffolded temporary project,
 which are the same paths the server takes.
 """
 
+import os
+import py_compile
 import re
 import shutil
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -448,9 +451,7 @@ class TestReadToolsSeeEdits:
         module = tmp_path / "mcp_sys_exit_2726.py"
         shutil.copyfile(DOMAINS / "sys_exit_domain.py", module)
 
-        with pytest.raises(
-            tools.McpToolError, match=r"the domain code called sys\.exit\(3\)"
-        ):
+        with pytest.raises(tools.McpToolError, match=r"the code called sys\.exit\(3\)"):
             tools.check(f"{module}:domain")
 
     def test_a_domain_that_kills_its_process_raises_a_tool_error(self, tmp_path):
@@ -458,6 +459,124 @@ class TestReadToolsSeeEdits:
         shutil.copyfile(DOMAINS / "os_exit_domain.py", module)
 
         with pytest.raises(
-            tools.McpToolError, match="exited before it returned a result"
+            tools.McpToolError, match="ended before it returned a result"
         ):
             tools.introspect(f"{module}:domain")
+
+    def test_an_edit_that_keeps_the_size_and_mtime_is_seen(self, tmp_path):
+        # CPython takes a ``.pyc`` as fresh when the source's size and
+        # whole-second mtime match. The edit keeps both, so only a load that
+        # skips the project's bytecode cache sees ``Invoice``.
+        module = tmp_path / "mcp_same_size_2726.py"
+        shutil.copyfile(DOMAINS / "edited_account.py", module)
+        py_compile.compile(str(module), doraise=True)
+        written = module.stat()
+
+        shutil.copyfile(DOMAINS / "edited_invoice_same_size.py", module)
+        os.utime(module, ns=(written.st_atime_ns, written.st_mtime_ns))
+        assert module.stat().st_size == written.st_size
+
+        assert _aggregate_names(tools.introspect(f"{module}:domain")) == {"Invoice"}
+
+    def test_a_broken_second_module_of_the_package_is_reported(self, tmp_path):
+        package = tmp_path / "mcp_edit_pkg_broken_2726"
+        package.mkdir()
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        shutil.copyfile(DOMAINS / "edited_package_domain.py", package / "domain.py")
+        models = package / "models.py"
+        shutil.copyfile(DOMAINS / "edited_package_models.py", models)
+        path = f"{package / 'domain.py'}:domain"
+        assert tools.validate(path)["valid"] is True
+
+        models.write_text("this is not python(\n", encoding="utf-8")
+
+        with pytest.raises(tools.McpToolError, match="was never closed"):
+            tools.validate(path)
+
+    def test_an_import_error_in_a_second_module_is_reported(self, tmp_path):
+        package = tmp_path / "mcp_edit_pkg_import_2726"
+        package.mkdir()
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        shutil.copyfile(DOMAINS / "edited_package_domain.py", package / "domain.py")
+        shutil.copyfile(
+            DOMAINS / "edited_package_models_import_error.py", package / "models.py"
+        )
+
+        with pytest.raises(tools.McpToolError, match="mcp_no_such_module_2726"):
+            tools.validate(f"{package / 'domain.py'}:domain")
+
+    def test_a_domain_that_leaves_a_thread_running_still_returns(self, tmp_path):
+        # The domain starts a non-daemon thread that sleeps for 60 seconds, so
+        # its process cannot exit on its own. The tool returns the result and
+        # ends the process.
+        module = tmp_path / "mcp_thread_2726.py"
+        shutil.copyfile(DOMAINS / "thread_domain.py", module)
+
+        started = time.monotonic()
+        report = tools.check(f"{module}:domain")
+
+        assert report["domain"] == "McpThread"
+        assert time.monotonic() - started < 30
+
+    def test_the_guide_no_longer_asks_for_a_server_restart(self):
+        guide = Path("docs/guides/giving-agents-domain-context.md").read_text(
+            encoding="utf-8"
+        )
+        assert "new process" in guide
+        assert "restart" not in guide.lower()
+
+
+@pytest.mark.no_test_domain
+class TestChildErrorsReachTheCaller:
+    """An error the domain process raises reaches the public tool with its prefix."""
+
+    def test_check_reports_an_unresolved_association(self, tmp_path):
+        module = tmp_path / "mcp_unresolved_check_2726.py"
+        shutil.copyfile(DOMAINS / "unresolved_domain.py", module)
+
+        with pytest.raises(
+            tools.McpToolError, match="Error checking Protean domain: .*NoSuchEntity"
+        ):
+            tools.check(f"{module}:domain")
+
+    def test_introspect_reports_an_unresolved_association(self, tmp_path):
+        module = tmp_path / "mcp_unresolved_introspect_2726.py"
+        shutil.copyfile(DOMAINS / "unresolved_domain.py", module)
+
+        with pytest.raises(
+            tools.McpToolError,
+            match="Error initialising Protean domain: .*NoSuchEntity",
+        ):
+            tools.introspect(f"{module}:domain")
+
+    def _domain_with_lint_rule(self, tmp_path, monkeypatch, rule_file, rule_name):
+        domain_dir = tmp_path / "domain"
+        domain_dir.mkdir()
+        module = domain_dir / f"{rule_name}_domain.py"
+        shutil.copyfile(DOMAINS / "edited_account.py", module)
+        (domain_dir / "domain.toml").write_text(
+            f'[lint]\nrules = ["{rule_name}.check_names"]\n', encoding="utf-8"
+        )
+        rules = tmp_path / "rules"
+        rules.mkdir()
+        shutil.copyfile(DOMAINS / rule_file, rules / f"{rule_name}.py")
+        # The parent can import the rule too, so unpickling an object of the
+        # rule's class would import the rule module here.
+        monkeypatch.syspath_prepend(str(rules))
+        monkeypatch.syspath_prepend(str(domain_dir))
+        return f"{module}:domain"
+
+    def test_a_lint_rule_value_of_its_own_class_arrives_as_plain_data(
+        self, tmp_path, monkeypatch
+    ):
+        rule_name = "mcp_enum_rule_2726"
+        path = self._domain_with_lint_rule(
+            tmp_path, monkeypatch, "lint_rule_enum_code.py", rule_name
+        )
+
+        ir = tools.introspect(path)
+
+        codes = [diagnostic["code"] for diagnostic in ir["diagnostics"]]
+        assert "MCP_ENUM_NAMING" in codes
+        assert all(type(code) is str for code in codes)
+        assert rule_name not in sys.modules

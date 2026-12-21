@@ -11,11 +11,14 @@ process never imports the domain's modules.
 from __future__ import annotations
 
 import difflib
+import importlib.machinery
+import json
 import multiprocessing
+import sys
 from collections.abc import Callable
-from concurrent.futures import ProcessPoolExecutor
-from concurrent.futures.process import BrokenProcessPool
-from typing import TYPE_CHECKING, Any, TypedDict
+from pathlib import Path
+from types import CodeType
+from typing import TYPE_CHECKING, Any, TypedDict, override
 
 # This import loads the ``protean.cli`` package. The module imports no MCP SDK,
 # so it imports and unit-tests without the ``mcp`` extra.
@@ -24,6 +27,9 @@ from protean.exceptions import NoDomainException
 from protean.utils.domain_discovery import derive_domain
 
 if TYPE_CHECKING:
+    from importlib.abc import PathEntryFinder
+    from multiprocessing.connection import Connection
+
     from protean.domain import Domain
 
 
@@ -147,20 +153,94 @@ def _introspect_in_process(domain: str) -> dict[str, Any]:
         raise McpToolError(f"Error introspecting Protean domain: {exc}") from exc
 
 
-def _child_entry(
-    operation: Callable[[str], dict[str, Any]], domain: str
-) -> dict[str, Any]:
-    """Run ``operation`` in the child, turning a ``sys.exit`` from domain code into ``McpToolError``.
+class _SourceOnlyLoader(importlib.machinery.SourceFileLoader):
+    """Compile a module from its source file and ignore any ``.pyc``."""
 
-    The process pool sends a ``SystemExit`` back to the parent and raises it
-    there, which would stop the MCP server.
+    @override
+    def get_code(self, fullname: str) -> CodeType:
+        path = self.get_filename(fullname)
+        return self.source_to_code(self.get_data(path), path)
+
+
+def _import_sources_without_bytecode_cache() -> None:
+    """Make later imports compile project modules from source.
+
+    CPython accepts a ``.pyc`` when the source's size and whole-second mtime
+    match. An edit that keeps the size and lands in the same second as the
+    last write would then load the old code. Modules under the Python
+    installation, the environment and the ``protean`` package keep their
+    cache: they change only on an install, and compiling them from source
+    costs about a second per call.
     """
+    cached_roots = tuple(
+        Path(root).resolve()
+        for root in (
+            sys.prefix,
+            sys.base_prefix,
+            sys.exec_prefix,
+            Path(__file__).parents[1],
+        )
+    )
+    project_finder = importlib.machinery.FileFinder.path_hook(
+        (
+            importlib.machinery.ExtensionFileLoader,
+            importlib.machinery.EXTENSION_SUFFIXES,
+        ),
+        (_SourceOnlyLoader, importlib.machinery.SOURCE_SUFFIXES),
+        (
+            importlib.machinery.SourcelessFileLoader,
+            importlib.machinery.BYTECODE_SUFFIXES,
+        ),
+    )
+
+    def hook(entry: str) -> PathEntryFinder:
+        resolved = Path(entry or ".").resolve()
+        if any(resolved.is_relative_to(root) for root in cached_roots):
+            # The next hook in ``sys.path_hooks`` handles the entry.
+            raise ImportError(entry)
+        return project_finder(entry)
+
+    sys.path_hooks.insert(0, hook)
+    # The cache holds finders built before the hook existed. Clearing it sends
+    # every ``sys.path`` entry through the hook.
+    sys.path_importer_cache.clear()
+
+
+# Seconds the parent waits for the child to exit after the child sends its
+# result. A domain that starts a non-daemon thread at import keeps the child
+# alive, so the parent kills it after this wait.
+_CHILD_EXIT_WAIT_SECONDS = 5.0
+
+
+def _child_main(
+    conn: Connection, operation: Callable[[str], dict[str, Any]], domain: str
+) -> None:
+    """Run ``operation`` in the child and send ``("ok", json)`` or ``("error", message)`` to the parent.
+
+    The result travels as JSON text, so the parent never unpickles an object
+    whose class lives in a domain or lint rule module.
+    """
+    _import_sources_without_bytecode_cache()
+    message = _child_result(operation, domain)
+    conn.send(message)
+    conn.close()
+
+
+def _child_result(
+    operation: Callable[[str], dict[str, Any]], domain: str
+) -> tuple[str, str]:
     try:
-        return operation(domain)
+        result = operation(domain)
+    except McpToolError as exc:
+        return ("error", str(exc))
     except SystemExit as exc:
-        raise McpToolError(
-            f"Error loading Protean domain: the domain code called sys.exit({exc.code!r})"
-        ) from None
+        return (
+            "error",
+            f"Error running Protean domain code: the code called sys.exit({exc.code!r})",
+        )
+    # ``to_ir`` serialises the IR as JSON for its checksum, so a lint rule value
+    # that JSON cannot carry raises there, inside ``operation``.
+    return ("ok", json.dumps(result))
 
 
 def _in_fresh_process(
@@ -172,20 +252,33 @@ def _in_fresh_process(
     imports the domain from the files as they are now. ``spawn`` starts the
     child from a clean interpreter: ``fork`` would copy the parent's
     ``sys.modules``, and the default start method differs by platform. The
-    child inherits the working directory and ``sys.path``, so discovery
-    resolves the same paths as in the parent.
+    child gets the parent's working directory and a copy of ``sys.path``.
     """
     path = _resolve_path(domain, "domain")
     context = multiprocessing.get_context("spawn")
+    receiver, sender = context.Pipe(duplex=False)
+    process = context.Process(target=_child_main, args=(sender, operation, path))
+    process.start()
+    # The parent closes its copy of the sending end, so ``recv`` raises
+    # ``EOFError`` when the child dies before it sends.
+    sender.close()
     try:
-        with ProcessPoolExecutor(max_workers=1, mp_context=context) as pool:
-            return pool.submit(_child_entry, operation, path).result()
-    except BrokenProcessPool as exc:
+        status, payload = receiver.recv()
+    except EOFError:
         raise McpToolError(
-            "Error loading Protean domain: the domain process exited before it "
-            "returned a result. A domain module may call os._exit() or crash "
-            "the interpreter on import."
-        ) from exc
+            "Error running Protean domain code: the domain process ended before "
+            "it returned a result."
+        ) from None
+    finally:
+        receiver.close()
+        process.join(_CHILD_EXIT_WAIT_SECONDS)
+        if process.is_alive():
+            process.kill()
+            process.join()
+    if status == "error":
+        raise McpToolError(payload)
+    result: dict[str, Any] = json.loads(payload)
+    return result
 
 
 def check(domain: str | None = None) -> dict[str, Any]:
