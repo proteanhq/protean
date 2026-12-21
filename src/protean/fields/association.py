@@ -530,6 +530,8 @@ class HasOne(Association):
 
         assert self.field_name is not None
         current_value = getattr(instance, self.field_name)
+        if current_value is not None and current_value is not value:
+            _unlink_from_shared_child(self, instance, current_value)
         cache = instance._temp_cache.setdefault(self.field_name, HasOneChanges())
         _record_has_one_change(cache, current_value, value)
 
@@ -946,11 +948,7 @@ def _link_parent_object(field: Association, instance: Any, child: Any) -> None:
 def _unlink_from_shared_child(field: Association, instance: Any, child: Any) -> None:
     """Clear the link of ``field`` on a removed ``child`` that another field of the parent can hold."""
     reference = fields(child).get(field._linked_reference(type(instance)))
-    if (
-        getattr(field, "_from_annotation", False)
-        and isinstance(reference, Reference)
-        and reference.extra_links
-    ):
+    if isinstance(reference, Reference) and reference.extra_links:
         # Moved to another field, the child would otherwise keep this link and
         # load in both fields.
         setattr(child, field._linked_attribute(type(instance)), None)

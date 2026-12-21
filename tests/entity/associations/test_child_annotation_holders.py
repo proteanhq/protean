@@ -1,0 +1,476 @@
+"""Which fields hold a child of an annotation-built field, and how a load reads them back."""
+
+from typing import ForwardRef, Optional, Union
+
+import pytest
+
+from protean import Aggregate, Entity, Event, apply
+from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.fields import HasMany, Identifier, Reference, field
+from protean.ir.builder import IRBuilder
+from protean.utils import fqn
+from protean.utils.reflection import fields
+
+
+@pytest.fixture
+def person_cls(test_domain):
+    @test_domain.aggregate
+    class Person(Aggregate):
+        employees: list["Worker"] = field(default_factory=list, via="employer_id")
+        lead: "Worker | None" = field(default=None, via="lead_id")
+        backup: "Worker | None" = field(default=None, via="backup_id")
+
+    @test_domain.entity(part_of=Person)
+    class Worker(Entity):
+        name: str
+
+    test_domain.init(traverse=False)
+    return Person
+
+
+def worker_of(person_cls):
+    return fields(person_cls)["lead"].to_cls
+
+
+def names(person):
+    return (
+        [worker.name for worker in person.employees],
+        person.lead and person.lead.name,
+        person.backup and person.backup.name,
+    )
+
+
+class TestMovesBetweenFields:
+    def test_a_single_child_moved_into_a_list_loads_once(self, test_domain, person_cls):
+        repo = test_domain.repository_for(person_cls)
+        person = person_cls(lead=worker_of(person_cls)(name="Ann"))
+        repo.add(person)
+        loaded = repo.get(person.id)
+
+        worker = loaded.lead
+        loaded.lead = None
+        loaded.add_employees(worker)
+        repo.add(loaded)
+
+        assert names(repo.get(loaded.id)) == (["Ann"], None, None)
+
+    def test_a_listed_child_moved_into_a_single_field_loads_once(
+        self, test_domain, person_cls
+    ):
+        repo = test_domain.repository_for(person_cls)
+        person = person_cls(employees=[worker_of(person_cls)(name="Bo")])
+        repo.add(person)
+        loaded = repo.get(person.id)
+
+        worker = loaded.employees[0]
+        loaded.remove_employees(worker)
+        loaded.lead = worker
+        repo.add(loaded)
+
+        assert names(repo.get(person.id)) == ([], "Bo", None)
+
+    def test_a_single_child_moved_into_another_single_field_loads_once(
+        self, test_domain, person_cls
+    ):
+        repo = test_domain.repository_for(person_cls)
+        person = person_cls(lead=worker_of(person_cls)(name="Cy"))
+        repo.add(person)
+        loaded = repo.get(person.id)
+
+        worker = loaded.lead
+        loaded.lead = None
+        loaded.backup = worker
+        repo.add(loaded)
+
+        assert names(repo.get(person.id)) == ([], None, "Cy")
+
+    def test_a_replaced_single_child_drops_its_link(self, person_cls):
+        worker = worker_of(person_cls)(name="Di")
+        person = person_cls(lead=worker)
+
+        person.lead = None
+
+        assert worker.lead_id is None
+
+    def test_a_child_moved_from_a_descriptor_field_loads_once(self, test_domain):
+        @test_domain.aggregate
+        class Team(Aggregate):
+            members = HasMany("Player")
+            captain: "Player | None" = field(default=None, via="captain_of")
+
+        @test_domain.entity(part_of=Team)
+        class Player(Entity):
+            name: str
+
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Team)
+        team = Team(members=[Player(name="Ed")])
+        repo.add(team)
+        loaded = repo.get(team.id)
+
+        player = loaded.members[0]
+        loaded.remove_members(player)
+        loaded.captain = player
+        repo.add(loaded)
+
+        reloaded = repo.get(team.id)
+        assert [p.name for p in reloaded.members] == []
+        assert reloaded.captain.name == "Ed"
+
+
+class TestOneFieldOnce:
+    def test_a_list_that_holds_one_child_twice_raises(self, person_cls):
+        worker = worker_of(person_cls)(name="Fay")
+
+        with pytest.raises(ValidationError) as exc:
+            person_cls(employees=[worker, worker])
+
+        assert exc.value.messages["employees"] == [
+            (
+                f"holds the `Worker` `{worker.id}` twice. A child sits in one field "
+                f"of its parent, once"
+            )
+        ]
+
+    def test_a_child_in_two_fields_raises(self, person_cls):
+        worker = worker_of(person_cls)(name="Gus")
+
+        with pytest.raises(ValidationError) as exc:
+            person_cls(lead=worker, backup=worker)
+
+        assert "backup" in exc.value.messages
+        assert exc.value.messages["backup"][0].startswith(
+            f"holds the `Worker` `{worker.id}` as `lead` does."
+        )
+
+    def test_a_refused_add_keeps_the_list_and_the_child(self, person_cls):
+        worker = worker_of(person_cls)(name="Hal")
+        person = person_cls(lead=worker)
+
+        with pytest.raises(ValidationError):
+            person.add_employees(worker)
+
+        assert person.employees == []
+        assert worker.employer_id is None
+        assert person.lead is worker
+
+
+class TestQuotedOptionalChild:
+    @pytest.mark.parametrize(
+        "annotation",
+        [
+            Optional[ForwardRef("Parcel")],  # noqa: UP045 - Optional is the case under test
+            Union[ForwardRef("Parcel"), None],  # noqa: UP007 - Union is the case under test
+        ],
+        ids=["optional", "union"],
+    )
+    def test_frozen_validators_and_via_hold(self, test_domain, annotation):
+        def no_courier_x(parcel):
+            if parcel.carrier == "X":
+                raise ValueError("Courier X is not used")
+
+        namespace = {
+            "__annotations__": {"parcel": annotation},
+            "parcel": field(
+                default=None, frozen=True, validators=[no_courier_x], via="sent_by"
+            ),
+            "__module__": __name__,
+        }
+        sender_cls = type("Sender", (Aggregate,), namespace)
+        test_domain.register(sender_cls)
+
+        @test_domain.entity(part_of=sender_cls)
+        class Parcel(Entity):
+            carrier: str
+
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as refused:
+            sender_cls(parcel=Parcel(carrier="X"))
+        sender = sender_cls(parcel=Parcel(carrier="A"))
+        with pytest.raises(ValidationError) as frozen:
+            sender.parcel = Parcel(carrier="B")
+
+        assert refused.value.messages["parcel"] == ["Courier X is not used"]
+        assert "parcel" in frozen.value.messages
+        assert sender.parcel.carrier == "A"
+        assert sender.parcel.sent_by == sender.id
+
+
+class TestViaNames:
+    @pytest.mark.parametrize("via", ["id", "sku", "state_", "meta_", "add_notes"])
+    def test_via_naming_an_attribute_of_the_child_raises(self, test_domain, via):
+        @test_domain.aggregate
+        class Basket(Aggregate):
+            lines: list["Line"] = field(default_factory=list, via=via)
+
+        @test_domain.entity(part_of=Basket)
+        class Line(Entity):
+            sku: str
+            notes: list["Note"] = field(default_factory=list)
+
+        @test_domain.entity(part_of=Basket)
+        class Note(Entity):
+            text: str
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert str(exc.value) == (
+            f"Field `lines` of `Basket` names its link `{via}` with `via`, and "
+            f"`Line.{via}` already exists. Name another link with `via`."
+        )
+
+    def test_via_naming_a_stored_link_of_the_child_raises(self, test_domain):
+        @test_domain.aggregate
+        class Warehouse(Aggregate):
+            name: str
+
+        @test_domain.aggregate
+        class Basket(Aggregate):
+            lines: list["Line"] = field(default_factory=list, via="warehouse_id")
+
+        @test_domain.entity(part_of=Basket)
+        class Line(Entity):
+            warehouse = Reference(Warehouse)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "`Line.warehouse_id` already exists" in str(exc.value)
+
+    def test_via_with_a_double_underscore_raises(self, test_domain):
+        @test_domain.aggregate
+        class Basket(Aggregate):
+            lines: list["Line"] = field(default_factory=list, via="basket__ref")
+
+        @test_domain.entity(part_of=Basket)
+        class Line(Entity):
+            sku: str
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert str(exc.value) == (
+            "Field `lines` of `Basket` declares `via` as `'basket__ref'`. `via` "
+            "takes a name for a new attribute of `Line`, with no `__` in it."
+        )
+
+
+class TestClassCreationRefusals:
+    def test_an_abstract_child_raises(self, test_domain):
+        @test_domain.entity(abstract=True)
+        class BaseItem(Entity):
+            sku: str
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Cart(Aggregate):
+                items: list[BaseItem] = field(default_factory=list)
+
+        assert str(exc.value) == (
+            "Field `items` of `Cart` names the abstract entity `BaseItem`. A "
+            "child field holds a concrete entity."
+        )
+
+    def test_a_bare_shared_type_that_names_a_child_raises(self):
+        class Item(Entity, part_of="Cart"):
+            sku: str
+
+        type Items = list[Item]
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            type(
+                "Cart",
+                (Aggregate,),
+                {"__annotations__": {"items": Items}, "__module__": __name__},
+            )
+
+        assert "Field `items` of `Cart` is annotated with" in str(exc.value)
+        assert "written out in the field's own annotation" in str(exc.value)
+
+    def test_a_reference_named_as_the_parent_names_the_declared_field(self):
+        class Line(Entity, part_of="Basket"):
+            basket = Reference("Basket")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Basket(Aggregate):
+                lines: list[Line] = field(default_factory=list)
+
+        assert str(exc.value) == (
+            "Field `lines` of `Basket` links each `Line` to its basket through "
+            "`Line.basket_id`, and `Line.basket` declares a `Reference` to "
+            "`Basket` itself. Remove `Line.basket`. The link to the parent "
+            "comes from the parent's field, and `via` names it."
+        )
+
+
+def test_an_entity_in_two_lists_saves_and_loads(test_domain):
+    @test_domain.aggregate
+    class Post(Aggregate):
+        notes: list["Note"] = field(default_factory=list)
+        comments: list["Comment"] = field(default_factory=list)
+
+    @test_domain.entity(part_of=Post)
+    class Comment(Entity):
+        text: str
+        notes: list["Note"] = field(default_factory=list)
+
+    @test_domain.entity(part_of=Post)
+    class Note(Entity):
+        body: str
+
+    test_domain.init(traverse=False)
+    repo = test_domain.repository_for(Post)
+    post = Post(
+        notes=[Note(body="a")],
+        comments=[Comment(text="c", notes=[Note(body="b")])],
+    )
+    repo.add(post)
+
+    loaded = repo.get(post.id)
+
+    assert [note.body for note in loaded.notes] == ["a"]
+    assert [note.body for note in loaded.comments[0].notes] == ["b"]
+
+
+class TestCountsOnLoad:
+    def test_a_repository_load_checks_the_count(self, test_domain):
+        @test_domain.aggregate
+        class Order(Aggregate):
+            items: list["Item"] = field(default_factory=list, max_length=1)
+
+        @test_domain.entity(part_of=Order)
+        class Item(Entity):
+            sku: str
+
+        test_domain.init(traverse=False)
+        order = Order(items=[Item(sku="A-1")])
+        # The stored rows break the count, as after a lower ``max_length``.
+        order._disable_invariant_checks = True
+        order.add_items(Item(sku="A-2"))
+        repo = test_domain.repository_for(Order)
+        repo.add(order)
+
+        with pytest.raises(ValidationError) as exc:
+            repo.get(order.id)
+
+        assert exc.value.messages["items"] == ["should have at most 1 item"]
+
+    def test_a_rebuild_from_events_runs_no_count_check(self, test_domain):
+        class Opened(Event, part_of="Tab"):
+            tab_id: Identifier(required=True)
+
+        class Ordered(Event, part_of="Tab"):
+            tab_id: Identifier(required=True)
+            dish: str
+
+        class Dish(Entity, part_of="Tab"):
+            name: str
+
+        class Tab(Aggregate, event_sourced=True):
+            tab_id: Identifier(identifier=True)
+            dishes: list[Dish] = field(default_factory=list, max_length=1)
+
+            @apply
+            def opened(self, event: Opened):
+                self.tab_id = event.tab_id
+
+            @apply
+            def ordered(self, event: Ordered):
+                self.add_dishes(Dish(name=event.dish))
+
+        for element in (Tab, Dish, Opened, Ordered):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+        rebuilt = Tab.from_events(
+            [
+                Opened(tab_id="t-1"),
+                Ordered(tab_id="t-1", dish="Soup"),
+                Ordered(tab_id="t-1", dish="Bread"),
+            ]
+        )
+
+        assert [dish.name for dish in rebuilt.dishes] == ["Soup", "Bread"]
+
+
+def test_a_required_single_child_records_no_min_length(test_domain):
+    @test_domain.aggregate
+    class Cart(Aggregate):
+        parcel: "Parcel"
+
+    @test_domain.entity(part_of=Cart)
+    class Parcel(Entity):
+        code: str
+
+    test_domain.init(traverse=False)
+    ir = IRBuilder(test_domain).build()
+
+    entry = ir["clusters"][fqn(Cart)]["aggregate"]["fields"]["parcel"]
+    assert entry == {"kind": "has_one", "target": fqn(Parcel)}
+
+
+class TestDescriptorParentLink:
+    def test_a_reference_named_as_the_parent_with_another_link_raises(
+        self, test_domain
+    ):
+        @test_domain.aggregate
+        class Post(Aggregate):
+            comments = HasMany("Comment")
+
+        @test_domain.entity(part_of=Post)
+        class Comment(Entity):
+            post = Reference(Post, referenced_as="article_id")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert str(exc.value) == (
+            "Field `comments` of `Post` cannot link to `Comment.post`, a "
+            "`Reference` that holds the link `article_id`. `Comment` links to "
+            "`Post` through a `Reference` named `post` that holds the link "
+            "`post_id`. Rename `Comment.post` to `post`, and give it the link "
+            "`post_id`."
+        )
+
+    def test_an_annotation_before_a_descriptor_on_one_link_raises(self, test_domain):
+        @test_domain.entity(part_of="Person")
+        class Worker(Entity):
+            name: str
+
+        @test_domain.aggregate
+        class Person(Aggregate):
+            contractors: list[Worker] = field(default_factory=list)
+            employees = HasMany(Worker)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "Person.contractors" in str(exc.value)
+        assert "Person.employees" in str(exc.value)
+
+
+class TestExtraLinks:
+    def test_a_child_held_only_through_an_extra_link_reaches_its_parent(
+        self, person_cls
+    ):
+        worker = worker_of(person_cls)(name="Ida")
+        person = person_cls(lead=worker)
+
+        assert worker.employer_id is None
+        assert worker.lead_id == person.id
+        assert worker.person is person
+
+    def test_a_child_loaded_through_an_extra_link_reaches_its_parent(
+        self, test_domain, person_cls
+    ):
+        repo = test_domain.repository_for(person_cls)
+        person = person_cls(backup=worker_of(person_cls)(name="Jo"))
+        repo.add(person)
+
+        loaded = repo.get(person.id)
+
+        assert loaded.backup.backup_id == person.id
+        assert loaded.backup.person is loaded

@@ -1717,6 +1717,12 @@ def _check_options_fit(
         )
 
 
+def _is_type_checked(keyword: str) -> bool:
+    return (
+        keyword in _KEYWORD_FITS or keyword in _LENGTH_KEYWORDS or keyword == "choices"
+    )
+
+
 def _check_keyword_types(
     owner: str,
     name: str,
@@ -1726,12 +1732,7 @@ def _check_keyword_types(
 ) -> None:
     """Raise when a rule keyword in ``options`` does not fit ``python_type``."""
     for keyword in options:
-        type_checked = (
-            keyword in _KEYWORD_FITS
-            or keyword in _LENGTH_KEYWORDS
-            or keyword == "choices"
-        )
-        if type_checked and isinstance(python_type, ForwardRef):
+        if _is_type_checked(keyword) and isinstance(python_type, ForwardRef):
             raise IncorrectUsageError(
                 f"Field `{name}` of `{owner}` declares `{keyword}`, and its "
                 f"annotation holds the quoted type "
@@ -2752,8 +2753,7 @@ def _specs_from_namespace(
         elif isinstance(value, _FieldDeclaration):
             annotation = annotations.get(name, _UNSET)
             if (
-                annotation is _UNRESOLVED
-                or (_holds_child_fields(cls) and _is_quoted_list(annotation))
+                annotation is _UNRESOLVED or _waits_for_child(cls, annotation, value)
             ) and not name.startswith("_"):
                 deferred[name] = value
                 continue
@@ -3328,17 +3328,22 @@ def _plain_default(value: Any, annotation: Any) -> tuple[Any, Any]:
     return default, info.annotation
 
 
-def _is_quoted_list(annotation: Any) -> bool:
-    """Return whether the annotation is a ``list`` whose item holds a forward reference, alone or with ``| None``.
+def _waits_for_child(
+    cls: type, annotation: Any, declaration: _FieldDeclaration
+) -> bool:
+    """Return whether a ``field()`` call on an aggregate or entity waits for ``Domain.init()``.
 
-    ``list["X"]`` matches, and so do ``list[Optional["X"]]`` and
-    ``list[dict[str, "X"]]``. On an aggregate or entity, the quoted name can
-    be a child entity that ``Domain.init()`` resolves, so its ``field()`` call
-    waits for it.
+    A quoted name in the annotation can be a child entity, whose field
+    ``Domain.init()`` builds with the call's options. A keyword checked
+    against a quoted type alone, such as ``max_length`` on ``Optional["X"]``,
+    raises at class creation as on any other element.
     """
+    if not _holds_child_fields(cls) or not _holds_string(annotation):
+        return False
     bare = _split_optional(annotation)[0]
-    args = get_args(bare)
-    return get_origin(bare) is list and len(args) == 1 and _holds_string(args[0])
+    return not (
+        isinstance(bare, ForwardRef) and any(map(_is_type_checked, declaration.options))
+    )
 
 
 def _holds_child_fields(cls: type) -> bool:

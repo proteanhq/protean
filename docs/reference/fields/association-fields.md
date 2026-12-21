@@ -159,6 +159,7 @@ These declarations raise `IncorrectUsageError` when the class is created:
 - `set[OrderItem]`, `dict[str, OrderItem]` and `list[OrderItem | None]`.
 - A list default other than `field(default_factory=list)`, such as `= []`.
 - A single child with a default other than `None`, or a `None` default without `| None`.
+- An abstract entity, such as `list[BaseItem]` for an entity declared with `abstract=True`.
 
 A quoted child, such as `list["OrderItem"]`, raises on these declarations too.
 Protean raises when it creates the class, or when the domain initializes for
@@ -166,8 +167,9 @@ a name it resolves then.
 
 ### Options
 
-A child entity field takes these `field()` options. Any other option raises
-`IncorrectUsageError` that names the field and the option.
+A child entity field takes these `field()` options. Any other option set to a
+value other than its default raises `IncorrectUsageError` that names the field
+and the option. `unique=False` and `identifier=False` pass.
 
 | Option | Meaning on a child entity field |
 |--------|---------------------------------|
@@ -183,6 +185,20 @@ The required check, `min_length`, `max_length` and `validators` run with the
 `@invariant.post` checks. They run in the constructor, on an assignment and on
 each `add_` or `remove_` call. Inside an `atomic_change` block they run once at
 exit. A refused change leaves the field as it was.
+
+Assigning a whole list adds each child in it to the list, so the checks count
+the children already in the list too. An `Order` with `max_length=2` that
+holds two items refuses `order.items = [item_c]`.
+
+A repository load builds the aggregate through its constructor, so a stored
+list that breaks a check raises `ValidationError` on load. A rebuild from
+events or from an event store snapshot runs no checks, as it runs no
+`@invariant.post` method.
+
+A child sits in one field of its parent, once. The checks raise
+`ValidationError` under the field when a list holds one child twice, or when
+a child is in a second field of the parent. Moving a child from one field to
+another keeps its row and updates its link on save.
 
 ### Link to the parent
 
@@ -206,7 +222,9 @@ the parent under another name. For a child named by a string, the domain
 raises on all three at init.
 
 The parent raises `IncorrectUsageError` when `via` names the parent, such as
-`order`, or another attribute of the child, such as `id`. The parent raises
+`order`, or another attribute of the child, such as `id`, `sku` or
+`add_notes`. A name with `__` in it raises too, because a query reads `__` as
+a lookup. The parent raises
 when its class is created. For a child named by a string, the domain raises
 at init.
 

@@ -12,7 +12,16 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable, Iterator, Mapping
-from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, get_args, get_origin
+from typing import (
+    TYPE_CHECKING,
+    Annotated,
+    Any,
+    ClassVar,
+    NamedTuple,
+    TypeAliasType,
+    get_args,
+    get_origin,
+)
 
 from inflection import underscore
 from pydantic.fields import FieldInfo
@@ -29,10 +38,11 @@ from protean.fields.spec import (
     _resolve_nested,
     _split_optional,
     _type_name,
+    associated_field_message,
     holds_forward_reference,
 )
 from protean.utils import DomainObjects, _normalize_deprecated
-from protean.utils.reflection import _FIELDS, attributes
+from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME, attributes
 
 if TYPE_CHECKING:
     from protean.domain import Domain
@@ -112,7 +122,8 @@ def build_child_field(
 
     Raises:
         IncorrectUsageError: The annotation is not ``list[Child]``, ``Child``
-            or ``Child | None``, or the default or an option does not fit it.
+            or ``Child | None``, the child is abstract, or the default or an
+            option does not fit it.
     """
     check_annotation(owner, name, annotation)
     shape = child_shape(annotation)
@@ -127,6 +138,11 @@ def build_child_field(
             f"field(default_factory=list)`."
         )
     field_cls, child, accepts_none = shape
+    if getattr(getattr(child, "meta_", None), "abstract", False):
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner}` names the abstract entity "
+            f"`{child.__name__}`. A child field holds a concrete entity."
+        )
     if isinstance(declared, FieldInfo):
         refuse_pydantic_default(owner, name, annotation)
     if isinstance(declared, _FieldDeclaration):
@@ -155,10 +171,14 @@ def build_child_field(
     _check_rules(owner, name, rules)
 
     via = options.get("via")
-    if via is not None and (not isinstance(via, str) or not via.isidentifier()):
+    if via is not None and (
+        not isinstance(via, str) or not via.isidentifier() or "__" in via
+    ):
+        # A query reads ``__`` in a name as a lookup, such as ``price__gte``.
         raise IncorrectUsageError(
             f"Field `{name}` of `{owner}` declares `via` as `{via!r}`. `via` "
-            f"takes the name of an attribute of `{child.__name__}`."
+            f"takes a name for a new attribute of `{child.__name__}`, with no "
+            f"`__` in it."
         )
     descriptor = field_cls(child, via=via, description=options.get("description"))
     descriptor._from_annotation = True  # type: ignore[attr-defined]
@@ -336,14 +356,55 @@ def frozen_text(field_obj: Any) -> str | None:
 def child_rule_errors(entity: Any) -> dict[str, list[str]]:
     """Return the messages of each child entity field of ``entity`` that breaks its rules, by field."""
     errors: dict[str, list[str]] = {}
+    holders: dict[tuple[type, Any], str] = {}
     for name, field_obj in getattr(type(entity), _FIELDS, {}).items():
         rules = child_rules(field_obj)
         if rules is None:
             continue
-        messages = _field_messages(rules, field_obj, getattr(entity, name))
+        value = getattr(entity, name)
+        messages = _holder_messages(field_obj, name, value, holders)
+        messages.extend(_field_messages(rules, field_obj, value))
         if messages:
             errors[name] = messages
     return errors
+
+
+def _holder_messages(
+    field_obj: Any, name: str, value: Any, holders: dict[tuple[type, Any], str]
+) -> list[str]:
+    """Return a message for each child in ``value`` that a field already holds, and record the others in ``holders`` under ``name``.
+
+    A save stores one row for a child, so a child held twice would load once.
+    """
+    children = list(value or []) if isinstance(field_obj, HasMany) else [value]
+    messages: list[str] = []
+    own: set[tuple[type, Any]] = set()
+    for child in children:
+        identity = _identity(child)
+        if identity is None:
+            continue
+        key = (type(child), identity)
+        if key in own:
+            where = "twice"
+        elif key in holders:
+            where = f"as `{holders[key]}` does"
+        else:
+            holders[key] = name
+            own.add(key)
+            continue
+        message = (
+            f"holds the `{type(child).__name__}` `{identity}` {where}. A child "
+            f"sits in one field of its parent, once"
+        )
+        if message not in messages:
+            messages.append(message)
+    return messages
+
+
+def _identity(child: Any) -> Any:
+    if child is None or not hasattr(child, _ID_FIELD_NAME):
+        return None
+    return getattr(child, getattr(child, _ID_FIELD_NAME), None)
 
 
 def _field_messages(rules: ChildRules, field_obj: Any, value: Any) -> list[str]:
@@ -356,7 +417,7 @@ def _field_messages(rules: ChildRules, field_obj: Any, value: Any) -> list[str]:
                 _text(
                     rules,
                     "min_length",
-                    f"should have at least {rules.min_length} items",
+                    f"should have at least {_items(rules.min_length)}",
                 )
             ]
         if rules.max_length is not None and len(items) > rules.max_length:
@@ -364,13 +425,17 @@ def _field_messages(rules: ChildRules, field_obj: Any, value: Any) -> list[str]:
                 _text(
                     rules,
                     "max_length",
-                    f"should have at most {rules.max_length} items",
+                    f"should have at most {_items(rules.max_length)}",
                 )
             ]
         value = items
     elif value is None:
         return [_text(rules, "required", "is required")] if rules.required else []
     return _validator_messages(rules, value)
+
+
+def _items(count: int) -> str:
+    return f"{count} item" if count == 1 else f"{count} items"
 
 
 def _validator_messages(rules: ChildRules, value: Any) -> list[str]:
@@ -416,6 +481,7 @@ def build_child_fields(cls: type) -> dict[str, Any]:
             continue
         annotation = _resolve_nested(reader.evaluate(raw), reader)
         evaluated[name] = annotation
+        refuse_shared_child_type(cls.__name__, name, annotation)
         if not _is_child_annotation(annotation):
             continue
         declared = namespace.get(name, _UNSET)
@@ -430,6 +496,28 @@ def build_child_fields(cls: type) -> dict[str, Any]:
         _drop_built_annotations(cls, own_annots, built, plain_defaults)
         evaluated.update(dict.fromkeys(plain_defaults, ClassVar[Any]))
     return evaluated
+
+
+def refuse_shared_child_type(owner: str, name: str, annotation: Any) -> None:
+    """Raise when ``annotation`` is a ``type`` statement whose value names a child entity.
+
+    A value that does not evaluate yet is left to the legal-type check.
+
+    Raises:
+        IncorrectUsageError: The shared type names a child entity.
+    """
+    if not isinstance(annotation, TypeAliasType):
+        return
+    try:
+        value = annotation.__value__
+    except Exception:  # noqa: BLE001 - the legal-type check reports the error
+        return
+    if get_origin(value) is Annotated:
+        value = get_args(value)[0]
+    if names_child_entity(value):
+        raise IncorrectUsageError(
+            associated_field_message(owner, name, _type_name(value))
+        )
 
 
 def _is_child_annotation(annotation: Any) -> bool:
@@ -544,6 +632,26 @@ def check_child_clashes(owner: type, name: str, descriptor: Association) -> None
             f"{parent_object} object. Name another link with `via`."
         )
     taken = _child_names(child, parent_object)
+    # A declared ``Reference`` stores its own link, so the field it sits
+    # under is the name the user wrote.
+    if parent_object in taken:
+        declared = getattr(child, _FIELDS, {}).get(parent_object)
+        if isinstance(declared, Reference) and _target_name(
+            declared.to_cls
+        ) == _target_name(owner):
+            raise _declared_reference_error(owner, name, child, link, parent_object)
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner.__name__}` gives each `{child.__name__}` "
+            f"its {parent_object} as `{child.__name__}.{parent_object}`, and "
+            f"`{child.__name__}` declares `{parent_object}` itself. Rename "
+            f"`{child.__name__}.{parent_object}`."
+        )
+    if link in taken and descriptor.via:
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{owner.__name__}` names its link `{link}` with "
+            f"`via`, and `{child.__name__}.{link}` already exists. Name another "
+            f"link with `via`."
+        )
     if link in taken:
         raise IncorrectUsageError(
             f"Field `{name}` of `{owner.__name__}` links each `{child.__name__}` "
@@ -551,26 +659,43 @@ def check_child_clashes(owner: type, name: str, descriptor: Association) -> None
             f"`{child.__name__}` declares `{link}` itself. Remove "
             f"`{child.__name__}.{link}`, or name another link with `via`."
         )
-    if parent_object in taken:
-        raise IncorrectUsageError(
-            f"Field `{name}` of `{owner.__name__}` gives each `{child.__name__}` "
-            f"its {parent_object} as `{child.__name__}.{parent_object}`, and "
-            f"`{child.__name__}` declares `{parent_object}` itself. Rename "
-            f"`{child.__name__}.{parent_object}`."
-        )
+
+
+def _declared_reference_error(
+    owner: type, name: str, child: type, link: str, fname: str
+) -> IncorrectUsageError:
+    return IncorrectUsageError(
+        f"Field `{name}` of `{owner.__name__}` links each `{child.__name__}` "
+        f"to its {underscore(owner.__name__)} through `{child.__name__}.{link}`, "
+        f"and `{child.__name__}.{fname}` declares a `Reference` to "
+        f"`{owner.__name__}` itself. Remove `{child.__name__}.{fname}`. The "
+        f"link to the parent comes from the parent's field, and `via` names it."
+    )
 
 
 def _child_names(child: type, parent_object: str) -> set[str]:
-    """Return the field and attribute names of ``child`` other than its generated parent ``Reference`` and that ``Reference``'s links."""
+    """Return the names ``child`` uses, other than its generated parent ``Reference`` and that ``Reference``'s links.
+
+    The names are the fields, the stored attributes, the class attributes
+    and methods, and the methods each child ``HasMany`` field adds.
+    """
     child_fields = getattr(child, _FIELDS, {})
-    stored = set(attributes(child))
+    names = set(attributes(child)) | set(dir(child))
     generated = child_fields.get(parent_object)
     if isinstance(generated, Reference) and getattr(
         generated, "_auto_generated", False
     ):
         child_fields = {k: v for k, v in child_fields.items() if v is not generated}
-        stored -= {link for link, _ in generated.link_fields()}
-    return set(child_fields) | stored
+        names.discard(parent_object)
+        names -= {link for link, _ in generated.link_fields()}
+    names |= set(child_fields)
+    for fname, field_obj in child_fields.items():
+        if isinstance(field_obj, HasMany):
+            names |= {
+                f"{prefix}_{fname}"
+                for prefix in ("add", "remove", "get_one_from", "filter")
+            }
+    return names
 
 
 def wire_child_links(domain: Domain) -> None:
@@ -633,13 +758,7 @@ def _wire_annotation_link(
     child: Any = descriptor.to_cls
     link = link_name(owner, descriptor)
     for fname in _declared_parent_references(owner, child):
-        raise IncorrectUsageError(
-            f"Field `{name}` of `{owner.__name__}` links each `{child.__name__}` "
-            f"to its {underscore(owner.__name__)} through `{child.__name__}.{link}`, "
-            f"and `{child.__name__}.{fname}` declares a `Reference` to "
-            f"`{owner.__name__}` itself. Remove `{child.__name__}.{fname}`. The "
-            f"link to the parent comes from the parent's field, and `via` names it."
-        )
+        raise _declared_reference_error(owner, name, child, link, fname)
     check_child_clashes(owner, name, descriptor)
 
     parent_object = underscore(owner.__name__)
@@ -650,6 +769,11 @@ def _wire_annotation_link(
         setattr(child, parent_object, reference)
         reference.__set_name__(child, parent_object)
         getattr(child, _FIELDS)[parent_object] = reference
+        # The entity factory bound the shadows of the child's own references
+        # before this one existed, and a save reads the shadow's names.
+        shadow_name, shadow = reference.get_shadow_field()
+        if shadow_name is not None:
+            shadow.__set_name__(child, shadow_name)
     assert isinstance(reference, Reference)
 
     first = not any(key[0] == id(reference) for key in claims)

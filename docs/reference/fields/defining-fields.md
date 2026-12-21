@@ -86,7 +86,9 @@ Two declarations lift the rule for a field whose empty value is valid:
 - `tags: list[str] = field(default_factory=list)` accepts `[]`.
 
 `addresses: list[Address] = field(default_factory=list)` declares a list of
-value objects that accepts `[]`. Declare child entities with `HasMany`.
+value objects that accepts `[]`. `items: list[OrderItem]` declares a list of
+child entities as a `HasMany` field. See
+[Child entity annotations](association-fields.md#child-entity-annotations).
 
 An error that Pydantic reports on a list or set item names the item at the
 start of its message. A list item is named by its position, as in

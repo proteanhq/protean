@@ -11,7 +11,7 @@ from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import HasMany, HasOne, Reference, String, field
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
-from protean.utils.reflection import fields
+from protean.utils.reflection import attributes, fields
 from tests.entity.associations import future_annotation_elements as future
 
 
@@ -194,7 +194,11 @@ class TestRefusedShapes:
             class Basket(Aggregate):
                 name: str = field(via="order_ref")
 
-        assert "via" in str(exc.value)
+        assert str(exc.value) == (
+            "Field `name` of `Basket` declares `via`, and its annotation is "
+            "`str`. `via` fits only a child entity field: `list[Child]`, "
+            "`Child` or `Child | None`."
+        )
 
     def test_via_on_a_shared_type_raises(self):
         type OrderRef = Annotated[str, field(via="order_ref")]
@@ -230,7 +234,8 @@ class TestLinkNames:
         chapter = book.chapters[0]
         assert chapter.book_id == book.isbn
         assert chapter.book is book
-        assert not hasattr(Chapter, "book_isbn")
+        assert "book_id" in attributes(Chapter)
+        assert "book_isbn" not in attributes(Chapter)
 
     def test_the_descriptor_form_keeps_parent_and_identifier_name(self, test_domain):
         @test_domain.aggregate
@@ -262,7 +267,8 @@ class TestLinkNames:
         line = basket.lines[0]
         assert line.basket_ref == basket.id
         assert line.basket is basket
-        assert not hasattr(Line, "basket_id")
+        assert "basket_ref" in attributes(Line)
+        assert "basket_id" not in attributes(Line)
 
     def test_one_child_type_in_two_lists_links_through_each_via(self, test_domain):
         @test_domain.entity(part_of="Person")
@@ -607,8 +613,30 @@ class TestSharedLinkClashes:
         assert "Team.members" in message
         assert "via" in message
 
-    @pytest.mark.parametrize("via", ["basket", "id"])
-    def test_via_naming_an_attribute_of_the_child_raises(self, test_domain, via):
+    @pytest.mark.parametrize(
+        ("via", "message"),
+        [
+            (
+                "basket",
+                (
+                    "Field `lines` of `Basket` names its link `basket` with `via`, "
+                    "and `Line.basket` holds the basket object. Name another link "
+                    "with `via`."
+                ),
+            ),
+            (
+                "id",
+                (
+                    "Field `lines` of `Basket` names its link `id` with `via`, and "
+                    "`Line.id` already exists. Name another link with `via`."
+                ),
+            ),
+        ],
+        ids=["parent_object", "id"],
+    )
+    def test_via_naming_an_attribute_of_the_child_raises(
+        self, test_domain, via, message
+    ):
         @test_domain.aggregate
         class Basket(Aggregate):
             lines: list["Line"] = field(default_factory=list, via=via)
@@ -620,8 +648,7 @@ class TestSharedLinkClashes:
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
 
-        assert via in str(exc.value)
-        assert "via" in str(exc.value)
+        assert str(exc.value) == message
 
     def test_an_annotation_field_with_via_sits_beside_a_descriptor(self, test_domain):
         @test_domain.entity(part_of="Person")
@@ -764,7 +791,11 @@ class TestQuotedTargetRefusals:
                     default="open", transitions={"open": ["closed"]}, via="ref"
                 )
 
-        assert "via" in str(exc.value)
+        assert str(exc.value) == (
+            "Field `status` of `Basket` declares `via`, and its annotation is "
+            "`str`. `via` fits only a child entity field: `list[Child]`, "
+            "`Child` or `Child | None`."
+        )
 
 
 class Warehouse(Aggregate):

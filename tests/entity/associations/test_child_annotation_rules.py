@@ -119,7 +119,8 @@ class TestRequiredChild:
         with pytest.raises(ValidationError) as exc:
             order.shipment = None
 
-        assert "shipment" in exc.value.messages
+        assert exc.value.messages["shipment"] == ["is required"]
+        assert order.shipment.carrier == "DHL"
 
 
 class TestCountsAndValidators:
@@ -264,8 +265,40 @@ class TestRefusedOptions:
                 field(default_factory=list, choices=[1]),
                 "choices",
             ),
+            (
+                "shipment",
+                Shipment | None,
+                field(default=None, min_length=1),
+                "min_length",
+            ),
+            (
+                "items",
+                list[OrderItem],
+                field(default_factory=list, identifier=True),
+                "identifier",
+            ),
+            (
+                "items",
+                list[OrderItem],
+                field(default_factory=list, transitions={"a": ["b"]}),
+                "transitions",
+            ),
+            (
+                "items",
+                list[OrderItem],
+                field(default_factory=list, min_value=1),
+                "min_value",
+            ),
         ],
-        ids=["unique", "max_length_on_single", "choices"],
+        ids=[
+            "unique",
+            "max_length_on_single",
+            "choices",
+            "min_length_on_single",
+            "identifier",
+            "transitions",
+            "scalar_bound",
+        ],
     )
     def test_an_option_with_no_meaning_for_a_child_raises(
         self, name, annotation, declaration, keyword
@@ -333,7 +366,10 @@ class TestRefusedOptions:
                     default_factory=list, error_messages={"frozen": "No change"}
                 )
 
-        assert "frozen" in str(exc.value)
+        assert str(exc.value) == (
+            "Field `items` of `Order` declares an `error_messages` text under "
+            "`frozen`, which names no check the field has. Its checks are none."
+        )
 
     @pytest.mark.parametrize(
         "error_messages",
@@ -485,3 +521,80 @@ class TestFrozenRefusals:
 
         assert "items" in exc.value.messages
         assert [item.sku for item in order.items] == ["A-1"]
+
+
+class TestCustomTexts:
+    @pytest.mark.parametrize(
+        ("options", "item_count", "change"),
+        [
+            ({"min_length": 2}, 2, "remove"),
+            ({"default_factory": list, "max_length": 1}, 1, "add"),
+            ({"frozen": True}, 1, "add"),
+        ],
+        ids=["min_length", "max_length", "frozen"],
+    )
+    def test_an_error_message_replaces_the_text(
+        self, test_domain, options, item_count, change
+    ):
+        key = next(k for k in options if k != "default_factory")
+        declaration = field(**options, error_messages={key: "Not allowed here"})
+        order_cls = declare_order(test_domain, items=(list[OrderItem], declaration))
+        order = order_cls(items=[OrderItem(sku=f"A-{n}") for n in range(item_count)])
+
+        with pytest.raises(ValidationError) as exc:
+            if change == "add":
+                order.add_items(OrderItem(sku="B-1"))
+            else:
+                order.remove_items(order.items[0])
+
+        assert exc.value.messages["items"] == ["Not allowed here"]
+
+
+class TestValidatorsOnEveryChange:
+    @pytest.fixture
+    def order_cls(self, test_domain):
+        return declare_order(
+            test_domain,
+            items=(
+                list[OrderItem],
+                field(default_factory=list, validators=[one_gift_at_most]),
+            ),
+        )
+
+    def test_assigning_a_whole_list_runs_the_validators(self, order_cls):
+        order = order_cls(items=[OrderItem(sku="A-1", gift=True)])
+
+        with pytest.raises(ValidationError) as exc:
+            order.items = [OrderItem(sku="B-1", gift=True)]
+
+        assert exc.value.messages["items"] == ["An order holds one gift at most"]
+        assert [item.sku for item in order.items] == ["A-1"]
+
+    def test_a_remove_runs_the_validators(self, test_domain):
+        def keeps_a_gift(items):
+            if not any(item.gift for item in items):
+                raise ValueError("An order keeps its gift")
+
+        order_cls = declare_order(
+            test_domain,
+            items=(
+                list[OrderItem],
+                field(default_factory=list, validators=[keeps_a_gift]),
+            ),
+        )
+        order = order_cls(items=[OrderItem(sku="A-1", gift=True)])
+
+        with pytest.raises(ValidationError) as exc:
+            order.remove_items(order.items[0])
+
+        assert exc.value.messages["items"] == ["An order keeps its gift"]
+        assert [item.sku for item in order.items] == ["A-1"]
+
+
+def test_min_length_one_names_one_item(test_domain):
+    order_cls = declare_order(test_domain, items=(list[OrderItem], field(min_length=1)))
+
+    with pytest.raises(ValidationError) as exc:
+        order_cls(items=[])
+
+    assert exc.value.messages["items"] == ["should have at least 1 item"]

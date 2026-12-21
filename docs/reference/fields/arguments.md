@@ -544,9 +544,10 @@ than the table. A child list takes `min_length`, `max_length`, `validators`,
 `renamed_from` and `via`, and its only default is `default_factory=list`. A
 single child takes the same keywords except `min_length` and `max_length`, and
 its only default is `None`. `via` names the link on the child. Any other
-keyword, such as `unique` or `identifier`, raises `IncorrectUsageError`. See
+keyword set to a value other than its default, such as `unique=True`, raises
+`IncorrectUsageError`. See
 [Child entity annotations](association-fields.md#child-entity-annotations).
-`field()` accepts no keyword outside this page and `via`. A Pydantic name such
+`field()` accepts no keyword outside this page. A Pydantic name such
 as `max_digits` raises `TypeError`.
 
 ### `max_length` and `min_length`

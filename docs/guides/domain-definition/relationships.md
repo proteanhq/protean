@@ -59,11 +59,11 @@ Each form sets whether the field is required:
 The child links back through a `Reference` named after the parent, such as
 `order`, and stores the parent's identity in `order_id`. The link takes this
 name whatever the parent's identifier field is called. Pass
-`field(via="order_ref")` to give the link another name. When one child type
-sits in two fields of a parent, each field needs its own link. One field may
-keep the default link, and the other fields name theirs with `via`. When a
-child entity annotation shares a link with another field of the parent, the
-domain raises `IncorrectUsageError` at init.
+`field(via="order_ref")` to give the link another name. When a child entity
+annotation holds the same child type as another field of the parent, each of
+the two fields needs its own link. One field may keep the default link, and
+the other names its link with `via`. The domain raises `IncorrectUsageError`
+at init when the two share a link.
 
 ```python
 # fragment
@@ -116,8 +116,8 @@ A `Reference` to the parent has to carry the parent's name and hold the link
 that the parent's field uses. Under `comments = HasMany("Comment")`, the
 declaration `article = Reference(Post)` holds the link `article_id`, and the
 parent loads its comments by `post_id`. `domain.init()` raises
-`IncorrectUsageError` for it. Name the field `post`. A child entity field
-declared by annotation makes the `Reference` itself, so a child that declares
+`IncorrectUsageError` for it. Name the field `post`. For a child entity field
+declared by annotation, Protean adds the `Reference`, so a child that declares
 its own `Reference` to that parent raises.
 
 ### Shadow Fields
