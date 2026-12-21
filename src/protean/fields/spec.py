@@ -2721,8 +2721,8 @@ def _check_identifier_annotation(
     python_type, accepts_none = _split_optional(annotation)
     if accepts_none:
         raise IncorrectUsageError(
-            f"{declares}, and its annotation `{_type_name(annotation)}` accepts "
-            f"`None`. An identifier cannot be optional. Annotate it as "
+            f"{declares}, and its annotation `{_type_name(python_type)} | None` "
+            f"accepts `None`. An identifier cannot be optional. Annotate it as "
             f"`{_type_name(python_type)}`."
         )
     if declaration.default is not _UNSET:
