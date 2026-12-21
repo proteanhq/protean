@@ -290,6 +290,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
         setattr(cls, _FIELDS, fields_dict)
 
+        _refuse_projection_id_without_identifier_role(cls)
         if not cls.meta_.abstract:
             cls.__track_id_field()
 
@@ -501,6 +502,16 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         )
 
 
+def _refuse_projection_id_without_identifier_role(cls: type) -> None:
+    """Raise ``IncorrectUsageError`` when projection *cls* has a field named ``id`` that is not its identifier.
+
+    The check covers an abstract projection too.
+    """
+    id_named = getattr(cls, _FIELDS, {}).get("id")
+    if id_named is not None and not getattr(id_named, "identifier", False):
+        raise IncorrectUsageError(id_without_identifier_role_message(cls.__name__))
+
+
 def _track_projection_id_field(cls: type) -> None:
     """Record the name of the field marked ``identifier=True`` on projection *cls*.
 
@@ -510,10 +521,8 @@ def _track_projection_id_field(cls: type) -> None:
         NotSupportedError: More than one field is marked, such as the ``id``
             a base adds and an identifier the subclass declares.
     """
+    _refuse_projection_id_without_identifier_role(cls)
     fields = getattr(cls, _FIELDS, {})
-    id_named = fields.get("id")
-    if id_named is not None and not getattr(id_named, "identifier", False):
-        raise IncorrectUsageError(id_without_identifier_role_message(cls.__name__))
     id_fields = [
         field for field in fields.values() if getattr(field, "identifier", False)
     ]

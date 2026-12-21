@@ -166,8 +166,8 @@ holds an integer sequence that the repository assigns when you add the aggregate
 
 **Examples**:
 ```python
-# Usually automatic
-id: Auto()  # Added automatically by Protean
+# Protean adds an `id` like this when the class declares no identifier
+order_id: Auto(identifier=True)
 
 # Auto-incrementing sequence
 sequence_number: Auto(increment=True)

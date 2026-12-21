@@ -1028,6 +1028,7 @@ def _generated_modules(
             # importing the generated base would raise.
             frozenset({"Aggregate", "Self", "classmethod"})
             | _field_level_names(fragment.aggregate.fields)
+            | _aggregate_id_factory(fragment.aggregate.fields)
             | _create_parameter_names(fragment.aggregate.fields),
             (base_entry, event_entry),
         ),
@@ -1350,6 +1351,28 @@ def _field_block(fields: Mapping[str, IRField], slug: str) -> str:
     )
 
 
+def _aggregate_field_block(fields: Mapping[str, IRField], slug: str) -> str:
+    """Return the aggregate's field block, with an authored ``id`` as its identifier.
+
+    The framework refuses an aggregate field named ``id`` that is not the identifier.
+    ``_validate_aggregate_id`` allows only a ``String`` or an ``Identifier`` ``id``,
+    and the declaration names that factory.
+    """
+    return "\n".join(
+        f"    {field_name}: {fields[field_name].type}(identifier=True)"
+        if field_name == "id"
+        else f"    {field_name}: {_declare(fields[field_name])}"
+        for field_name in _ordered_names(fields, slug)
+    )
+
+
+def _aggregate_id_factory(fields: Mapping[str, IRField]) -> frozenset[str]:
+    """Return the field factory an authored aggregate ``id`` declares, if any."""
+    if "id" in fields:
+        return frozenset({fields["id"].type})
+    return frozenset()
+
+
 def _event_value(field_name: str, slug: str) -> str:
     if field_name == f"{slug}_id":
         return f"{slug}.id"
@@ -1404,7 +1427,7 @@ def _render_aggregate_base(
     agg_fields = aggregate.fields
     ordered_agg = _ordered_names(agg_fields, slug)
 
-    field_lines = _field_block(agg_fields, slug)
+    field_lines = _aggregate_field_block(agg_fields, slug)
     params = ", ".join(
         f"{field_name}: {_BASE_ANNOTATION[agg_fields[field_name].type]}"
         for field_name in ordered_agg
@@ -1422,7 +1445,9 @@ def _render_aggregate_base(
     stdlib.append("from typing import Self")
 
     protean_group = ["from protean import Aggregate"]
-    protean_fields = _protean_field_names(agg_fields)
+    protean_fields = sorted(
+        set(_protean_field_names(agg_fields)) | _aggregate_id_factory(agg_fields)
+    )
     if protean_fields:
         protean_group.append(f"from protean.fields import {', '.join(protean_fields)}")
 

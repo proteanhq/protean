@@ -75,6 +75,21 @@ class TestSubclassPath:
 
         assert str(exc.value) == _message("Summary")
 
+    @pytest.mark.parametrize("base", [Aggregate, Projection])
+    def test_an_abstract_class_with_an_id_with_no_role_raises(self, base):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Base(base, abstract=True):
+                id: str = field()
+
+        assert str(exc.value) == _message("Base")
+
+    def test_an_abstract_projection_with_an_id_marked_as_the_identifier_builds(self):
+        class Base(Projection, abstract=True):
+            id: str = field(identifier=True)
+
+        assert getattr(Base, _FIELDS)["id"].identifier is True
+
     def test_an_id_marked_as_the_identifier_keeps_its_options(self, test_domain):
         class Order(Aggregate):
             id: str = field(identifier=True, max_length=36)

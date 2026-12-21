@@ -2711,9 +2711,9 @@ def _check_identifier_annotation(
     """Raise when an identifier declared with ``field()`` or ``auto()`` breaks an identifier rule.
 
     Raises:
-        IncorrectUsageError: The annotation accepts ``None``, the declaration
-            sets a ``default``, or the annotated type is not exactly ``str``,
-            ``int`` or ``uuid.UUID``.
+        IncorrectUsageError: The annotation accepts ``None``, a ``field()``
+            declaration sets a ``default``, or the annotated type is not
+            exactly ``str``, ``int`` or ``uuid.UUID``.
     """
     if not declaration.options.get("identifier"):
         return
@@ -4234,7 +4234,8 @@ def resolve_fieldspecs(
             other than ``validators`` and ``error_messages``. A
             ``field(identifier=True)`` or ``auto(identifier=True)`` whose
             annotation accepts ``None`` or is not exactly ``str``, ``int`` or
-            ``uuid.UUID``, or that has a ``default``. A refused
+            ``uuid.UUID``. A ``field(identifier=True)`` that has a
+            ``default``. A refused
             annotation raises before any check on its ``field()`` call.
     """
     own_annots = inspect.get_annotations(cls)

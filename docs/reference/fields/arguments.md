@@ -87,17 +87,20 @@ With the default settings, the value is a UUID string.
 
 ### Identifiers declared with `field()`
 
-Protean checks a `field(identifier=True)` or `auto(identifier=True)`
-declaration when the class is created, and raises `IncorrectUsageError` when
-it breaks one of these rules:
+Protean checks each identifier declared with `field(identifier=True)` or
+`auto(identifier=True)` when the class is created. It raises
+`IncorrectUsageError` when the declaration breaks one of these rules:
 
 - The annotation is exactly `str`, `int` or `uuid.UUID`. Protean refuses any
   other type, `bool`, a `StrEnum`, a subclass of `str` and a value object
   included.
 - The annotation does not accept `None`. Protean refuses `str | None` and
   `Optional[str]`.
-- The field takes no `default`, and `default=None` counts as one. A default
-  gives every object the same identity.
+- A `field(identifier=True)` takes no `default`, and `default=None` counts as
+  one. A default gives every object the same identity.
+
+`auto()` takes no `default` argument. An `auto()` call that passes one raises
+`TypeError`.
 
 ```python
 --8<-- "guides/domain-definition/identity/008/domain.py:aggregate"
@@ -106,6 +109,9 @@ it breaks one of these rules:
 `Customer` takes its identifier from the caller. A `Customer` built with no
 `email` raises `ValidationError`, and so does `Customer._create_new()`.
 `Order` calls `next_order_id` for each new object that gets no `order_id`.
+
+`String(identifier=True)` gets a generated value only from `_create_new()`,
+and a constructor call with no value raises `ValidationError`.
 
 ## `default`
 
