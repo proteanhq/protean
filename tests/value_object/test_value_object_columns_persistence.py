@@ -57,6 +57,10 @@ class Tag(ValueObject):
     meta: dict[str, Any] | None = None
 
 
+class PlainTag(Tag):
+    pass
+
+
 class Badge(Aggregate):
     tag = ValueObjectField(Tag, unique=True)
 
@@ -242,3 +246,12 @@ class TestUnique:
             repo.add(Site(address=_address()))
 
         assert list(exc.value.messages) == ["address"]
+
+    def test_equal_subclass_values_with_a_dict_column_clash(self, test_domain):
+        repo = test_domain.repository_for(Badge)
+        repo.add(Badge(tag=PlainTag(label="a", meta={"k": 1})))
+
+        with pytest.raises(ValidationError) as exc:
+            repo.add(Badge(tag=PlainTag(label="a", meta={"k": 1})))
+
+        assert list(exc.value.messages) == ["tag"]

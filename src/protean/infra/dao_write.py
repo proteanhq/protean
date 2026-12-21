@@ -60,6 +60,7 @@ from protean.core.entity import filling_on_save
 from protean.core.index import Index
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import ObjectNotFoundError, ValidationError
+from protean.fields.resolved import json_form
 from protean.fields.spec import time_role_fields
 from protean.port.dao import InsertIfAbsentPort
 from protean.port.database import DatabaseCapabilities, DatabaseModelPort
@@ -729,7 +730,8 @@ def _value_object_is_stored(
     # A database compares a column that holds a dict, a list or a nested value
     # object by its stored bytes or refuses to compare it, and a JSON ``null``
     # is not SQL ``NULL``. Only plain values filter in the database, and the
-    # loaded value object decides the match.
+    # loaded value object's JSON form decides the match. Value object equality
+    # would reject a subclass of the declared class, which loads as that class.
     filters = {
         column: column_value
         for column, column_value in columns.items()
@@ -738,7 +740,8 @@ def _value_object_is_stored(
     if len(filters) == len(columns):
         return dao.exists(excludes, **filters)
     candidates = dao.query.filter(**filters).exclude(**excludes).limit(None).all()
-    return any(getattr(row, field_name) == value for row in candidates)
+    expected = json_form(value)
+    return any(json_form(getattr(row, field_name)) == expected for row in candidates)
 
 
 def _own_identifier(dao: DAO, entity_obj: Any) -> dict[str, Any]:
