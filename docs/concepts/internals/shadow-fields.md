@@ -38,8 +38,9 @@ Each `Reference` produces a shadow field, the foreign key:
 - `order_id` (stores the referenced Order's identifier value)
 
 A child entity that more than one field of its parent holds stores one link
-per field, each named by the field's `via`. The parent `Reference` holds each
-link.
+per field. A field with no `via` keeps the default link, such as `order_id`,
+and each other field names its link with `via`. The parent `Reference` holds
+each link.
 
 If the target aggregate uses a custom identifier (e.g., `email` with
 `identifier=True`), the shadow field name reflects it:

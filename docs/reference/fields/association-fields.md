@@ -204,9 +204,11 @@ The parent raises `IncorrectUsageError` when `via` names the parent, such as
 when its class is created. For a child named by a string, the domain raises
 at init.
 
-The domain raises `IncorrectUsageError` at init when two fields of a parent
-hold the same child type on one link. Each field needs its own `via`. A
-`HasMany` or `HasOne` field next to a child entity annotation counts too.
+The domain raises `IncorrectUsageError` at init when a child entity
+annotation holds the same child type on one link as another field of the
+parent. The other field can be an annotation, a `HasMany` or a `HasOne`.
+Give the annotation its own `via`. Two `HasMany` or `HasOne` fields on one
+link do not raise.
 
 A `HasMany` or `HasOne` field accepts a `Reference` that the child declares
 when the `Reference` is named after the parent and holds the field's link.

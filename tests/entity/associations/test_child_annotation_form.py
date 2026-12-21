@@ -649,6 +649,21 @@ class TestSharedLinkClashes:
         assert "Person.contractors" in str(exc.value)
         assert "via" in str(exc.value)
 
+    def test_two_descriptor_fields_on_one_link_pass_init(self, test_domain):
+        @test_domain.entity(part_of="Person")
+        class Worker(Entity):
+            name: str
+
+        @test_domain.aggregate
+        class Person(Aggregate):
+            employees = HasMany(Worker)
+            contractors = HasMany(Worker)
+
+        test_domain.init(traverse=False)
+
+        person = Person(employees=[Worker(name="E")])
+        assert person.employees[0].person_id == person.id
+
 
 class TestDescriptorParentReference:
     def test_a_reference_under_another_name_with_the_link_raises(self, test_domain):
