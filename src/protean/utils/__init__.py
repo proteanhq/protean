@@ -240,6 +240,15 @@ def _ensure_template_dict(template: object) -> None:
         )
 
 
+def _ensure_from_dict_input(cls: type, data: object) -> None:
+    """Raise ``TypeError`` naming ``cls`` and the type of ``data`` if ``data`` is not a dict."""
+    if not isinstance(data, dict):
+        raise TypeError(
+            f"{cls.__name__}.from_dict() takes a dict, "
+            f"but received {type(data).__name__}."
+        )
+
+
 class DomainObjects(StrEnum):
     """The kind of a domain element, as the ``element_type`` of its class."""
 

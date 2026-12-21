@@ -64,6 +64,7 @@ from protean.utils.class_form import (
     check_held,
 )
 from protean.utils.container import Element, OptionsMixin
+from protean.utils.from_dict import build_from_dict
 from protean.utils.reflection import _FIELDS
 from protean.utils.reflection import fields as get_fields
 
@@ -516,6 +517,29 @@ class BaseValueObject(
             super().__init__(**kwargs)
         except PydanticValidationError as e:
             raise validation_error_from_pydantic(e, type(self)) from e
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        """Build an instance from ``data`` through the constructor, in create mode.
+
+        Every field check and default fill runs as in the constructor. Each
+        dict on a value object field, or in a list, set or dict of value
+        objects, is built through its class's ``from_dict``. ``data`` and the
+        dicts inside it stay unchanged.
+
+        Args:
+            data: The field values, keyed by field name.
+
+        Returns:
+            The new instance.
+
+        Raises:
+            TypeError: ``data`` is not a dict.
+            ValidationError: A key starts with an underscore or names an
+                ``init=False`` field, or a value fails a check. One error holds
+                the failures of the whole tree.
+        """
+        return build_from_dict(cls, data)
 
     @classmethod
     def _rebuild_from_values(cls, **values: Any) -> Self:
