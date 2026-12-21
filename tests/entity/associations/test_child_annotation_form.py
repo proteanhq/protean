@@ -849,7 +849,7 @@ class TestQuotedTargetRefusals:
         assert "Field `store` of `Basket`" in str(exc.value)
         assert "only by its identifier" in str(exc.value)
 
-    def test_a_quoted_entity_on_a_command_builds_no_child_field(self, test_domain):
+    def test_a_quoted_entity_on_a_command_raises_at_init(self, test_domain):
         @test_domain.aggregate
         class Basket(Aggregate):
             lines: list["Line"] = field(default_factory=list)
@@ -862,9 +862,14 @@ class TestQuotedTargetRefusals:
         class Line(Entity):
             sku: str
 
-        test_domain.init(traverse=False)
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
 
-        assert not isinstance(fields(AddLine)["line"], (HasMany, HasOne))
+        assert str(exc.value) == (
+            "Field `line` of `AddLine` names the entity `Line`. A command holds "
+            "no entity or aggregate. Declare a value object with the fields "
+            "`AddLine.line` needs, and use it as the type."
+        )
 
     def test_via_with_transitions_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
@@ -890,18 +895,36 @@ type SharedItems = Annotated[list[OrderItem], field(max_length=3)]
 
 class TestFieldOnAnEntityOutsideAChildField:
     @pytest.mark.parametrize(
-        ("base", "annotation", "declaration"),
+        ("base", "annotation", "declaration", "remedy"),
         [
-            (Aggregate, Warehouse | None, field(default=None)),
-            (BaseValueObject, OrderItem | None, field(default=None)),
-            (BaseCommand, list[OrderItem], field(default_factory=list)),
-            (Aggregate, SharedItems, field(default_factory=list)),
+            (
+                Aggregate,
+                Warehouse | None,
+                field(default=None),
+                "holds another aggregate only by its identifier",
+            ),
+            (
+                BaseValueObject,
+                OrderItem | None,
+                field(default=None),
+                "Declare a value object with the fields `Basket.held` needs",
+            ),
+            (
+                BaseCommand,
+                list[OrderItem],
+                field(default_factory=list),
+                "Declare a value object with the fields `Basket.held` needs",
+            ),
+            (
+                Aggregate,
+                SharedItems,
+                field(default_factory=list),
+                "`list[Child]`, `Child` or `Child | None`",
+            ),
         ],
         ids=["aggregate", "value_object", "command", "shared_type"],
     )
-    def test_the_error_names_the_shapes_a_child_field_takes(
-        self, base, annotation, declaration
-    ):
+    def test_the_error_names_the_remedy(self, base, annotation, declaration, remedy):
         with pytest.raises(IncorrectUsageError) as exc:
             type(
                 "Basket",
@@ -915,5 +938,4 @@ class TestFieldOnAnEntityOutsideAChildField:
 
         message = str(exc.value)
         assert "Field `held` of `Basket`" in message
-        assert "only by its identifier" in message
-        assert "`list[Child]`, `Child` or `Child | None`" in message
+        assert remedy in message
