@@ -73,17 +73,17 @@ def _filter_value(field_obj: Any, lookup_name: str, value: Any) -> Any:
 def _copy_bind_values(data: Mapping[Any, Any]) -> dict[Any, Any]:
     """Return a deep copy of each bind value in ``data``.
 
-    A value that ``copy.deepcopy`` rejects with ``TypeError`` or
-    ``copy.Error``, such as a ``memoryview``, is kept as the caller's object.
-    Any other error from the copy propagates.
+    A value that ``copy.deepcopy`` raises on, such as a ``memoryview``, is
+    kept as the caller's object.
     """
     copied: dict[Any, Any] = {}
     for key, value in data.items():
         try:
             copied[key] = copy.deepcopy(value)
-        except (TypeError, copy.Error):
-            # A driver still binds such a value, as ``psycopg2.Binary``, so the
-            # value stays shared instead of failing a read that works.
+        except Exception:  # noqa: BLE001 - a copy hook can raise any error
+            # A driver can still bind a value it cannot copy, such as
+            # ``psycopg2.Binary``, so the value stays shared instead of failing
+            # a read that works without the copy.
             copied[key] = value
     return copied
 
@@ -541,8 +541,7 @@ class QuerySet:
         )
 
         # Copy ``data`` deeply so a re-run binds this call's values, even after
-        # the caller changes its dict or a value in it in place. The copy runs
-        # before the read, so a raise from it leaves the cache as it was.
+        # the caller changes its dict or a value in it in place.
         data_copy = _copy_bind_values(data) if isinstance(data, Mapping) else data
         results = self._owner_dao.raw(query, data)
 

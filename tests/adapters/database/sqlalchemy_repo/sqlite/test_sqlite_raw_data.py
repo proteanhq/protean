@@ -130,21 +130,17 @@ class TestRawQueryData:
         assert sorted(item.last_name for item in result.items) == ["Lee", "O'Neil"]
         assert sorted(item.last_name for item in queryset) == ["Lee", "O'Neil"]
 
-    def test_a_failed_copy_leaves_the_cached_result_in_place(
-        self, test_domain, person_dao
-    ):
+    def test_raw_binds_a_value_whose_copy_raises(self, person_dao):
         table = person_dao._adapter.schema_name
-        query = f"SELECT * FROM {table} WHERE first_name = :name"
         queryset = person_dao.query
-        queryset.raw(query, {"name": "Bob"})
 
-        with pytest.raises(RuntimeError, match="no copy"):
-            queryset.raw(query, {"name": _UncopyableName("Ann")})
-        test_domain.repository_for(Person).add(
-            Person(first_name="Bob", last_name="Day")
+        result = queryset.raw(
+            f"SELECT * FROM {table} WHERE first_name = :name",
+            {"name": _UncopyableName("Ann")},
         )
 
-        assert [item.last_name for item in queryset] == ["Ray"]
+        assert sorted(item.last_name for item in result.items) == ["Lee", "O'Neil"]
+        assert sorted(item.last_name for item in queryset) == ["Lee", "O'Neil"]
 
     def test_rerun_accepts_a_read_only_mapping(self, person_dao):
         table = person_dao._adapter.schema_name
