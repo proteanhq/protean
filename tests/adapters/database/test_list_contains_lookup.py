@@ -372,3 +372,15 @@ class TestContainsOnElasticsearch:
 
         with pytest.raises(IncorrectUsageError, match="`tags` takes a list"):
             lookup.as_expression()
+
+
+@pytest.mark.parametrize(
+    "domain",
+    [pytest.param("elasticsearch", marks=pytest.mark.elasticsearch)],
+    indirect=True,
+)
+def test_only_contains_reads_the_keyword_sub_field_of_list_items(domain):
+    model_cls = domain.repository_for(Item)._dao.database_model_cls
+
+    assert {"tags", "marks", "levels", "refs"} <= model_cls._text_item_fields
+    assert not {"tags", "marks", "levels", "refs"} & model_cls._keyword_fields

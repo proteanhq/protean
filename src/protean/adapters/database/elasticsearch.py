@@ -425,6 +425,10 @@ class ElasticsearchModel(
     # The fields Protean builds as ``text`` with a ``wildcard`` sub-field.
     # ``ESDatabase.model_for`` sets it on each model class it builds.
     _wildcard_fields: typing.ClassVar[set[str]]
+    # The list and set fields whose ``contains`` reads the ``.keyword``
+    # sub-field of their string items.
+    # ``ESDatabase.model_for`` sets it on each model class it builds.
+    _text_item_fields: typing.ClassVar[set[str]]
 
     @classmethod
     @override
@@ -1171,10 +1175,9 @@ class ESDatabase(RegisterLookupMixin, DatabasePort):
     ) -> set[str]:
         """Return the fields whose lookups and sorts read the ``.keyword`` sub-field.
 
-        These are the ``Text`` fields of a custom model, the entity attributes
-        the model builds as ``text`` with a ``wildcard`` sub-field, and the list
-        and set attributes whose string items Elasticsearch maps as ``text``. A
-        custom model builds the entity attributes it does not define.
+        These are the ``Text`` fields of a custom model and the entity
+        attributes the model builds as ``text`` with a ``wildcard`` sub-field.
+        A custom model builds the entity attributes it does not define.
         """
         custom_attrs = custom_attrs or {}
         keyword_fields: set[str] = {
@@ -1182,12 +1185,22 @@ class ESDatabase(RegisterLookupMixin, DatabasePort):
             for attr_name, attr_value in custom_attrs.items()
             if isinstance(attr_value, elasticsearch_dsl.Text)
         }
-        keyword_fields |= {
+        return keyword_fields | self._compute_wildcard_fields(entity_cls, custom_attrs)
+
+    @staticmethod
+    def _compute_text_item_fields(
+        entity_cls: _Any, custom_attrs: dict[str, _Any] | None = None
+    ) -> set[str]:
+        """Return the list and set attributes whose string items Elasticsearch maps as ``text``.
+
+        A custom model maps the attributes it defines, so they are left out.
+        """
+        custom_attrs = custom_attrs or {}
+        return {
             attr_name
             for attr_name, field_obj in attributes(entity_cls).items()
             if attr_name not in custom_attrs and _holds_text_items(field_obj)
         }
-        return keyword_fields | self._compute_wildcard_fields(entity_cls, custom_attrs)
 
     @staticmethod
     def _compute_wildcard_fields(
@@ -1300,6 +1313,11 @@ class ESDatabase(RegisterLookupMixin, DatabasePort):
                 entity_cls, custom_attrs=custom_attrs_snapshot
             )
             decorated_database_database_model_cls._keyword_fields = keyword_fields
+            decorated_database_database_model_cls._text_item_fields = (
+                self._compute_text_item_fields(
+                    entity_cls, custom_attrs=custom_attrs_snapshot
+                )
+            )
             decorated_database_database_model_cls._wildcard_fields = (
                 self._compute_wildcard_fields(
                     entity_cls, custom_attrs=custom_attrs_snapshot
@@ -1356,6 +1374,9 @@ class ESDatabase(RegisterLookupMixin, DatabasePort):
 
             keyword_fields = self._compute_keyword_fields(entity_cls)
             database_model_cls._keyword_fields = keyword_fields
+            database_model_cls._text_item_fields = self._compute_text_item_fields(
+                entity_cls
+            )
             database_model_cls._wildcard_fields = self._compute_wildcard_fields(
                 entity_cls
             )
@@ -1688,6 +1709,10 @@ class Contains(DefaultLookup):
     def as_expression(self) -> _Any:
         field_name = self._query_field()
         if self._is_list_source():
+            # Only ``contains`` matches string items on the ``.keyword``
+            # sub-field. Other lookups and sorts read the field itself.
+            if field_name in getattr(self.database_model_cls, "_text_item_fields", ()):
+                field_name = f"{field_name}.keyword"
             items = self.process_target()
             if not isinstance(items, list):
                 # A scalar would be split into its characters.
