@@ -77,7 +77,8 @@ def _check_contains_value(field_obj: Any, name: str, value: Any) -> None:
     """Raise ``IncorrectUsageError`` for a ``contains`` value the field cannot take.
 
     A list or set field takes an ``F`` column reference, or a non-empty list or
-    tuple of single values. A ``str`` field takes no list, tuple or set.
+    tuple of single values other than ``None``. A ``str`` field takes no list,
+    tuple or set.
     """
     if holds_one_str(field_obj) and isinstance(value, _ITEM_COLLECTIONS):
         raise IncorrectUsageError(
@@ -100,6 +101,13 @@ def _check_contains_value(field_obj: Any, name: str, value: Any) -> None:
         raise IncorrectUsageError(
             f"`contains` on `{name}` takes a list of single values, and an "
             f"item of {value!r} is itself a collection."
+        )
+    if any(item is None for item in value):
+        # PostgreSQL array containment never matches a null element, and
+        # Elasticsearch does not index one, so only memory would match it.
+        raise IncorrectUsageError(
+            f"`contains` on `{name}` takes no `None` item. Filter missing "
+            f"values with `{name}__isnull`."
         )
 
 

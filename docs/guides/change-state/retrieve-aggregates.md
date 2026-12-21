@@ -229,8 +229,8 @@ store a list or set as JSON text. On these databases, `contains`, `any` and
 
 `tags__contains=["a", "b"]` matches a row whose `tags` holds both `"a"` and
 `"b"`. On every adapter, `contains` on a list or set field raises
-`IncorrectUsageError` for an empty list, a list that holds a list, and a value
-that is not a list, a tuple or an `F` column reference, such as
+`IncorrectUsageError` for an empty list, a list that holds a list or `None`,
+and a value that is not a list, a tuple or an `F` column reference, such as
 `tags__contains="a"`. To match one item, pass a one-item list or use
 `tags__any="a"`.
 

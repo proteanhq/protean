@@ -233,6 +233,7 @@ BAD_VALUES = [
     pytest.param({"name__contains": ["Doe"]}, "on the text field `name`", id="str"),
     pytest.param({"tags__contains": [["a"]]}, "itself a collection", id="nested"),
     pytest.param({"tags__contains": []}, "at least one item", id="empty"),
+    pytest.param({"tags__contains": ["a", None]}, "no `None` item", id="none-item"),
     pytest.param({"marks__contains": "a"}, "`marks` takes a list", id="set-field"),
 ]
 
