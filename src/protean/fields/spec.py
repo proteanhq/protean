@@ -1367,7 +1367,11 @@ def field(
     ``Decimal``. Protean compares the type exactly for these keywords.
     ``choices`` fits one type, and refuses the collection types that
     ``max_length`` fits, any other union, ``Any``, a ``Literal`` and a
-    ``NewType``. ``transitions`` fits any Enum class. The other keywords fit any type.
+    ``NewType``. ``transitions`` fits any Enum class. ``via`` fits only a
+    child entity field. A child entity field takes ``validators``, ``frozen``,
+    ``init``, ``error_messages``, ``description``, ``deprecated``,
+    ``renamed_from`` and ``via``, and a child list also takes ``min_length``
+    and ``max_length``. The other keywords fit any other type.
     So ``bool`` takes no value bound, and an Enum takes no length bound.
 
     Args:

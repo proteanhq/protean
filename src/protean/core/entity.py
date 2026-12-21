@@ -1988,8 +1988,8 @@ def _ensure_part_of_reference(entity_cls: type[BaseEntity]) -> None:
     """Add a ``Reference`` to the ``part_of`` element unless one is declared.
 
     A declared field under the ``Reference``'s name also stops it. When a field
-    of the parent holds the entity, the domain raises on that declared field at
-    init.
+    of the parent holds the entity, the parent or the domain raises on that
+    declared field, as ``check_child_clashes`` and ``wire_child_links`` state.
     """
     part_of = _target_name(entity_cls.meta_.part_of)
     field_name = _reference_field_name(entity_cls.meta_.part_of)

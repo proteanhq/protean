@@ -193,11 +193,15 @@ The `HasOne` and `HasMany` descriptors keep the name
 `<parent>_<identifier>`, such as `book_isbn` for a `Book` whose identifier is
 `isbn`.
 
-The child raises `IncorrectUsageError` when it declares any of these:
+The parent raises `IncorrectUsageError` when the child declares any of these:
 
 - A field named as the link, such as `order_id`. Pass `via` to name the link apart.
 - A field named as the parent, such as `order`.
 - Its own `Reference` to the parent.
+
+The parent raises on the first two when its class is created. For a child
+named by a string, the domain raises on them at init. The domain raises on
+the child's own `Reference` at init.
 
 The parent raises `IncorrectUsageError` when `via` names the parent, such as
 `order`, or another attribute of the child, such as `id`. The parent raises
