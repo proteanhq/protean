@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Aggregate, Entity, Event, ValueObject, apply
+from protean import Aggregate, Entity, Event, ValueObject, apply, atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
@@ -290,15 +290,81 @@ class Tab(Aggregate, event_sourced=True, fact_events=True):
         self.name = event.name
 
 
+class ShelfBuilt(Event, part_of="Shelf"):
+    shelf_id: Identifier(required=True)
+
+
+class BookShelved(Event, part_of="Shelf"):
+    shelf_id: Identifier(required=True)
+    book_id: Identifier(required=True)
+    name: String(required=True)
+
+
+class BookRenamed(Event, part_of="Shelf"):
+    shelf_id: Identifier(required=True)
+    book_id: Identifier(required=True)
+    name: String(required=True)
+
+
+class BookRetitled(Event, part_of="Shelf"):
+    shelf_id: Identifier(required=True)
+    book_id: Identifier(required=True)
+    name: String(required=True)
+
+
+class Book(Entity):
+    name: String(max_length=50)
+    updated_at: datetime.datetime = timestamp(on="save")
+
+
+class Shelf(Aggregate, event_sourced=True):
+    updated_at: datetime.datetime = timestamp(on="save")
+    books = HasMany(Book)
+
+    @invariant.post
+    def flagged_books_match_the_shelf(self):
+        for book in self.books:
+            if book.name == "flagged" and book.updated_at != self.updated_at:
+                raise ValidationError({"books": ["a flagged book is out of date"]})
+
+    @invariant.post
+    def no_banned_books(self):
+        if any(book.name == "banned" for book in self.books):
+            raise ValidationError({"books": ["holds a banned book"]})
+
+    @apply
+    def built(self, event: ShelfBuilt):
+        self.id = event.shelf_id
+
+    @apply
+    def shelved(self, event: BookShelved):
+        self.add_books(Book(id=event.book_id, name=event.name))
+
+    @apply
+    def renamed(self, event: BookRenamed):
+        self.get_one_from_books(id=event.book_id).name = event.name
+
+    @apply
+    def retitled(self, event: BookRetitled):
+        book = self.get_one_from_books(id=event.book_id)
+        try:
+            with atomic_change(self):
+                book.name = "banned"
+        except ValidationError:
+            pass
+        book.name = event.name
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    for element in (Order, Receipt, Parcel, Tab, Task, Ledger):
+    for element in (Order, Receipt, Parcel, Tab, Task, Ledger, Shelf):
         test_domain.register(element)
     test_domain.register(Tag)
     test_domain.register(ItemDraft)
     test_domain.register(OrderItem, part_of=Order)
     test_domain.register(Part, part_of=OrderItem)
     test_domain.register(Note, part_of=Order)
+    test_domain.register(Book, part_of=Shelf)
     test_domain.register(OrderPlaced)
     test_domain.register(OrderShipped)
     test_domain.register(ItemAdded)
@@ -317,6 +383,8 @@ def register_elements(test_domain):
     test_domain.register(ReceiptIssued)
     test_domain.register(ParcelSent)
     test_domain.register(TabOpened)
+    for event in (ShelfBuilt, BookShelved, BookRenamed, BookRetitled):
+        test_domain.register(event)
     test_domain.init(traverse=False)
 
 
@@ -928,3 +996,88 @@ class TestSnapshots:
 
         assert len(self._discards(caplog, identifier)) == 1
         self._assert_same_times(loaded, full)
+
+
+class TestShelfTimes:
+    @staticmethod
+    def _shelf_with_a_book(clock):
+        shelf = Shelf._create_new()
+        shelf.raise_(ShelfBuilt(shelf_id=shelf.id))
+        _tick(clock)
+        book_id = str(uuid4())
+        shelf.raise_(BookShelved(shelf_id=shelf.id, book_id=book_id, name="atlas"))
+        return shelf, book_id
+
+    def test_a_failed_inner_block_leaves_the_next_edit_on_the_event_time(
+        self, test_domain, clock
+    ):
+        shelf, book_id = self._shelf_with_a_book(clock)
+        _tick(clock)
+
+        shelf.raise_(BookRetitled(shelf_id=shelf.id, book_id=book_id, name="globe"))
+        retitled = _time(shelf._events[-1])
+
+        book = shelf.get_one_from_books(id=book_id)
+        assert book.name == "globe"
+        assert book.updated_at == retitled
+        rebuilt = Shelf.from_events(list(shelf._events))
+        assert rebuilt.get_one_from_books(id=book_id).updated_at == retitled
+
+    @pytest.fixture
+    def snapshotted(self, test_domain, clock):
+        """Store a shelf with a snapshot, then rename its book after the snapshot."""
+        test_domain.config["snapshot_threshold"] = 2
+        repo = test_domain.repository_for(Shelf)
+        shelf, book_id = self._shelf_with_a_book(clock)
+        repo.add(shelf)
+        for name in ("almanac", "atlas"):
+            _tick(clock)
+            shelf = repo.get(shelf.id)
+            shelf.raise_(BookRenamed(shelf_id=shelf.id, book_id=book_id, name=name))
+            repo.add(shelf)
+        shelf = repo.get(shelf.id)
+        store = test_domain.event_store._adapter
+        assert store.get_last_stream_message(self._stream(shelf.id)) is not None
+
+        _tick(clock)
+        shelf.raise_(BookRenamed(shelf_id=shelf.id, book_id=book_id, name="flagged"))
+        renamed = _time(shelf._events[-1])
+        repo.add(shelf)
+        return shelf.id, book_id, renamed
+
+    @staticmethod
+    def _stream(identifier):
+        return f"{Shelf.meta_.stream_category}:snapshot-{identifier}"
+
+    def test_events_after_a_snapshot_replay_without_invariant_checks(
+        self, test_domain, snapshotted
+    ):
+        identifier, book_id, renamed = snapshotted
+        store = test_domain.event_store
+        stream = f"{Shelf.meta_.stream_category}-{identifier}"
+        latest = len(store.read(stream)) - 1
+
+        for loaded in (
+            test_domain.repository_for(Shelf).get(identifier),
+            store.load_aggregate(Shelf, identifier, at_version=latest),
+        ):
+            assert loaded.updated_at == renamed
+            assert loaded.get_one_from_books(id=book_id).updated_at == renamed
+            assert loaded._disable_invariant_checks is False
+
+    def test_a_snapshot_without_a_time_an_invariant_reads_is_discarded(
+        self, test_domain, snapshotted, caplog
+    ):
+        identifier, book_id, renamed = snapshotted
+        store = test_domain.event_store._adapter
+        data = store.get_last_stream_message(self._stream(identifier))["data"]
+        books = [{**book, "name": "flagged"} for book in data["books"]]
+        stale = {k: v for k, v in {**data, "books": books}.items() if k != "updated_at"}
+        store.write_message(self._stream(identifier), "SNAPSHOT", stale)
+
+        with caplog.at_level(logging.WARNING, logger="protean.snapshot"):
+            loaded = test_domain.repository_for(Shelf).get(identifier)
+
+        assert any(r.getMessage() == "snapshot_discarded" for r in caplog.records)
+        assert loaded.updated_at == renamed
+        assert loaded.get_one_from_books(id=book_id).updated_at == renamed

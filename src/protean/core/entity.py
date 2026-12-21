@@ -179,6 +179,24 @@ def applying(aggregate: Any, time: datetime.datetime | None) -> Iterator[None]:
         applying_aggregate.reset(token)
 
 
+def _stamp_mark() -> tuple[_ApplyRun, dict[int, Any]] | None:
+    """Return the ``@apply`` run in progress with a copy of its stamped children, or ``None`` outside a run."""
+    run = _apply_run.get()
+    return None if run is None else (run, dict(run.stamped))
+
+
+def _rewind_stamps(mark: tuple[_ApplyRun, dict[int, Any]] | None) -> None:
+    """Give the run in ``mark`` back the stamped children ``_stamp_mark`` copied.
+
+    A block that restores its children calls it, so a child the block stamped
+    takes the event time again on its next assignment.
+    """
+    if mark is not None:
+        run, stamped = mark
+        run.stamped.clear()
+        run.stamped.update(stamped)
+
+
 # The element and field name the save path fills: an ``auto_now_add`` stamp on
 # create, or a store-generated ``Auto(increment=True)`` value.
 # ``refuse_frozen_assignment`` lets that one write through.
@@ -2314,24 +2332,22 @@ def _note_apply_assignment(element: Any, field_name: str) -> None:
         _stamp_save_roles(element, run)
 
 
-def unset_time_roles(entity: Any) -> list[str]:
-    """Return the time-role fields that hold no value on ``entity`` and on each child loaded below it.
+def unset_time_roles(entity_cls: type, values: Mapping[str, Any]) -> list[str]:
+    """Return the time-role fields of ``entity_cls`` that hold no value in its data ``values`` or in a child's data below it.
 
-    A child's field is named by its path from ``entity``, such as
-    ``items.added_at``. Only values already in the fields cache are walked,
-    so the call never loads from the database.
+    A child's field is named by its path from ``entity_cls``, such as
+    ``items.added_at``. The check reads the data only, so it runs before any
+    constructor or invariant can read a missing time.
     """
-    unset = [
-        name
-        for name in time_role_fields(type(entity))
-        if entity.__dict__.get(name) is None
-    ]
-    cache = entity._state.fields_cache
-    for name in association_fields(entity):
-        loaded = cache.get(name)
+    unset = [name for name in time_role_fields(entity_cls) if values.get(name) is None]
+    for name, descriptor in association_fields(entity_cls).items():
+        loaded = values.get(name)
+        child_cls = cast(Association, descriptor).to_cls
         for child in loaded if isinstance(loaded, list) else [loaded]:
-            if isinstance(child, BaseEntity):
-                unset.extend(f"{name}.{path}" for path in unset_time_roles(child))
+            if isinstance(child, Mapping) and isinstance(child_cls, type):
+                unset.extend(
+                    f"{name}.{path}" for path in unset_time_roles(child_cls, child)
+                )
     return list(dict.fromkeys(unset))
 
 
