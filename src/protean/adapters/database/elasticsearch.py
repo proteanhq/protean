@@ -65,6 +65,7 @@ from protean.fields.resolved import (
     ResolvedField,
     _without_optional,
     enum_value_type,
+    identity_value,
     json_form,
 )
 from protean.infra.database import owns
@@ -435,7 +436,9 @@ class ElasticsearchModel(
         id_attribute_name = id_field_obj.get_attribute_name()
         assert id_attribute_name is not None
         assert model_obj.meta is not None
-        model_obj.meta.id = item_dict[id_attribute_name]
+        # Elasticsearch holds the document id as text.
+        identity = item_dict[id_attribute_name]
+        model_obj.meta.id = str(identity) if isinstance(identity, UUID) else identity
 
         return model_obj
 
@@ -483,13 +486,16 @@ class ElasticsearchModel(
 
     @classmethod
     def _identity_from_meta(cls, meta_id: _Any) -> _Any:
-        """Return ``meta_id`` as the entity's identity.
+        """Return ``meta_id``, which Elasticsearch holds as text, as the entity's identity.
 
-        A uuid identity is a string in Python (ADR-0021), so ``meta.id`` needs
-        no conversion. A ``UUID`` object would not serialize to JSON. A subclass for another identity form overrides this
-        method.
+        The identity takes the form its identifier field holds, such as a
+        ``UUID`` on a ``uuid`` domain. A subclass for another identity form
+        overrides this method.
         """
-        return meta_id
+        id_field_obj = id_field(cls.meta_.part_of)
+        if id_field_obj is None:
+            return meta_id
+        return identity_value(id_field_obj, meta_id)
 
     @classmethod
     @override

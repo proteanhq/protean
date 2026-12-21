@@ -1,4 +1,5 @@
 import operator
+from uuid import uuid4
 
 import pytest
 
@@ -221,3 +222,20 @@ class TestStreamWrittenWithAnIdField:
                 order_id = Identifier()
 
         assert "auto_add_id_field" in str(exc.value)
+
+
+class TestDecoratorFormOnAUUIDDomain:
+    @pytest.mark.parametrize("correlation", ["ORD-1", "uuid-text"])
+    def test_an_instance_rebuilds_from_its_transitions(self, test_domain, correlation):
+        test_domain.config["identity_type"] = "uuid"
+        test_domain.register(Order)
+        test_domain.register(Placed)
+        decorator_only = test_domain.process_manager(aggregates=[Order])(DecoratorOnly)
+        test_domain.init(traverse=False)
+        value = str(uuid4()) if correlation == "uuid-text" else correlation
+
+        decorator_only._handle(Placed(order_id=value))
+        pm = decorator_only._load_or_create(value, is_start=False)
+
+        assert pm is not None
+        assert pm.state == "new"

@@ -693,7 +693,7 @@ def _namespace_declares_identifier(
 
 def _inject_auto_id(new_dict: dict[str, Any], annots: dict[str, Any]) -> None:
     """Add a Pydantic-compatible auto-generated ``id`` field to the namespace."""
-    annots["id"] = Annotated[str | int | UUID, BeforeValidator(_coerce_uuid_to_str)]
+    annots["id"] = Annotated[str | int | UUID, BeforeValidator(_to_identity_form)]
     new_dict["id"] = PydanticField(
         default_factory=_generate_identity,
         validate_default=True,
@@ -982,19 +982,40 @@ def _derive_element_class[T](
     return element_cls
 
 
-def _coerce_uuid_to_str(v: Any) -> Any:
-    """Return a ``UUID`` as its string form, and any other value unchanged.
+def _to_identity_form(value: Any) -> Any:
+    """Return *value* in the form the active domain's ``identity_type`` holds.
 
-    The auto-injected ``id`` field applies it, so a ``uuid`` identity is a ``str``
-    in Python (ADR-0021). That holds for a generated identity and for one loaded
-    from an adapter that returns a native ``UUID``, such as SQLAlchemy's ``GUID``
-    type. An ``integer`` identity stays an ``int``. Declared ``Auto`` and
-    ``Identifier`` fields carry the same coercion in ``_coerce_to_str``.
+    On a ``uuid`` domain it returns a ``UUID`` and turns UUID text into one. On a
+    ``string`` domain it turns a ``UUID`` into its text. On an ``integer``
+    domain, and with no active domain, it returns *value* unchanged. ``None``
+    passes unchanged on every domain.
+
+    Raises:
+        ValueError: On a ``uuid`` domain, *value* is text that is no UUID, or is
+            neither text nor a ``UUID``.
     """
-    return str(v) if isinstance(v, UUID) else v
+    if value is None or not current_domain:
+        return value
+
+    identity_type = current_domain.config["identity_type"]
+    if identity_type == IdentityType.UUID.value:
+        if isinstance(value, UUID):
+            return value
+        if isinstance(value, str):
+            try:
+                return UUID(value)
+            except ValueError:
+                raise ValueError(f"'{value}' is not a valid UUID") from None
+        raise ValueError(
+            f"A `uuid` identity must be a UUID or UUID text, not "
+            f"`{type(value).__name__}`"
+        )
+    if identity_type == IdentityType.STRING.value and isinstance(value, UUID):
+        return str(value)
+    return value
 
 
-def _generate_uuid_identity(identity_type: str | None) -> str | int:
+def _generate_uuid_identity(identity_type: str | None) -> str | int | UUID:
     """Generate a UUID-based identity of the type that *identity_type* names.
 
     Without *identity_type*, the function uses the domain's configured type.
@@ -1006,12 +1027,7 @@ def _generate_uuid_identity(identity_type: str | None) -> str | int:
     if id_type == IdentityType.STRING.value:
         return str(uuid4())
     if id_type == IdentityType.UUID.value:
-        # A UUID identity is a UUID string in Python (ADR-0021). Identities often
-        # cross a JSON boundary: event and command payloads, the event store and
-        # API responses. A native uuid.UUID is not JSON serializable. The value is
-        # still a valid UUID. An adapter with a native UUID column, such
-        # as SQLAlchemy's GUID type, stores it as one.
-        return str(uuid4())
+        return uuid4()
     raise ConfigurationError(f"Unknown Identity Type '{id_type}'")
 
 

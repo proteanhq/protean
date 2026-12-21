@@ -10,9 +10,11 @@ from enum import Enum
 from functools import partial
 from types import TracebackType
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, cast, override
+from uuid import UUID
 
 from pydantic import Field as PydanticField
-from pydantic import PrivateAttr
+from pydantic import PrivateAttr, TypeAdapter
+from pydantic import ValidationError as PydanticValidationError
 
 from protean._deprecation import warn_deprecated
 from protean.core.entity import (
@@ -38,7 +40,7 @@ from protean.exceptions import (
 from protean.fields import HasMany, HasOne, Reference, ValueObject
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import _ValueObjectFromDict
-from protean.fields.resolved import ResolvedField
+from protean.fields.resolved import ResolvedField, pydantic_errors_and_codes
 from protean.fields.spec import field_text, time_role_fields
 from protean.fields.tempdata import AssociationCache
 from protean.utils import (
@@ -666,12 +668,44 @@ class BaseAggregate(BaseEntity):
         aggregate._disable_invariant_checks = False  # A new aggregate runs its checks.
 
         id_field_name = getattr(cls, _ID_FIELD_NAME)
-        if id_field_name in identity_kwargs:
-            aggregate.__dict__[id_field_name] = identity_kwargs[id_field_name]  # pyright: ignore[reportIndexIssue]
-        else:
-            aggregate.__dict__[id_field_name] = _generate_identity()  # pyright: ignore[reportIndexIssue]
+        aggregate.__dict__[id_field_name] = cls._new_identity(  # pyright: ignore[reportIndexIssue]
+            id_field_name, identity_kwargs
+        )
 
         return aggregate
+
+    @classmethod
+    def _new_identity(cls, id_field_name: str, identity_kwargs: dict[str, Any]) -> Any:
+        """Return the identity ``_create_new`` sets, converted as the constructor converts it.
+
+        A given value, or one from the field's default factory, goes through the
+        identifier field's validation. A field with no default factory gets a
+        generated identity, as text when the domain generates a ``UUID``.
+
+        Raises:
+            ValidationError: The value fails the identifier field's validation.
+        """
+        field_info = cls.model_fields[id_field_name]
+        if id_field_name in identity_kwargs:
+            value = identity_kwargs[id_field_name]
+        elif field_info.default_factory is not None:
+            value = field_info.get_default(call_default_factory=True, validated_data={})
+        else:
+            # A field with no default factory, such as ``String(identifier=True)``,
+            # gets the generated identity unvalidated, as text when it is a UUID.
+            generated = _generate_identity()
+            return str(generated) if isinstance(generated, UUID) else generated
+
+        annotation: Any = field_info.annotation
+        if field_info.metadata:
+            annotation = Annotated[annotation, *field_info.metadata]
+        adapter: TypeAdapter[Any] = TypeAdapter(annotation)
+        try:
+            return adapter.validate_python(value)
+        except PydanticValidationError as exc:
+            errors, codes = pydantic_errors_and_codes(exc, cls)
+            messages = [text for texts in errors.values() for text in texts]
+            raise ValidationError({id_field_name: messages}, codes=codes) from exc
 
     @classmethod
     def from_events(cls, events: list[Any]) -> typing.Self:

@@ -1,5 +1,7 @@
+from uuid import UUID
+
 from protean import Aggregate, Entity
-from protean.fields import Auto, HasMany, Integer, String
+from protean.fields import HasMany, Integer, String, auto
 
 
 class Person(Aggregate):
@@ -25,5 +27,5 @@ class ExplicitIdentity(Aggregate):
     under ``identity_type = "uuid"``.
     """
 
-    ref: Auto(identifier=True, identity_type="uuid")
+    ref: UUID = auto(identifier=True)
     name: String(max_length=50)

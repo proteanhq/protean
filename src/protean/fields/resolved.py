@@ -23,6 +23,7 @@ from protean.fields.base import (
     merge_field_messages,
 )
 from protean.fields.canonical_json import canonical_json
+from protean.utils import _to_identity_form
 
 _ERROR_MESSAGES: dict[str, str] = {
     "unique": "{entity_name} with {field_name} '{value}' is already present.",
@@ -583,6 +584,40 @@ def serialize_custom_value(field_obj: Any, value: Any) -> Any:
     if not isinstance(source, ResolvedField) or source.identifier:
         return value
     return _stored_form(value, canonical_uuid_text=_holds_uuid(source))
+
+
+def identity_value(id_field_obj: Any, value: Any) -> Any:
+    """Return *value* in the form the identifier field *id_field_obj* holds.
+
+    - The added ``id`` gets ``_to_identity_form``, by the domain's ``identity_type``.
+    - A field annotated ``uuid.UUID`` turns UUID text into a ``UUID`` on every domain.
+    - An ``Auto`` or ``Identifier`` field turns a ``UUID`` into its text.
+    - Any other field returns *value* unchanged.
+
+    ``None`` passes unchanged.
+
+    Raises:
+        ValidationError: The value is no valid identity for the field. The error
+            names the field.
+    """
+    if value is None:
+        return value
+    field_name = getattr(id_field_obj, "field_name", None) or "id"
+    try:
+        if getattr(id_field_obj, "_auto_generated", False):
+            return _to_identity_form(value)
+        python_type = _without_optional(getattr(id_field_obj, "_python_type", None))
+        if python_type is uuid.UUID:
+            return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
+    except ValueError as exc:
+        raise ValidationError({field_name: [str(exc)]}) from exc
+    if (
+        getattr(id_field_obj, "field_kind", None) in ("auto", "identifier")
+        and not getattr(id_field_obj, "_annotated_auto", False)
+        and isinstance(value, uuid.UUID)
+    ):
+        return str(value)
+    return value
 
 
 def holds_one_uuid(field_obj: Any) -> bool:
