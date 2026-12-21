@@ -9,6 +9,7 @@ from protean.cli._helpers import handle_cli_exceptions, load_domain
 from protean.exceptions import (
     IncorrectUsageError,
     ObjectNotFoundError,
+    ValidationError,
 )
 from protean.utils import DomainObjects
 
@@ -82,7 +83,7 @@ def _create_single(domain: "Domain", aggregate_name: str, identifier: str) -> No
     try:
         domain.create_snapshot(aggregate_cls, identifier)
         print(f"Snapshot created for {aggregate_name} with identifier {identifier}.")
-    except (ObjectNotFoundError, IncorrectUsageError) as exc:
+    except (ObjectNotFoundError, IncorrectUsageError, ValidationError) as exc:
         print(f"Error: {exc.args[0]}")
         raise typer.Abort() from exc
 

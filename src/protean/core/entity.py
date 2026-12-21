@@ -54,6 +54,7 @@ from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import _ShadowField
 from protean.fields.resolved import (
     ResolvedField,
+    identity_value,
     pydantic_errors_and_codes,
     validation_error_from_pydantic,
 )
@@ -80,12 +81,12 @@ from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
-    _coerce_uuid_to_str,
     _derive_element_class,
     _ensure_template_dict,
     _generate_identity,
     _refuse_positional,
     _register_invariants,
+    _to_identity_form,
     inflection,
 )
 from protean.utils.class_form import (
@@ -1328,7 +1329,7 @@ def _ancestors_declare_identifier(cls: type[BaseModel]) -> bool:
 
 def _inject_auto_id(cls: type[BaseModel], own_annots: dict[str, Any]) -> None:
     annots = dict(own_annots)
-    annots["id"] = Annotated[str | int | UUID, BeforeValidator(_coerce_uuid_to_str)]
+    annots["id"] = Annotated[str | int | UUID, BeforeValidator(_to_identity_form)]
     cls.__annotations__ = annots
     setattr(
         cls,
@@ -1835,6 +1836,18 @@ def _drops_reserved_on_replay(entity: BaseEntity, name: str) -> bool:
     )
 
 
+def _as_identity(entity: BaseEntity, name: str, value: Any) -> Any:
+    """Return *value* in the form the identifier field *name* holds.
+
+    A value the field cannot hold returns unchanged.
+    """
+    id_field_obj = getattr(entity.__class__, _FIELDS, {}).get(name)
+    try:
+        return identity_value(id_field_obj, value)
+    except ValidationError:
+        return value
+
+
 def _precheck_model_field(
     entity: BaseEntity, name: str, value: Any
 ) -> tuple[BaseEntity, list[_EntitySnapshot]]:
@@ -1846,7 +1859,7 @@ def _precheck_model_field(
     id_field_name = getattr(entity.__class__, _ID_FIELD_NAME, None)
     if name == id_field_name:
         existing = getattr(entity, name, None)
-        if existing is not None and value != existing:
+        if existing is not None and _as_identity(entity, name, value) != existing:
             raise InvalidOperationError("Identifiers cannot be changed once set")
 
     target = entity._root if entity._root is not None else entity

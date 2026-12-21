@@ -65,9 +65,14 @@ In [2]: uuid.uuid4().int
 Out[2]: 154702789254628181204690697941965130883
 ```
 
-- **`uuid`**: Identity is a UUID rendered as a string in Python (ADR-0021), so
-it stays JSON-serializable across event and command payloads and API responses.
-Adapters that support a native UUID column still store the identity as a UUID.
+- **`uuid`**: The added `id` and an `auto()` field annotated `uuid.UUID`
+hold a `uuid.UUID` object in Python. An `auto()` field annotated `str`, an
+`Auto` field and an `Identifier` field hold the UUID's text. `to_dict()`, event
+and command payloads write the text. For a field that holds the object, a
+constructor and a repository's `get()` accept the object or its text, and
+text that is not a UUID raises `ValidationError`. Compare an identity with a
+`UUID` or with `str(obj.id)`.
+Adapters that support a native UUID column store the identity as a UUID.
 For example, PostgreSQL has a built-in `UUID` data type (a 128-bit value,
 typically shown as a 36-character string), and the SQLAlchemy adapter maps this
 type to it for storage and indexing.

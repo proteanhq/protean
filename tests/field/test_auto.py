@@ -350,6 +350,17 @@ class TestIdentityCoercionConsistency:
             assert isinstance(agg.auto_id, str)
             assert agg.auto_id == str(uuid_val)
 
+    def test_upper_case_uuid_text_is_kept_as_given(self, test_domain):
+        from uuid import uuid4
+
+        test_domain.register(UuidAggregate)
+        test_domain.init(traverse=False)
+
+        with test_domain.domain_context():
+            text = str(uuid4()).upper()
+            agg = UuidAggregate(auto_id=text)
+            assert agg.auto_id == text
+
 
 class TestIdentityConsistencyAcrossPersistence:
     """These tests use the default memory provider and need no external database."""

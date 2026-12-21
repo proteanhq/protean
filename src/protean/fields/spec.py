@@ -822,7 +822,12 @@ def _add_decimal_precision(
 
 
 def _set_identity_default(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
-    if spec._annotated_auto:
+    if spec._annotated_auto and spec.python_type is str:
+        # An ``auto`` field annotated ``str`` holds the text of a ``uuid`` identity.
+        kwargs["default_factory"] = lambda: (
+            str(v) if isinstance(v := _generate_identity(), UUID) else v
+        )
+    elif spec._annotated_auto:
         kwargs["default_factory"] = lambda: _generate_identity()
     else:
         _id_strategy = getattr(spec, "_identity_strategy", None)

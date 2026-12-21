@@ -11,6 +11,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NoDomainException,
     ObjectNotFoundError,
+    ValidationError,
 )
 from tests.shared import change_working_directory_to
 
@@ -117,6 +118,35 @@ class TestSnapshotCreateSingle:
             )
             assert result.exit_code != 0
             assert "not an event-sourced aggregate" in result.output
+
+    def test_identifier_that_fails_validation_aborts(self):
+        change_working_directory_to("test7")
+
+        mock_domain = MagicMock()
+        mock_domain.create_snapshot.side_effect = ValidationError(
+            {"id": ["badly formed hexadecimal UUID string"]}
+        )
+        mock_record = MagicMock()
+        mock_record.cls.__name__ = "User"
+        mock_domain.registry._elements = {"AGGREGATE": {"some.fqn.User": mock_record}}
+
+        with patch("protean.cli._helpers.derive_domain", return_value=mock_domain):
+            result = runner.invoke(
+                app,
+                [
+                    "snapshot",
+                    "create",
+                    "--domain",
+                    "publishing7.py",
+                    "--aggregate",
+                    "User",
+                    "--identifier",
+                    "not-a-uuid",
+                ],
+            )
+            assert result.exit_code != 0
+            assert "Error" in result.output
+            assert "badly formed hexadecimal UUID string" in result.output
 
 
 class TestSnapshotCreateBulk:

@@ -14,6 +14,7 @@ from protean.exceptions import (
     ObjectNotFoundError,
     ValidationError,
 )
+from protean.fields.resolved import identity_value
 from protean.infra import causation, integrity
 from protean.infra.registry import event_stores as event_store_registry
 from protean.integrations.logging import SNAPSHOT_EVENT_DISCARDED, log_snapshot_event
@@ -26,6 +27,7 @@ from protean.port.event_store import (
     RawMessage,
 )
 from protean.utils.eventing import Message
+from protean.utils.reflection import id_field
 from protean.utils.telemetry import set_span_error
 
 if TYPE_CHECKING:
@@ -679,7 +681,12 @@ class EventStore:
                 version, or no event was written on or before ``as_of``. Also
                 when the version asked for needs events that ``protean
                 eventstore prune`` deleted and no snapshot covers it.
+            ValidationError: If the identifier field holds a ``UUID`` and
+                ``identifier`` is not a UUID.
         """
+        # The stream name carries the identity's canonical text, so upper-case
+        # UUID text finds the same stream.
+        identifier = identity_value(id_field(part_of), identifier)
         if as_of is not None:
             return self._load_aggregate_as_of(part_of, identifier, as_of)
         if at_version is not None:
@@ -904,6 +911,8 @@ class EventStore:
             IncorrectUsageError: If the aggregate is not event-sourced.
             ObjectNotFoundError: If no events exist for the given identifier,
                 or ``protean eventstore prune`` has trimmed its stream.
+            ValidationError: If the identifier field holds a ``UUID`` and
+                ``identifier`` is not a UUID.
         """
         adapter = self._require_adapter()
         if not part_of.meta_.is_event_sourced:
@@ -911,6 +920,7 @@ class EventStore:
                 f"`{part_of.__name__}` is not an event-sourced aggregate"
             )
 
+        identifier = identity_value(id_field(part_of), identifier)
         # The rebuild reads only events and ignores any existing snapshot.
         stream = f"{part_of.meta_.stream_category}-{identifier}"
         event_stream = self._read_stream_fully(stream)

@@ -8,11 +8,10 @@ from protean.core.index import validate_model_indexes
 from protean.core.queryset import Record
 from protean.exceptions import IncorrectUsageError, NotSupportedError
 from protean.fields.embedded import _ShadowField
-from protean.fields.resolved import serialize_custom_value
+from protean.fields.resolved import identity_value, serialize_custom_value
 from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
-    _coerce_uuid_to_str,
     _derive_element_class,
 )
 from protean.utils.container import Element, OptionsMixin
@@ -172,10 +171,8 @@ class BaseDatabaseModel(Element, OptionsMixin):
             (attr_name, attrs[attr_name].referenced_as or attr_name)
             for attr_name in fields
         ]
-        # A uuid identity is a string in Python (ADR-0021). This path skips
-        # entity construction and its identity coercion. An adapter that
-        # returns a native UUID for the id column, such as SQLAlchemy's GUID
-        # type, would return one here.
+        # This path skips entity construction, so it converts the identity
+        # with ``identity_value``, the rule the repository's ``get`` uses.
         id_f = id_field(cls.meta_.part_of)
         id_name = id_f.field_name if id_f is not None else None
         records = []
@@ -183,8 +180,8 @@ class BaseDatabaseModel(Element, OptionsMixin):
             data = {}
             for key, source in resolved:
                 value = cls._get_value(item, source)
-                if key == id_name:
-                    value = _coerce_uuid_to_str(value)
+                if key == id_name and id_f is not None:
+                    value = identity_value(id_f, value)
                 data[key] = value
             records.append(Record(entity_name, data))
         return records

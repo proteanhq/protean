@@ -11,9 +11,11 @@ from protean.exceptions import (
     NotSupportedError,
     ObjectNotFoundError,
 )
+from protean.fields.resolved import identity_value
 from protean.utils import DomainObjects, _check_part_of_kind, _derive_element_class
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.globals import current_uow
+from protean.utils.reflection import id_field
 from protean.utils.telemetry import set_span_error
 
 if TYPE_CHECKING:
@@ -168,7 +170,8 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
         event store.
 
         Args:
-            identifier: The aggregate's identifier.
+            identifier: The aggregate's identifier. The text form of a
+                ``UUID`` identity finds the same aggregate.
             at_version: The version to rebuild, counted from 0. Version 0 is
                 the state after the first event.
             as_of: The timestamp to rebuild at. Only events written on or
@@ -180,6 +183,8 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
                 position the load replays is missing because
                 ``protean eventstore prune`` deleted it.
             IncorrectUsageError: When the domain has no event store configured.
+            ValidationError: When the identifier field holds a ``UUID`` and
+                ``identifier`` is not a UUID.
         """
         tracer = self._domain.tracer
 
@@ -251,6 +256,10 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
             )
 
         is_temporal = at_version is not None or as_of is not None
+
+        # The unit of work keys an aggregate by the identity it holds, so text
+        # finds the aggregate loaded with a ``UUID`` identity.
+        identifier = identity_value(id_field(self.meta_.part_of), identifier)
 
         if not is_temporal and current_uow:
             tracked = current_uow._tracked_instance(self.meta_.part_of, identifier)

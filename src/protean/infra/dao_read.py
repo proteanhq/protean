@@ -16,6 +16,7 @@ from protean.exceptions import (
     ObjectNotFoundError,
     TooManyObjectsError,
 )
+from protean.fields.resolved import identity_value
 from protean.port.dao import RawQueryDAOPort
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
@@ -110,9 +111,13 @@ def raw(dao: DAO, query: Any, data: Any = None) -> ResultSet:
 def get(dao: DAO, identifier: Any) -> BaseEntity:
     """Return the one entity whose identity is ``identifier``.
 
+    ``identifier`` may be the text form of a ``UUID`` identity.
+
     Raises:
         ObjectNotFoundError: No entity has the identifier.
         TooManyObjectsError: More than one entity has the identifier.
+        ValidationError: The identifier field holds a ``UUID`` and ``identifier``
+            is not a UUID.
     """
     logger.debug(
         f"Lookup `{dao.entity_cls.__name__}` object with identifier {identifier}"
@@ -123,6 +128,9 @@ def get(dao: DAO, identifier: Any) -> BaseEntity:
         f"`{dao.entity_cls.__name__}` does not have an identity field"
     )
     assert entity_id_field.field_name is not None
+    # The stored identity has the form the identifier field holds, so text
+    # finds a ``UUID`` identity.
+    identifier = identity_value(entity_id_field, identifier)
     filters = {
         entity_id_field.field_name: identifier,
     }

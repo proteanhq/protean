@@ -355,8 +355,12 @@ class BaseRepository(Element, OptionsMixin):
     def get(self, identifier: Any) -> Any:
         """Load the aggregate with ``identifier``, together with its child entities.
 
+        ``identifier`` may be the text form of a ``UUID`` identity.
+
         Raises:
             ObjectNotFoundError: When no aggregate has ``identifier``.
+            ValidationError: When the identifier field holds a ``UUID`` and
+                ``identifier`` is not a UUID.
         """
         if has_domain_context():
             g._access_log_repo_loads = getattr(g, "_access_log_repo_loads", 0) + 1
@@ -383,7 +387,9 @@ class BaseRepository(Element, OptionsMixin):
         """Load an aggregate as ``get()`` does, and return None when none matches.
 
         It never raises ``ObjectNotFoundError``. Every other error, such as
-        ``TooManyObjectsError`` or a provider or connection error, propagates.
+        ``TooManyObjectsError``, ``ValidationError`` for an ``identifier`` that
+        is not a UUID when the identifier field holds a ``UUID``, or a provider
+        or connection error, propagates.
         Use ``get()`` when a missing identifier is a failure.
         """
         if has_domain_context():

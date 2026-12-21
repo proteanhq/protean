@@ -4,15 +4,19 @@ import functools
 import inspect
 import logging
 import typing
+import weakref
 from collections import defaultdict
 from collections.abc import Mapping
 from enum import Enum
 from functools import partial
 from types import TracebackType
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, cast, override
+from uuid import UUID
 
+from pydantic import BaseModel as PydanticBaseModel
 from pydantic import Field as PydanticField
-from pydantic import PrivateAttr
+from pydantic import PrivateAttr, create_model
+from pydantic import ValidationError as PydanticValidationError
 
 from protean._deprecation import warn_deprecated
 from protean.core.entity import (
@@ -38,7 +42,11 @@ from protean.exceptions import (
 from protean.fields import HasMany, HasOne, Reference, ValueObject
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import _ValueObjectFromDict
-from protean.fields.resolved import ResolvedField
+from protean.fields.resolved import (
+    ResolvedField,
+    identity_value,
+    pydantic_errors_and_codes,
+)
 from protean.fields.spec import field_text, time_role_fields
 from protean.fields.tempdata import AssociationCache
 from protean.utils import (
@@ -71,6 +79,29 @@ if TYPE_CHECKING:
     from protean.domain import Domain
 
 logger = logging.getLogger(__name__)
+
+
+_IDENTITY_VALIDATORS: weakref.WeakKeyDictionary[type, type[PydanticBaseModel]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _identity_validator(
+    cls: type["BaseAggregate"], id_field_name: str
+) -> type[PydanticBaseModel]:
+    """Return a model that validates *cls*'s identifier field alone, built once per class."""
+    model = _IDENTITY_VALIDATORS.get(cls)
+    if model is None:
+        field_info = cls.model_fields[id_field_name]
+        annotation: Any = field_info.annotation
+        if field_info.metadata:
+            annotation = Annotated[annotation, *field_info.metadata]
+        # The field keeps its name, so a Pydantic error locates on it and
+        # takes the field's ``error_messages`` text.
+        definitions: dict[str, Any] = {id_field_name: (annotation, ...)}
+        model = create_model(f"{cls.__name__}Identity", **definitions)
+        _IDENTITY_VALIDATORS[cls] = model
+    return model
 
 
 def _dropped_helper(*args: Any, **kwargs: Any) -> None:
@@ -666,12 +697,46 @@ class BaseAggregate(BaseEntity):
         aggregate._disable_invariant_checks = False  # A new aggregate runs its checks.
 
         id_field_name = getattr(cls, _ID_FIELD_NAME)
-        if id_field_name in identity_kwargs:
-            aggregate.__dict__[id_field_name] = identity_kwargs[id_field_name]  # pyright: ignore[reportIndexIssue]
-        else:
-            aggregate.__dict__[id_field_name] = _generate_identity()  # pyright: ignore[reportIndexIssue]
+        aggregate.__dict__[id_field_name] = cls._new_identity(  # pyright: ignore[reportIndexIssue]
+            id_field_name, identity_kwargs
+        )
 
         return aggregate
+
+    @classmethod
+    def _new_identity(cls, id_field_name: str, identity_kwargs: dict[str, Any]) -> Any:
+        """Return the identity ``_create_new`` sets, converted as the constructor converts it.
+
+        A given value, or one from the field's default factory, goes through the
+        identifier field's validation. A field with no default factory gets a
+        generated identity in the form the field holds, validated the same way.
+
+        Raises:
+            ValidationError: The value fails the identifier field's validation.
+                The error carries the field's own ``error_messages`` text.
+        """
+        field_info = cls.model_fields[id_field_name]
+        if id_field_name in identity_kwargs:
+            value = identity_kwargs[id_field_name]
+        elif field_info.default_factory is not None:
+            value = field_info.get_default(call_default_factory=True, validated_data={})
+        else:
+            # A field with no default factory, such as ``String(identifier=True)``,
+            # gets the generated identity in the form the field holds.
+            generated = _generate_identity()
+            if isinstance(generated, UUID):
+                generated = str(generated)
+            id_field_obj = getattr(cls, _FIELDS, {}).get(id_field_name)
+            value = identity_value(id_field_obj, generated)
+
+        try:
+            validated = _identity_validator(cls, id_field_name).model_validate(
+                {id_field_name: value}
+            )
+        except PydanticValidationError as exc:
+            errors, codes = pydantic_errors_and_codes(exc, cls)
+            raise ValidationError(errors, codes=codes) from exc
+        return getattr(validated, id_field_name)
 
     @classmethod
     def from_events(cls, events: list[Any]) -> typing.Self:

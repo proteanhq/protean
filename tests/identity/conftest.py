@@ -6,7 +6,10 @@ from protean.utils import IdentityType
 
 @pytest.fixture
 def domain():
-    return Domain(name="Test")
+    """Yield a domain, and close it after the test so its classes can register again."""
+    domain = Domain(name="Test")
+    yield domain
+    domain.close()
 
 
 @pytest.fixture

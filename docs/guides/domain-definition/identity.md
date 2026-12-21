@@ -16,8 +16,9 @@ pattern.
 
 ## Accept the defaults
 
-If you don't declare an identifier field, Protean adds one for you. It's
-an `Auto` field named `id`, generated as a UUID rendered as a string:
+If you don't declare an identifier field, Protean adds one for you. It's a
+field named `id` that holds a generated UUID. Under the default `string`
+identity type, the UUID is text:
 
 ```python
 --8<-- "guides/domain-definition/identity/001/domain.py:aggregate"
@@ -71,7 +72,7 @@ setting `identity_type` in configuration:
 ```toml
 # domain.toml
 identity_strategy = "uuid"
-identity_type = "uuid"          # UUID rendered as a string
+identity_type = "uuid"          # a uuid.UUID object
 ```
 
 Supported types are `string`, `uuid`, and `integer`:
@@ -79,8 +80,23 @@ Supported types are `string`, `uuid`, and `integer`:
 | Type | Generated value | Use when... |
 |---|---|---|
 | `string` (default) | `"9cf4ddc4-2919-..."` | You want portability across every adapter |
-| `uuid` | `"9cf4ddc4-..."` (a string; stored in a native UUID column) | Your database has a native UUID column (e.g. PostgreSQL) |
+| `uuid` | `UUID("9cf4ddc4-...")` (a `uuid.UUID` object; stored in a native UUID column) | Your database has a native UUID column (e.g. PostgreSQL) |
 | `integer` | `154702789254628181...` | Your persistence layer requires integer ids (on SQL, see below) |
+
+Under the `uuid` type, the added `id` and an `auto()` field annotated
+`uuid.UUID` hold a `uuid.UUID` object. An `auto()` field annotated `str`, an
+`Auto` field and an `Identifier` field hold the UUID's text. `to_dict()` writes
+the text.
+
+For the added `id`, you can pass the object or its text to the constructor
+and to a repository's `get()`. Compare the identity with a `UUID` or with
+`str(customer.id)`. An `auto()` field annotated `str` takes text in the
+constructor.
+
+The added `id` takes its form from the active domain's `identity_type` when
+Protean builds the object. Build and load objects inside
+`domain.domain_context()`. Outside a domain context, the added `id` keeps the
+value it is given.
 
 An `integer` identity under the default `uuid` strategy is a 128-bit
 number. The memory provider holds it, and Elasticsearch stores it as a

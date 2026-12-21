@@ -1,4 +1,5 @@
 import operator
+from uuid import uuid4
 
 import pytest
 
@@ -31,6 +32,16 @@ class DecoratorOnly:
 
     @handle(Placed, start=True, correlate="order_id")
     def on_placed(self, event: Placed) -> None: ...
+
+
+class Recorder:
+    order_id = Identifier()
+    state = String(default="new")
+
+    @handle(Placed, start=True, correlate="order_id")
+    def on_placed(self, event: Placed) -> None:
+        self.order_id = event.order_id
+        self.state = "placed"
 
 
 class ChildOfWithBase(WithBase, aggregates=[Order]):
@@ -221,3 +232,21 @@ class TestStreamWrittenWithAnIdField:
                 order_id = Identifier()
 
         assert "auto_add_id_field" in str(exc.value)
+
+
+class TestDecoratorFormOnAUUIDDomain:
+    @pytest.mark.parametrize("correlation", ["ORD-1", "uuid-text"])
+    def test_an_instance_rebuilds_from_its_transitions(self, test_domain, correlation):
+        test_domain.config["identity_type"] = "uuid"
+        test_domain.register(Order)
+        test_domain.register(Placed)
+        recorder = test_domain.process_manager(aggregates=[Order])(Recorder)
+        test_domain.init(traverse=False)
+        value = str(uuid4()) if correlation == "uuid-text" else correlation
+
+        recorder._handle(Placed(order_id=value))
+        pm = recorder._load_or_create(value, is_start=False)
+
+        assert pm is not None
+        assert pm.order_id == value
+        assert pm.state == "placed"
