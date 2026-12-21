@@ -52,6 +52,10 @@ class Catalogue(Aggregate):
     )
 
 
+class Tag(Aggregate):
+    name = String(identifier=True)
+
+
 class Made(Event):
     ref = Identifier()
 
@@ -227,7 +231,7 @@ class TestFunctionStrategyOnAUUIDDomain:
 class TestCreateNewOnAUUIDDomain:
     @pytest.fixture(autouse=True)
     def register(self, uuid_domain):
-        for cls in (Ledger, Book, OldFormBook, TextBook, Catalogue):
+        for cls in (Ledger, Book, OldFormBook, TextBook, Catalogue, Tag):
             uuid_domain.register(cls, event_sourced=True)
         uuid_domain.init(traverse=False)
 
@@ -266,7 +270,13 @@ class TestCreateNewOnAUUIDDomain:
         UUID(ref)
 
     def test_an_identifier_with_no_default_factory_gets_a_generated_value(self):
-        assert type(Catalogue._create_new().isbn) is str
+        assert type(Tag._create_new().name) is str
+
+    def test_a_generated_value_fails_the_identifier_field_validation(self):
+        with pytest.raises(ValidationError) as exc:
+            Catalogue._create_new()
+
+        assert exc.value.messages == {"isbn": ["Too long"]}
 
     def test_a_given_value_fails_the_identifier_field_validation(self):
         with pytest.raises(ValidationError) as exc:

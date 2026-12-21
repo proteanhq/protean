@@ -709,7 +709,7 @@ class BaseAggregate(BaseEntity):
 
         A given value, or one from the field's default factory, goes through the
         identifier field's validation. A field with no default factory gets a
-        generated identity in the form the field holds.
+        generated identity in the form the field holds, validated the same way.
 
         Raises:
             ValidationError: The value fails the identifier field's validation.
@@ -727,7 +727,7 @@ class BaseAggregate(BaseEntity):
             if isinstance(generated, UUID):
                 generated = str(generated)
             id_field_obj = getattr(cls, _FIELDS, {}).get(id_field_name)
-            return identity_value(id_field_obj, generated)
+            value = identity_value(id_field_obj, generated)
 
         try:
             validated = _identity_validator(cls, id_field_name).model_validate(
