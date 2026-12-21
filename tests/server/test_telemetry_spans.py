@@ -227,6 +227,7 @@ class TestCommandProcessSpan:
         assert (
             process_span.attributes["protean.command.id"] == stored.metadata.headers.id
         )
+        assert process_span.attributes["protean.command.id"] != acct_id
         assert process_span.attributes["protean.stream"] != ""
         assert process_span.attributes["protean.correlation_id"] != ""
 

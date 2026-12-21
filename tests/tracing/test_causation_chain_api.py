@@ -4,9 +4,10 @@ from uuid import UUID, uuid4
 import pytest
 
 from protean import Command, CommandHandler
-from protean.fields import Float, Identifier, String
+from protean.fields import Float, Identifier, Integer, String
 from protean.infra import causation
 from protean.infra.causation import CausationNode
+from protean.server.engine import Engine
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
@@ -59,6 +60,16 @@ class PlaceThenConfirmHandler(CommandHandler, part_of=Order):
 
 class Note(Command, part_of=Order):
     text = String()
+
+
+class Ticket(Command, part_of=Order):
+    number = Integer(identifier=True)
+
+
+class TicketHandler(CommandHandler, part_of=Order):
+    @handle(Ticket)
+    def file_ticket(self, command: Ticket) -> None:
+        pass
 
 
 @pytest.fixture(autouse=True)
@@ -359,6 +370,8 @@ class TestBuildCausationTree:
 
         assert root is not None
         # PlaceOrder -> [OrderPlaced, ConfirmOrder -> [OrderConfirmed]]
+        # This is the sync-path shape. The async engine makes OrderPlaced the
+        # message in context, so there ConfirmOrder sits under OrderPlaced.
         assert _shape(root) == (
             PlaceOrder.__type__,
             sorted(
@@ -479,6 +492,46 @@ class TestCommandMessageIds:
         assert enriched._metadata.headers.stream.startswith(
             f"{Order.meta_.stream_category}:command-"
         )
+
+    @pytest.mark.eventstore
+    def test_command_with_integer_identity_processes(self, test_domain):
+        test_domain.register(Ticket)
+        test_domain.register(TicketHandler)
+        test_domain.init(traverse=False)
+
+        test_domain.process(Ticket(number=5), asynchronous=False)
+
+        stored = test_domain.event_store.read(
+            f"{Order.meta_.stream_category}:command-5"
+        )
+        assert len(stored) == 1
+        assert UUID(stored[0].metadata.headers.id).version == 4
+
+    @pytest.mark.eventstore
+    def test_event_raised_on_the_engine_names_the_stored_command_as_cause(
+        self, test_domain, order_id
+    ):
+        test_domain.config["command_processing"] = "async"
+        test_domain.process(
+            PlaceOrder(order_id=order_id, customer="Alice", amount=100.0),
+            asynchronous=True,
+        )
+        commands = _read_commands(test_domain, order_id)
+        assert len(commands) == 1
+        assert _read_events(test_domain, order_id) == []
+
+        engine = Engine(domain=test_domain, test_mode=True)
+        try:
+            handled = engine.loop.run_until_complete(
+                engine.handle_message(OrderCommandHandler, commands[0])
+            )
+        finally:
+            engine.loop.close()
+
+        assert handled is True
+        events = _read_events(test_domain, order_id)
+        assert [e.metadata.headers.type for e in events] == [OrderPlaced.__type__]
+        assert events[0].metadata.domain.causation_id == commands[0].metadata.headers.id
 
 
 class TestHelperExtractors:

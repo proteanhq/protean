@@ -212,7 +212,8 @@ protean events trace "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6" --data --domain=my_domai
 
 The tree view uses `build_causation_tree()` to reconstruct the parent-child
 relationships between commands and events. Each node shows a `CMD` or `EVT`
-badge, the message type, a truncated message ID, and a timestamp:
+badge, the message type, the message ID, and a timestamp. The tree cuts a
+message ID longer than 40 characters:
 
 ```
 CMD App.PlaceOrder.v1 (7c2f9e4a-1b3d-4e5f-8a6b-9c0d1e2f3a4b) @ 2026-02-22 10:30:00
@@ -227,18 +228,20 @@ Causation tree: 5 message(s) for correlation ID 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d
 **Flat output** (`--flat`)
 
 The flat view shows all matching messages in a chronological table with stream,
-type, time, correlation ID, and causation ID columns:
+type, time, correlation ID, causation ID and data keys columns:
 
 ```
-┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Position ┃ Global Pos ┃ Type                     ┃ Stream                    ┃ Time                ┃ Correlation ID ┃ Causation ID                         ┃
-┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│        0 │          1 │ App.PlaceOrder.v1        │ app::order:command-abc123 │ 2026-02-22 10:30:00 │ a1b2c3d4...    │                                      │
-│        0 │          2 │ App.OrderPlaced.v1       │ app::order-abc123         │ 2026-02-22 10:30:01 │ a1b2c3d4...    │ 7c2f9e4a-1b3d-4e5f-8a6b-9c0d1e2f3a4b │
-│        1 │          3 │ App.InventoryReserved.v1 │ app::inventory-inv456     │ 2026-02-22 10:30:02 │ a1b2c3d4...    │ app::order-abc123-0.1                │
-└──────────┴────────────┴──────────────────────────┴───────────────────────────┴─────────────────────┴────────────────┴──────────────────────────────────────┘
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                     ┃ Stream                        ┃ Time                ┃ Correlation ID ┃ Causation ID                         ┃ Data Keys              ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━┩
+│        0 │          1 │ App.PlaceOrder.v1        │ app::order:command-abc123     │ 2026-02-22 10:30:00 │ a1b2c3d4...    │                                      │ order_id, customer     │
+│        0 │          2 │ App.OrderPlaced.v1       │ app::order-abc123             │ 2026-02-22 10:30:00 │ a1b2c3d4...    │ 7c2f9e4a-1b3d-4e5f-8a6b-9c0d1e2f3a4b │ order_id, customer     │
+│        0 │          3 │ App.ReserveInventory.v1  │ app::inventory:command-inv456 │ 2026-02-22 10:30:01 │ a1b2c3d4...    │ app::order-abc123-0                  │ inventory_id, order_id │
+│        1 │          4 │ App.OrderConfirmed.v1    │ app::order-abc123             │ 2026-02-22 10:30:01 │ a1b2c3d4...    │ 7c2f9e4a-1b3d-4e5f-8a6b-9c0d1e2f3a4b │ order_id               │
+│        0 │          5 │ App.InventoryReserved.v1 │ app::inventory-inv456         │ 2026-02-22 10:30:02 │ a1b2c3d4...    │ 3e8d1c6b-5a4f-4b2e-9d7c-0f1a2b3c4d5e │ inventory_id, order_id │
+└──────────┴────────────┴──────────────────────────┴───────────────────────────────┴─────────────────────┴────────────────┴──────────────────────────────────────┴────────────────────────┘
 
-Found 3 event(s) for correlation ID 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6'
+Found 5 event(s) for correlation ID 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6'
 ```
 
 The tree view is most useful for debugging because it shows causal

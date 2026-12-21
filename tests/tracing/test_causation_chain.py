@@ -203,6 +203,7 @@ class TestCausationChainViaEventHandler:
         command_messages = _read_commands(test_domain, order_id)
         assert len(command_messages) == 2
         root_cmd_id, confirm_cmd_id = (m.metadata.headers.id for m in command_messages)
+        assert root_cmd_id != confirm_cmd_id
 
         event_messages = _read_events(test_domain, order_id)
         assert len(event_messages) == 2

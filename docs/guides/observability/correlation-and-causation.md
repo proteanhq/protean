@@ -382,7 +382,7 @@ any domain message exists.
 | Aspect | Detail |
 |--------|--------|
 | **`correlation_id` format** | Flexible string (UUID4 hex default, or any caller-provided string) |
-| **`causation_id` format** | Protean message ID of the parent. An event from an event-sourced aggregate has `<stream>-<version>` (e.g., `myapp::order-abc123-0`). An event from any other aggregate has `<stream>-<version>.<event_number>` (e.g., `myapp::order-abc123-0.1`). A command has a UUID4. |
+| **`causation_id` format** | Protean message ID of the parent. An event from an event-sourced aggregate has `<stream>-<version>` (e.g., `myapp::order-abc123-0`). An event from any other aggregate has `<stream>-<version>.<event_number>` (e.g., `myapp::order-abc123-0.1`). A command has a UUID4. A command that a broker subscriber dispatches names the source message id, or the broker delivery id (e.g., `1734567890-0`) when the payload carries no source id. |
 | **Auto-generation** | Always. Every chain has a `correlation_id` even if none is supplied |
 | **HTTP header** | `X-Correlation-ID` (fallback: `X-Request-ID`), extracted by `DomainContextMiddleware` |
 | **Error responses** | `correlation_id` included in JSON body via `register_exception_handlers` |
