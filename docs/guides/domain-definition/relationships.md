@@ -61,8 +61,9 @@ The child links back through a `Reference` named after the parent, such as
 name whatever the parent's identifier field is called. Pass
 `field(via="order_ref")` to give the link another name. When one child type
 sits in two fields of a parent, each field needs its own link. One field may
-keep the default link, and the other fields name theirs with `via`. When two
-fields share a link, the domain raises `IncorrectUsageError` at init.
+keep the default link, and the other fields name theirs with `via`. When a
+child entity annotation shares a link with another field of the parent, the
+domain raises `IncorrectUsageError` at init.
 
 ```python
 # fragment

@@ -353,6 +353,17 @@ class TestClashes:
 
         assert "Line.basket" in str(exc.value)
 
+    def test_a_reference_named_as_the_parent_raises_at_class_creation(self):
+        class Line(Entity, part_of="Basket"):
+            basket = Reference("Basket")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Basket(Aggregate):
+                lines: list[Line] = field(default_factory=list)
+
+        assert "Line.basket" in str(exc.value)
+
     def test_a_quoted_child_with_a_field_named_as_the_link_raises(self, test_domain):
         @test_domain.aggregate
         class Basket(Aggregate):

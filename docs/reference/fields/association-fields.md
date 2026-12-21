@@ -199,9 +199,11 @@ The parent raises `IncorrectUsageError` when the child declares any of these:
 - A field named as the parent, such as `order`.
 - Its own `Reference` to the parent.
 
-The parent raises on the first two when its class is created. For a child
-named by a string, the domain raises on them at init. The domain raises on
-the child's own `Reference` at init.
+The parent raises on the first two when its class is created. A `Reference`
+named as the parent, such as `order`, is a field named as the parent, so the
+parent raises on it then too. The domain raises at init on a `Reference` to
+the parent under another name. For a child named by a string, the domain
+raises on all three at init.
 
 The parent raises `IncorrectUsageError` when `via` names the parent, such as
 `order`, or another attribute of the child, such as `id`. The parent raises
