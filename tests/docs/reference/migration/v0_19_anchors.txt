@@ -203,6 +203,7 @@ elasticsearch-prefixes-a-database-models-schema_name
 raw-sql-indexes-are-declared-on-a-database-model
 a-loaded-child-links-to-the-loaded-parent-object
 a-loaded-hasone-child-is-unchanged
+an-empty-hasone-field-of-an-event-sourced-aggregate-reads-none
 the-observatory-trace-routes-answer-an-unreachable-redis-with-503
 a-projections-order_by-option-sorts-its-queries
 a-handler-with-no-method-for-a-command-or-query-raises-incorrectusageerror
