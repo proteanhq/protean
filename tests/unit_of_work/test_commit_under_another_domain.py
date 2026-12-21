@@ -122,8 +122,10 @@ def _stored_events(
 
 
 def _outbox_rows(built: Built) -> list[Any]:
-    with built.domain.domain_context():
-        return list(built.domain._get_outbox_repo("default").find_unprocessed())
+    """Return every committed outbox row, read past any Unit of Work still open."""
+    database = built.domain.databases["default"]
+    schema_name = built.domain._get_outbox_repo("default")._dao.schema_name
+    return list(database._adapter._databases[schema_name].values())
 
 
 def _broker_messages(built: Built, stream: str) -> list[Any]:
@@ -339,7 +341,7 @@ class TestUnderOwnContext:
             uow = _start_with_renamed_user(a)
             uow.commit()
 
-        assert [row.type for row in _outbox_rows(a)] == [a.renamed_cls.__type__]
+        assert [row["type"] for row in _outbox_rows(a)] == [a.renamed_cls.__type__]
         assert _outbox_rows(b) == []
 
     def test_rollback_discards_the_row(self, make_pair):
