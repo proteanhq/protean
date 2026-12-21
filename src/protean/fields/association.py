@@ -514,7 +514,8 @@ class HasOne(Association):
     The save that deletes a removed child also deletes the entities stored under
     it. The aggregate checks its invariants after the assignment. Inside an
     ``@apply`` method of an event-sourced aggregate, an assigned child takes the
-    event's time in its time-role fields.
+    event's time in its unset ``on="create"`` fields, and in its ``on="save"``
+    fields unless the method assigned them in this run.
 
     Args:
         to_cls: The target entity class, or its name.
@@ -630,7 +631,9 @@ class HasMany(Association):
         child's link field takes the parent's identity. An empty list removes every
         current child. The aggregate checks its invariants before and after the
         change. Inside an ``@apply`` method of an event-sourced aggregate, each
-        added child takes the event's time in its time-role fields.
+        added child takes the event's time in its unset ``on="create"``
+        fields, and in its ``on="save"`` fields unless the method assigned
+        them in this run.
 
         Args:
             instance: The parent entity.

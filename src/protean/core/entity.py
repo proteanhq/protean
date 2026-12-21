@@ -229,7 +229,13 @@ class _TimeRoleValue:
             value = instance.__dict__[self.name]
         except KeyError:
             raise AttributeError(self.name) from None
-        if value is None and _in_event_sourced_cluster(type(instance)):
+        if (
+            value is None
+            # A subclass may declare an inherited time role again as a plain
+            # field, and it inherits this descriptor with it.
+            and self.name in time_role_fields(type(instance))
+            and _in_event_sourced_cluster(type(instance))
+        ):
             raise IncorrectUsageError(
                 f"`{type(instance).__name__}.{self.name}` holds no value yet. "
                 f"An `@apply` method sets the time fields of an event-sourced "
@@ -1136,6 +1142,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         elif getattr(self, "_initialized", False) and (
             (descriptor := self._get_class_descriptor(type(self), name)) is not None
         ):
+            # A child added below this one changes its own times only.
+            if not isinstance(descriptor, Association):
+                _note_apply_assignment(self, name)
             _set_descriptor_field(self, name, descriptor, value)
         elif name.startswith(("add_", "remove_", "get_one_from_", "filter_")):
             # ``model_post_init`` sets the association helper methods here.
@@ -1265,12 +1274,20 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         A ``None`` on an identifier or unique field is dropped, so an
         auto-generated identity field gets its default and passes validation.
         A ``None`` on a ``timestamp`` field is dropped, so the entity fills it
-        from the domain clock. On an event-sourced aggregate, the event whose
-        ``@apply`` handler adds the entity fills it. An explicit ``None`` on any other field is kept.
-        The entity takes the value object's value for an ``init=False`` field.
+        from the domain clock. On an event-sourced aggregate, the entity takes
+        no ``timestamp`` value from the value object, and the event whose
+        ``@apply`` handler adds the entity sets it. An explicit ``None`` on any
+        other field is kept. The entity takes the value object's value for an
+        ``init=False`` field.
         """
         data = vo.to_dict()
-        drop_unset_time_roles(cls, data)
+        if _in_event_sourced_cluster(cls):
+            # A value object fills its own time fields from the clock, and a
+            # replay would read a later clock.
+            for name in time_role_fields(cls):
+                data.pop(name, None)
+        else:
+            drop_unset_time_roles(cls, data)
 
         id_or_unique = set()
         for fname, field_obj in getattr(cls, _FIELDS, {}).items():

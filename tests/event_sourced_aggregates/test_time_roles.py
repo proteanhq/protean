@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Aggregate, Entity, Event, apply
+from protean import Aggregate, Entity, Event, ValueObject, apply
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
@@ -19,6 +19,7 @@ from protean.fields import (
     String,
     timestamp,
 )
+from protean.fields import ValueObject as ValueObjectField
 from tests.shared import FrozenClock
 
 T1 = datetime.datetime(2026, 3, 1, 9, 30, tzinfo=UTC)
@@ -74,6 +75,47 @@ class ItemPriced(Event, part_of="Order"):
     added_at: DateTime(required=True)
 
 
+class OrderRevised(Event, part_of="Order"):
+    order_id: Identifier(required=True)
+    revised_at: DateTime(required=True)
+
+
+class ItemBackdated(Event, part_of="Order"):
+    order_id: Identifier(required=True)
+    item_id: Identifier(required=True)
+    added_at: DateTime(required=True)
+
+
+class PartRelabelled(Event, part_of="Order"):
+    order_id: Identifier(required=True)
+    item_id: Identifier(required=True)
+    label: String(required=True)
+
+
+class PartDetached(Event, part_of="Order"):
+    order_id: Identifier(required=True)
+    item_id: Identifier(required=True)
+
+
+class NoteTagged(Event, part_of="Order"):
+    order_id: Identifier(required=True)
+    tag: String(required=True)
+
+
+class ItemImported(Event, part_of="Order"):
+    order_id: Identifier(required=True)
+    name: String(required=True)
+
+
+class Tag(ValueObject):
+    name: String(max_length=20)
+
+
+class ItemDraft(ValueObject):
+    name: String(max_length=50)
+    added_at: datetime.datetime = timestamp(on="create")
+
+
 class Part(Entity):
     label: String(max_length=50)
     attached_at: datetime.datetime = timestamp(on="create")
@@ -88,7 +130,9 @@ class OrderItem(Entity):
 
 class Note(Entity):
     text: String(max_length=100)
+    tag = ValueObjectField(Tag)
     written_at: datetime.datetime = timestamp(on="create")
+    revised_at: datetime.datetime = timestamp(on="save")
 
 
 class Order(Aggregate, event_sourced=True):
@@ -154,6 +198,31 @@ class Order(Aggregate, event_sourced=True):
     def item_priced(self, event: ItemPriced):
         self.add_items(OrderItem(name="priced", added_at=event.added_at))
 
+    @apply
+    def revised(self, event: OrderRevised):
+        self.updated_at = event.revised_at
+
+    @apply
+    def item_backdated(self, event: ItemBackdated):
+        self.get_one_from_items(id=event.item_id).added_at = event.added_at
+
+    @apply
+    def part_relabelled(self, event: PartRelabelled):
+        self.get_one_from_items(id=event.item_id).parts[0].label = event.label
+
+    @apply
+    def part_detached(self, event: PartDetached):
+        item = self.get_one_from_items(id=event.item_id)
+        item.remove_parts(item.parts[0])
+
+    @apply
+    def note_tagged(self, event: NoteTagged):
+        self.note.tag = Tag(name=event.tag)
+
+    @apply
+    def item_imported(self, event: ItemImported):
+        self.add_items(OrderItem.from_value_object(ItemDraft(name=event.name)))
+
 
 class ReceiptIssued(Event, part_of="Receipt"):
     receipt_id: Identifier(required=True)
@@ -185,6 +254,26 @@ class Parcel(Aggregate, event_sourced=True):
         self.id = event.parcel_id
 
 
+class Stamped(Aggregate, abstract=True):
+    changed: datetime.datetime = timestamp(on="save")
+
+
+class TaskOpened(Event, part_of="Task"):
+    task_id: Identifier(required=True)
+
+
+class Task(Stamped, event_sourced=True):
+    changed: DateTime()
+
+    @apply
+    def opened(self, event: TaskOpened):
+        self.id = event.task_id
+
+
+class Ledger(Aggregate):
+    opened_at: datetime.datetime = timestamp(on="create")
+
+
 class TabOpened(Event, part_of="Tab"):
     tab_id: Identifier(required=True)
     name: String(required=True)
@@ -203,8 +292,10 @@ class Tab(Aggregate, event_sourced=True, fact_events=True):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    for element in (Order, Receipt, Parcel, Tab):
+    for element in (Order, Receipt, Parcel, Tab, Task, Ledger):
         test_domain.register(element)
+    test_domain.register(Tag)
+    test_domain.register(ItemDraft)
     test_domain.register(OrderItem, part_of=Order)
     test_domain.register(Part, part_of=OrderItem)
     test_domain.register(Note, part_of=Order)
@@ -216,6 +307,13 @@ def register_elements(test_domain):
     test_domain.register(PartAttached)
     test_domain.register(NoteWritten)
     test_domain.register(ItemPriced)
+    test_domain.register(OrderRevised)
+    test_domain.register(ItemBackdated)
+    test_domain.register(PartRelabelled)
+    test_domain.register(PartDetached)
+    test_domain.register(NoteTagged)
+    test_domain.register(ItemImported)
+    test_domain.register(TaskOpened)
     test_domain.register(ReceiptIssued)
     test_domain.register(ParcelSent)
     test_domain.register(TabOpened)
@@ -296,6 +394,35 @@ class TestAggregateTimes:
         assert order.placed_at == CHOSEN
         for rebuilt in _rebuilds(test_domain, order):
             assert rebuilt.placed_at == CHOSEN
+
+    def test_a_handler_assignment_of_the_save_time_wins(self, test_domain, clock):
+        order = Order.place("o")
+        _tick(clock)
+
+        order.raise_(OrderRevised(order_id=order.id, revised_at=CHOSEN))
+
+        assert order.updated_at == CHOSEN
+        for rebuilt in _rebuilds(test_domain, order):
+            assert rebuilt.updated_at == CHOSEN
+
+    def test_an_event_without_a_time_keeps_the_times(self, clock):
+        order = Order.place("o")
+        placed = _time(order._events[-1])
+        _tick(clock)
+        order.raise_(OrderShipped(order_id=order.id, carrier="post"))
+        shipped = order._events[-1]
+        meta = shipped._metadata
+        untimed = meta.model_copy(
+            update={"headers": meta.headers.model_copy(update={"time": None})}
+        )
+        object.__setattr__(shipped, "_metadata", untimed)
+        assert shipped._metadata.headers.time is None
+
+        rebuilt = Order.from_events([order._events[0], shipped])
+
+        assert rebuilt.carrier == "post"
+        assert rebuilt.placed_at == placed
+        assert rebuilt.updated_at == placed
 
     def test_the_first_event_completes_on_a_new_aggregate(self, clock):
         order = Order._create_new()
@@ -379,8 +506,51 @@ class TestChildTimes:
         written = _time(order._events[-1])
 
         assert order.note.written_at == written
+        assert order.note.revised_at == written
         for rebuilt in _rebuilds(test_domain, order):
             assert rebuilt.note.written_at == written
+            assert rebuilt.note.revised_at == written
+
+    def test_a_value_object_assignment_moves_the_save_time(self, test_domain, clock):
+        order = Order.place("o")
+        _tick(clock)
+        order.raise_(NoteWritten(order_id=order.id, text="fragile"))
+        written = _time(order._events[-1])
+        _tick(clock)
+
+        order.raise_(NoteTagged(order_id=order.id, tag="red"))
+        tagged = _time(order._events[-1])
+
+        assert order.note.tag == Tag(name="red")
+        assert order.note.written_at == written
+        assert order.note.revised_at == tagged
+        for rebuilt in _rebuilds(test_domain, order):
+            assert rebuilt.note.written_at == written
+            assert rebuilt.note.revised_at == tagged
+
+    def test_an_item_from_a_value_object_takes_the_event_time(self, test_domain, clock):
+        order = Order.place("o")
+        _tick(clock)
+
+        order.raise_(ItemImported(order_id=order.id, name="pen"))
+        imported = _time(order._events[-1])
+
+        assert len(order.items) == 1
+        assert order.items[0].added_at == imported
+        for rebuilt in _rebuilds(test_domain, order):
+            assert len(rebuilt.items) == 1
+            assert rebuilt.items[0].added_at == imported
+            assert rebuilt.items[0].updated_at == imported
+
+    def test_an_item_from_a_value_object_outside_a_handler_holds_no_time(self, clock):
+        draft = ItemDraft(name="pen")
+        assert draft.added_at == T1
+
+        item = OrderItem.from_value_object(draft)
+
+        assert item.name == "pen"
+        with pytest.raises(IncorrectUsageError, match="added_at"):
+            item.added_at
 
     def test_an_unset_has_one_child_reads_none(self, clock):
         order = Order.place("o")
@@ -401,8 +571,47 @@ class TestChildTimes:
         assert len(item.parts) == 1
         assert item.parts[0].attached_at == attached
         assert item.added_at == added
+        assert item.updated_at == added
         for rebuilt in _rebuilds(test_domain, order):
             assert _item(rebuilt, item_id).parts[0].attached_at == attached
+            assert _item(rebuilt, item_id).updated_at == added
+
+    def test_a_grandchild_change_keeps_the_item_times(self, test_domain, clock):
+        order = Order.place("o")
+        _tick(clock)
+        item_id = _add_item(order)
+        added = _time(order._events[-1])
+        _tick(clock)
+        order.raise_(PartAttached(order_id=order.id, item_id=item_id, label="cap"))
+        _tick(clock)
+
+        order.raise_(PartRelabelled(order_id=order.id, item_id=item_id, label="lid"))
+        _tick(clock)
+        order.raise_(PartDetached(order_id=order.id, item_id=item_id))
+
+        item = _item(order, item_id)
+        assert item.parts == []
+        assert item.updated_at == added
+        for rebuilt in _rebuilds(test_domain, order):
+            assert _item(rebuilt, item_id).parts == []
+            assert _item(rebuilt, item_id).updated_at == added
+
+    def test_a_create_time_assignment_keeps_the_item_save_time(
+        self, test_domain, clock
+    ):
+        order = Order.place("o")
+        _tick(clock)
+        item_id = _add_item(order)
+        added = _time(order._events[-1])
+        _tick(clock)
+
+        order.raise_(ItemBackdated(order_id=order.id, item_id=item_id, added_at=CHOSEN))
+
+        assert _item(order, item_id).added_at == CHOSEN
+        assert _item(order, item_id).updated_at == added
+        for rebuilt in _rebuilds(test_domain, order):
+            assert _item(rebuilt, item_id).added_at == CHOSEN
+            assert _item(rebuilt, item_id).updated_at == added
 
     def test_an_assignment_before_the_add_wins(self, test_domain, clock):
         order = Order.place("o")
@@ -549,6 +758,17 @@ class TestUnsetTimes:
         with pytest.raises(IncorrectUsageError):
             hasattr(order, "placed_at")
 
+    def test_a_plain_field_over_an_inherited_time_reads_none(self, clock):
+        task = Task._create_new()
+
+        assert task.changed is None
+
+    def test_an_unset_time_outside_event_sourcing_reads_none(self, clock):
+        ledger = Ledger()
+        ledger.__dict__["opened_at"] = None
+
+        assert ledger.opened_at is None
+
     def test_internal_copies_read_the_unset_value(self, clock):
         order = Order._create_new()
 
@@ -599,6 +819,7 @@ class TestSnapshots:
         assert len(full.items) == 3
         for item in full.items:
             assert _item(loaded, item.id).added_at == item.added_at
+            assert _item(loaded, item.id).updated_at == item.updated_at
 
     def _write_snapshot(self, test_domain, identifier, change):
         store = test_domain.event_store._adapter

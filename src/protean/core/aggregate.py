@@ -518,8 +518,9 @@ class BaseAggregate(BaseEntity):
 
         Before the handlers run, each ``on="save"`` field takes the event's
         ``headers.time``, and each ``on="create"`` field that holds no value
-        takes it too. A handler may assign either field from the event, and
-        its value stays.
+        takes it too. An event whose ``headers.time`` is ``None`` sets no
+        time. A handler may assign either field from the event, and its value
+        stays.
         """
         event_name = fqn(event.__class__)
 

@@ -1565,8 +1565,8 @@ def timestamp(
     as an aware UTC datetime, and from the system clock outside a domain
     context.
 
-    The constructor fills every time-role field the caller gives no value
-    for, from one reading of the clock, so a new object holds equal
+    Outside event sourcing, the constructor fills every time-role field the
+    caller gives no value for, from one reading of the clock, so a new object holds equal
     ``on="create"`` and ``on="save"`` values until its first save. A value the caller
     passes or assigns is kept, and a passed ``None`` fails validation. A
     repository load keeps the stored values. Before each save of an
@@ -1582,9 +1582,10 @@ def timestamp(
     ``on="save"`` fields and its unset ``on="create"`` fields. A child added
     inside the method takes the same time. A child whose field the method
     assigns takes the time in its ``on="save"`` fields, unless the method
-    assigns them. The constructor refuses a time-role value, an assignment
-    outside an ``@apply`` method raises, and a read before the first event
-    raises.
+    assigns them. The constructor refuses a time-role value, and an
+    assignment outside an ``@apply`` method raises. A read of a field that
+    holds no value raises, such as before the first event or on a child no
+    ``@apply`` method added.
 
     ``on`` is required. The other keywords are those of
     [`field()`][protean.fields.spec.field], with the same meaning.
