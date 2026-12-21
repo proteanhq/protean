@@ -527,7 +527,8 @@ class Product(Aggregate):
 | `min_value`, `max_value`, `greater_than`, `less_than` | `int`, `float`, `Decimal` |
 | `precision`, `scale` | `Decimal` |
 | `transitions` | An Enum class |
-| `default`, `default_factory`, `unique`, `identifier`, `validators`, `description`, `deprecated`, `renamed_from`, `init`, `frozen` | Any type except a child entity, which takes the narrower set below |
+| `default`, `default_factory`, `unique`, `identifier` | Any type except a child entity, which takes the narrower set below |
+| `validators`, `description`, `deprecated`, `renamed_from`, `init`, `frozen` | Any type |
 | [`choices`](#choices) | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal` and a `NewType` |
 
 Protean compares the type exactly for each keyword with a listed type, so it
