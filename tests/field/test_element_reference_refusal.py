@@ -8,7 +8,7 @@ quoted name raises once it resolves, when Python creates the element or at
 """
 
 from collections.abc import Callable
-from typing import NewType, Optional
+from typing import ClassVar, NewType, Optional
 
 import pytest
 
@@ -394,6 +394,20 @@ class TestAnEntityOrAggregateInAMessageOrValue:
         assert _value_object_advice("Holder", "link") in message
         assert OLD_TEXT not in message
 
+    @pytest.mark.parametrize(
+        "declared",
+        [HasMany(Item), HasOne(Item), Reference(Order)],
+        ids=["has-many", "has-one", "reference"],
+    )
+    @pytest.mark.parametrize("kind", list(DATA_BASES))
+    def test_association_field_as_the_annotation_on_each_kind(self, kind, declared):
+        with pytest.raises(IncorrectUsageError) as exc:
+            _declare(kind, "Holder", {"link": declared}, {})
+
+        message = str(exc.value)
+        assert f"is a `{type(declared).__name__}` field" in message
+        assert _value_object_advice("Holder", "link") in message
+
 
 class TestAProcessManager:
     def test_aggregate_gets_the_identifier_advice(self):
@@ -464,6 +478,23 @@ class TestAProcessManager:
         assert "`order`" in str(exc.value)
         assert "identifier" in str(exc.value)
 
+    def test_reference_as_the_annotation_gets_the_identifier_advice(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Fulfillment(BaseProcessManager):
+                order: Reference(Order)
+
+        assert "`order`" in str(exc.value)
+        assert "identifier" in str(exc.value)
+
+    def test_has_many_as_the_annotation_gets_the_value_object_advice(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Fulfillment(BaseProcessManager):
+                items: HasMany(Item)
+
+        assert _value_object_advice("Fulfillment", "items") in str(exc.value)
+
     @pytest.mark.parametrize("declared", [HasMany("Item"), HasOne("Item")])
     def test_quoted_association_gets_the_value_object_advice(self, declared):
         with pytest.raises(IncorrectUsageError) as exc:
@@ -484,6 +515,13 @@ class TestLegalForms:
             addresses: list[Address] = field(default_factory=list)
 
         assert {"address", "addresses"} <= set(declared_fields(AddressChanged))
+
+    def test_class_variable_names_another_aggregate(self):
+        class Shipment(BaseAggregate):
+            target_type: ClassVar[type[Customer]] = Customer
+
+        assert Shipment.target_type is Customer
+        assert "target_type" not in declared_fields(Shipment)
 
     def test_aggregate_holds_a_list_of_child_entities(self, test_domain):
         @test_domain.aggregate

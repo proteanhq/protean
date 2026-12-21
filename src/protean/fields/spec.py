@@ -78,6 +78,7 @@ from protean.fields.legal_types import (
     _is_json_union,
     check_annotation,
     check_element_reference,
+    refuse_association_field,
     refuse_pydantic_default,
 )
 from protean.fields.tracked import is_dict, is_list
@@ -3842,6 +3843,9 @@ def _check_each_annotation(
             (vars(held)[name] for held in cls.__mro__ if name in vars(held)), _UNSET
         )
         if _skips_legal_check(name, annotation, default):
+            refuse_association_field(
+                owner.__name__, getattr(cls, "element_type", None), name, annotation
+            )
             # A ``Field(...)`` default on a field declaration annotation, such as
             # ``name: String() = Field(alias="n")``, still reaches Pydantic.
             if isinstance(annotation, (FieldSpec, FieldBase)) and isinstance(

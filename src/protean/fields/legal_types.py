@@ -21,6 +21,7 @@ from enum import Enum
 from typing import (
     Annotated,
     Any,
+    ClassVar,
     Final,
     ForwardRef,
     Literal,
@@ -95,15 +96,18 @@ def check_element_reference(owner: str, kind: Any, name: str, annotation: Any) -
 
     The check reads the whole annotation: a union, ``Annotated[...]``, each
     type argument, the argument list of a ``Callable``, the base type of a
-    ``NewType`` and the value of a ``type`` statement. An aggregate or an
-    entity holds a child entity and no aggregate. A command, an event, a value
-    object, a projection, a query and a process manager hold neither. A
-    quoted name passes, and ``Domain.init()`` checks it once it resolves.
+    ``NewType`` and the value of a ``type`` statement, and skips a
+    ``ClassVar``. An aggregate or an entity holds a child entity and no
+    aggregate. A command, an event, a value object, a projection, a query and
+    a process manager hold neither. A quoted name passes, and
+    ``Domain.init()`` checks it once it resolves.
 
     Raises:
         IncorrectUsageError: The annotation names a refused class. The
             message names the class, the field and the form to write.
     """
+    if _is_class_variable(annotation):
+        return
     for found in _element_classes(annotation, ()):
         subject = f"names the {_kind_word(found)} `{found.__name__}`"
         is_aggregate = getattr(found, "element_type", None) == DomainObjects.AGGREGATE
@@ -181,6 +185,12 @@ def _kind_word(element: type) -> str:
         if getattr(element, "element_type", None) == DomainObjects.AGGREGATE
         else "entity"
     )
+
+
+def _is_class_variable(annotation: Any) -> bool:
+    if get_origin(annotation) is Annotated:
+        annotation = get_args(annotation)[0]
+    return annotation is ClassVar or get_origin(annotation) is ClassVar
 
 
 def _element_classes(annotation: Any, seen: tuple[Any, ...]) -> list[type]:
