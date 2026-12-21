@@ -305,19 +305,11 @@ class UnitOfWork:
         )
 
     def _reject_writes_beside_appended_events(self) -> None:
-        """Raise ``IncorrectUsageError`` when a DAO wrote, or a state-based aggregate to commit has events."""
+        """Raise ``IncorrectUsageError`` when a DAO wrote on this transaction's sessions."""
         # The event store commits the append on its own connection. A failed
         # database commit would then keep the events and lose these writes, and
         # the commit could not tell the caller whether the command happened.
-        # A state-based aggregate saved through ``outside_uow()`` records no
-        # write, but its outbox rows would be lost the same way, and
-        # reconciliation rebuilds only an event-sourced aggregate's rows.
         written = {cls for classes in self._written.values() for cls in classes}
-        written |= {
-            type(item)
-            for _, item in self._items_to_commit()
-            if not item.meta_.is_event_sourced and item._events
-        }
         if not written:
             return
 
