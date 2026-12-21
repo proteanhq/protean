@@ -6,7 +6,7 @@
 Protean supports three ways to define fields on domain elements. A class can
 mix the three. Choose the style that reads best for each field.
 
-## Annotation style (recommended)
+## Field-function annotation style
 
 Fields are declared as type annotations using Protean's field functions:
 
@@ -14,14 +14,8 @@ Fields are declared as type annotations using Protean's field functions:
 --8<-- "guides/domain-definition/fields/defining-fields/001/domain.py:full"
 ```
 
-This is the recommended style. It reads as a declaration ("description IS a
-String"). This style fits domain modeling, where you state what something
-**is** instead of assigning it a value.
-
-The annotation style also aligns with how modern Python libraries declare
-structured data (dataclasses, Pydantic, attrs). Tools that process annotations
-(documentation generators, schema exporters, and IDE inspectors) can discover
-fields declared this way.
+This style reads as a declaration ("description IS a String"). It fits domain
+modeling, where you state what something **is** instead of assigning it a value.
 
 ## Assignment style
 
@@ -43,6 +37,9 @@ A field can state its type as a plain Python annotation:
 ```python hl_lines="10-14"
 --8<-- "guides/domain-definition/fields/defining-fields/006/domain.py:full"
 ```
+
+This is the recommended style. Documentation generators, schema exporters, and
+IDE inspectors can discover fields declared this way.
 
 A bare annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or
 `datetime` builds a field with the checks of the matching field function. So
@@ -407,14 +404,12 @@ style. A plain type carries only the checks listed in
 
 | Style | Best for | Example |
 |---|---|---|
-| **Annotation** | Most fields, clean, declarative, and modern | `name: String(max_length=100)` |
-| **Assignment** | Teams familiar with Django-style models | `name = String(max_length=100)` |
-| **Plain type** | Fields whose rules `field()` takes | `name: str = field(max_length=100)` |
+| **Field-function annotation** | Fields that need field-function options in annotation position | `name: String(max_length=100)` |
+| **Field-function assignment** | Teams familiar with Django-style models | `name = String(max_length=100)` |
+| **Plain type** | Most fields | `name: str = field(max_length=100)` |
 
-**Recommendation:** Use annotation style as your default. It reads as a
-declaration, works well with tooling, and is the style used throughout
-Protean's documentation and examples. Reach for assignment style when it
-feels more natural for a specific field.
+**Recommendation:** Use plain type style as your default. Use a field function
+when you need an option that `field()` does not take.
 
 ---
 

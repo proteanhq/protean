@@ -1,8 +1,8 @@
-"""The skill pack teaches the class form, and no file in it shows an old form.
+"""The skill pack teaches the class form, and no file shows an old class form.
 
 The checks run the decorator pattern and the ``Base*``, inner ``Meta`` and
-``register()`` pattern over every text file of the pack, and ``protean upgrade
---check`` over its Python files.
+``register()`` pattern over every text file of the pack. They also check the
+class-form findings of ``protean upgrade --check`` over its Python files.
 """
 
 import re
@@ -16,6 +16,13 @@ from protean.upgrade_rewrite import scan
 pytestmark = pytest.mark.no_test_domain
 
 PACK_ROOT = Path(str(dx.pack_files()))
+
+_FIELD_FORM_CODES = {
+    "OLD_FIELD_FUNCTION",
+    "FIELD_LENGTH_LIMIT_DROPPED",
+    "FIELD_REFUSES_EMPTY",
+    "FIELD_HOLDS_ENUM_MEMBER",
+}
 
 _KINDS = (
     "aggregate|entity|value_object|command|event|query|projection|process_manager"
@@ -80,8 +87,13 @@ def test_old_form_lines_finds_each_old_form(tmp_path, line):
     assert old_form_lines(tmp_path) == [("skills/aggregate/SKILL.md", line.strip())]
 
 
-def test_protean_upgrade_finds_no_old_form_in_the_pack():
+def test_protean_upgrade_finds_no_old_class_form_in_the_pack():
     results = scan(PACK_ROOT)
 
     assert results, "the scan read no Python file of the pack"
-    assert [form.line for result in results for form in result.forms] == []
+    assert [
+        form.line
+        for result in results
+        for form in result.forms
+        if form.finding.code not in _FIELD_FORM_CODES
+    ] == []

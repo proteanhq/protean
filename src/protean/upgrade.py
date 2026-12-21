@@ -20,7 +20,8 @@ class UpgradeFinding:
     """A change the operator may need to make before upgrading, and how to make it."""
 
     code: str
-    # Either "warning" or "info". A warning makes ``protean upgrade --check`` exit with 1.
+    # Either "warning" or "info". A warning makes ``protean upgrade --check`` exit with 1,
+    # except a behaviour finding on a field the rewrite changes.
     level: str
     title: str
     detail: str

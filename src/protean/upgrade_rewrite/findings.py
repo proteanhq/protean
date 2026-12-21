@@ -14,6 +14,10 @@ OLD_BASE_NAME = "OLD_BASE_NAME"
 OLD_REGISTER_OPTIONS = "OLD_REGISTER_OPTIONS"
 OLD_REGISTER_IN_FOLDER = "OLD_REGISTER_IN_FOLDER"
 OLD_REGISTER_DATABASE_MODEL = "OLD_REGISTER_DATABASE_MODEL"
+OLD_FIELD_FUNCTION = "OLD_FIELD_FUNCTION"
+FIELD_LENGTH_LIMIT_DROPPED = "FIELD_LENGTH_LIMIT_DROPPED"
+FIELD_REFUSES_EMPTY = "FIELD_REFUSES_EMPTY"
+FIELD_HOLDS_ENUM_MEMBER = "FIELD_HOLDS_ENUM_MEMBER"
 SYNTAX_ERROR = "SYNTAX_ERROR"
 UNREADABLE_PATH = "UNREADABLE_PATH"
 
@@ -28,6 +32,10 @@ TITLES = {
     OLD_REGISTER_DATABASE_MODEL: (
         "Database model registered with the removed `register_database_model()`"
     ),
+    OLD_FIELD_FUNCTION: "Field declared with a legacy field function",
+    FIELD_LENGTH_LIMIT_DROPPED: "String field loses the limit of 255 characters",
+    FIELD_REFUSES_EMPTY: "Field now refuses an empty value",
+    FIELD_HOLDS_ENUM_MEMBER: "Field now holds the Enum member",
     SYNTAX_ERROR: "File that Python cannot parse",
     UNREADABLE_PATH: "File or folder that the command cannot read",
 }
@@ -47,11 +55,12 @@ class OldForm:
 
     finding: UpgradeFinding
     left: bool
+    behaviour: bool = False
 
     @property
     def is_old_form(self) -> bool:
-        """Return whether the finding marks an old form, and not a file the command cannot read."""
-        return self.finding.code not in _MESSAGE_CODES
+        """Return whether the finding is an old form, not a behaviour note or file error."""
+        return not self.behaviour and self.finding.code not in _MESSAGE_CODES
 
     @property
     def line(self) -> str:
@@ -78,6 +87,7 @@ def old_form(
     detail: str,
     remediation: str,
     left: bool = False,
+    behaviour: bool = False,
 ) -> OldForm:
     """Return the finding for an old form at ``line`` of ``path``."""
     return OldForm(
@@ -90,6 +100,7 @@ def old_form(
             element=f"{display_path(path)}:{line}",
         ),
         left=left,
+        behaviour=behaviour,
     )
 
 

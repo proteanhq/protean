@@ -1,5 +1,5 @@
 from protean import ProcessManager, Projection, Projector, Query, QueryHandler
-from protean.fields import Identifier, String
+from protean.fields import Identifier
 from protean.utils.mixins import handle, read
 from shop.messages import OrderPlaced
 from shop.orders import Order
@@ -7,7 +7,7 @@ from shop.orders import Order
 
 class OrderSummary(Projection):
     order_id = Identifier(identifier=True)
-    status = String()
+    status: str | None = None
 
 
 class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):

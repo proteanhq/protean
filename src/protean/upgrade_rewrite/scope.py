@@ -102,9 +102,9 @@ class Scope:
 
     @cached_property
     def imported(self) -> dict[str, tuple[str | None, int, str]]:
-        """Return each module-level ``from`` import: local name to module, level and name."""
+        """Return each module-scope ``from`` import: local name to module, level and name."""
         found = {}
-        for statement in self.source.tree.body:
+        for statement in _statements(self.source.tree.body):
             if isinstance(statement, ast.ImportFrom):
                 for alias in statement.names:
                     found[alias.asname or alias.name] = (
@@ -113,6 +113,34 @@ class Scope:
                         alias.name,
                     )
         return found
+
+    @cached_property
+    def conditional_imports(self) -> set[str]:
+        """Return names that imports inside module-level blocks bind."""
+        names: set[str] = set()
+        for statement in _statements(self.source.tree.body):
+            if self.source.parents.get(statement) is self.source.tree:
+                continue
+            if isinstance(statement, (ast.Import, ast.ImportFrom)):
+                names.update(
+                    (alias.asname or alias.name).split(".")[0]
+                    for alias in statement.names
+                )
+        return names
+
+    @cached_property
+    def star_imports(self) -> list[tuple[str | None, int, bool]]:
+        """Return star imports with their module, level and conditional status."""
+        return [
+            (
+                statement.module,
+                statement.level,
+                self.source.parents.get(statement) is not self.source.tree,
+            )
+            for statement in _statements(self.source.tree.body)
+            if isinstance(statement, ast.ImportFrom)
+            and any(alias.name == "*" for alias in statement.names)
+        ]
 
     @cached_property
     def modules(self) -> dict[str, str]:

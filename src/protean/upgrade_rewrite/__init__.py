@@ -1,8 +1,8 @@
 """Find and rewrite the old forms that ``protean upgrade`` handles.
 
 The command reads source text and imports none of it. Each pass in
-:data:`PASSES` takes one parsed module and returns the edits that rewrite it
-and one finding per old form. The class form is the first pass.
+:data:`PASSES` takes one parsed module and returns edits, findings and import
+changes. The class form runs first, and the field form runs second.
 """
 
 from __future__ import annotations
@@ -13,7 +13,9 @@ from pathlib import Path
 from typing import Protocol
 
 from protean.upgrade_rewrite.class_form import ClassFormPass, ModuleContext
+from protean.upgrade_rewrite.field_form import FieldFormPass
 from protean.upgrade_rewrite.findings import OldForm, syntax_error, unreadable
+from protean.upgrade_rewrite.imports import ImportChanges, import_edits
 from protean.upgrade_rewrite.scope import load_project
 from protean.upgrade_rewrite.source import Edit, SourceFile, write_source
 
@@ -23,12 +25,14 @@ __all__ = ["PASSES", "FileResult", "OldForm", "RewritePass", "scan", "write"]
 class RewritePass(Protocol):
     """One rewrite the command applies to each module."""
 
-    def run(self, module: ModuleContext) -> tuple[list[Edit], list[OldForm]]:
-        """Return the edits for ``module`` and the old forms it holds."""
+    def run(
+        self, module: ModuleContext
+    ) -> tuple[list[Edit], list[OldForm], ImportChanges]:
+        """Return the edits, old forms and import changes for ``module``."""
         ...
 
 
-PASSES: list[RewritePass] = [ClassFormPass()]
+PASSES: list[RewritePass] = [ClassFormPass(), FieldFormPass()]
 
 
 @dataclass
@@ -78,11 +82,14 @@ def scan(target: Path) -> list[FileResult]:
             continue
         result = FileResult(path, parsed.source)
         edits: list[Edit] = []
+        changes = ImportChanges()
         module = ModuleContext(parsed.source, project)
         for rewrite_pass in PASSES:
-            pass_edits, forms = rewrite_pass.run(module)
+            pass_edits, forms, pass_changes = rewrite_pass.run(module)
             edits.extend(pass_edits)
             result.forms.extend(forms)
+            changes.extend(pass_changes)
+        edits.extend(import_edits(parsed.source, changes))
         if edits:
             result.rewritten = parsed.source.apply(edits)
             _check_parses(result)
@@ -91,7 +98,7 @@ def scan(target: Path) -> list[FileResult]:
 
 
 def _check_parses(result: FileResult) -> None:
-    """Drop the rewritten text of ``result`` and leave its forms when the text does not parse."""
+    """Leave old forms and drop behaviour notes when the rewrite does not parse."""
     try:
         ast.parse(result.rewritten or "")
     except SyntaxError as exc:
@@ -107,6 +114,7 @@ def _check_parses(result: FileResult) -> None:
                 form, left=True, finding=replace(form.finding, remediation=reason)
             )
             for form in result.forms
+            if not form.behaviour
         ]
 
 

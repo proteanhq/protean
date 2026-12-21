@@ -17,9 +17,9 @@ native serialization. You get these without learning Pydantic's API.
 
 ## Defining fields
 
-Protean supports three styles for declaring fields: annotation style
-(recommended), assignment style and plain type style. A single class can mix
-all three.
+Protean supports three styles for declaring fields: field-function annotation
+style, assignment style and plain type style (recommended). A single class can
+mix all three.
 
 ```python
 --8<-- "guides/domain-definition/fields/index-page/001/domain.py:product"
