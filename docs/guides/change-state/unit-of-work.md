@@ -77,6 +77,12 @@ You can also use the imperative API:
     a normal exit and rolls back on an exception, so it never leaves a UoW open
     by mistake.
 
+The outermost UoW's `commit()` and `rollback()` run under the domain context
+the UoW started in. Under another domain's context, they raise
+`TransactionError` before any step runs, and the UoW stays in progress. Leave
+the other domain's context, then commit or roll back. A nested UoW skips this
+check, because the outermost UoW commits and rolls back for it.
+
 ## `current_uow`
 
 The active UoW is accessible anywhere through the `current_uow` context
