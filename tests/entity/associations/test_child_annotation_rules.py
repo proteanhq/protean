@@ -627,6 +627,7 @@ class TestRefusedDeclarations:
             (Shipment, None, "does not accept `None`"),
             (list[OrderItem], field(min_length=-1), "whole number"),
             (list[OrderItem], field(min_length=3, max_length=2), "no list fits"),
+            (list[OrderItem], field(max_length=0), "at least 1 child"),
             (list[OrderItem], field(min_length=1, validators=["x"]), "not callable"),
             (
                 list[OrderItem],
@@ -640,6 +641,7 @@ class TestRefusedDeclarations:
             "none_default_on_required_annotation",
             "negative_count",
             "min_above_max",
+            "required_above_max",
             "validator_not_callable",
             "error_message_not_a_string",
         ],

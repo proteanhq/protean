@@ -321,6 +321,35 @@ class TestLinkNames:
         assert basket.lines[0].basket_id == basket.id
         assert basket.lines[0].basket is basket
 
+    @pytest.mark.parametrize("form", ["annotation", "descriptor"])
+    def test_a_reference_to_a_same_named_aggregate_keeps_the_parent_link(
+        self, test_domain, form
+    ):
+        other_basket = test_domain.aggregate(
+            type("Basket", (Aggregate,), {"__module__": "tests.elsewhere"})
+        )
+        if form == "annotation":
+
+            @test_domain.aggregate
+            class Basket(Aggregate):
+                lines: list["Line"] = field(default_factory=list)
+
+        else:
+
+            @test_domain.aggregate
+            class Basket(Aggregate):
+                lines = HasMany("Line")
+
+        @test_domain.entity(part_of=Basket)
+        class Line(Entity):
+            source = Reference(other_basket)
+
+        test_domain.init(traverse=False)
+        basket = Basket(lines=[Line()])
+
+        assert basket.lines[0].basket_id == basket.id
+        assert basket.lines[0].basket is basket
+
 
 class TestClashes:
     def test_a_child_field_named_as_the_via_link_raises(self):
@@ -737,6 +766,26 @@ class TestDescriptorParentReference:
 
         assert "Item" in str(exc.value)
         assert "Order" in str(exc.value)
+        assert "does not refer" in str(exc.value)
+
+    def test_a_reference_named_as_the_parent_to_a_same_named_class_raises(
+        self, test_domain
+    ):
+        other_order = test_domain.aggregate(
+            type("Order", (Aggregate,), {"__module__": "tests.elsewhere"})
+        )
+
+        @test_domain.aggregate
+        class Order(Aggregate):
+            items = HasMany("Item")
+
+        @test_domain.entity(part_of=Order)
+        class Item(Entity):
+            order = Reference(other_order)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
         assert "does not refer" in str(exc.value)
 
 

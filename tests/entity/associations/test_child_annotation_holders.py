@@ -6,7 +6,7 @@ import pytest
 
 from protean import Aggregate, Entity, Event, apply
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, Identifier, Reference, field
+from protean.fields import Auto, HasMany, Identifier, Reference, field
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from protean.utils.reflection import fields
@@ -187,6 +187,33 @@ class TestOneFieldOnce:
                 f"of its parent, once"
             )
         ]
+
+    def test_an_unsaved_child_with_a_database_identifier_held_twice_raises(
+        self, test_domain
+    ):
+        @test_domain.aggregate
+        class Ledger(Aggregate):
+            lines: list["Line"] = field(default_factory=list)
+            first: "Line | None" = field(default=None, via="first_id")
+
+        @test_domain.entity(part_of=Ledger)
+        class Line(Entity):
+            number = Auto(identifier=True, increment=True)
+            memo: str
+
+        test_domain.init(traverse=False)
+        line = Line(memo="Rent")
+
+        with pytest.raises(ValidationError) as twice:
+            Ledger(lines=[line, line])
+        with pytest.raises(ValidationError) as two_fields:
+            Ledger(lines=[line], first=line)
+
+        assert twice.value.messages["lines"][0].startswith(
+            "holds the `Line` unsaved child twice."
+        )
+        assert list(two_fields.value.messages) == ["first"]
+        assert len(Ledger(lines=[Line(memo="A"), Line(memo="B")]).lines) == 2
 
     def test_a_child_in_a_descriptor_field_and_an_annotated_field_raises(
         self, test_domain

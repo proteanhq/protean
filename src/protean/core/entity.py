@@ -57,6 +57,7 @@ from protean.fields.child import (
     child_rules,
     drop_placeholders,
     frozen_text,
+    same_target,
 )
 from protean.fields.embedded import _ShadowField
 from protean.fields.resolved import (
@@ -1977,13 +1978,6 @@ def _reference_field_name(part_of: Any) -> str:
     return inflection.underscore(part_of.__name__)
 
 
-def _target_name(target: Any) -> str:
-    if isinstance(target, str):
-        return target.rsplit(".", 1)[-1]
-    name: str = target.__name__
-    return name
-
-
 def _ensure_part_of_reference(entity_cls: type[BaseEntity]) -> None:
     """Add a ``Reference`` to the ``part_of`` element unless one is declared.
 
@@ -1991,11 +1985,11 @@ def _ensure_part_of_reference(entity_cls: type[BaseEntity]) -> None:
     of the parent holds the entity, the parent or the domain raises on that
     declared field, as ``check_child_clashes`` and ``wire_child_links`` state.
     """
-    part_of = _target_name(entity_cls.meta_.part_of)
-    field_name = _reference_field_name(entity_cls.meta_.part_of)
+    part_of = entity_cls.meta_.part_of
+    field_name = _reference_field_name(part_of)
     declared = declared_fields(entity_cls)
     if field_name in declared or any(
-        isinstance(field_obj, Reference) and _target_name(field_obj.to_cls) == part_of
+        isinstance(field_obj, Reference) and same_target(field_obj.to_cls, part_of)
         for field_obj in declared.values()
     ):
         return

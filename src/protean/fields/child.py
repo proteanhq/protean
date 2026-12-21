@@ -41,7 +41,7 @@ from protean.fields.spec import (
     associated_field_message,
     holds_forward_reference,
 )
-from protean.utils import DomainObjects, _normalize_deprecated
+from protean.utils import DomainObjects, _normalize_deprecated, fqn
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME, attributes
 
 if TYPE_CHECKING:
@@ -278,15 +278,17 @@ def _check_rules(owner: str, name: str, rules: ChildRules) -> None:
                 f"Field `{name}` of `{owner}` declares `{keyword}` as "
                 f"`{count!r}`. `{keyword}` takes a whole number of zero or more."
             )
-    if (
-        rules.min_length is not None
-        and rules.max_length is not None
-        and rules.min_length > rules.max_length
-    ):
+    # A required list with no ``min_length`` holds at least one child.
+    minimum = rules.min_length if rules.min_length is not None else int(rules.required)
+    if rules.max_length is not None and minimum > rules.max_length:
+        declared_minimum = (
+            f"declares `min_length` as {minimum}"
+            if rules.min_length is not None
+            else "is required, so it holds at least 1 child"
+        )
         raise IncorrectUsageError(
-            f"Field `{name}` of `{owner}` declares `min_length` as "
-            f"{rules.min_length}, above its `max_length` of {rules.max_length}, "
-            f"so no list fits."
+            f"Field `{name}` of `{owner}` {declared_minimum}, above its "
+            f"`max_length` of {rules.max_length}, so no list fits."
         )
     for validator in rules.validators:
         if not callable(validator):
@@ -393,10 +395,16 @@ def _holder_messages(
     messages: list[str] = []
     own: set[tuple[type, Any]] = set()
     for child in children:
-        identity = _identity(child)
-        if identity is None:
+        if child is None:
             continue
-        key = (type(child), identity)
+        identity = _identity(child)
+        # A database assigns some identifiers at save, so an unsaved child
+        # counts by its object until then. The list keeps the object alive,
+        # so its ``id()`` stays unique.
+        key = (
+            type(child),
+            identity if identity is not None else ("unsaved", id(child)),
+        )
         if key in own:
             where = "twice"
         elif key in holders:
@@ -405,8 +413,9 @@ def _holder_messages(
             holders[key] = name
             own.add(key)
             continue
+        held = f"`{identity}`" if identity is not None else "unsaved child"
         message = (
-            f"holds the `{type(child).__name__}` `{identity}` {where}. A child "
+            f"holds the `{type(child).__name__}` {held} {where}. A child "
             f"sits in one field of its parent, once"
         )
         if message not in messages:
@@ -415,7 +424,7 @@ def _holder_messages(
 
 
 def _identity(child: Any) -> Any:
-    if child is None or not hasattr(child, _ID_FIELD_NAME):
+    if not hasattr(child, _ID_FIELD_NAME):
         return None
     return getattr(child, getattr(child, _ID_FIELD_NAME), None)
 
@@ -649,9 +658,7 @@ def check_child_clashes(owner: type, name: str, descriptor: Association) -> None
     # under is the name the user wrote.
     if parent_object in taken:
         declared = getattr(child, _FIELDS, {}).get(parent_object)
-        if isinstance(declared, Reference) and _target_name(
-            declared.to_cls
-        ) == _target_name(owner):
+        if isinstance(declared, Reference) and same_target(declared.to_cls, owner):
             raise _declared_reference_error(owner, name, child, link, parent_object)
         raise IncorrectUsageError(
             f"Field `{name}` of `{owner.__name__}` gives each `{child.__name__}` "
@@ -860,9 +867,7 @@ def _check_descriptor_link(
                 f"`{parent_object}`, and give it the link `{link}`."
             )
     other = getattr(child, _FIELDS, {}).get(parent_object)
-    if not isinstance(other, Reference) or _target_name(other.to_cls) != _target_name(
-        owner
-    ):
+    if not isinstance(other, Reference) or not same_target(other.to_cls, owner):
         if other is not None:
             raise IncorrectUsageError(
                 f"Field `{name}` of `{owner.__name__}` gives each `{child.__name__}` "
@@ -876,5 +881,21 @@ def _check_descriptor_link(
     claims.setdefault((id(other), link), (owner, name))
 
 
-def _target_name(target: Any) -> str:
-    return target.rsplit(".", 1)[-1] if isinstance(target, str) else target.__name__
+def same_target(target: Any, other: Any) -> bool:
+    """Return whether two ``Reference`` targets, each a class or a class name, name one class.
+
+    Two classes match only when they are the same class. A name matches a
+    class by its class name or its fully qualified name. Two names match when
+    they are equal, or when either is a bare class name and the class names
+    are equal.
+    """
+    if not isinstance(target, str) and not isinstance(other, str):
+        return target is other
+    if isinstance(target, str) and isinstance(other, str):
+        if target == other:
+            return True
+        if "." in target and "." in other:
+            return False
+        return target.rsplit(".", 1)[-1] == other.rsplit(".", 1)[-1]
+    name, cls = (target, other) if isinstance(target, str) else (other, target)
+    return name in (cls.__name__, fqn(cls))
