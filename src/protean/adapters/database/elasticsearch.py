@@ -488,9 +488,9 @@ class ElasticsearchModel(
     def _identity_from_meta(cls, meta_id: _Any) -> _Any:
         """Return ``meta_id``, which Elasticsearch holds as text, as the entity's identity.
 
-        The identity takes the form its identifier field holds, such as a
-        ``UUID`` on a ``uuid`` domain. A subclass for another identity form
-        overrides this method.
+        ``identity_value`` converts the text, so the added ``id`` on a ``uuid``
+        domain gets a ``UUID``. A subclass for another identity form overrides
+        this method.
         """
         id_field_obj = id_field(cls.meta_.part_of)
         if id_field_obj is None:

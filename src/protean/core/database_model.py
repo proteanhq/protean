@@ -171,8 +171,8 @@ class BaseDatabaseModel(Element, OptionsMixin):
             (attr_name, attrs[attr_name].referenced_as or attr_name)
             for attr_name in fields
         ]
-        # This path skips entity construction, so the identity gets the
-        # conversion the identifier field applies there.
+        # This path skips entity construction, so it converts the identity
+        # with ``identity_value``, the rule the repository's ``get`` uses.
         id_f = id_field(cls.meta_.part_of)
         id_name = id_f.field_name if id_f is not None else None
         records = []

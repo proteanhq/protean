@@ -34,6 +34,16 @@ class DecoratorOnly:
     def on_placed(self, event: Placed) -> None: ...
 
 
+class Recorder:
+    order_id = Identifier()
+    state = String(default="new")
+
+    @handle(Placed, start=True, correlate="order_id")
+    def on_placed(self, event: Placed) -> None:
+        self.order_id = event.order_id
+        self.state = "placed"
+
+
 class ChildOfWithBase(WithBase, aggregates=[Order]):
     pass
 
@@ -230,12 +240,13 @@ class TestDecoratorFormOnAUUIDDomain:
         test_domain.config["identity_type"] = "uuid"
         test_domain.register(Order)
         test_domain.register(Placed)
-        decorator_only = test_domain.process_manager(aggregates=[Order])(DecoratorOnly)
+        recorder = test_domain.process_manager(aggregates=[Order])(Recorder)
         test_domain.init(traverse=False)
         value = str(uuid4()) if correlation == "uuid-text" else correlation
 
-        decorator_only._handle(Placed(order_id=value))
-        pm = decorator_only._load_or_create(value, is_start=False)
+        recorder._handle(Placed(order_id=value))
+        pm = recorder._load_or_create(value, is_start=False)
 
         assert pm is not None
-        assert pm.state == "new"
+        assert pm.order_id == value
+        assert pm.state == "placed"

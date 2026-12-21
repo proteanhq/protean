@@ -2936,6 +2936,8 @@ class Domain:
         Raises:
             ObjectNotFoundError: If the aggregate instance does not exist, or
                 ``protean eventstore prune`` has trimmed its stream.
+            ValidationError: If the identifier field holds a ``UUID`` and
+                ``identifier`` is not a UUID.
         """
         if (
             fqn(aggregate_cls)

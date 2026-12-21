@@ -65,9 +65,9 @@ In [2]: uuid.uuid4().int
 Out[2]: 154702789254628181204690697941965130883
 ```
 
-- **`uuid`**: Identity is a `uuid.UUID` object in Python. The added `id` and
-an `auto()` field annotated `uuid.UUID` hold the object. An `auto()` field
-annotated `str`, and an `Auto` field, hold the UUID's text. `to_dict()`, event
+- **`uuid`**: The added `id` and an `auto()` field annotated `uuid.UUID`
+hold a `uuid.UUID` object in Python. An `auto()` field annotated `str`, an
+`Auto` field and an `Identifier` field hold the UUID's text. `to_dict()`, event
 and command payloads write the text. For a field that holds the object, a
 constructor and a repository's `get()` accept the object or its text, and
 text that is not a UUID raises `ValidationError`. Compare an identity with a

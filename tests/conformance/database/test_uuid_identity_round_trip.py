@@ -129,3 +129,12 @@ class TestDeclaredUUIDIdentifier:
         assert loaded.ref == ref
         assert type(record.ref) is UUID
         assert record.ref == ref
+
+    def test_get_with_text_that_is_no_uuid_raises(self, test_domain):
+        repo = test_domain.repository_for(Voucher)
+        repo.add(Voucher(ref=uuid4(), label="V"))
+
+        with pytest.raises(ValidationError) as exc:
+            repo.get("not-a-uuid")
+
+        assert "ref" in exc.value.messages

@@ -7,8 +7,10 @@ import pytest
 from protean import Aggregate, Event, UnitOfWork, apply
 from protean.domain import Domain
 from protean.exceptions import InvalidOperationError, ValidationError
-from protean.fields import Auto, Identifier, String, auto
+from protean.fields import Auto, Identifier, String, auto, field
+from protean.fields.resolved import identity_value
 from protean.utils import _to_identity_form
+from protean.utils.reflection import id_field
 
 from .elements import Person
 
@@ -45,7 +47,27 @@ class TextBook(Aggregate):
 
 
 class Catalogue(Aggregate):
-    isbn = String(identifier=True, max_length=13)
+    isbn = String(
+        identifier=True, max_length=13, error_messages={"max_length": "Too long"}
+    )
+
+
+class Made(Event):
+    ref = Identifier()
+
+
+class Stamp(Aggregate):
+    ref: UUID = field(identifier=True)
+
+    @classmethod
+    def make(cls) -> "Stamp":
+        stamp = cls._create_new()
+        stamp.raise_(Made(ref=stamp.ref))
+        return stamp
+
+    @apply
+    def made(self, event: Made) -> None:
+        self.ref = event.ref
 
 
 class Opened(Event):
@@ -110,6 +132,12 @@ class TestAddedIdOnAUUIDDomain:
 
         assert "id" in exc.value.messages
 
+    def test_setting_a_set_id_to_text_that_is_no_uuid_raises(self):
+        person = Person(first_name="J", last_name="D")
+
+        with pytest.raises(InvalidOperationError):
+            person.id = "not-a-uuid"
+
     def test_uuid_auto_fields_hold_a_uuid(self):
         coded = Coded()
 
@@ -129,6 +157,32 @@ class TestAddedIdOnAUUIDDomain:
 
         assert type(old.ref) is str
         assert type(old.code) is str
+
+
+class TestDecoratorRegisteredAggregateOnAUUIDDomain:
+    @pytest.fixture
+    def widget_cls(self, uuid_domain):
+        @uuid_domain.aggregate
+        class Widget:
+            name: String(max_length=50)
+
+        uuid_domain.init(traverse=False)
+        return Widget
+
+    def test_uuid_text_becomes_the_uuid(self, widget_cls):
+        provided = uuid4()
+
+        widget = widget_cls(name="x", id=str(provided))
+
+        assert type(widget.id) is UUID
+        assert widget.id == provided
+
+    @pytest.mark.parametrize("value", ["not-a-uuid", 5])
+    def test_a_value_that_is_no_uuid_raises(self, widget_cls, value):
+        with pytest.raises(ValidationError) as exc:
+            widget_cls(name="x", id=value)
+
+        assert "id" in exc.value.messages
 
 
 class TestAddedIdOnOtherDomains:
@@ -218,7 +272,23 @@ class TestCreateNewOnAUUIDDomain:
         with pytest.raises(ValidationError) as exc:
             Catalogue._create_new(isbn="9" * 20)
 
-        assert "isbn" in exc.value.messages
+        assert exc.value.messages == {"isbn": ["Too long"]}
+
+
+class TestCreateNewWithADeclaredUUIDIdentifier:
+    @pytest.fixture(autouse=True)
+    def register(self, uuid_domain):
+        uuid_domain.register(Stamp, event_sourced=True)
+        uuid_domain.register(Made, part_of=Stamp)
+        uuid_domain.init(traverse=False)
+
+    def test_a_generated_identity_is_a_uuid(self):
+        assert type(Stamp._create_new().ref) is UUID
+
+    def test_an_apply_handler_sets_the_identity_from_event_text(self):
+        stamp = Stamp.make()
+
+        assert type(stamp.ref) is UUID
 
 
 class TestToIdentityForm:
@@ -235,8 +305,16 @@ class TestToIdentityForm:
         with _domain("string"):
             assert _to_identity_form("abc") == "abc"
 
+    @pytest.mark.no_test_domain
     def test_no_active_domain_returns_the_value(self):
         assert _to_identity_form("abc") == "abc"
+
+
+class TestIdentityValue:
+    def test_none_passes_for_a_uuid_identifier(self, uuid_domain):
+        uuid_domain.register(Stamp, event_sourced=True)
+
+        assert identity_value(id_field(Stamp), None) is None
 
 
 class TestEventSourcedAggregateOnAUUIDDomain:
@@ -298,3 +376,18 @@ class TestEventSourcedAggregateOnAUUIDDomain:
             repo.get("not-a-uuid")
 
         assert "id" in exc.value.messages
+
+    def test_the_event_store_loads_by_upper_case_text(self, uuid_domain, saved):
+        _, account = saved
+
+        loaded = uuid_domain.event_store.load_aggregate(
+            Account, str(account.id).upper()
+        )
+
+        assert loaded is not None
+        assert loaded.id == account.id
+
+    def test_a_snapshot_is_created_by_upper_case_text(self, uuid_domain, saved):
+        _, account = saved
+
+        assert uuid_domain.create_snapshot(Account, str(account.id).upper()) is True
