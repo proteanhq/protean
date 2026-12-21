@@ -1,3 +1,5 @@
+from types import MappingProxyType
+
 import pytest
 
 from protean.exceptions import IncorrectUsageError
@@ -57,5 +59,28 @@ class TestRawQueryData:
         queryset.raw(f"SELECT * FROM {table} WHERE first_name = :name", data)
 
         data["name"] = "Ann"
+
+        assert len(queryset) == 0
+
+    def test_rerun_binds_the_original_value_after_an_in_place_change(self, person_dao):
+        table = person_dao._adapter.schema_name
+        name = bytearray(b"Nobody")
+        queryset = person_dao.query
+        queryset.raw(
+            f"SELECT * FROM {table} WHERE first_name = CAST(:name AS TEXT)",
+            {"name": name},
+        )
+
+        name[:] = b"Ann"
+
+        assert len(queryset) == 0
+
+    def test_rerun_accepts_a_read_only_mapping(self, person_dao):
+        table = person_dao._adapter.schema_name
+        queryset = person_dao.query
+        queryset.raw(
+            f"SELECT * FROM {table} WHERE first_name = :name",
+            MappingProxyType({"name": "Nobody"}),
+        )
 
         assert len(queryset) == 0

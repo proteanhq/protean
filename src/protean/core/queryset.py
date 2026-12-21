@@ -527,9 +527,11 @@ class QuerySet:
         # Reset the cache only once the read succeeds, so a raise leaves it as
         # it was.
         self._result_cache = None
-        # Copy ``data`` so a re-run of an empty result binds this call's values,
-        # even after the caller changes its dict.
-        data_copy = dict(data) if isinstance(data, Mapping) else data
+        # Deep-copy ``data`` so a re-run of an empty result binds this call's
+        # values, even after the caller changes its dict or a value in it in
+        # place. ``dict()`` first, because ``deepcopy`` rejects a read-only
+        # ``MappingProxyType``.
+        data_copy = copy.deepcopy(dict(data)) if isinstance(data, Mapping) else data
         self._cache(results, lambda: self.raw(query, data_copy))
         return results
 
