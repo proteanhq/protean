@@ -1,5 +1,5 @@
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -39,6 +39,28 @@ class PlaceAndConfirmHandler(CommandHandler, part_of=Order):
         current_domain.repository_for(Order).add(order)
 
 
+class PlaceThenConfirmOrder(Command, part_of=Order):
+    order_id = Identifier(identifier=True)
+    customer = String(required=True)
+    amount = Float(required=True)
+
+
+class PlaceThenConfirmHandler(CommandHandler, part_of=Order):
+    @handle(PlaceThenConfirmOrder)
+    def place_then_confirm(self, command: PlaceThenConfirmOrder) -> None:
+        order = Order.place(
+            order_id=command.order_id, customer=command.customer, amount=command.amount
+        )
+        current_domain.repository_for(Order).add(order)
+        current_domain.process(
+            ConfirmOrder(order_id=command.order_id), asynchronous=False
+        )
+
+
+class Note(Command, part_of=Order):
+    text = String()
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
@@ -65,6 +87,11 @@ def _read_events(test_domain, order_id: str) -> list[Message]:
 def _read_commands(test_domain, order_id: str) -> list[Message]:
     stream = f"{Order.meta_.stream_category}:command-{order_id}"
     return test_domain.event_store.read(stream)
+
+
+def _shape(node: CausationNode) -> tuple[str, list]:
+    """Return ``(message_type, children shapes)`` with siblings sorted by type."""
+    return (node.message_type, sorted(_shape(child) for child in node.children))
 
 
 class TestTraceCausation:
@@ -331,8 +358,127 @@ class TestBuildCausationTree:
         root = store.build_causation_tree(correlation_id)
 
         assert root is not None
-        assert root.kind == "COMMAND"
-        assert len(root.children) >= 2
+        # PlaceOrder -> [OrderPlaced, ConfirmOrder -> [OrderConfirmed]]
+        assert _shape(root) == (
+            PlaceOrder.__type__,
+            sorted(
+                [
+                    (OrderPlaced.__type__, []),
+                    (ConfirmOrder.__type__, [(OrderConfirmed.__type__, [])]),
+                ]
+            ),
+        )
+
+    @pytest.mark.eventstore
+    def test_command_sent_from_a_handler_for_the_same_aggregate_is_its_child(
+        self, test_domain, order_id
+    ):
+        test_domain.register(PlaceThenConfirmOrder)
+        test_domain.register(PlaceThenConfirmHandler)
+        test_domain.init(traverse=False)
+
+        correlation_id = "test-same-aggregate-corr"
+        test_domain.process(
+            PlaceThenConfirmOrder(order_id=order_id, customer="Alice", amount=100.0),
+            asynchronous=False,
+            correlation_id=correlation_id,
+        )
+
+        root = test_domain.event_store.build_causation_tree(correlation_id)
+
+        assert root is not None
+        # PlaceThenConfirmOrder -> [OrderPlaced, ConfirmOrder -> [OrderConfirmed]]
+        assert _shape(root) == (
+            PlaceThenConfirmOrder.__type__,
+            sorted(
+                [
+                    (OrderPlaced.__type__, []),
+                    (ConfirmOrder.__type__, [(OrderConfirmed.__type__, [])]),
+                ]
+            ),
+        )
+
+
+class TestCommandMessageIds:
+    @pytest.mark.eventstore
+    def test_commands_for_one_aggregate_get_distinct_ids(self, test_domain, order_id):
+        test_domain.process(
+            PlaceOrder(order_id=order_id, customer="Alice", amount=100.0),
+            asynchronous=False,
+        )
+        test_domain.process(ConfirmOrder(order_id=order_id), asynchronous=False)
+
+        commands = _read_commands(test_domain, order_id)
+
+        assert [c.metadata.headers.type for c in commands] == [
+            PlaceOrder.__type__,
+            ConfirmOrder.__type__,
+        ]
+        place_id, confirm_id = (c.metadata.headers.id for c in commands)
+        assert place_id != confirm_id
+        assert order_id not in (place_id, confirm_id)
+        assert {c.metadata.headers.stream for c in commands} == {
+            f"{Order.meta_.stream_category}:command-{order_id}"
+        }
+
+    @pytest.mark.eventstore
+    def test_repeated_command_for_one_aggregate_gets_a_new_id(
+        self, test_domain, order_id
+    ):
+        test_domain.process(
+            PlaceOrder(order_id=order_id, customer="Alice", amount=100.0),
+            asynchronous=False,
+        )
+        test_domain.process(
+            ShipOrder(order_id=order_id, tracking_number="T-1"), asynchronous=False
+        )
+        test_domain.process(
+            ShipOrder(order_id=order_id, tracking_number="T-1"), asynchronous=False
+        )
+
+        ships = [
+            c
+            for c in _read_commands(test_domain, order_id)
+            if c.metadata.headers.type == ShipOrder.__type__
+        ]
+
+        assert len(ships) == 2
+        assert ships[0].metadata.headers.id != ships[1].metadata.headers.id
+        assert ships[0] != ships[1]
+
+    @pytest.mark.eventstore
+    def test_command_sent_from_a_handler_names_the_handled_command_as_cause(
+        self, test_domain, order_id
+    ):
+        test_domain.register(PlaceThenConfirmOrder)
+        test_domain.register(PlaceThenConfirmHandler)
+        test_domain.init(traverse=False)
+
+        test_domain.process(
+            PlaceThenConfirmOrder(order_id=order_id, customer="Alice", amount=100.0),
+            asynchronous=False,
+        )
+
+        commands = {
+            c.metadata.headers.type: c for c in _read_commands(test_domain, order_id)
+        }
+        place = commands[PlaceThenConfirmOrder.__type__]
+        confirm = commands[ConfirmOrder.__type__]
+
+        assert confirm.metadata.headers.id != place.metadata.headers.id
+        assert confirm.metadata.domain.causation_id == place.metadata.headers.id
+
+    def test_command_without_identity_field_gets_a_uuid4_id(self, test_domain):
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+
+        enriched = test_domain._enrich_command(Note(text="hi"), asynchronous=True)
+
+        message_id = enriched._metadata.headers.id
+        assert UUID(message_id).version == 4
+        assert enriched._metadata.headers.stream.startswith(
+            f"{Order.meta_.stream_category}:command-"
+        )
 
 
 class TestHelperExtractors:

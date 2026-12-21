@@ -382,7 +382,7 @@ any domain message exists.
 | Aspect | Detail |
 |--------|--------|
 | **`correlation_id` format** | Flexible string (UUID4 hex default, or any caller-provided string) |
-| **`causation_id` format** | Protean message ID (e.g., `myapp::order:command-abc123-0`) |
+| **`causation_id` format** | Protean message ID of the parent: `<stream>-<version>` for an event (e.g., `myapp::order-abc123-0`), a UUID4 for a command |
 | **Auto-generation** | Always. Every chain has a `correlation_id` even if none is supplied |
 | **HTTP header** | `X-Correlation-ID` (fallback: `X-Request-ID`), extracted by `DomainContextMiddleware` |
 | **Error responses** | `correlation_id` included in JSON body via `register_exception_handlers` |

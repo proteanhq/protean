@@ -1,6 +1,6 @@
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -152,6 +152,10 @@ def test_command_metadata(test_domain):
     assert generated_correlation_id is not None
     assert len(generated_correlation_id) == 32  # A UUID4 in hex form, with no dashes.
 
+    message_id = command_dict["_metadata"]["headers"]["id"]
+    assert UUID(message_id).version == 4
+    assert message_id != identifier
+
     assert command_dict == {
         "_metadata": {
             "domain": {
@@ -172,7 +176,7 @@ def test_command_metadata(test_domain):
                 "checksum": expected_checksum,
             },
             "headers": {
-                "id": f"{identifier}",
+                "id": message_id,
                 "type": "Test.Login.v1",
                 "stream": f"test::user:command-{identifier}",
                 "time": command._metadata.headers.time.isoformat(),
