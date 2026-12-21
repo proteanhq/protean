@@ -109,7 +109,11 @@ plugins:
           - contents.md
           - changelog.md
           - community/*.md
-          - adr/*.md
+          # The plugin also matches files that exclude_docs drops, so the
+          # glob `adr/*.md` would pick up the excluded TEMPLATE.md and
+          # fail a strict build. Every ADR file name starts with a digit.
+          - adr/README.md
+          - adr/[0-9]*.md
   - mkdocstrings:
       default_handler: python
       handlers:
