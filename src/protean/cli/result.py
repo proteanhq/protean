@@ -114,9 +114,9 @@ def route_logs_to_stderr(log_already_configured: bool = False) -> None:
     configure_logging()
 
 
-# ``redirect_stdout`` swaps a process-global. The MCP server runs sync tools in
-# worker threads, and two overlapping blocks would each restore the stream the
-# other saved, leaving ``sys.stdout`` on stderr. The lock is re-entrant, so a
+# ``redirect_stdout`` swaps a process-global. Two overlapping blocks in
+# different threads would each restore the stream the other saved, leaving
+# ``sys.stdout`` on stderr. The lock is re-entrant, so a
 # block nested in the same thread still works.
 _STDOUT_REDIRECT_LOCK = threading.RLock()
 

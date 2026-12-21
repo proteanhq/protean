@@ -2,11 +2,24 @@
 
 A read tool finds the domain from the process working directory, as the CLI
 does. An optional ``domain`` path overrides it.
+
+``validate``, ``check`` and ``introspect`` load the domain in a new process on
+every call, so each answer reflects the files on disk at that call. The calling
+process never imports the domain's modules.
 """
 
 from __future__ import annotations
 
 import difflib
+import importlib.machinery
+import json
+import multiprocessing
+import os
+import site
+import sysconfig
+from collections.abc import Callable
+from pathlib import Path
+from types import CodeType
 from typing import TYPE_CHECKING, Any, TypedDict
 
 # This import loads the ``protean.cli`` package. The module imports no MCP SDK,
@@ -16,6 +29,8 @@ from protean.exceptions import NoDomainException
 from protean.utils.domain_discovery import derive_domain
 
 if TYPE_CHECKING:
+    from multiprocessing.connection import Connection
+
     from protean.domain import Domain
 
 
@@ -115,12 +130,8 @@ def _load(domain: str | None) -> Domain:
     return derived
 
 
-def check(domain: str | None = None) -> dict[str, Any]:
-    """Run the full diagnostic report over the domain.
-
-    Returns the [`Domain.check`][protean.domain.Domain.check] report verbatim:
-    ``domain``, ``status``, ``errors``, ``diagnostics``, and ``counts``.
-    """
+def _check_in_process(domain: str) -> dict[str, Any]:
+    """Return the ``check`` report for the domain, loaded in the calling process."""
     derived = _derive(domain)
     try:
         # ``check`` prepares the domain and imports the rest of its package. A
@@ -130,6 +141,144 @@ def check(domain: str | None = None) -> dict[str, Any]:
             return derived.check()
     except Exception as exc:
         raise McpToolError(f"Error checking Protean domain: {exc}") from exc
+
+
+def _introspect_in_process(domain: str) -> dict[str, Any]:
+    """Return the IR of the domain, loaded and initialised in the calling process."""
+    derived = _load(domain)
+    try:
+        # Building the IR imports and runs any ``[lint].rules`` callables.
+        with stdout_to_stderr():
+            return derived.to_ir()
+    except Exception as exc:
+        raise McpToolError(f"Error introspecting Protean domain: {exc}") from exc
+
+
+def _import_sources_without_bytecode_cache() -> None:
+    """Make later imports compile project modules from source.
+
+    CPython accepts a ``.pyc`` when the source's size and whole-second mtime
+    match. An edit that keeps the size and lands in the same second as the
+    last write would then load the old code. Modules in the standard library,
+    the site-packages directories and the ``protean`` package keep their
+    cache: they change only on an install, and compiling them from source
+    costs about a second per call.
+    """
+    paths = sysconfig.get_paths()
+    library_dirs = [
+        paths["stdlib"],
+        paths["platstdlib"],
+        paths["purelib"],
+        paths["platlib"],
+        *site.getsitepackages(),
+    ]
+    cached_roots = tuple(
+        Path(root).resolve()
+        for root in [*library_dirs, str(Path(__file__).parent.parent)]
+    )
+    loader = importlib.machinery.SourceFileLoader
+    load_cached = loader.get_code
+
+    def get_code(
+        self: importlib.machinery.SourceFileLoader, fullname: str
+    ) -> CodeType | None:
+        path = self.get_filename(fullname)
+        if any(Path(path).resolve().is_relative_to(root) for root in cached_roots):
+            return load_cached(self, fullname)
+        return self.source_to_code(self.get_data(path), path)
+
+    # Path finders and ``importlib.util.spec_from_file_location``, which domain
+    # traversal uses, both build this class, so the patch covers both routes.
+    setattr(loader, "get_code", get_code)
+
+
+# Seconds the parent waits for the child to exit after the child sends its
+# result. A domain that starts a non-daemon thread at import keeps the child
+# alive, so the parent kills it after this wait.
+_CHILD_EXIT_WAIT_SECONDS = 5.0
+
+
+def _child_main(
+    conn: Connection, operation: Callable[[str], dict[str, Any]], domain: str
+) -> None:
+    """Run ``operation`` in the child and send ``("ok", json)`` or ``("error", message)`` to the parent.
+
+    The result travels as JSON text, so the parent never unpickles an object
+    whose class lives in a domain or lint rule module.
+    """
+    # The child inherits the server's stdout, which carries the MCP messages.
+    # Pointing file descriptor 1 at stderr for the child's whole life keeps
+    # every write off that channel, including one from an ``atexit`` callback.
+    os.dup2(2, 1)
+    _import_sources_without_bytecode_cache()
+    message = _child_result(operation, domain)
+    conn.send(message)
+    conn.close()
+
+
+def _child_result(
+    operation: Callable[[str], dict[str, Any]], domain: str
+) -> tuple[str, str]:
+    try:
+        result = operation(domain)
+    except McpToolError as exc:
+        return ("error", str(exc))
+    except SystemExit as exc:
+        return (
+            "error",
+            f"Error running Protean domain code: the code called sys.exit({exc.code!r})",
+        )
+    # ``to_ir`` serialises the IR as JSON for its checksum, so a lint rule value
+    # that JSON cannot carry raises there, inside ``operation``.
+    return ("ok", json.dumps(result))
+
+
+def _in_fresh_process(
+    operation: Callable[[str], dict[str, Any]], domain: str | None
+) -> dict[str, Any]:
+    """Run ``operation`` on the domain in a new process and return its result.
+
+    A long-lived server process keeps every module it imports. A new process
+    imports the domain from the files as they are now. ``spawn`` starts the
+    child from a clean interpreter: ``fork`` would copy the parent's
+    ``sys.modules``, and the default start method differs by platform. The
+    child gets the parent's working directory and a copy of ``sys.path``.
+    """
+    path = _resolve_path(domain, "domain")
+    context = multiprocessing.get_context("spawn")
+    receiver, sender = context.Pipe(duplex=False)
+    process = context.Process(target=_child_main, args=(sender, operation, path))
+    process.start()
+    # The parent closes its copy of the sending end, so ``recv`` raises
+    # ``EOFError`` when the child dies before it sends.
+    sender.close()
+    try:
+        status, payload = receiver.recv()
+    except EOFError:
+        raise McpToolError(
+            "Error running Protean domain code: the domain process ended before "
+            "it returned a result."
+        ) from None
+    finally:
+        receiver.close()
+        process.join(_CHILD_EXIT_WAIT_SECONDS)
+        if process.is_alive():
+            process.kill()
+            process.join()
+    if status == "error":
+        raise McpToolError(payload)
+    result: dict[str, Any] = json.loads(payload)
+    return result
+
+
+def check(domain: str | None = None) -> dict[str, Any]:
+    """Run the full diagnostic report over the domain.
+
+    Returns the [`Domain.check`][protean.domain.Domain.check] report verbatim:
+    ``domain``, ``status``, ``errors``, ``diagnostics``, and ``counts``. The
+    domain loads in a new process, so the report reflects the current files.
+    """
+    return _in_fresh_process(_check_in_process, domain)
 
 
 def validate(domain: str | None = None) -> ValidateResult:
@@ -155,14 +304,9 @@ def introspect(domain: str | None = None) -> dict[str, Any]:
 
     The IR ([`Domain.to_ir`][protean.domain.Domain.to_ir]) is the complete
     topology of the domain: its elements, their fields, and how they connect.
+    The domain loads in a new process, so the IR reflects the current files.
     """
-    derived = _load(domain)
-    try:
-        # Building the IR imports and runs any ``[lint].rules`` callables.
-        with stdout_to_stderr():
-            return derived.to_ir()
-    except Exception as exc:
-        raise McpToolError(f"Error introspecting Protean domain: {exc}") from exc
+    return _in_fresh_process(_introspect_in_process, domain)
 
 
 def explain(code: str) -> ExplainResult:

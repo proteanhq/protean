@@ -22,7 +22,8 @@ _INSTRUCTIONS = (
     "Representation, `explain` to understand a diagnostic code, and `scaffold` to "
     "preview (and, on consent, write) a new element slice. The read tools "
     "auto-discover the domain from the working directory; pass `domain` to point "
-    "at another."
+    "at another. `validate`, `check` and `introspect` load the domain in a new "
+    "process on each call, so they reflect edits made since the last call."
 )
 
 
