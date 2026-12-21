@@ -14,7 +14,7 @@ The write operations keep these guarantees:
 - Unit of Work. Inside a Unit of Work, a write commits when the Unit of Work
   does, unless the write runs through the `DAO` that `DAO.outside_uow` returns.
   While a Unit of Work is active, a saved or created aggregate enters its
-  identity map as saved. A pending ``Auto(increment=True)`` key is flushed and
+  identity map as saved, unless the write runs through that standalone `DAO`. A pending ``Auto(increment=True)`` key is flushed and
   copied back onto the entity before the save returns.
 - Pre-persist hooks. The save stamps ``auto_now``, ``auto_now_add`` and
   ``timestamp(on="save")`` fields first, then runs the domain's aggregate
@@ -262,8 +262,8 @@ def create(dao: DAO, /, *args: Any, **kwargs: Any) -> BaseEntity:
 
         entity_obj.state_.mark_saved()
 
-        # The Unit of Work tracks an aggregate written on its own session, so
-        # its commit can persist the events the aggregate raised.
+        # The Unit of Work tracks an aggregate written on the Unit of Work's
+        # session, so its commit can persist the events the aggregate raised.
         if not dao.is_standalone and entity_obj.element_type == DomainObjects.AGGREGATE:
             current_uow._add_to_identity_map(entity_obj, saved=True)
 
@@ -398,8 +398,8 @@ def _mark_written(dao: DAO, entity_obj: Any) -> None:
     if dao.is_standalone and entity_obj.element_type == DomainObjects.AGGREGATE:
         entity_obj._next_version = entity_obj._version + 1
 
-    # The Unit of Work tracks an aggregate written on its own session, so its
-    # commit can persist the events the aggregate raised.
+    # The Unit of Work tracks an aggregate written on the Unit of Work's
+    # session, so its commit can persist the events the aggregate raised.
     if not dao.is_standalone and entity_obj.element_type == DomainObjects.AGGREGATE:
         # The aggregate may have changed since it was loaded, so the Unit of
         # Work keeps this latest copy.

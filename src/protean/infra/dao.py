@@ -690,7 +690,8 @@ class DAO:
     def create(self, *args: Any, **kwargs: Any) -> BaseEntity:
         """Build an entity from ``kwargs`` and write it as a new row.
 
-        Inside a Unit of Work, the DAO tracks an aggregate in it as saved.
+        Inside a Unit of Work, the DAO tracks an aggregate in it as saved,
+        unless this DAO came from ``outside_uow()``.
 
         Raises:
             TypeError: A positional argument is passed.

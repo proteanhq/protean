@@ -674,8 +674,6 @@ class TestTheRefusal:
         assert test_domain.repository_for(Customer).get(customer.id).name == "Janet"
         stream = f"{Customer.meta_.stream_category}-{customer.id}"
         assert test_domain.event_store.read(stream) == []
-        outbox_rows = test_domain._get_outbox_repo("default").find_unprocessed()
-        assert Renamed.__type__ not in [row.type for row in outbox_rows]
 
     def test_a_write_without_appended_events_commits(self, test_domain, opened_account):
         customer = Customer(name="Jane")

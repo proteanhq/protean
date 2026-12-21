@@ -69,8 +69,8 @@ class TestTheTrackedInstanceStays:
             copy = _rename_outside(test_domain, acct.id, "outside")
 
             assert repo.get(acct.id) is tracked
-            items = [item for _, item in uow._items_to_commit()]
-            assert all(item is not copy for item in items)
+            assert copy is not tracked
+            assert [item for _, item in uow._items_to_commit()] == []
 
     def test_a_save_outside_after_add_fails_the_commit_on_its_version(
         self, test_domain, acct
@@ -86,6 +86,8 @@ class TestTheTrackedInstanceStays:
                 assert repo.get(acct.id) is tracked
 
         assert test_domain.repository_for(Acct).get(acct.id).name == "outside"
+        assert _stored_ids(test_domain, acct.id) == []
+        assert _outbox_ids(test_domain) == []
 
 
 class TestTheEventsOfASaveOutsideAreNotStored:
