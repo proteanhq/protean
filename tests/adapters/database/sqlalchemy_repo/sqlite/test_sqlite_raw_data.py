@@ -118,29 +118,35 @@ class TestRawQueryData:
 
         assert [item.last_name for item in queryset] == ["Doe"]
 
-    def test_raw_binds_a_value_deepcopy_cannot_copy(self, person_dao):
+    def test_raw_binds_a_value_deepcopy_cannot_copy(self, test_domain, person_dao):
         table = person_dao._adapter.schema_name
         queryset = person_dao.query
 
         result = queryset.raw(
             f"SELECT * FROM {table} WHERE first_name = CAST(:name AS TEXT)",
-            {"name": memoryview(b"Ann")},
+            {"name": memoryview(b"Nobody")},
+        )
+        test_domain.repository_for(Person).add(
+            Person(first_name="Nobody", last_name="Doe")
         )
 
-        assert sorted(item.last_name for item in result.items) == ["Lee", "O'Neil"]
-        assert sorted(item.last_name for item in queryset) == ["Lee", "O'Neil"]
+        assert result.items == []
+        assert [item.last_name for item in queryset] == ["Doe"]
 
-    def test_raw_binds_a_value_whose_copy_raises(self, person_dao):
+    def test_raw_binds_a_value_whose_copy_raises(self, test_domain, person_dao):
         table = person_dao._adapter.schema_name
         queryset = person_dao.query
 
         result = queryset.raw(
             f"SELECT * FROM {table} WHERE first_name = :name",
-            {"name": _UncopyableName("Ann")},
+            {"name": _UncopyableName("Nobody")},
+        )
+        test_domain.repository_for(Person).add(
+            Person(first_name="Nobody", last_name="Doe")
         )
 
-        assert sorted(item.last_name for item in result.items) == ["Lee", "O'Neil"]
-        assert sorted(item.last_name for item in queryset) == ["Lee", "O'Neil"]
+        assert result.items == []
+        assert [item.last_name for item in queryset] == ["Doe"]
 
     def test_rerun_accepts_a_read_only_mapping(self, person_dao):
         table = person_dao._adapter.schema_name
