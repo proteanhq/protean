@@ -52,7 +52,12 @@ _CAPABILITY_PORTS: dict[DatabaseCapabilities, type[object]] = {
 
 @runtime_checkable
 class _FlushesWithoutHold(Protocol):
-    """An adapter whose flush holds a lock until commit, with a check that holds none."""
+    """An adapter whose flush holds a lock until commit, with a check that holds none.
+
+    The check looks the method up on the adapter's class. An adapter that wraps
+    another and forwards calls through ``__getattr__`` matches only when it
+    defines ``_flush_without_hold`` itself.
+    """
 
     def _flush_without_hold(self, session: SessionProtocol) -> None: ...
 
@@ -219,11 +224,11 @@ class Database:
         self._adapter.flush(session)
 
     def _flush_early(self, session: SessionProtocol) -> None:
-        """Flush ``session`` before its Unit of Work commits.
+        """Flush ``session`` before the session commits.
 
         On an adapter with a flush check that takes no hold, such as the memory
-        adapter, the flush holds no provider lock after it returns. Other
-        adapters run their ``flush``.
+        adapter, the flush takes no hold of the provider lock. Other adapters
+        run their ``flush``.
         """
         # A lock held until commit would let two Units of Work that flush two
         # memory providers early, in opposite orders, deadlock.

@@ -505,3 +505,40 @@ def test_a_commit_after_an_early_flush_refuses_a_newer_version_and_appends_no_ev
         for m in test_domain.event_store._adapter.get_all_messages()
         if "name" in m["data"]
     ] == []
+
+
+def test_an_early_flush_keeps_the_hold_an_earlier_flush_took(test_domain):
+    current = _seed(test_domain)
+    stale = _seed(test_domain)
+    other = _seed(test_domain)
+    repo = test_domain.repository_for(Counter)
+    counter = repo.get(current)
+    loser = repo.get(stale)
+
+    uow = UnitOfWork()
+    uow.start()
+    try:
+        counter.value = 3
+        repo.add(counter)
+        # Commits after this session took its copy of the store.
+        _in_other_thread(test_domain, _set_value(test_domain, stale, 1))
+        # The Unit of Work's flush before commit takes the hold.
+        uow._sessions["default"].flush()
+        repo._dao.flush()
+        writer, result = _start_thread(test_domain, _set_value(test_domain, other, 4))
+        writer.join(timeout=0.5)
+        assert writer.is_alive()
+
+        loser.value = 2
+        repo.add(loser)
+        with pytest.raises(ExpectedVersionError):
+            repo._dao.flush()
+        writer.join(timeout=0.5)
+        assert writer.is_alive()
+        assert result == []
+    finally:
+        uow.rollback()
+
+    writer.join(timeout=10)
+    assert result == [True]
+    assert _live_value(test_domain, other) == 4

@@ -247,6 +247,24 @@ class TestUpdateAllInAUnitOfWork:
 
         assert dao.query.filter(id=product_id).all().total == 0
 
+    def test_an_early_flush_refuses_a_row_another_session_changed(self, test_domain):
+        product_id = _stored_product(test_domain)
+        dao = test_domain.repository_for(Product)._dao
+
+        uow = UnitOfWork()
+        uow.start()
+        try:
+            assert dao.update_all(Q(id=product_id), {"name": "Notebook"}) == 1
+            _change_price(test_domain, product_id, 1200)
+            with pytest.raises(ExpectedVersionError, match=product_id):
+                dao.flush()
+        finally:
+            uow.rollback()
+
+        stored = test_domain.repository_for(Product).get(product_id)
+        assert stored.name == "Laptop"
+        assert stored.price == 1200
+
     def test_the_exit_commits_when_no_other_session_wrote_the_row(self, test_domain):
         product_id = _stored_product(test_domain)
         dao = test_domain.repository_for(Product)._dao
