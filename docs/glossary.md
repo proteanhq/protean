@@ -18,6 +18,28 @@ alphabetically within each group. Use the sidebar to jump to any term.
 
 ---
 
+## Protean
+
+### Always-Valid Domain
+
+Protean's guarantee that a domain object never holds invalid state. Protean validates a value object when it is created, and it checks an aggregate's field constraints and invariants on every assignment. It rejects an assignment that breaks one of them, and the field keeps its previous value. Inside an `atomic_change` block, Protean checks the invariants when the block exits.
+
+[Learn more →](concepts/philosophy/always-valid.md) | **See also**: [Invariant](#invariant), [Validation](#validation)
+
+### Ambitious System
+
+A system whose full shape you cannot see on the first day, and which has to grow over years without a rewrite each time it outgrows its design. Protean is built for ambitious systems in particular.
+
+[Learn more →](reference/applicability.md)
+
+### Intermediate Representation (IR)
+
+A JSON document that Protean builds from a domain. It describes every element, its fields, the relationships between elements, and the handlers that process each command and event. Protean's tools read the IR to generate documentation and to detect breaking changes between two versions of a domain.
+
+[Learn more →](concepts/internals/ir-specification.md) | **See also**: [Domain](#domain)
+
+---
+
 ## Domain-Driven Design
 
 ### Analysis Model

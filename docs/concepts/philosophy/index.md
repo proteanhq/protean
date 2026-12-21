@@ -111,11 +111,14 @@ can hurt the project as it matures.
 
 Protean is designed for **progressive evolution**:
 
-- **Start with DDD**: application services, repositories, and events. This is
-  the simplest way to build with Protean.
-- **Add CQRS when you need it**: introduce commands, command handlers, and
-  projections for specific aggregates.
-- **Adopt Event Sourcing where it matters**: for aggregates that need full
+- **Start with an aggregate, then commands and handlers**: The
+  [quickstart](../../guides/getting-started/quickstart.md) and the
+  [tutorial](../../guides/getting-started/tutorial/index.md) follow this
+  order. An application that needs no commands can call its aggregates from
+  application services instead.
+- **Add projections when reads need their own model**: Introduce projections
+  and projectors for specific aggregates.
+- **Adopt Event Sourcing where it matters**: For aggregates that need full
   audit trails, temporal queries, or complex state transitions.
 
 As your understanding deepens, you can decompose a monolithic domain

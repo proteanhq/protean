@@ -86,27 +86,33 @@ rules.
 ## 3. Progressive architecture
 
 Ambitious systems rarely arrive fully formed, and you do not need to decide your
-final architecture on day one. Protean supports three approaches that build on
-each other, so you can start simple and add sophistication where and when you
-need it. An early prototype grows into the product instead of being rewritten.
+final architecture on day one. You add CQRS or event sourcing to each aggregate
+where you need it. An early prototype grows into the product instead of being
+rewritten.
 
-**Start with domain-driven design.** Aggregates, application services,
-repositories. This is the simplest way to build with Protean: no commands, no
-event handlers, no projections, just a clean domain model with persistence.
+**Start with an aggregate, then commands and handlers.** The aggregate holds
+the business rules. A command carries a request to change it, and a command
+handler loads the aggregate, calls it and saves it. The
+[quickstart](./guides/getting-started/quickstart.md) and the
+[tutorial](./guides/getting-started/tutorial/index.md) follow this order.
+
+```python
+# fragment
+--8<-- "why-protean/003/domain.py:command"
+```
+
+An application that needs no commands can call the aggregate from an
+application service instead. The
+[Domain-Driven Design path](./guides/pathways/ddd.md) uses that form.
 
 ```python
 # fragment
 --8<-- "why-protean/003/domain.py:application_service"
 ```
 
-**Add CQRS when you need it.** When one aggregate needs separate read and write
-models, introduce commands, command handlers, and projections for that aggregate
-alone. The others stay as they are.
-
-```python
-# fragment
---8<-- "why-protean/003/domain.py:cqrs"
-```
+**Add projections when reads need their own model.** When one aggregate needs
+read-optimized views, add projections and projectors for that aggregate alone.
+The other aggregates stay as they are.
 
 **Adopt event sourcing where it matters.** For aggregates that need a full audit
 trail, temporal queries, or complex state reconstruction, switch to event
@@ -117,9 +123,9 @@ sourcing without rewriting the rest of your system.
 --8<-- "why-protean/004/domain.py:event_sourced"
 ```
 
-You can mix these. One aggregate uses domain-driven design, another uses CQRS, a
-third uses event sourcing, all in the same domain, the same codebase, and the
-same test suite.
+You can mix these. One aggregate uses an application service, another uses
+commands and projections, and a third is event-sourced, all in the same domain,
+the same codebase, and the same test suite.
 
 [:material-arrow-right-box: Choose a Path](./guides/pathways/index.md)
 
@@ -187,35 +193,3 @@ The engineering behind these capabilities:
   interoperability with other systems.
 
 [:material-arrow-right-box: Quality Report](./community/quality.md)
-
----
-
-## Get started
-
-<div class="grid cards" markdown>
-
--   __:material-hand-wave-outline: Hello, Protean!__
-
-    ---
-
-    Define, save, and load your first aggregate in under 20 lines.
-
-    [:material-arrow-right-box: Hello, Protean!](./guides/getting-started/hello.md)
-
--   __:material-rocket-launch-outline: Quickstart__
-
-    ---
-
-    Commands, events, and handlers in 5 minutes.
-
-    [:material-arrow-right-box: Quickstart](./guides/getting-started/quickstart.md)
-
--   __:material-school-outline: Tutorial__
-
-    ---
-
-    A 22-chapter tutorial, from your first aggregate to running in production.
-
-    [:material-arrow-right-box: Tutorial](./guides/getting-started/tutorial/index.md)
-
-</div>
