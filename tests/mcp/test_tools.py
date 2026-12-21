@@ -376,24 +376,6 @@ class TestDomainOutputStaysOffStdout:
         assert "LINTRUN" in captured.err
 
 
-_ACCOUNT_DOMAIN = """\
-from protean import Aggregate, Domain
-from protean.fields import String
-
-domain = Domain(name="Edited")
-
-
-class Account(Aggregate):
-    name = String(max_length=50)
-"""
-
-_CUSTOMER = """
-
-class Customer(Aggregate):
-    name = String(max_length=50)
-"""
-
-
 def _aggregate_names(ir: dict) -> set[str]:
     names = {cluster["aggregate"]["name"] for cluster in ir["clusters"].values()}
     assert names
@@ -406,10 +388,10 @@ class TestReadToolsSeeEdits:
 
     def test_introspect_shows_an_aggregate_added_after_the_first_call(self, tmp_path):
         module = tmp_path / "mcp_edit_single_2726.py"
-        module.write_text(_ACCOUNT_DOMAIN, encoding="utf-8")
+        shutil.copyfile(DOMAINS / "edited_account.py", module)
 
         before = _aggregate_names(tools.introspect(f"{module}:domain"))
-        module.write_text(_ACCOUNT_DOMAIN + _CUSTOMER, encoding="utf-8")
+        shutil.copyfile(DOMAINS / "edited_account_customer.py", module)
         after = _aggregate_names(tools.introspect(f"{module}:domain"))
 
         assert before == {"Account"}
@@ -419,23 +401,13 @@ class TestReadToolsSeeEdits:
         package = tmp_path / "mcp_edit_pkg_2726"
         package.mkdir()
         (package / "__init__.py").write_text("", encoding="utf-8")
-        (package / "domain.py").write_text(
-            "from protean import Domain\n\n"
-            'domain = Domain(name="Edited")\n\n'
-            "from . import models  # noqa: E402, F401\n",
-            encoding="utf-8",
-        )
+        shutil.copyfile(DOMAINS / "edited_package_domain.py", package / "domain.py")
         models = package / "models.py"
-        account = _ACCOUNT_DOMAIN.replace(
-            'domain = Domain(name="Edited")', "from .domain import domain"
-        ).replace(
-            "from protean import Aggregate, Domain", "from protean import Aggregate"
-        )
-        models.write_text(account, encoding="utf-8")
+        shutil.copyfile(DOMAINS / "edited_package_models.py", models)
         path = f"{package / 'domain.py'}:domain"
 
         before = _aggregate_names(tools.introspect(path))
-        models.write_text(account + _CUSTOMER, encoding="utf-8")
+        shutil.copyfile(DOMAINS / "edited_package_models_customer.py", models)
         after = _aggregate_names(tools.introspect(path))
 
         assert before == {"Account"}
@@ -453,7 +425,7 @@ class TestReadToolsSeeEdits:
         self, tool, module_name, tmp_path
     ):
         module = tmp_path / f"{module_name}.py"
-        module.write_text(_ACCOUNT_DOMAIN, encoding="utf-8")
+        shutil.copyfile(DOMAINS / "edited_account.py", module)
         assert tool(f"{module}:domain")
 
         module.write_text("this is not python(\n", encoding="utf-8")
@@ -467,14 +439,14 @@ class TestReadToolsSeeEdits:
     def test_the_calling_process_never_imports_the_domain(self, tmp_path):
         module_name = "mcp_edit_parent_clean_2726"
         module = tmp_path / f"{module_name}.py"
-        module.write_text(_ACCOUNT_DOMAIN, encoding="utf-8")
+        shutil.copyfile(DOMAINS / "edited_account.py", module)
 
         assert tools.check(f"{module}:domain")["domain"] == "Edited"
         assert not [name for name in sys.modules if module_name in name]
 
     def test_a_domain_that_calls_sys_exit_raises_a_tool_error(self, tmp_path):
         module = tmp_path / "mcp_sys_exit_2726.py"
-        module.write_text("import sys\n\nsys.exit(3)\n", encoding="utf-8")
+        shutil.copyfile(DOMAINS / "sys_exit_domain.py", module)
 
         with pytest.raises(
             tools.McpToolError, match=r"the domain code called sys\.exit\(3\)"
@@ -483,7 +455,7 @@ class TestReadToolsSeeEdits:
 
     def test_a_domain_that_kills_its_process_raises_a_tool_error(self, tmp_path):
         module = tmp_path / "mcp_os_exit_2726.py"
-        module.write_text("import os\n\nos._exit(3)\n", encoding="utf-8")
+        shutil.copyfile(DOMAINS / "os_exit_domain.py", module)
 
         with pytest.raises(
             tools.McpToolError, match="exited before it returned a result"
