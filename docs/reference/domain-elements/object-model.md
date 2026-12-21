@@ -99,8 +99,7 @@ unchanged.
 
 `from_dict` collects the failures of every nested build and of the outer
 class into one `ValidationError`. Each failure keeps the key the constructor
-gives it. When a value fails, `from_dict` runs no invariant, as the constructor
-does:
+gives it:
 
 ```python
 # fragment
