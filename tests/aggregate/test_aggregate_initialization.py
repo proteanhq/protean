@@ -1,10 +1,14 @@
+import copy
 from collections import OrderedDict
 from datetime import datetime
 
 import pytest
 
-from protean import Aggregate, Entity
+from protean import Aggregate, Entity, ValueObject
+from protean.core.entity import invariant
 from protean.exceptions import NotSupportedError, ValidationError
+from protean.fields import HasMany, HasOne, Integer, String, field, timestamp
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils import _fully_qualified_name
 from protean.utils.reflection import attributes, declared_fields
 
@@ -205,3 +209,267 @@ class TestAggregateFieldValues:
     def test_that_values_are_validated_against_specified_data_types(self):
         with pytest.raises(ValidationError):
             Person(first_name="John", age="Young")
+
+
+class Addr(ValueObject):
+    city: String(required=True)
+
+
+class Item(Entity):
+    qty: Integer()
+    code: str | None = field(default=None, init=False)
+
+
+class Note(Entity):
+    text: String(required=True)
+
+
+class Order(Aggregate):
+    name: String(required=True)
+    addr = ValueObjectField(Addr)
+    shipping: Addr | None = None
+    items = HasMany(Item)
+    note = HasOne(Note)
+
+
+class Depot(Aggregate):
+    name: String(required=True)
+    addrs: dict[str, Addr] = field(default_factory=dict)
+
+
+class Ledger(Aggregate, event_sourced=True):
+    name: String(required=True)
+
+
+class Signup(Aggregate):
+    name: String(required=True)
+    created_at: datetime = timestamp(on="create")
+    signup_channel: str = field(max_length=20, frozen=True)
+    reference: str | None = field(default=None, init=False)
+
+    @invariant.post
+    def name_is_not_x(self):
+        if self.name == "x":
+            raise ValidationError({"name": ["cannot be x"]})
+
+
+class TestAggregateFromDict:
+    @pytest.fixture(autouse=True)
+    def register_from_dict_elements(self, test_domain):
+        test_domain.register(Order)
+        test_domain.register(Addr, part_of=Order)
+        test_domain.register(Item, part_of=Order)
+        test_domain.register(Note, part_of=Order)
+        test_domain.register(Depot)
+        test_domain.register(Ledger)
+        test_domain.register(Signup)
+        test_domain.init(traverse=False)
+
+    def test_builds_nested_value_object_and_children(self):
+        order = Order.from_dict(
+            {"name": "a", "addr": {"city": "Pune"}, "items": [{"qty": 1}]}
+        )
+
+        assert isinstance(order, Order)
+        assert isinstance(order.addr, Addr)
+        assert order.addr.city == "Pune"
+        assert isinstance(order.items[0], Item)
+        assert order.items[0].qty == 1
+
+    def test_builds_has_one_child_and_several_has_many_children(self):
+        order = Order.from_dict(
+            {
+                "name": "a",
+                "note": {"text": "fragile"},
+                "items": [{"qty": 1}, {"qty": 2}, {"qty": 3}],
+            }
+        )
+
+        assert isinstance(order.note, Note)
+        assert order.note.text == "fragile"
+        assert [item.qty for item in order.items] == [1, 2, 3]
+        assert all(item._owner is order for item in order.items)
+
+    def test_builds_annotated_value_object(self):
+        order = Order.from_dict({"name": "a", "shipping": {"city": "Pune"}})
+
+        assert isinstance(order.shipping, Addr)
+        assert order.shipping.city == "Pune"
+
+    def test_builds_each_value_of_a_dict_of_value_objects(self):
+        depot = Depot.from_dict(
+            {"name": "a", "addrs": {"home": {"city": "Pune"}, "work": {"city": "Goa"}}}
+        )
+
+        assert set(depot.addrs) == {"home", "work"}
+        assert all(isinstance(addr, Addr) for addr in depot.addrs.values())
+        assert depot.addrs["work"].city == "Goa"
+
+    def test_keeps_a_child_object_given_in_the_dict(self):
+        item = Item(qty=4)
+
+        order = Order.from_dict({"name": "a", "items": [item]})
+
+        assert order.items[0] is item
+
+    def test_passes_shadow_field_keys_to_the_constructor(self):
+        order = Order.from_dict({"name": "a", "addr_city": "Pune"})
+
+        assert order.addr.city == "Pune"
+
+    def test_fills_auto_identifier_when_absent(self):
+        order = Order.from_dict({"name": "a"})
+
+        assert isinstance(order.id, str)
+        assert order.id != ""
+
+    def test_keeps_given_identifier(self):
+        assert Order.from_dict({"name": "a", "id": "42"}).id == "42"
+
+    def test_fills_auto_identifier_of_event_sourced_aggregate(self):
+        ledger = Ledger.from_dict({"name": "a"})
+
+        assert isinstance(ledger.id, str)
+        assert ledger.id != ""
+
+    def test_runs_post_invariants(self):
+        with pytest.raises(ValidationError) as exc:
+            Signup.from_dict({"name": "x", "signup_channel": "web"})
+
+        assert exc.value.messages == {"name": ["cannot be x"]}
+
+    def test_reports_missing_required_field(self):
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict({})
+
+        assert exc.value.messages == {"name": ["is required"]}
+
+    def test_reports_undeclared_key(self):
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict({"name": "a", "bogus": 1})
+
+        assert list(exc.value.messages) == ["bogus"]
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            {"name": "a", "items": [{"qty": "abc"}]},
+            {"name": "a", "addr": {}},
+            {"name": "a", "note": {}},
+            {"name": "a", "shipping": {}},
+            {"name": "a", "addr": "Pune"},
+        ],
+    )
+    def test_reports_the_constructor_errors_for_one_bad_value(self, data):
+        with pytest.raises(ValidationError) as from_dict_exc:
+            Order.from_dict(data)
+        with pytest.raises(ValidationError) as constructor_exc:
+            Order(**copy.deepcopy(data))
+
+        assert from_dict_exc.value.messages == constructor_exc.value.messages
+
+    def test_keys_nested_errors_as_the_constructor_does(self):
+        with pytest.raises(ValidationError) as qty_exc:
+            Order.from_dict({"name": "a", "items": [{"qty": "abc"}]})
+        with pytest.raises(ValidationError) as city_exc:
+            Order.from_dict({"name": "a", "addr": {}})
+
+        assert list(qty_exc.value.messages) == ["qty"]
+        assert city_exc.value.messages == {"addr.city": ["is required"]}
+
+    def test_reports_every_failure_in_one_error(self):
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict({"addr": {}, "items": [{"qty": "abc"}]})
+
+        assert set(exc.value.messages) == {"name", "addr.city", "qty"}
+        assert exc.value.messages["name"] == ["is required"]
+
+    def test_leaves_out_the_root_error_on_a_failed_nested_field(self):
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict({"name": "a", "note": {}, "items": [{"qty": "abc"}]})
+
+        assert set(exc.value.messages) == {"note.text", "qty"}
+
+    def test_reports_a_message_shared_by_several_items_once(self):
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict({"name": "a", "items": [{"qty": "abc"}, {"qty": "xyz"}]})
+
+        assert len(exc.value.messages["qty"]) == 1
+
+    def test_leaves_the_input_unchanged_on_success(self):
+        data = {
+            "name": "a",
+            "addr": {"city": "Pune"},
+            "addr_city": "Pune",
+            "items": [{"qty": 1}],
+            "note": {"text": "t"},
+        }
+        before = copy.deepcopy(data)
+
+        Order.from_dict(data)
+
+        assert data == before
+
+    def test_leaves_the_input_unchanged_on_failure(self):
+        data = {"addr": {}, "items": [{"qty": "abc", "_owner": None}], "_version": 3}
+        before = copy.deepcopy(data)
+
+        with pytest.raises(ValidationError):
+            Order.from_dict(data)
+
+        assert data == before
+
+    def test_refuses_version_key(self):
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict({"name": "a", "_version": 3})
+
+        assert list(exc.value.messages) == ["_version"]
+
+    def test_refuses_owner_key_in_a_child(self):
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict({"name": "a", "items": [{"qty": 1, "_owner": None}]})
+
+        assert list(exc.value.messages) == ["_owner"]
+
+    @pytest.mark.parametrize("data", [[], "name", None])
+    def test_refuses_input_that_is_not_a_dict(self, data):
+        with pytest.raises(TypeError) as exc:
+            Order.from_dict(data)
+
+        assert str(exc.value) == (
+            f"Order.from_dict() takes a dict, but received {type(data).__name__}."
+        )
+
+    def test_refuses_init_false_key(self):
+        with pytest.raises(ValidationError) as exc:
+            Signup.from_dict({"name": "a", "signup_channel": "web", "reference": "R-1"})
+
+        assert list(exc.value.messages) == ["reference"]
+
+    def test_refuses_init_false_key_in_a_child(self):
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict({"name": "a", "items": [{"qty": 1, "code": "C"}]})
+
+        assert list(exc.value.messages) == ["code"]
+
+    def test_builds_without_the_init_false_key(self):
+        signup = Signup.from_dict({"name": "a", "signup_channel": "web"})
+
+        assert signup.reference is None
+
+    def test_constructor_still_raises_type_error_for_init_false_key(self):
+        with pytest.raises(TypeError):
+            Signup(name="a", signup_channel="web", reference="R-1")
+
+    def test_fills_create_timestamp(self):
+        signup = Signup.from_dict({"name": "a", "signup_channel": "web"})
+
+        assert isinstance(signup.created_at, datetime)
+        assert signup.created_at.tzinfo is not None
+
+    def test_sets_frozen_field(self):
+        signup = Signup.from_dict({"name": "a", "signup_channel": "web"})
+
+        assert signup.signup_channel == "web"
+        with pytest.raises(ValidationError):
+            signup.signup_channel = "app"

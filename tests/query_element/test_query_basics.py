@@ -1,6 +1,8 @@
 import pytest
 
+from protean import Query
 from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.fields import String
 
 from .elements import GetOrdersByCustomer, GetOrdersPage, OrderSummary
 
@@ -231,3 +233,42 @@ class TestQueryHasNoMessageInfrastructure:
         test_domain.init(traverse=False)
 
         assert not hasattr(GetOrdersByCustomer.meta_, "aggregate_cluster")
+
+
+class FindByName(Query, part_of=OrderSummary):
+    name: String(required=True)
+
+
+class TestQueryFromDict:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        test_domain.register(OrderSummary)
+        test_domain.register(FindByName)
+        test_domain.init(traverse=False)
+
+    def test_builds_query(self):
+        query = FindByName.from_dict({"name": "a"})
+
+        assert isinstance(query, FindByName)
+        assert query.name == "a"
+
+    def test_reports_missing_required_field(self):
+        with pytest.raises(ValidationError) as exc:
+            FindByName.from_dict({})
+
+        assert exc.value.messages == {"name": ["is required"]}
+
+    def test_refuses_underscore_key(self):
+        with pytest.raises(ValidationError) as exc:
+            FindByName.from_dict({"name": "a", "_initialized": False})
+
+        assert list(exc.value.messages) == ["_initialized"]
+
+    @pytest.mark.parametrize("data", [[], "name", None])
+    def test_refuses_input_that_is_not_a_dict(self, data):
+        with pytest.raises(TypeError) as exc:
+            FindByName.from_dict(data)
+
+        assert str(exc.value) == (
+            f"FindByName.from_dict() takes a dict, but received {type(data).__name__}."
+        )

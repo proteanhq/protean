@@ -2,13 +2,14 @@ from enum import StrEnum
 
 import pytest
 
-from protean import Projection
+from protean import Projection, ValueObject
 from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import field
+from protean.fields import String, field
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils import _fully_qualified_name
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME
 
@@ -371,3 +372,59 @@ class TestProjectionMeta:
     def test_error_without_provider_or_cache(self, test_domain):
         with pytest.raises(NotSupportedError):
             test_domain.register(NoProviderPerson)
+
+
+class Location(ValueObject):
+    city: str
+
+
+class Profile(Projection):
+    profile_id: str = field(identifier=True)
+    name: String(required=True)
+    location = ValueObjectField(Location)
+
+
+class TestProjectionFromDict:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        test_domain.register(Profile)
+        test_domain.init(traverse=False)
+
+    def test_builds_projection(self):
+        profile = Profile.from_dict({"profile_id": "1", "name": "a"})
+
+        assert isinstance(profile, Profile)
+        assert profile.name == "a"
+
+    def test_builds_nested_value_object(self):
+        profile = Profile.from_dict(
+            {"profile_id": "1", "name": "a", "location": {"city": "Pune"}}
+        )
+
+        assert isinstance(profile.location, Location)
+        assert profile.location.city == "Pune"
+
+    def test_reports_the_constructor_errors_for_a_bad_nested_value(self):
+        data = {"profile_id": "1", "name": "a", "location": {}}
+
+        with pytest.raises(ValidationError) as from_dict_exc:
+            Profile.from_dict(data)
+        with pytest.raises(ValidationError) as constructor_exc:
+            Profile(profile_id="1", name="a", location={})
+
+        assert from_dict_exc.value.messages == constructor_exc.value.messages
+
+    def test_reports_every_failure_in_one_error(self):
+        with pytest.raises(ValidationError) as exc:
+            Profile.from_dict({"profile_id": "1", "location": {}})
+
+        assert set(exc.value.messages) == {"name", "location.city"}
+
+    @pytest.mark.parametrize("data", [[], "name", None])
+    def test_refuses_input_that_is_not_a_dict(self, data):
+        with pytest.raises(TypeError) as exc:
+            Profile.from_dict(data)
+
+        assert str(exc.value) == (
+            f"Profile.from_dict() takes a dict, but received {type(data).__name__}."
+        )

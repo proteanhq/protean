@@ -45,6 +45,100 @@ event, projection or process manager raises `NotSupportedError`.
 !!!note
     Field orders are preserved in container elements.
 
+## `from_dict`
+
+Every element kind that declares fields has a `from_dict(data)` class method.
+Aggregates, entities, value objects, commands, events, projections, queries and
+process managers all have it. The method builds a new instance from a plain
+dict in create mode.
+
+```python
+# fragment
+@domain.value_object
+class Address:
+    street: String(required=True)
+    city: String(required=True)
+
+
+@domain.entity(part_of="Order")
+class LineItem:
+    sku: String(required=True)
+    quantity: Integer(min_value=1)
+
+
+@domain.aggregate
+class Order:
+    customer: String(required=True)
+    shipping_address = ValueObject(Address)
+    items = HasMany(LineItem)
+
+
+order = Order.from_dict(
+    {
+        "customer": "Jane",
+        "shipping_address": {"street": "1 Main St", "city": "Austin"},
+        "items": [{"sku": "A-1", "quantity": 2}],
+    }
+)
+```
+
+### Create mode
+
+`from_dict` builds the instance through the class constructor. Every field
+check, invariant, generated identity, default and create-time timestamp runs,
+as it does for `Order(...)`. `from_dict` also sets a field declared
+`frozen=True`. The method leaves the caller's dict unchanged, nested dicts
+included.
+
+### Nested dicts
+
+`from_dict` builds a nested dict through the `from_dict` method of the class
+the field names. This covers a `ValueObject` field, a field annotated with a
+value object class, a `HasOne` field, each item of a `HasMany` field, each item
+of a list of value objects and each value of a dict of value objects. In the
+example, `from_dict` builds `shipping_address` as an `Address` and each item as
+a `LineItem`. `from_dict` passes an object that is already built through
+unchanged.
+
+### One error for the whole tree
+
+`from_dict` collects the failures of every nested build and of the outer
+class into one `ValidationError`. Each failure keeps the key the constructor
+gives it:
+
+```python
+# fragment
+Order.from_dict(
+    {
+        "shipping_address": {"street": "1 Main St"},
+        "items": [{"sku": "A-1", "quantity": 0}],
+    }
+)
+```
+
+```shell
+ValidationError: {
+    'shipping_address.city': ['is required'],
+    'quantity': ['Input should be greater than or equal to 1'],
+    'customer': ['is required']
+}
+```
+
+### Refused input
+
+- **Underscore keys:** A key that starts with an underscore, such as
+  `_version` or `_metadata`, raises `ValidationError` keyed by that key, with
+  the message `is an internal key, and from_dict does not take it`. The rule
+  holds in nested dicts too. An event or command dict from `to_dict()` carries
+  `_metadata`, so `from_dict` refuses it.
+- **`init=False` fields:** A key that names a field declared `init=False`
+  raises `ValidationError` keyed by the field, with the message
+  ``is an `init=False` field, and from_dict does not take it``. The constructor
+  raises `TypeError` for the same key.
+- **Input that is not a dict:** A list, a string or `None` raises `TypeError`
+  that names the class and the type, for example
+  `Order.from_dict() takes a dict, but received list.`
+
 ## Reflection
 
 Protean provides reflection methods to explore container elements. Each of the
