@@ -1114,7 +1114,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
             refuse_time_role_assignment(self, name)
             refuse_frozen_assignment(self, name)
-            _note_apply_assignment(self, name)
             if (
                 is_tracked(value)
                 and value._take_write_back()
@@ -1125,6 +1124,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 # check would take the changed value for the value before the
                 # change.
                 self._state.mark_changed()
+                _note_apply_assignment(self, name)
                 return
             target, snapshots = _precheck_model_field(self, name, value)
 
@@ -1139,13 +1139,14 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 target._postcheck()
 
             self._state.mark_changed()
+            _note_apply_assignment(self, name)
         elif getattr(self, "_initialized", False) and (
             (descriptor := self._get_class_descriptor(type(self), name)) is not None
         ):
+            _set_descriptor_field(self, name, descriptor, value)
             # A child added below this one changes its own times only.
             if not isinstance(descriptor, Association):
                 _note_apply_assignment(self, name)
-            _set_descriptor_field(self, name, descriptor, value)
         elif name.startswith(("add_", "remove_", "get_one_from_", "filter_")):
             # ``model_post_init`` sets the association helper methods here.
             object.__setattr__(self, name, value)
@@ -2281,8 +2282,8 @@ def refuse_time_role_assignment(element: Any, field_name: str) -> None:
     )
 
 
-def _stamp_save_roles(element: Any, run: _ApplyRun) -> None:
-    """Set the ``on="save"`` fields of ``element`` to the run's event time, once per run."""
+def _stamp_save_roles(element: Any, run: _ApplyRun, keep: str | None = None) -> None:
+    """Set the ``on="save"`` fields of ``element`` other than ``keep`` to the run's event time, once per run."""
     if id(element) in run.stamped:
         return
     run.stamped[id(element)] = element
@@ -2291,15 +2292,16 @@ def _stamp_save_roles(element: Any, run: _ApplyRun) -> None:
     # A direct write skips the time-role refusal. The ``atomic_change`` block
     # around the handler restores ``__dict__`` when a check fails.
     for name in time_role_fields(type(element), "save"):
-        element.__dict__[name] = run.time
+        if name != keep:
+            element.__dict__[name] = run.time
 
 
 def _note_apply_assignment(element: Any, field_name: str) -> None:
-    """Move a child's ``on="save"`` fields to the event time when an ``@apply`` handler assigns one of its fields.
+    """Move a child's ``on="save"`` fields to the event time after an ``@apply`` handler assigns one of its fields.
 
     The handler's own assignment to an ``on="save"`` field wins, before or
-    after it assigns another field. The aggregate takes its times before the
-    handler runs, so it is left out.
+    after it assigns another field. A rejected assignment changes no time.
+    The aggregate takes its times before the handler runs, so it is left out.
     """
     run = _apply_run.get()
     if run is None or element is applying_aggregate.get() or not _applying_to(element):
@@ -2307,7 +2309,7 @@ def _note_apply_assignment(element: Any, field_name: str) -> None:
     spec = getattr(type(element), "__protean_field_meta__", {}).get(field_name)
     role = spec.time_role if spec is not None else None
     if role == "save":
-        run.stamped[id(element)] = element
+        _stamp_save_roles(element, run, keep=field_name)
     elif role is None:
         _stamp_save_roles(element, run)
 
