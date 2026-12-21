@@ -117,6 +117,62 @@ class TestMovesBetweenFields:
         assert [p.name for p in reloaded.members] == []
         assert reloaded.captain.name == "Ed"
 
+    def test_a_moved_child_keeps_its_own_children(self, test_domain):
+        @test_domain.aggregate
+        class Crew(Aggregate):
+            members: list["Diver"] = field(default_factory=list)
+            leader: "Diver | None" = field(default=None, via="leader_of")
+
+        @test_domain.entity(part_of=Crew)
+        class Diver(Entity):
+            name: str
+            tanks: list["Tank"]
+
+        @test_domain.entity(part_of=Diver)
+        class Tank(Entity):
+            code: str
+
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Crew)
+        crew = Crew(members=[Diver(name="Ed", tanks=[Tank(code="T1")])])
+        repo.add(crew)
+        loaded = repo.get(crew.id)
+
+        diver = loaded.members[0]
+        loaded.remove_members(diver)
+        loaded.leader = diver
+        repo.add(loaded)
+
+        reloaded = repo.get(crew.id)
+        assert reloaded.members == []
+        assert [tank.code for tank in reloaded.leader.tanks] == ["T1"]
+
+    def test_removing_a_child_with_a_required_list_saves(self, test_domain):
+        @test_domain.aggregate
+        class Crew(Aggregate):
+            members: list["Diver"] = field(default_factory=list)
+
+        @test_domain.entity(part_of=Crew)
+        class Diver(Entity):
+            name: str
+            tanks: list["Tank"]
+
+        @test_domain.entity(part_of=Diver)
+        class Tank(Entity):
+            code: str
+
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Crew)
+        crew = Crew(members=[Diver(name="Ed", tanks=[Tank(code="T1")])])
+        repo.add(crew)
+        loaded = repo.get(crew.id)
+
+        loaded.remove_members(loaded.members[0])
+        repo.add(loaded)
+
+        assert repo.get(crew.id).members == []
+        assert test_domain.repository_for(Tank)._dao.query.all().total == 0
+
 
 class TestOneFieldOnce:
     def test_a_list_that_holds_one_child_twice_raises(self, person_cls):
@@ -131,6 +187,44 @@ class TestOneFieldOnce:
                 f"of its parent, once"
             )
         ]
+
+    def test_a_child_in_a_descriptor_field_and_an_annotated_field_raises(
+        self, test_domain
+    ):
+        @test_domain.aggregate
+        class Firm(Aggregate):
+            employees = HasMany("Clerk")
+            contractors: list["Clerk"] = field(default_factory=list, via="client_id")
+
+        @test_domain.entity(part_of=Firm)
+        class Clerk(Entity):
+            name: str
+
+        test_domain.init(traverse=False)
+        clerk = Clerk(name="Al")
+
+        with pytest.raises(ValidationError) as exc:
+            Firm(employees=[clerk], contractors=[clerk])
+
+        assert list(exc.value.messages) == ["contractors"]
+
+    def test_a_child_in_two_descriptor_fields_raises_nothing(self, test_domain):
+        @test_domain.aggregate
+        class Firm(Aggregate):
+            employees = HasMany("Clerk")
+            contractors: list["Clerk"] = field(default_factory=list, via="client_id")
+            temps = HasMany("Clerk")
+
+        @test_domain.entity(part_of=Firm)
+        class Clerk(Entity):
+            name: str
+
+        test_domain.init(traverse=False)
+        clerk = Clerk(name="Al")
+
+        firm = Firm(employees=[clerk], temps=[clerk])
+
+        assert firm.temps == [clerk]
 
     def test_a_child_in_two_fields_raises(self, person_cls):
         worker = worker_of(person_cls)(name="Gus")
@@ -451,6 +545,22 @@ class TestDescriptorParentLink:
         assert "Person.contractors" in str(exc.value)
         assert "Person.employees" in str(exc.value)
 
+    def test_an_annotation_on_a_descriptors_custom_link_raises(self, test_domain):
+        @test_domain.aggregate
+        class Team(Aggregate):
+            members = HasMany("Player", via="team_ref")
+            leads: list["Player"] = field(default_factory=list, via="team_ref")
+
+        @test_domain.entity(part_of=Team)
+        class Player(Entity):
+            name: str
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "Team.members" in str(exc.value)
+        assert "Team.leads" in str(exc.value)
+
 
 class TestExtraLinks:
     def test_a_child_held_only_through_an_extra_link_reaches_its_parent(
@@ -474,3 +584,22 @@ class TestExtraLinks:
 
         assert loaded.backup.backup_id == person.id
         assert loaded.backup.person is loaded
+
+    def test_clearing_an_extra_link_drops_the_parent(self, person_cls):
+        worker = worker_of(person_cls)(name="Ida")
+        person_cls(backup=worker)
+
+        worker.backup_id = None
+
+        assert worker.person is None
+
+    def test_changing_an_extra_link_reads_the_new_parent(self, test_domain, person_cls):
+        repo = test_domain.repository_for(person_cls)
+        other = person_cls()
+        repo.add(other)
+        worker = worker_of(person_cls)(name="Ida")
+        person_cls(backup=worker)
+
+        worker.backup_id = other.id
+
+        assert worker.person.id == other.id

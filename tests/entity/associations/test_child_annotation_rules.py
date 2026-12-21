@@ -122,6 +122,24 @@ class TestRequiredChild:
         assert exc.value.messages["shipment"] == ["is required"]
         assert order.shipment.carrier == "DHL"
 
+    @pytest.mark.parametrize("declared", [(), (field(),)])
+    def test_an_optional_annotation_with_no_default_is_required(
+        self, test_domain, declared
+    ):
+        order_cls = declare_order(test_domain, shipment=(Shipment | None, *declared))
+
+        with pytest.raises(ValidationError) as exc:
+            order_cls()
+
+        assert exc.value.messages["shipment"] == ["is required"]
+
+    def test_an_optional_child_with_init_false_needs_no_default(self, test_domain):
+        order_cls = declare_order(
+            test_domain, shipment=(Shipment | None, field(init=False))
+        )
+
+        assert order_cls().shipment is None
+
 
 class TestCountsAndValidators:
     def test_max_length_refuses_an_add_and_keeps_the_items(self, test_domain):

@@ -159,6 +159,10 @@ def build_child_field(
         required = _list_required(owner, name, child, default, factory)
     else:
         required = _single_required(owner, name, child, default, factory, accepts_none)
+        if accepts_none and options.get("init", True) is False:
+            # No caller can set the field, so its value is `None` until code
+            # inside the aggregate assigns one.
+            required = False
     rules = ChildRules(
         required=required,
         min_length=options.get("min_length"),
@@ -263,7 +267,7 @@ def _single_required(
             f"annotation `{child.__name__}` does not accept `None`. Annotate it "
             f"as `{child.__name__} | None`."
         )
-    return not accepts_none
+    return default is _UNSET
 
 
 def _check_rules(owner: str, name: str, rules: ChildRules) -> None:
@@ -357,7 +361,16 @@ def child_rule_errors(entity: Any) -> dict[str, list[str]]:
     """Return the messages of each child entity field of ``entity`` that breaks its rules, by field."""
     errors: dict[str, list[str]] = {}
     holders: dict[tuple[type, Any], str] = {}
-    for name, field_obj in getattr(type(entity), _FIELDS, {}).items():
+    declared = getattr(type(entity), _FIELDS, {})
+    if not any(child_rules(field_obj) for field_obj in declared.values()):
+        return errors
+    for name, field_obj in declared.items():
+        if isinstance(field_obj, (HasMany, HasOne)) and child_rules(field_obj) is None:
+            # A field declared with ``HasMany`` or ``HasOne`` raises nothing, as
+            # before child fields took annotations. Its children still count
+            # as held.
+            _holder_messages(field_obj, name, getattr(entity, name), holders)
+    for name, field_obj in declared.items():
         rules = child_rules(field_obj)
         if rules is None:
             continue
@@ -703,7 +716,7 @@ def wire_child_links(domain: Domain) -> None:
 
     The descriptor fields keep their links. The first field built from an
     annotation that holds a child renames the child's generated ``Reference``
-    link to the field's link, unless a descriptor field reads that link. Each
+    link to the field's link, unless a descriptor field holds the same child. Each
     further field that holds the same child adds its own link. Running it
     again changes nothing.
 
@@ -858,10 +871,9 @@ def _check_descriptor_link(
                 f"not refer to `{owner.__name__}`. {expected}. Rename `{child.__name__}.{parent_object}`."
             )
         return
-    if other.get_attribute_name() == link:
-        # The descriptor field keeps this link, so a field built from an
-        # annotation that holds the same child adds its own link beside it.
-        claims.setdefault((id(other), link), (owner, name))
+    # The descriptor field keeps this link, so a field built from an
+    # annotation that holds the same child needs its own link.
+    claims.setdefault((id(other), link), (owner, name))
 
 
 def _target_name(target: Any) -> str:

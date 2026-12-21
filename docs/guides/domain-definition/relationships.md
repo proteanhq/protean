@@ -54,7 +54,8 @@ Each form sets whether the field is required:
 - `field(default_factory=list)` makes the list optional, so it starts empty.
 - `field(min_length=0)` keeps the list required and accepts an empty list.
 - `shipment: Shipment` is required, and `shipment: Shipment | None = None` is
-  optional.
+  optional. A single child with no default is required, with or without
+  `| None`. `shipment: Shipment | None = field(init=False)` is optional.
 
 The child links back through a `Reference` named after the parent, such as
 `order`, and stores the parent's identity in `order_id`. The link takes this
@@ -252,6 +253,8 @@ The save also deletes the entities enclosed in a removed entity, at every
 depth. This holds for an entity removed with `remove_<field>`, an entity
 dropped by assigning an empty list to a `HasMany`, and a `HasOne` entity set
 to `None` or replaced. The save deletes each row after the rows enclosed in it.
+An entity removed from one field of its parent and added to another field
+keeps its row and the entities enclosed in it.
 
 ## Loading Behavior
 

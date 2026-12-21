@@ -652,9 +652,8 @@ def _children_in_field(
 ) -> list[Any]:
     """Return the children one association field holds or has removed, ``None`` included.
 
-    Removing ``entity`` from a ``HasMany`` also removes its own children, and
-    then only its association temp cache holds them. A replaced ``HasOne``
-    child keeps its children in the field.
+    A removed or replaced child keeps its own children in its fields, and its
+    temp cache holds the children removed from it.
     """
     cache = entity._temp_cache.get(field_name)
     if isinstance(field, HasMany):

@@ -11,9 +11,7 @@ from protean.exceptions import ValidationError
 from protean.utils.globals import current_domain
 from protean.utils.inflection import underscore
 from protean.utils.reflection import (
-    association_fields,
     fields,
-    has_association_fields,
     id_field,
 )
 
@@ -57,12 +55,14 @@ class _ReferenceField(Field):
         value = self._load(value)
 
         if self.is_extra_link:
-            # Another field of the parent reads this link. The parent object and
-            # the reference's own link stay as they are.
+            # Another field of the parent reads this link. The reference's own
+            # link stays as it is.
+            before = self.reference.link_value(instance)
             if value:
                 instance.__dict__[self.field_name] = value
             else:
                 instance.__dict__.pop(self.field_name, None)
+            self.reference.drop_parent_if_moved(instance, before)
         elif value:
             self.reference.drop_stale_link(instance, value)
             instance.__dict__[self.field_name] = value
@@ -72,7 +72,9 @@ class _ReferenceField(Field):
     @override
     def __delete__(self, instance: Any) -> None:
         if self.is_extra_link:
+            before = self.reference.link_value(instance)
             instance.__dict__.pop(self.field_name, None)
+            self.reference.drop_parent_if_moved(instance, before)
         else:
             self._reset_values(instance)
 
@@ -206,12 +208,27 @@ class Reference(FieldCacheMixin, Field):
         try:
             return self.get_cached_value(instance)
         except KeyError:
-            id_value = getattr(instance, self.get_attribute_name(), None)
-            # A child held by another field of the parent holds only that
-            # field's link.
-            for name in self.extra_links:
-                id_value = id_value or instance.__dict__.get(name)
+            id_value = self.link_value(instance)
             return self._resolve_link(instance, id_value) if id_value else None
+
+    def link_value(self, instance: Any) -> Any:
+        """Return the identifier a read of the reference resolves, or ``None`` when no link holds one."""
+        id_value = getattr(instance, self.get_attribute_name(), None)
+        # A child held by another field of the parent holds only that field's
+        # link.
+        for name in self.extra_links:
+            id_value = id_value or instance.__dict__.get(name)
+        return id_value
+
+    def drop_parent_if_moved(self, instance: Any, before: Any) -> None:
+        """Drop the linked object of ``instance`` when its link no longer holds ``before``.
+
+        The next read resolves the link again.
+        """
+        # A SQL adapter can hold a ``UUID`` where the caller passes a ``str``.
+        if str(self.link_value(instance)) != str(before):
+            instance.__dict__.pop(self.field_name, None)
+            self.delete_cached_value(instance)
 
     def _resolve_link(self, instance: Any, id_value: Any) -> Any:
         reference_obj = self._loading_owner(id_value)
@@ -494,8 +511,8 @@ class HasOne(Association):
     Assigning a stored, unchanged child back records no change for the child and marks
     the parent changed. Assigning an unsaved child back keeps its pending ``ADDED``.
 
-    Removing a child also removes the entities linked under it. The aggregate checks
-    its invariants after the assignment.
+    The save that deletes a removed child also deletes the entities stored under
+    it. The aggregate checks its invariants after the assignment.
 
     Args:
         to_cls: The target entity class, or its name.
@@ -536,9 +553,6 @@ class HasOne(Association):
         _record_has_one_change(cache, current_value, value)
 
         self._set_own_value(instance, value)
-
-        if value is None and current_value is not None:
-            _remove_child_associations(current_value)
 
         _postcheck_root(instance)
 
@@ -674,8 +688,8 @@ class HasMany(Association):
 
         Available on the parent as ``remove_<field name>``. The parent's
         ``_temp_cache`` records each removed child that was stored, and forgets an
-        added child that was never stored. It also removes the entities
-        linked under each child. The aggregate checks its invariants before and after the
+        added child that was never stored. The save that deletes a removed
+        child also deletes the entities stored under it. The aggregate checks its invariants before and after the
         change.
 
         Args:
@@ -716,8 +730,6 @@ class HasMany(Association):
             elif identity in current_value_ids and identity not in cache.removed:
                 cache.removed[identity] = item
                 removed_ids.add(identity)
-
-            _remove_child_associations(item)
 
         for item in items:
             if getattr(item, entity_id_name) in removed_ids:
@@ -990,12 +1002,3 @@ def _replace_by_identity(
         if getattr(existing, id_field_name) == identity:
             entities[i] = item
             break
-
-
-def _remove_child_associations(entity: Any) -> None:
-    if has_association_fields(entity):
-        for field_name, field_obj in association_fields(entity).items():
-            if isinstance(field_obj, HasMany):
-                field_obj.remove(entity, getattr(entity, field_name))
-            elif isinstance(field_obj, HasOne):
-                setattr(entity, field_name, None)
