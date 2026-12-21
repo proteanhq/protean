@@ -2,8 +2,9 @@
 
 An aggregate and an entity hold a child entity and no aggregate. A command,
 an event, a value object, a projection, a query and a process manager hold
-neither. A class named directly raises when Python creates the element, and a
-quoted name raises at ``Domain.init()``.
+neither. A class named directly raises when Python creates the element. A
+quoted name raises once it resolves, when Python creates the element or at
+``Domain.init()``.
 """
 
 from collections.abc import Callable
