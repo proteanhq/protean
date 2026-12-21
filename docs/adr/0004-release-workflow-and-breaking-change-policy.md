@@ -4,7 +4,7 @@
 |-------|-------|
 | **Status** | Accepted |
 | **Date** | 2026-03-11 |
-| **Last updated** | 2026-12-13 (two-minor deprecation window, security exception, release candidates, target dates; `protean check` holds no deprecation rule after the 0.19.0 removals) |
+| **Last updated** | 2026-12-21 (a migration guide gives each change a table row, and a section only when the user runs steps) |
 | **Author** | Subhash Bhushan |
 | **Applies to** | Protean Framework |
 | **Supersedes** | None |
@@ -343,7 +343,9 @@ The changelog is the primary release artifact. It is maintained continuously (no
 
 ### Migration Guides
 
-For releases with Tier 2 or Tier 3 breaking changes, publish a standalone migration guide in the documentation. The guide should:
+For releases with Tier 2 or Tier 3 breaking changes, publish a standalone migration guide in the documentation. The guide opens with a checklist of the steps to run before upgrading. It gives each change one row in a change table: what changed, the error or symptom a user sees, and the fix.
+
+A change where the user runs steps against existing state, such as a column conversion or a data migration, gets its own section in place of a row. That section should:
 
 - Explain what changed and why
 - Provide before/after code examples

@@ -63,13 +63,13 @@ Read the [0.18 migration guide](https://docs.proteanhq.com/reference/migration/v
 - [`protean ir` rejects an unknown format value](https://docs.proteanhq.com/reference/migration/v0-18/#protean-ir-rejects-an-unknown-format-value) (#1435)
 ```
 
-Each line links one section of that release's migration guide, in the order the
-guide covers them, with the issue number at the end. Put the migration link
-here only: the entry itself keeps its `**Breaking.**` marker and carries no
-`**Migration:**` line. A fragment does carry that line, because
-`tests/test_changelog_fragments.py` uses it to check that a declared break names
-a real migration section. Assembly turns it into an Upgrade Notes link and drops
-it from the entry.
+Each line links one row or section of that release's migration guide, in the
+order the guide covers them, with the issue number at the end. Put the migration
+link here only: the entry itself keeps its `**Breaking.**` marker and carries no
+`**Migration:**` line. A fragment does carry that line.
+`tests/test_changelog_fragments.py` reads it and checks that a declared break
+names a real migration row or section. Assembly turns it into an Upgrade Notes
+link and drops it from the entry.
 
 Past about a dozen links, wrap the list in a `<details markdown="1">` block whose
 summary counts them, as 0.17.0 and 0.18.0 do.
@@ -86,7 +86,8 @@ grep -o 'id="[a-z0-9_-]*"' site/reference/migration/v0-18/index.html
 ```
 
 An anchor strips backticks and punctuation and keeps underscores, so
-`` `get_ttl` returns None `` becomes `#get_ttl-returns-none`.
+`` `get_ttl` returns None `` becomes `#get_ttl-returns-none`. The first cell of a
+change-table row declares the row's anchor as a `{#id}`.
 
 ### Regenerate the page
 

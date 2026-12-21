@@ -33,8 +33,8 @@ and 0.18.0 in `CHANGELOG.md` is the worked example.
 
 ## Breaking changes
 
-A fragment that announces a break must say so and point at the migration
-section that tells a user what to do:
+A fragment that announces a break must say so. Its `**Migration:**` line links
+the migration row or section for that break:
 
 ```markdown
 **Breaking.** `checks.subscriptions` in the `/readyz` response is now an object
@@ -44,7 +44,30 @@ instead of an integer. Anything parsing it as a number needs updating.
 ```
 
 `tests/test_changelog_fragments.py` enforces both halves: a declared break needs
-the `**Migration:**` line, and the anchor it names has to exist in that guide.
+the `**Migration:**` line, and the anchor it names has to exist in that guide,
+as a heading or as a row id.
+
+### The migration guide entry
+
+A break gets one row in the change table of that release's migration guide.
+The row has three cells:
+
+- What changed, in bold, with the row anchor as an attribute-list id.
+- The error or symptom a user sees after upgrading.
+- The fix.
+
+```markdown
+| **Choices must match the field's type**{#choices-must-match-the-fields-type} | A choice of another type raises `IncorrectUsageError` when Protean creates the class. | Give each choice the field's type. |
+```
+
+In an anchor that holds `__`, write each underscore as `\_`, as in
+`{#the-port-modules-and-proteaninfra-declare-\_\_all\_\_}`. python-markdown
+otherwise reads `__` as bold markup and drops the id.
+
+The row anchor is the fragment's `**Migration:**` link target. A break gets a
+`##` section instead of a row only when the user runs steps against existing
+state, such as converting a column or backfilling data. In that case, link the
+section's heading anchor.
 
 The `**Migration:**` line belongs to the fragment, not to the shipped entry. At
 assembly it becomes a link in the release's `### Upgrade Notes` block, and the
