@@ -1,11 +1,13 @@
+import threading
 import time
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import Engine, inspect
+from sqlalchemy import Engine, inspect, select
 
 from protean.adapters.event_store.sql.store import (
     SqlEventStore,
+    _Append,
     _keeps_stored_snapshot,
 )
 from protean.exceptions import ExpectedVersionError, NotSupportedError
@@ -109,12 +111,62 @@ class TestSnapshots:
 
         assert store.get_stream_messages(SNAPSHOT) == [covered]
 
-    def test_a_write_of_the_same_version_replaces_the_row(self, store, covered):
-        assert store.write_message(SNAPSHOT, "SNAPSHOT", {"_version": 9}) == 2
+    def test_a_write_of_the_same_version_replaces_the_row(
+        self, store, covered, test_domain
+    ):
+        other = "user:snapshot-2"
+        store.write_message(other, "SNAPSHOT", {"_version": 0})
+        (other_row,) = store.get_stream_messages(other)
+        written = datetime(2031, 3, 4, 12, 30, tzinfo=UTC)
+        test_domain.clock = FrozenClock(written)
+
+        assert store.write_message(SNAPSHOT, "REBUILT", {"_version": 9}) == 2
 
         (row,) = store.get_stream_messages(SNAPSHOT)
         assert (row["position"], row["data"]) == (2, {"_version": 9})
+        assert (row["type"], row["time"]) == ("REBUILT", written)
         assert row["id"] != covered["id"]
+        assert store.get_stream_messages(other) == [other_row]
+
+    def test_a_write_waits_for_a_newer_snapshot_being_written(self, store):
+        write_events(store, 6)
+        store.write_message(SNAPSHOT, "SNAPSHOT", {"_version": 5})
+        positions: list[int | None] = []
+
+        def write_older() -> None:
+            positions.append(store.write_message(SNAPSHOT, "SNAPSHOT", {"_version": 5}))
+
+        snapshots = store._snapshots
+        row = snapshots.c.stream_name == SNAPSHOT
+        # This transaction writes the newer snapshot as the store does: it
+        # locks the row, and updates it only after the older write is waiting.
+        with store._write_engine.begin() as conn:
+            conn.execute(select(snapshots.c.position).where(row).with_for_update())
+            for index in range(6, 10):
+                store._insert(
+                    conn, _Append("user-1", "Happened", {"n": index}, None, None)
+                )
+            writer = threading.Thread(target=write_older)
+            writer.start()
+            writer.join(timeout=0.5)
+            assert writer.is_alive()
+            conn.execute(
+                snapshots.update().where(row).values(data={"_version": 9}, position=1)
+            )
+        writer.join(timeout=10)
+
+        assert positions == [1]
+        row = store.get_last_stream_message(SNAPSHOT)
+        assert (row["position"], row["data"]) == (1, {"_version": 9})
+
+    @pytest.mark.parametrize("stored", [-1, -3])
+    def test_a_stored_row_with_a_negative_version_is_replaced(self, store, stored):
+        write_events(store, 10 if stored == -3 else 0)
+        store.write_message(SNAPSHOT, "SNAPSHOT", {"_version": stored})
+
+        assert store.write_message(SNAPSHOT, "SNAPSHOT", {"name": "x"}) == 1
+
+        assert store.get_last_stream_message(SNAPSHOT)["data"] == {"name": "x"}
 
     def test_a_newer_write_replaces_the_row(self, store):
         write_events(store, 10)
@@ -166,6 +218,12 @@ class TestKeepsStoredSnapshot:
             (True, 0, 9, False),
             (50, 3, 3, False),
             (3, 2, 3, True),
+            (1, True, 1, True),
+            (9, 9.0, 9, True),
+            (9.0, 5, 9, False),
+            (-1, None, -1, False),
+            (-3, None, 9, False),
+            (0, None, 9, True),
         ],
     )
     def test_the_stored_row_stays_only_when_it_covers_events_and_is_newer(

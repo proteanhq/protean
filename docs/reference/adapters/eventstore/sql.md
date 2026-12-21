@@ -232,14 +232,13 @@ take the lock, raises `ExpectedVersionError`.
 A stream whose name holds `:snapshot-`, such as `user:snapshot-1`, is a
 snapshot stream. The store keeps one row for it in the `snapshots` table, and
 a write replaces that row. A write without an expected version keeps the
-stored row in one case:
+stored row when both of these hold:
 
-- The stored `_version` is an integer at or below the newest position of the
+- The stored `_version` is an integer from 0 to the newest position of the
   aggregate's event stream.
 - The new `_version` is not an integer at or above the stored one.
 
-`protean eventstore prune` uses the same test to decide that a snapshot covers
-events. A kept write raises no error and returns the stored row's `position`.
+A kept write raises no error and returns the stored row's `position`.
 The row's `position` counts the writes that replaced the row, from 0, and its
 `metadata` is always empty. A read of the stream returns that one row, with
 `global_position` 0. Category reads and whole-store reads leave snapshots out,

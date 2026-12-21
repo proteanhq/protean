@@ -675,8 +675,28 @@ class TestOlderSnapshotWrites:
 
         assert (loaded._version, load_writes) == (2, [2])
         row = store.get_last_stream_message(user_stream(":snapshot"))
-        assert row["data"]["_version"] == 9
+        assert (row["data"]["_version"], row["position"]) == (9, 0)
         user = domain.event_store.load_aggregate(User, "1")
+        assert (user.name, user._version) == ("name-9", 9)
+
+    def test_an_older_write_in_a_unit_of_work_leaves_the_newer_snapshot(
+        self, make_shared_domain
+    ):
+        domain = make_shared_domain(register_user)
+        store = domain.event_store._require_adapter()
+        write_user(domain, renames=5)
+        domain.create_snapshot(User, "1")
+        older = store.get_last_stream_message(user_stream(":snapshot"))["data"]
+        rename_user(domain, 6, 9)
+        domain.create_snapshot(User, "1")
+        prune_covered(store)
+
+        with UnitOfWork():
+            store.write_message(user_stream(":snapshot"), "SNAPSHOT", older)
+
+        row = store.get_last_stream_message(user_stream(":snapshot"))
+        assert (row["data"]["_version"], row["position"]) == (9, 1)
+        user = domain.repository_for(User).get("1")
         assert (user.name, user._version) == ("name-9", 9)
 
     def test_a_rebuild_replaces_a_snapshot_ahead_of_its_stream(self, domain):
