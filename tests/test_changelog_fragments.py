@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.anchors import anchors, rendered_ids, slug
+
 REPO = Path(__file__).resolve().parents[1]
 FRAGMENTS = REPO / "changes"
 MIGRATION_DIR = REPO / "docs" / "reference" / "migration"
@@ -24,7 +26,26 @@ _DECLARES_BREAK = re.compile(
     r"^(?:\[[^\]]+\] )?\*\*Breaking\b|\*\*Breaking-change classification",
     re.MULTILINE,
 )
-_MIGRATION_LINK = re.compile(r"\*\*Migration:\*\*\s*\[[^\]]+\]\(([^)]+)\)")
+# A `**Migration:**` link names one guide on the docs site and one anchor in it.
+_GUIDE_URL = re.compile(
+    r"https://docs\.proteanhq\.com/reference/migration/(v0-\d+)/#([^#\s]+)"
+)
+# The link text may hold one level of brackets, as in ``[`dict[str, int]` keys]``.
+_MIGRATION_LINK = re.compile(
+    r"\*\*Migration:\*\*\s*\[(?:[^\]\[]|\[[^\]]*\])+\]\(([^)]+)\)"
+)
+_MIGRATION_PARAGRAPH = re.compile(r"\*\*Migration:\*\*(.*?)(?:\n\s*\n|\Z)", re.DOTALL)
+_LINK_TARGET = re.compile(r"\[(?:[^\]\[]|\[[^\]]*\])+\]\(([^)]+)\)")
+
+
+def _migration_urls(text: str) -> list[str]:
+    """Return the target of every link in each `**Migration:**` paragraph of ``text``."""
+    return [
+        url
+        for paragraph in _MIGRATION_PARAGRAPH.findall(text)
+        for url in _LINK_TARGET.findall(paragraph)
+    ]
+
 
 # These phrases describe a break even when the author did not call it one. Code
 # that raises on an input it used to accept is a break. A fragment filed under
@@ -43,53 +64,6 @@ def _fragments() -> list[Path]:
         for p in FRAGMENTS.glob("*.md")
         if p.name != "README.md" and not p.name.startswith(".")
     )
-
-
-def _anchors(text: str) -> set[str]:
-    """Return every anchor mkdocs publishes for the headings in a document.
-
-    The guides repeat a "Who is affected" heading for each change. mkdocs
-    appends `_1`, `_2` and so on to each repeat, with the underscore of
-    python-markdown's `toc`. GitHub's renderer uses a hyphen, and the published
-    links do not resolve against it. A set of slugs would collapse the repeats.
-    It would then reject `#who-is-affected_3` as a broken link. That anchor is
-    the only way to reach the fourth section.
-    """
-    anchors: set[str] = set()
-    fence: str | None = None
-    for line in text.splitlines():
-        # A `#` inside a fenced block starts a shell prompt or a Python comment.
-        # Counting it as a heading invents an anchor mkdocs never publishes, so
-        # a link to it passes. When its slug matches a real heading, it also
-        # takes the base name and pushes the real section to `_1`.
-        stripped = line.lstrip()
-        if fence is None:
-            if stripped.startswith(("```", "~~~")):
-                fence = stripped[:3]
-                continue
-        else:
-            if stripped.startswith(fence):
-                fence = None
-            continue
-
-        if not line.startswith("#"):
-            continue
-        title = line.lstrip("#").strip()
-        # The two lines below copy `markdown.extensions.toc.slugify` with the
-        # default `-` separator. They keep its order: strip the punctuation,
-        # trim, lower, then collapse each run of hyphens and spaces into one
-        # separator. The separator is never trimmed, so a heading naming a CLI
-        # flag (`--dialects`) publishes `-dialects`. With another order, or
-        # with the boundary hyphen trimmed, these slugs differ from the
-        # published anchors, and the link test passes links that return 404.
-        slug = re.sub(r"[^\w\s-]", "", title).strip().lower()
-        slug = re.sub(r"[-\s]+", "-", slug)
-        candidate, repeat = slug, 0
-        while candidate in anchors:
-            repeat += 1
-            candidate = f"{slug}_{repeat}"
-        anchors.add(candidate)
-    return anchors
 
 
 def _naming_problem(name: str) -> str | None:
@@ -166,7 +140,7 @@ class TestFragmentNaming:
 
 
 class TestDeclaredBreaksReachTheMigrationGuide:
-    def test_every_declared_break_links_to_a_migration_section(self, fragments):
+    def test_every_declared_break_links_to_a_migration_row_or_section(self, fragments):
         missing = [
             p.name
             for p in fragments
@@ -175,9 +149,9 @@ class TestDeclaredBreaksReachTheMigrationGuide:
         ]
         assert not missing, (
             "These fragments declare a breaking change but do not point at the "
-            "migration section that tells a user what to do. Add a line:\n"
+            "migration row or section that tells a user what to do. Add a line:\n"
             "    **Migration:** [Section title](https://docs.proteanhq.com/"
-            "reference/migration/v0-NN/#section-anchor)\n"
+            "reference/migration/v0-NN/#row-or-section-anchor)\n"
             f"Missing: {missing}"
         )
 
@@ -194,37 +168,62 @@ class TestDeclaredBreaksReachTheMigrationGuide:
             f"not open with **Breaking.**: {undeclared}"
         )
 
-    def test_every_migration_link_resolves_to_a_real_section(self, fragments):
+    def test_every_migration_link_resolves_to_a_real_row_or_section(self, fragments):
         guides = {
-            p.name: _anchors(p.read_text(encoding="utf-8"))
+            p.name: anchors(p.read_text(encoding="utf-8"))
             for p in MIGRATION_DIR.glob("v0-*.md")
         }
         assert guides, "no migration guides found"
 
+        urls = [
+            (p.name, url)
+            for p in fragments
+            for url in _migration_urls(p.read_text(encoding="utf-8"))
+        ]
         broken = []
-        for p in fragments:
-            match = _MIGRATION_LINK.search(p.read_text(encoding="utf-8"))
+        for name, url in urls:
+            match = _GUIDE_URL.fullmatch(url)
             if not match:
+                broken.append(f"{name}: {url!r} is not a migration guide anchor")
                 continue
-            url = match.group(1)
-            if "#" not in url:
-                broken.append(f"{p.name}: link has no anchor")
-                continue
-            path_part, anchor = url.rsplit("#", 1)
-            version = re.search(r"v0-\d+", path_part.replace("/", "-"))
-            if not version:
-                broken.append(f"{p.name}: cannot tell which guide {url!r} means")
-                continue
-            guide = f"{version.group(0)}.md"
+            guide, anchor = f"{match.group(1)}.md", match.group(2)
             if guide not in guides:
-                broken.append(f"{p.name}: no such guide {guide}")
+                broken.append(f"{name}: no such guide {guide}")
             elif anchor not in guides[guide]:
-                broken.append(f"{p.name}: {guide} has no section #{anchor}")
+                broken.append(f"{name}: {guide} has no row or section #{anchor}")
 
         assert not broken, (
-            "Migration links must resolve to a real heading in the guide they "
-            f"name: {broken}"
+            "Migration links must resolve to a real heading or row id in the guide "
+            f"they name: {broken}"
         )
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.com/reference/migration/v0-19/#who-is-affected",
+        "https://docs.proteanhq.com/reference/migration/v0-19-notes/#who-is-affected",
+        "https://docs.proteanhq.com/guides/v0-19/#who-is-affected",
+        "https://docs.proteanhq.com/reference/migration/v0-19/?q=#x#who-is-affected",
+        "https://docs.proteanhq.com/reference/migration/v0-19/",
+    ],
+)
+def test_a_link_outside_a_guide_anchor_is_refused(url):
+    assert _GUIDE_URL.fullmatch(url) is None
+
+
+def test_every_link_of_a_migration_paragraph_is_checked():
+    text = (
+        "Text. (#1)\n\n**Migration:** [First](https://a/#one), "
+        "[`dict[str, int]` keys](https://a/#two)\nand [Third](https://a/#three)\n\n"
+        "[Unrelated](https://a/#four)\n"
+    )
+
+    assert _migration_urls(text) == [
+        "https://a/#one",
+        "https://a/#two",
+        "https://a/#three",
+    ]
 
 
 class TestTheAuditedBreaksAreCovered:
@@ -259,17 +258,17 @@ class TestTheAuditedBreaksAreCovered:
 
 class TestAnchorsMatchWhatMkdocsPublishes:
     def test_repeated_headings_get_the_underscore_suffix(self):
-        anchors = _anchors(
+        published = anchors(
             "## Who is affected\n## Who is affected\n## Who is affected\n"
         )
-        assert anchors == {
+        assert published == {
             "who-is-affected",
             "who-is-affected_1",
             "who-is-affected_2",
         }
 
     def test_underscores_in_a_heading_survive(self):
-        assert "retention_maxlen-trims-streams" in _anchors(
+        assert "retention_maxlen-trims-streams" in anchors(
             "## retention_maxlen trims streams\n"
         )
 
@@ -277,13 +276,13 @@ class TestAnchorsMatchWhatMkdocsPublishes:
         """Read v0-16, which repeats the "Who is affected" heading."""
         guide = (MIGRATION_DIR / "v0-16.md").read_text(encoding="utf-8")
         headings = [line for line in guide.splitlines() if line.startswith("#")]
-        assert len(_anchors(guide)) == len(headings), (
+        assert len(anchors(guide)) == len(headings), (
             "one anchor per heading; a collapsed duplicate makes a real section "
             "unlinkable and the link test would reject a valid link to it"
         )
 
     def test_a_hash_inside_a_fenced_block_is_not_a_heading(self):
-        anchors = _anchors(
+        published = anchors(
             "## Real heading\n"
             "```python\n"
             "# ValidationError: string has 17 characters after sanitization\n"
@@ -292,11 +291,52 @@ class TestAnchorsMatchWhatMkdocsPublishes:
             "# protean server\n"
             "~~~\n"
         )
-        assert anchors == {"real-heading"}
+        assert published == {"real-heading"}
+
+    def test_a_row_id_is_an_anchor(self):
+        published = anchors(
+            "| What changed | Error or symptom | Fix |\n"
+            "| --- | --- | --- |\n"
+            "| **`List` enforces bounds**{#list-enforces-bounds} | x | y |\n"
+        )
+        assert published == {"list-enforces-bounds"}
+
+    def test_a_row_id_inside_a_fenced_block_is_not_an_anchor(self):
+        assert anchors("```markdown\n| **x**{#row} | y |\n```\n") == set()
+
+    def test_the_row_id_model_agrees_with_python_markdown(self):
+        """Compare `anchors` with the ids python-markdown renders for a page.
+
+        `toc` collects the row ids before it slugs the headings, so the `## Foo`
+        heading after the `foo` row publishes `foo_1`. python-markdown reads the
+        unescaped `__` in the `{#dunder}` row as bold markup and drops the id.
+        """
+        page = (
+            "1. **Run Python 3.12**{#python} before you upgrade.\n\n"
+            "| What changed | Error or symptom | Fix |\n"
+            "| --- | --- | --- |\n"
+            "| **Foo**{#foo} | x | y |\n"
+            "| **Bar**{ #bar } | x | y |\n"
+            "| **`__all__`**{#declare-\\_\\_all\\_\\_} | x | y |\n"
+            "| **`__init__`**{#dunder-__init__} | x | y |\n\n"
+            "## Foo\n\n"
+            "## Qux {#quux}\n\n"
+            "```markdown\n| **Baz**{#baz} | x | y |\n```\n"
+        )
+
+        assert anchors(page) == rendered_ids(page)
+        assert anchors(page) == {
+            "python",
+            "foo",
+            "bar",
+            "declare-__all__",
+            "foo_1",
+            "quux",
+        }
 
     def test_a_code_comment_cannot_steal_a_real_heading_s_anchor(self):
-        anchors = _anchors("```bash\n# Before\n```\n## Before\n## Before\n")
-        assert anchors == {"before", "before_1"}
+        published = anchors("```bash\n# Before\n```\n## Before\n## Before\n")
+        assert published == {"before", "before_1"}
 
     @pytest.mark.parametrize(
         "heading,expected",
@@ -318,17 +358,17 @@ class TestAnchorsMatchWhatMkdocsPublishes:
         ],
     )
     def test_a_heading_slugs_the_way_the_page_publishes_it(self, heading, expected):
-        """`_anchors` returns the anchor python-markdown publishes for each heading.
+        """`anchors` returns the anchor python-markdown publishes for each heading.
 
         python-markdown collapses a run of hyphens and never trims it, so
         `## --dialects` publishes `#-dialects`.
         """
-        assert _anchors(heading) == {expected}
+        assert anchors(heading) == {expected}
 
     def test_the_slug_model_agrees_with_python_markdown(self):
-        """Compare `_anchors` with python-markdown's own `slugify`.
+        """Compare `slug` with python-markdown's own `slugify`.
 
-        Two lines in `_anchors` repeat the code of `slugify`. This test fails
+        Two lines in `slug` repeat the code of `slugify`. This test fails
         when one of the two changes and the other does not.
         """
         slugify = pytest.importorskip("markdown.extensions.toc").slugify
@@ -346,34 +386,60 @@ class TestAnchorsMatchWhatMkdocsPublishes:
             "*emphasis* and _more_",
         ]
         for title in titles:
-            assert _anchors(f"## {title}") == {slugify(title, "-")}, title
+            assert slug(title) == slugify(title, "-"), title
 
-    def test_the_computed_anchors_match_the_published_ones(self):
-        """Check each guide's anchor count against its heading lines.
+    @pytest.mark.parametrize(
+        "guide", sorted(MIGRATION_DIR.glob("v0-*.md")), ids=lambda p: p.name
+    )
+    def test_the_computed_anchors_match_the_published_ones(self, guide):
+        """Compare `anchors` with the ids python-markdown renders for each guide.
 
-        `_anchors()` copies the anchor rules of mkdocs. When the copy differs
-        from mkdocs, the link tests in this file pass broken links or fail valid
-        ones. A real `mkdocs build` matched each guide's anchors exactly when
-        this test was written. This test compares counts per guide, so it needs
-        no site build in the test suite.
+        The link tests in this file run on `anchors`, which needs no renderer.
+        When it differs from the renderer, they pass broken links or fail valid
+        ones.
         """
-        counts = {
-            p.name: len(_anchors(p.read_text(encoding="utf-8")))
-            for p in MIGRATION_DIR.glob("v0-*.md")
-        }
-        for name, count in counts.items():
-            headings = [
-                line
-                for line in (MIGRATION_DIR / name)
-                .read_text(encoding="utf-8")
-                .splitlines()
-                if line.startswith("#")
-            ]
-            assert count <= len(headings), (
-                f"{name}: {count} anchors from {len(headings)} `#` lines. More "
-                "anchors than lines starting with `#` means the parser invented "
-                "one."
-            )
+        text = guide.read_text(encoding="utf-8")
+        assert anchors(text) == rendered_ids(text)
+
+    @pytest.mark.parametrize(
+        "guide", sorted(MIGRATION_DIR.glob("v0-*.md")), ids=lambda p: p.name
+    )
+    def test_every_link_within_a_guide_resolves(self, guide):
+        text = guide.read_text(encoding="utf-8")
+        published = anchors(text)
+
+        broken = sorted(set(re.findall(r"\]\(#([^)]+)\)", text)) - published)
+        assert not broken
+
+    @pytest.mark.parametrize(
+        "page,published",
+        [
+            (
+                (
+                    "````markdown\n```python\n## Inner\n```\n## Still inside\n````\n"
+                    "```python\nx\n```python\n## Inside\n```\n## Real\n"
+                ),
+                {"real"},
+            ),
+            ("```\n## A\n````\n## B\n```\n## C\n", {"c"}),
+            ("```\n## A\n  ```\n## B\n```\n## C\n", {"c"}),
+            ("```\n~~~\n## Inside\n```\n## Out\n", {"out"}),
+        ],
+        ids=["info-string", "longer-run", "indented-run", "other-character"],
+    )
+    def test_a_fence_closes_only_on_its_own_run(self, page, published):
+        assert anchors(page) == rendered_ids(page) == published
+
+    @pytest.mark.parametrize(
+        "page,published",
+        [
+            ("## Foo {#bar}\n\n## Bar\n", {"bar", "bar_1"}),
+            ("## Foo\n\n## Renamed {#foo}\n", {"foo", "foo_1"}),
+        ],
+        ids=["id-first", "id-second"],
+    )
+    def test_a_heading_id_reserves_its_anchor(self, page, published):
+        assert anchors(page) == rendered_ids(page) == published
 
 
 class TestFragmentLinksSurviveAssembly:
@@ -415,8 +481,8 @@ class TestABreakCannotHideInProse:
 
         assert not undeclared, (
             "These fragments describe something that now refuses work it used to "
-            "accept, without declaring a break or pointing at a migration "
-            "section. An upgrader reading the category takes them as safe.\n"
+            "accept, without declaring a break or pointing at a migration row "
+            "or section. An upgrader reading the category takes them as safe.\n"
             "Add either a `**Breaking...**` line or a `**Migration:**` link:\n  "
             + "\n  ".join(undeclared)
         )
@@ -432,7 +498,7 @@ class TestABreakCannotHideInProse:
         )
         assert _SOUNDS_LIKE_A_BREAK.search("the old shape no longer works")
         # The space and the two hyphens before a CLI flag become one hyphen.
-        assert _anchors("## `protean new --pretend` is now `--dry-run`") == {
+        assert anchors("## `protean new --pretend` is now `--dry-run`") == {
             "protean-new-pretend-is-now-dry-run"
         }
         # A break can also read as a check that no longer prevents something.

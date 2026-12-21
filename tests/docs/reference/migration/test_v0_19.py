@@ -1,14 +1,21 @@
-import html
-import inspect
+import functools
+import importlib
 import json
 import pathlib
 import re
 import types
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 import pytest
 
-from protean import Aggregate, Command, DatabaseModel, Event, EventHandler, Projection
+from protean import (
+    Aggregate,
+    Command,
+    DatabaseModel,
+    Event,
+    EventHandler,
+    Projection,
+)
 from protean.adapters.database.sqlalchemy import render_index_ddl
 from protean.core.entity import invariant
 from protean.domain import Domain
@@ -18,20 +25,27 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import Float, Identifier, Integer, String, Text, field
+from protean.fields import Float, Identifier, String, Text, field
+from protean.infra import EventStore
 from protean.port.event_store import EventStorePort
 from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
 from protean.utils.mixins import handle
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
 from protean.utils.reflection import fields
 from tests.docs.support import load_example
-from tests.support.snippets import extract_blocks
+from tests.support.anchors import anchors, declared_ids, headings, slug, unfenced_lines
 
 pytestmark = pytest.mark.no_test_domain
 
 PAGE = (
     pathlib.Path(__file__).parents[4] / "docs" / "reference" / "migration" / "v0-19.md"
 )
+OLD_ANCHORS = pathlib.Path(__file__).with_name("v0_19_anchors.txt")
+
+
+@functools.cache
+def _page() -> str:
+    return PAGE.read_text(encoding="utf-8")
 
 
 def _active_index():
@@ -44,7 +58,7 @@ def _hold_back_index():
 
 def _section(heading: str) -> str:
     """Return the text under ``heading``, up to the next heading or rule."""
-    text = PAGE.read_text()
+    text = _page()
     start = text.index(f"\n{heading}\n") + len(heading) + 2
     end = re.compile(r"^(#|---)", flags=re.MULTILINE).search(text, start)
     return text[start : end.start() if end else len(text)]
@@ -122,7 +136,7 @@ class TestOutboxClaimOrder:
 
     def test_the_listed_claim_order_matches_the_code(self):
         assert _CLAIM_ORDER == ["-priority", "created_at", "sequence_number", "id"]
-        text = PAGE.read_text()
+        text = _page()
         assert "1. `priority`, highest first." in text
         assert "2. `created_at`, oldest first." in text
         assert "3. `sequence_number`, lowest first." in text
@@ -232,28 +246,54 @@ class TestFillStreamCategory:
         )
 
 
-HEALTH_MEMBERS = (
-    "## A custom event store must define `ping()`, `health()` and `get_connection()`"
-)
+_CHANGE_TABLE_HEADER = "| What changed | Error or symptom | Fix |"
+
+
+def _rows() -> list[str]:
+    """Return the body lines of every change table."""
+    rows: list[str] = []
+    in_table = False
+    for line in unfenced_lines(_page()):
+        if line == _CHANGE_TABLE_HEADER:
+            in_table = True
+        elif in_table and line.startswith("|"):
+            if not line.startswith("| ---"):
+                rows.append(line)
+        else:
+            in_table = False
+    return rows
+
+
+def _cells(row: str) -> list[str]:
+    # A `|` inside a cell is written `&#124;`, so every `|` here ends a cell.
+    return [cell.strip() for cell in row.strip().strip("|").split("|")]
+
+
+def _row(anchor: str) -> str:
+    """Return the change-table row that declares ``anchor``."""
+    rows = [line for line in _rows() if anchor in declared_ids(line)]
+    assert len(rows) == 1, f"{len(rows)} rows declare #{anchor}"
+    return rows[0]
 
 
 class TestEventStoreHealthMembers:
+    ANCHOR = "a-custom-event-store-must-define-ping-health-and-get_connection"
+
     def test_the_named_members_are_abstract_on_the_event_store_port(self):
         for member in ("ping", "health", "get_connection"):
             assert member in EventStorePort.__abstractmethods__
 
-    def test_the_page_names_every_member_it_says_is_required(self):
-        section = _section(HEALTH_MEMBERS)
+    def test_the_row_names_every_member_it_says_is_required(self):
+        row = _row(self.ANCHOR)
 
         for member in ("ping()", "health()", "get_connection()"):
-            assert f"`{member}`" in section
-        assert "TypeError" in section
-
-
-SCHEMA_IDS = "## The CLI envelope and scaffold schemas name their published URL"
+            assert f"`{member}`" in row
+        assert "`ConfigurationError`" in row
 
 
 class TestPublishedSchemaIds:
+    ANCHOR = "the-cli-envelope-and-scaffold-schemas-name-their-published-url"
+
     @pytest.mark.parametrize(
         "schema",
         [
@@ -261,115 +301,10 @@ class TestPublishedSchemaIds:
             "src/protean/scaffold/schema/v0.1.0/schema.json",
         ],
     )
-    def test_the_page_names_the_shipped_id(self, schema):
+    def test_the_row_names_the_shipped_id(self, schema):
         shipped = json.loads((PAGE.parents[3] / schema).read_text())["$id"]
 
-        assert f"\n- `{shipped}`\n" in _section(SCHEMA_IDS)
-
-
-class TestInvariantsRejected:
-    def test_the_page_prints_the_message_the_command_raises(self):
-        domain = Domain(name="MigrationDocs")
-
-        class Order(Aggregate):
-            name: String()
-
-        domain.register(Order)
-
-        with pytest.raises(IncorrectUsageError) as exc:
-
-            class PlaceOrder(Command, part_of=Order):
-                order_id: Identifier(identifier=True)
-                quantity: Integer()
-
-                @invariant.post
-                def quantity_is_positive(self):
-                    pass
-
-            domain.register(PlaceOrder)
-
-        domain.close()
-
-        comment = re.search(
-            r"^# (IncorrectUsageError: Command `PlaceOrder`.*?)\n```",
-            PAGE.read_text(),
-            flags=re.MULTILINE | re.DOTALL,
-        )
-        assert comment is not None
-        printed = " ".join(
-            line.removeprefix("# ") for line in comment.group(1).splitlines()
-        )
-        assert printed == f"IncorrectUsageError: {exc.value}"
-
-
-class TestCacheProjectionRejectsDatabaseModel:
-    def test_the_page_prints_the_message_registration_raises(self):
-        domain = Domain(name="MigrationDocs")
-
-        class OrderCard(Projection, cache="default"):
-            order_id = Identifier(identifier=True)
-            status = String()
-
-        domain.register(OrderCard)
-
-        with pytest.raises(IncorrectUsageError) as exc:
-
-            class OrderCardModel(DatabaseModel, part_of=OrderCard):
-                status = Text()
-
-            domain.register(OrderCardModel)
-
-        domain.close()
-
-        comment = re.search(
-            r"^# (IncorrectUsageError: Projection `OrderCard`.*?)\n```",
-            PAGE.read_text(),
-            flags=re.MULTILINE | re.DOTALL,
-        )
-        assert comment is not None
-        printed = " ".join(
-            line.removeprefix("# ") for line in comment.group(1).splitlines()
-        )
-        assert printed == f"IncorrectUsageError: {exc.value}"
-
-
-class TestEventSourcedAggregateRejectsUniqueField:
-    def test_the_page_prints_the_message_registration_raises(self):
-        domain = Domain(name="MigrationDocs")
-
-        with pytest.raises(IncorrectUsageError) as exc:
-
-            class Customer(Aggregate, event_sourced=True):
-                email = String(unique=True)
-
-            domain.register(Customer)
-
-        domain.close()
-
-        comment = re.search(
-            r"^# (IncorrectUsageError: `Customer.email`.*?)\n```",
-            PAGE.read_text(),
-            flags=re.MULTILINE | re.DOTALL,
-        )
-        assert comment is not None
-        printed = " ".join(
-            line.removeprefix("# ") for line in comment.group(1).splitlines()
-        )
-        assert printed == f"IncorrectUsageError: {exc.value}"
-
-
-class TestNumericBoundsMustBeFinite:
-    def test_the_page_prints_the_message_the_field_raises(self):
-        with pytest.raises(ValidationError) as exc:
-            Float(max_value=float("inf"))
-
-        printed = re.search(
-            r'^price = Float\(max_value=float\("inf"\)\)\n# (ValidationError: .*)$',
-            PAGE.read_text(),
-            flags=re.MULTILINE,
-        )
-        assert printed is not None
-        assert printed.group(1) == f"ValidationError: {exc.value.messages}"
+        assert f"`{shipped}`" in _row(self.ANCHOR)
 
 
 def _cancelled(module: str, field: str, part_of: type, name: str = "Cancelled") -> type:
@@ -386,7 +321,7 @@ class TestEventsAndCommandsWithOneClassName:
     def _section() -> str:
         # The section's code holds ``#`` comment lines, so ``_section()`` would
         # stop at the first one.
-        text = PAGE.read_text()
+        text = _page()
         heading = (
             "## Two events or commands with one class name raise at `domain.init()`"
         )
@@ -476,334 +411,11 @@ class TestEventsAndCommandsWithOneClassName:
             assert f"```text\n{text}\n```" in self._section()
 
 
-class TestUnusedIdentityFunction:
-    def test_the_page_prints_the_message_init_raises(self):
-        text = PAGE.read_text()
-        heading = "## An unused `identity_function` raises at `domain.init()`"
-        start = text.index(f"\n{heading}\n")
-        section = text[start : text.index("\n---\n", start)]
-
-        domain = Domain(name="Shop", identity_function=lambda: 1000)
-
-        class Thing(Aggregate):
-            name = String()
-
-        domain.register(Thing)
-
-        with pytest.raises(ConfigurationError) as exc:
-            domain.init(traverse=False)
-
-        domain.close()
-
-        comment = re.search(
-            r"^# (ConfigurationError: .*?)\ndomain\.init\(\)",
-            section,
-            flags=re.MULTILINE | re.DOTALL,
-        )
-        assert comment is not None
-        printed = " ".join(
-            line.removeprefix("# ") for line in comment.group(1).splitlines()
-        )
-        assert printed == f"ConfigurationError: {exc.value.args[0]['element']}"
-
-
-class TestDefaultsRemoved:
-    # The hook's name is spelled through ``HOOK`` so that a repository search
-    # for leftover uses of the hook finds none in this file.
-    HOOK = "defaults"
-    SECTION = f"## `{HOOK}()` removed"
-
-    def _body(self) -> str:
-        # ``_section`` stops at the ``# fragment`` line inside the first block.
-        text = PAGE.read_text()
-        start = text.index(f"\n{self.SECTION}\n")
-        return text[start : text.index("\n### Who is affected", start)]
-
-    def test_contents_list_links_the_section(self):
-        assert f"- [`{self.HOOK}()` removed](#defaults-removed): " in PAGE.read_text()
-
-    def test_the_old_method_builds_and_never_runs(self):
-        blocks = extract_blocks(self._body())
-        assert blocks
-        before = blocks[0].source
-        assert f"def {self.HOOK}(self):" in before
-
-        domain = Domain(name="LegacyBilling")
-        namespace = {"domain": domain, "Float": Float}
-        exec(before, namespace)
-        domain.init(traverse=False)
-
-        with domain.domain_context():
-            invoice = namespace["Invoice"](subtotal=100.0)
-
-        assert invoice.total is None
-
-    def test_the_factory_derives_the_total_and_keeps_a_given_one(self):
-        assert '--8<-- "reference/migration/v0-19/002/domain.py:after"' in self._body()
-        example = load_example("reference/migration/v0-19/002/domain.py")
-
-        with example.domain.domain_context():
-            derived = example.Invoice.issue(subtotal=100.0)
-            given = example.Invoice.issue(subtotal=100.0, total=50.0)
-            zero = example.Invoice.issue(subtotal=100.0, total=0.0)
-            other_rate = example.Invoice.issue(subtotal=100.0, tax_rate=0.2)
-
-        assert derived.total == 110.0
-        assert given.total == 50.0
-        assert zero.total == 0.0
-        assert other_rate.total == 120.0
-
-
-KEYWORD_ONLY = "## Construction takes keyword arguments only"
-
-
-def _keyword_only_section() -> str:
-    """Return the keyword-only section, which holds ``#`` lines inside code blocks."""
-    text = PAGE.read_text()
-    return text[text.index(KEYWORD_ONLY) : text.index("## Invariant errors")]
-
-
-class TestConstructionTakesKeywordArgumentsOnly:
-    @pytest.fixture
-    def example(self):
-        module = load_example("reference/migration/v0-19/003/domain.py")
-        with module.domain.domain_context():
-            yield module
-
-    def test_the_merged_dict_overrides_the_template(self, example):
-        order = example.placed_order()
-
-        assert order.customer_id == "c-1"
-        assert order.status == "PLACED"
-
-    def test_a_positional_dict_raises_the_quoted_message(self, example):
-        with pytest.raises(TypeError) as exc:
-            example.Order({"customer_id": "c-1"}, status="PLACED")
-
-        assert f"# TypeError: {exc.value}" in _keyword_only_section()
-
-    def test_dao_create_refuses_a_positional_dict(self, example):
-        dao = example.domain.repository_for(example.Order)._dao
-
-        with pytest.raises(TypeError, match="keyword arguments only"):
-            dao.create({"customer_id": "c-1"})
-
-    def test_the_page_shows_the_merge_snippet(self):
-        assert '--8<-- "reference/migration/v0-19/003/domain.py:merge"' in (
-            _keyword_only_section()
-        )
-
-    def test_the_contents_list_links_to_the_section(self):
-        contents = PAGE.read_text()[: PAGE.read_text().index(KEYWORD_ONLY)]
-
-        assert (
-            "[Construction takes keyword arguments only]"
-            "(#construction-takes-keyword-arguments-only)"
-        ) in contents
-
-
-REMOVED_019 = "## APIs deprecated for removal in 0.19.0 are removed"
-
-
-def _removed_019_section() -> str:
-    """Return the section up to its closing rule, ``#`` lines in code blocks included."""
-    text = PAGE.read_text()
-    start = text.index(REMOVED_019)
-    return text[start : text.index("\n---\n", start)]
-
-
-class TestApisDeprecatedForRemovalIn019AreRemoved:
-    def test_the_quoted_is_event_sourced_error_matches(self):
-        domain = Domain(name="Banking")
-
-        class Account:
-            balance = Float()
-
-        with pytest.raises(ConfigurationError) as exc:
-            domain.aggregate(is_event_sourced=True)(Account)
-
-        assert f"# ConfigurationError: {exc.value}" in _removed_019_section()
-
-    def test_the_quoted_published_error_matches(self):
-        domain = Domain(name="Shop")
-
-        class PlaceOrder:
-            order_id = Identifier()
-
-        with pytest.raises(ConfigurationError) as exc:
-            domain.command(part_of="Order", published=True)(PlaceOrder)
-
-        assert f"`ConfigurationError: {exc.value}`" in " ".join(
-            _removed_019_section().split()
-        )
-
-    def test_the_table_lists_the_six_removals(self):
-        rows = [
-            line.split("|")[1].strip()
-            for line in _removed_019_section().splitlines()
-            if line.startswith("| ") and "---" not in line
-        ]
-
-        assert rows[1:] == [
-            "`is_event_sourced=` option alias",
-            "`published` option on a command",
-            "`Method` field type",
-            "`Nested` field type",
-            "`pickled=` argument on `List`",
-            "`protean.utils.*` import shims",
-        ]
-
-    def test_the_named_shims_are_gone(self):
-        import protean.utils
-
-        names = re.findall(
-            r"`(\w+)`", _removed_019_section().split("shims are", 1)[1].split(".")[0]
-        )
-
-        assert len(names) == 6
-        for name in names:
-            assert not hasattr(protean.utils, name)
-
-    def test_the_contents_list_links_to_the_section(self):
-        text = PAGE.read_text()
-
-        assert (
-            "[APIs deprecated for removal in 0.19.0 are removed]"
-            "(#apis-deprecated-for-removal-in-0190-are-removed)"
-        ) in text[: text.index(REMOVED_019)]
-
-
-# Declares the "After" column of the field-defaults table, so importing this
-# module runs the class-creation check on each row.
-class _OrderAfterMigration(Aggregate):
-    tags: list[str] = field(default_factory=list)
-    labels: dict[str, str] = field(default_factory=dict)
-    placed_on: date = field(default_factory=date.today)
-    quantity: int = 1
-    note: str | None = None
-
-
-class TestFieldDefaultsCheckedAtClassCreation:
-    SECTION = "## Field defaults are checked when the class is created"
-
-    def _body(self) -> str:
-        text = PAGE.read_text()
-        start = text.index(f"\n{self.SECTION}\n")
-        return text[start : text.index("\n### Who is affected", start)]
-
-    def test_contents_list_links_the_section(self):
-        assert (
-            "- [Field defaults are checked when the class is created]"
-            "(#field-defaults-are-checked-when-the-class-is-created): "
-        ) in PAGE.read_text()
-
-    def test_each_block_prints_the_message_class_creation_raises(self):
-        blocks = extract_blocks(self._body())
-        assert len(blocks) == 3
-
-        for block in blocks:
-            code, printed = block.source.rsplit("\n# ", 1)
-            namespace = {"Aggregate": Aggregate, "date": date}
-            with pytest.raises(IncorrectUsageError) as exc:
-                exec(code, namespace)
-
-            assert printed.strip() == f"IncorrectUsageError: {exc.value}"
-
-    def test_after_column_matches_a_class_that_builds(self):
-        rows = re.findall(
-            r"^\| `[^`]+` \| (?:`|<code>)(.+?)(?:`|</code>) \|$",
-            self._body(),
-            re.MULTILINE,
-        )
-        declared = inspect.getsource(_OrderAfterMigration).splitlines()[1:]
-
-        assert [html.unescape(row) for row in rows] == [
-            line.strip() for line in declared
-        ]
-
-
-class TestInvariantOverrideSection:
-    SECTION = (
-        "## A subclass replaces an inherited invariant only with an `@invariant` method"
-    )
-
-    def _body(self) -> str:
-        text = PAGE.read_text()
-        start = text.index(f"\n{self.SECTION}\n")
-        return text[start : text.index("\n### Who is affected", start)]
-
-    def test_contents_list_links_the_section(self):
-        assert (
-            "- [A subclass replaces an inherited invariant only with an "
-            "`@invariant` method]"
-            "(#a-subclass-replaces-an-inherited-invariant-only-with-an-invariant-method): "
-        ) in PAGE.read_text()
-
-    def test_the_block_prints_the_message_registration_raises(self):
-        blocks = extract_blocks(self._body())
-        assert len(blocks) == 1
-
-        code, printed = blocks[0].source.rsplit("\n# ", 1)
-        namespace = {
-            "Aggregate": Aggregate,
-            "Float": Float,
-            "ValidationError": ValidationError,
-            "invariant": invariant,
-        }
-        exec(code, namespace)
-
-        domain = Domain(name="Shop", root_path=".")
-        with pytest.raises(IncorrectUsageError) as exc:
-            domain.register(namespace["WholesaleOrder"])
-
-        assert printed.strip() == f"IncorrectUsageError: {exc.value}"
-
-
-class TestTwoAnyMethodsSection:
-    SECTION = "## Two `$any` methods on one event handler raise at `domain.init()`"
-
-    def _body(self) -> str:
-        text = PAGE.read_text()
-        start = text.index(f"\n{self.SECTION}\n")
-        end = text.find("\n---\n", start)
-        return text[start:] if end == -1 else text[start:end]
-
-    def test_contents_list_links_the_section(self):
-        assert (
-            "- [Two `$any` methods on one event handler raise at `domain.init()`]"
-            "(#two-any-methods-on-one-event-handler-raise-at-domaininit): "
-        ) in PAGE.read_text()
-
-    def test_the_block_prints_the_message_init_raises(self):
-        blocks = extract_blocks(self._body())
-        assert len(blocks) == 1
-
-        code, printed = blocks[0].source.split("\n# ", 1)
-        domain = Domain(name="Shop", root_path=".")
-        try:
-
-            class Order(Aggregate):
-                name: String()
-
-            domain.register(Order)
-            namespace = {"EventHandler": EventHandler, "Order": Order, "handle": handle}
-            exec(code, namespace)
-            domain.register(namespace["AuditHandler"])
-
-            with pytest.raises(IncorrectUsageError) as exc:
-                domain.init(traverse=False)
-        finally:
-            domain.close()
-
-        printed_message = " ".join(line.lstrip("# ") for line in printed.splitlines())
-        assert printed_message == f"IncorrectUsageError: {exc.value}"
-
-
 class TestSetupOutboxRemoved:
-    HEADING = "## `protean db setup-outbox` and `Domain.setup_outbox()` are removed"
+    ANCHOR = "protean-db-setup-outbox-and-domainsetup_outbox-are-removed"
 
-    def test_the_page_names_every_replacement(self):
-        section = _section(self.HEADING)
+    def test_the_row_names_every_replacement(self):
+        row = _row(self.ANCHOR)
 
         for replacement in (
             "protean db setup",
@@ -811,4 +423,392 @@ class TestSetupOutboxRemoved:
             "protean db migrate",
             "protean db upgrade",
         ):
-            assert f"`{replacement}`" in section
+            assert f"`{replacement}`" in row
+
+
+def _domain() -> Domain:
+    return Domain(name="MigrationDocs", root_path=".")
+
+
+def _invariant_on_a_command() -> None:
+    class Order(Aggregate):
+        name: String()
+
+    class PlaceOrder(Command, part_of=Order):
+        order_id: Identifier(identifier=True)
+
+        @invariant.post
+        def quantity_is_positive(self):
+            pass
+
+
+def _model_for_a_cache_projection() -> None:
+    domain = _domain()
+
+    class OrderCard(Projection, cache="default"):
+        order_id = Identifier(identifier=True)
+        status = String()
+
+    domain.register(OrderCard)
+    try:
+
+        class OrderCardModel(DatabaseModel, part_of=OrderCard):
+            status = Text()
+
+        domain.register(OrderCardModel)
+    finally:
+        domain.close()
+
+
+def _unique_field_on_an_event_sourced_aggregate() -> None:
+    domain = _domain()
+
+    class Customer(Aggregate, event_sourced=True):
+        email = String(unique=True)
+
+    try:
+        domain.register(Customer)
+    finally:
+        domain.close()
+
+
+def _infinite_bound() -> None:
+    Float(max_value=float("inf"))
+
+
+def _unused_identity_function() -> None:
+    domain = Domain(name="Shop", identity_function=lambda: 1000)
+
+    class Thing(Aggregate):
+        name = String()
+
+    domain.register(Thing)
+    try:
+        domain.init(traverse=False)
+    finally:
+        domain.close()
+
+
+def _positional_construction() -> None:
+    class Order(Aggregate):
+        customer_id = String()
+
+    Order({"customer_id": "c-1"})
+
+
+def _is_event_sourced_option() -> None:
+    class Account:
+        balance = Float()
+
+    Domain(name="Banking").aggregate(is_event_sourced=True)(Account)
+
+
+def _list_default() -> None:
+    class Order(Aggregate):
+        tags: list[str] = []
+
+
+def _factory_with_a_required_parameter() -> None:
+    class Order(Aggregate):
+        tags: list[str] = field(default_factory=lambda prefix: [prefix])
+
+
+def _plain_method_over_an_invariant() -> None:
+    class Order(Aggregate):
+        total = Float()
+
+        @invariant.post
+        def total_within_limit(self):
+            pass
+
+    class WholesaleOrder(Order):
+        def total_within_limit(self):
+            return True
+
+    domain = _domain()
+    try:
+        domain.register(WholesaleOrder)
+    finally:
+        domain.close()
+
+
+def _two_any_methods() -> None:
+    domain = _domain()
+
+    class Order(Aggregate):
+        name: String()
+
+    class AuditHandler(EventHandler, part_of=Order):
+        @handle("$any")
+        def audit(self, event):
+            pass
+
+        @handle("$any")
+        def count(self, event):
+            pass
+
+    domain.register(Order)
+    domain.register(AuditHandler)
+    try:
+        domain.init(traverse=False)
+    finally:
+        domain.close()
+
+
+class TestRowsNameTheErrorProteanRaises:
+    """Each row names the exception class the code it describes raises."""
+
+    @pytest.mark.parametrize(
+        "anchor,error,trigger",
+        [
+            (
+                "commands-events-queries-and-projections-reject-invariant-methods",
+                IncorrectUsageError,
+                _invariant_on_a_command,
+            ),
+            (
+                "a-cache-backed-projection-rejects-a-database-model",
+                IncorrectUsageError,
+                _model_for_a_cache_projection,
+            ),
+            (
+                "an-event-sourced-aggregate-cannot-declare-a-unique-field",
+                IncorrectUsageError,
+                _unique_field_on_an_event_sourced_aggregate,
+            ),
+            ("numeric-bounds-must-be-finite-numbers", ValidationError, _infinite_bound),
+            (
+                "an-unused-identity_function-raises-at-domaininit",
+                ConfigurationError,
+                _unused_identity_function,
+            ),
+            (
+                "construction-takes-keyword-arguments-only",
+                TypeError,
+                _positional_construction,
+            ),
+            (
+                "apis-deprecated-for-removal-in-0190-are-removed",
+                ConfigurationError,
+                _is_event_sourced_option,
+            ),
+            (
+                "field-defaults-are-checked-when-the-class-is-created",
+                IncorrectUsageError,
+                _list_default,
+            ),
+            (
+                "field-defaults-are-checked-when-the-class-is-created",
+                IncorrectUsageError,
+                _factory_with_a_required_parameter,
+            ),
+            (
+                "a-subclass-replaces-an-inherited-invariant-only-with-an-invariant-method",
+                IncorrectUsageError,
+                _plain_method_over_an_invariant,
+            ),
+            (
+                "two-any-methods-on-one-event-handler-raise-at-domaininit",
+                IncorrectUsageError,
+                _two_any_methods,
+            ),
+        ],
+        ids=lambda value: getattr(value, "__name__", None),
+    )
+    def test_the_row_names_the_error(self, anchor, error, trigger):
+        with pytest.raises(error):
+            trigger()
+
+        assert f"`{error.__name__}`" in _cells(_row(anchor))[1]
+
+    @staticmethod
+    def _built(element: type, **values):
+        domain = _domain()
+        domain.register(element)
+        domain.init(traverse=False)
+        try:
+            with domain.domain_context():
+                return element(**values)
+        finally:
+            domain.close()
+
+    def test_the_merge_fix_overrides_the_template(self):
+        class Order(Aggregate):
+            customer_id = String()
+            status = String()
+
+        template = {"customer_id": "c-1", "status": "DRAFT"}
+        order = self._built(Order, **(template | {"status": "PLACED"}))
+
+        assert (order.customer_id, order.status) == ("c-1", "PLACED")
+        assert 'Order(**(template &#124; {"status": "PLACED"}))' in _row(
+            "construction-takes-keyword-arguments-only"
+        )
+
+    def test_a_defaults_method_never_runs(self):
+        class Invoice(Aggregate):
+            subtotal = Float()
+            total = Float()
+
+            def defaults(self):
+                self.total = self.subtotal * 1.1
+
+        assert self._built(Invoice, subtotal=100.0).total is None
+        assert "usually `None`" in _row("defaults-removed")
+
+
+def _table_column(heading: str, column: int) -> list[str]:
+    """Return the backticked names in one column of the table under ``heading``."""
+    rows = [line for line in _section(heading).splitlines() if line.startswith("| `")]
+    return [
+        name
+        for row in rows
+        for name in re.findall(r"`([^`]+)`", row.split("|")[column + 1])
+    ]
+
+
+class TestTheLookupTablesNameCodeThatExists:
+    def test_each_event_store_call_names_a_method_that_exists(self):
+        calls = _table_column("### Event store calls before and after", 1)
+
+        assert calls
+        for call in calls:
+            service = re.fullmatch(r"domain\.event_store\.(\w+)\(.*\)", call)
+            if service:
+                assert callable(getattr(EventStore, service.group(1), None)), call
+            else:
+                adapter = re.fullmatch(r"(\w+)\(.*\)", call)
+                assert adapter, call
+                assert callable(getattr(EventStorePort, adapter.group(1), None)), call
+
+    @pytest.mark.parametrize(
+        "module,name",
+        [
+            ("protean.port.database", "DatabasePort"),
+            ("protean.port.database", "RawQueryDatabasePort"),
+            ("protean.port.database", "DatabaseHealth"),
+            ("protean.adapters.database.memory", "MemoryDatabase"),
+            ("protean.adapters.database.sqlalchemy", "SADatabase"),
+            ("protean.adapters.database.sqlalchemy", "PostgresqlDatabase"),
+            ("protean.adapters.database.sqlalchemy", "SqliteDatabase"),
+            ("protean.adapters.database.sqlalchemy", "MssqlDatabase"),
+            ("protean.adapters.database.sqlalchemy", "MysqlDatabase"),
+            ("protean.adapters.database.elasticsearch", "ESDatabase"),
+            ("protean.infra", "Databases"),
+            ("protean.infra", "databases"),
+        ],
+    )
+    def test_each_database_name_imports(self, module, name):
+        section = _section("### Database names before and after")
+
+        assert re.search(rf"`(?:[\w.]+\.)?{name}`", section)
+        assert hasattr(importlib.import_module(module), name)
+
+
+class TestEveryOldAnchorResolves:
+    """Each `##` anchor of the page before the rewrite still resolves.
+
+    Changelog fragments, other docs pages and outside links may point at these
+    anchors. A change that became a table row keeps its old anchor as the row's
+    id.
+    """
+
+    @staticmethod
+    def _old_anchors() -> list[str]:
+        return [
+            line
+            for line in OLD_ANCHORS.read_text(encoding="utf-8").splitlines()
+            if line and not line.startswith("#")
+        ]
+
+    def test_the_list_holds_the_224_old_sections_once(self):
+        old = self._old_anchors()
+
+        assert len(old) == 224
+        assert len(set(old)) == len(old)
+
+    def test_each_old_anchor_is_a_heading_or_a_row_id(self):
+        published = anchors(_page())
+
+        missing = [anchor for anchor in self._old_anchors() if anchor not in published]
+        assert not missing
+
+    def test_no_row_id_repeats_or_takes_a_heading_s_anchor(self):
+        """A heading whose slug matches a row id publishes ``_1``.
+
+        A link to the base anchor then reaches the row.
+        """
+        row_ids = declared_ids(_page())
+        heading_slugs = {
+            slug(line.lstrip("#").strip()) for line, _ in headings(_page())
+        }
+        repeat = re.compile(r"(.+)_\d+")
+
+        assert len(row_ids) == len(set(row_ids))
+        assert not set(row_ids) & heading_slugs
+        # A row id `who-is-affected_1` takes the anchor of the second
+        # "Who is affected" heading and shifts every later repeat.
+        assert [
+            row_id
+            for row_id in row_ids
+            if (match := repeat.fullmatch(row_id)) and match.group(1) in heading_slugs
+        ] == []
+
+
+class TestPageShape:
+    @staticmethod
+    def _sections() -> list[tuple[str, str]]:
+        return [
+            (line, anchor)
+            for line, anchor in headings(_page())
+            if line.startswith("## ")
+        ]
+
+    def test_the_page_opens_with_the_checklist(self):
+        titles = [line for line, _ in self._sections()]
+
+        assert titles[:2] == ["## Upgrade checklist", "## Changes"]
+        assert titles[-1] == "## For adapter authors"
+
+    def test_the_checklist_links_every_section(self):
+        text = _page()
+        checklist = text[text.index("## Upgrade checklist") : text.index("## Changes")]
+        sections = [anchor for _, anchor in self._sections()[2:-1]]
+
+        assert sections
+        for anchor in sections:
+            assert f"](#{anchor})" in checklist, anchor
+
+    def test_each_row_declares_one_id_on_its_label(self):
+        rows = _rows()
+
+        assert rows
+        assert [
+            row
+            for row in rows
+            if not _cells(row)[0].startswith("**")
+            or len(declared_ids(_cells(row)[0])) != 1
+            or any(declared_ids(cell) for cell in _cells(row)[1:])
+        ] == []
+
+    # Rows whose label changed after the id was published. The id stays, so
+    # links keep resolving.
+    RENAMED = {
+        "basedatabase-is-removed-domaindatabasesname-returns-a-database-service",
+        "basebroker-is-removed-broker-adapters-implement-brokerport",
+        "baseeventstore-is-removed-event-store-adapters-implement-eventstoreport",
+        "deleting-an-absent-cache-or-provider-raises-keyerror",
+        "a-providers-_raw-is-now-raw-on-rawqueryproviderport",
+    }
+
+    def test_each_row_id_is_the_slug_of_its_label(self):
+        """Two rows that swap ids send each link to the other change."""
+        mismatched = set()
+        for row in _rows():
+            label = _cells(row)[0]
+            (row_id,) = declared_ids(label)
+            title = re.sub(r"\{#[^}]*\}", "", label)
+            if slug(title) != row_id:
+                mismatched.add(row_id)
+
+        assert mismatched == self.RENAMED

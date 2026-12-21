@@ -37,39 +37,23 @@ OLD_FORM = re.compile(
     r"|\.register\([A-Za-z_<>][A-Za-z0-9_.<>]*, *[a-z_]+="
 )
 
-# Each old-form line of v0-19.md, once per occurrence. Each line shows the 0.18
-# code a reader upgrades from, describes it, or quotes a message Protean prints.
+# The one old-form line of v0-19.md. It names the 0.18 base class a reader
+# annotated a model with before the upgrade.
 KEPT_IN_V0_19 = (
-    "0.18 code that passes the old name to the `@domain.aggregate` decorator or to",
-    "@domain.aggregate(is_event_sourced=True)",
-    "# subclass `BaseEventSourcedRepository` and register the subclass with",
-    "# `domain.register(<Repository>, part_of=Account)`.",
-    "@domain.aggregate",
-    "class Meta:",
-    "`@domain.process_manager` alone. A process manager that subclasses",
-    "`BaseProcessManager` got none. Protean set `id` to the correlation value when",
-    "`@domain.process_manager(...)` and `domain.register(...)`.",
-    "- **A `dao_for()` annotated with `type[BaseDatabaseModel]`.** mypy reports an",
-    "- **A model whose `from_entity()` takes `entity: BaseEntity`.** mypy reports",
-    '@domain.aggregate(provider="analytics")',
-    '@domain.repository(part_of=Report, database="postgresql")',
-    "registers. Before 0.19, `@domain.repository` checked the value against the",
-    "`database=` or `provider=` on `@domain.entity` or in `domain.register()` for",
-    '@domain.aggregate(provider="analytics")',
-    '@domain.entity(part_of=Order, provider="analytics")',
-    "class statement runs. `schema_name=` on `@domain.aggregate`, `@domain.entity`",
-    "or `@domain.projection` raises when the decorator runs, and `schema_name=` in",
-    "``Moved option(s): `schema_name` is now set on `@domain.database_model(part_of=Order)` ``",
-    '@domain.aggregate(schema_name="orders")',
-    "`@domain.database_model(part_of=Document)`.``. A portable `Index(...)` in a",
-    "@domain.aggregate(",
-    "@domain.aggregate",
-    '@myproj.command(part_of="Order")',
-    "as an `@domain.aggregate` decorator. It runs the readiness checks only when you",
+    "| **A provider's model class is typed as "
+    "`DatabaseModelPort`**{#a-providers-model-class-is-typed-as-databasemodelport}"
+    " | mypy reports an incompatible override on a `dao_for()` typed with "
+    "`type[BaseDatabaseModel]`, `has no attribute` on a DAO that reads `meta_` "
+    "through `self.database_model_cls`, and `[arg-type]` or `[union-attr]` on "
+    "code that assumes an entity. | Annotate `model_cls` as "
+    "`type[DatabaseModelPort]`. Declare the concrete model class on the DAO "
+    "(`database_model_cls: type[MyModel]`). Type `from_entity()` as taking "
+    "<code>Entity &#124; Projection</code>, and narrow the result of "
+    "`to_entity()` with `isinstance()`. |"
 )
 
 KEPT_LINES = {
-    "reference/migration/v0-19.md": KEPT_IN_V0_19,
+    "reference/migration/v0-19.md": (KEPT_IN_V0_19,),
     "reference/type-checking/index.md": (KEPT_IN_TYPE_CHECKING,),
 }
 
