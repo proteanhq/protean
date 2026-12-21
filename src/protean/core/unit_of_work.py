@@ -864,7 +864,7 @@ class UnitOfWork:
         if self._nested or self._started_in is None:
             return
         active = _quiet_find_domain()
-        # Two domains can share a name, so they are compared by identity.
+        # Domains can share a name, so they are compared by identity.
         if active is None or active is self._started_in:
             return
         raise TransactionError(
