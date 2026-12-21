@@ -334,6 +334,16 @@ def _time(event):
     return event._metadata.headers.time
 
 
+def _without_time(event):
+    meta = event._metadata
+    untimed = meta.model_copy(
+        update={"headers": meta.headers.model_copy(update={"time": None})}
+    )
+    object.__setattr__(event, "_metadata", untimed)
+    assert _time(event) is None
+    return event
+
+
 def _rebuilds(test_domain, order):
     """Return the order rebuilt from its own events and loaded by the repository.
 
@@ -410,13 +420,7 @@ class TestAggregateTimes:
         placed = _time(order._events[-1])
         _tick(clock)
         order.raise_(OrderShipped(order_id=order.id, carrier="post"))
-        shipped = order._events[-1]
-        meta = shipped._metadata
-        untimed = meta.model_copy(
-            update={"headers": meta.headers.model_copy(update={"time": None})}
-        )
-        object.__setattr__(shipped, "_metadata", untimed)
-        assert shipped._metadata.headers.time is None
+        shipped = _without_time(order._events[-1])
 
         rebuilt = Order.from_events([order._events[0], shipped])
 
@@ -641,6 +645,20 @@ class TestChildTimes:
             assert _item(rebuilt, first_id).updated_at == renamed
             assert _item(rebuilt, second_id).updated_at == second
 
+    def test_an_event_without_a_time_keeps_the_item_save_time(self, clock):
+        order = Order.place("o")
+        _tick(clock)
+        item_id = _add_item(order, "pen")
+        added = _time(order._events[-1])
+        _tick(clock)
+        order.raise_(ItemRenamed(order_id=order.id, item_id=item_id, name="quill"))
+        renamed = _without_time(order._events[-1])
+
+        rebuilt = Order.from_events([*order._events[:-1], renamed])
+
+        assert _item(rebuilt, item_id).name == "quill"
+        assert _item(rebuilt, item_id).updated_at == added
+
     def test_an_explicit_save_time_after_the_field_wins(self, test_domain, clock):
         order = Order.place("o")
         _tick(clock)
@@ -768,6 +786,27 @@ class TestUnsetTimes:
         ledger.__dict__["opened_at"] = None
 
         assert ledger.opened_at is None
+
+    def test_a_deleted_time_raises_attribute_error(self, clock):
+        ledger = Ledger()
+
+        del ledger.opened_at
+
+        with pytest.raises(AttributeError, match="opened_at"):
+            ledger.opened_at
+        assert getattr(ledger, "opened_at", "absent") == "absent"
+        with pytest.raises(AttributeError, match="opened_at"):
+            del ledger.opened_at
+
+    def test_a_direct_write_goes_through_the_field(self, clock):
+        ledger = Ledger()
+
+        chosen = datetime.datetime(2030, 5, 5, tzinfo=UTC)
+
+        object.__setattr__(ledger, "opened_at", chosen)
+
+        assert ledger.__dict__["opened_at"] == chosen
+        assert ledger.opened_at == chosen
 
     def test_internal_copies_read_the_unset_value(self, clock):
         order = Order._create_new()
