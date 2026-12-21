@@ -109,7 +109,10 @@ plugins:
           - contents.md
           - changelog.md
           - community/*.md
-          - adr/*.md
+          # adr/TEMPLATE.md is excluded from the build, so a pattern that
+          # matches it fails the strict build.
+          - adr/README.md
+          - adr/[0-9]*.md
   - mkdocstrings:
       default_handler: python
       handlers:
