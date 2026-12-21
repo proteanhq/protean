@@ -657,24 +657,25 @@ class TestTheRefusal:
         assert stream_types(test_domain) == ["Opened", "Deposited"]
         assert test_domain.repository_for(Customer).get(customer.id).name == "Jane"
 
-    def test_events_of_a_write_outside_the_unit_of_work_are_refused(
+    def test_events_of_a_write_outside_the_unit_of_work_are_not_stored(
         self, test_domain, opened_account
     ):
         customer = Customer(name="Jane")
 
-        with pytest.raises(IncorrectUsageError) as exc_info:
-            with UnitOfWork():
-                customer.rename("Janet")
-                test_domain.repository_for(Customer)._dao.outside_uow().save(customer)
-                repo = test_domain.repository_for(Account)
-                account = repo.get(opened_account)
-                account.deposit(10)
-                repo.add(account)
+        with UnitOfWork():
+            customer.rename("Janet")
+            test_domain.repository_for(Customer)._dao.outside_uow().save(customer)
+            repo = test_domain.repository_for(Account)
+            account = repo.get(opened_account)
+            account.deposit(10)
+            repo.add(account)
 
-        message = exc_info.value.args[0]
-        assert "Event-sourced aggregate `Account`" in message
-        assert "aggregate `Customer`" in message
-        assert stream_types(test_domain) == ["Opened"]
+        assert stream_types(test_domain) == ["Opened", "Deposited"]
+        assert test_domain.repository_for(Customer).get(customer.id).name == "Janet"
+        stream = f"{Customer.meta_.stream_category}-{customer.id}"
+        assert test_domain.event_store.read(stream) == []
+        outbox_rows = test_domain._get_outbox_repo("default").find_unprocessed()
+        assert Renamed.__type__ not in [row.type for row in outbox_rows]
 
     def test_a_write_without_appended_events_commits(self, test_domain, opened_account):
         customer = Customer(name="Jane")

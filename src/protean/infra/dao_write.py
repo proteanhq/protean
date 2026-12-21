@@ -262,9 +262,9 @@ def create(dao: DAO, /, *args: Any, **kwargs: Any) -> BaseEntity:
 
         entity_obj.state_.mark_saved()
 
-        # The Unit of Work tracks the aggregate, so its commit can persist the
-        # events the aggregate raised.
-        if current_uow and entity_obj.element_type == DomainObjects.AGGREGATE:
+        # The Unit of Work tracks an aggregate written on its own session, so
+        # its commit can persist the events the aggregate raised.
+        if not dao.is_standalone and entity_obj.element_type == DomainObjects.AGGREGATE:
             current_uow._add_to_identity_map(entity_obj, saved=True)
 
         # The public return type names entities only. A DAO over a projection
@@ -398,9 +398,9 @@ def _mark_written(dao: DAO, entity_obj: Any) -> None:
     if dao.is_standalone and entity_obj.element_type == DomainObjects.AGGREGATE:
         entity_obj._next_version = entity_obj._version + 1
 
-    # The Unit of Work tracks the aggregate, so its commit can persist the
-    # events the aggregate raised.
-    if current_uow and entity_obj.element_type == DomainObjects.AGGREGATE:
+    # The Unit of Work tracks an aggregate written on its own session, so its
+    # commit can persist the events the aggregate raised.
+    if not dao.is_standalone and entity_obj.element_type == DomainObjects.AGGREGATE:
         # The aggregate may have changed since it was loaded, so the Unit of
         # Work keeps this latest copy.
         current_uow._add_to_identity_map(entity_obj, saved=True)
