@@ -494,7 +494,9 @@ class MemorySession:
         :meth:`close`. Changes nothing in the store. A Unit of Work calls it
         before it appends events. A stale write then fails before any event is
         durable. No other session can commit between this check and
-        :meth:`commit`.
+        :meth:`commit`. ``DAO.flush`` and the flush for an
+        ``Auto(increment=True)`` key call :meth:`_flush_without_hold`, which
+        takes no hold.
 
         A ``*_if_absent`` row whose unique key another session committed first
         stays staged when its aggregate holds no events, and the commit drops
@@ -510,13 +512,7 @@ class MemorySession:
         lock = self._db["lock"]
         lock.acquire()
         try:
-            live = self._provider._databases
-            _refuse_stale_versions(live, self._db["version_checks"])
-            _refuse_changed_rows(live, self._db["row_checks"])
-            # A flush only refuses. A drop here would let an event raised
-            # after this flush, before the Unit of Work's own flush, reach the
-            # event store with no row.
-            self._refuse_rows_with_events(self._rows_whose_key_is_taken(live))
+            self._check_against_live_store()
         except BaseException:
             lock.release()
             # A failed flush after a passed one also drops the earlier hold.
@@ -526,6 +522,30 @@ class MemorySession:
             # A second flush keeps the single hold the first one took.
             lock.release()
         self._db["flush_held"] = True
+
+    def _flush_without_hold(self) -> None:
+        """Run :meth:`flush`'s checks under the provider lock and release it on return.
+
+        A hold an earlier :meth:`flush` took stays held, pass or fail.
+
+        Raises:
+            ExpectedVersionError: As :meth:`flush` raises it.
+        """
+        with self._db["lock"]:
+            self._check_against_live_store()
+
+    def _check_against_live_store(self) -> None:
+        """Refuse a stale version, a changed row, or a taken key whose aggregate holds events.
+
+        The caller holds the provider lock.
+        """
+        live = self._provider._databases
+        _refuse_stale_versions(live, self._db["version_checks"])
+        _refuse_changed_rows(live, self._db["row_checks"])
+        # A flush only refuses. A drop here would let an event raised
+        # after this flush, before the Unit of Work's own flush, reach the
+        # event store with no row.
+        self._refuse_rows_with_events(self._rows_whose_key_is_taken(live))
 
     def _release_flush_hold(self) -> None:
         if self._db["flush_held"]:
@@ -657,6 +677,9 @@ class MemoryDatabase(RegisterLookupMixin, RawQueryDatabasePort):
         """Check ``session``'s recorded versions, rows and unique keys, and hold the provider lock.
 
         The lock stays held until the session commits, rolls back or closes.
+        The Unit of Work's flush before commit calls it. ``DAO.flush`` and the
+        flush for an ``Auto(increment=True)`` key call
+        :meth:`_flush_without_hold`, which takes no hold.
 
         Raises:
             ExpectedVersionError: A recorded version is stale, another
@@ -665,6 +688,13 @@ class MemoryDatabase(RegisterLookupMixin, RawQueryDatabasePort):
                 ``*_if_absent`` row whose aggregate holds events.
         """
         typing.cast(MemorySession, session).flush()
+
+    def _flush_without_hold(self, session: SessionProtocol) -> None:
+        """Run :meth:`flush`'s checks on ``session`` and take no hold of the provider lock.
+
+        A hold an earlier :meth:`flush` took stays held.
+        """
+        typing.cast(MemorySession, session)._flush_without_hold()
 
     @override
     def ping(self) -> bool:

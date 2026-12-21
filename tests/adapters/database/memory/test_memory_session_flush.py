@@ -4,11 +4,11 @@ from unittest.mock import patch
 
 import pytest
 
-from protean import Aggregate, Event
+from protean import Aggregate, Entity, Event
 from protean.adapters.database.memory import MemorySession
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Identifier, Integer, String
+from protean.fields import Auto, HasMany, Identifier, Integer, Reference, String
 from tests.shared import provider_adapter
 
 
@@ -31,6 +31,31 @@ class Renamed(Event, part_of=User):
 
 class Gauge(Aggregate, database="secondary"):
     value: Integer(default=0)
+
+
+class Ticket(Aggregate):
+    ticket_no = Auto(increment=True, identifier=True)
+    subject: String()
+
+
+class Shelf(Aggregate):
+    name: String()
+    boxes = HasMany("Box")
+
+
+class Box(Entity, part_of=Shelf):
+    label: String()
+    shelf = Reference("Shelf")
+
+
+class Rack(Aggregate, database="secondary"):
+    name: String()
+    bins = HasMany("Bin")
+
+
+class Bin(Entity, part_of=Rack):
+    label: String()
+    rack = Reference("Rack")
 
 
 @pytest.fixture(autouse=True)
@@ -63,6 +88,21 @@ def _in_other_thread(test_domain, work):
     thread.join(timeout=10)
     assert result, "the thread did not finish"
     return result[0]
+
+
+def _lock_is_held_elsewhere(session):
+    """Return whether another thread finds ``session``'s provider lock taken."""
+    acquired = []
+
+    def probe():
+        acquired.append(session._db["lock"].acquire(blocking=False))
+        if acquired[0]:
+            session._db["lock"].release()
+
+    thread = threading.Thread(target=probe)
+    thread.start()
+    thread.join(timeout=10)
+    return acquired == [False]
 
 
 def _live_value(test_domain, identifier):
@@ -309,3 +349,206 @@ def test_opposite_enlistment_orders_across_two_providers_do_not_deadlock(
             thread.join(timeout=10)
 
     assert committed == [True, True]
+
+
+@pytest.fixture
+def two_providers(test_domain):
+    test_domain.config["databases"]["secondary"] = {"provider": "memory"}
+    test_domain._initialize()
+    test_domain.register(Gauge)
+    test_domain.register(Shelf)
+    test_domain.register(Box)
+    test_domain.register(Rack)
+    test_domain.register(Bin)
+    test_domain.init(traverse=False)
+    return test_domain
+
+
+def _run_in_opposite_orders(test_domain, first, second):
+    """Run two Units of Work on two threads, one ``first`` then ``second``, one reversed.
+
+    Each Unit of Work enlists both providers, then waits for the other thread.
+    Between its two steps it waits for the other thread again, so each thread
+    has taken its first step before either takes its second. A broken wait
+    ends the thread before it commits.
+
+    Returns:
+        A ``True`` per Unit of Work that committed within 5 s.
+    """
+    both_enlisted = threading.Barrier(2)
+    both_took_one_step = threading.Barrier(2)
+    committed = []
+
+    def in_order(*steps):
+        def run():
+            with test_domain.domain_context(), UnitOfWork():
+                test_domain.repository_for(Counter).add(Counter())
+                test_domain.repository_for(Gauge).add(Gauge())
+                both_enlisted.wait(timeout=5)
+                steps[0]()
+                # Before the fix each thread holds one provider lock here,
+                # and the second step blocks on the other thread's lock.
+                both_took_one_step.wait(timeout=5)
+                steps[1]()
+            committed.append(True)
+
+        # A daemon thread, so a deadlock fails the test without hanging pytest.
+        return threading.Thread(target=run, daemon=True)
+
+    threads = [in_order(first, second), in_order(second, first)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=5)
+    return committed
+
+
+def test_early_flushes_of_two_providers_in_opposite_orders_do_not_deadlock(
+    two_providers,
+):
+    committed = _run_in_opposite_orders(
+        two_providers,
+        lambda: two_providers.repository_for(Counter)._dao.flush(),
+        lambda: two_providers.repository_for(Gauge)._dao.flush(),
+    )
+
+    assert committed == [True, True]
+
+
+def test_adds_with_has_many_children_to_two_providers_in_opposite_orders_commit(
+    two_providers,
+):
+    def add_shelf():
+        two_providers.repository_for(Shelf).add(
+            Shelf(name="shelf", boxes=[Box(label="box")])
+        )
+
+    def add_rack():
+        two_providers.repository_for(Rack).add(
+            Rack(name="rack", bins=[Bin(label="bin")])
+        )
+
+    committed = _run_in_opposite_orders(two_providers, add_shelf, add_rack)
+
+    assert committed == [True, True]
+    shelves = two_providers.repository_for(Shelf)._dao.query.all().items
+    racks = two_providers.repository_for(Rack)._dao.query.all().items
+    assert sorted(len(shelf.boxes) for shelf in shelves) == [1, 1]
+    assert sorted(len(rack.bins) for rack in racks) == [1, 1]
+
+
+def test_an_early_flush_lets_another_thread_commit_before_this_commit(test_domain):
+    identifier = _seed(test_domain)
+    other = _seed(test_domain)
+    repo = test_domain.repository_for(Counter)
+    counter = repo.get(identifier)
+
+    with UnitOfWork():
+        counter.value = 3
+        repo.add(counter)
+        repo._dao.flush()
+
+        assert _in_other_thread(test_domain, _set_value(test_domain, other, 4))
+
+    assert _live_value(test_domain, identifier) == 3
+    assert _live_value(test_domain, other) == 4
+
+
+def test_the_flush_for_an_auto_increment_key_lets_another_thread_commit(
+    test_domain,
+):
+    test_domain.register(Ticket)
+    test_domain.init(traverse=False)
+    identifier = _seed(test_domain)
+    ticket = Ticket(subject="first")
+
+    with UnitOfWork():
+        test_domain.repository_for(Ticket).add(ticket)
+
+        assert _in_other_thread(test_domain, _set_value(test_domain, identifier, 4))
+
+    assert ticket.ticket_no == 1
+    assert _live_value(test_domain, identifier) == 4
+
+
+def test_an_early_flush_of_a_stale_version_raises_and_holds_no_lock(test_domain):
+    identifier = _seed(test_domain)
+    other = _seed(test_domain)
+    repo = test_domain.repository_for(Counter)
+    loser = repo.get(identifier)
+
+    uow = UnitOfWork()
+    uow.start()
+    try:
+        loser.value = 2
+        repo.add(loser)
+        _in_other_thread(test_domain, _set_value(test_domain, identifier, 1))
+        with pytest.raises(ExpectedVersionError):
+            repo._dao.flush()
+
+        assert _in_other_thread(test_domain, _set_value(test_domain, other, 5))
+    finally:
+        uow.rollback()
+
+    assert _live_value(test_domain, identifier) == 1
+
+
+def test_a_commit_after_an_early_flush_refuses_a_newer_version_and_appends_no_event(
+    test_domain,
+):
+    test_domain.repository_for(User).add(User(id="u1", name="a"))
+    repo = test_domain.repository_for(User)
+
+    with pytest.raises(ExpectedVersionError):
+        with UnitOfWork():
+            user = repo.get("u1")
+            user.rename("b")
+            repo.add(user)
+            repo._dao.flush()
+
+            def rename_to_c():
+                newer = repo.get("u1")
+                newer.name = "c"
+                repo.add(newer)
+                return True
+
+            assert _in_other_thread(test_domain, rename_to_c)
+
+    assert repo.get("u1").name == "c"
+    assert [
+        m["data"]["name"]
+        for m in test_domain.event_store._adapter.get_all_messages()
+        if "name" in m["data"]
+    ] == []
+
+
+def test_an_early_flush_keeps_the_hold_an_earlier_flush_took(test_domain):
+    current = _seed(test_domain)
+    stale = _seed(test_domain)
+    other = _seed(test_domain)
+    repo = test_domain.repository_for(Counter)
+    counter = repo.get(current)
+    loser = repo.get(stale)
+
+    uow = UnitOfWork()
+    uow.start()
+    try:
+        counter.value = 3
+        repo.add(counter)
+        # Commits after this session took its copy of the store.
+        _in_other_thread(test_domain, _set_value(test_domain, stale, 1))
+        # The Unit of Work's flush before commit takes the hold.
+        uow._sessions["default"].flush()
+        repo._dao.flush()
+        assert _lock_is_held_elsewhere(uow._sessions["default"])
+
+        loser.value = 2
+        repo.add(loser)
+        with pytest.raises(ExpectedVersionError):
+            repo._dao.flush()
+        assert _lock_is_held_elsewhere(uow._sessions["default"])
+    finally:
+        uow.rollback()
+
+    assert _in_other_thread(test_domain, _set_value(test_domain, other, 4))
+    assert _live_value(test_domain, other) == 4

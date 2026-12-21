@@ -461,6 +461,27 @@ def test_an_event_raised_after_an_earlier_flush_counts(test_domain, members):
     assert _emails(test_domain, Member, "a@example.com") == ["committed first"]
 
 
+def test_an_early_flush_raises_for_a_lost_key_with_events(test_domain, members):
+    mine = Member(email="a@example.com", note="mine")
+    mine.register()
+
+    uow = UnitOfWork()
+    uow.start()
+    try:
+        dao = test_domain.repository_for(Member)._dao
+        assert dao.save_if_absent(mine) is mine
+        _outside_dao(test_domain, Member).save(
+            Member(email="a@example.com", note="committed first")
+        )
+        with pytest.raises(ExpectedVersionError, match="Unique key already taken"):
+            dao.flush()
+    finally:
+        uow.rollback()
+
+    assert len(_stored_events(test_domain, mine)) == 0
+    assert _emails(test_domain, Member, "a@example.com") == ["committed first"]
+
+
 def test_a_save_after_an_earlier_flush_still_writes_the_staged_row(
     test_domain, members
 ):

@@ -251,6 +251,7 @@ FORWARDED = [
     ("_get_session", "get_session", ()),
     ("_new_session", "new_session", ()),
     ("_flush", "flush", ("session",)),
+    ("_flush_early", "_flush_without_hold", ("session",)),
     ("_commit", "commit", ("session",)),
     ("_rollback", "rollback", ("session",)),
     ("_create_schema", "create_schema", ()),
@@ -282,6 +283,25 @@ class TestForwarding:
         assert calls == [args]
         assert result is (RESULT if member not in _RETURNS_NONE else None)
 
+    def test_an_early_flush_calls_flush_on_an_adapter_with_no_check_without_hold(
+        self, test_domain
+    ):
+        calls = []
+
+        class FlushingAdapter(RawFlagAdapter):
+            flags = DatabaseCapabilities.BASIC_STORAGE
+
+            def flush(self, session):
+                calls.append(session)
+
+        database = Database(
+            test_domain, "default", FlushingAdapter("default", test_domain, {})
+        )
+
+        database._flush_early("session")
+
+        assert calls == ["session"]
+
     def test_database_type_reads_the_adapter(self, test_domain):
         database = Database(test_domain, "default", _memory_adapter(test_domain))
 
@@ -297,6 +317,7 @@ class TestForwarding:
 _RETURNS_NONE = {
     "clear",
     "_flush",
+    "_flush_early",
     "_commit",
     "_rollback",
     "_create_schema",

@@ -421,15 +421,16 @@ class DAO:
         A caller flushes to write a parent row before the child rows that
         reference it. A caller also flushes so the database assigns an
         ``Auto(increment=True)`` key before the save copies it onto the
-        aggregate. On a provider whose sessions write at commit, the flush does
-        nothing.
+        aggregate. On the memory provider, the flush runs the checks of the
+        Unit of Work's flush before commit and takes no hold of the provider
+        lock.
 
         Raises:
             ExpectedVersionError: The flush hit an optimistic-concurrency
                 conflict.
         """
         with self.session_scope() as session:
-            self.provider._flush(session)
+            self.provider._flush_early(session)
 
     def track(self, entity: BaseEntity) -> BaseEntity:
         """Return the instance that a load by this DAO returns for ``entity``.
