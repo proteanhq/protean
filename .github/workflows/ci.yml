@@ -12,6 +12,8 @@ name: CI
 #   floor. A red run on main opens or updates the `ci-failure` issue.
 # - nightly.yml runs the full suite on every Python.
 # - docs.yml publishes the docs on every push to main.
+# - Every run builds the docs in strict mode in the `Docs lane`, and each
+#   `Python X Tests` leg fails when that build fails.
 # - A PR that changes only files under docs/, mkdocs.yml or changes/*.md runs
 #   the `Docs lane` in place of the test suite: the strict docs build and the
 #   tests that read those files. The required checks still report, and the
@@ -72,14 +74,15 @@ jobs:
             echo "docs-only=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # Runs on a docs-only PR in place of the test suite. The `Python X Tests`
-  # legs fail when it fails, so a broken page or a failing docs test still
-  # blocks the merge. The tests are every test file that names docs/,
-  # mkdocs.yml or changes/, or loads pages through tests/support/snippets.py,
-  # plus tests/docs. Adapter tests need services and stay in the full run.
+  # Builds the docs in strict mode on every run. A change to code can break the
+  # build too, because mkdocstrings renders docstrings from src/. The
+  # `Python X Tests` legs fail when this job fails, so a broken page blocks the
+  # merge. On a docs-only PR it also runs the docs tests in place of the test
+  # suite: every test file that names docs/, mkdocs.yml or changes/, or loads
+  # pages through tests/support/snippets.py, plus tests/docs. Adapter tests
+  # need services and stay in the full run.
   docs-lane:
     needs: changes
-    if: needs.changes.outputs.docs-only == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     name: Docs lane
@@ -105,6 +108,7 @@ jobs:
         run: uv run mkdocs build --strict
 
       - name: Run the tests that read the docs
+        if: needs.changes.outputs.docs-only == 'true'
         run: |
           {
             echo tests/docs
@@ -118,8 +122,8 @@ jobs:
 
   test:
     needs: [changes, docs-lane]
-    # The docs lane is skipped on every run but a docs-only PR, so the legs run
-    # whenever the change detection succeeded.
+    # The legs run when the docs lane failed too, so a code PR with a broken
+    # page still gets its test results.
     if: ${{ !cancelled() && needs.changes.result == 'success' }}
     runs-on: ubuntu-latest
     # GitHub reports a job that runs out of time as cancelled, which does not
@@ -157,16 +161,8 @@ jobs:
     name: ${{ matrix.full && 'Python 3.14 Full' || format('Python {0} Tests', matrix.python-version) }}
 
     steps:
-      # On a docs-only PR each leg reports the docs lane's result under its
-      # own required check name, and runs no tests.
-      - name: Docs lane result
-        if: needs.changes.outputs.docs-only == 'true'
-        env:
-          DOCS_LANE: ${{ needs.docs-lane.result }}
-        run: |
-          echo "Docs lane: $DOCS_LANE"
-          [ "$DOCS_LANE" = "success" ]
-
+      # On a docs-only PR each leg runs no tests, and the last step reports the
+      # docs lane's result under the leg's own required check name.
       - if: needs.changes.outputs.docs-only != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -180,6 +176,15 @@ jobs:
           resolution: ${{ matrix.resolution }}
           test-args: ${{ matrix.test-args }}
           coverage-artifact: ${{ matrix.coverage-artifact }}
+
+      # Runs after a test failure too, so the leg reports both results.
+      - name: Docs lane result
+        if: ${{ !cancelled() }}
+        env:
+          DOCS_LANE: ${{ needs.docs-lane.result }}
+        run: |
+          echo "Docs lane: $DOCS_LANE"
+          [ "$DOCS_LANE" = "success" ]
 
   # Picks the PR's adapter legs from tests/adapters.toml and the files the PR
   # changed: every `pr` adapter, plus each `touched` adapter whose paths changed.
