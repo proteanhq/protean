@@ -90,6 +90,21 @@ def _in_other_thread(test_domain, work):
     return result[0]
 
 
+def _lock_is_held_elsewhere(session):
+    """Return whether another thread finds ``session``'s provider lock taken."""
+    acquired = []
+
+    def probe():
+        acquired.append(session._db["lock"].acquire(blocking=False))
+        if acquired[0]:
+            session._db["lock"].release()
+
+    thread = threading.Thread(target=probe)
+    thread.start()
+    thread.join(timeout=10)
+    return acquired == [False]
+
+
 def _live_value(test_domain, identifier):
     return _in_other_thread(
         test_domain,
@@ -353,8 +368,9 @@ def _run_in_opposite_orders(test_domain, first, second):
     """Run two Units of Work on two threads, one ``first`` then ``second``, one reversed.
 
     Each Unit of Work enlists both providers, then waits for the other thread.
-    Between its two steps it waits up to 1 s for the other thread again, so
-    each thread has taken its first step before either takes its second.
+    Between its two steps it waits for the other thread again, so each thread
+    has taken its first step before either takes its second. A broken wait
+    ends the thread before it commits.
 
     Returns:
         A ``True`` per Unit of Work that committed within 5 s.
@@ -372,8 +388,7 @@ def _run_in_opposite_orders(test_domain, first, second):
                 steps[0]()
                 # Before the fix each thread holds one provider lock here,
                 # and the second step blocks on the other thread's lock.
-                with contextlib.suppress(threading.BrokenBarrierError):
-                    both_took_one_step.wait(timeout=1)
+                both_took_one_step.wait(timeout=5)
                 steps[1]()
             committed.append(True)
 
@@ -525,20 +540,15 @@ def test_an_early_flush_keeps_the_hold_an_earlier_flush_took(test_domain):
         # The Unit of Work's flush before commit takes the hold.
         uow._sessions["default"].flush()
         repo._dao.flush()
-        writer, result = _start_thread(test_domain, _set_value(test_domain, other, 4))
-        writer.join(timeout=0.5)
-        assert writer.is_alive()
+        assert _lock_is_held_elsewhere(uow._sessions["default"])
 
         loser.value = 2
         repo.add(loser)
         with pytest.raises(ExpectedVersionError):
             repo._dao.flush()
-        writer.join(timeout=0.5)
-        assert writer.is_alive()
-        assert result == []
+        assert _lock_is_held_elsewhere(uow._sessions["default"])
     finally:
         uow.rollback()
 
-    writer.join(timeout=10)
-    assert result == [True]
+    assert _in_other_thread(test_domain, _set_value(test_domain, other, 4))
     assert _live_value(test_domain, other) == 4

@@ -59,7 +59,9 @@ class _FlushesWithoutHold(Protocol):
     defines ``_flush_without_hold`` itself.
     """
 
-    def _flush_without_hold(self, session: SessionProtocol) -> None: ...
+    def _flush_without_hold(self, session: SessionProtocol) -> None:
+        """Run the flush checks on ``session`` and take no hold of the lock."""
+        ...  # pragma: no cover
 
 
 def owns(domain: "Domain", provider_name: str, element_cls: type[Any]) -> bool:
