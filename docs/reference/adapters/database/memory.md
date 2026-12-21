@@ -108,9 +108,12 @@ string.
 
 ## List lookups
 
-`any`, `overlap` and `contains` compare the items of a list field that declares
-its item type, such as `list[str]`. On a list with no item type, such as
-`List()` or `list[Any]`, they raise `NotImplementedError`, as they do on every
+`any`, `overlap` and `contains` compare the items of a list or set field that
+declares its item type, such as `list[str]`. `contains` takes a list and
+matches a field that holds every item in it. An empty list raises
+`IncorrectUsageError`. So does a value that is not a list, a tuple or an `F`
+column reference. On a list with no item type, such as `List()` or
+`list[Any]`, the three lookups raise `NotImplementedError`, as they do on every
 adapter.
 
 ## Limitations

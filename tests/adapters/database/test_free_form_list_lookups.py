@@ -145,7 +145,7 @@ class TestTypedListKeepsElementLookups:
 @pytest.mark.parametrize(
     ("domain", "value"),
     [
-        ("memory", "a"),
+        ("memory", ["a"]),
         pytest.param("postgresql", ["a"], marks=pytest.mark.postgresql),
     ],
     indirect=["domain"],

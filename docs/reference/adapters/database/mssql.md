@@ -60,9 +60,11 @@ iterating another.
 - :white_check_mark: **SCHEMA_MANAGEMENT**: Create and drop tables.
 - :white_check_mark: **CONNECTION_POOLING**: SQLAlchemy pool management.
 - :white_check_mark: **SCHEMA_MIGRATIONS**: Versioned migrations through Alembic.
-- :white_check_mark: **NATIVE_JSON** and **NATIVE_ARRAY**: `Dict` and `List`
-  fields are queryable. SQL Server has no `JSON` column type, so the provider
-  stores them through a JSON type backed by `NVARCHAR`.
+- :white_check_mark: **NATIVE_JSON** and **NATIVE_ARRAY**: The provider
+  declares both. SQL Server has no `JSON` or array column type, so the provider
+  stores `Dict`, `List` and `set` fields as JSON text in `NVARCHAR` columns.
+  `contains`, `any` and `overlap` on a list or set field raise
+  `NotImplementedError`.
 
 ## Indexes
 

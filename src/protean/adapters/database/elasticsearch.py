@@ -56,6 +56,7 @@ from protean.exceptions import (
     ConfigurationError,
     DatabaseError,
     ExpectedVersionError,
+    IncorrectUsageError,
     ObjectNotFoundError,
 )
 from protean.fields.association import _ReferenceField
@@ -66,6 +67,7 @@ from protean.fields.resolved import (
     _without_optional,
     enum_value_type,
     identity_value,
+    is_list_or_set_field,
     json_form,
 )
 from protean.infra.database import owns
@@ -265,6 +267,21 @@ def _needs_wildcard_subfield(field_obj: _Any) -> bool:
     return max_length is None or max_length > _KEYWORD_MAX_CHARS
 
 
+def _holds_text_items(field_obj: _Any) -> bool:
+    """Return whether a list or set field holds items stored as strings.
+
+    Such a field has no explicit mapping, so Elasticsearch maps a string item
+    as ``text`` with a ``keyword`` sub-field. A ``str``, ``uuid.UUID`` or
+    ``str`` Enum item is stored as a string.
+    """
+    if isinstance(field_obj, _ShadowField):
+        field_obj = field_obj.field_obj
+    if not is_list_or_set_field(field_obj):
+        return False
+    item_type = _without_optional(field_obj.content_type)
+    return item_type in (str, UUID) or enum_value_type(item_type) is str
+
+
 def _max_length(field_obj: ResolvedField) -> int | None:
     """Return the field's ``max_length``, or ``None`` when it declares none."""
     max_length = getattr(field_obj, "max_length", None)
@@ -408,6 +425,10 @@ class ElasticsearchModel(
     # The fields Protean builds as ``text`` with a ``wildcard`` sub-field.
     # ``ESDatabase.model_for`` sets it on each model class it builds.
     _wildcard_fields: typing.ClassVar[set[str]]
+    # The list and set fields whose ``contains`` reads the ``.keyword``
+    # sub-field of their string items.
+    # ``ESDatabase.model_for`` sets it on each model class it builds.
+    _text_item_fields: typing.ClassVar[set[str]]
 
     @classmethod
     @override
@@ -1167,6 +1188,21 @@ class ESDatabase(RegisterLookupMixin, DatabasePort):
         return keyword_fields | self._compute_wildcard_fields(entity_cls, custom_attrs)
 
     @staticmethod
+    def _compute_text_item_fields(
+        entity_cls: _Any, custom_attrs: dict[str, _Any] | None = None
+    ) -> set[str]:
+        """Return the list and set attributes whose string items Elasticsearch maps as ``text``.
+
+        A custom model maps the attributes it defines, so they are left out.
+        """
+        custom_attrs = custom_attrs or {}
+        return {
+            attr_name
+            for attr_name, field_obj in attributes(entity_cls).items()
+            if attr_name not in custom_attrs and _holds_text_items(field_obj)
+        }
+
+    @staticmethod
     def _compute_wildcard_fields(
         entity_cls: _Any, custom_attrs: dict[str, _Any] | None = None
     ) -> set[str]:
@@ -1277,6 +1313,11 @@ class ESDatabase(RegisterLookupMixin, DatabasePort):
                 entity_cls, custom_attrs=custom_attrs_snapshot
             )
             decorated_database_database_model_cls._keyword_fields = keyword_fields
+            decorated_database_database_model_cls._text_item_fields = (
+                self._compute_text_item_fields(
+                    entity_cls, custom_attrs=custom_attrs_snapshot
+                )
+            )
             decorated_database_database_model_cls._wildcard_fields = (
                 self._compute_wildcard_fields(
                     entity_cls, custom_attrs=custom_attrs_snapshot
@@ -1333,6 +1374,9 @@ class ESDatabase(RegisterLookupMixin, DatabasePort):
 
             keyword_fields = self._compute_keyword_fields(entity_cls)
             database_model_cls._keyword_fields = keyword_fields
+            database_model_cls._text_item_fields = self._compute_text_item_fields(
+                entity_cls
+            )
             database_model_cls._wildcard_fields = self._compute_wildcard_fields(
                 entity_cls
             )
@@ -1638,14 +1682,51 @@ class LessThanOrEqual(DefaultLookup):
 
 @ESDatabase.register_lookup
 class Contains(DefaultLookup):
-    """A case-sensitive ``wildcard`` query for values that contain the target."""
+    """A case-sensitive ``wildcard`` query for values that contain the target.
+
+    On a list or set field the target is a list, and the query has one
+    ``term`` filter per item, so it matches a document whose field holds every
+    item.
+
+    Raises:
+        IncorrectUsageError: The target on a list or set field is not a list
+            or a tuple.
+    """
 
     lookup_name = "contains"
 
+    def _is_list_source(self) -> bool:
+        meta = getattr(self.database_model_cls, "meta_", None)
+        if meta is None:
+            return False
+        source: str = self.process_source()
+        field_obj = attributes(meta.part_of).get(source.removesuffix(".keyword"))
+        if isinstance(field_obj, _ShadowField):
+            field_obj = field_obj.field_obj
+        return is_list_or_set_field(field_obj)
+
     @override
     def as_expression(self) -> _Any:
-        # A ``wildcard`` query matches case-sensitively on a keyword field.
         field_name = self._query_field()
+        if self._is_list_source():
+            # Only ``contains`` matches string items on the ``.keyword``
+            # sub-field. Other lookups and sorts read the field itself.
+            if field_name in getattr(self.database_model_cls, "_text_item_fields", ()):
+                field_name = f"{field_name}.keyword"
+            items = self.process_target()
+            if not isinstance(items, list):
+                # A scalar would be split into its characters.
+                raise IncorrectUsageError(
+                    f"`contains` on `{self.source}` takes a list, not {items!r}."
+                )
+            return query.Q(
+                "bool",
+                filter=[
+                    query.Q("term", **{field_name: json_form(item)}) for item in items
+                ],
+            )
+
+        # A ``wildcard`` query matches case-sensitively on a keyword field.
 
         return query.Q(
             "wildcard",
