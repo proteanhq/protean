@@ -111,10 +111,14 @@ def _user_row(built: Built, user_id: str = "u1") -> Any:
     return database._adapter._databases[built.user_cls.meta_.schema_name].get(user_id)
 
 
-def _stored_events(built: Built, user_id: str = "u1") -> list[Any]:
+def _stored_events(
+    built: Built, store: Built | None = None, user_id: str = "u1"
+) -> list[Any]:
+    """Read ``built``'s user stream from ``store``'s event store, by default its own."""
+    store = store or built
     stream = f"{built.user_cls.meta_.stream_category}-{user_id}"
-    with built.domain.domain_context():
-        return list(built.domain.event_store.read(stream))
+    with store.domain.domain_context():
+        return list(store.domain.event_store.read(stream))
 
 
 def _outbox_rows(built: Built) -> list[Any]:
@@ -171,7 +175,7 @@ class TestCommitUnderAnotherDomain:
             _commit_under(uow, b)
 
             assert _stored_events(a) == []
-            assert _stored_events(b) == []
+            assert _stored_events(a, store=b) == []
             uow.rollback()
 
     def test_no_outbox_holds_a_row(self, make_pair):
@@ -195,7 +199,7 @@ class TestCommitUnderAnotherDomain:
             assert _broker_messages(b, "s1") == []
             uow.rollback()
 
-    def test_no_sync_handler_runs(self, make_pair):
+    def test_sync_handler_runs_once_on_the_commit_under_own_context(self, make_pair):
         a, b = make_pair(sync=True)
         with a.domain.domain_context():
             uow = _start_with_renamed_user(a)
@@ -203,7 +207,11 @@ class TestCommitUnderAnotherDomain:
 
             assert a.handled == []
             assert b.handled == []
-            uow.rollback()
+
+            uow.commit()
+
+        assert a.handled == ["y"]
+        assert b.handled == []
 
     def test_commit_under_own_context_succeeds_after_the_raise(self, make_pair):
         a, b = make_pair()
@@ -323,7 +331,7 @@ class TestUnderOwnContext:
             uow.commit()
 
         assert [e.data["name"] for e in _stored_events(a)] == ["x", "y"]
-        assert _stored_events(b) == []
+        assert _stored_events(a, store=b) == []
 
     def test_outbox_commit_writes_the_row(self, make_pair):
         a, b = make_pair(outbox=True)
