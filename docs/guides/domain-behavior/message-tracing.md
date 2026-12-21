@@ -113,9 +113,9 @@ Protean maintains two distinct tracing layers:
 
 Both layers carry the `correlation_id`. It identifies the same business
 operation whether you're looking at Protean's domain metadata or a W3C trace.
-`causation_id`, however, is domain-layer only because Protean's message IDs
-(like `"myapp::order-abc123-0.1"`) are intentionally human-readable and cannot
-fit in W3C's 16-hex-char `parent_id` format.
+`causation_id` stays in the domain layer. It holds a Protean message ID, such
+as the event ID `"myapp::order-abc123-0.1"` or a command's 36-character UUID4.
+Neither format fits W3C's 16-hex-char `parent_id`.
 
 ## Using Trace IDs in the Test DSL
 

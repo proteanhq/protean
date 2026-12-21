@@ -82,9 +82,9 @@ The `correlation_id` is a flexible string, not strictly a UUID. It can be:
 This flexibility lets you integrate with existing infrastructure without
 reformatting IDs.
 
-The `causation_id` is always a Protean message ID (e.g.,
-`myapp::order-abc123-0.1`), which is intentionally human-readable for
-debugging.
+The `causation_id` holds the ID of the message that caused this one. An event
+ID names its stream and version (`myapp::order-abc123-0.1`). A command ID is a
+UUID4 (`3f2b8c1e-7d4a-4e6b-9c5f-1a2b3c4d5e6f`).
 
 ### Separation from W3C TraceParent
 
@@ -100,9 +100,9 @@ domain-level `correlation_id` and `causation_id` serve a different purpose:
 | **Required** | Always present | Optional integration |
 
 Both layers carry the `correlation_id`. It identifies the same operation. But
-you cannot store `causation_id` in `TraceParent.parent_id`, because Protean's
-message IDs are human-readable strings and `TraceParent.parent_id` takes a
-16-hex-char span ID.
+you cannot store `causation_id` in `TraceParent.parent_id`. A Protean message
+ID is a stream-based string or a 36-character UUID4, and
+`TraceParent.parent_id` takes a 16-hex-char span ID.
 
 ## Protean's Implementation
 
