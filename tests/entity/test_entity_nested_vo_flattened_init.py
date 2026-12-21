@@ -30,12 +30,23 @@ class Mall(Aggregate):
     shops = HasMany(Shop)
 
 
+class Node(ValueObject):
+    name: str = field(default="", min_length=0)
+    child = ValueObjectField("Node")
+
+
+class Tree(Aggregate):
+    root = ValueObjectField(Node)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Location)
     test_domain.register(Address)
     test_domain.register(Mall)
     test_domain.register(Shop)
+    test_domain.register(Node)
+    test_domain.register(Tree)
     test_domain.init(traverse=False)
 
 
@@ -77,3 +88,10 @@ def test_two_level_flattened_argument_is_rejected():
     assert exc.value.messages == {
         "address_location_latitude": ["Pass address=Address(...) instead"]
     }
+
+
+def test_flattened_argument_of_a_value_object_that_embeds_itself_raises():
+    with pytest.raises(ValidationError) as exc:
+        Tree(root_child_name="leaf")
+
+    assert exc.value.messages == {"root_child_name": ["Pass root=Node(...) instead"]}

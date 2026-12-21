@@ -284,34 +284,34 @@ def stored_columns(field_obj: Any) -> dict[str, _ShadowField]:
     return cached[1]
 
 
-def flattened_names(field_obj: Any) -> set[str]:
-    """Return every flattened name of an embedded value object field.
+def is_flattened_name(field_obj: Any, name: str) -> bool:
+    """Return whether ``name`` is a flattened name of an embedded value object field.
 
-    The names are the field's stored column names. A column that holds a
-    nested value object adds ``<column>_<nested field>`` for each field of the
-    nested value object, at every depth.
+    The flattened names are the field's stored column names. A column that
+    holds a nested value object adds ``<column>_<nested field>`` for each field
+    of the nested value object, at every depth.
     """
-    names: set[str] = set()
-    for column in stored_columns(field_obj).values():
-        assert column.attribute_name is not None
-        names.add(column.attribute_name)
-        nested_cls = embedded_value_object_cls(column.field_obj)
-        if nested_cls is not None:
-            names |= _nested_flattened_names(nested_cls, column.attribute_name)
-    return names
+    return any(
+        _names_column(column.attribute_name, column.field_obj, name)
+        for column in stored_columns(field_obj).values()
+        if column.attribute_name is not None
+    )
 
 
-def _nested_flattened_names(
-    value_object_cls: "type[BaseValueObject]", prefix: str
-) -> set[str]:
-    names: set[str] = set()
-    for inner_name, inner_obj in declared_fields(value_object_cls).items():
-        name = f"{prefix}_{inner_name}"
-        names.add(name)
-        nested_cls = embedded_value_object_cls(inner_obj)
-        if nested_cls is not None:
-            names |= _nested_flattened_names(nested_cls, name)
-    return names
+def _names_column(prefix: str, field_obj: Any, name: str) -> bool:
+    # The walk follows only the prefixes of ``name``, so it ends on a value
+    # object that embeds itself.
+    if name == prefix:
+        return True
+    if not name.startswith(f"{prefix}_"):
+        return False
+    nested_cls = embedded_value_object_cls(field_obj)
+    if nested_cls is None:
+        return False
+    return any(
+        _names_column(f"{prefix}_{inner_name}", inner_obj, name)
+        for inner_name, inner_obj in declared_fields(nested_cls).items()
+    )
 
 
 class ValueObjectFromEntity(ValueObject):

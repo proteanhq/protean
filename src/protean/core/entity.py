@@ -62,7 +62,7 @@ from protean.fields.child import (
     frozen_text,
     same_target,
 )
-from protean.fields.embedded import embedded_value_object_cls, flattened_names
+from protean.fields.embedded import embedded_value_object_cls, is_flattened_name
 from protean.fields.legal_types import check_annotations_beside
 from protean.fields.resolved import (
     ResolvedField,
@@ -1575,7 +1575,7 @@ def _flattened_value_object_field(element_cls: type[Any], name: str) -> str | No
     ):
         return None
     for field_name, field_obj in value_object_fields(element_cls).items():
-        if name in flattened_names(field_obj):
+        if is_flattened_name(field_obj, name):
             return field_name
     return None
 
