@@ -95,6 +95,14 @@ truth for setting initial state. The same handler runs during both live
 creation and event replay. See the [Event Sourcing
 pathway](../pathways/event-sourcing.md) for a complete walkthrough.
 
+A `timestamp(on=...)` field on an event-sourced aggregate or its entities
+takes its value from the applied event's `headers.time`. Protean sets it
+while each `@apply` method runs, so a replay restores the same times. The
+constructor refuses a time value, and only an `@apply` method may assign one.
+A read of a time field before the first event raises `IncorrectUsageError`.
+See [timestamp](../../reference/fields/simple-fields.md#timestamp) for the
+full rules.
+
 ## Inheritance
 
 Often, you may want to have common attributes across aggregates in your domain.

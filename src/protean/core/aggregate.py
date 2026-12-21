@@ -27,7 +27,7 @@ from protean.core.entity import (
     _restore_entities,
     _snapshot_entity,
     _snapshot_entity_trees,
-    applying_aggregate,
+    applying,
 )
 from protean.core.event import BaseEvent
 from protean.core.index import reject_raw_indexes
@@ -515,6 +515,11 @@ class BaseAggregate(BaseEntity):
 
         ``applying_aggregate`` holds this aggregate while the handlers run, and
         gets its previous value back when they return or raise.
+
+        Before the handlers run, each ``on="save"`` field takes the event's
+        ``headers.time``, and each ``on="create"`` field that holds no value
+        takes it too. A handler may assign either field from the event, and
+        its value stays.
         """
         event_name = fqn(event.__class__)
 
@@ -524,12 +529,19 @@ class BaseAggregate(BaseEntity):
                 f"in `{self.__class__.__name__}`"
             )
 
-        token = applying_aggregate.set(self)
-        try:
+        time = event._metadata.headers.time
+        if time is not None:
+            # A direct write skips the time-role refusal. The ``atomic_change``
+            # block around a live write restores ``__dict__`` when a check fails.
+            for name in time_role_fields(type(self), "save"):
+                self.__dict__[name] = time
+            for name in time_role_fields(type(self), "create"):
+                if self.__dict__.get(name) is None:
+                    self.__dict__[name] = time
+
+        with applying(self, time):
             for fn in self._projections[event_name]:
                 fn(self, event)
-        finally:
-            applying_aggregate.reset(token)
 
     def _apply(self, event: Any) -> None:
         """Apply ``event`` during replay and increment ``_version`` by one.

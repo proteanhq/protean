@@ -1574,8 +1574,17 @@ def timestamp(
     projection, Protean sets each ``on="save"`` field to the clock time. A
     save with ``apply_hooks=False`` skips it. Aggregate enrichers run after
     it, so an enricher may set the field. A process manager fills both roles
-    when it starts and refreshes ``on="save"`` at each transition. On an
-    event-sourced aggregate and its entities, Protean sets no value.
+    when it starts and refreshes ``on="save"`` at each transition.
+
+    On an event-sourced aggregate and its entities, the time comes from the
+    applied event's ``headers.time``, so a replay restores the same values.
+    Before the ``@apply`` method runs, Protean sets the aggregate's
+    ``on="save"`` fields and its unset ``on="create"`` fields. A child added
+    inside the method takes the same time. A child whose field the method
+    assigns takes the time in its ``on="save"`` fields, unless the method
+    assigns them. The constructor refuses a time-role value, an assignment
+    outside an ``@apply`` method raises, and a read before the first event
+    raises.
 
     ``on`` is required. The other keywords are those of
     [`field()`][protean.fields.spec.field], with the same meaning.
@@ -4003,6 +4012,29 @@ def refuse_init_false(cls: type, kwargs: Mapping[str, Any]) -> None:
         )
 
 
+def refuse_time_role_values(cls: type, kwargs: Mapping[str, Any]) -> None:
+    """Raise when ``kwargs`` names a time-role field of ``cls``, with any value or ``None``.
+
+    An event-sourced aggregate and its entities call it, because an
+    ``@apply`` method sets their time roles. The check ignores
+    ``rebuilding()``, so a caller that honours the flag checks
+    ``is_rebuilding()`` first.
+
+    Raises:
+        TypeError: A key in ``kwargs`` is a time-role field of ``cls``.
+    """
+    refused = [name for name in time_role_fields(cls) if name in kwargs]
+    if refused:
+        names = ", ".join(f"`{name}`" for name in refused)
+        noun, pronoun = ("fields", "them") if len(refused) > 1 else ("field", "it")
+        raise TypeError(
+            f"{cls.__name__}() got the time {noun} {names}. An event sets "
+            f"the time fields of an event-sourced aggregate and its entities, "
+            f"so the constructor does not take {pronoun}. Assign {pronoun} "
+            f"inside an `@apply` method."
+        )
+
+
 def fill_time_roles(cls: type, kwargs: dict[str, Any]) -> None:
     """Set each time-role field of ``cls`` that ``kwargs`` leaves out to the clock time.
 
@@ -4024,9 +4056,7 @@ def fill_time_roles(cls: type, kwargs: dict[str, Any]) -> None:
 def drop_unset_time_roles(cls: type, kwargs: dict[str, Any]) -> None:
     """Remove each time-role key of ``cls`` whose value in ``kwargs`` is ``None``.
 
-    The field then starts unset, as when the caller leaves it out. An
-    event-sourced aggregate holds an unset time role as ``None``, so its
-    ``to_dict()``, its snapshot and its rebuild carry ``None``.
+    The field then starts unset, as when the caller leaves it out.
     """
     for name in time_role_fields(cls):
         if name in kwargs and kwargs[name] is None:

@@ -1,6 +1,7 @@
 """The entity base class, its factory, and the ``invariant`` decorators."""
 
 import copy
+import datetime
 import functools
 import inspect
 import logging
@@ -9,6 +10,8 @@ from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from enum import Enum
 from functools import partial
 from typing import (
@@ -77,7 +80,9 @@ from protean.fields.spec import (
     rebuilding,
     refuse_field_call_on_descriptor,
     refuse_init_false,
+    refuse_time_role_values,
     resolve_fieldspecs,
+    time_role_fields,
 )
 from protean.fields.tempdata import AssociationCache, HasManyChanges, HasOneChanges
 from protean.fields.tracked import bind, bind_fields, is_tracked
@@ -141,6 +146,39 @@ applying_aggregate: ContextVar[Any | None] = ContextVar(
     "applying_aggregate", default=None
 )
 
+
+@dataclass
+class _ApplyRun:
+    """The ``@apply`` handler run in progress, set beside ``applying_aggregate``."""
+
+    # ``headers.time`` of the event the handlers apply, or ``None`` when the
+    # event carries no time.
+    time: datetime.datetime | None
+    # The children whose ``on="save"`` fields this run has set, or that the
+    # handler has assigned, keyed by ``id()``. Holding each child keeps its
+    # ``id()`` from going to another object during the run.
+    stamped: dict[int, Any] = dataclass_field(default_factory=dict)
+
+
+_apply_run: ContextVar[_ApplyRun | None] = ContextVar("_apply_run", default=None)
+
+
+@contextmanager
+def applying(aggregate: Any, time: datetime.datetime | None) -> Iterator[None]:
+    """Mark the ``@apply`` handlers of ``aggregate`` as running for an event raised at ``time``.
+
+    ``applying_aggregate`` and the run's event time get their earlier values
+    back when the block exits, also when it raises.
+    """
+    token = applying_aggregate.set(aggregate)
+    run_token = _apply_run.set(_ApplyRun(time))
+    try:
+        yield
+    finally:
+        _apply_run.reset(run_token)
+        applying_aggregate.reset(token)
+
+
 # The element and field name the save path fills: an ``auto_now_add`` stamp on
 # create, or a store-generated ``Auto(increment=True)`` value.
 # ``refuse_frozen_assignment`` lets that one write through.
@@ -169,6 +207,44 @@ _DESCRIPTOR_TYPES = (
     _ReferenceField,
     _ShadowField,
 )
+
+
+class _TimeRoleValue:
+    """Read a time-role field, and refuse a read while it holds no value on an event-sourced aggregate or its entities.
+
+    ``IncorrectUsageError`` keeps ``getattr(order, "placed_at", None)`` and
+    ``hasattr`` from hiding the missing value, as ``AttributeError`` would.
+    Protean's own copies of the state read ``__dict__`` and never raise.
+    """
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def __get__(self, instance: Any, owner: type | None = None) -> Any:
+        if instance is None:
+            # Pydantic takes a class attribute that a subclass inherits for
+            # the field's default, so the class shows no attribute.
+            raise AttributeError(self.name)
+        try:
+            value = instance.__dict__[self.name]
+        except KeyError:
+            raise AttributeError(self.name) from None
+        if value is None and _in_event_sourced_cluster(type(instance)):
+            raise IncorrectUsageError(
+                f"`{type(instance).__name__}.{self.name}` holds no value yet. "
+                f"An `@apply` method sets the time fields of an event-sourced "
+                f"aggregate from its events."
+            )
+        return value
+
+    def __set__(self, instance: Any, value: Any) -> None:
+        instance.__dict__[self.name] = value
+
+    def __delete__(self, instance: Any) -> None:
+        try:
+            del instance.__dict__[self.name]
+        except KeyError:
+            raise AttributeError(self.name) from None
 
 
 class _EntitySnapshot(NamedTuple):
@@ -605,6 +681,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         setattr(cls, _FIELDS, fields_dict)
 
+        for name in time_role_fields(cls):
+            setattr(cls, name, _TimeRoleValue(name))
+
         if not cls.meta_.abstract:
             cls.__track_id_field()
 
@@ -648,11 +727,14 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
             _refuse_positional(type(self))
+        event_sourced = _in_event_sourced_cluster(type(self))
         if not is_rebuilding():
+            # A time role with ``init=False`` gets the ``@apply`` message, so
+            # this check runs first.
+            if event_sourced:
+                refuse_time_role_values(type(self), kwargs)
             refuse_init_false(type(self), kwargs)
-        if _in_event_sourced_cluster(type(self)):
-            drop_unset_time_roles(type(self), kwargs)
-        else:
+        if not event_sourced:
             fill_time_roles(type(self), kwargs)
         owner = kwargs.pop("_owner", None)
         root = kwargs.pop("_root", None)
@@ -899,7 +981,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ``from_events`` replay, and during construction.
         """
         check_status_assignment(
-            self, field_name, getattr(self, field_name, None), new_value
+            self, field_name, self.__dict__.get(field_name), new_value
         )
 
     def can_transition_to(self, field_name: str, target_value: Any) -> bool:
@@ -1024,7 +1106,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             return
 
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
+            refuse_time_role_assignment(self, name)
             refuse_frozen_assignment(self, name)
+            _note_apply_assignment(self, name)
             if (
                 is_tracked(value)
                 and value._take_write_back()
@@ -1086,6 +1170,23 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 if item is not None:
                     item._set_root_and_owner(root, self)
 
+    def _stamp_added(self) -> None:
+        """Set this entity's time roles when an ``@apply`` handler adds it to its parent.
+
+        ``HasMany.add`` and the ``HasOne`` assignment call it. ``on="create"``
+        takes the event time while it holds no value, and ``on="save"`` takes
+        it unless the handler assigned it in this run. Outside an ``@apply``
+        handler of the entity's aggregate, nothing changes.
+        """
+        run = _apply_run.get()
+        if run is None or not _applying_to(self):
+            return
+        if run.time is not None:
+            for name in time_role_fields(type(self), "create"):
+                if self.__dict__.get(name) is None:
+                    self.__dict__[name] = run.time
+        _stamp_save_roles(self, run)
+
     def raise_(self, event: Any) -> None:
         """Raise an event in the aggregate cluster.
 
@@ -1126,11 +1227,18 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         ``None``.
         """
         result: dict[str, Any] = {}
+        time_roles = set(time_role_fields(type(self)))
         for fname, field_obj in getattr(self, _FIELDS, {}).items():
             if isinstance(field_obj, Reference):
                 continue
 
-            value = getattr(self, fname, None)
+            # A time role of an event-sourced aggregate holds ``None`` before
+            # its first event, and a read through the field would raise.
+            value = (
+                self.__dict__.get(fname)
+                if fname in time_roles
+                else getattr(self, fname, None)
+            )
 
             if isinstance(field_obj, ValueObject):
                 # ``as_dict`` returns ``None`` only when the value object is
@@ -1157,7 +1265,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         A ``None`` on an identifier or unique field is dropped, so an
         auto-generated identity field gets its default and passes validation.
         A ``None`` on a ``timestamp`` field is dropped, so the entity fills it
-        from the domain clock. An explicit ``None`` on any other field is kept.
+        from the domain clock. On an event-sourced aggregate, the event whose
+        ``@apply`` handler adds the entity fills it. An explicit ``None`` on any other field is kept.
         The entity takes the value object's value for an ``init=False`` field.
         """
         data = vo.to_dict()
@@ -2136,6 +2245,75 @@ def refuse_frozen_assignment(element: Any, field_name: str) -> None:
     if text is None:
         text = "is frozen and cannot be changed"
     raise ValidationError({field_name: [text]})
+
+
+def refuse_time_role_assignment(element: Any, field_name: str) -> None:
+    """Raise ``IncorrectUsageError`` when ``field_name`` is a time role set outside an ``@apply`` handler.
+
+    The rule covers an event-sourced aggregate and its entities. The caller
+    runs it before ``refuse_frozen_assignment``, so the field keeps its value.
+    """
+    spec = getattr(type(element), "__protean_field_meta__", {}).get(field_name)
+    if spec is None or spec.time_role is None:
+        return
+    if not _in_event_sourced_cluster(type(element)) or _applying_to(element):
+        return
+    raise IncorrectUsageError(
+        f"`{type(element).__name__}.{field_name}` is a time field of an "
+        f"event-sourced aggregate, so only an `@apply` method may assign it."
+    )
+
+
+def _stamp_save_roles(element: Any, run: _ApplyRun) -> None:
+    """Set the ``on="save"`` fields of ``element`` to the run's event time, once per run."""
+    if id(element) in run.stamped:
+        return
+    run.stamped[id(element)] = element
+    if run.time is None:
+        return
+    # A direct write skips the time-role refusal. The ``atomic_change`` block
+    # around the handler restores ``__dict__`` when a check fails.
+    for name in time_role_fields(type(element), "save"):
+        element.__dict__[name] = run.time
+
+
+def _note_apply_assignment(element: Any, field_name: str) -> None:
+    """Move a child's ``on="save"`` fields to the event time when an ``@apply`` handler assigns one of its fields.
+
+    The handler's own assignment to an ``on="save"`` field wins, before or
+    after it assigns another field. The aggregate takes its times before the
+    handler runs, so it is left out.
+    """
+    run = _apply_run.get()
+    if run is None or element is applying_aggregate.get() or not _applying_to(element):
+        return
+    spec = getattr(type(element), "__protean_field_meta__", {}).get(field_name)
+    role = spec.time_role if spec is not None else None
+    if role == "save":
+        run.stamped[id(element)] = element
+    elif role is None:
+        _stamp_save_roles(element, run)
+
+
+def unset_time_roles(entity: Any) -> list[str]:
+    """Return the time-role fields that hold no value on ``entity`` and on each child loaded below it.
+
+    A child's field is named by its path from ``entity``, such as
+    ``items.added_at``. Only values already in the fields cache are walked,
+    so the call never loads from the database.
+    """
+    unset = [
+        name
+        for name in time_role_fields(type(entity))
+        if entity.__dict__.get(name) is None
+    ]
+    cache = entity._state.fields_cache
+    for name in association_fields(entity):
+        loaded = cache.get(name)
+        for child in loaded if isinstance(loaded, list) else [loaded]:
+            if isinstance(child, BaseEntity):
+                unset.extend(f"{name}.{path}" for path in unset_time_roles(child))
+    return list(dict.fromkeys(unset))
 
 
 def _applying_to(element: Any) -> bool:

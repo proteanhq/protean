@@ -437,7 +437,7 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
                 # in the event store, so an empty cache means it has no children.
                 root = getattr(instance, "_root", None) or instance
                 if getattr(getattr(root, "meta_", None), "is_event_sourced", False):
-                    reference_obj = []
+                    reference_obj = [] if isinstance(self, HasMany) else None
                     self.set_cached_value(instance, reference_obj)
                 else:
                     id_fld = id_field(instance)
@@ -512,7 +512,9 @@ class HasOne(Association):
     the parent changed. Assigning an unsaved child back keeps its pending ``ADDED``.
 
     The save that deletes a removed child also deletes the entities stored under
-    it. The aggregate checks its invariants after the assignment.
+    it. The aggregate checks its invariants after the assignment. Inside an
+    ``@apply`` method of an event-sourced aggregate, an assigned child takes the
+    event's time in its time-role fields.
 
     Args:
         to_cls: The target entity class, or its name.
@@ -544,6 +546,7 @@ class HasOne(Association):
 
         if value is not None:
             _link_has_one_child(self, instance, value)
+            value._stamp_added()
 
         assert self.field_name is not None
         current_value = getattr(instance, self.field_name)
@@ -626,7 +629,8 @@ class HasMany(Association):
         updated. The repository reads this record to decide what to persist. Each
         child's link field takes the parent's identity. An empty list removes every
         current child. The aggregate checks its invariants before and after the
-        change.
+        change. Inside an ``@apply`` method of an event-sourced aggregate, each
+        added child takes the event's time in its time-role fields.
 
         Args:
             instance: The parent entity.
@@ -666,6 +670,7 @@ class HasMany(Association):
                 # When one item is added twice, the cache keeps the last one.
                 cache.added[identity] = item
                 _link_has_many_child(self, instance, item, instance_id_name)
+                item._stamp_added()
                 new_data.append(item)
             elif (
                 identity in current_value_ids

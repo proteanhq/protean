@@ -8,6 +8,7 @@ from collections.abc import Iterator, Mapping
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from protean.core.entity import unset_time_roles
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -131,6 +132,24 @@ def _log_snapshot_discarded(
     )
 
 
+def _rebuild_snapshot(
+    part_of: type[BaseAggregate], data: Mapping[str, Any]
+) -> BaseAggregate:
+    """Build the aggregate a stored snapshot holds.
+
+    Raises:
+        ValidationError: The data no longer validates, or it holds no value
+            for a time field of the aggregate or of a child entity.
+    """
+    aggregate = part_of._rebuild_from_values(**data)
+    unset = unset_time_roles(aggregate)
+    if unset:
+        raise ValidationError(
+            {name: ["has no value in the snapshot"] for name in unset}
+        )
+    return aggregate
+
+
 def _aggregate_from_snapshot(
     service: EventStore,
     part_of: type[BaseAggregate],
@@ -155,7 +174,7 @@ def _aggregate_from_snapshot(
         return None
 
     try:
-        aggregate = part_of._rebuild_from_values(**snapshot_data)
+        aggregate = _rebuild_snapshot(part_of, snapshot_data)
     except ValidationError as exc:
         _log_snapshot_discarded(part_of, identifier, exc)
         return None
@@ -742,9 +761,7 @@ class EventStore:
 
         if snapshot_message:
             try:
-                aggregate = part_of._rebuild_from_values(
-                    **(snapshot_message["data"] or {})
-                )
+                aggregate = _rebuild_snapshot(part_of, snapshot_message["data"] or {})
             except ValidationError as exc:
                 # The snapshot predates the current schema (a field was
                 # renamed, removed, or newly required), so it no longer
