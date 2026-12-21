@@ -51,7 +51,9 @@ def build_from_dict[T](cls: type[T], data: object) -> T:
     Raises:
         TypeError: ``data`` is not a dict.
         ValidationError: A key is refused, a nested object fails to build, or
-            the constructor raises. One error holds every failure.
+            the constructor raises. One error holds every refused key and
+            every failed field check. The outer class runs no ``post``
+            invariant once a key or a nested build has failed.
     """
     _ensure_from_dict_input(cls, data)
     assert isinstance(data, dict)  # for the type checker, after the check above
