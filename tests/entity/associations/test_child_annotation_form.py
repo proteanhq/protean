@@ -783,6 +783,40 @@ class TestQuotedTargetRefusals:
         assert "lines" in str(exc.value)
         assert "unique" in str(exc.value)
 
+    def test_a_quoted_aggregate_in_a_field_call_raises_at_domain_init(
+        self, test_domain
+    ):
+        @test_domain.aggregate
+        class Basket(Aggregate):
+            store: "Store | None" = field(default=None)
+
+        @test_domain.aggregate
+        class Store(Aggregate):
+            name: str
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "Field `store` of `Basket`" in str(exc.value)
+        assert "only by its identifier" in str(exc.value)
+
+    def test_a_quoted_entity_on_a_command_builds_no_child_field(self, test_domain):
+        @test_domain.aggregate
+        class Basket(Aggregate):
+            lines: list["Line"] = field(default_factory=list)
+
+        @test_domain.command(part_of=Basket)
+        class AddLine(BaseCommand):
+            line: "Line | None" = None
+
+        @test_domain.entity(part_of=Basket)
+        class Line(Entity):
+            sku: str
+
+        test_domain.init(traverse=False)
+
+        assert not isinstance(fields(AddLine)["line"], (HasMany, HasOne))
+
     def test_via_with_transitions_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
 

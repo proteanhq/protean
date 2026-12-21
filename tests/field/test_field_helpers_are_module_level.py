@@ -22,7 +22,6 @@ HELPERS = {
         "_record_has_one_change",
         "_link_has_many_child",
         "_replace_by_identity",
-        "_remove_child_associations",
     ],
     base: ["_load_empty_value", "_check_choices"],
     containers: ["_list_element_type"],

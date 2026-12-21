@@ -616,3 +616,73 @@ def test_min_length_one_names_one_item(test_domain):
         order_cls(items=[])
 
     assert exc.value.messages["items"] == ["should have at least 1 item"]
+
+
+class TestRefusedDeclarations:
+    @pytest.mark.parametrize(
+        ("annotation", "declaration", "text"),
+        [
+            (list[OrderItem], field(default_factory=tuple), "default factory"),
+            (Shipment | None, field(default_factory=list), "other than `None`"),
+            (Shipment, None, "does not accept `None`"),
+            (list[OrderItem], field(min_length=-1), "whole number"),
+            (list[OrderItem], field(min_length=3, max_length=2), "no list fits"),
+            (list[OrderItem], field(min_length=1, validators=["x"]), "not callable"),
+            (
+                list[OrderItem],
+                field(min_length=1, error_messages={"min_length": 1}),
+                "A text is a string",
+            ),
+        ],
+        ids=[
+            "list_factory",
+            "single_factory",
+            "none_default_on_required_annotation",
+            "negative_count",
+            "min_above_max",
+            "validator_not_callable",
+            "error_message_not_a_string",
+        ],
+    )
+    def test_the_declaration_raises(self, annotation, declaration, text):
+        with pytest.raises(IncorrectUsageError) as exc:
+            type(
+                "Order",
+                (Aggregate,),
+                {
+                    "__annotations__": {"items": annotation},
+                    "items": declaration,
+                    "__module__": __name__,
+                },
+            )
+
+        assert "items" in str(exc.value)
+        assert text in str(exc.value)
+
+
+class TestValidatorErrors:
+    @pytest.mark.parametrize(
+        ("messages", "expected"),
+        [
+            ({"items": ["Too many gifts"]}, ["Too many gifts"]),
+            (["Too many gifts"], ["Too many gifts"]),
+            ("Too many gifts", ["Too many gifts"]),
+        ],
+        ids=["dict", "list", "text"],
+    )
+    def test_a_validation_error_from_a_validator_keys_its_text_by_the_field(
+        self, test_domain, messages, expected
+    ):
+        def refuse(items):
+            if items:
+                raise ValidationError(messages)
+
+        order_cls = declare_order(
+            test_domain,
+            items=(list[OrderItem], field(default_factory=list, validators=[refuse])),
+        )
+
+        with pytest.raises(ValidationError) as exc:
+            order_cls(items=[OrderItem(sku="A-1")])
+
+        assert exc.value.messages["items"] == expected

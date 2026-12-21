@@ -634,8 +634,8 @@ def check_child_clashes(owner: type, name: str, descriptor: Association) -> None
             the parent object.
     """
     child = descriptor.to_cls
-    if isinstance(child, str):
-        return
+    # Each caller passes a field whose child class is resolved.
+    assert not isinstance(child, str)
     link = link_name(owner, descriptor)
     parent_object = underscore(owner.__name__)
     if link == parent_object:

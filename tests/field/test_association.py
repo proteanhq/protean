@@ -354,29 +354,33 @@ class TestHasOneSetContract:
         assert cache.old_value is None
         assert blog.meta is stored
 
-    def test_removing_a_child_removes_the_entities_linked_under_it(
-        self, library_domain
-    ):
-        librarian = Librarian(name="Jane", desk=Desk(floor=2))
+    def test_removing_a_child_keeps_the_entities_linked_under_it(self, library_domain):
+        desk = Desk(floor=2)
+        librarian = Librarian(name="Jane", desk=desk)
         library = Library(name="City", librarian=librarian)
 
-        librarian.desk.state_.mark_saved()
+        desk.state_.mark_saved()
 
         library.librarian = None
 
-        assert librarian.desk is None
-        assert librarian._temp_cache["desk"].change == "DELETED"
+        assert librarian.desk is desk
+        assert library._temp_cache["librarian"].change is None
 
-    def test_removing_an_unsaved_child_removes_the_entities_linked_under_it(
+    def test_removing_a_stored_child_records_it_for_delete_with_its_entities(
         self, library_domain
     ):
-        librarian = Librarian(name="Jane", desk=Desk(floor=2))
+        desk = Desk(floor=2)
+        librarian = Librarian(name="Jane", desk=desk)
         library = Library(name="City", librarian=librarian)
+
+        librarian.state_.mark_saved()
 
         library.librarian = None
 
-        assert librarian.desk is None
-        assert librarian._temp_cache["desk"].change is None
+        cache = library._temp_cache["librarian"]
+        assert cache.change == "DELETED"
+        assert cache.old_value is librarian
+        assert cache.old_value.desk is desk
 
 
 class TestHasManyAddContract:

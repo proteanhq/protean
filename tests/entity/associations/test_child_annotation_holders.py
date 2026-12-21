@@ -593,6 +593,14 @@ class TestExtraLinks:
 
         assert worker.person is None
 
+    def test_deleting_an_extra_link_drops_the_parent(self, person_cls):
+        worker = worker_of(person_cls)(name="Ida")
+        person_cls(backup=worker)
+
+        del worker.backup_id
+
+        assert worker.person is None
+
     def test_changing_an_extra_link_reads_the_new_parent(self, test_domain, person_cls):
         repo = test_domain.repository_for(person_cls)
         other = person_cls()
