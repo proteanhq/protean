@@ -94,7 +94,8 @@ The trace context flows through all message construction paths:
 | Event handler processes new command | Inherited from event | Event's `headers.id` |
 
 Protean passes the IDs on through its global context (`g.message_in_context`),
-which Protean sets to the handled message before it invokes each handler.
+which Protean sets to the handled command or event before it invokes each
+command handler or event handler.
 Both IDs follow the table in synchronous and asynchronous processing modes.
 
 ## Relationship to W3C TraceParent

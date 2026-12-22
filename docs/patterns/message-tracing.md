@@ -32,8 +32,8 @@ Attach two identifiers to every command and event:
 
 - **`causation_id`**: Points to the immediate parent. When a command handler
   raises an event, the event's `causation_id` is the command's message ID.
-  When an event handler dispatches a new command during asynchronous
-  processing, the command's `causation_id` is the event's message ID.
+  When an event handler dispatches a new command, the command's
+  `causation_id` is the event's message ID.
 
 Together, the two identifiers form a **causation tree**:
 

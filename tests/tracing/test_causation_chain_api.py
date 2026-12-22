@@ -261,9 +261,9 @@ class TestTraceEffects:
             store.trace_effects("nonexistent-message-id")
 
 
-# In the sync path, `UoW.commit()` fires the event handlers while
-# `g.message_in_context` still holds the root command. The chained command's
-# causation ID is then the root command's ID, as for the root command's events.
+# In the sync path, each event handler runs with its event as
+# `g.message_in_context`. The chained command's causation ID is then the
+# event's ID, and the root command's effects reach it through the event.
 class TestTraceEffectsWithChain:
     @pytest.fixture(autouse=True)
     def register_event_handler(self, test_domain):
