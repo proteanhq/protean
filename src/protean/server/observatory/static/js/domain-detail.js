@@ -242,6 +242,14 @@ var DomainDetail = (function () {
   }
 
   /**
+   * Return an invariant's name. An IR built before invariants carried a hash
+   * lists each invariant as its name.
+   */
+  function _invariantName(entry) {
+    return typeof entry === 'string' ? entry : entry.name;
+  }
+
+  /**
    * Render invariants section.
    */
   function _renderInvariantsSection(invariants) {
@@ -253,17 +261,17 @@ var DomainDetail = (function () {
     var total = pre.length + post.length;
     var body = '';
 
-    pre.forEach(function (name) {
+    pre.forEach(function (entry) {
       body += '<div class="dv-elem">';
       body += '<span class="dv-badge dv-badge--pre">pre</span> ';
-      body += '<span class="dv-elem-name">' + _esc(name) + '</span>';
+      body += '<span class="dv-elem-name">' + _esc(_invariantName(entry)) + '</span>';
       body += '</div>';
     });
 
-    post.forEach(function (name) {
+    post.forEach(function (entry) {
       body += '<div class="dv-elem">';
       body += '<span class="dv-badge dv-badge--post">post</span> ';
-      body += '<span class="dv-elem-name">' + _esc(name) + '</span>';
+      body += '<span class="dv-elem-name">' + _esc(_invariantName(entry)) + '</span>';
       body += '</div>';
     });
 

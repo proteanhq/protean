@@ -34,7 +34,8 @@ class TestDomainServiceExtraction:
     def test_invariants(self, flows):
         svc = next(iter(flows["domain_services"].values()))
         assert "invariants" in svc
-        assert "inventory_must_have_stock" in svc["invariants"]["pre"]
+        names = [entry["name"] for entry in svc["invariants"]["pre"]]
+        assert "inventory_must_have_stock" in names
 
     def test_keys_sorted(self, flows):
         svc = next(iter(flows["domain_services"].values()))

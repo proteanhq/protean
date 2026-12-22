@@ -103,19 +103,61 @@
 
     "invariants": {
       "type": "object",
-      "description": "Pre- and post-condition invariant method names",
+      "description": "Pre- and post-condition invariants, each list sorted by name",
       "properties": {
         "pre": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": { "$ref": "#/$defs/invariant_entry" }
         },
         "post": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": { "$ref": "#/$defs/invariant_entry" }
         }
       },
       "required": ["pre", "post"],
       "additionalProperties": false
+    },
+
+    "source_hash": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$",
+      "description": "SHA-256 hex digest of the callable's source, parsed and unparsed with docstrings removed. A change to comments, whitespace, quote style or a docstring keeps it. Absent when Python cannot return or parse the source."
+    },
+
+    "invariant_entry": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "The invariant method's name." },
+        "hash": { "$ref": "#/$defs/source_hash" }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    },
+
+    "validator_entry": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "module.qualname of a function, or the fully qualified class name of a validator object. A functools.partial is named functools.partial(<function>)." },
+        "hash": { "$ref": "#/$defs/source_hash" },
+        "args": {
+          "type": "object",
+          "description": "The arguments a validator object was built with, by its __init__ parameter names, or the arguments a functools.partial binds. Each value is in its JSON form."
+        }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    },
+
+    "validators": {
+      "type": "array",
+      "description": "The callables the author passed in validators=, in declared order.",
+      "items": { "$ref": "#/$defs/validator_entry" }
+    },
+
+    "error_messages": {
+      "type": "object",
+      "description": "The field's error_messages, with its keys as written.",
+      "additionalProperties": { "type": "string" }
     },
 
     "subscription": {
@@ -253,7 +295,10 @@
             "Time", "Duration", "UUID", "Bytes", "List", "Set", "Dict"
           ]
         },
-        "content_type": { "type": "string", "description": "IR type of the items of a List or Set field, or of the values of a Dict field. Set only when the field declares an item type." },
+        "content_type": { "type": "string", "description": "IR type of the items of a List or Set field, or of the values of a Dict field, with None removed. Set only when the field declares an item type." },
+        "content_nullable": { "const": true, "description": "Set only when the item annotation accepts None. content_type names the item type with None removed." },
+        "content_choices": { "type": "array", "items": { "type": ["string", "integer", "number", "boolean"] }, "description": "The sorted member values of an Enum item type." },
+        "content_enum_type": { "type": "string", "description": "Fully qualified name of an Enum item type." },
         "required": { "type": "boolean" },
         "identifier": { "type": "boolean", "description": "Set only on the element's identity field." },
         "unique": { "type": "boolean" },
@@ -268,6 +313,7 @@
         "precision": { "type": "integer", "description": "Total number of significant digits. Set only on a Decimal field that declares it." },
         "scale": { "type": "integer", "description": "Number of digits after the decimal point. Set only on a Decimal field that declares it." },
         "choices": { "type": "array", "items": { "type": ["string", "integer", "number", "boolean"] } },
+        "enum_type": { "type": "string", "description": "Fully qualified name of the Enum class the field is annotated with or takes as choices. choices then lists its member values sorted." },
         "transitions": {
           "type": "object",
           "description": "Map of a status value to the values it may change to.",
@@ -280,6 +326,11 @@
         "increment": { "type": "boolean" },
         "auto_now": { "type": "boolean", "description": "Set to the current time on every save. Only on a Date or DateTime field." },
         "auto_now_add": { "type": "boolean", "description": "Set to the current time on the save that creates the record. Only on a Date or DateTime field." },
+        "timestamp": { "enum": ["create", "save"], "description": "The time role of a field declared with timestamp(on=...). Such a field records no auto_now or auto_now_add." },
+        "init": { "const": false, "description": "Set only when the field is declared with init=False." },
+        "frozen": { "const": true, "description": "Set only when the field is declared with frozen=True." },
+        "error_messages": { "$ref": "#/$defs/error_messages" },
+        "validators": { "$ref": "#/$defs/validators" },
         "description": { "type": "string" },
         "auto_generated": { "type": "boolean" }
       },
@@ -317,6 +368,11 @@
         "kind": { "const": "value_object" },
         "target": { "type": "string", "minLength": 1 },
         "required": { "type": "boolean" },
+        "init": { "const": false, "description": "Set only when the field is declared with init=False." },
+        "frozen": { "const": true, "description": "Set only when the field is declared with frozen=True." },
+        "error_messages": { "$ref": "#/$defs/error_messages" },
+        "validators": { "$ref": "#/$defs/validators" },
+        "description": { "type": "string" },
         "auto_generated": { "type": "boolean" }
       },
       "required": ["kind", "target"],
@@ -331,6 +387,12 @@
         "content_type": { "type": "string", "description": "Short name of the value object each item holds." },
         "max_length": { "type": "integer", "description": "The most items the list holds." },
         "min_length": { "type": "integer", "description": "The fewest items the list holds." },
+        "content_nullable": { "const": true, "description": "Set only when the item annotation accepts None. content_type names the item type with None removed." },
+        "init": { "const": false, "description": "Set only when the field is declared with init=False." },
+        "frozen": { "const": true, "description": "Set only when the field is declared with frozen=True." },
+        "error_messages": { "$ref": "#/$defs/error_messages" },
+        "validators": { "$ref": "#/$defs/validators" },
+        "description": { "type": "string" },
         "auto_generated": { "type": "boolean" }
       },
       "required": ["kind", "target"],
@@ -345,6 +407,12 @@
         "content_type": { "type": "string", "description": "Short name of the value object each item holds." },
         "max_length": { "type": "integer", "description": "The most items the set holds." },
         "min_length": { "type": "integer", "description": "The fewest items the set holds." },
+        "content_nullable": { "const": true, "description": "Set only when the item annotation accepts None. content_type names the item type with None removed." },
+        "init": { "const": false, "description": "Set only when the field is declared with init=False." },
+        "frozen": { "const": true, "description": "Set only when the field is declared with frozen=True." },
+        "error_messages": { "$ref": "#/$defs/error_messages" },
+        "validators": { "$ref": "#/$defs/validators" },
+        "description": { "type": "string" },
         "auto_generated": { "type": "boolean" }
       },
       "required": ["kind", "target"],
@@ -359,6 +427,12 @@
         "content_type": { "type": "string", "description": "Short name of the value object each value holds." },
         "max_length": { "type": "integer", "description": "The most keys the dict holds." },
         "min_length": { "type": "integer", "description": "The fewest keys the dict holds." },
+        "content_nullable": { "const": true, "description": "Set only when the item annotation accepts None. content_type names the item type with None removed." },
+        "init": { "const": false, "description": "Set only when the field is declared with init=False." },
+        "frozen": { "const": true, "description": "Set only when the field is declared with frozen=True." },
+        "error_messages": { "$ref": "#/$defs/error_messages" },
+        "validators": { "$ref": "#/$defs/validators" },
+        "description": { "type": "string" },
         "auto_generated": { "type": "boolean" }
       },
       "required": ["kind", "target"],
@@ -371,6 +445,11 @@
         "kind": { "const": "has_one" },
         "target": { "type": "string", "minLength": 1 },
         "via": { "type": "string" },
+        "init": { "const": false, "description": "Set only when the field is declared with init=False." },
+        "frozen": { "const": true, "description": "Set only when the field is declared with frozen=True." },
+        "error_messages": { "$ref": "#/$defs/error_messages" },
+        "validators": { "$ref": "#/$defs/validators" },
+        "description": { "type": "string" },
         "auto_generated": { "type": "boolean" }
       },
       "required": ["kind", "target"],
@@ -383,7 +462,13 @@
         "kind": { "const": "has_many" },
         "target": { "type": "string", "minLength": 1 },
         "via": { "type": "string" },
-        "min_length": { "type": "integer", "description": "1 on a required child list declared by annotation with no min_length. The entry records no declared min_length, so 1 is the only value it holds." },
+        "min_length": { "type": "integer", "description": "The declared min_length, or 1 on a required child list declared by annotation with no min_length." },
+        "max_length": { "type": "integer", "description": "The declared max_length." },
+        "init": { "const": false, "description": "Set only when the field is declared with init=False." },
+        "frozen": { "const": true, "description": "Set only when the field is declared with frozen=True." },
+        "error_messages": { "$ref": "#/$defs/error_messages" },
+        "validators": { "$ref": "#/$defs/validators" },
+        "description": { "type": "string" },
         "auto_generated": { "type": "boolean" }
       },
       "required": ["kind", "target"],

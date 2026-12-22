@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.proteanhq.com/assets/ir/v0.5.0/schema.json",
-  "checksum": "sha256:2f34d25c6bbc57c925830166bea46d92e6e06101502c1f4f25ab807ec2a2dc45",
+  "checksum": "sha256:b62ac3aa8ebc7b5deccbafd63ad0ed37cc690708f5d94805421f4e128713afe1",
   "clusters": {
     "banking.accounts.Account": {
       "aggregate": {
@@ -52,7 +52,9 @@
         "identity_field": "id",
         "invariants": {
           "post": [
-            "balance_must_not_be_negative"
+            {
+              "name": "balance_must_not_be_negative"
+            }
           ],
           "pre": []
         },

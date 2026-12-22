@@ -355,31 +355,113 @@ class TestDiffContracts:
         assert result["summary"]["has_breaking_changes"] is False
 
 
+HASH_A = "sha256:" + "a" * 64
+HASH_B = "sha256:" + "b" * 64
+
+
+def _invariant_diff(left_invariants: dict, right_invariants: dict) -> dict:
+    left_cluster = _make_cluster("Order")
+    left_cluster["aggregate"]["invariants"] = left_invariants
+    right_cluster = _make_cluster("Order")
+    right_cluster["aggregate"]["invariants"] = right_invariants
+    left = _minimal_ir(clusters={"app.Order": left_cluster})
+    right = _minimal_ir(clusters={"app.Order": right_cluster})
+    return diff_ir(left, right)
+
+
 class TestDiffInvariants:
     def test_added_invariant(self):
-        left_cluster = _make_cluster("Order")
-        left_cluster["aggregate"]["invariants"] = {"pre": [], "post": []}
-        right_cluster = _make_cluster("Order")
-        right_cluster["aggregate"]["invariants"] = {
-            "pre": [],
-            "post": ["total_must_be_positive"],
-        }
-        left = _minimal_ir(clusters={"app.Order": left_cluster})
-        right = _minimal_ir(clusters={"app.Order": right_cluster})
-        result = diff_ir(left, right)
+        result = _invariant_diff(
+            {"pre": [], "post": []},
+            {"pre": [], "post": [{"name": "total_must_be_positive", "hash": HASH_A}]},
+        )
         inv = result["clusters"]["changed"]["app.Order"]["aggregate"]["invariants"]
-        assert "total_must_be_positive" in inv["post"]["added"]
+        assert inv == {"post": {"added": ["total_must_be_positive"]}}
 
     def test_removed_invariant(self):
-        left_cluster = _make_cluster("Order")
-        left_cluster["aggregate"]["invariants"] = {"pre": ["check_stock"], "post": []}
-        right_cluster = _make_cluster("Order")
-        right_cluster["aggregate"]["invariants"] = {"pre": [], "post": []}
-        left = _minimal_ir(clusters={"app.Order": left_cluster})
-        right = _minimal_ir(clusters={"app.Order": right_cluster})
-        result = diff_ir(left, right)
+        result = _invariant_diff(
+            {"pre": [{"name": "check_stock", "hash": HASH_A}], "post": []},
+            {"pre": [], "post": []},
+        )
         inv = result["clusters"]["changed"]["app.Order"]["aggregate"]["invariants"]
-        assert "check_stock" in inv["pre"]["removed"]
+        assert inv == {"pre": {"removed": ["check_stock"]}}
+
+    @pytest.mark.parametrize("category", ["pre", "post"])
+    def test_an_invariant_whose_hash_differs_is_changed(self, category):
+        other = "post" if category == "pre" else "pre"
+        result = _invariant_diff(
+            {category: [{"name": "check_stock", "hash": HASH_A}], other: []},
+            {category: [{"name": "check_stock", "hash": HASH_B}], other: []},
+        )
+        inv = result["clusters"]["changed"]["app.Order"]["aggregate"]["invariants"]
+        assert inv == {
+            category: {"changed": {"check_stock": {"left": HASH_A, "right": HASH_B}}}
+        }
+
+    def test_an_invariant_with_the_same_hash_is_unchanged(self):
+        invariants = {"pre": [], "post": [{"name": "check_stock", "hash": HASH_A}]}
+        result = _invariant_diff(invariants, copy.deepcopy(invariants))
+        assert "changed" not in result["clusters"]
+
+    @pytest.mark.parametrize(
+        "left_entry, right_entry",
+        [
+            ({"name": "check_stock"}, {"name": "check_stock", "hash": HASH_B}),
+            ({"name": "check_stock", "hash": HASH_A}, {"name": "check_stock"}),
+            ("check_stock", {"name": "check_stock", "hash": HASH_B}),
+        ],
+        ids=["left-no-hash", "right-no-hash", "left-name-string"],
+    )
+    def test_a_hash_on_one_side_only_is_no_change(self, left_entry, right_entry):
+        result = _invariant_diff(
+            {"pre": [], "post": [left_entry]}, {"pre": [], "post": [right_entry]}
+        )
+        assert "changed" not in result["clusters"]
+
+    def test_an_ir_with_name_strings_diffs_by_name(self):
+        result = _invariant_diff(
+            {"pre": ["check_stock"], "post": ["total_positive"]},
+            {"pre": ["check_stock"], "post": [{"name": "has_items", "hash": HASH_A}]},
+        )
+        inv = result["clusters"]["changed"]["app.Order"]["aggregate"]["invariants"]
+        assert inv == {"post": {"added": ["has_items"], "removed": ["total_positive"]}}
+
+
+class TestDiffFieldOptions:
+    def _field_diff(self, left_field: dict, right_field: dict) -> dict:
+        left = _minimal_ir(
+            clusters={"app.Order": _make_cluster("Order", fields={"code": left_field})}
+        )
+        right = _minimal_ir(
+            clusters={"app.Order": _make_cluster("Order", fields={"code": right_field})}
+        )
+        return diff_ir(left, right)
+
+    def test_a_change_to_validator_args_changes_the_field(self):
+        left_field = {
+            "kind": "standard",
+            "type": "String",
+            "validators": [
+                {"name": "app.LengthBetween", "hash": HASH_A, "args": {"low": 1}}
+            ],
+        }
+        right_field = copy.deepcopy(left_field)
+        right_field["validators"][0]["args"] = {"low": 2}
+        result = self._field_diff(left_field, right_field)
+        changed = result["clusters"]["changed"]["app.Order"]["aggregate"]
+        assert changed["fields"]["changed"]["code"]["validators"] == {
+            "left": left_field["validators"],
+            "right": right_field["validators"],
+        }
+
+    def test_the_same_validators_leave_the_field_unchanged(self):
+        field = {
+            "kind": "standard",
+            "type": "String",
+            "validators": [{"name": "app.is_code", "hash": HASH_A}],
+        }
+        result = self._field_diff(field, copy.deepcopy(field))
+        assert "changed" not in result["clusters"]
 
 
 class TestDiffHandlers:
