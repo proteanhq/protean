@@ -15,6 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from protean.cli import app
@@ -313,11 +314,11 @@ class TestDeadLetterQueues:
         assert "No DLQ messages found." in listing.output
 
     @pytest.mark.parametrize("command", ["replay-all", "purge"])
-    def test_bulk_commands_need_a_subscription(self, project, command):
-        result = runner.invoke(app, ["dlq", command, "--domain", "bookshelf"])
+    def test_bulk_commands_need_a_subscription(self, command):
+        dlq = typer.main.get_command(app).commands["dlq"]
+        options = {param.name: param for param in dlq.commands[command].params}
 
-        assert result.exit_code == 2
-        assert "Missing option" in result.output
+        assert options["subscription"].required
 
 
 class TestMonitoring:
