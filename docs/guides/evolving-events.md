@@ -154,10 +154,11 @@ Sometimes an event is replaced wholesale rather than versioned. Mark it
 --8<-- "guides/evolving-events/002/domain.py:deprecated"
 ```
 
-When code raises a deprecated event, Protean emits a `DeprecationWarning` at
-runtime that names the replacement, so callers still producing the old event
-find out. The IR and the event catalog also carry the deprecation metadata, and
-the compatibility checker's deprecation-aware removal rules read it.
+When code raises a deprecated event, Protean emits a
+`ProteanDeprecationWarning` at runtime that names the replacement, so callers
+still producing the old event find out. The warning fires once per event type.
+The IR and the event catalog also carry the deprecation metadata, and the
+compatibility checker's deprecation-aware removal rules read it.
 
 ## Read legacy payloads leniently
 

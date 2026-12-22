@@ -299,10 +299,9 @@ structural changes.
 
 When deprecating a domain element or field:
 
-1. **Mark as deprecated** with a `DeprecationWarning` that includes the
-   removal version (see
-   [ADR-0004](../../adr/0004-release-workflow-and-breaking-change-policy.md)
-   for the deprecation pattern).
+1. **Mark as deprecated**: declare
+   `deprecated={"since": ..., "removal": ...}` on the element or field.
+   `removal` is optional.
 2. **Keep the deprecated API** for at least `min_versions_before_removal`
    minor versions (default: 3, configurable in `.protean/config.toml`).
 3. **Add to `exclude`** in `.protean/config.toml` if the element should

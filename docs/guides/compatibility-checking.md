@@ -222,18 +222,8 @@ If safe changes should pass, allow exit code 3.
 
 ### pytest warning filters
 
-Turn Protean deprecation warnings into test failures:
-
-```toml
-# pyproject.toml
-[tool.pytest.ini_options]
-filterwarnings = [
-    "error::DeprecationWarning:protean.*",
-]
-```
-
-This catches deprecated API usage during development rather than after a
-breaking release.
+To turn Protean deprecation warnings into test failures, add the filter in
+[Enforce it in CI](../reference/versioning-policy.md#enforce-it-in-ci).
 
 ---
 
@@ -277,7 +267,7 @@ Compare the live domain against the materialized IR:
 protean ir check --domain myapp.domain
 ```
 
-Exit codes: 0 (fresh), 1 (stale), 2 (no IR found).
+The CLI reference lists the [exit codes](../reference/cli/ir.md#protean-ir-check).
 
 ### `protean ir diff`
 

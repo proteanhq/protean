@@ -112,9 +112,11 @@ track currency, and it's required for correct calculations.
 --8<-- "guides/consume-state/event-upcasting/001/domain.py:upcaster"
 ```
 
-### Scenario 2: Renaming a Field
+### Scenario 2: Splitting a Field
 
-The field `customer_name` was split into `first_name` and `last_name`.
+The field `customer_name` was split into `first_name` and `last_name`. A plain
+rename needs no upcaster: declare the new field with
+[`renamed_from`](../../reference/fields/arguments.md#renamed_from).
 
 **Current event and upcaster:**
 ```python
