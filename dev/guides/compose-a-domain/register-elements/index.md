@@ -93,6 +93,8 @@ Every live domain that holds or maps an event gives it one type string. When `re
 
 One domain gives an event one type string. A second `register_external_event()` call with another string raises `IncorrectUsageError`. A mapping of an event the domain registers must name the type string the domain sets for it. With another string, the mapping raises when the domain already registered the event. When the mapping comes first, the domain's `init()` raises. A refused `register_external_event()` call changes nothing, and a closed domain stays closed.
 
+One type string names one class in a domain. A `register_external_event()` call raises `IncorrectUsageError` when the domain mapped another class under the call's type string. It also raises when the string is any version of the type string of an event or command the domain holds, or of a fact event or process manager transition event the domain generates. An upcaster can read an older version of the string as that class. When the mapping comes before the domain registers the class, the domain's `init()` raises.
+
 A test suite that builds a domain for each test closes that domain after the test. The next test's domain can then register the same module-level classes.
 
 ## Reloading a domain's modules

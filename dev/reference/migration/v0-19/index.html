@@ -7869,6 +7869,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Call <code>close()</code> on each domain when its test ends. Map an event your domain registers only under the domain's own type string. See <a href="../../../guides/compose-a-domain/register-elements/#one-live-domain-per-class">One live domain per class</a>.</td>
 </tr>
 <tr>
+<td><strong id="one-type-string-names-one-class-in-a-domain">One type string names one class in a domain</strong></td>
+<td><code>register_external_event()</code> raises <code>IncorrectUsageError</code> when the domain mapped another class under its type string, or when the string is any version of the type string of an event or command the domain holds or of a fact event or transition event it generates. <code>domain.init()</code> raises it when the domain mapped another class under any version of the type string of a held or generated class. In 0.18 the class written last took the string in the domain's type map with no error, and <code>init()</code> wrote the classes the domain holds. A message carrying the string loaded as that class, and a handler of the other class received it.</td>
+<td>Map an external event under a type string whose domain and class name match no event or command of your domain.</td>
+</tr>
+<tr>
 <td><strong id="mypy-with-the-plugin-checks-class-keywords-on-pydantic-kinds">mypy with the plugin checks class keywords on Pydantic kinds</strong></td>
 <td>With <code>protean.ext.mypy_plugin</code> enabled, mypy reports a misspelt class keyword on an aggregate, entity, value object, command, event, query, projection or process manager as <code>[call-arg]</code>, and a value of the wrong type as <code>[arg-type]</code>.</td>
 <td>Fix the keyword the error names. The <a href="../../type-checking/#class-keywords">type-checking reference</a> lists the keywords the plugin leaves unchecked.</td>

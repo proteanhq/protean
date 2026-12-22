@@ -4966,6 +4966,14 @@ the type string the domain sets for it. With another string, the mapping
 raises when the domain already registered the event. When the mapping comes
 first, the domain's <code>init()</code> raises. A refused <code>register_external_event()</code>
 call changes nothing, and a closed domain stays closed.</p>
+<p>One type string names one class in a domain. A
+<code>register_external_event()</code> call raises <code>IncorrectUsageError</code> when the domain
+mapped another class under the call's type string. It also raises when the
+string is any version of the type string of an event or command the domain
+holds, or of a fact event or process manager transition event the domain
+generates. An upcaster can read an older version of the string as that class.
+When the mapping comes before the domain registers the class, the domain's
+<code>init()</code> raises.</p>
 <p>A test suite that builds a domain for each test closes that domain after the
 test. The next test's domain can then register the same module-level classes.</p>
 <h2 id="reloading-a-domains-modules">Reloading a domain's modules</h2>
