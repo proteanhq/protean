@@ -5,6 +5,7 @@ import functools
 import json
 import logging
 import operator
+import struct
 import types
 import typing
 from collections.abc import Mapping as TypingMapping
@@ -13,6 +14,7 @@ from datetime import date as _date
 from datetime import datetime as _datetime
 from datetime import time as _time
 from datetime import timedelta as _timedelta
+from enum import Enum
 from typing import Any as _Any
 from typing import override
 from uuid import UUID
@@ -33,6 +35,9 @@ from elasticsearch.dsl import (
     Search,
     Text,
     query,
+)
+from elasticsearch.dsl import (
+    Double as ESDouble,
 )
 from elasticsearch.dsl import (
     Float as ESFloat,
@@ -73,6 +78,7 @@ from protean.fields.resolved import (
     identity_value,
     is_list_or_set_field,
     json_form,
+    literal_value_type,
 )
 from protean.infra.database import owns
 from protean.infra.registry import databases
@@ -140,20 +146,37 @@ def _es_stored_value(value: _Any) -> _Any:
     return value
 
 
-def _held_time_type(field_obj: _Any) -> type | None:
-    """Return ``time`` or ``timedelta`` when ``field_obj`` holds one, else ``None``.
+def _held_value_type(field_obj: _Any) -> _Any:
+    """Return the type of the values ``field_obj`` holds, or ``None``.
 
-    The field holds one alone, as the item of a list or set, or as the value of
-    a dict, each of which can be Optional. A shadow field answers for the field
-    it stands for.
+    The field holds a value alone, as the item of a list or set, or as the
+    value of a dict, each of which can be Optional. A field with ``choices``
+    holds the one type its choices share, or ``None`` when they share none. A
+    shadow field answers for the field it stands for.
     """
+    held = _held_annotation(field_obj)
+    if typing.get_origin(held) is typing.Literal:
+        return literal_value_type(held)
+    return held
+
+
+def _held_annotation(field_obj: _Any) -> _Any:
+    """Return the annotation of the values ``field_obj`` holds, such as a ``Literal``, or ``None``."""
     if isinstance(field_obj, _ShadowField):
         field_obj = field_obj.field_obj
     if not isinstance(field_obj, ResolvedField):
         return None
     python_type = _resolve_python_type(field_obj)
     if python_type in (list, set, dict):
-        python_type = _without_optional(field_obj.content_type)
+        return _without_optional(field_obj.content_type)
+    if python_type is typing.Literal:
+        return _core_annotation(field_obj)
+    return python_type
+
+
+def _held_time_type(field_obj: _Any) -> type | None:
+    """Return ``time`` or ``timedelta`` when ``field_obj`` holds one, else ``None``."""
+    python_type = _held_value_type(field_obj)
     return python_type if python_type in (_time, _timedelta) else None
 
 
@@ -193,6 +216,22 @@ def _loaded_scalar(time_type: type, value: _Any) -> _Any:
         return _timedelta(microseconds=value)
     if time_type is _time and isinstance(value, str):
         return _time.fromisoformat(value)
+    if time_type is _date:
+        return _loaded_date(value)
+    return value
+
+
+def _loaded_date(value: _Any) -> _Any:
+    """Return stored ISO 8601 text as a ``date``, or ``value`` unchanged when it holds none.
+
+    A ``Literal`` of dates accepts no text, which a ``date`` field takes.
+    """
+    if isinstance(value, str):
+        try:
+            return _date.fromisoformat(value)
+        except ValueError:
+            # Text that holds no plain date reaches the field's own validation.
+            return value
     return value
 
 
@@ -202,10 +241,18 @@ def _loaded_value(field_obj: _Any, value: _Any) -> _Any:
     A field that holds a ``timedelta`` gets each stored number of microseconds
     back as a ``timedelta``, because the field reads a bare number as seconds.
     A field that holds a ``time`` gets each ISO 8601 text back as a ``time``.
+    A field with ``date`` choices gets each ISO 8601 text back as a ``date``.
     Items of a list and values of a dict are converted the same way.
     """
-    time_type = _held_time_type(field_obj)
-    if time_type is None:
+    time_type = _held_value_type(field_obj)
+    if time_type not in (_time, _timedelta, _date):
+        return value
+    # A plain ``date`` field parses ISO text itself, and ``only()`` returns
+    # its value as stored.
+    if (
+        time_type is _date
+        and typing.get_origin(_held_annotation(field_obj)) is not typing.Literal
+    ):
         return value
     if isinstance(value, list):
         return [_loaded_scalar(time_type, item) for item in value]
@@ -231,8 +278,8 @@ def _wildcard_field_class() -> type[elasticsearch_dsl.Field]:
     return type("Wildcard", (elasticsearch_dsl.Field,), {"name": "wildcard"})
 
 
-def _resolve_python_type(field_obj: ResolvedField) -> _Any:
-    """Return the base Python type of a field, without its union, annotation or generic arguments."""
+def _core_annotation(field_obj: ResolvedField) -> _Any:
+    """Return a field's annotation without its optional unions and ``Annotated`` wrappers."""
     # Mypy widens the type of ``typing.get_origin(...)`` beyond ``type | None``.
     python_type: _Any = field_obj._python_type
     origin = typing.get_origin(python_type)
@@ -244,11 +291,67 @@ def _resolve_python_type(field_obj: ResolvedField) -> _Any:
             break
         python_type = args[0]
         origin = typing.get_origin(python_type)
-
-    if origin is not None:
-        python_type = origin
-
     return python_type
+
+
+def _resolve_python_type(field_obj: ResolvedField) -> _Any:
+    """Return the base Python type of a field, without its union, annotation or generic arguments."""
+    python_type = _core_annotation(field_obj)
+    origin = typing.get_origin(python_type)
+    return python_type if origin is None else origin
+
+
+# The value types of a ``choices`` field that map to a type of their own.
+_CHOICES_VALUE_TYPE_TO_ES: dict[type, type[elasticsearch_dsl.Field]] = {
+    int: ESInteger,
+    float: ESFloat,
+    bool: ESBoolean,
+    _date: ESDate,
+    _datetime: ESDate,
+    _timedelta: ESLong,
+}
+
+_INT32_RANGE = range(-(2**31), 2**31)
+_INT64_RANGE = range(-(2**63), 2**63)
+
+
+def _choices_field_class(literal: _Any) -> type[elasticsearch_dsl.Field]:
+    """Return the DSL field class that stores each value of a ``choices`` ``Literal`` exactly.
+
+    ``int`` choices take ``integer``, or ``long`` when a choice needs 64 bits,
+    or ``keyword`` when one needs more. ``float`` choices take ``float``, or
+    ``double`` when a choice has no exact 32-bit form. ``datetime`` choices
+    take ``date``, or ``keyword`` when a choice has a part finer than a
+    millisecond. ``timedelta`` choices take ``long``, or ``keyword`` when a
+    choice holds more microseconds than 64 bits can.
+    """
+    value_type = literal_value_type(literal)
+    if value_type is None:
+        return Keyword
+    values = [v.value if isinstance(v, Enum) else v for v in typing.get_args(literal)]
+    if value_type is int:
+        if all(v in _INT32_RANGE for v in values):
+            return ESInteger
+        return ESLong if all(v in _INT64_RANGE for v in values) else Keyword
+    if value_type is float and not all(_exact_as_float32(v) for v in values):
+        return ESDouble
+    # ``date`` indexes a datetime to the millisecond.
+    if value_type is _datetime and any(v.microsecond % 1000 for v in values):
+        return Keyword
+    if value_type is _timedelta and not all(
+        _es_stored_value(v) in _INT64_RANGE for v in values
+    ):
+        return Keyword
+    return _CHOICES_VALUE_TYPE_TO_ES.get(value_type, Keyword)
+
+
+def _exact_as_float32(value: float) -> bool:
+    """Return whether a 32-bit float holds ``value`` unchanged."""
+    try:
+        narrowed: float = struct.unpack("f", struct.pack("f", value))[0]
+    except OverflowError:
+        return False
+    return narrowed == value
 
 
 def _needs_wildcard_subfield(field_obj: _Any) -> bool:
@@ -276,13 +379,13 @@ def _holds_text_items(field_obj: _Any) -> bool:
 
     Such a field has no explicit mapping, so Elasticsearch maps a string item
     as ``text`` with a ``keyword`` sub-field. A ``str``, ``uuid.UUID`` or
-    ``str`` Enum item is stored as a string.
+    ``str`` Enum item, or an item with ``str`` choices, is stored as a string.
     """
     if isinstance(field_obj, _ShadowField):
         field_obj = field_obj.field_obj
     if not is_list_or_set_field(field_obj):
         return False
-    item_type = _without_optional(field_obj.content_type)
+    item_type = _held_value_type(field_obj)
     return item_type in (str, UUID) or enum_value_type(item_type) is str
 
 
@@ -315,6 +418,12 @@ def _es_resolved_field_mapping(
         return ESInteger()
 
     python_type = _resolve_python_type(field_obj)
+
+    # A field with ``choices`` resolves to a ``Literal``. It maps by the type
+    # its values share, and a ``str`` field with ``choices`` stays ``keyword``
+    # instead of taking the wildcard mapping below.
+    if python_type is typing.Literal:
+        return _choices_field_class(_core_annotation(field_obj))()
 
     # The document holds an Enum member's value. An Enum with ``str`` values
     # is no ``str`` type, so it takes the ``keyword`` fallback below.

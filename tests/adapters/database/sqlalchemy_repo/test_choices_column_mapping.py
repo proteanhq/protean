@@ -16,7 +16,6 @@ import pytest
 from sqlalchemy.schema import CreateTable
 
 from protean import Aggregate, Domain, Index
-from protean.adapters.database.elasticsearch import _es_field_mapping_for
 from protean.adapters.database.sqlalchemy import (
     MysqlDatabase,
     PostgresqlDatabase,
@@ -257,13 +256,6 @@ class TestColumnDdl:
 
         assert "status VARCHAR(20)" in ddl
         assert "status TEXT" not in ddl
-
-
-class TestElasticsearchMapping:
-    @pytest.mark.parametrize("attribute", ["level", "ratio", "flag", "day"])
-    def test_choices_fields_stay_keyword_fields(self, attribute):
-        """The Elasticsearch adapter's own resolver never reads a ``Literal`` type."""
-        assert _es_field_mapping_for(attributes(Graded)[attribute]).name == "keyword"
 
 
 class TestMysqlKeyWidths:

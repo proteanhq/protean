@@ -15,7 +15,7 @@ from protean.core.aggregate import BaseAggregate
 from protean.core.value_object import BaseValueObject
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
-from protean.fields import List, ValueObject
+from protean.fields import List, String, ValueObject
 from protean.utils.query import F, Q
 from tests.shared import (
     ELASTICSEARCH_URI,
@@ -40,6 +40,7 @@ class Item(BaseAggregate):
     marks: set[str] | None = None
     levels: list[Level] | None = None
     refs: list[uuid.UUID] | None = None
+    ranks = List(String(choices=["JUDGE", "x y", "judge", "x"]))
 
 
 class Palette(BaseValueObject):
@@ -192,6 +193,25 @@ def test_items_match_whole_and_case_sensitive(domain, value, matches):
     repo.add(Item(name="Case", tags=["JUDGE", "x y"], labels=[]))
 
     items = repo.query.filter(tags__contains=value).all().items
+
+    assert _names(items) == (["Case"] if matches else [])
+
+
+@pytest.mark.parametrize("domain", ARRAY_PROVIDERS, indirect=True)
+@pytest.mark.parametrize(
+    ("value", "matches"),
+    [
+        (["JUDGE"], True),
+        (["x y"], True),
+        (["judge"], False),
+        (["x"], False),
+    ],
+)
+def test_choices_items_match_whole_and_case_sensitive(domain, value, matches):
+    repo = domain.repository_for(Item)
+    repo.add(Item(name="Case", labels=[], ranks=["JUDGE", "x y"]))
+
+    items = repo.query.filter(ranks__contains=value).all().items
 
     assert _names(items) == (["Case"] if matches else [])
 
@@ -382,5 +402,5 @@ class TestContainsOnElasticsearch:
 def test_only_contains_reads_the_keyword_sub_field_of_list_items(domain):
     model_cls = domain.repository_for(Item)._dao.database_model_cls
 
-    assert {"tags", "marks", "levels", "refs"} <= model_cls._text_item_fields
-    assert not {"tags", "marks", "levels", "refs"} & model_cls._keyword_fields
+    assert {"tags", "marks", "levels", "refs", "ranks"} <= model_cls._text_item_fields
+    assert not {"tags", "marks", "levels", "refs", "ranks"} & model_cls._keyword_fields
