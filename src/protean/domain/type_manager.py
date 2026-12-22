@@ -14,7 +14,7 @@ from protean.core.process_manager import transition_event_name
 from protean.core.upcaster import BaseUpcaster
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.utils import DomainObjects, fqn
-from protean.utils.class_form import EXTERNAL_EVENT, HELD_BY
+from protean.utils.class_form import EXTERNAL_EVENT, FRAMEWORK_BUILT, HELD_BY
 from protean.utils.upcasting import UpcasterChain, upcaster_event_name
 
 if TYPE_CHECKING:
@@ -116,7 +116,8 @@ class TypeManager:
                 raise _type_string_conflict(
                     held, (self._domain, type_string), (mapper, mapped)
                 )
-        self._refuse_mapped_base(type_string.rpartition(".")[0], held, _label(held))
+        owner = _generated_owner(held) or held
+        self._refuse_mapped_base(type_string.rpartition(".")[0], owner, _label(held))
 
     def _refuse_mapped_transition_strings(self) -> None:
         registry = self._domain._domain_registry
@@ -488,7 +489,9 @@ def _generated_owner(cls: type) -> type | None:
     part_of = meta.part_of
     if part_of is not None and meta.is_fact_event:
         return cast(type, part_of)
-    if getattr(part_of, "element_type", None) == DomainObjects.PROCESS_MANAGER:
+    if getattr(
+        part_of, "element_type", None
+    ) == DomainObjects.PROCESS_MANAGER and cls.__dict__.get(FRAMEWORK_BUILT):
         return cast(type, part_of)
     return None
 

@@ -582,6 +582,26 @@ class TestOneTypeStringForTwoClasses:
 
         assert depot._closed is True
         assert ShippedB not in depot._mapped_external
+        assert "__type__" not in ShippedB.__dict__
+
+        depot.init(traverse=False)
+
+        assert depot._events_and_commands["X.Shipped.v1"] is ShippedA
+
+    def test_two_domains_can_map_two_classes_under_one_string(
+        self, depot: Domain
+    ) -> None:
+        yard = Domain(name="Yard")
+        try:
+            depot.register_external_event(ShippedA, "X.Shipped.v1")
+            yard.register_external_event(ShippedB, "X.Shipped.v1")
+            depot.init(traverse=False)
+            yard.init(traverse=False)
+
+            assert depot._events_and_commands["X.Shipped.v1"] is ShippedA
+            assert yard._events_and_commands["X.Shipped.v1"] is ShippedB
+        finally:
+            yard.close()
 
     @held_classes
     def test_a_mapping_to_a_held_class_s_string_after_init_raises(
@@ -677,7 +697,12 @@ class TestOneTypeStringForTwoClasses:
             invoicing.register_external_event(ShippedA, type_string)
 
         assert exc.value.args[0] == _two_classes(type_string, label, SHIPPED_A)
-        assert invoicing._events_and_commands[type_string] is not ShippedA
+        owner = elements[-1]
+        generated = getattr(owner, "_fact_event_cls", None) or (
+            owner._transition_event_cls
+        )
+        assert invoicing._events_and_commands[type_string] is generated
+        assert ShippedA not in invoicing._mapped_external
         assert "__type__" not in ShippedA.__dict__
 
     def test_a_refused_init_sets_no_type_string(self, invoicing: Domain) -> None:
@@ -740,6 +765,89 @@ class TestOneTypeStringForTwoClasses:
         assert invoicing._mapped_external[transition_event] == (
             "Billing._InvoiceFlowTransition.v1"
         )
+
+    @pytest.mark.parametrize("close_first", [False, True], ids=["live", "closed"])
+    def test_a_generated_class_mapped_under_its_own_string_survives_another_init(
+        self, invoicing: Domain, close_first: bool
+    ) -> None:
+        invoicing.register(Account)
+        invoicing.register(Invoiced)
+        invoicing.register(InvoiceFlow)
+        invoicing.init(traverse=False)
+        fact_event = Account._fact_event_cls
+        transition_event = InvoiceFlow._transition_event_cls
+        assert transition_event is not None
+        invoicing.register_external_event(fact_event, fact_event.__type__)
+        invoicing.register_external_event(transition_event, transition_event.__type__)
+        if close_first:
+            invoicing.close()
+
+        invoicing.init(traverse=False)
+
+        assert invoicing._events_and_commands["Billing.AccountFactEvent.v1"] is (
+            Account._fact_event_cls
+        )
+        assert invoicing._events_and_commands["Billing._InvoiceFlowTransition.v1"] is (
+            InvoiceFlow._transition_event_cls
+        )
+
+    def test_a_held_class_that_takes_a_mapped_string_raises_on_reopen(
+        self, invoicing: Domain
+    ) -> None:
+        invoicing.register_external_event(ShippedA, "Billing.Invoiced.v1")
+        invoicing.register(Invoiced)
+        with pytest.raises(IncorrectUsageError, match="names one class"):
+            invoicing.init(traverse=False)
+        invoicing.close()
+
+        with pytest.raises(IncorrectUsageError, match="names one class"):
+            invoicing.register(Adjusted)
+
+        assert invoicing._closed is True
+
+    def test_the_checks_use_the_type_string_form_of_the_domain_name(self) -> None:
+        domain = Domain(name="billing service")
+        try:
+            prefix = domain.camel_case_name
+            assert prefix != domain.name
+            domain.register(Invoice)
+            domain.register_external_event(
+                ShippedA, f"{prefix}._InvoiceFlowTransition.v1"
+            )
+            domain.register(Invoiced)
+            domain.register(InvoiceFlow)
+
+            with pytest.raises(IncorrectUsageError, match="names one class"):
+                domain.init(traverse=False)
+            with pytest.raises(IncorrectUsageError, match="names one class"):
+                domain.register_external_event(ShippedB, f"{prefix}.Invoiced.v2")
+        finally:
+            domain.close()
+
+    def test_an_event_of_a_process_manager_cannot_take_its_transition_string(
+        self, invoicing: Domain
+    ) -> None:
+        class Escalated(Event, part_of=InvoiceFlow):
+            order_id = Identifier()
+
+        invoicing.register(Invoiced)
+        invoicing.register(InvoiceFlow)
+        invoicing.init(traverse=False)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            invoicing.register_external_event(
+                Escalated, "Billing._InvoiceFlowTransition.v1"
+            )
+
+        assert exc.value.args[0] == _two_classes(
+            "Billing._InvoiceFlowTransition.v1",
+            f"transition event of process manager {__name__}.InvoiceFlow",
+            f"event {__name__}.{Escalated.__qualname__}",
+        )
+        transition_event = invoicing._events_and_commands[
+            "Billing._InvoiceFlowTransition.v1"
+        ]
+        assert transition_event is InvoiceFlow._transition_event_cls
 
     @pytest.mark.parametrize("version", ["v1", "v2", "v3"])
     def test_every_version_of_a_held_class_s_string_raises(
