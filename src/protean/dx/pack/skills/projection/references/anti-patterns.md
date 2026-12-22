@@ -18,7 +18,7 @@ class UserView(Projection):
     email: String()
 ```
 
-Error: `` "Multiple identifier fields found in projection UserView: user_id, email. Only one identifier field is allowed." ``
+Error: `` "Multiple identifier fields found in projection UserView: user_id, email. Only one identifier field is allowed. To key a row on both values, use one identifier field built from them." ``
 
 ## 2. Projection with no projector
 

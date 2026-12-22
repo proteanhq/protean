@@ -683,7 +683,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         """Refuse an ``id`` that is not the identifier, and inject ``id`` when the class declares no identifier field.
 
         The method runs for classes that subclass ``BaseEntity`` or
-        ``BaseAggregate`` directly. It skips the two base classes and classes
+        ``BaseAggregate`` directly. It skips both base classes and classes
         that ``_prepare_pydantic_namespace`` marks with
         ``__auto_id_handled__``. It adds no ``id`` to a class whose own class
         keywords set ``abstract=True`` or ``auto_add_id_field=False``.
