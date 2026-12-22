@@ -1417,7 +1417,7 @@ class _StubIdempotencyStore:
     def check(self, idempotency_key: str) -> dict | None:
         return None
 
-    def record_success(self, idempotency_key: str, value: object) -> None:
+    def record_handled(self, idempotency_key: str, value: object) -> None:
         self.recorded.append((idempotency_key, value))
 
 
@@ -1436,7 +1436,7 @@ class TestIdempotencyRecording:
 
         assert result == 1
         assert sub.current_position == 7
-        # With no ``accepted`` entry, the result is the stream position
+        # The stream position is the result for a key with no ``accepted`` entry
         assert stub.recorded == [("idem-7", msg.metadata.event_store.position)]
 
     @pytest.mark.asyncio

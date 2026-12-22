@@ -21,7 +21,7 @@ from protean.utils import checkpoint_trace, fqn, recovery_trace
 from protean.utils.backoff import AdaptiveBackoff
 from protean.utils.dlq import failed_positions_stream, recovery_checkpoint_stream
 from protean.utils.eventing import Message, MessageType, Metadata
-from protean.utils.idempotency import ACCEPTED, SUCCESS
+from protean.utils.idempotency import SUCCESS
 
 from . import BaseSubscription
 
@@ -1495,24 +1495,16 @@ async def _handle_and_advance(
 def _record_handled(idempotency_store: Any, message: Message) -> None:
     """Record the message's idempotency key as ``success`` once the engine handled it.
 
-    The result stays what an ``accepted`` entry holds, which is what
-    ``domain.process()`` returned, so a repeat submission gets the same answer.
-    With no entry, the result is the message's stream position. An existing
-    ``success`` entry stays as it is.
+    With no ``accepted`` or ``success`` entry under the key, the result is the
+    message's stream position.
     """
     metadata = message.metadata
     headers = metadata.headers if metadata else None
     key = headers.idempotency_key if headers else None
     if metadata is None or not key or not idempotency_store.is_active:
         return
-    existing = idempotency_store.check(key)
-    if existing and existing.get("status") == SUCCESS:
-        return
-    if existing and existing.get("status") == ACCEPTED:
-        result = existing.get("result")
-    else:
-        result = metadata.event_store.position if metadata.event_store else None
-    idempotency_store.record_success(key, result)
+    position = metadata.event_store.position if metadata.event_store else None
+    idempotency_store.record_handled(key, position)
 
 
 async def _record_handler_failure(

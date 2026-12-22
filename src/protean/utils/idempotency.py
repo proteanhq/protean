@@ -133,6 +133,52 @@ class IdempotencyStore:
         """
         self._record(idempotency_key, SUCCESS, result, ttl)
 
+    def record_handled(
+        self,
+        idempotency_key: str,
+        result: Any,
+        ttl: int | None = None,
+    ) -> None:
+        """Record that a worker handled the command under *idempotency_key*.
+
+        An ``accepted`` entry becomes ``success`` and keeps its result, so a
+        repeat submission gets what ``domain.process()`` returned. A ``success``
+        entry stays as it is. With any other entry or none, the ``success``
+        entry takes *result*. Redis runs the read and the write as one
+        transaction, so an ``accepted`` entry written between them keeps its
+        result.
+
+        Args:
+            idempotency_key: The idempotency key the caller gave the command.
+            result: The result to record when the key holds no ``accepted`` entry.
+            ttl: Seconds the entry lives, in place of the store's ``ttl``.
+        """
+        if not self._redis:
+            return
+
+        ttl = ttl if ttl is not None else self._ttl
+        key = self._key(idempotency_key)
+
+        def promote(pipe: Any) -> None:
+            raw = pipe.get(key)
+            current = json.loads(raw) if raw else {}
+            status = current.get("status")
+            if status == SUCCESS:
+                return
+            kept = current.get("result") if status == ACCEPTED else result
+            entry = json.dumps({"status": SUCCESS, "result": kept})
+            pipe.multi()
+            pipe.setex(key, ttl, entry)
+
+        try:
+            self._redis.transaction(promote, key)  # type: ignore[no-untyped-call]
+        except Exception:  # A failed write must not fail the handled command.
+            logger.warning(
+                "Failed to record idempotency success for key %s",
+                idempotency_key,
+                exc_info=True,
+            )
+
     # Writes ARGV[1], or ARGV[3] when the key already holds ``success``.
     _SET_KEEPING_SUCCESS = """
 local current = redis.call('GET', KEYS[1])

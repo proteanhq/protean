@@ -11,6 +11,7 @@ from protean.server.engine import Engine
 from protean.server.subscription.event_store_subscription import (
     EventStoreSubscription,
 )
+from protean.utils.idempotency import IdempotencyStore
 from protean.utils.mixins import handle
 from tests.shared import REDIS_URI
 
@@ -221,6 +222,46 @@ class TestSubscriptionLevelDedup:
             "status": "success",
             "result": message.metadata.event_store.position,
         }
+
+    @pytest.mark.asyncio
+    async def test_accepted_entry_written_while_the_worker_records_keeps_its_result(
+        self, test_domain, monkeypatch
+    ):
+        message = _submit_and_read_back(test_domain, idempotency_key="sub-race-1")
+        store = test_domain.idempotency_store
+        store.flush()
+        submitter = IdempotencyStore(redis_url=REDIS_IDEMPOTENCY_URL)
+        real_transaction = store._redis.transaction
+        raced = False
+
+        # The submission records ``accepted`` after the worker reads the key
+        # and before the worker writes ``success``
+        def transaction_with_a_racing_submission(func, *watches, **kwargs):
+            def func_with_race(pipe):
+                real_get = pipe.get
+
+                def get_then_accept(name):
+                    nonlocal raced
+                    value = real_get(name)
+                    if not raced:
+                        raced = True
+                        submitter.record_accepted("sub-race-1", None)
+                    return value
+
+                pipe.get = get_then_accept
+                return func(pipe)
+
+            return real_transaction(func_with_race, *watches, **kwargs)
+
+        monkeypatch.setattr(
+            store._redis, "transaction", transaction_with_a_racing_submission
+        )
+
+        await _subscription(test_domain).process_batch([message])
+
+        assert raced
+        assert handler_call_count == 1
+        assert store.check("sub-race-1") == {"status": "success", "result": None}
 
     @pytest.mark.asyncio
     async def test_recovered_command_records_the_key_as_success(self, test_domain):
