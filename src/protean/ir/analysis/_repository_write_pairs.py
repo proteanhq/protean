@@ -372,8 +372,7 @@ class _RunWalker:
 
     def _step_expression(self, expression: ast.expr, state: _State) -> _Flow:
         if isinstance(expression, ast.Constant) or (
-            isinstance(expression, ast.Name)
-            and not isinstance(expression.ctx, ast.Load)
+            isinstance(expression, ast.Name) and isinstance(expression.ctx, ast.Store)
         ):
             return _Flow(normal=state)
         if isinstance(expression, ast.Call):
