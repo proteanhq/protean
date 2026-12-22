@@ -954,19 +954,20 @@ class TestBuildAdapterSuites:
             "tests",
         ]
 
-    def test_the_message_db_marker_run_also_enables_postgresql_and_sqlite(
+    def test_the_message_db_marker_run_also_enables_postgresql_sqlite_and_redis(
         self, manifest
     ):
         (marker, *_) = build_adapter_suites(
             TestRunner(), manifest.resolve(["message-db"])
         )
         assert marker.name == "Marker: message_db"
-        assert marker.command[-6:] == [
+        assert marker.command[-7:] == [
             "-m",
             "message_db",
             "--message_db",
             "--postgresql",
             "--sqlite",
+            "--redis",
             "tests",
         ]
 
@@ -1261,12 +1262,14 @@ class TestSelectAdaptersCli:
             "redis": "redis postgres",
         }
 
-    def test_a_message_db_test_change_starts_postgres_in_its_leg(self, tmp_path):
+    def test_a_message_db_test_change_starts_postgres_and_redis_in_its_leg(
+        self, tmp_path
+    ):
         legs = self.select(
             tmp_path, "tests/unit_of_work/test_stale_event_sourced_outbox.py"
         )
         assert list(legs) == ["postgresql", "redis", "sqlite", "message-db"]
-        assert legs["message-db"] == "message-db postgres"
+        assert legs["message-db"] == "message-db postgres redis"
 
     def test_runs_without_pytest_installed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

@@ -1,15 +1,11 @@
 # --8<-- [start:full]
 """Chapter 18: Monitoring Health
 
-Demonstrates the domain setup for health monitoring with the Observatory
-dashboard and Prometheus metrics.  Protean provides CLI commands to inspect
-subscription lag, handler throughput, and system health:
+The domain the monitoring commands inspect. Run the script, then:
 
-    protean observatory --domain fidelis.domain
-    protean server --domain fidelis.domain --prometheus-port 9090
-
-This chapter is primarily about operational tooling and CLI workflows; the
-Python source only needs to set up the domain so the tools can operate on it.
+    protean subscriptions status --domain=fidelis
+    protean server --domain=fidelis
+    protean observatory --domain=fidelis
 """
 
 from protean import (
@@ -219,6 +215,29 @@ class AccountSummaryProjector(
 
 
 # --8<-- [end:domain_setup]
-# --8<-- [end:full]
-
+domain.config["logging"]["level"] = "WARNING"
 domain.init()
+
+
+# --8<-- [start:usage]
+if __name__ == "__main__":
+    with domain.domain_context():
+        # Handle the commands now. The server handles the events.
+        account_id = domain.process(
+            OpenAccount(
+                account_number="ACC-7742",
+                holder_name="Alice Johnson",
+                opening_deposit=1000.00,
+            ),
+            asynchronous=False,
+        )
+        print(f"Account opened: {account_id}")
+
+        for amount in (500.00, 12000.00):
+            domain.process(
+                MakeDeposit(account_id=account_id, amount=amount),
+                asynchronous=False,
+            )
+            print(f"Deposit of ${amount:.2f} made")
+# --8<-- [end:usage]
+# --8<-- [end:full]

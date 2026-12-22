@@ -116,7 +116,7 @@ system.
 
 ## Full Source
 
-??? example "ch14.py, 340 lines"
+??? example "fidelis.py after chapter 14"
 
     ```python
     --8<-- "guides/getting-started/es-tutorial/ch14/domain.py:full"

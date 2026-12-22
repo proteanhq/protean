@@ -1342,7 +1342,6 @@ class TestESTutorialCh22(_ESTutorialBase):
             last_fact = fact_messages[-1].to_domain_object()
             assert last_fact.balance == 12000.00
 
-            # The transfer stays INITIATED in sync mode.
             transfer_id = domain.process(
                 ch22.InitiateTransfer(
                     source_account_id=alice_id,
@@ -1351,4 +1350,56 @@ class TestESTutorialCh22(_ESTutorialBase):
                 )
             )
             transfer = domain.repository_for(ch22.Transfer).get(transfer_id)
-            assert transfer.status == "INITIATED"
+            assert transfer.status == "COMPLETED"
+            assert account_repo.get(alice_id).balance == 9000.00
+            assert account_repo.get(bob_id).balance == 8000.00
+
+    def _open(self, domain, number: str, opening_deposit: float) -> str:
+        return domain.process(
+            ch22.OpenAccount(
+                account_number=number,
+                holder_name=number,
+                opening_deposit=opening_deposit,
+            )
+        )
+
+    def test_transfer_to_a_closed_account_fails_and_restores_the_source(self):
+        domain = ch22.domain
+        with domain.domain_context():
+            source_id = self._open(domain, "ACC-001", 1000.00)
+            destination_id = self._open(domain, "ACC-002", 0.00)
+            domain.process(ch22.CloseAccount(account_id=destination_id))
+
+            transfer_id = domain.process(
+                ch22.InitiateTransfer(
+                    source_account_id=source_id,
+                    destination_account_id=destination_id,
+                    amount=300.00,
+                )
+            )
+
+            transfer = domain.repository_for(ch22.Transfer).get(transfer_id)
+            assert transfer.status == "FAILED"
+            account_repo = domain.repository_for(ch22.Account)
+            assert account_repo.get(source_id).balance == 1000.00
+            assert account_repo.get(destination_id).balance == 0.00
+
+    def test_transfer_with_insufficient_funds_fails_and_moves_nothing(self):
+        domain = ch22.domain
+        with domain.domain_context():
+            source_id = self._open(domain, "ACC-001", 100.00)
+            destination_id = self._open(domain, "ACC-002", 50.00)
+
+            transfer_id = domain.process(
+                ch22.InitiateTransfer(
+                    source_account_id=source_id,
+                    destination_account_id=destination_id,
+                    amount=300.00,
+                )
+            )
+
+            transfer = domain.repository_for(ch22.Transfer).get(transfer_id)
+            assert transfer.status == "FAILED"
+            account_repo = domain.repository_for(ch22.Account)
+            assert account_repo.get(source_id).balance == 100.00
+            assert account_repo.get(destination_id).balance == 50.00

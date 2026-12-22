@@ -175,25 +175,26 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 
 # --8<-- [end:command_handler]
 # --8<-- [start:configuration]
-# Snapshot threshold is configured in domain.toml or pyproject.toml:
+# The snapshot threshold is a top-level key in domain.toml, above the
+# first table. The default is 10:
 #
-#   [tool.protean]
 #   snapshot_threshold = 10
 #
-# This means a snapshot is automatically considered after every 10 events.
-# You can also trigger snapshots programmatically or via the CLI:
+# A load writes a snapshot when the aggregate has 10 or more events since the
+# last one. You can also create snapshots from the CLI or from code:
 #
 #   CLI:
-#     protean snapshot --domain path.to.domain --aggregate Account
+#     protean snapshot create --aggregate=Account --domain=fidelis
 #
 #   Programmatic:
 #     domain.create_snapshot(Account, account_id)     # Single aggregate
 #     domain.create_snapshots(Account)                 # All instances
 #     domain.create_all_snapshots()                    # All aggregates
 # --8<-- [end:configuration]
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 # Set a low snapshot threshold for demonstration
 domain.config["snapshot_threshold"] = 5

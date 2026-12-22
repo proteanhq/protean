@@ -65,25 +65,93 @@ Temporal queries work with snapshots:
 
 ## Exploring Event History with the CLI
 
-The `protean events history` command shows the complete timeline for
-an aggregate:
+Save the Full Source below as `fidelis.py` and run it. It opens an account,
+makes four transactions and queries the account's past:
 
 ```shell
-$ protean events history --aggregate=Account --id=acc-7742 --domain=fidelis
-                        Account (acc-7742)
- Version  Type                      Time
- 0        AccountOpened              2025-01-10 09:15:00
- 1        DepositMade                2025-01-10 10:30:00
- 2        DepositMade                2025-02-01 14:00:00
- 3        WithdrawalMade             2025-03-01 09:00:00
- 4        DepositMade                2025-03-15 11:30:00
- ...
+$ python fidelis.py
+Account opened: 8f89ac8a-6282-4e51-b95c-b78cfb27234f
+
+Current balance: $1500.00 (version 4)
+Balance at version 2: $1700.00
+Balance on December 22: $1700.00
+Cannot raise events on a temporally-loaded aggregate. Temporal aggregates are read-only.
+
+All checks passed!
 ```
 
-Add `--data` to see full event payloads:
+The `protean events history` command shows the timeline of that account. Use
+the account ID your run printed:
 
 ```shell
-$ protean events history --aggregate=Account --id=acc-7742 --data --domain=fidelis
+$ protean events history --aggregate=Account --id=8f89ac8a-6282-4e51-b95c-b78cfb27234f --domain=fidelis
+                           Account (8f89ac8a-6282-4e51-b95c-b78cfb27234f)
+┏━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Version ┃ Type                      ┃ Time                ┃ Data Keys                            ┃
+┡━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│       0 │ Fidelis.AccountOpened.v1  │ 2026-12-22 03:44:05 │ account_id, holder_name,             │
+│         │                           │                     │ account_number, opening_deposit      │
+│       1 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:44:05 │ amount, reference, account_id        │
+│       2 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:44:05 │ amount, reference, account_id        │
+│       3 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:44:05 │ amount, reference, account_id        │
+│       4 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:44:05 │ amount, reference, account_id        │
+└─────────┴───────────────────────────┴─────────────────────┴──────────────────────────────────────┘
+
+Account (8f89ac8a-6282-4e51-b95c-b78cfb27234f): 5 event(s), current version: 4
+```
+
+Add `--data` to print each event's payload after the table:
+
+```shell
+$ protean events history --aggregate=Account --id=8f89ac8a-6282-4e51-b95c-b78cfb27234f --data --domain=fidelis
+       Account (8f89ac8a-6282-4e51-b95c-b78cfb27234f)
+┏━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┓
+┃ Version ┃ Type                      ┃ Time                ┃
+┡━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━┩
+│       0 │ Fidelis.AccountOpened.v1  │ 2026-12-22 03:44:05 │
+│       1 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:44:05 │
+│       2 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:44:05 │
+│       3 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:44:05 │
+│       4 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:44:05 │
+└─────────┴───────────────────────────┴─────────────────────┘
+
+Event 0 (Fidelis.AccountOpened.v1):
+{
+  "account_id": "8f89ac8a-6282-4e51-b95c-b78cfb27234f",
+  "holder_name": "Alice Johnson",
+  "account_number": "ACC-001",
+  "opening_deposit": 1000.0
+}
+
+Event 1 (Fidelis.DepositMade.v1):
+{
+  "amount": 500.0,
+  "reference": "paycheck",
+  "account_id": "8f89ac8a-6282-4e51-b95c-b78cfb27234f"
+}
+
+Event 2 (Fidelis.DepositMade.v1):
+{
+  "amount": 200.0,
+  "reference": "refund",
+  "account_id": "8f89ac8a-6282-4e51-b95c-b78cfb27234f"
+}
+
+Event 3 (Fidelis.WithdrawalMade.v1):
+{
+  "amount": 500.0,
+  "reference": "rent",
+  "account_id": "8f89ac8a-6282-4e51-b95c-b78cfb27234f"
+}
+
+Event 4 (Fidelis.DepositMade.v1):
+{
+  "amount": 300.0,
+  "reference": "freelance",
+  "account_id": "8f89ac8a-6282-4e51-b95c-b78cfb27234f"
+}
+
+Account (8f89ac8a-6282-4e51-b95c-b78cfb27234f): 5 event(s), current version: 4
 ```
 
 This history helps with debugging. You can see exactly what happened to an
@@ -104,7 +172,7 @@ query.
 
 ## Full Source
 
-??? example "ch13.py, 286 lines"
+??? example "fidelis.py after chapter 13"
 
     ```python
     --8<-- "guides/getting-started/es-tutorial/ch13/domain.py:full"

@@ -1,11 +1,10 @@
 # Chapter 16: Following the Trail with Message Tracing
 
-An auditor asks: "Show me every system action triggered by deposit DEP-9921."
-This deposit was over $10,000. It triggered a compliance alert. The alert
-generated an investigation. The investigation led to an account hold.
+An auditor asks: "Show me every message that deposit DEP-9921 produced."
+The deposit was over $10,000, so the compliance handler printed an alert for it.
 
-To answer this, we need to trace the complete **causal chain** from the
-original command through every downstream event and reaction.
+To answer, we trace the **causal chain** from the original command through
+every message that followed from it.
 
 ## Correlation and Causation IDs
 
@@ -22,11 +21,13 @@ Every message in Protean carries two tracing identifiers:
 correlation_id: "audit-trail-dep-9921" (same for all)
 
 MakeDeposit (causation_id: null)
-  └── DepositMade (causation_id: MakeDeposit.id)
-        ├── AccountSummary updated (causation_id: DepositMade.id)
-        └── ComplianceAlert created (causation_id: DepositMade.id)
-              └── AccountHoldPlaced (causation_id: ComplianceAlert.id)
+  └── DepositMade (causation_id: the MakeDeposit message ID)
 ```
+
+If a handler reacting to `DepositMade` issued a command, that command would
+join the chain with `DepositMade` as its cause. The `ComplianceAlertHandler`
+in this chapter prints an alert and writes no message, so the chain ends at
+`DepositMade`.
 
 ## Setting the Correlation ID
 
@@ -41,41 +42,86 @@ If you do not set a correlation ID, Protean generates one automatically.
 
 ## Tracing with the CLI
 
-The `protean events trace` command visualizes the causal tree:
+Save the Full Source below as `fidelis.py` and run it. It opens an account
+and makes the DEP-9921 deposit with the correlation ID `audit-trail-dep-9921`:
+
+```shell
+$ python fidelis.py
+Account opened: d253f45c-e86f-44f8-a658-32a0e49779a9
+  [COMPLIANCE] Large deposit alert: $15000.00 into account d253f45c-e86f-44f8-a658-32a0e49779a9
+Deposit of $15,000.00 made
+
+=== Causation Tree ===
+Root: Fidelis.MakeDeposit.v1 (COMMAND)
+  Stream: fidelis::account:command-ca824de2-f790-43ee-9a3f-343f99094e54
+  -> Fidelis.DepositMade.v1 (EVENT)
+     Stream: fidelis::account-d253f45c-e86f-44f8-a658-32a0e49779a9
+
+Chain to root: ['Fidelis.MakeDeposit.v1']
+Effects: ['Fidelis.DepositMade.v1']
+
+Final balance: $20000.00
+
+All checks passed!
+```
+
+The `protean events trace` command prints the causal tree:
 
 ```shell
 $ protean events trace audit-trail-dep-9921 --domain=fidelis
-CMD MakeDeposit (...) @ 2025-06-15 10:30:00
-├── EVT DepositMade (...) @ 2025-06-15 10:30:00
-│   ├── EVT AccountFactEvent (...) @ 2025-06-15 10:30:00
-│   └── CMD CreateComplianceAlert (...) @ 2025-06-15 10:30:01
-│       └── EVT ComplianceAlertCreated (...) @ 2025-06-15 10:30:01
-│           └── CMD PlaceAccountHold (...) @ 2025-06-15 10:30:02
-│               └── EVT AccountHoldPlaced (...) @ 2025-06-15 10:30:02
+CMD Fidelis.MakeDeposit.v1 (28ea4998-7612-4e0e-be08-ded205c2c3a7) @ 2026-12-22 03:44:36
+└── EVT Fidelis.DepositMade.v1 (fidelis::account-d253f45c-e86f-44f8-a658...) @ 2026-12-22 03:44:36
 
-Causation tree: 7 message(s) for correlation 'audit-trail-dep-9921'
+Causation tree: 2 message(s) for correlation ID 'audit-trail-dep-9921'
 ```
 
 For a flat, chronological view:
 
 ```shell
 $ protean events trace audit-trail-dep-9921 --flat --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                   ┃ Stream                   ┃ Time                ┃ Correlation ID ┃ Causation ID             ┃ Data Keys                ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│        0 │          3 │ Fidelis.MakeDeposit.v1 │ fidelis::account:comman… │ 2026-12-22 03:44:36 │ audit-tr...    │                          │ amount, reference,       │
+│          │            │                        │                          │                     │                │                          │ account_id               │
+│        1 │          4 │ Fidelis.DepositMade.v1 │ fidelis::account-d253f4… │ 2026-12-22 03:44:36 │ audit-tr...    │ 28ea4998-7612-4e0e-be08… │ amount, reference,       │
+│          │            │                        │                          │                     │                │                          │ account_id               │
+└──────────┴────────────┴────────────────────────┴──────────────────────────┴─────────────────────┴────────────────┴──────────────────────────┴──────────────────────────┘
+
+Found 2 event(s) for correlation ID 'audit-trail-dep-9921'
 ```
 
 ## Tracing Events with Metadata
 
 Add `--trace` to event CLI commands to see correlation and causation
-IDs:
+IDs. Use the account ID your run printed:
 
 ```shell
-$ protean events read "fidelis::account-acc-7742" --trace --domain=fidelis
- Pos  Type          Time                 Correlation ID     Causation ID
- 15   DepositMade   2025-06-15 10:30     audit-trail-d...   fidelis::ac...
- ...
+$ protean events read "fidelis::account-d253f45c-e86f-44f8-a658-32a0e49779a9" --trace --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                     ┃ Time                ┃ Correlation ID ┃ Causation ID                         ┃ Data Keys                             ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│        0 │          2 │ Fidelis.AccountOpened.v1 │ 2026-12-22 03:44:36 │ 8ceeaf60...    │ f0235fcb-982d-47a1-98fd-dcf768a7e167 │ account_id, holder_name,              │
+│          │            │                          │                     │                │                                      │ account_number, opening_deposit       │
+│        1 │          4 │ Fidelis.DepositMade.v1   │ 2026-12-22 03:44:36 │ audit-tr...    │ 28ea4998-7612-4e0e-be08-ded205c2c3a7 │ amount, reference, account_id         │
+└──────────┴────────────┴──────────────────────────┴─────────────────────┴────────────────┴──────────────────────────────────────┴───────────────────────────────────────┘
+
+Showing 2 event(s) from position 0
 ```
+
+The account opening has a correlation ID that Protean generated, because the
+`OpenAccount` command did not set one.
 
 ```shell
 $ protean events search --type=DepositMade --trace --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                   ┃ Stream                   ┃ Time                ┃ Correlation ID ┃ Causation ID             ┃ Data Keys                ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│        1 │          4 │ Fidelis.DepositMade.v1 │ fidelis::account-d253f4… │ 2026-12-22 03:44:36 │ audit-tr...    │ 28ea4998-7612-4e0e-be08… │ amount, reference,       │
+│          │            │                        │                          │                     │                │                          │ account_id               │
+└──────────┴────────────┴────────────────────────┴──────────────────────────┴─────────────────────┴────────────────┴──────────────────────────┴──────────────────────────┘
+
+Found 1 event(s) matching type 'DepositMade'
 ```
 
 ## Programmatic Tracing
@@ -127,7 +173,7 @@ handler bug that fills the dead-letter queue.
 
 ## Full Source
 
-??? example "ch16.py, 266 lines"
+??? example "fidelis.py after chapter 16"
 
     ```python
     --8<-- "guides/getting-started/es-tutorial/ch16/domain.py:full"
