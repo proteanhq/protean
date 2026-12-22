@@ -419,6 +419,8 @@ the other options rather than inside the class body:
 
 Use whichever reads better; declaring the version both ways on the same class
 raises an `IncorrectUsageError`. Commands accept the same `version=` option.
+The class statement of an abstract event or command leaves `version=`
+unapplied and unchecked, so a subclass of it gets version 1.
 
 When event schemas evolve, you can add defaulted fields, rename a field in
 place with [`renamed_from`](../../reference/fields/arguments.md#renamed_from),

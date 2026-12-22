@@ -129,8 +129,9 @@ only class keyword is `domain`, or that has none, raises `IncorrectUsageError`
 when its base class names `part_of`, `projector_for` or `event_type` and the
 subclass gets a domain. One exception: the class statement of a concrete
 event or command declared with `version=` sets `__version__`, so a subclass
-inherits that version, and its type string ends in the same `.v<N>`. An
-abstract class gets `__version__` from `version=` at registration.
+inherits that version, and its type string ends in the same `.v<N>`. The
+class statement of an abstract class leaves `version=` unapplied and
+unchecked, so a subclass of it gets version 1.
 
 ---
 

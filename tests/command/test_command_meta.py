@@ -189,11 +189,32 @@ def test_class_statement_sets_version_without_registration():
     assert Placed.__version__ == 2
 
 
-def test_class_statement_rejects_invalid_version_without_registration():
+@pytest.mark.parametrize("bad", [0, -1, "2", 1.0, True])
+def test_class_statement_rejects_invalid_version_without_registration(bad):
     with pytest.raises(IncorrectUsageError, match="must be a positive integer"):
 
-        class Placed(Command, version=0):
+        class Placed(Command, version=bad):
             order_id: Identifier(identifier=True)
+
+
+def test_abstract_class_statement_leaves_version_unapplied(test_domain):
+    class PlaceBase(Command, abstract=True, version=2):
+        order_id: Identifier(identifier=True)
+
+    class Place(PlaceBase, domain=test_domain, part_of=User):
+        pass
+
+    test_domain.init(traverse=False)
+
+    assert PlaceBase.__version__ == 1
+    assert Place.__type__ == "Test.Place.v1"
+
+
+def test_abstract_class_statement_accepts_invalid_version():
+    class PlaceBase(Command, abstract=True, version=0):
+        order_id: Identifier(identifier=True)
+
+    assert PlaceBase.__version__ == 1
 
 
 class TestRemovedPublishedOption:

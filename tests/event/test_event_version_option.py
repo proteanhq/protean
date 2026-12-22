@@ -202,7 +202,7 @@ class TestVersionOptionWithoutRegistration:
         assert PaymentReceived.__type__ == "Test.PaymentReceived.v3"
 
     def test_abstract_class_keeps_default_version(self, test_domain):
-        """An abstract class resolves `version=` at registration, not at creation."""
+        """A subclass of an abstract class declared with `version=2` gets version 1."""
 
         class PaymentReceivedBase(Event, abstract=True, version=2):
             payment_id = Identifier(identifier=True)
@@ -215,8 +215,22 @@ class TestVersionOptionWithoutRegistration:
         assert PaymentReceivedBase.__version__ == 1
         assert PaymentReceived.__type__ == "Test.PaymentReceived.v1"
 
+    @pytest.mark.parametrize("bad", [0, -1, "2", 1.0, True])
+    def test_abstract_class_statement_accepts_invalid_version(self, bad):
+        class PaymentReceivedBase(Event, abstract=True, version=bad):
+            payment_id = Identifier(identifier=True)
+
+        assert PaymentReceivedBase.__version__ == 1
+
+    def test_abstract_class_statement_accepts_both_forms(self):
+        class PaymentReceivedBase(Event, abstract=True, version=2):
+            __version__ = 3
+            payment_id = Identifier(identifier=True)
+
+        assert PaymentReceivedBase.__version__ == 3
+
     def test_class_statement_class_registers_again_after_close(self):
-        """The value written at class creation is no explicit `__version__`."""
+        """A second domain registers the class after the first closes, and keeps 2."""
 
         class PaymentReceived(Event, part_of=Order, version=2):
             payment_id = Identifier(identifier=True)
