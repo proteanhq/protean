@@ -111,11 +111,11 @@ in detail.
 
 ### Choose a Path
 
-- [Architectural Pathways](./guides/pathways/index.md): Three approaches that build on each other.
+- [Architectural Pathways](./guides/pathways/index.md): Three approaches that share one domain model and differ in how requests reach an aggregate and how it stores its state.
 - [DDD Pathway](./guides/pathways/ddd.md): Aggregates, application services, and repositories.
 - [CQRS Pathway](./guides/pathways/cqrs.md): Separate reads from writes with commands and projections.
 - [Event Sourcing Pathway](./guides/pathways/event-sourcing.md): Derive state from event replay.
-- [Migrating Between Architectures](./guides/pathways/migrating-between-architectures.md): Code changes for each step from DDD to CQRS and from CQRS to Event Sourcing.
+- [Migrating Between Architectures](./guides/pathways/migrating-between-architectures.md): Code changes to add commands to a domain that uses application services, and to event-source an aggregate.
 
 ### Set Up the Domain
 

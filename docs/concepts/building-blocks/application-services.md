@@ -7,9 +7,9 @@ necessary [aggregates](./aggregates.md) and
 [domain services](./domain-services.md), and
 returns a result.
 
-Application services are the entry point for the DDD architectural style.
-In a pure DDD application (before introducing CQRS), application services
-are how external callers trigger domain operations.
+Application services are one of two ways for external callers to trigger
+domain operations. The other is a [command](./commands.md) processed by a
+[command handler](./command-handlers.md). A domain can use both.
 
 ## Facts
 
@@ -54,15 +54,13 @@ Service and method names should reflect what the business operation achieves
 mechanism. This keeps the application layer aligned with the ubiquitous
 language.
 
-### Application services are replaced by Command Handlers in CQRS. { data-toc-label="CQRS Transition" }
+### Application services and command handlers can run side by side. { data-toc-label="Beside Command Handlers" }
 
-When you evolve to a CQRS architecture, the role of application services is
-taken over by [commands](./commands.md) and
-[command handlers](./command-handlers.md). The command handler receives a
-command DTO, performs the same orchestration an application service would, and
-can additionally be invoked asynchronously. Application services remain the
-right choice for simpler DDD architectures that do not need the command/query
-separation.
+A [command handler](./command-handlers.md) receives a
+[command](./commands.md) DTO and performs the same orchestration an
+application service would. It can also be invoked asynchronously. A domain can
+send some requests through commands and call application services for others,
+and both work with state-stored and event-sourced aggregates.
 
 ## Best Practices
 

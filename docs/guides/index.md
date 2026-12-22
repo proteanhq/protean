@@ -11,8 +11,9 @@ reference you'll return to as your application grows.
 
 ## Choose Your Path
 
-Protean supports three architectural approaches (**DDD**, **CQRS**, and **Event
-Sourcing**) each building on the one before it. If you are new to Protean,
+Protean supports three architectural approaches: **DDD**, **CQRS**, and **Event
+Sourcing**. They share one domain model and differ in how requests reach an
+aggregate and how each aggregate stores its state. If you are new to Protean,
 start with an aggregate, then add commands and handlers, as the quickstart and
 the tutorial do.
 

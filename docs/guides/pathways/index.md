@@ -1,23 +1,27 @@
 # Choose a Path
 
 Protean supports three architectural approaches to building applications.
-Protean does not force a single pattern: you pick the right level of
-sophistication for your domain. You can change that level over time as your
-needs change.
+Every approach uses the same building blocks: aggregates, entities, value
+objects and domain events. The approaches differ in three choices:
 
-Each approach **builds on the one before it**, so the concepts you learn at
-one level carry forward to the next:
+- How a request reaches an aggregate: through an application service, or as a
+  command that a command handler processes.
+- Where reads come from: the aggregates through their repositories, or
+  projections built from events.
+- How each aggregate stores its state: as its current state, or as the events
+  that produced it.
 
-1. **[Domain-Driven Design](./ddd.md)**: Model your domain with aggregates,
-   application services, and repositories. Events propagate side effects.
+You can combine the choices in one domain. Application services and command
+handlers can run side by side, and each aggregate chooses its own storage.
 
-2. **[CQRS](./cqrs.md)**: Separate reads from writes with explicit commands,
-   command handlers, and read-optimized projections. Builds on everything in
-   DDD.
-
-3. **[Event Sourcing](./event-sourcing.md)**: Derive state from event
-   replay instead of storing snapshots. Adds full audit trails and temporal
-   queries. Builds on everything in CQRS.
+- **[Domain-Driven Design](./ddd.md)**: Application services call the
+  aggregates directly. Events propagate side effects.
+- **[CQRS](./cqrs.md)**: Commands carry requests to command handlers, and
+  projections serve reads from a model built for them.
+- **[Event Sourcing](./event-sourcing.md)**: An aggregate derives its state
+  by replaying its events, which gives a full audit trail and temporal
+  queries. An event-sourced aggregate loads only by its identifier, so
+  queries that filter or list aggregates go through a projection.
 
 !!! tip "New to Protean"
     Start with an aggregate, then add commands and command handlers. The
@@ -44,9 +48,6 @@ pathway page is a curated reading list for the architecture you choose.
 
 ## What Elements Do I Need?
 
-This matrix shows which Protean domain elements are used in each
-architectural approach:
-
 | Element              | DDD | CQRS | Event Sourcing |
 |----------------------|:---:|:----:|:--------------:|
 | Aggregates           |  ✓  |  ✓   |  ✓             |
@@ -54,7 +55,7 @@ architectural approach:
 | Value Objects        |  ✓  |  ✓   |  ✓             |
 | Domain Services      |  ✓  |  ✓   |  ✓             |
 | Repositories         |  ✓  |  ✓   |  ✓             |
-| Application Services |  ✓  |      |                |
+| Application Services |  ✓  |  ✓   |  ✓             |
 | Commands             |     |  ✓   |  ✓             |
 | Command Handlers     |     |  ✓   |  ✓             |
 | Events               |  ✓  |  ✓   |  ✓             |
@@ -62,6 +63,9 @@ architectural approach:
 | Subscribers          |  ✓  |  ✓   |  ✓             |
 | Projections          |     |  ✓   |  ✓             |
 | Projectors           |     |  ✓   |  ✓             |
+| Queries              |     |  ✓   |  ✓             |
+| Query Handlers       |     |  ✓   |  ✓             |
+| Process Managers     |     |  ✓   |  ✓             |
 | `@apply` decorator   |     |      |  ✓             |
 
-✓ = core to this path. An empty cell means the path does not use the element.
+✓ = the pathway's reading order covers this element. An empty cell means that pathway does not cover it, and you can still add the element to a domain on that path.

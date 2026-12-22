@@ -1,6 +1,6 @@
 # Application Services
 
-<span class="pathway-tag pathway-tag-ddd">DDD</span>
+<span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
 Application services connect the external API layer to the domain model. They
 orchestrate business logic and use cases without exposing the underlying domain

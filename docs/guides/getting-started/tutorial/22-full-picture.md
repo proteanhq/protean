@@ -186,12 +186,12 @@ temporal queries, snapshots, event upcasting, and more.
 - **[CLI Reference](../../../reference/cli/index.md)**: All command-line
   tools
 
-### Application Services (The DDD Alternative)
+### Application Services
 
-This tutorial used **Commands and Command Handlers** (the CQRS approach). In
-the **pure DDD** approach, **Application Services** fill the same role. They
-receive requests directly and coordinate the domain logic, without the explicit
-command objects. To build with application services in place of commands, read
+This tutorial used **Commands and Command Handlers** to reach the aggregates.
+**Application Services** are another way. They receive requests directly
+and coordinate the domain logic, without explicit command objects, and a
+domain can use both. To build with application services, read
 [Application Services](../../change-state/application-services.md) and then the
 [DDD Pathway](../../pathways/ddd.md).
 

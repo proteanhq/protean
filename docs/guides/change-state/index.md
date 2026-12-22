@@ -2,15 +2,15 @@
 
 <span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
-Protean provides two paths for changing state: directly through Application Services (in the DDD approach) or through Commands and Command Handlers (in CQRS and Event Sourcing). Both paths ultimately load an aggregate, invoke domain methods, and persist the result.
+Protean provides two ways to change state: directly through Application Services, or through Commands and Command Handlers. A domain can use both. Each way loads an aggregate, invokes domain methods, and persists the result.
 
 ## Process Requests
 
 The request processing pipeline receives requests to change state, whether from API endpoints, CLI commands, or background jobs.
 
-### Application Services <span class="pathway-tag pathway-tag-ddd">DDD</span>
+### Application Services <span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
-Application services coordinate use cases by orchestrating aggregates and domain services. They receive requests from outside the domain and call the domain model to carry them out. Use these when following the **DDD** pathway.
+Application services coordinate use cases by orchestrating aggregates and domain services. They receive requests from outside the domain and call the domain model to carry them out. The **DDD** pathway uses them for every request, and the other pathways can use them beside commands.
 
 [Learn more about application services →](./application-services.md)
 
