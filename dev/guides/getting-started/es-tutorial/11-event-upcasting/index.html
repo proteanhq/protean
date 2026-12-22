@@ -2758,11 +2758,15 @@ passes through both upcasters before reaching the handler.</p>
 <li><strong>Lazy migration</strong>: Events are never rewritten, only transformed at
   read time.</li>
 </ul>
-<p>In event sourcing, upcasting takes the place of database migrations. No
-downtime, no data rewriting, no migration scripts.</p>
+<p>For a schema change like this one, upcasting takes the place of rewriting
+the stored events. The events stay as they were written, and the system keeps
+running. When an upcaster chain grows long enough that keeping it costs more
+than it saves, rewriting the stored events becomes the better choice.
+<a href="../../../../adr/0040-schema-evolution-ladder/">ADR-0040</a> describes each
+option and when it applies.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch11.py, 288 lines</summary>
+<summary>fidelis.py after chapter 11</summary>
 <div class="highlight"><pre><span></span><code><span class="sd">"""Chapter 11: Event Upcasting</span>
 
 <span class="sd">Demonstrates how to evolve event schemas over time using upcasters.</span>
@@ -2983,9 +2987,10 @@ downtime, no data rewriting, no migration scripts.</p>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
 
 
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
     <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
         <span class="c1"># Open an account and make deposits with the new v2 schema</span>

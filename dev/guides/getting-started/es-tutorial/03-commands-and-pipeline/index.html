@@ -2788,9 +2788,14 @@ All<span class="w"> </span>checks<span class="w"> </span>passed!
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 </code></pre></div>
-<p>In Chapter 8, we will switch to asynchronous processing where commands
-flow through a message broker.</p>
+<p>The <code>logging</code> line sets Protean's log level to <code>WARNING</code> before
+<code>domain.init()</code> configures logging. Protean then prints only warnings and
+errors, and the script's output shows only what the script prints.</p>
+<p>In Chapter 8, we will switch to asynchronous processing, where the Protean
+server handles commands and events in a separate process.</p>
 <h2 id="stream-categories">Stream Categories</h2>
 <p>Behind the scenes, events are organized into <strong>streams</strong>. Each
 aggregate instance has its own stream:</p>
@@ -2818,7 +2823,7 @@ the system handles the rest. Next, we will add business rules that
 protect the aggregate from invalid state transitions.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch03.py, 194 lines</summary>
+<summary>fidelis.py after chapter 3</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span><span class="p">,</span> <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">apply</span><span class="p">,</span> <span class="n">handle</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">String</span>
@@ -2950,9 +2955,10 @@ protect the aggregate from invalid state transitions.</p>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
 
 
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>

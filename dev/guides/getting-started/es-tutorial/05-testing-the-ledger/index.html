@@ -2736,9 +2736,30 @@ for proper automated tests. Now we discover Protean's testing DSL, a fluent API
 that reads like English: "given an Account after these events, process this
 command."</p>
 <h2 id="the-testing-dsl">The Testing DSL</h2>
-<p>Protean provides a <code>given()</code> function that starts a test sentence:</p>
+<p>This chapter's tests use pytest. Install it:</p>
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>pytest
+</code></pre></div>
+<p>The tests live in <code>fidelis.py</code>, below the domain elements. Protean's
+<code>given()</code> function starts a test sentence. The top of <code>fidelis.py</code> imports
+it, with <code>pytest</code> and <code>DomainFixture</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">Aggregate</span><span class="p">,</span>
+    <span class="n">Command</span><span class="p">,</span>
+    <span class="n">CommandHandler</span><span class="p">,</span>
+    <span class="n">Domain</span><span class="p">,</span>
+    <span class="n">Event</span><span class="p">,</span>
+    <span class="n">apply</span><span class="p">,</span>
+    <span class="n">handle</span><span class="p">,</span>
+    <span class="n">invariant</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">String</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainFixture</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">given</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
 </code></pre></div>
 <p>The DSL chains three concepts:</p>
 <ol>
@@ -2747,12 +2768,9 @@ command."</p>
 <li><strong>Assert</strong> the result, <code>.accepted</code>, <code>.rejected</code>, <code>.events</code>, etc.</li>
 </ol>
 <h2 id="setting-up-tests">Setting Up Tests</h2>
-<p>Create a <code>conftest.py</code> that sets up the domain once with <code>DomainFixture</code> and
-opens a domain context for each test:</p>
+<p>Add two fixtures to <code>fidelis.py</code>. The first sets up the domain once with
+<code>DomainFixture</code>, and the second opens a domain context for each test:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># conftest.py</span>
-
-
 <span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"session"</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">fidelis_fixture</span><span class="p">():</span>
     <span class="n">fixture</span> <span class="o">=</span> <span class="n">DomainFixture</span><span class="p">(</span><span class="n">domain</span><span class="p">)</span>
@@ -2766,7 +2784,7 @@ opens a domain context for each test:</p>
     <span class="k">with</span> <span class="n">fidelis_fixture</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
         <span class="k">yield</span> <span class="n">domain</span>
 </code></pre></div>
-<p>And create reusable event fixtures:</p>
+<p>Then add reusable event fixtures to <code>fidelis.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">account_opened</span><span class="p">():</span>
@@ -2789,8 +2807,8 @@ opens a domain context for each test:</p>
     <span class="p">]</span>
 </code></pre></div>
 <h2 id="testing-account-creation">Testing Account Creation</h2>
-<p>When no prior events exist, use <code>given(Account)</code> with no event
-arguments:</p>
+<p>Add each test in this chapter to <code>fidelis.py</code>. When no prior events exist,
+use <code>given(Account)</code> with no event arguments:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 
 
@@ -2891,14 +2909,14 @@ accumulates events across <strong>all</strong> chained commands.</p>
     <span class="p">)</span>
 </code></pre></div>
 <h2 id="running-the-tests">Running the Tests</h2>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>pytest<span class="w"> </span>test_fidelis.py<span class="w"> </span>-v
-test_fidelis.py::test_open_account<span class="w"> </span>PASSED
-test_fidelis.py::test_deposit_increases_balance<span class="w"> </span>PASSED
-test_fidelis.py::test_overdraft_is_rejected<span class="w"> </span>PASSED
-test_fidelis.py::test_full_account_lifecycle<span class="w"> </span>PASSED
-test_fidelis.py::test_cannot_close_with_balance<span class="w"> </span>PASSED
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>pytest<span class="w"> </span>fidelis.py<span class="w"> </span>-v
+fidelis.py::test_open_account<span class="w"> </span>PASSED
+fidelis.py::test_deposit_increases_balance<span class="w"> </span>PASSED
+fidelis.py::test_overdraft_is_rejected<span class="w"> </span>PASSED
+fidelis.py::test_full_account_lifecycle<span class="w"> </span>PASSED
+fidelis.py::test_cannot_close_with_balance<span class="w"> </span>PASSED
 
-<span class="m">5</span><span class="w"> </span>passed<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="m">0</span>.12s
+<span class="m">5</span><span class="w"> </span>passed<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="m">0</span>.37s
 </code></pre></div>
 <h2 id="why-integration-tests">Why Integration Tests?</h2>
 <p><code>given().process()</code> runs the <strong>full pipeline</strong> by calling <code>domain.process()</code>.
@@ -2926,7 +2944,7 @@ projections, event handlers, async processing, and cross-aggregate
 coordination.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch05.py, 295 lines</summary>
+<summary>fidelis.py after chapter 5</summary>
 <div class="highlight"><pre><span></span><code><span class="sd">"""Chapter 5: Testing the Ledger</span>
 
 <span class="sd">This file contains the domain elements and tests for the Fidelis</span>
@@ -2948,10 +2966,9 @@ coordination.</p>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">String</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainFixture</span>
-
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">given</span>
-
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
+
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"fidelis"</span><span class="p">)</span>
 
@@ -3105,9 +3122,6 @@ coordination.</p>
         <span class="n">account</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">account_id</span><span class="p">)</span>
         <span class="n">account</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">reason</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">reason</span><span class="p">)</span>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
-
-
-<span class="c1"># conftest.py</span>
 
 
 <span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"session"</span><span class="p">)</span>

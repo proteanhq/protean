@@ -182,7 +182,7 @@ The aggregate is starting to feel like a real ledger. Next, we will add commands
 
 ## Full Source
 
-ch02.py, 140 lines
+fidelis.py after chapter 2
 
 ```
 from protean import Aggregate, Domain, Event, apply

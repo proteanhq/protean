@@ -2643,20 +2643,20 @@
 
 
 <h1 id="chapter-4-business-rules-that-never-break">Chapter 4: Business Rules That Never Break</h1>
-<p>A tester discovers a problem: withdraw $200 from an account with $100
-and the withdrawal succeeds, because the validation in <code>withdraw()</code> checks the balance
-<em>before</em> the <code>@apply</code> handler runs. What if the validation and the state mutation
-disagree?</p>
+<p>Chapter 2's <code>withdraw()</code> rejects a $200 withdrawal from an account with
+$100, because it checks the balance before it raises the event. That check
+lives in one method. The next method that lowers the balance, such as a fee
+or an account closure, has to repeat it, and a method that leaves it out lets
+the account go negative.</p>
 <p>Now we add <strong>invariants</strong>, rules that are checked <em>after</em> every state mutation,
-guaranteeing the aggregate is <strong>always valid</strong> regardless of how it got there.</p>
+so the aggregate stays valid whichever method changed it.</p>
 <h2 id="the-problem-with-method-level-validation">The Problem with Method-Level Validation</h2>
-<p>In Chapter 2, our <code>withdraw()</code> method checked <code>if amount &gt; self.balance</code>.
-This works for the simple case, but it has a subtle issue: the check
-happens before <code>raise_()</code> calls the <code>@apply</code> handler. If any future
-code path changes the balance between the check and the event, the
-validation could be bypassed.</p>
-<p>Invariants solve this by validating the aggregate's state <strong>after</strong>
-the <code>@apply</code> handler has already mutated it.</p>
+<p>In Chapter 2, our <code>withdraw()</code> method checked <code>if amount &gt; self.balance</code>
+before it called <code>raise_()</code>. The check protects <code>withdraw()</code> only. Every
+other method that changes the balance needs its own copy of the check.</p>
+<p>Invariants check the aggregate's state <strong>after</strong> the <code>@apply</code> handler has
+changed it, whichever method raised the event. In this chapter,
+<code>withdraw()</code> drops its balance check, and an invariant takes its place.</p>
 <h2 id="post-invariants">Post-Invariants</h2>
 <p>Add two invariants to the <code>Account</code> aggregate:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -2765,7 +2765,7 @@ the <code>@apply</code> handler has already mutated it.</p>
 </code></pre></div>
 <p>Run it:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>fidelis.py
-Account<span class="w"> </span>opened:<span class="w"> </span>acc-001-uuid...
+Account<span class="w"> </span>opened:<span class="w"> </span>fb1e571b-165e-43de-bec8-c1fb5d9961eb
 Overdraft<span class="w"> </span>rejected:<span class="w"> </span><span class="o">{</span><span class="s1">'balance'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Insufficient funds: balance cannot be negative'</span><span class="o">]}</span>
 Close<span class="w"> </span>rejected:<span class="w"> </span><span class="o">{</span><span class="s1">'status'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Cannot close account with non-zero balance'</span><span class="o">]}</span>
 
@@ -2774,6 +2774,8 @@ Balance:<span class="w"> </span><span class="nv">$0</span>.00
 
 All<span class="w"> </span>checks<span class="w"> </span>passed!
 </code></pre></div>
+<p>Protean also logs each rejected command to standard error, as a warning and
+an error with a traceback. The block above shows only what the script prints.</p>
 <p>The overdraft attempt was caught by <code>balance_must_not_be_negative</code>, the <code>@apply</code> handler reduced the balance to
 -$100, the invariant detected the violation, and Protean rejected the event.</p>
 <p>The close attempt was caught by <code>closed_account_must_have_zero_balance</code>:
@@ -2802,15 +2804,14 @@ saw the balance was still $100 and rejected the transition.</p>
 <td>Always enforced, every time</td>
 </tr>
 <tr>
-<td>Do not run during replay</td>
-<td>Also enforced during replay</td>
-</tr>
-<tr>
 <td>Must be duplicated across methods</td>
 <td>Defined once, applied everywhere</td>
 </tr>
 </tbody>
 </table>
+<p>Neither kind of check runs during replay. When Protean rebuilds an aggregate
+from its stored events, it runs only the <code>@apply</code> handlers and skips
+invariants, because each stored event passed them when it was raised.</p>
 <div class="admonition tip">
 <p class="admonition-title">Always Valid</p>
 <p>Post-invariants guarantee that the aggregate is in a valid state
@@ -2833,7 +2834,7 @@ window where the aggregate exists in an invalid state.</p>
 testing DSL.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch04.py, 246 lines</summary>
+<summary>fidelis.py after chapter 4</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">Aggregate</span><span class="p">,</span>
     <span class="n">Command</span><span class="p">,</span>
@@ -3018,9 +3019,10 @@ testing DSL.</p>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
 
 
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>

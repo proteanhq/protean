@@ -118,11 +118,11 @@ If any validation fails, `domain.init()` raises an error immediately.
 - **Startup validation** that catches broken chains at init time.
 - **Lazy migration**: Events are never rewritten, only transformed at read time.
 
-In event sourcing, upcasting takes the place of database migrations. No downtime, no data rewriting, no migration scripts.
+For a schema change like this one, upcasting takes the place of rewriting the stored events. The events stay as they were written, and the system keeps running. When an upcaster chain grows long enough that keeping it costs more than it saves, rewriting the stored events becomes the better choice. [ADR-0040](https://docs.proteanhq.com/dev/adr/0040-schema-evolution-ladder/index.md) describes each option and when it applies.
 
 ## Full Source
 
-ch11.py, 288 lines
+fidelis.py after chapter 11
 
 ```
 """Chapter 11: Event Upcasting
@@ -345,9 +345,10 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         repo.add(account)
 
 
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 if __name__ == "__main__":
     with domain.domain_context():
         # Open an account and make deposits with the new v2 schema

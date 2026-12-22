@@ -2373,10 +2373,12 @@ previous one, growing the Fidelis platform step by step.</p>
 </tbody>
 </table>
 <div class="admonition tip">
-<p class="admonition-title">Cumulative Codebase</p>
-<p>Each chapter builds on the previous one. The code you write in Chapter 1
-grows throughout the tutorial into a complete platform. Follow along
-in order for the best experience.</p>
+<p class="admonition-title">One file per chapter</p>
+<p>You build Fidelis in one file, <code>fidelis.py</code>. Each chapter's <strong>Full
+Source</strong> is a complete <code>fidelis.py</code> that runs on its own. Replace your
+file with it to start the next chapter from the same code as the
+tutorial. Some chapters leave out code from earlier chapters that they
+do not use.</p>
 </div>
 <div class="admonition info">
 <p class="admonition-title">Which pathway does this tutorial follow?</p>
@@ -2392,7 +2394,9 @@ table. If you are looking for the standard CQRS approach, see the
 <li><strong>Familiarity with the <a href="../tutorial/">Bookshelf tutorial</a></strong>:
   this tutorial assumes you understand aggregates, fields, commands, and
   events. We build on those concepts with Event Sourcing specifics.</li>
-<li><strong>Docker</strong> (from Chapter 8 onward), for Redis and other services</li>
+<li><strong>Docker</strong> (from Chapter 8 onward), to run Redis and Message DB.
+  <a href="08-going-async/#starting-docker-services">Chapter 8</a> gives the
+  <code>docker run</code> commands.</li>
 </ul>
 <h2 id="start-here">Start here</h2>
 <p>Start with <strong><a href="01-the-faithful-ledger/">Chapter 1: The Faithful Ledger</a></strong>

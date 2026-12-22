@@ -34,9 +34,9 @@ The tutorial is divided into five parts. Each chapter builds on the previous one
 | **IV. Production Operations**     | 15–19    | Fact events, message tracing, DLQ management, monitoring, and migrations  |
 | **V. Mastery**                    | 20–22    | Projection rebuilding, event store exploration, and the full architecture |
 
-Cumulative Codebase
+One file per chapter
 
-Each chapter builds on the previous one. The code you write in Chapter 1 grows throughout the tutorial into a complete platform. Follow along in order for the best experience.
+You build Fidelis in one file, `fidelis.py`. Each chapter's **Full Source** is a complete `fidelis.py` that runs on its own. Replace your file with it to start the next chapter from the same code as the tutorial. Some chapters leave out code from earlier chapters that they do not use.
 
 Which pathway does this tutorial follow?
 
@@ -47,7 +47,7 @@ This tutorial follows the **Event Sourcing** path. In this path, aggregates rebu
 - **Python 3.12+**
 - **Protean installed**: See [Installation](https://docs.proteanhq.com/dev/guides/getting-started/installation/index.md)
 - **Familiarity with the [Bookshelf tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md)**: this tutorial assumes you understand aggregates, fields, commands, and events. We build on those concepts with Event Sourcing specifics.
-- **Docker** (from Chapter 8 onward), for Redis and other services
+- **Docker** (from Chapter 8 onward), to run Redis and Message DB. [Chapter 8](https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/08-going-async/#starting-docker-services) gives the `docker run` commands.
 
 ## Start here
 

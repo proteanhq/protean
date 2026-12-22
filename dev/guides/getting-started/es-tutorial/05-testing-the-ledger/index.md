@@ -4,11 +4,33 @@ We have been running code manually in scripts and the Protean shell. It is time 
 
 ## The Testing DSL
 
-Protean provides a `given()` function that starts a test sentence:
+This chapter's tests use pytest. Install it:
+
+```
+pip install pytest
+```
+
+The tests live in `fidelis.py`, below the domain elements. Protean's `given()` function starts a test sentence. The top of `fidelis.py` imports it, with `pytest` and `DomainFixture`:
 
 ```
 # fragment
+import pytest
+
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Domain,
+    Event,
+    apply,
+    handle,
+    invariant,
+)
+from protean.exceptions import ValidationError
+from protean.fields import Float, Identifier, String
+from protean.integrations.pytest import DomainFixture
 from protean.testing import given
+from protean.utils.globals import current_domain
 ```
 
 The DSL chains three concepts:
@@ -19,13 +41,10 @@ The DSL chains three concepts:
 
 ## Setting Up Tests
 
-Create a `conftest.py` that sets up the domain once with `DomainFixture` and opens a domain context for each test:
+Add two fixtures to `fidelis.py`. The first sets up the domain once with `DomainFixture`, and the second opens a domain context for each test:
 
 ```
 # fragment
-# conftest.py
-
-
 @pytest.fixture(scope="session")
 def fidelis_fixture():
     fixture = DomainFixture(domain)
@@ -40,7 +59,7 @@ def fidelis_domain(fidelis_fixture):
         yield domain
 ```
 
-And create reusable event fixtures:
+Then add reusable event fixtures to `fidelis.py`:
 
 ```
 # fragment
@@ -67,7 +86,7 @@ def funded_account(account_opened):
 
 ## Testing Account Creation
 
-When no prior events exist, use `given(Account)` with no event arguments:
+Add each test in this chapter to `fidelis.py`. When no prior events exist, use `given(Account)` with no event arguments:
 
 ```
 # fragment
@@ -179,14 +198,14 @@ def test_cannot_close_with_balance(funded_account):
 ## Running the Tests
 
 ```
-$ pytest test_fidelis.py -v
-test_fidelis.py::test_open_account PASSED
-test_fidelis.py::test_deposit_increases_balance PASSED
-test_fidelis.py::test_overdraft_is_rejected PASSED
-test_fidelis.py::test_full_account_lifecycle PASSED
-test_fidelis.py::test_cannot_close_with_balance PASSED
+$ pytest fidelis.py -v
+fidelis.py::test_open_account PASSED
+fidelis.py::test_deposit_increases_balance PASSED
+fidelis.py::test_overdraft_is_rejected PASSED
+fidelis.py::test_full_account_lifecycle PASSED
+fidelis.py::test_cannot_close_with_balance PASSED
 
-5 passed in 0.12s
+5 passed in 0.37s
 ```
 
 ## Why Integration Tests?
@@ -210,7 +229,7 @@ That completes Part I. We have a banking ledger with business rules and comprehe
 
 ## Full Source
 
-ch05.py, 295 lines
+fidelis.py after chapter 5
 
 ```
 """Chapter 5: Testing the Ledger
@@ -234,10 +253,9 @@ from protean import (
 from protean.exceptions import ValidationError
 from protean.fields import Float, Identifier, String
 from protean.integrations.pytest import DomainFixture
-
 from protean.testing import given
-
 from protean.utils.globals import current_domain
+
 
 domain = Domain(name="fidelis")
 
@@ -391,9 +409,6 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         account = repo.get(command.account_id)
         account.close(reason=command.reason)
         repo.add(account)
-
-
-# conftest.py
 
 
 @pytest.fixture(scope="session")

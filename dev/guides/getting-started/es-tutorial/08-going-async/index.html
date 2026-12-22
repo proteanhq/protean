@@ -1547,10 +1547,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#installing-the-redis-adapter" class="md-nav__link">
+  <a href="#installing-the-adapters" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Installing the Redis Adapter
+        Installing the Adapters
       
     </span>
   </a>
@@ -1580,10 +1580,32 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reading-commands-from-the-event-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading Commands from the Event Store
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#starting-the-server" class="md-nav__link">
     <span class="md-ellipsis">
       
         Starting the Server
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sending-commands-asynchronously" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sending Commands Asynchronously
       
     </span>
   </a>
@@ -1606,17 +1628,6 @@
     <span class="md-ellipsis">
       
         StreamSubscription vs. EventStoreSubscription
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#sending-commands-asynchronously" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Sending Commands Asynchronously
       
     </span>
   </a>
@@ -2512,10 +2523,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#installing-the-redis-adapter" class="md-nav__link">
+  <a href="#installing-the-adapters" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Installing the Redis Adapter
+        Installing the Adapters
       
     </span>
   </a>
@@ -2545,10 +2556,32 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reading-commands-from-the-event-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading Commands from the Event Store
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#starting-the-server" class="md-nav__link">
     <span class="md-ellipsis">
       
         Starting the Server
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sending-commands-asynchronously" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sending Commands Asynchronously
       
     </span>
   </a>
@@ -2571,17 +2604,6 @@
     <span class="md-ellipsis">
       
         StreamSubscription vs. EventStoreSubscription
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#sending-commands-asynchronously" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Sending Commands Asynchronously
       
     </span>
   </a>
@@ -2711,15 +2733,19 @@
 <h1 id="chapter-8-going-async-with-the-server">Chapter 8: Going Async with the Server</h1>
 <p>Processing everything synchronously was fine for development. But in
 production, a slow compliance check should not block the deposit
-response. Now we configure Redis as the message broker, enable the outbox
-pattern for reliable delivery, and start the Protean server for asynchronous
-event processing.</p>
+response. Now we configure Redis as the message broker, Message DB as the
+event store, and SQLite as the database, and start the Protean server for
+asynchronous processing.</p>
 <h2 id="the-outbox-pattern">The Outbox Pattern</h2>
 <p>When an aggregate raises events, they need to reach event handlers and
 projectors reliably. Protean uses the <strong>outbox pattern</strong>:</p>
 <ol>
-<li>When the Unit of Work commits, events are written to both the
-   <strong>event store</strong> and an <strong>outbox table</strong> atomically.</li>
+<li>When the Unit of Work commits, Protean appends the events to the
+   <strong>event store</strong>, then commits a row for each event to the <strong>outbox
+   table</strong> in the database. If the process stops between the two writes,
+   the server adds the missing outbox rows for recent events from the
+   event store when it starts. <a href="../../../../concepts/async-processing/outbox/#the-event-store-is-the-durable-anchor">The event store is the durable anchor</a>
+   describes the order of the two writes.</li>
 <li>The <strong>outbox processor</strong> reads from the outbox table and publishes
    events to Redis Streams.</li>
 <li><strong>StreamSubscriptions</strong> consume from Redis Streams and dispatch to
@@ -2727,22 +2753,27 @@ projectors reliably. Protean uses the <strong>outbox pattern</strong>:</p>
 </ol>
 <p>This guarantees <strong>at-least-once delivery</strong>. Events are never lost, even if
 Redis is temporarily unavailable.</p>
-<h2 id="installing-the-redis-adapter">Installing the Redis Adapter</h2>
-<p>The Redis broker comes with the <code>redis</code> extra:</p>
-<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"protean[shell,redis]"</span>
+<h2 id="installing-the-adapters">Installing the Adapters</h2>
+<p>Redis, Message DB and SQLite each come with an extra:</p>
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"protean[shell,redis,message-db,sqlite]"</span>
 </code></pre></div>
 <h2 id="configuration">Configuration</h2>
-<p>Create a <code>domain.toml</code> file in your project directory:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[brokers.default]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
-<span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${REDIS_URL|redis://localhost:6379/0}"</span>
-
-<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"async"</span>
+<p>Create a <code>domain.toml</code> file in your project directory, next to
+<code>fidelis.py</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"async"</span>
 <span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"async"</span>
-<span class="n">enable_outbox</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+
+<span class="k">[databases.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sqlite"</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sqlite:///fidelis.db"</span>
+
+<span class="k">[brokers.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
+<span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${REDIS_URL|redis://localhost:6379/0}"</span>
 
 <span class="k">[event_store]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"message_db"</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${MESSAGE_DB_URL|postgresql://message_store@localhost:5433/message_store}"</span>
 
 <span class="k">[server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
@@ -2756,36 +2787,65 @@ Redis is temporarily unavailable.</p>
 </code></pre></div>
 <p>Key settings:</p>
 <ul>
-<li><strong><code>brokers.default.provider = "redis"</code></strong>: Use Redis as the message
-  broker.</li>
-<li><strong><code>event_processing = "async"</code></strong>: Events flow through the broker
-  instead of being processed inline.</li>
-<li><strong><code>enable_outbox = true</code></strong>: Reliable delivery via the outbox pattern.</li>
+<li><strong><code>event_processing = "async"</code></strong> and <strong><code>command_processing = "async"</code></strong>:
+  Events and commands go to the server instead of being processed inline.
+  They are top-level keys, so they come before the first <code>[table]</code> header.</li>
+<li><strong><code>databases.default</code></strong>: A SQLite file, <code>fidelis.db</code>, holds the outbox
+  table and the <code>AccountSummary</code> projection. Your script and the server
+  run as separate processes and both read this file.</li>
+<li><strong><code>brokers.default</code></strong>: Redis is the message broker. The Redis broker
+  reads its address from <code>URI</code>.</li>
+<li><strong><code>event_store</code></strong>: Message DB stores the events and commands, so every
+  process sees the same streams.</li>
 <li><strong><code>default_subscription_type = "stream"</code></strong>: Use <code>StreamSubscription</code>
-  (Redis Streams with consumer groups) for all handlers.</li>
+  (Redis Streams with consumer groups) for each handler that does not set
+  its own type. This setting also turns on the outbox.</li>
 <li><strong><code>enable_dlq = true</code></strong>: Failed messages go to a dead-letter queue
   instead of being lost.</li>
 </ul>
 <h2 id="starting-docker-services">Starting Docker Services</h2>
-<p>You need Redis running:</p>
+<p>Start Redis and Message DB:</p>
 <div class="highlight"><pre><span></span><code>docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--name<span class="w"> </span>fidelis-redis<span class="w"> </span>-p<span class="w"> </span><span class="m">6379</span>:6379<span class="w"> </span>redis:7-alpine
+docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--name<span class="w"> </span>fidelis-message-db<span class="w"> </span>-p<span class="w"> </span><span class="m">5433</span>:5432<span class="w"> </span>ethangarofolo/message-db:1.3.1
 </code></pre></div>
-<p>Or use Protean's Docker Compose (if available):</p>
-<div class="highlight"><pre><span></span><code>make<span class="w"> </span>up
+<p>Message DB listens on port 5433, the port in <code>database_uri</code>. Set
+<code>REDIS_URL</code> or <code>MESSAGE_DB_URL</code> to use other addresses.</p>
+<p>Then create the outbox and projection tables in <code>fidelis.db</code>:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> </span>--domain<span class="w"> </span>fidelis
+Database<span class="w"> </span>tables<span class="w"> </span>created<span class="w"> </span>successfully.
 </code></pre></div>
+<h2 id="reading-commands-from-the-event-store">Reading Commands from the Event Store</h2>
+<p>Protean stores an async command in the event store and does not publish it
+to Redis. The command handler therefore reads its commands from the event
+store:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AccountCommandHandler</span><span class="p">(</span>
+    <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">,</span> <span class="n">subscription_type</span><span class="o">=</span><span class="s2">"event_store"</span>
+<span class="p">):</span>
+</code></pre></div>
+<p><code>subscription_type="event_store"</code> overrides <code>default_subscription_type</code>
+for this handler. The other handlers and the projector keep the
+<code>StreamSubscription</code> default.</p>
 <h2 id="starting-the-server">Starting the Server</h2>
-<p>The Protean server is a long-running process that polls Redis Streams
-and dispatches messages to handlers:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="o">=</span>fidelis
-Starting<span class="w"> </span>Protean<span class="w"> </span>Engine...
-Registered<span class="w"> </span>subscriptions:
-<span class="w">  </span>AccountCommandHandler<span class="w"> </span>-&gt;<span class="w"> </span>fidelis::account:command<span class="w"> </span><span class="o">(</span>StreamSubscription<span class="o">)</span>
-<span class="w">  </span>AccountSummaryProjector<span class="w"> </span>-&gt;<span class="w"> </span>fidelis::account<span class="w"> </span><span class="o">(</span>StreamSubscription<span class="o">)</span>
-<span class="w">  </span>ComplianceAlertHandler<span class="w"> </span>-&gt;<span class="w"> </span>fidelis::account<span class="w"> </span><span class="o">(</span>StreamSubscription<span class="o">)</span>
-<span class="w">  </span>NotificationHandler<span class="w"> </span>-&gt;<span class="w"> </span>fidelis::account<span class="w"> </span><span class="o">(</span>StreamSubscription<span class="o">)</span>
-Engine<span class="w"> </span>running.<span class="w"> </span>Press<span class="w"> </span>Ctrl+C<span class="w"> </span>to<span class="w"> </span>stop.
+<p>The Protean server is a long-running process that reads commands from the
+event store and events from Redis Streams, and dispatches them to
+handlers. Start it in one terminal:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="w"> </span>fidelis
 </code></pre></div>
-<p>Each handler gets its own <strong>consumer group</strong> in Redis. This means:</p>
+<p>The <code>WARNING</code> log level in <code>fidelis.py</code> keeps the server quiet. Set
+<code>PROTEAN_LOG_LEVEL=INFO</code> to see the engine log one line for each
+subscription it starts, then <code>engine.started</code>:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span><span class="nv">PROTEAN_LOG_LEVEL</span><span class="o">=</span>INFO<span class="w"> </span>protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="w"> </span>fidelis
+<span class="m">2026</span>-12-22T03:39:15.088833Z<span class="w"> </span><span class="o">[</span>info<span class="w">     </span><span class="o">]</span><span class="w"> </span>engine.subscription_started<span class="w">    </span><span class="o">[</span>protean.server.engine<span class="o">]</span><span class="w"> </span><span class="nv">causation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">correlation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">subscription</span><span class="o">=</span>fidelis.ComplianceAlertHandler
+<span class="m">2026</span>-12-22T03:39:15.089137Z<span class="w"> </span><span class="o">[</span>info<span class="w">     </span><span class="o">]</span><span class="w"> </span>engine.subscription_started<span class="w">    </span><span class="o">[</span>protean.server.engine<span class="o">]</span><span class="w"> </span><span class="nv">causation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">correlation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">subscription</span><span class="o">=</span>fidelis.NotificationHandler
+<span class="m">2026</span>-12-22T03:39:15.089198Z<span class="w"> </span><span class="o">[</span>info<span class="w">     </span><span class="o">]</span><span class="w"> </span>engine.subscription_started<span class="w">    </span><span class="o">[</span>protean.server.engine<span class="o">]</span><span class="w"> </span><span class="nv">causation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">correlation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">subscription</span><span class="o">=</span>commands:fidelis::account:command
+<span class="m">2026</span>-12-22T03:39:15.089580Z<span class="w"> </span><span class="o">[</span>info<span class="w">     </span><span class="o">]</span><span class="w"> </span>engine.subscription_started<span class="w">    </span><span class="o">[</span>protean.server.engine<span class="o">]</span><span class="w"> </span><span class="nv">causation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">correlation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">subscription</span><span class="o">=</span>fidelis.AccountSummaryProjector-fidelis::account
+<span class="m">2026</span>-12-22T03:39:15.089626Z<span class="w"> </span><span class="o">[</span>info<span class="w">     </span><span class="o">]</span><span class="w"> </span>engine.outbox_processor_started<span class="w"> </span><span class="o">[</span>protean.server.engine<span class="o">]</span><span class="w"> </span><span class="nv">causation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">correlation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">processor</span><span class="o">=</span>outbox-processor-default-to-default
+<span class="m">2026</span>-12-22T03:39:15.089669Z<span class="w"> </span><span class="o">[</span>info<span class="w">     </span><span class="o">]</span><span class="w"> </span>engine.started<span class="w">                 </span><span class="o">[</span>protean.server.engine<span class="o">]</span><span class="w"> </span><span class="nv">broker_subscription_count</span><span class="o">=</span><span class="m">0</span><span class="w"> </span><span class="nv">causation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">correlation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">outbox_enabled</span><span class="o">=</span>True<span class="w"> </span><span class="nv">subscription_count</span><span class="o">=</span><span class="m">4</span>
+...
+</code></pre></div>
+<p>Each handler on a <code>StreamSubscription</code> gets its own <strong>consumer group</strong> in
+Redis. This means:</p>
 <ul>
 <li>Each handler maintains its own read position</li>
 <li>Multiple instances of the same handler can run in parallel (horizontal
@@ -2793,27 +2853,53 @@ Engine<span class="w"> </span>running.<span class="w"> </span>Press<span class="
 <li>A slow handler does not block other handlers</li>
 <li>Failed messages are retried automatically before moving to the DLQ</li>
 </ul>
+<h2 id="sending-commands-asynchronously">Sending Commands Asynchronously</h2>
+<p>With async processing enabled, <code>domain.process()</code> does not run the handler.
+It stores the command in the event store, in the aggregate's command stream,
+and returns the command's position in that stream:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
+    <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
+        <span class="n">position</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+            <span class="n">OpenAccount</span><span class="p">(</span>
+                <span class="n">account_number</span><span class="o">=</span><span class="s2">"ACC-001"</span><span class="p">,</span>
+                <span class="n">holder_name</span><span class="o">=</span><span class="s2">"Alice Johnson"</span><span class="p">,</span>
+                <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">1000.00</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"OpenAccount stored at position </span><span class="si">{</span><span class="n">position</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+<p>With the server running, run the script in a second terminal:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>fidelis.py
+OpenAccount<span class="w"> </span>stored<span class="w"> </span>at<span class="w"> </span>position<span class="w"> </span><span class="m">0</span>
+</code></pre></div>
+<p>The server reads the stored command and dispatches it to
+<code>AccountCommandHandler</code>. The handler raises <code>AccountOpened</code>, the outbox
+processor publishes it to Redis, and <code>NotificationHandler</code> prints in the
+server's terminal:</p>
+<div class="highlight"><pre><span></span><code><span class="w">  </span><span class="o">[</span>NOTIFICATION<span class="o">]</span><span class="w"> </span>Welcome,<span class="w"> </span>Alice<span class="w"> </span>Johnson!<span class="w"> </span>Your<span class="w"> </span>account<span class="w"> </span>ACC-001<span class="w"> </span>is<span class="w"> </span>now<span class="w"> </span>active.
+</code></pre></div>
 <h2 id="how-streamsubscription-works">How StreamSubscription Works</h2>
-<div class="highlight"><pre><span></span><code>                    ┌─────────────┐
-                    │ Event Store │
-                    └──────┬──────┘
-                           │ (events written)
-                    ┌──────▼──────┐
-                    │   Outbox    │
-                    └──────┬──────┘
-                           │ (outbox processor publishes)
-                    ┌──────▼──────┐
-                    │Redis Stream │
-                    │(fidelis::   │
-                    │  account)   │
-                    └──┬───┬───┬──┘
-                       │   │   │ (consumer groups)
-           ┌───────────┘   │   └───────────┐
-    ┌──────▼──────┐ ┌──────▼──────┐ ┌──────▼──────┐
-    │  Projector  │ │ Compliance  │ │Notification │
-    │  Consumer   │ │  Consumer   │ │  Consumer   │
-    │   Group     │ │   Group     │ │   Group     │
-    └─────────────┘ └─────────────┘ └─────────────┘
+<div class="highlight"><pre><span></span><code>                 Unit of Work commit
+                  │               │
+         ┌────────▼────┐   ┌──────▼──────┐
+         │ Event Store │   │   Outbox    │
+         │ (Message DB)│   │ (fidelis.db)│
+         └─────────────┘   └──────┬──────┘
+                                  │ (outbox processor publishes)
+                           ┌──────▼──────┐
+                           │Redis Stream │
+                           │(fidelis::   │
+                           │  account)   │
+                           └──┬───┬───┬──┘
+                              │   │   │ (consumer groups)
+                  ┌───────────┘   │   └───────────┐
+           ┌──────▼──────┐ ┌──────▼──────┐ ┌──────▼──────┐
+           │  Projector  │ │ Compliance  │ │Notification │
+           │  Consumer   │ │  Consumer   │ │  Consumer   │
+           │   Group     │ │   Group     │ │   Group     │
+           └─────────────┘ └─────────────┘ └─────────────┘
 </code></pre></div>
 <p>Each consumer group reads independently. If the compliance handler is
 slow, the projector and notification handler continue at full speed.</p>
@@ -2840,63 +2926,39 @@ slow, the projector and notification handler continue at full speed.</p>
 <tr>
 <td><strong>DLQ</strong></td>
 <td>Built-in</td>
-<td>Not yet available</td>
+<td>Failed-position stream, managed with <code>protean eventstore dlq</code></td>
 </tr>
 <tr>
 <td><strong>Retries</strong></td>
 <td>Configurable with backoff</td>
-<td>None</td>
+<td>In a periodic recovery pass (<code>max_retries</code>, <code>retry_delay_seconds</code>)</td>
 </tr>
 <tr>
 <td><strong>Use for</strong></td>
 <td>Production handlers</td>
-<td>Development, projections</td>
+<td>Projections, replay, debugging</td>
 </tr>
 </tbody>
 </table>
-<p>For production systems, <strong>StreamSubscription is the recommended
-choice</strong>. It provides consumer groups, automatic retries, dead-letter
-queues, and horizontal scaling.</p>
-<h2 id="sending-commands-asynchronously">Sending Commands Asynchronously</h2>
-<p>With async processing enabled, <code>domain.process()</code> does not run the handler.
-It stores the command in the event store, in the aggregate's command stream,
-and returns:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">queue_deposit</span><span class="p">(</span><span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="c1"># This returns immediately: the command is queued</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
-        <span class="n">MakeDeposit</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="n">account_id</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="mf">500.00</span><span class="p">,</span> <span class="n">reference</span><span class="o">=</span><span class="s2">"paycheck"</span><span class="p">)</span>
-    <span class="p">)</span>
-</code></pre></div>
-<p>The server reads the stored command and dispatches it to the command
-handler.</p>
+<p><a href="../../../../reference/server/subscription-types/">Subscription Types</a>
+compares the two in full.</p>
 <h2 id="what-we-built">What We Built</h2>
 <ul>
-<li><strong>Redis</strong> as the message broker with <code>domain.toml</code> configuration.</li>
+<li><strong>Redis</strong> as the message broker, <strong>Message DB</strong> as the event store and
+  <strong>SQLite</strong> as the database, configured in <code>domain.toml</code>.</li>
 <li>The <strong>outbox pattern</strong> for reliable event delivery.</li>
 <li><strong>StreamSubscription</strong> with consumer groups, retries, and DLQ.</li>
+<li>An <code>EventStoreSubscription</code> for the command handler.</li>
 <li>The <strong>Protean server</strong> (<code>protean server</code>) for async processing.</li>
 <li>An understanding of how events flow from the aggregate through the
   outbox to Redis Streams to handlers.</li>
 </ul>
-<p>The system is now truly asynchronous. In the next chapter, we will add
-account-to-account transfers. A multi-aggregate workflow that requires a
-process manager.</p>
+<p>In the next chapter, we will add account-to-account transfers, a
+multi-aggregate workflow that needs a process manager.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch08.py, 315 lines</summary>
-<div class="highlight"><pre><span></span><code><span class="sd">"""Chapter 8: Going Async -- The Server</span>
-
-<span class="sd">This chapter is about configuration and running the Protean server</span>
-<span class="sd">for asynchronous event processing. The Python file contains the full</span>
-<span class="sd">domain setup, while the server is started via the CLI:</span>
-
-<span class="sd">    protean server --domain fidelis.domain</span>
-
-<span class="sd">The domain.toml configuration is shown below as a reference.</span>
-<span class="sd">"""</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+<summary>fidelis.py after chapter 8</summary>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">Aggregate</span><span class="p">,</span>
     <span class="n">Command</span><span class="p">,</span>
     <span class="n">CommandHandler</span><span class="p">,</span>
@@ -3048,7 +3110,9 @@ process manager.</p>
     <span class="n">reason</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">AccountCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AccountCommandHandler</span><span class="p">(</span>
+    <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">,</span> <span class="n">subscription_type</span><span class="o">=</span><span class="s2">"event_store"</span>
+<span class="p">):</span>
     <span class="nd">@handle</span><span class="p">(</span><span class="n">OpenAccount</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">handle_open_account</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">OpenAccount</span><span class="p">):</span>
         <span class="n">account</span> <span class="o">=</span> <span class="n">Account</span><span class="o">.</span><span class="n">open</span><span class="p">(</span>
@@ -3155,47 +3219,48 @@ process manager.</p>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">summary</span><span class="p">)</span>
 
 
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">queue_deposit</span><span class="p">(</span><span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="c1"># This returns immediately: the command is queued</span>
-    <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
-        <span class="n">MakeDeposit</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="n">account_id</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="mf">500.00</span><span class="p">,</span> <span class="n">reference</span><span class="o">=</span><span class="s2">"paycheck"</span><span class="p">)</span>
-    <span class="p">)</span>
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
+    <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
+        <span class="n">position</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+            <span class="n">OpenAccount</span><span class="p">(</span>
+                <span class="n">account_number</span><span class="o">=</span><span class="s2">"ACC-001"</span><span class="p">,</span>
+                <span class="n">holder_name</span><span class="o">=</span><span class="s2">"Alice Johnson"</span><span class="p">,</span>
+                <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">1000.00</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"OpenAccount stored at position </span><span class="si">{</span><span class="n">position</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+</details>
+<details class="example">
+<summary>domain.toml after chapter 8</summary>
+<div class="highlight"><pre><span></span><code><span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"async"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"async"</span>
 
+<span class="k">[databases.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sqlite"</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sqlite:///fidelis.db"</span>
 
+<span class="k">[brokers.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
+<span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${REDIS_URL|redis://localhost:6379/0}"</span>
 
+<span class="k">[event_store]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"message_db"</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${MESSAGE_DB_URL|postgresql://message_store@localhost:5433/message_store}"</span>
 
-<span class="c1"># ---------------------------------------------------------------</span>
-<span class="c1"># domain.toml — place this file alongside your domain module</span>
-<span class="c1"># ---------------------------------------------------------------</span>
-<span class="c1">#</span>
-<span class="c1"># [event_store]</span>
-<span class="c1"># provider = "message_db"</span>
-<span class="c1"># database_uri = "postgresql://message_store@localhost:5433/message_store"</span>
-<span class="c1">#</span>
-<span class="c1"># [broker]</span>
-<span class="c1"># provider = "redis"</span>
-<span class="c1"># redis_url = "redis://localhost:6379/0"</span>
-<span class="c1">#</span>
-<span class="c1"># [databases.default]</span>
-<span class="c1"># provider = "postgresql"</span>
-<span class="c1"># database_uri = "postgresql://postgres:postgres@localhost:5432/fidelis"</span>
-<span class="c1">#</span>
-<span class="c1"># [server]</span>
-<span class="c1"># # Number of async workers for event/command processing</span>
-<span class="c1"># workers = 4</span>
-<span class="c1">#</span>
-<span class="c1"># ---------------------------------------------------------------</span>
-<span class="c1"># Start the server with:</span>
-<span class="c1">#</span>
-<span class="c1">#   protean server --domain fidelis.domain</span>
-<span class="c1">#</span>
-<span class="c1"># Start the observatory dashboard with:</span>
-<span class="c1">#</span>
-<span class="c1">#   protean observatory --domain fidelis.domain</span>
-<span class="c1">#</span>
-<span class="c1"># ---------------------------------------------------------------</span>
+<span class="k">[server]</span>
+<span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
+<span class="n">messages_per_tick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span>
+
+<span class="k">[server.stream_subscription]</span>
+<span class="n">blocking_timeout_ms</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span>
+<span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
+<span class="n">retry_delay_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="n">enable_dlq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 </code></pre></div>
 </details>
 <h2 id="next">Next</h2>

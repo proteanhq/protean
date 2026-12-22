@@ -2747,13 +2747,19 @@ every event, always overwriting with the latest derived state.</p>
         <span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">All checks passed!"</span><span class="p">)</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>fidelis.py
-Account:<span class="w"> </span>Alice<span class="w"> </span>Johnson<span class="w"> </span><span class="o">(</span>ACC-001<span class="o">)</span>
-Balance:<span class="w"> </span><span class="nv">$1500</span>.00
+Account<span class="w"> </span>opened:<span class="w"> </span>42cf9ccb-246e-47d4-bf23-ac3791897cce
+Deposit<span class="w"> </span>of<span class="w"> </span><span class="nv">$500</span>.00<span class="w"> </span><span class="nv">made</span>
 
-Dashboard:
-<span class="w">  </span>Balance:<span class="w"> </span><span class="nv">$1500</span>.00
-<span class="w">  </span>Transactions:<span class="w"> </span><span class="m">1</span>
+<span class="o">===</span><span class="w"> </span>Account<span class="w"> </span><span class="nv">Dashboard</span><span class="w"> </span><span class="o">===</span>
+Account:<span class="w"> </span>ACC-001
+Holder:<span class="w"> </span>Alice<span class="w"> </span>Johnson
+Balance:<span class="w"> </span><span class="nv">$1500</span>.00
+Transactions:<span class="w"> </span><span class="m">2</span>
+Last<span class="w"> </span>activity:<span class="w"> </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:47:38.816774+00:00
+
+All<span class="w"> </span>checks<span class="w"> </span>passed!
 </code></pre></div>
+<p>The opening deposit and the $500 deposit count as two transactions.</p>
 <p>The projection was updated automatically by the projector as events
 flowed through the system.</p>
 <h2 id="what-we-built">What We Built</h2>
@@ -2772,7 +2778,7 @@ compliance alerts and notifications. Reactions that do not update a projection
 but trigger external actions.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch06.py, 284 lines</summary>
+<summary>fidelis.py after chapter 6</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">Aggregate</span><span class="p">,</span>
     <span class="n">Command</span><span class="p">,</span>
@@ -3007,9 +3013,10 @@ but trigger external actions.</p>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">summary</span><span class="p">)</span>
 
 
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>

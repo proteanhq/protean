@@ -152,9 +152,13 @@ For now we configure synchronous processing:
 # fragment
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 ```
 
-In Chapter 8, we will switch to asynchronous processing where commands flow through a message broker.
+The `logging` line sets Protean's log level to `WARNING` before `domain.init()` configures logging. Protean then prints only warnings and errors, and the script's output shows only what the script prints.
+
+In Chapter 8, we will switch to asynchronous processing, where the Protean server handles commands and events in a separate process.
 
 ## Stream Categories
 
@@ -180,7 +184,7 @@ The domain now has a clean external contract: submit a command, and the system h
 
 ## Full Source
 
-ch03.py, 194 lines
+fidelis.py after chapter 3
 
 ```
 from protean import Aggregate, Command, CommandHandler, Domain, Event, apply, handle
@@ -314,9 +318,10 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         repo.add(account)
 
 
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 if __name__ == "__main__":

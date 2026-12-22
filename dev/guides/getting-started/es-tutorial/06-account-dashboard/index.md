@@ -125,13 +125,20 @@ if __name__ == "__main__":
 
 ```
 $ python fidelis.py
-Account: Alice Johnson (ACC-001)
-Balance: $1500.00
+Account opened: 42cf9ccb-246e-47d4-bf23-ac3791897cce
+Deposit of $500.00 made
 
-Dashboard:
-  Balance: $1500.00
-  Transactions: 1
+=== Account Dashboard ===
+Account: ACC-001
+Holder: Alice Johnson
+Balance: $1500.00
+Transactions: 2
+Last activity: 2026-12-22 03:47:38.816774+00:00
+
+All checks passed!
 ```
+
+The opening deposit and the $500 deposit count as two transactions.
 
 The projection was updated automatically by the projector as events flowed through the system.
 
@@ -147,7 +154,7 @@ In the next chapter, we will add event handlers for side effects like compliance
 
 ## Full Source
 
-ch06.py, 284 lines
+fidelis.py after chapter 6
 
 ```
 from protean import (
@@ -384,9 +391,10 @@ class AccountSummaryProjector(
         repo.add(summary)
 
 
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 if __name__ == "__main__":

@@ -87,7 +87,7 @@ That completes Part II. We have a growing platform with projections, event handl
 
 ## Full Source
 
-ch10.py, 332 lines
+fidelis.py after chapter 10
 
 ```
 from protean import (
@@ -329,9 +329,10 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         repo.add(account)
 
 
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 if __name__ == "__main__":

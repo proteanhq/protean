@@ -1575,6 +1575,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#accounts-that-decline-a-transfer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Accounts That Decline a Transfer
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-transfer-aggregate" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1601,6 +1612,17 @@
     <span class="md-ellipsis">
       
         The Flow
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#running-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running It
       
     </span>
   </a>
@@ -2479,6 +2501,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#accounts-that-decline-a-transfer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Accounts That Decline a Transfer
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-transfer-aggregate" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2505,6 +2538,17 @@
     <span class="md-ellipsis">
       
         The Flow
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#running-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running It
       
     </span>
   </a>
@@ -2655,12 +2699,88 @@ two aggregates in the same transaction. A funds transfer must:</p>
 <ol>
 <li>Debit the source account</li>
 <li>Credit the destination account</li>
-<li>Reverse the debit if the credit fails</li>
+<li>Return the debit to the source account if the destination declines the
+   credit</li>
 </ol>
 <p>A process manager coordinates these steps through events and commands,
 maintaining eventual consistency.</p>
+<h2 id="accounts-that-decline-a-transfer">Accounts That Decline a Transfer</h2>
+<p>The process manager has to learn when a step fails. A <code>ValidationError</code>
+cannot tell it. In synchronous processing, each command the process manager
+sends joins the process manager's own Unit of Work, and a failed command
+rolls back that whole Unit of Work (see
+<a href="../../../change-state/unit-of-work/#nested-units-of-work">Nested Units of Work</a>).</p>
+<p>So the account records a refusal as an event. Each transfer command carries a
+<code>transfer_id</code>, and the account raises <code>WithdrawalDeclined</code> when the balance
+is too low, or <code>DepositDeclined</code> when the account is closed:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">deposit</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+        <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">amount</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"amount"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Deposit amount must be positive"</span><span class="p">]})</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"CLOSED"</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">transfer_id</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Account is closed"</span><span class="p">]})</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
+                <span class="n">DepositDeclined</span><span class="p">(</span>
+                    <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                    <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
+                    <span class="n">transfer_id</span><span class="o">=</span><span class="n">transfer_id</span><span class="p">,</span>
+                    <span class="n">reason</span><span class="o">=</span><span class="s2">"Account is closed"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+            <span class="k">return</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
+            <span class="n">DepositMade</span><span class="p">(</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
+                <span class="n">reference</span><span class="o">=</span><span class="n">reference</span><span class="p">,</span>
+                <span class="n">transfer_id</span><span class="o">=</span><span class="n">transfer_id</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">withdraw</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+        <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">amount</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"amount"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Withdrawal amount must be positive"</span><span class="p">]})</span>
+        <span class="k">if</span> <span class="n">transfer_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">amount</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">balance</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
+                <span class="n">WithdrawalDeclined</span><span class="p">(</span>
+                    <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                    <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
+                    <span class="n">transfer_id</span><span class="o">=</span><span class="n">transfer_id</span><span class="p">,</span>
+                    <span class="n">reason</span><span class="o">=</span><span class="s2">"Insufficient funds"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+            <span class="k">return</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
+            <span class="n">WithdrawalMade</span><span class="p">(</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
+                <span class="n">reference</span><span class="o">=</span><span class="n">reference</span><span class="p">,</span>
+                <span class="n">transfer_id</span><span class="o">=</span><span class="n">transfer_id</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+</code></pre></div>
+<p>When the account refuses a deposit or withdrawal that has no <code>transfer_id</code>,
+it still raises <code>ValidationError</code>. The full source below defines the
+two new events and an <code>@apply</code> handler for each, which leaves the balance
+unchanged. It also brings back <code>close()</code>, <code>CloseAccount</code> and the
+<code>closed_account_must_have_zero_balance</code> invariant from
+<a href="../04-business-rules/">Chapter 4</a>. <code>Transfer.initiate()</code> rejects an amount
+that is not positive, before any account changes.</p>
+<p>The <code>transfer_id</code> on the account events also tells the process manager
+which transfer the event belongs to.</p>
 <h2 id="the-transfer-aggregate">The Transfer Aggregate</h2>
-<p>First, we define a <code>Transfer</code> aggregate to represent the transfer
+<p>Next, we define a <code>Transfer</code> aggregate to represent the transfer
 itself:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">TransferInitiated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Transfer"</span><span class="p">):</span>
@@ -2692,6 +2812,8 @@ itself:</p>
         <span class="n">destination_account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
         <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="p">):</span>
+        <span class="k">if</span> <span class="n">amount</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"amount"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Transfer amount must be positive"</span><span class="p">]})</span>
         <span class="n">transfer</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_new</span><span class="p">()</span>
         <span class="n">transfer</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">TransferInitiated</span><span class="p">(</span>
@@ -2748,34 +2870,49 @@ the Transfer and Account streams and coordinates the flow:</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">amount</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">amount</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"withdrawing"</span>
 
-        <span class="c1"># Withdraw from source account</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
             <span class="n">MakeWithdrawal</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">source_account_id</span><span class="p">,</span>
-                <span class="n">amount</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">amount</span><span class="p">,</span>
-                <span class="n">reference</span><span class="o">=</span><span class="sa">f</span><span class="s2">"transfer:</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">transfer_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">source_account_id</span><span class="p">,</span>
+                <span class="n">amount</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">amount</span><span class="p">,</span>
+                <span class="n">reference</span><span class="o">=</span><span class="sa">f</span><span class="s2">"transfer:</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                <span class="n">transfer_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
 
-    <span class="nd">@handle</span><span class="p">(</span><span class="n">WithdrawalMade</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"account_id"</span><span class="p">)</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">WithdrawalMade</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"transfer_id"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_withdrawal_made</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">WithdrawalMade</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"depositing"</span>
 
-        <span class="c1"># Deposit into destination account</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
             <span class="n">MakeDeposit</span><span class="p">(</span>
                 <span class="n">account_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">destination_account_id</span><span class="p">,</span>
                 <span class="n">amount</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">amount</span><span class="p">,</span>
                 <span class="n">reference</span><span class="o">=</span><span class="sa">f</span><span class="s2">"transfer:</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                <span class="n">transfer_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
 
-    <span class="nd">@handle</span><span class="p">(</span><span class="n">DepositMade</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"account_id"</span><span class="p">)</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">WithdrawalDeclined</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"transfer_id"</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_withdrawal_declined</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">WithdrawalDeclined</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"failing"</span>
+
+        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+            <span class="n">FailTransfer</span><span class="p">(</span><span class="n">transfer_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">reason</span><span class="p">)</span>
+        <span class="p">)</span>
+
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">DepositMade</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"transfer_id"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_deposit_made</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">DepositMade</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"completing"</span>
 
-        <span class="c1"># Mark transfer as complete</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">CompleteTransfer</span><span class="p">(</span><span class="n">transfer_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">))</span>
+
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">DepositDeclined</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"transfer_id"</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_deposit_declined</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">DepositDeclined</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"reversing"</span>
+
+        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+            <span class="n">FailTransfer</span><span class="p">(</span><span class="n">transfer_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">reason</span><span class="p">)</span>
+        <span class="p">)</span>
 
     <span class="nd">@handle</span><span class="p">(</span><span class="n">TransferCompleted</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"transfer_id"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_transfer_completed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">TransferCompleted</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -2784,6 +2921,16 @@ the Transfer and Account streams and coordinates the flow:</p>
 
     <span class="nd">@handle</span><span class="p">(</span><span class="n">TransferFailed</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"transfer_id"</span><span class="p">,</span> <span class="n">end</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_transfer_failed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">TransferFailed</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"reversing"</span><span class="p">:</span>
+            <span class="c1"># Return the withdrawn amount to the source account. The deposit</span>
+            <span class="c1"># carries no transfer_id, so this process manager ignores it.</span>
+            <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+                <span class="n">MakeDeposit</span><span class="p">(</span>
+                    <span class="n">account_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">source_account_id</span><span class="p">,</span>
+                    <span class="n">amount</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">amount</span><span class="p">,</span>
+                    <span class="n">reference</span><span class="o">=</span><span class="sa">f</span><span class="s2">"reversal:</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"failed"</span>
 </code></pre></div>
 <p>Key concepts:</p>
@@ -2792,12 +2939,14 @@ the Transfer and Account streams and coordinates the flow:</p>
   <code>start=True</code> means "create a new PM instance when this event
   arrives." The <code>correlate</code> parameter maps the event to the PM
   instance.</li>
-<li><strong><code>correlate="transfer_id"</code></strong> on subsequent events routes them to
-  the correct PM instance based on the transfer ID.</li>
+<li><strong><code>correlate="transfer_id"</code></strong> on the account events routes them to
+  the correct PM instance based on the transfer ID. An account event with
+  no <code>transfer_id</code>, such as a deposit at the counter, matches no instance,
+  and the PM skips it.</li>
 <li>Each handler can issue commands via <code>current_domain.process()</code> to
   trigger work in other aggregates.</li>
-<li><strong><code>mark_as_complete()</code></strong> ends the process. No further events will be
-  processed for this instance.</li>
+<li><strong><code>mark_as_complete()</code></strong> and <strong><code>end=True</code></strong> end the process. No further
+  events will be processed for this instance.</li>
 </ul>
 <h2 id="the-flow">The Flow</h2>
 <div class="highlight"><pre><span></span><code>InitiateTransfer (command)
@@ -2805,18 +2954,102 @@ the Transfer and Account streams and coordinates the flow:</p>
             └── PM: on_transfer_initiated()
                     └── MakeWithdrawal (command to source account)
                             └── WithdrawalMade (event)
-                                    └── PM: on_source_debited()
+                                    └── PM: on_withdrawal_made()
                                             └── MakeDeposit (command to dest)
                                                     └── DepositMade (event)
-                                                            └── PM: on_dest_credited()
+                                                            └── PM: on_deposit_made()
                                                                     └── CompleteTransfer
                                                                             └── TransferCompleted
+                                                                                    └── PM: on_transfer_completed()
 </code></pre></div>
-<p>If the withdrawal fails (insufficient funds):</p>
+<p>If the source account has too little money:</p>
 <div class="highlight"><pre><span></span><code>MakeWithdrawal (command)
-    └── ValidationError
-            └── FailTransfer (command)
-                    └── TransferFailed (event)
+    └── WithdrawalDeclined (event)
+            └── PM: on_withdrawal_declined()
+                    └── FailTransfer (command)
+                            └── TransferFailed (event)
+                                    └── PM: on_transfer_failed()
+</code></pre></div>
+<p>If the destination account is closed, the PM returns the money:</p>
+<div class="highlight"><pre><span></span><code>MakeDeposit (command to dest)
+    └── DepositDeclined (event)
+            └── PM: on_deposit_declined()
+                    └── FailTransfer (command)
+                            └── TransferFailed (event)
+                                    └── PM: on_transfer_failed()
+                                            └── MakeDeposit (command to source)
+</code></pre></div>
+<p><code>on_transfer_failed()</code> sends the returning deposit only when the PM's status
+is <code>reversing</code>. Each handler changes one aggregate, so the failed transfer and
+the returned deposit commit in separate Units of Work.</p>
+<h2 id="running-it">Running It</h2>
+<p>Chapter 9's <code>fidelis.py</code> sets <code>event_processing</code> and <code>command_processing</code> to
+<code>sync</code>. Each <code>domain.process()</code> call then runs the whole flow, process
+manager included, before it returns. The script needs no server, and it can
+read the result at once.</p>
+<p>Move chapter 8's <code>domain.toml</code> out of the folder first. Protean reads it from
+the script's folder, and its event store setting needs Message DB running:</p>
+<div class="highlight"><pre><span></span><code>mv<span class="w"> </span>domain.toml<span class="w"> </span>domain.toml.ch08
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
+        <span class="n">alice_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+            <span class="n">OpenAccount</span><span class="p">(</span>
+                <span class="n">account_number</span><span class="o">=</span><span class="s2">"ACC-001"</span><span class="p">,</span>
+                <span class="n">holder_name</span><span class="o">=</span><span class="s2">"Alice Johnson"</span><span class="p">,</span>
+                <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">10000.00</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+        <span class="n">bob_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+            <span class="n">OpenAccount</span><span class="p">(</span>
+                <span class="n">account_number</span><span class="o">=</span><span class="s2">"ACC-002"</span><span class="p">,</span>
+                <span class="n">holder_name</span><span class="o">=</span><span class="s2">"Bob Smith"</span><span class="p">,</span>
+                <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">5000.00</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+        <span class="n">carol_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+            <span class="n">OpenAccount</span><span class="p">(</span>
+                <span class="n">account_number</span><span class="o">=</span><span class="s2">"ACC-003"</span><span class="p">,</span>
+                <span class="n">holder_name</span><span class="o">=</span><span class="s2">"Carol Davis"</span><span class="p">,</span>
+                <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">0.00</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+        <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">CloseAccount</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="n">carol_id</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="s2">"Moved abroad"</span><span class="p">))</span>
+
+        <span class="n">accounts</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
+        <span class="n">transfers</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Transfer</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">transfer</span><span class="p">(</span><span class="n">destination_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+            <span class="n">transfer_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+                <span class="n">InitiateTransfer</span><span class="p">(</span>
+                    <span class="n">source_account_id</span><span class="o">=</span><span class="n">alice_id</span><span class="p">,</span>
+                    <span class="n">destination_account_id</span><span class="o">=</span><span class="n">destination_id</span><span class="p">,</span>
+                    <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+            <span class="n">status</span> <span class="o">=</span> <span class="n">transfers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">transfer_id</span><span class="p">)</span><span class="o">.</span><span class="n">status</span>
+            <span class="n">balance</span> <span class="o">=</span> <span class="n">accounts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">alice_id</span><span class="p">)</span><span class="o">.</span><span class="n">balance</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Transfer of $</span><span class="si">{</span><span class="n">amount</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">status</span><span class="si">}</span><span class="s2">, Alice has $</span><span class="si">{</span><span class="n">balance</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">status</span>
+
+        <span class="c1"># Bob's account accepts the deposit</span>
+        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">bob_id</span><span class="p">,</span> <span class="mf">3000.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"COMPLETED"</span>
+        <span class="c1"># Carol's closed account declines the deposit, so Alice gets $500 back</span>
+        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">carol_id</span><span class="p">,</span> <span class="mf">500.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"FAILED"</span>
+        <span class="c1"># Alice's account declines the withdrawal</span>
+        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">bob_id</span><span class="p">,</span> <span class="mf">20000.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"FAILED"</span>
+
+        <span class="k">assert</span> <span class="n">accounts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">alice_id</span><span class="p">)</span><span class="o">.</span><span class="n">balance</span> <span class="o">==</span> <span class="mf">7000.00</span>
+        <span class="k">assert</span> <span class="n">accounts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">bob_id</span><span class="p">)</span><span class="o">.</span><span class="n">balance</span> <span class="o">==</span> <span class="mf">8000.00</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">All checks passed!"</span><span class="p">)</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>fidelis.py
+Transfer<span class="w"> </span>of<span class="w"> </span><span class="nv">$3000</span>.00:<span class="w"> </span>COMPLETED,<span class="w"> </span>Alice<span class="w"> </span>has<span class="w"> </span><span class="nv">$7000</span>.00
+Transfer<span class="w"> </span>of<span class="w"> </span><span class="nv">$500</span>.00:<span class="w"> </span>FAILED,<span class="w"> </span>Alice<span class="w"> </span>has<span class="w"> </span><span class="nv">$7000</span>.00
+Transfer<span class="w"> </span>of<span class="w"> </span><span class="nv">$20000</span>.00:<span class="w"> </span>FAILED,<span class="w"> </span>Alice<span class="w"> </span>has<span class="w"> </span><span class="nv">$7000</span>.00
+
+All<span class="w"> </span>checks<span class="w"> </span>passed!
 </code></pre></div>
 <h2 id="process-manager-state">Process Manager State</h2>
 <p>Process managers are themselves event-sourced. Their state changes are
@@ -2831,14 +3064,16 @@ just like aggregates.</p>
 <li><strong>Cross-aggregate coordination</strong> through events and commands.</li>
 <li><strong><code>start=True</code></strong> and <strong><code>correlate=</code></strong> for PM lifecycle management.</li>
 <li><strong><code>mark_as_complete()</code></strong> for process termination.</li>
-<li>Failure handling that reverses partial operations.</li>
+<li><strong>Decline events</strong> that report a failed step to the PM.</li>
+<li>Failure handling that returns the withdrawn amount when the deposit is
+  declined.</li>
 </ul>
 <p>Process managers are the event-sourcing answer to distributed
 transactions. They maintain eventual consistency without distributed
 locks.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch09.py, 383 lines</summary>
+<summary>fidelis.py after chapter 9</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">Aggregate</span><span class="p">,</span>
     <span class="n">Command</span><span class="p">,</span>
@@ -2868,12 +3103,33 @@ locks.</p>
     <span class="n">account_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">reference</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">()</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">WithdrawalMade</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
     <span class="n">account_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">reference</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">()</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">WithdrawalDeclined</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">DepositDeclined</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">AccountClosed</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
@@ -2889,6 +3145,13 @@ locks.</p>
                 <span class="p">{</span><span class="s2">"balance"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Insufficient funds: balance cannot be negative"</span><span class="p">]}</span>
             <span class="p">)</span>
 
+    <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">closed_account_must_have_zero_balance</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"CLOSED"</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
+                <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Cannot close account with non-zero balance"</span><span class="p">]}</span>
+            <span class="p">)</span>
+
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">open</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">account_number</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">holder_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">opening_deposit</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
         <span class="n">account</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_new</span><span class="p">()</span>
@@ -2902,27 +3165,64 @@ locks.</p>
         <span class="p">)</span>
         <span class="k">return</span> <span class="n">account</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">deposit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">deposit</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+        <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">amount</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"amount"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Deposit amount must be positive"</span><span class="p">]})</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"CLOSED"</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">transfer_id</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Account is closed"</span><span class="p">]})</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
+                <span class="n">DepositDeclined</span><span class="p">(</span>
+                    <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                    <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
+                    <span class="n">transfer_id</span><span class="o">=</span><span class="n">transfer_id</span><span class="p">,</span>
+                    <span class="n">reason</span><span class="o">=</span><span class="s2">"Account is closed"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+            <span class="k">return</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">DepositMade</span><span class="p">(</span>
                 <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
                 <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
                 <span class="n">reference</span><span class="o">=</span><span class="n">reference</span><span class="p">,</span>
+                <span class="n">transfer_id</span><span class="o">=</span><span class="n">transfer_id</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">withdraw</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">withdraw</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+        <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">amount</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"amount"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Withdrawal amount must be positive"</span><span class="p">]})</span>
+        <span class="k">if</span> <span class="n">transfer_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">amount</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">balance</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
+                <span class="n">WithdrawalDeclined</span><span class="p">(</span>
+                    <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                    <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
+                    <span class="n">transfer_id</span><span class="o">=</span><span class="n">transfer_id</span><span class="p">,</span>
+                    <span class="n">reason</span><span class="o">=</span><span class="s2">"Insufficient funds"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+            <span class="k">return</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">WithdrawalMade</span><span class="p">(</span>
                 <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
                 <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
                 <span class="n">reference</span><span class="o">=</span><span class="n">reference</span><span class="p">,</span>
+                <span class="n">transfer_id</span><span class="o">=</span><span class="n">transfer_id</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">AccountClosed</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">))</span>
 
     <span class="nd">@apply</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_account_opened</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">AccountOpened</span><span class="p">):</span>
@@ -2940,6 +3240,18 @@ locks.</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_withdrawal_made</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">WithdrawalMade</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">-=</span> <span class="n">event</span><span class="o">.</span><span class="n">amount</span>
 
+    <span class="nd">@apply</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_withdrawal_declined</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">WithdrawalDeclined</span><span class="p">):</span>
+        <span class="k">pass</span>  <span class="c1"># A declined withdrawal leaves the balance unchanged</span>
+
+    <span class="nd">@apply</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_deposit_declined</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">DepositDeclined</span><span class="p">):</span>
+        <span class="k">pass</span>  <span class="c1"># A declined deposit leaves the balance unchanged</span>
+
+    <span class="nd">@apply</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_account_closed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">AccountClosed</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"CLOSED"</span>
+
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OpenAccount</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
     <span class="n">account_number</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -2951,12 +3263,19 @@ locks.</p>
     <span class="n">account_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">reference</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">()</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">MakeWithdrawal</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
     <span class="n">account_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">reference</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">()</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CloseAccount</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">AccountCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
@@ -2974,14 +3293,29 @@ locks.</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">handle_make_deposit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">MakeDeposit</span><span class="p">):</span>
         <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
         <span class="n">account</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">account_id</span><span class="p">)</span>
-        <span class="n">account</span><span class="o">.</span><span class="n">deposit</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">amount</span><span class="p">,</span> <span class="n">reference</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">reference</span><span class="p">)</span>
+        <span class="n">account</span><span class="o">.</span><span class="n">deposit</span><span class="p">(</span>
+            <span class="n">command</span><span class="o">.</span><span class="n">amount</span><span class="p">,</span>
+            <span class="n">reference</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">reference</span><span class="p">,</span>
+            <span class="n">transfer_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">,</span>
+        <span class="p">)</span>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
 
     <span class="nd">@handle</span><span class="p">(</span><span class="n">MakeWithdrawal</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">handle_make_withdrawal</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">MakeWithdrawal</span><span class="p">):</span>
         <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
         <span class="n">account</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">account_id</span><span class="p">)</span>
-        <span class="n">account</span><span class="o">.</span><span class="n">withdraw</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">amount</span><span class="p">,</span> <span class="n">reference</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">reference</span><span class="p">)</span>
+        <span class="n">account</span><span class="o">.</span><span class="n">withdraw</span><span class="p">(</span>
+            <span class="n">command</span><span class="o">.</span><span class="n">amount</span><span class="p">,</span>
+            <span class="n">reference</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">reference</span><span class="p">,</span>
+            <span class="n">transfer_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
+
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">CloseAccount</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">handle_close_account</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">CloseAccount</span><span class="p">):</span>
+        <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
+        <span class="n">account</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">account_id</span><span class="p">)</span>
+        <span class="n">account</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">reason</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">reason</span><span class="p">)</span>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
 
 
@@ -3014,6 +3348,8 @@ locks.</p>
         <span class="n">destination_account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
         <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="p">):</span>
+        <span class="k">if</span> <span class="n">amount</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"amount"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Transfer amount must be positive"</span><span class="p">]})</span>
         <span class="n">transfer</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_new</span><span class="p">()</span>
         <span class="n">transfer</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">TransferInitiated</span><span class="p">(</span>
@@ -3107,34 +3443,49 @@ locks.</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">amount</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">amount</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"withdrawing"</span>
 
-        <span class="c1"># Withdraw from source account</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
             <span class="n">MakeWithdrawal</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">source_account_id</span><span class="p">,</span>
-                <span class="n">amount</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">amount</span><span class="p">,</span>
-                <span class="n">reference</span><span class="o">=</span><span class="sa">f</span><span class="s2">"transfer:</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">transfer_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">source_account_id</span><span class="p">,</span>
+                <span class="n">amount</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">amount</span><span class="p">,</span>
+                <span class="n">reference</span><span class="o">=</span><span class="sa">f</span><span class="s2">"transfer:</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                <span class="n">transfer_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
 
-    <span class="nd">@handle</span><span class="p">(</span><span class="n">WithdrawalMade</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"account_id"</span><span class="p">)</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">WithdrawalMade</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"transfer_id"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_withdrawal_made</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">WithdrawalMade</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"depositing"</span>
 
-        <span class="c1"># Deposit into destination account</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
             <span class="n">MakeDeposit</span><span class="p">(</span>
                 <span class="n">account_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">destination_account_id</span><span class="p">,</span>
                 <span class="n">amount</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">amount</span><span class="p">,</span>
                 <span class="n">reference</span><span class="o">=</span><span class="sa">f</span><span class="s2">"transfer:</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                <span class="n">transfer_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
 
-    <span class="nd">@handle</span><span class="p">(</span><span class="n">DepositMade</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"account_id"</span><span class="p">)</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">WithdrawalDeclined</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"transfer_id"</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_withdrawal_declined</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">WithdrawalDeclined</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"failing"</span>
+
+        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+            <span class="n">FailTransfer</span><span class="p">(</span><span class="n">transfer_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">reason</span><span class="p">)</span>
+        <span class="p">)</span>
+
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">DepositMade</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"transfer_id"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_deposit_made</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">DepositMade</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"completing"</span>
 
-        <span class="c1"># Mark transfer as complete</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">CompleteTransfer</span><span class="p">(</span><span class="n">transfer_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">))</span>
+
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">DepositDeclined</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"transfer_id"</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_deposit_declined</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">DepositDeclined</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"reversing"</span>
+
+        <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+            <span class="n">FailTransfer</span><span class="p">(</span><span class="n">transfer_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">reason</span><span class="p">)</span>
+        <span class="p">)</span>
 
     <span class="nd">@handle</span><span class="p">(</span><span class="n">TransferCompleted</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"transfer_id"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_transfer_completed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">TransferCompleted</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -3143,17 +3494,27 @@ locks.</p>
 
     <span class="nd">@handle</span><span class="p">(</span><span class="n">TransferFailed</span><span class="p">,</span> <span class="n">correlate</span><span class="o">=</span><span class="s2">"transfer_id"</span><span class="p">,</span> <span class="n">end</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_transfer_failed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">TransferFailed</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"reversing"</span><span class="p">:</span>
+            <span class="c1"># Return the withdrawn amount to the source account. The deposit</span>
+            <span class="c1"># carries no transfer_id, so this process manager ignores it.</span>
+            <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+                <span class="n">MakeDeposit</span><span class="p">(</span>
+                    <span class="n">account_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">source_account_id</span><span class="p">,</span>
+                    <span class="n">amount</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">amount</span><span class="p">,</span>
+                    <span class="n">reference</span><span class="o">=</span><span class="sa">f</span><span class="s2">"reversal:</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"failed"</span>
 
 
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
     <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-        <span class="c1"># Open two accounts</span>
         <span class="n">alice_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
             <span class="n">OpenAccount</span><span class="p">(</span>
                 <span class="n">account_number</span><span class="o">=</span><span class="s2">"ACC-001"</span><span class="p">,</span>
@@ -3168,39 +3529,40 @@ locks.</p>
                 <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">5000.00</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Alice's account: </span><span class="si">{</span><span class="n">alice_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Bob's account: </span><span class="si">{</span><span class="n">bob_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-
-        <span class="c1"># Initiate a transfer of $3000 from Alice to Bob</span>
-        <span class="n">transfer_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
-            <span class="n">InitiateTransfer</span><span class="p">(</span>
-                <span class="n">source_account_id</span><span class="o">=</span><span class="n">alice_id</span><span class="p">,</span>
-                <span class="n">destination_account_id</span><span class="o">=</span><span class="n">bob_id</span><span class="p">,</span>
-                <span class="n">amount</span><span class="o">=</span><span class="mf">3000.00</span><span class="p">,</span>
+        <span class="n">carol_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+            <span class="n">OpenAccount</span><span class="p">(</span>
+                <span class="n">account_number</span><span class="o">=</span><span class="s2">"ACC-003"</span><span class="p">,</span>
+                <span class="n">holder_name</span><span class="o">=</span><span class="s2">"Carol Davis"</span><span class="p">,</span>
+                <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">0.00</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">Transfer initiated: </span><span class="si">{</span><span class="n">transfer_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">CloseAccount</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="n">carol_id</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="s2">"Moved abroad"</span><span class="p">))</span>
 
-        <span class="c1"># The transfer aggregate is created with INITIATED status</span>
-        <span class="n">transfer_repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Transfer</span><span class="p">)</span>
-        <span class="n">transfer</span> <span class="o">=</span> <span class="n">transfer_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">transfer_id</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Transfer status: </span><span class="si">{</span><span class="n">transfer</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="k">assert</span> <span class="n">transfer</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"INITIATED"</span>
+        <span class="n">accounts</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
+        <span class="n">transfers</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Transfer</span><span class="p">)</span>
 
-        <span class="c1"># The process manager coordinates the remaining steps</span>
-        <span class="c1"># (withdrawal, deposit, completion) when the server runs:</span>
-        <span class="c1">#   $ protean server --domain=fidelis</span>
-        <span class="c1">#</span>
-        <span class="c1"># With the server running, the PM would:</span>
-        <span class="c1"># 1. React to TransferInitiated → withdraw from Alice</span>
-        <span class="c1"># 2. React to WithdrawalMade → deposit into Bob</span>
-        <span class="c1"># 3. React to DepositMade → complete the transfer</span>
-        <span class="c1">#</span>
-        <span class="c1"># Final state after PM completes:</span>
-        <span class="c1">#   Alice: $7,000 (10000 - 3000)</span>
-        <span class="c1">#   Bob:   $8,000 (5000 + 3000)</span>
-        <span class="c1">#   Transfer: COMPLETED</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">transfer</span><span class="p">(</span><span class="n">destination_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+            <span class="n">transfer_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+                <span class="n">InitiateTransfer</span><span class="p">(</span>
+                    <span class="n">source_account_id</span><span class="o">=</span><span class="n">alice_id</span><span class="p">,</span>
+                    <span class="n">destination_account_id</span><span class="o">=</span><span class="n">destination_id</span><span class="p">,</span>
+                    <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+            <span class="n">status</span> <span class="o">=</span> <span class="n">transfers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">transfer_id</span><span class="p">)</span><span class="o">.</span><span class="n">status</span>
+            <span class="n">balance</span> <span class="o">=</span> <span class="n">accounts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">alice_id</span><span class="p">)</span><span class="o">.</span><span class="n">balance</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Transfer of $</span><span class="si">{</span><span class="n">amount</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">status</span><span class="si">}</span><span class="s2">, Alice has $</span><span class="si">{</span><span class="n">balance</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">status</span>
 
+        <span class="c1"># Bob's account accepts the deposit</span>
+        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">bob_id</span><span class="p">,</span> <span class="mf">3000.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"COMPLETED"</span>
+        <span class="c1"># Carol's closed account declines the deposit, so Alice gets $500 back</span>
+        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">carol_id</span><span class="p">,</span> <span class="mf">500.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"FAILED"</span>
+        <span class="c1"># Alice's account declines the withdrawal</span>
+        <span class="k">assert</span> <span class="n">transfer</span><span class="p">(</span><span class="n">bob_id</span><span class="p">,</span> <span class="mf">20000.00</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"FAILED"</span>
+
+        <span class="k">assert</span> <span class="n">accounts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">alice_id</span><span class="p">)</span><span class="o">.</span><span class="n">balance</span> <span class="o">==</span> <span class="mf">7000.00</span>
+        <span class="k">assert</span> <span class="n">accounts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">bob_id</span><span class="p">)</span><span class="o">.</span><span class="n">balance</span> <span class="o">==</span> <span class="mf">8000.00</span>
         <span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">All checks passed!"</span><span class="p">)</span>
 </code></pre></div>
 </details>

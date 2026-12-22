@@ -1,40 +1,44 @@
 # Chapter 8: Going Async with the Server
 
-Processing everything synchronously was fine for development. But in production, a slow compliance check should not block the deposit response. Now we configure Redis as the message broker, enable the outbox pattern for reliable delivery, and start the Protean server for asynchronous event processing.
+Processing everything synchronously was fine for development. But in production, a slow compliance check should not block the deposit response. Now we configure Redis as the message broker, Message DB as the event store, and SQLite as the database, and start the Protean server for asynchronous processing.
 
 ## The Outbox Pattern
 
 When an aggregate raises events, they need to reach event handlers and projectors reliably. Protean uses the **outbox pattern**:
 
-1. When the Unit of Work commits, events are written to both the **event store** and an **outbox table** atomically.
+1. When the Unit of Work commits, Protean appends the events to the **event store**, then commits a row for each event to the **outbox table** in the database. If the process stops between the two writes, the server adds the missing outbox rows for recent events from the event store when it starts. [The event store is the durable anchor](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/#the-event-store-is-the-durable-anchor) describes the order of the two writes.
 1. The **outbox processor** reads from the outbox table and publishes events to Redis Streams.
 1. **StreamSubscriptions** consume from Redis Streams and dispatch to handlers.
 
 This guarantees **at-least-once delivery**. Events are never lost, even if Redis is temporarily unavailable.
 
-## Installing the Redis Adapter
+## Installing the Adapters
 
-The Redis broker comes with the `redis` extra:
+Redis, Message DB and SQLite each come with an extra:
 
 ```
-pip install "protean[shell,redis]"
+pip install "protean[shell,redis,message-db,sqlite]"
 ```
 
 ## Configuration
 
-Create a `domain.toml` file in your project directory:
+Create a `domain.toml` file in your project directory, next to `fidelis.py`:
 
 ```
-[brokers.default]
-provider = "redis"
-url = "${REDIS_URL|redis://localhost:6379/0}"
-
 event_processing = "async"
 command_processing = "async"
-enable_outbox = true
+
+[databases.default]
+provider = "sqlite"
+database_uri = "sqlite:///fidelis.db"
+
+[brokers.default]
+provider = "redis"
+URI = "${REDIS_URL|redis://localhost:6379/0}"
 
 [event_store]
-provider = "memory"
+provider = "message_db"
+database_uri = "${MESSAGE_DB_URL|postgresql://message_store@localhost:5433/message_store}"
 
 [server]
 default_subscription_type = "stream"
@@ -49,128 +53,158 @@ enable_dlq = true
 
 Key settings:
 
-- **`brokers.default.provider = "redis"`**: Use Redis as the message broker.
-- **`event_processing = "async"`**: Events flow through the broker instead of being processed inline.
-- **`enable_outbox = true`**: Reliable delivery via the outbox pattern.
-- **`default_subscription_type = "stream"`**: Use `StreamSubscription` (Redis Streams with consumer groups) for all handlers.
+- **`event_processing = "async"`** and **`command_processing = "async"`**: Events and commands go to the server instead of being processed inline. They are top-level keys, so they come before the first `[table]` header.
+- **`databases.default`**: A SQLite file, `fidelis.db`, holds the outbox table and the `AccountSummary` projection. Your script and the server run as separate processes and both read this file.
+- **`brokers.default`**: Redis is the message broker. The Redis broker reads its address from `URI`.
+- **`event_store`**: Message DB stores the events and commands, so every process sees the same streams.
+- **`default_subscription_type = "stream"`**: Use `StreamSubscription` (Redis Streams with consumer groups) for each handler that does not set its own type. This setting also turns on the outbox.
 - **`enable_dlq = true`**: Failed messages go to a dead-letter queue instead of being lost.
 
 ## Starting Docker Services
 
-You need Redis running:
+Start Redis and Message DB:
 
 ```
 docker run -d --name fidelis-redis -p 6379:6379 redis:7-alpine
+docker run -d --name fidelis-message-db -p 5433:5432 ethangarofolo/message-db:1.3.1
 ```
 
-Or use Protean's Docker Compose (if available):
+Message DB listens on port 5433, the port in `database_uri`. Set `REDIS_URL` or `MESSAGE_DB_URL` to use other addresses.
+
+Then create the outbox and projection tables in `fidelis.db`:
 
 ```
-make up
+$ protean db setup --domain fidelis
+Database tables created successfully.
 ```
+
+## Reading Commands from the Event Store
+
+Protean stores an async command in the event store and does not publish it to Redis. The command handler therefore reads its commands from the event store:
+
+```
+# fragment
+class AccountCommandHandler(
+    CommandHandler, part_of=Account, subscription_type="event_store"
+):
+```
+
+`subscription_type="event_store"` overrides `default_subscription_type` for this handler. The other handlers and the projector keep the `StreamSubscription` default.
 
 ## Starting the Server
 
-The Protean server is a long-running process that polls Redis Streams and dispatches messages to handlers:
+The Protean server is a long-running process that reads commands from the event store and events from Redis Streams, and dispatches them to handlers. Start it in one terminal:
 
 ```
-$ protean server --domain=fidelis
-Starting Protean Engine...
-Registered subscriptions:
-  AccountCommandHandler -> fidelis::account:command (StreamSubscription)
-  AccountSummaryProjector -> fidelis::account (StreamSubscription)
-  ComplianceAlertHandler -> fidelis::account (StreamSubscription)
-  NotificationHandler -> fidelis::account (StreamSubscription)
-Engine running. Press Ctrl+C to stop.
+protean server --domain fidelis
 ```
 
-Each handler gets its own **consumer group** in Redis. This means:
+The `WARNING` log level in `fidelis.py` keeps the server quiet. Set `PROTEAN_LOG_LEVEL=INFO` to see the engine log one line for each subscription it starts, then `engine.started`:
+
+```
+$ PROTEAN_LOG_LEVEL=INFO protean server --domain fidelis
+2026-12-22T03:39:15.088833Z [info     ] engine.subscription_started    [protean.server.engine] causation_id= correlation_id= subscription=fidelis.ComplianceAlertHandler
+2026-12-22T03:39:15.089137Z [info     ] engine.subscription_started    [protean.server.engine] causation_id= correlation_id= subscription=fidelis.NotificationHandler
+2026-12-22T03:39:15.089198Z [info     ] engine.subscription_started    [protean.server.engine] causation_id= correlation_id= subscription=commands:fidelis::account:command
+2026-12-22T03:39:15.089580Z [info     ] engine.subscription_started    [protean.server.engine] causation_id= correlation_id= subscription=fidelis.AccountSummaryProjector-fidelis::account
+2026-12-22T03:39:15.089626Z [info     ] engine.outbox_processor_started [protean.server.engine] causation_id= correlation_id= processor=outbox-processor-default-to-default
+2026-12-22T03:39:15.089669Z [info     ] engine.started                 [protean.server.engine] broker_subscription_count=0 causation_id= correlation_id= outbox_enabled=True subscription_count=4
+...
+```
+
+Each handler on a `StreamSubscription` gets its own **consumer group** in Redis. This means:
 
 - Each handler maintains its own read position
 - Multiple instances of the same handler can run in parallel (horizontal scaling)
 - A slow handler does not block other handlers
 - Failed messages are retried automatically before moving to the DLQ
 
+## Sending Commands Asynchronously
+
+With async processing enabled, `domain.process()` does not run the handler. It stores the command in the event store, in the aggregate's command stream, and returns the command's position in that stream:
+
+```
+# fragment
+if __name__ == "__main__":
+    domain.init()
+    with domain.domain_context():
+        position = domain.process(
+            OpenAccount(
+                account_number="ACC-001",
+                holder_name="Alice Johnson",
+                opening_deposit=1000.00,
+            )
+        )
+        print(f"OpenAccount stored at position {position}")
+```
+
+With the server running, run the script in a second terminal:
+
+```
+$ python fidelis.py
+OpenAccount stored at position 0
+```
+
+The server reads the stored command and dispatches it to `AccountCommandHandler`. The handler raises `AccountOpened`, the outbox processor publishes it to Redis, and `NotificationHandler` prints in the server's terminal:
+
+```
+  [NOTIFICATION] Welcome, Alice Johnson! Your account ACC-001 is now active.
+```
+
 ## How StreamSubscription Works
 
 ```
-                    ┌─────────────┐
-                    │ Event Store │
-                    └──────┬──────┘
-                           │ (events written)
-                    ┌──────▼──────┐
-                    │   Outbox    │
-                    └──────┬──────┘
-                           │ (outbox processor publishes)
-                    ┌──────▼──────┐
-                    │Redis Stream │
-                    │(fidelis::   │
-                    │  account)   │
-                    └──┬───┬───┬──┘
-                       │   │   │ (consumer groups)
-           ┌───────────┘   │   └───────────┐
-    ┌──────▼──────┐ ┌──────▼──────┐ ┌──────▼──────┐
-    │  Projector  │ │ Compliance  │ │Notification │
-    │  Consumer   │ │  Consumer   │ │  Consumer   │
-    │   Group     │ │   Group     │ │   Group     │
-    └─────────────┘ └─────────────┘ └─────────────┘
+                 Unit of Work commit
+                  │               │
+         ┌────────▼────┐   ┌──────▼──────┐
+         │ Event Store │   │   Outbox    │
+         │ (Message DB)│   │ (fidelis.db)│
+         └─────────────┘   └──────┬──────┘
+                                  │ (outbox processor publishes)
+                           ┌──────▼──────┐
+                           │Redis Stream │
+                           │(fidelis::   │
+                           │  account)   │
+                           └──┬───┬───┬──┘
+                              │   │   │ (consumer groups)
+                  ┌───────────┘   │   └───────────┐
+           ┌──────▼──────┐ ┌──────▼──────┐ ┌──────▼──────┐
+           │  Projector  │ │ Compliance  │ │Notification │
+           │  Consumer   │ │  Consumer   │ │  Consumer   │
+           │   Group     │ │   Group     │ │   Group     │
+           └─────────────┘ └─────────────┘ └─────────────┘
 ```
 
 Each consumer group reads independently. If the compliance handler is slow, the projector and notification handler continue at full speed.
 
 ## StreamSubscription vs. EventStoreSubscription
 
-|               | StreamSubscription                | EventStoreSubscription              |
-| ------------- | --------------------------------- | ----------------------------------- |
-| **Backed by** | Redis Streams                     | Event store directly                |
-| **Delivery**  | At-least-once via consumer groups | At-least-once via position tracking |
-| **DLQ**       | Built-in                          | Not yet available                   |
-| **Retries**   | Configurable with backoff         | None                                |
-| **Use for**   | Production handlers               | Development, projections            |
+|               | StreamSubscription                | EventStoreSubscription                                             |
+| ------------- | --------------------------------- | ------------------------------------------------------------------ |
+| **Backed by** | Redis Streams                     | Event store directly                                               |
+| **Delivery**  | At-least-once via consumer groups | At-least-once via position tracking                                |
+| **DLQ**       | Built-in                          | Failed-position stream, managed with `protean eventstore dlq`      |
+| **Retries**   | Configurable with backoff         | In a periodic recovery pass (`max_retries`, `retry_delay_seconds`) |
+| **Use for**   | Production handlers               | Projections, replay, debugging                                     |
 
-For production systems, **StreamSubscription is the recommended choice**. It provides consumer groups, automatic retries, dead-letter queues, and horizontal scaling.
-
-## Sending Commands Asynchronously
-
-With async processing enabled, `domain.process()` does not run the handler. It stores the command in the event store, in the aggregate's command stream, and returns:
-
-```
-# fragment
-def queue_deposit(account_id: str) -> None:
-    # This returns immediately: the command is queued
-    domain.process(
-        MakeDeposit(account_id=account_id, amount=500.00, reference="paycheck")
-    )
-```
-
-The server reads the stored command and dispatches it to the command handler.
+[Subscription Types](https://docs.proteanhq.com/dev/reference/server/subscription-types/index.md) compares the two in full.
 
 ## What We Built
 
-- **Redis** as the message broker with `domain.toml` configuration.
+- **Redis** as the message broker, **Message DB** as the event store and **SQLite** as the database, configured in `domain.toml`.
 - The **outbox pattern** for reliable event delivery.
 - **StreamSubscription** with consumer groups, retries, and DLQ.
+- An `EventStoreSubscription` for the command handler.
 - The **Protean server** (`protean server`) for async processing.
 - An understanding of how events flow from the aggregate through the outbox to Redis Streams to handlers.
 
-The system is now truly asynchronous. In the next chapter, we will add account-to-account transfers. A multi-aggregate workflow that requires a process manager.
+In the next chapter, we will add account-to-account transfers, a multi-aggregate workflow that needs a process manager.
 
 ## Full Source
 
-ch08.py, 315 lines
+fidelis.py after chapter 8
 
 ```
-"""Chapter 8: Going Async -- The Server
-
-This chapter is about configuration and running the Protean server
-for asynchronous event processing. The Python file contains the full
-domain setup, while the server is started via the CLI:
-
-    protean server --domain fidelis.domain
-
-The domain.toml configuration is shown below as a reference.
-"""
-
 from protean import (
     Aggregate,
     Command,
@@ -323,7 +357,9 @@ class CloseAccount(Command, part_of=Account):
     reason: String()
 
 
-class AccountCommandHandler(CommandHandler, part_of=Account):
+class AccountCommandHandler(
+    CommandHandler, part_of=Account, subscription_type="event_store"
+):
     @handle(OpenAccount)
     def handle_open_account(self, command: OpenAccount):
         account = Account.open(
@@ -430,47 +466,49 @@ class AccountSummaryProjector(
         repo.add(summary)
 
 
+domain.config["logging"]["level"] = "WARNING"
 
 
-def queue_deposit(account_id: str) -> None:
-    # This returns immediately: the command is queued
-    domain.process(
-        MakeDeposit(account_id=account_id, amount=500.00, reference="paycheck")
-    )
+if __name__ == "__main__":
+    domain.init()
+    with domain.domain_context():
+        position = domain.process(
+            OpenAccount(
+                account_number="ACC-001",
+                holder_name="Alice Johnson",
+                opening_deposit=1000.00,
+            )
+        )
+        print(f"OpenAccount stored at position {position}")
+```
 
+domain.toml after chapter 8
 
+```
+event_processing = "async"
+command_processing = "async"
 
+[databases.default]
+provider = "sqlite"
+database_uri = "sqlite:///fidelis.db"
 
-# ---------------------------------------------------------------
-# domain.toml — place this file alongside your domain module
-# ---------------------------------------------------------------
-#
-# [event_store]
-# provider = "message_db"
-# database_uri = "postgresql://message_store@localhost:5433/message_store"
-#
-# [broker]
-# provider = "redis"
-# redis_url = "redis://localhost:6379/0"
-#
-# [databases.default]
-# provider = "postgresql"
-# database_uri = "postgresql://postgres:postgres@localhost:5432/fidelis"
-#
-# [server]
-# # Number of async workers for event/command processing
-# workers = 4
-#
-# ---------------------------------------------------------------
-# Start the server with:
-#
-#   protean server --domain fidelis.domain
-#
-# Start the observatory dashboard with:
-#
-#   protean observatory --domain fidelis.domain
-#
-# ---------------------------------------------------------------
+[brokers.default]
+provider = "redis"
+URI = "${REDIS_URL|redis://localhost:6379/0}"
+
+[event_store]
+provider = "message_db"
+database_uri = "${MESSAGE_DB_URL|postgresql://message_store@localhost:5433/message_store}"
+
+[server]
+default_subscription_type = "stream"
+messages_per_tick = 100
+
+[server.stream_subscription]
+blocking_timeout_ms = 100
+max_retries = 3
+retry_delay_seconds = 1
+enable_dlq = true
 ```
 
 ## Next

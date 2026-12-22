@@ -176,7 +176,7 @@ All of this ran in-memory with no infrastructure. In the next chapter, we will a
 
 ## Full Source
 
-ch01.py, 81 lines
+fidelis.py after chapter 1
 
 ```
 from protean import Aggregate, Domain, Event, apply
