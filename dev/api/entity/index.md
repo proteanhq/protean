@@ -1,0 +1,440 @@
+# Entity
+
+Base class for entities, domain objects with unique identity that live within an aggregate. Entities are always accessed through their parent aggregate and cannot exist independently.
+
+See [Entities guide](https://docs.proteanhq.com/dev/guides/domain-definition/entities/index.md) for practical usage and [Entities concept](https://docs.proteanhq.com/dev/concepts/building-blocks/entities/index.md) for design rationale.
+
+Bases: `Element`, `BaseModel`, `OptionsMixin`
+
+Base class for entities, domain objects with a unique identity inside an aggregate.
+
+Entities are mutable. Two entities are equal when they have the same identifier, whatever their other attribute values. Assigning a field validates the new value and runs the entity's pre and post invariants.
+
+Fields are declared with Python type annotations and optional `Field` constraints. An `id` identity field is added unless one is declared with `identifier=True`.
+
+The `state_` property reports whether the entity is new, persisted, changed or destroyed. Events an entity raises are recorded on its aggregate root. See the entities guide.
+
+**Meta Options**
+
+| Option              | Type               | Default                  | Description                                                                                                                                                                           |
+| ------------------- | ------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `abstract`          | `bool`             | `False`                  | When `True`, the class is a base for other entities. It needs no `part_of`, and creating an instance raises `NotSupportedError`. A class statement adds no `id` field to it.          |
+| `part_of`           | `type` or `str`    | Required                 | The aggregate this entity belongs to, or the parent entity for a nested entity, as the class or its name.                                                                             |
+| `auto_add_id_field` | `bool`             | `True`                   | Whether Protean adds an `id` identity field when no field sets `identifier=True`.                                                                                                     |
+| `indexes`           | `tuple` of `Index` | `()`                     | Indexes the persistence layer creates for the entity's table. A raw SQL index from `Index.from_sql` raises `IncorrectUsageError`, because it belongs in a database model's `indexes`. |
+| `schema_name`       | `str`              | Class name in snake case | The table or collection name Protean derives and stores on `meta_`. A database model's `schema_name` sets the table name, and passing `schema_name` here raises `ConfigurationError`. |
+| `limit`             | `int`              | `100`                    | The number of records a query returns when it sets no limit. `None` or a negative value removes the limit.                                                                            |
+| `suppress_checks`   | `tuple` of `str`   | `()`                     | Diagnostic codes that `protean check` does not report for this entity.                                                                                                                |
+
+An entity takes no `database` option. `domain.init()` sets `meta_.database` on a concrete entity to its aggregate's `database`.
+
+| PARAMETER  | DESCRIPTION                                                                             |
+| ---------- | --------------------------------------------------------------------------------------- |
+| `*args`    | Not accepted. A positional argument raises TypeError. **TYPE:** `Any` **DEFAULT:** `()` |
+| `**kwargs` | Field values. **TYPE:** `Any` **DEFAULT:** `{}`                                         |
+
+| RAISES      | DESCRIPTION                      |
+| ----------- | -------------------------------- |
+| `TypeError` | A positional argument is passed. |
+
+Source code in `src/protean/core/entity.py`
+
+```
+def __init__(self, *args: Any, **kwargs: Any) -> None:
+    if args:
+        _refuse_positional(type(self))
+    event_sourced = _in_event_sourced_cluster(type(self))
+    if not is_rebuilding():
+        # A time role with ``init=False`` gets the ``@apply`` message, so
+        # this check runs first.
+        if event_sourced:
+            refuse_time_role_values(type(self), kwargs)
+        refuse_init_false(type(self), kwargs)
+    if not event_sourced:
+        fill_time_roles(type(self), kwargs)
+    owner = kwargs.pop("_owner", None)
+    root = kwargs.pop("_root", None)
+    # ``_version`` is a private attribute. ``kwargs`` accepts it for
+    # backward compatibility, as in repository hydration, and
+    # ``model_post_init`` sets it after init.
+    _version_value = kwargs.pop("_version", None)
+
+    # Pydantic's ``__init__`` rejects shadow fields (``order_id``,
+    # ``billing_address_street``) under ``extra="forbid"``. Domain
+    # resolution sets them. ``_split_init_values`` takes them out of
+    # ``kwargs`` before Pydantic init, with the association and value
+    # object descriptor values.
+    entity_cls = type(self)
+    values = _split_init_values(
+        kwargs,
+        _shadow_field_names(entity_cls),
+        lambda name: self._get_class_descriptor(entity_cls, name) is not None,
+    )
+    descriptor_kwargs = values.descriptor_kwargs
+    shadow_kwargs = values.shadow_kwargs
+
+    collected_errors: dict[str, list[str]] = {}
+    collected_codes: list[str] = []
+
+    # ``model_post_init`` runs inside ``super().__init__()`` and reads the
+    # descriptor and shadow kwargs from this stack.
+    stack: list[dict[str, Any]] = getattr(_init_context, "stack", [])
+    depth_before_init = len(stack)
+    stack.append(
+        {
+            "descriptor_kwargs": descriptor_kwargs,
+            "shadow_kwargs": shadow_kwargs,
+            "owner": owner,
+            "root": root,
+            "_version": _version_value,
+        }
+    )
+    _init_context.stack = stack
+
+    try:
+        super().__init__(**values.kwargs)
+    except PydanticValidationError as e:
+        collected_errors, collected_codes = pydantic_errors_and_codes(e, type(self))
+        # ``model_post_init`` did not run, so the descriptor fields were
+        # never validated. Validate them here so every failing field
+        # reports at once.
+        _collect_descriptor_errors(
+            entity_cls,
+            descriptor_kwargs,
+            shadow_kwargs,
+            collected_errors,
+            collected_codes,
+        )
+    finally:
+        # ``model_post_init`` pops this call's entry when init succeeds.
+        # Init can raise before ``model_post_init`` runs: Pydantic field
+        # validation fails, or an abstract class is rejected. The entry then
+        # stays on the stack. The snapshot loader catches such errors in a
+        # loop when it reloads a stale aggregate, and it would leak one
+        # entry per attempt. Truncating to the depth before the push
+        # removes this call's entry on any construction error, and leaves a
+        # parent's entry in place. A pop would remove a parent's entry when
+        # ``model_post_init`` has already popped this one.
+        del stack[depth_before_init:]
+
+    _add_missing_required_errors(
+        entity_cls, descriptor_kwargs, shadow_kwargs, collected_errors
+    )
+
+    if collected_errors:
+        raise ValidationError(collected_errors, codes=collected_codes)
+```
+
+## state\_
+
+```
+state_: _EntityState
+```
+
+Lifecycle state of the entity: new, persisted, changed or destroyed.
+
+## from_dict
+
+```
+from_dict(data: dict[str, Any]) -> Self
+```
+
+Build an instance from `data` through the constructor, in create mode.
+
+Every field check, `post` invariant and default fill runs as in the constructor. Each dict on a value object, `HasOne` or `HasMany` field, or in a list, set or dict of value objects, is built through its class's `from_dict`. `data` and the dicts inside it stay unchanged.
+
+| PARAMETER | DESCRIPTION                                                       |
+| --------- | ----------------------------------------------------------------- |
+| `data`    | The field values, keyed by field name. **TYPE:** `dict[str, Any]` |
+
+| RETURNS | DESCRIPTION       |
+| ------- | ----------------- |
+| `Self`  | The new instance. |
+
+| RAISES            | DESCRIPTION                                                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `TypeError`       | data is not a dict.                                                                                                                     |
+| `ValidationError` | A key starts with an underscore or names an init=False field, or a value fails a check. One error holds the failures of the whole tree. |
+
+Source code in `src/protean/core/entity.py`
+
+```
+@classmethod
+def from_dict(cls, data: dict[str, Any]) -> Self:
+    """Build an instance from ``data`` through the constructor, in create mode.
+
+    Every field check, ``post`` invariant and default fill runs as in the
+    constructor. Each dict on a value object, ``HasOne`` or ``HasMany``
+    field, or in a list, set or dict of value objects, is built through
+    its class's ``from_dict``. ``data`` and the dicts inside it stay
+    unchanged.
+
+    Args:
+        data: The field values, keyed by field name.
+
+    Returns:
+        The new instance.
+
+    Raises:
+        TypeError: ``data`` is not a dict.
+        ValidationError: A key starts with an underscore or names an
+            ``init=False`` field, or a value fails a check. One error holds
+            the failures of the whole tree.
+    """
+    return build_from_dict(cls, data)
+```
+
+## can_transition_to
+
+```
+can_transition_to(field_name: str, target_value: Any) -> bool
+```
+
+Return whether the status field `field_name` can move to `target_value`.
+
+The method returns `True` for a field that is not a status field or has no transitions map.
+
+| RAISES                | DESCRIPTION                                |
+| --------------------- | ------------------------------------------ |
+| `IncorrectUsageError` | If field_name is not a field of the class. |
+
+Example::
+
+```
+if order.can_transition_to("status", OrderStatus.SHIPPED):
+    order.ship(tracking_number="ABC123")
+```
+
+Source code in `src/protean/core/entity.py`
+
+```
+def can_transition_to(self, field_name: str, target_value: Any) -> bool:
+    """Return whether the status field ``field_name`` can move to ``target_value``.
+
+    The method returns ``True`` for a field that is not a status field or
+    has no transitions map.
+
+    Raises:
+        IncorrectUsageError: If ``field_name`` is not a field of the class.
+
+    Example::
+
+        if order.can_transition_to("status", OrderStatus.SHIPPED):
+            order.ship(tracking_number="ABC123")
+    """
+    fields_dict = getattr(self.__class__, _FIELDS, {})
+    if field_name not in fields_dict:
+        raise IncorrectUsageError(
+            f"{self.__class__.__name__} has no field `{field_name}`"
+        )
+    field_obj = fields_dict[field_name]
+    if not isinstance(field_obj, ResolvedField):
+        return True
+    transitions = field_obj.transitions
+    if transitions is None:
+        return True
+
+    current_value = getattr(self, field_name, None)
+    if current_value is None:
+        return True
+
+    target = target_value.value if isinstance(target_value, Enum) else target_value
+    current = (
+        current_value.value if isinstance(current_value, Enum) else current_value
+    )
+
+    if current not in transitions:
+        return False
+
+    return target in transitions[current]
+```
+
+## raise\_
+
+```
+raise_(event: Any) -> None
+```
+
+Raise an event in the aggregate cluster.
+
+The event is always registered on the aggregate root, wherever in the cluster it is raised. BaseAggregate overrides this method.
+
+Source code in `src/protean/core/entity.py`
+
+```
+def raise_(self, event: Any) -> None:
+    """Raise an event in the aggregate cluster.
+
+    The event is always registered on the aggregate root, wherever in the
+    cluster it is raised. BaseAggregate overrides this method.
+    """
+    if event.meta_.part_of != self._root.__class__:
+        raise ConfigurationError(
+            f"Event `{event.__class__.__name__}` is not associated with"
+            f" aggregate `{self._root.__class__.__name__}`"
+        )
+
+    self._root.raise_(event)
+```
+
+## to_dict
+
+```
+to_dict() -> dict[str, Any]
+```
+
+Return the entity's data as a dictionary.
+
+The dictionary leaves out `Reference` fields, which hold navigation. It includes a `ValueObject` field only when its value is not `None`.
+
+Source code in `src/protean/core/entity.py`
+
+```
+def to_dict(self) -> dict[str, Any]:
+    """Return the entity's data as a dictionary.
+
+    The dictionary leaves out ``Reference`` fields, which hold navigation.
+    It includes a ``ValueObject`` field only when its value is not
+    ``None``.
+    """
+    result: dict[str, Any] = {}
+    time_roles = set(time_role_fields(type(self)))
+    for fname, field_obj in getattr(self, _FIELDS, {}).items():
+        if isinstance(field_obj, Reference):
+            continue
+
+        # A time role of an event-sourced aggregate holds ``None`` before
+        # its first event, and a read through the field would raise.
+        value = (
+            self.__dict__.get(fname)
+            if fname in time_roles
+            else getattr(self, fname, None)
+        )
+
+        if isinstance(field_obj, ValueObject):
+            # ``as_dict`` returns ``None`` only when the value object is
+            # ``None``, so a value object with all defaults is included.
+            dict_value = field_obj.as_dict(value)
+            if dict_value is not None:
+                result[fname] = dict_value
+        elif isinstance(field_obj, Association):
+            result[fname] = field_obj.as_dict(value)
+        else:
+            result[fname] = field_obj.as_dict(value)
+    return result
+```
+
+## from_value_object
+
+```
+from_value_object(vo: BaseValueObject) -> Self
+```
+
+Build an entity from a value object.
+
+The method reverses `value_object_from_entity()`. It turns a value object payload, usually carried in a command or event, back into an entity::
+
+```
+items = [OrderItem.from_value_object(item) for item in command.items]
+```
+
+A `None` on an identifier or unique field is dropped, so an auto-generated identity field gets its default and passes validation. A `None` on a `timestamp` field is dropped, so the entity fills it from the domain clock. On an event-sourced aggregate, the entity takes no `timestamp` value from the value object, and the event whose `@apply` handler adds the entity sets it. An explicit `None` on any other field is kept. The entity takes the value object's value for an `init=False` field.
+
+Source code in `src/protean/core/entity.py`
+
+```
+@classmethod
+def from_value_object(cls, vo: "BaseValueObject") -> Self:
+    """Build an entity from a value object.
+
+    The method reverses ``value_object_from_entity()``. It turns a value
+    object payload, usually carried in a command or event, back into an
+    entity::
+
+        items = [OrderItem.from_value_object(item) for item in command.items]
+
+    A ``None`` on an identifier or unique field is dropped, so an
+    auto-generated identity field gets its default and passes validation.
+    A ``None`` on a ``timestamp`` field is dropped, so the entity fills it
+    from the domain clock. On an event-sourced aggregate, the entity takes
+    no ``timestamp`` value from the value object, and the event whose
+    ``@apply`` handler adds the entity sets it. An explicit ``None`` on any
+    other field is kept. The entity takes the value object's value for an
+    ``init=False`` field.
+    """
+    data = vo.to_dict()
+    if _in_event_sourced_cluster(cls):
+        # A value object fills its own time fields from the clock, and a
+        # replay would read a later clock.
+        for name in time_role_fields(cls):
+            data.pop(name, None)
+    else:
+        drop_unset_time_roles(cls, data)
+
+    id_or_unique = set()
+    for fname, field_obj in getattr(cls, _FIELDS, {}).items():
+        if isinstance(field_obj, ResolvedField) and (
+            field_obj.identifier or field_obj.unique
+        ):
+            id_or_unique.add(fname)
+
+    # The value object carries the values of an entity, ``init=False``
+    # fields included, so the entity is rebuilt from them.
+    return cls._rebuild_from_values(
+        **{k: v for k, v in data.items() if not (v is None and k in id_or_unique)}
+    )
+```
+
+## __deepcopy__
+
+```
+__deepcopy__(memo: dict[int, Any] | None = None) -> BaseEntity
+```
+
+Copy the entity deeply, keeping its circular `_root` and `_owner` references.
+
+Source code in `src/protean/core/entity.py`
+
+```
+@override
+def __deepcopy__(self, memo: dict[int, Any] | None = None) -> "BaseEntity":
+    """Copy the entity deeply, keeping its circular ``_root`` and ``_owner`` references."""
+    # Pydantic's default ``__deepcopy__`` recurses without end on a back
+    # reference in ``__pydantic_private__``. ``_root`` and ``_owner`` on an
+    # aggregate root are such references.
+    if memo is None:
+        memo = {}
+
+    existing: BaseEntity | None = memo.get(id(self))
+    if existing is not None:
+        return existing
+
+    cls = type(self)
+    new_obj = cls.__new__(cls)
+    memo[id(self)] = new_obj
+
+    object.__setattr__(new_obj, "__dict__", copy.deepcopy(self.__dict__, memo))
+    object.__setattr__(
+        new_obj,
+        "__pydantic_extra__",
+        copy.deepcopy(self.__pydantic_extra__, memo),
+    )
+    object.__setattr__(
+        new_obj,
+        "__pydantic_fields_set__",
+        copy.copy(self.__pydantic_fields_set__),
+    )
+
+    private = getattr(self, "__pydantic_private__", None)
+    if private is None:
+        object.__setattr__(new_obj, "__pydantic_private__", None)
+    else:
+        object.__setattr__(
+            new_obj,
+            "__pydantic_private__",
+            copy.deepcopy(private, memo),
+        )
+
+    bind_fields(new_obj)
+    return new_obj
+```

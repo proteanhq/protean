@@ -1,0 +1,4423 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+      
+      
+      
+        <link rel="canonical" href="https://docs.proteanhq.com/dev/patterns/multi-tenancy/">
+      
+      
+        <link rel="prev" href="../message-enrichment/">
+      
+      
+        <link rel="next" href="../cloudevents-interoperability/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/protean-favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+  <title>Multi-Tenancy - Protean</title>
+
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        
+        <link rel="stylesheet" href="../../assets/external/fonts.googleapis.com/css.e9cc3c37.css">
+        <style>:root{--md-text-font:"Hanken Grotesk";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <link rel="manifest" href="../../manifest.webmanifest">
+  
+    
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Protean">
+    <meta property="og:title" content="Multi-Tenancy - Protean">
+    <meta property="og:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+    <meta property="og:url" content="https://docs.proteanhq.com/dev/patterns/multi-tenancy/">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Multi-Tenancy - Protean">
+    <meta name="twitter:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+  
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="deep-orange">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#multi-tenancy-in-event-driven-systems" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  
+    You are reading the docs for unreleased code on the main branch.
+  
+  <a href="../../..">
+    <strong>Go to the latest release.</strong>
+  </a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../.."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Protean" class="md-header__button md-logo" aria-label="Protean" data-md-component="logo">
+      <img src="../../assets/protean-mark-light.svg" alt="logo" class="pt-logo pt-logo--light">
+<img src="../../assets/protean-mark-dark.svg" alt="logo" class="pt-logo pt-logo--dark">
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Protean
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Multi-Tenancy
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="deep-orange"  aria-label="Switch to dark"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="deep-orange"  aria-label="Switch to light"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/proteanhq/protean" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    proteanhq/protean
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../.." class="md-tabs__link">
+          
+  
+  
+    
+  
+  Protean
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../guides/getting-started/installation/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../guides/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../reference/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../concepts/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Concepts
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Patterns & Recipes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../api/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  API
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../glossary/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Glossary
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../community/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Community
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Protean" class="md-nav__button md-logo" aria-label="Protean" data-md-component="logo">
+      <img src="../../assets/protean-mark-light.svg" alt="logo" class="pt-logo pt-logo--light">
+<img src="../../assets/protean-mark-dark.svg" alt="logo" class="pt-logo pt-logo--dark">
+    </a>
+    Protean
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/proteanhq/protean" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    proteanhq/protean
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../.." class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protean
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../guides/getting-started/installation/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../guides/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../reference/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../concepts/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patterns & Recipes
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Patterns & Recipes
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_2" id="__nav_6_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Aggregate Design
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Aggregate Design
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-small-aggregates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design Small Aggregates
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../one-aggregate-per-transaction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    One Aggregate Per Transaction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../optimistic-concurrency-as-design-tool/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Optimistic Concurrency
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../encapsulate-state-changes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Encapsulate State Changes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../replace-primitives-with-value-objects/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Primitives to Value Objects
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../factory-methods-for-aggregate-creation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Factory Methods
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../aggregate-state-machines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Aggregate State Machines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_6_3" id="__nav_6_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event-Driven Patterns
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Event-Driven Patterns
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-events-for-consumers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design Events for Consumers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../idempotent-event-handlers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Idempotent Event Handlers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../event-versioning-and-evolution/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Versioning and Evolution
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../command-idempotency/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command Idempotency
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../calling-external-systems-from-handlers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Calling External Systems
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coordinating-long-running-processes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Long-Running Processes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../message-tracing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Message Tracing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../message-enrichment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Message Enrichment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multi-Tenancy
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multi-Tenancy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-problem" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Problem
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-pattern" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Pattern
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#applying-the-pattern" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Applying the Pattern
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Applying the Pattern">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#step-1-set-tenant-context-in-middleware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 1: Set Tenant Context in Middleware
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-2-register-enrichers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 2: Register Enrichers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-3-model-tenant-id-on-aggregates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 3: Model Tenant ID on Aggregates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-4-filter-queries-by-tenant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 4: Filter Queries by Tenant
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-5-access-tenant-in-async-handlers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 5: Access Tenant in Async Handlers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#end-to-end-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        End-to-End Flow
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#testing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Testing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#anti-patterns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Anti-Patterns
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Anti-Patterns">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#putting-tenant-id-in-every-event-payload" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Putting Tenant ID in Every Event Payload
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#forgetting-tenant-filters-on-queries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Forgetting Tenant Filters on Queries
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#accessing-gtenant_id-inside-aggregate-methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Accessing g.tenant_id Inside Aggregate Methods
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#beyond-row-level-schema-per-tenant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Beyond Row-Level: Schema-Per-Tenant
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Beyond Row-Level: Schema-Per-Tenant">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How It Works
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-protean-provides-today" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What Protean Provides Today
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-would-need-to-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What Would Need to Change
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#conceptual-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Conceptual Configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-to-choose-schema-per-tenant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When to Choose Schema-Per-Tenant
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#beyond-row-level-database-per-tenant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Beyond Row-Level: Database-Per-Tenant
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Beyond Row-Level: Database-Per-Tenant">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-it-works_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How It Works
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-would-need-to-change_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What Would Need to Change
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#conceptual-configuration_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Conceptual Configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-to-choose-database-per-tenant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When to Choose Database-Per-Tenant
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#choosing-a-strategy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing a Strategy
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cloudevents-interoperability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CloudEvents Interoperability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_4" id="__nav_6_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture & Quality
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture & Quality
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../organize-by-domain-concept/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Organize by Domain Concept
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../index-aggregates-for-query-paths/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Index Aggregates
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../validation-layering/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation Layering
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../model-reference-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Reference Data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../track-audit-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit and Lifecycle Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../thin-handlers-rich-domain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Thin Handlers, Rich Domain
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../application-service-vs-command-handler/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Service vs Command Handler
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../projection-granularity/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Projection Granularity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../projection-rebuilds-as-deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Projection Rebuilds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../eventual-consistency-in-uis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Eventual Consistency in UIs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing-domain-logic-in-isolation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing Domain Logic
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dual-mode-testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dual-Mode Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing-event-driven-flows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing Event-Driven Flows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../setting-up-and-tearing-down-database-for-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Database Setup and Teardown
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_5" id="__nav_6_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Identity & Communication
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Identity & Communication
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../creating-identities-early/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Creating Identities Early
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../connect-concepts-across-domains/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts Across Contexts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../consuming-events-from-other-domains/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Events from Other Domains
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sharing-event-classes-across-domains/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sharing Event Classes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fact-events-as-integration-contracts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fact Events as Contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../publishing-events-to-external-brokers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Publishing to External Brokers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_6" id="__nav_6_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Operations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../running-data-migrations-with-priority-lanes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrations on Priority Lanes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../moving-between-event-stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Moving Between Event Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../classify-async-processing-errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classifying Async Errors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../expiring-stale-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Expiring Stale Commands
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../designing-for-concurrent-event-processing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concurrent Event Processing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../temporal-queries/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Temporal Queries for Audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../api/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../glossary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Glossary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../community/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Community
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-problem" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Problem
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-pattern" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Pattern
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#applying-the-pattern" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Applying the Pattern
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Applying the Pattern">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#step-1-set-tenant-context-in-middleware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 1: Set Tenant Context in Middleware
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-2-register-enrichers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 2: Register Enrichers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-3-model-tenant-id-on-aggregates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 3: Model Tenant ID on Aggregates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-4-filter-queries-by-tenant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 4: Filter Queries by Tenant
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-5-access-tenant-in-async-handlers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 5: Access Tenant in Async Handlers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#end-to-end-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        End-to-End Flow
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#testing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Testing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#anti-patterns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Anti-Patterns
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Anti-Patterns">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#putting-tenant-id-in-every-event-payload" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Putting Tenant ID in Every Event Payload
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#forgetting-tenant-filters-on-queries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Forgetting Tenant Filters on Queries
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#accessing-gtenant_id-inside-aggregate-methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Accessing g.tenant_id Inside Aggregate Methods
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#beyond-row-level-schema-per-tenant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Beyond Row-Level: Schema-Per-Tenant
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Beyond Row-Level: Schema-Per-Tenant">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How It Works
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-protean-provides-today" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What Protean Provides Today
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-would-need-to-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What Would Need to Change
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#conceptual-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Conceptual Configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-to-choose-schema-per-tenant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When to Choose Schema-Per-Tenant
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#beyond-row-level-database-per-tenant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Beyond Row-Level: Database-Per-Tenant
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Beyond Row-Level: Database-Per-Tenant">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-it-works_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How It Works
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-would-need-to-change_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What Would Need to Change
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#conceptual-configuration_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Conceptual Configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-to-choose-database-per-tenant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When to Choose Database-Per-Tenant
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#choosing-a-strategy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing a Strategy
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+      
+        
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="../" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    Patterns & Recipes
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="../design-events-for-consumers/" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    Event-Driven Patterns
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="multi-tenancy-in-event-driven-systems">Multi-Tenancy in Event-Driven Systems</h1>
+<p><span class="pathway-tag pathway-cqrs">CQRS</span>
+<span class="pathway-tag pathway-es">Event Sourcing</span>
+<span class="pathway-tag pathway-ddd">DDD</span></p>
+<h2 id="the-problem">The Problem</h2>
+<p>Multi-tenant SaaS applications serve many customers from a single deployment.
+Every request, every command, every event, and every query must be scoped to a
+tenant. Miss one filter and you have a data leak. Forget to propagate tenant
+context through an async pipeline and a background handler runs without a
+tenant, unable to tell which tenant's data it should touch.</p>
+<p>In a traditional request-response application, tenant isolation is relatively
+straightforward: extract the tenant from the auth token, add a WHERE clause to
+every query, done. But event-driven architectures introduce a new challenge:
+<strong>the request context is gone by the time async handlers process the event.</strong></p>
+<p>Consider the flow:</p>
+<div class="highlight"><pre><span></span><code>1. HTTP request arrives with tenant_id="acme"
+2. Command handler creates an Order, raises OrderPlaced
+3. UoW commits, event written to event store
+4. Response sent, request context destroyed
+   ...
+5. Server picks up OrderPlaced from event store
+6. Event handler runs -- but what is the tenant?
+</code></pre></div>
+<p>Between steps 4 and 5, the original request context (and its tenant identity)
+no longer exists. The event handler needs to know which tenant the order
+belongs to, but the event payload should not carry infrastructure concerns like
+tenant IDs. That would pollute the domain model.</p>
+<p><strong>Tenant context is a cross-cutting infrastructure concern. It must stay
+available from synchronous request handling through asynchronous event
+processing, and it must stay out of the domain model.</strong></p>
+<p>There are three classic approaches to multi-tenant data isolation:</p>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>How It Works</th>
+<th>Isolation</th>
+<th>Complexity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Row-level</strong></td>
+<td>All tenants share tables; every row has a <code>tenant_id</code> column</td>
+<td>Lowest</td>
+<td>Lowest</td>
+</tr>
+<tr>
+<td><strong>Schema-per-tenant</strong></td>
+<td>Each tenant gets a separate database schema (PostgreSQL)</td>
+<td>Medium</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td><strong>Database-per-tenant</strong></td>
+<td>Each tenant gets a separate database instance</td>
+<td>Highest</td>
+<td>Highest</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Row-level isolation</strong> is the natural fit for Protean today. It works with
+every adapter (memory, SQLAlchemy, Elasticsearch), requires no infrastructure
+changes, and scales to thousands of tenants. The <code>tenant_id</code> is a regular field
+on your aggregates. Protean's existing primitives (<code>g</code>, enrichers,
+<code>metadata.extensions</code>) propagate the tenant context end-to-end.</p>
+<p>Schema-per-tenant and database-per-tenant are covered <a href="#beyond-row-level-schema-per-tenant">later in this
+document</a> as future directions.</p>
+<hr />
+<h2 id="the-pattern">The Pattern</h2>
+<p>Row-level multi-tenancy in Protean uses four existing primitives wired
+together:</p>
+<ol>
+<li><strong><code>g</code> (global context)</strong> stores the tenant ID for the duration of a request.</li>
+<li><strong>Enrichers</strong> automatically inject <code>g.tenant_id</code> into every event and
+   command's <code>metadata.extensions</code>.</li>
+<li><strong>The server</strong> propagates <code>metadata.extensions</code> back into <code>g</code> when processing
+   async messages. Restoring the tenant context that was lost between request
+   and handler.</li>
+<li><strong>Aggregates</strong> carry <code>tenant_id</code> as a regular domain field for query
+   filtering and data integrity.</li>
+</ol>
+<div class="highlight"><pre><span></span><code>Request Phase                        Async Processing Phase
+┌──────────────┐                     ┌──────────────────────┐
+│ Middleware    │                     │ Server Engine        │
+│  g.tenant_id │                     │  reads extensions    │
+│  = "acme"    │                     │  from stored event   │
+└──────┬───────┘                     └──────────┬───────────┘
+       │                                        │
+       ▼                                        ▼
+┌──────────────┐                     ┌──────────────────────┐
+│ Enricher     │                     │ domain_context(      │
+│  extensions: │                     │   tenant_id="acme"   │
+│  tenant_id   │ ──── event ──────►  │ )                    │
+│  = "acme"    │     store           │                      │
+└──────────────┘                     │ g.tenant_id = "acme" │
+                                     └──────────┬───────────┘
+                                                │
+                                                ▼
+                                     ┌──────────────────────┐
+                                     │ Event Handler        │
+                                     │  g.tenant_id         │
+                                     │  = "acme" ✓          │
+                                     └──────────────────────┘
+</code></pre></div>
+<p>As a result, the enrichers and the server carry tenant context from the
+original HTTP request, through the event store, to every async handler. No
+handler has to extract it manually.</p>
+<hr />
+<h2 id="applying-the-pattern">Applying the Pattern</h2>
+<h3 id="step-1-set-tenant-context-in-middleware">Step 1: Set Tenant Context in Middleware</h3>
+<p>Every request arrives with a tenant identifier, from an auth token, a request
+header, a subdomain, or an API key. Extract it early and store it in <code>g</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># middleware.py</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">g</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">TenantMiddleware</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Extract tenant_id from the auth token and store it in g."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">app</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">app</span> <span class="o">=</span> <span class="n">app</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">scope</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"http"</span><span class="p">:</span>
+            <span class="n">headers</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">scope</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"headers"</span><span class="p">,</span> <span class="p">[]))</span>
+            <span class="n">token</span> <span class="o">=</span> <span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="sa">b</span><span class="s2">"authorization"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">decode</span><span class="p">()</span>
+
+            <span class="n">g</span><span class="o">.</span><span class="n">tenant_id</span> <span class="o">=</span> <span class="n">decode_tenant_from_token</span><span class="p">(</span><span class="n">token</span><span class="p">)</span>
+            <span class="n">g</span><span class="o">.</span><span class="n">user_id</span> <span class="o">=</span> <span class="n">decode_user_from_token</span><span class="p">(</span><span class="n">token</span><span class="p">)</span>
+
+        <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">app</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span>
+</code></pre></div>
+<p>From this point forward, any code running in this request can access
+<code>g.tenant_id</code>.</p>
+<p><code>g</code> exists only inside a domain context, so <code>TenantMiddleware</code> must run inside
+Protean's <code>DomainContextMiddleware</code>, which pushes a domain context for each
+request. You wire both into the app after defining the domain in Step 2.</p>
+<h3 id="step-2-register-enrichers">Step 2: Register Enrichers</h3>
+<p>Enrichers automatically inject <code>g.tenant_id</code> into every event and command's
+<code>metadata.extensions</code>. Register them during domain setup:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># domain.py</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">EventHandler</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">g</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"SaasApp"</span><span class="p">)</span>
+
+
+<span class="nd">@domain</span><span class="o">.</span><span class="n">event_enricher</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">enrich_event_with_tenant</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">aggregate</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"tenant_id"</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">g</span><span class="p">,</span> <span class="s2">"tenant_id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)}</span>
+
+
+<span class="nd">@domain</span><span class="o">.</span><span class="n">command_enricher</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">enrich_command_with_tenant</span><span class="p">(</span><span class="n">command</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"tenant_id"</span><span class="p">:</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">g</span><span class="p">,</span> <span class="s2">"tenant_id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)}</span>
+</code></pre></div>
+<p>Now every event raised by any aggregate automatically carries <code>tenant_id</code> in
+its metadata, without the aggregate knowing about tenants.</p>
+<p>Then add both middlewares to the FastAPI app. Starlette runs the middleware
+added last first, so add <code>TenantMiddleware</code> before <code>DomainContextMiddleware</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># main.py</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastAPI</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainContextMiddleware</span>
+
+<span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">()</span>
+
+<span class="c1"># The middleware added last runs first, so DomainContextMiddleware pushes</span>
+<span class="c1"># the domain context before TenantMiddleware writes to g.</span>
+<span class="n">app</span><span class="o">.</span><span class="n">add_middleware</span><span class="p">(</span><span class="n">TenantMiddleware</span><span class="p">)</span>
+<span class="n">app</span><span class="o">.</span><span class="n">add_middleware</span><span class="p">(</span><span class="n">DomainContextMiddleware</span><span class="p">,</span> <span class="n">route_domain_map</span><span class="o">=</span><span class="p">{</span><span class="s2">"/"</span><span class="p">:</span> <span class="n">domain</span><span class="p">})</span>
+
+
+<span class="nd">@app</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/orders"</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">product_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">):</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span>
+        <span class="n">tenant_id</span><span class="o">=</span><span class="n">g</span><span class="o">.</span><span class="n">tenant_id</span><span class="p">,</span>
+        <span class="n">customer_id</span><span class="o">=</span><span class="n">customer_id</span><span class="p">,</span>
+        <span class="n">product_id</span><span class="o">=</span><span class="n">product_id</span><span class="p">,</span>
+        <span class="n">quantity</span><span class="o">=</span><span class="n">quantity</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">order</span><span class="o">.</span><span class="n">place</span><span class="p">()</span>
+    <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"order_id"</span><span class="p">:</span> <span class="n">order</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="s2">"tenant_id"</span><span class="p">:</span> <span class="n">order</span><span class="o">.</span><span class="n">tenant_id</span><span class="p">}</span>
+</code></pre></div>
+<p>The endpoint reads <code>g.tenant_id</code> and stores it on the new order. <code>Order</code> is
+defined in Step 3.</p>
+<h3 id="step-3-model-tenant-id-on-aggregates">Step 3: Model Tenant ID on Aggregates</h3>
+<p>The <code>tenant_id</code> field on aggregates is a <strong>domain modeling decision</strong>. It's how
+you ensure data belongs to the right tenant:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Auto</span><span class="p">,</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">String</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
+    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">product_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">()</span>
+    <span class="n">quantity</span> <span class="o">=</span> <span class="n">Integer</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="n">Float</span><span class="p">()</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">tenant_id</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">product_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">()</span>
+    <span class="n">quantity</span> <span class="o">=</span> <span class="n">Integer</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">status</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">"draft"</span><span class="p">)</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="n">Float</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"placed"</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
+            <span class="n">OrderPlaced</span><span class="p">(</span>
+                <span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
+                <span class="n">customer_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">customer_id</span><span class="p">,</span>
+                <span class="n">product_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">product_id</span><span class="p">,</span>
+                <span class="n">quantity</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">quantity</span><span class="p">,</span>
+                <span class="n">total</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">total</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+</code></pre></div>
+<p>Notice: <code>place()</code> does not mention tenants. The tenant enricher writes the
+tenant ID into <code>metadata.extensions</code>. The aggregate's <code>tenant_id</code> field is for
+storage and query filtering, set once when the aggregate is created, never
+touched by business methods.</p>
+<h3 id="step-4-filter-queries-by-tenant">Step 4: Filter Queries by Tenant</h3>
+<p>Every repository query should include the tenant filter. This is the
+developer's responsibility. Protean does not auto-inject query filters.
+<code>find_by</code> takes field values as keyword arguments. <code>find</code> takes a <code>Q</code>
+expression:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># In a command handler or application service</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.query</span><span class="w"> </span><span class="kn">import</span> <span class="n">Q</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">get_order</span><span class="p">(</span><span class="n">order_id</span><span class="p">):</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span>
+
+    <span class="c1"># Always filter by tenant</span>
+    <span class="k">return</span> <span class="n">repo</span><span class="o">.</span><span class="n">find_by</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">order_id</span><span class="p">,</span> <span class="n">tenant_id</span><span class="o">=</span><span class="n">g</span><span class="o">.</span><span class="n">tenant_id</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">placed_orders</span><span class="p">():</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span>
+
+    <span class="c1"># For listing</span>
+    <span class="k">return</span> <span class="n">repo</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">Q</span><span class="p">(</span><span class="n">tenant_id</span><span class="o">=</span><span class="n">g</span><span class="o">.</span><span class="n">tenant_id</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"placed"</span><span class="p">))</span>
+</code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">No automatic query scoping</p>
+<p>Protean does not automatically add <code>tenant_id</code> filters to queries. Every
+repository call must explicitly include the tenant filter. This is a
+conscious design choice. Automatic scoping hides behavior and makes
+debugging harder. The developer is responsible for correct filtering.</p>
+<p>If you want a convenience wrapper, create a base class or helper. The
+helper below returns a query that is already filtered to the current
+tenant, so callers can add more filters, such as
+<code>tenant_query(Order).filter(status="placed").all()</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">tenant_query</span><span class="p">(</span><span class="n">aggregate_cls</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Return a query pre-filtered to the current tenant."""</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">aggregate_cls</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">repo</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">tenant_id</span><span class="o">=</span><span class="n">g</span><span class="o">.</span><span class="n">tenant_id</span><span class="p">)</span>
+</code></pre></div>
+</div>
+<h3 id="step-5-access-tenant-in-async-handlers">Step 5: Access Tenant in Async Handlers</h3>
+<p>When the server processes async events, it propagates <code>metadata.extensions</code>
+into <code>g</code> automatically. Handlers see the same <code>g.tenant_id</code> that was present
+in the original request:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">handle</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Inventory</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">tenant_id</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">product_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">available</span> <span class="o">=</span> <span class="n">Integer</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">reserved</span> <span class="o">=</span> <span class="n">Integer</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">reserve</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order_id</span><span class="p">,</span> <span class="n">quantity</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">available</span> <span class="o">-=</span> <span class="n">quantity</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">reserved</span> <span class="o">+=</span> <span class="n">quantity</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">InventoryEventHandler</span><span class="p">(</span>
+    <span class="n">EventHandler</span><span class="p">,</span>
+    <span class="n">part_of</span><span class="o">=</span><span class="n">Inventory</span><span class="p">,</span>
+    <span class="n">stream_category</span><span class="o">=</span><span class="s2">"saasapp::order"</span><span class="p">,</span>
+<span class="p">):</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">reserve_stock</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">OrderPlaced</span><span class="p">):</span>
+        <span class="c1"># g.tenant_id is restored from metadata.extensions</span>
+        <span class="n">tenant_id</span> <span class="o">=</span> <span class="n">g</span><span class="o">.</span><span class="n">tenant_id</span>
+
+        <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span>
+        <span class="n">inventory</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">find_by</span><span class="p">(</span>
+            <span class="n">product_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">product_id</span><span class="p">,</span>
+            <span class="n">tenant_id</span><span class="o">=</span><span class="n">tenant_id</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">inventory</span><span class="o">.</span><span class="n">reserve</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="n">event</span><span class="o">.</span><span class="n">quantity</span><span class="p">)</span>
+        <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">inventory</span><span class="p">)</span>
+</code></pre></div>
+<p>You can also access extensions directly from the message:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="n">tenant_id</span> <span class="o">=</span> <span class="n">g</span><span class="o">.</span><span class="n">message_in_context</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">extensions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tenant_id"</span><span class="p">)</span>
+</code></pre></div>
+<p>Both approaches work. Using <code>g.tenant_id</code> is cleaner when you only need one
+value. Using <code>g.message_in_context.metadata.extensions</code> is useful when you need
+to inspect the full set of enriched metadata.</p>
+<hr />
+<h2 id="end-to-end-flow">End-to-End Flow</h2>
+<p>Here is the complete lifecycle for a multi-tenant order placement:</p>
+<div class="highlight"><pre><span></span><code>1. HTTP Request arrives
+   ├── TenantMiddleware extracts tenant_id from auth token
+   └── Stores g.tenant_id = "acme"
+
+2. API endpoint calls domain.process(PlaceOrder(...))
+   ├── Command enricher runs → extensions: {"tenant_id": "acme"}
+   ├── Command written to event store with extensions
+   └── Command handler invoked (sync or async)
+
+3. Command handler creates Order(tenant_id="acme", ...)
+   ├── order.place() raises OrderPlaced
+   ├── Event enricher runs → extensions: {"tenant_id": "acme"}
+   └── Event stored in aggregate._events
+
+4. UoW commits
+   ├── Order persisted with tenant_id column
+   ├── Events written to event store (with extensions in metadata)
+   └── Outbox records created
+
+5. Server picks up OrderPlaced from event store
+   ├── Reads metadata.extensions: {"tenant_id": "acme"}
+   ├── Creates domain_context(tenant_id="acme")
+   ├── g.tenant_id is now "acme" inside handler
+   └── Event handler runs with full tenant context
+
+6. Event handler (e.g., InventoryEventHandler)
+   ├── Reads g.tenant_id → "acme"
+   ├── Queries repo with tenant_id filter
+   └── Updates inventory for the correct tenant
+</code></pre></div>
+<hr />
+<h2 id="testing">Testing</h2>
+<p>Because enrichers read from <code>g</code>, tests that need tenant context must set it up.
+Tests that only care about business logic can ignore tenants. Without a tenant
+in <code>g</code>, enrichers produce <code>None</code> values, which do no harm:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">TestOrderPlacement</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_business_logic_without_tenant</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">test_domain</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Business logic works without tenant context."""</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span>
+            <span class="n">tenant_id</span><span class="o">=</span><span class="s2">"test-tenant"</span><span class="p">,</span>
+            <span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span>
+            <span class="n">total</span><span class="o">=</span><span class="mf">99.99</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">order</span><span class="o">.</span><span class="n">place</span><span class="p">()</span>
+        <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"placed"</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_enrichment_with_tenant_context</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">test_domain</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Enrichers populate extensions when g.tenant_id is set."""</span>
+        <span class="n">g</span><span class="o">.</span><span class="n">tenant_id</span> <span class="o">=</span> <span class="s2">"acme-corp"</span>
+
+        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span>
+            <span class="n">tenant_id</span><span class="o">=</span><span class="s2">"acme-corp"</span><span class="p">,</span>
+            <span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span>
+            <span class="n">total</span><span class="o">=</span><span class="mf">99.99</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">order</span><span class="o">.</span><span class="n">place</span><span class="p">()</span>
+
+        <span class="n">event</span> <span class="o">=</span> <span class="n">order</span><span class="o">.</span><span class="n">_events</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="k">assert</span> <span class="n">event</span><span class="o">.</span><span class="n">_metadata</span><span class="o">.</span><span class="n">extensions</span><span class="p">[</span><span class="s2">"tenant_id"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"acme-corp"</span>
+        <span class="c1"># Business payload is clean</span>
+        <span class="k">assert</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="s2">"tenant_id"</span><span class="p">)</span>
+</code></pre></div>
+<p>For testing async handlers with tenant context, raise the event under a
+tenant context, build a message from it, and hand the message to the engine.
+The message carries the tenant in <code>metadata.extensions</code>, and the engine
+restores it into <code>g</code> before the handler runs:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.server</span><span class="w"> </span><span class="kn">import</span> <span class="n">Engine</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.eventing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Message</span>
+
+
+<span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">asyncio</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">test_handler_sees_tenant_from_extensions</span><span class="p">(</span><span class="n">test_domain</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Event handler receives tenant context from metadata.extensions."""</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">test_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span>
+    <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">Inventory</span><span class="p">(</span><span class="n">tenant_id</span><span class="o">=</span><span class="s2">"acme-corp"</span><span class="p">,</span> <span class="n">product_id</span><span class="o">=</span><span class="s2">"sku-1"</span><span class="p">,</span> <span class="n">available</span><span class="o">=</span><span class="mi">10</span><span class="p">))</span>
+
+    <span class="c1"># Raise the event under a tenant, so the enricher records it</span>
+    <span class="k">with</span> <span class="n">test_domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">(</span><span class="n">tenant_id</span><span class="o">=</span><span class="s2">"acme-corp"</span><span class="p">):</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span>
+            <span class="n">tenant_id</span><span class="o">=</span><span class="s2">"acme-corp"</span><span class="p">,</span>
+            <span class="n">customer_id</span><span class="o">=</span><span class="s2">"cust-1"</span><span class="p">,</span>
+            <span class="n">product_id</span><span class="o">=</span><span class="s2">"sku-1"</span><span class="p">,</span>
+            <span class="n">quantity</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">order</span><span class="o">.</span><span class="n">place</span><span class="p">()</span>
+    <span class="n">message</span> <span class="o">=</span> <span class="n">Message</span><span class="o">.</span><span class="n">from_domain_object</span><span class="p">(</span><span class="n">order</span><span class="o">.</span><span class="n">_events</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+
+    <span class="n">engine</span> <span class="o">=</span> <span class="n">Engine</span><span class="p">(</span><span class="n">domain</span><span class="o">=</span><span class="n">test_domain</span><span class="p">,</span> <span class="n">test_mode</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">await</span> <span class="n">engine</span><span class="o">.</span><span class="n">handle_message</span><span class="p">(</span><span class="n">InventoryEventHandler</span><span class="p">,</span> <span class="n">message</span><span class="p">)</span>
+
+    <span class="c1"># The handler found the stock through g.tenant_id</span>
+    <span class="n">inventory</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">find_by</span><span class="p">(</span><span class="n">product_id</span><span class="o">=</span><span class="s2">"sku-1"</span><span class="p">,</span> <span class="n">tenant_id</span><span class="o">=</span><span class="s2">"acme-corp"</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">inventory</span><span class="o">.</span><span class="n">reserved</span> <span class="o">==</span> <span class="mi">2</span>
+</code></pre></div>
+<hr />
+<h2 id="anti-patterns">Anti-Patterns</h2>
+<h3 id="putting-tenant-id-in-every-event-payload">Putting Tenant ID in Every Event Payload</h3>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Anti-pattern: tenant_id in the event's business fields</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">tenant_id</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># Infrastructure concern</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="n">Float</span><span class="p">()</span>
+</code></pre></div>
+<p>Every event class repeats <code>tenant_id</code>. Every <code>raise_()</code> call must populate it.
+The event's schema mixes business facts with infrastructure plumbing.</p>
+<p><strong>Fix:</strong> Use enrichers. Tenant ID belongs in <code>metadata.extensions</code>, not in the
+event payload.</p>
+<h3 id="forgetting-tenant-filters-on-queries">Forgetting Tenant Filters on Queries</h3>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Anti-pattern: no tenant filter → cross-tenant data leak</span>
+<span class="n">order</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order_id</span><span class="p">)</span>
+</code></pre></div>
+<p>This returns the order regardless of which tenant it belongs to. In a
+multi-tenant system, every query must include the tenant scope.</p>
+<p><strong>Fix:</strong> Always filter by tenant:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="n">order</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">find_by</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">order_id</span><span class="p">,</span> <span class="n">tenant_id</span><span class="o">=</span><span class="n">g</span><span class="o">.</span><span class="n">tenant_id</span><span class="p">)</span>
+</code></pre></div>
+<h3 id="accessing-gtenant_id-inside-aggregate-methods">Accessing g.tenant_id Inside Aggregate Methods</h3>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Anti-pattern: aggregate knows about request context</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">g</span><span class="o">.</span><span class="n">tenant_id</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">tenant_id</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">AuthorizationError</span><span class="p">(</span><span class="s2">"Wrong tenant"</span><span class="p">)</span>
+        <span class="o">...</span>
+</code></pre></div>
+<p>The aggregate now depends on <code>g</code>, making it untestable without request context
+and coupling domain logic to infrastructure.</p>
+<p><strong>Fix:</strong> Perform authorization checks in the handler or middleware, before
+calling aggregate methods. The aggregate trusts that it was loaded correctly.</p>
+<hr />
+<h2 id="beyond-row-level-schema-per-tenant">Beyond Row-Level: Schema-Per-Tenant</h2>
+<div class="admonition note">
+<p class="admonition-title">Future Direction</p>
+<p>Schema-per-tenant requires adapter-level features that are not yet built in
+Protean. This section describes the strategy and what support would look
+like. Track progress at
+<a href="https://github.com/proteanhq/protean/issues/382">GitHub issue #382</a>.</p>
+</div>
+<p>In schema-per-tenant isolation, all tenants share the same PostgreSQL database
+but each tenant's tables live in a separate schema. This provides stronger
+isolation than row-level. A misconfigured query cannot accidentally read
+another tenant's data because the schemas are physically separate.</p>
+<h3 id="how-it-works">How It Works</h3>
+<p>PostgreSQL schemas are namespaces within a database. By setting
+<code>search_path</code> on a connection, all queries automatically target the correct
+tenant's tables:</p>
+<div class="highlight"><pre><span></span><code><span class="k">SET</span><span class="w"> </span><span class="n">search_path</span><span class="w"> </span><span class="k">TO</span><span class="w"> </span><span class="n">tenant_acme</span><span class="p">,</span><span class="w"> </span><span class="k">public</span><span class="p">;</span>
+<span class="c1">-- Now "SELECT * FROM orders" reads from tenant_acme.orders</span>
+</code></pre></div>
+<h3 id="what-protean-provides-today">What Protean Provides Today</h3>
+<p>The SQLAlchemy provider already supports a <code>schema</code> parameter in configuration:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[databases.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://localhost/saas_app"</span>
+<span class="n">schema</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"public"</span><span class="w">  </span><span class="c1"># Currently static</span>
+</code></pre></div>
+<p>This sets the <code>MetaData(schema=...)</code> on the SQLAlchemy engine. But the schema
+is fixed at provider initialization time. It cannot change per request.</p>
+<h3 id="what-would-need-to-change">What Would Need to Change</h3>
+<p>To support schema-per-tenant, Protean would need:</p>
+<ol>
+<li>
+<p><strong>A provider pool</strong> that lazily creates and caches one provider instance per
+   tenant schema. Today, providers are created once at <code>domain.init()</code> and
+   bound to a single schema/engine.</p>
+</li>
+<li>
+<p><strong>A tenant resolver</strong> that maps <code>g.tenant_id</code> to a schema name (or creates
+   the schema on first access for new tenants).</p>
+</li>
+<li>
+<p><strong>Schema lifecycle management</strong>: Creating schemas for new tenants,
+   running migrations per schema, and cleaning up deprovisioned tenants.</p>
+</li>
+</ol>
+<h3 id="conceptual-configuration">Conceptual Configuration</h3>
+<div class="highlight"><pre><span></span><code><span class="k">[databases.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://localhost/saas_app"</span>
+
+<span class="k">[databases.default.multitenancy]</span>
+<span class="n">strategy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"schema"</span>
+<span class="n">schema_prefix</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"tenant_"</span><span class="w">  </span><span class="c1"># tenant_acme, tenant_globex, etc.</span>
+</code></pre></div>
+<h3 id="when-to-choose-schema-per-tenant">When to Choose Schema-Per-Tenant</h3>
+<ul>
+<li>Regulated industries that require demonstrable data isolation</li>
+<li>Moderate tenant count (tens to low hundreds)</li>
+<li>Need stronger isolation than row-level but not full database separation</li>
+<li>PostgreSQL is the primary database</li>
+</ul>
+<hr />
+<h2 id="beyond-row-level-database-per-tenant">Beyond Row-Level: Database-Per-Tenant</h2>
+<div class="admonition note">
+<p class="admonition-title">Future Direction</p>
+<p>Database-per-tenant requires adapter-level features that are not yet built
+in Protean. This section describes the strategy and what support would look
+like. Track progress at
+<a href="https://github.com/proteanhq/protean/issues/382">GitHub issue #382</a>.</p>
+</div>
+<p>In database-per-tenant isolation, each tenant gets their own database instance
+(or at least their own logical database). This provides the strongest isolation
+-- separate connections, separate credentials, separate backup schedules.</p>
+<h3 id="how-it-works_1">How It Works</h3>
+<p>Each tenant maps to a different connection URI. The application must route
+requests to the correct database based on the tenant:</p>
+<div class="highlight"><pre><span></span><code>tenant "acme"   → postgresql://db-acme.internal/acme_db
+tenant "globex" → postgresql://db-globex.internal/globex_db
+</code></pre></div>
+<h3 id="what-would-need-to-change_1">What Would Need to Change</h3>
+<p>Database-per-tenant has the same fundamental gap as schema-per-tenant: Protean's
+providers are created once at <code>domain.init()</code> with a fixed connection URI. To
+support this strategy, Protean would need:</p>
+<ol>
+<li>
+<p><strong>A <code>MultiTenantProviderProxy</code></strong> that wraps the provider interface and
+   routes <code>get_session()</code> calls to tenant-specific provider instances.</p>
+</li>
+<li>
+<p><strong>Lazy provider creation</strong> with connection pooling per tenant. Creating a
+   SQLAlchemy engine per tenant is expensive. The proxy would cache and manage
+   the lifecycle of these engines.</p>
+</li>
+<li>
+<p><strong>A tenant database resolver</strong>: A callable that maps <code>g.tenant_id</code> to a
+   connection URI. This is always application-specific.</p>
+</li>
+</ol>
+<h3 id="conceptual-configuration_1">Conceptual Configuration</h3>
+<div class="highlight"><pre><span></span><code><span class="k">[databases.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
+<span class="c1"># No database_uri here -- resolved dynamically</span>
+
+<span class="k">[databases.default.multitenancy]</span>
+<span class="n">strategy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"database"</span>
+<span class="n">resolver</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"myapp.tenancy.resolve_database_uri"</span>
+<span class="n">pool_size_per_tenant</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span>
+<span class="n">max_tenants_cached</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span>
+</code></pre></div>
+<h3 id="when-to-choose-database-per-tenant">When to Choose Database-Per-Tenant</h3>
+<ul>
+<li>Compliance requirements mandate physical data separation</li>
+<li>Tenants have wildly different scale (dedicated resources per tenant)</li>
+<li>Per-tenant backup and restore is a requirement</li>
+<li>Small number of high-value tenants (enterprise B2B)</li>
+</ul>
+<hr />
+<h2 id="choosing-a-strategy">Choosing a Strategy</h2>
+<table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Row-Level</th>
+<th>Schema-Per-Tenant</th>
+<th>Database-Per-Tenant</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Data isolation</strong></td>
+<td>Logical (application-enforced)</td>
+<td>Physical (schema boundary)</td>
+<td>Physical (database boundary)</td>
+</tr>
+<tr>
+<td><strong>Protean support</strong></td>
+<td>Full (available today)</td>
+<td>Future (adapter-level)</td>
+<td>Future (adapter-level)</td>
+</tr>
+<tr>
+<td><strong>Tenant count</strong></td>
+<td>Thousands+</td>
+<td>Tens to hundreds</td>
+<td>Tens</td>
+</tr>
+<tr>
+<td><strong>Operational cost</strong></td>
+<td>Lowest</td>
+<td>Medium</td>
+<td>Highest</td>
+</tr>
+<tr>
+<td><strong>Migration complexity</strong></td>
+<td>One set of migrations</td>
+<td>Per-schema migrations</td>
+<td>Per-database migrations</td>
+</tr>
+<tr>
+<td><strong>Query risk</strong></td>
+<td>Missing filter → data leak</td>
+<td>Wrong schema → empty results</td>
+<td>Wrong connection → connection error</td>
+</tr>
+<tr>
+<td><strong>Cross-tenant queries</strong></td>
+<td>Easy (same tables)</td>
+<td>Possible (schema-qualified)</td>
+<td>Hard (cross-database joins)</td>
+</tr>
+<tr>
+<td><strong>Compliance</strong></td>
+<td>May not satisfy strict requirements</td>
+<td>Satisfies most regulations</td>
+<td>Satisfies all requirements</td>
+</tr>
+<tr>
+<td><strong>Noisy neighbor</strong></td>
+<td>Shared resources</td>
+<td>Shared database, separate tables</td>
+<td>Fully isolated</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Start with row-level isolation.</strong> It works today, scales well, and covers the
+vast majority of SaaS applications. Move to schema-per-tenant or
+database-per-tenant only when compliance, isolation, or operational requirements
+demand it.</p>
+<hr />
+<h2 id="summary">Summary</h2>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>How Protean Handles It</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Store tenant context</td>
+<td><code>g.tenant_id</code> via middleware</td>
+</tr>
+<tr>
+<td>Propagate through events/commands</td>
+<td>Enrichers → <code>metadata.extensions</code></td>
+</tr>
+<tr>
+<td>Restore in async handlers</td>
+<td>Server propagates extensions back to <code>g</code></td>
+</tr>
+<tr>
+<td>Data isolation</td>
+<td><code>tenant_id</code> field on aggregates, explicit query filters</td>
+</tr>
+<tr>
+<td>Domain model purity</td>
+<td>Business payload clean; tenant in extensions</td>
+</tr>
+<tr>
+<td>Testing</td>
+<td>Set <code>g.tenant_id</code> in test; enrichers produce <code>None</code> without it</td>
+</tr>
+</tbody>
+</table>
+<p>Tenant identity is a cross-cutting concern. Messages carry it in
+<code>metadata.extensions</code> and never in event payloads. Enrichers inject it
+automatically from ambient context. The server restores it during async
+processing. The domain model carries <code>tenant_id</code> as a field for data integrity,
+but domain logic never reaches into <code>g</code> itself.</p>
+<hr />
+<div class="admonition tip">
+<p class="admonition-title">Related reading</p>
+<p><strong>Patterns:</strong></p>
+<ul>
+<li><a href="../message-enrichment/">Message Enrichment</a>: The enricher mechanism that powers tenant context propagation.</li>
+<li><a href="../message-tracing/">Message Tracing</a>: Correlation and causation IDs for end-to-end traceability.</li>
+</ul>
+<p><strong>Guides:</strong></p>
+<ul>
+<li><a href="../../guides/domain-behavior/message-enrichment/">Message Enrichment</a>: Setting up enrichers step by step.</li>
+<li><a href="../../guides/domain-behavior/raising-events/">Raising Events</a>: How events are raised and enriched.</li>
+</ul>
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../message-enrichment/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Message Enrichment">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Message Enrichment
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../cloudevents-interoperability/" class="md-footer__link md-footer__link--next" aria-label="Next: CloudEvents Interoperability">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                CloudEvents Interoperability
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2019 - 2026 Subhash Bhushan
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.annotate", "content.code.copy", "content.code.select", "content.tabs.link", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.instant", "navigation.instant.prefetch", "navigation.instant.progress", "navigation.path", "navigation.prune", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/app-resume.js"></script>
+      
+    
+  </body>
+</html>

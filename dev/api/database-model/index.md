@@ -1,0 +1,167 @@
+# DatabaseModel
+
+Base class for database models, the schemas that map aggregates to a specific storage technology. Database models are typically auto-generated but can be customized for adapter-specific optimizations.
+
+Bases: `Element`, `OptionsMixin`
+
+Base class for database models.
+
+A database model maps an aggregate, entity or projection to the schema of one kind of database. Protean generates a default database model for every aggregate. Declare one with `@domain.database_model` only to change the mapping, for example the table name or adapter-specific field types.
+
+A subclass must implement `from_entity()`. The default `to_entity()` maps each attribute back by name, using `referenced_as` when it is set. Override `to_entity()` only when the storage needs its own conversion, as Elasticsearch does for `meta.id`.
+
+A concrete subclass satisfies `DatabaseModelPort`. The port lists the class methods the framework calls on an adapter's model class.
+
+**Meta Options**
+
+| Option            | Type                  | Default  | Description                                                                                                                                                                                                             |
+| ----------------- | --------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `abstract`        | `bool`                | `False`  | When `True`, the class is a base for other database models. A class statement does not register it in a domain.                                                                                                         |
+| `database_type`   | `str`                 | `None`   | The database type this model serves, as the `database_type` of a registered database adapter, such as `"sqlite"`. It is not a provider name. `None`: the model serves every database type that has no model of its own. |
+| `indexes`         | `tuple` of `RawIndex` | `()`     | Raw SQL indexes, each from `Index.from_sql(...)`, that the adapter of a matching dialect creates on the model's table. A portable `Index` belongs in the `indexes` option of the `part_of` element.                     |
+| `part_of`         | `type` or `str`       | Required | The aggregate, entity or projection this model maps, as the class or its name. A name is resolved at `domain.init()`.                                                                                                   |
+| `schema_name`     | `str`                 | `None`   | The storage table or collection name. `None` uses the `schema_name` of the `part_of` element.                                                                                                                           |
+| `suppress_checks` | `tuple` of `str`      | `()`     | Diagnostic codes that `protean check` does not report for this model.                                                                                                                                                   |
+
+## derive_schema_name
+
+```
+derive_schema_name() -> str
+```
+
+Return the storage table or collection name.
+
+The name is `meta_.schema_name` when it is set, and the schema name of the `part_of` element otherwise.
+
+Source code in `src/protean/core/database_model.py`
+
+```
+@classmethod
+def derive_schema_name(cls) -> str:
+    """Return the storage table or collection name.
+
+    The name is ``meta_.schema_name`` when it is set, and the schema name of
+    the ``part_of`` element otherwise.
+    """
+    if hasattr(cls.meta_, "schema_name") and cls.meta_.schema_name:
+        return cast(str, cls.meta_.schema_name)
+    else:
+        return cast(str, cls.meta_.part_of.meta_.schema_name)
+```
+
+## from_entity
+
+```
+from_entity(entity: Any) -> Any
+```
+
+Convert an entity, aggregate or projection into a database model instance.
+
+Source code in `src/protean/core/database_model.py`
+
+```
+@classmethod
+@abstractmethod
+def from_entity(cls, entity: Any) -> Any:
+    """Convert an entity, aggregate or projection into a database model instance."""
+```
+
+## to_entity
+
+```
+to_entity(item: Any) -> BaseEntity | BaseProjection
+```
+
+Convert a storage record into an instance of the `part_of` element.
+
+An adapter that needs storage-specific handling, such as reading the Elasticsearch `meta.id`, overrides the whole method.
+
+Source code in `src/protean/core/database_model.py`
+
+```
+@classmethod
+def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
+    """Convert a storage record into an instance of the ``part_of`` element.
+
+    An adapter that needs storage-specific handling, such as reading the
+    Elasticsearch ``meta.id``, overrides the whole method.
+    """
+    item_dict: dict[str, Any] = {}
+    for attr_name, attr_obj in attributes(cls.meta_.part_of).items():
+        referenced_as = attr_obj.referenced_as
+        # The entity takes a value object's shadow field by attribute name.
+        if referenced_as and not isinstance(attr_obj, _ShadowField):
+            # ``Field.__set_name__`` sets ``field_name`` on every field
+            # ``attributes()`` returns. The ``or attr_name`` fallback only
+            # satisfies the ``str | None`` type.
+            field_name = attr_obj.field_name or attr_name
+            item_dict[field_name] = cls._get_value(item, referenced_as)
+        else:
+            item_dict[attr_name] = cls._get_value(item, attr_name)
+    return cast(
+        "BaseEntity | BaseProjection",
+        cls.meta_.part_of._rebuild_from_values(**item_dict),
+    )
+```
+
+## to_records
+
+```
+to_records(items: list[Any], fields: list[str]) -> list[Record]
+```
+
+Build read-only `Record` objects that hold only the selected fields.
+
+QuerySet.only calls it. It builds no domain entities, so no validation or invariant runs. An adapter with storage-specific record access overrides it.
+
+| PARAMETER | DESCRIPTION                                                                         |
+| --------- | ----------------------------------------------------------------------------------- |
+| `items`   | The raw storage records the adapter's filter returned. **TYPE:** `list[Any]`        |
+| `fields`  | Attribute names to read. Each Record is keyed by these names. **TYPE:** `list[str]` |
+
+| RETURNS        | DESCRIPTION                                 |
+| -------------- | ------------------------------------------- |
+| `list[Record]` | One Record per item, in the order of items. |
+
+Source code in `src/protean/core/database_model.py`
+
+```
+@classmethod
+def to_records(cls, items: list[Any], fields: list[str]) -> list[Record]:
+    """Build read-only ``Record`` objects that hold only the selected fields.
+
+    [`QuerySet.only`][protean.core.queryset.QuerySet.only] calls it. It
+    builds no domain entities, so no validation or invariant runs. An
+    adapter with storage-specific record access overrides it.
+
+    Args:
+        items: The raw storage records the adapter's ``filter`` returned.
+        fields: Attribute names to read. Each ``Record`` is keyed by these
+            names.
+
+    Returns:
+        One ``Record`` per item, in the order of ``items``.
+    """
+    attrs = attributes(cls.meta_.part_of)
+    entity_name = cls.meta_.part_of.__name__
+    # Each pair holds the key ``only()`` selected and the storage name to
+    # read, resolved once for the whole batch.
+    resolved = [
+        (attr_name, attrs[attr_name].referenced_as or attr_name)
+        for attr_name in fields
+    ]
+    # This path skips entity construction, so it converts the identity
+    # with ``identity_value``, the rule the repository's ``get`` uses.
+    id_f = id_field(cls.meta_.part_of)
+    id_name = id_f.field_name if id_f is not None else None
+    records = []
+    for item in items:
+        data = {}
+        for key, source in resolved:
+            value = cls._get_value(item, source)
+            if key == id_name and id_f is not None:
+                value = identity_value(id_f, value)
+            data[key] = value
+        records.append(Record(entity_name, data))
+    return records
+```

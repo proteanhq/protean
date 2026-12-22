@@ -1,0 +1,6834 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+      
+      
+      
+        <link rel="canonical" href="https://docs.proteanhq.com/dev/adr/0028-partition-per-key-sequential-processing/">
+      
+      
+        <link rel="prev" href="../0027-unit-of-work-is-a-real-transaction/">
+      
+      
+        <link rel="next" href="../0029-runtime-dependency-boundary-and-extras/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/protean-favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+  <title>0028 · Partition-key sequencing - Protean</title>
+
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        
+        <link rel="stylesheet" href="../../assets/external/fonts.googleapis.com/css.e9cc3c37.css">
+        <style>:root{--md-text-font:"Hanken Grotesk";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <link rel="manifest" href="../../manifest.webmanifest">
+  
+    
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Protean">
+    <meta property="og:title" content="0028 · Partition-key sequencing - Protean">
+    <meta property="og:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+    <meta property="og:url" content="https://docs.proteanhq.com/dev/adr/0028-partition-per-key-sequential-processing/">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="0028 · Partition-key sequencing - Protean">
+    <meta name="twitter:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+  
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="deep-orange">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#adr-0028-partition-per-key-sequential-processing-sequential_by" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  
+    You are reading the docs for unreleased code on the main branch.
+  
+  <a href="../../..">
+    <strong>Go to the latest release.</strong>
+  </a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../.."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Protean" class="md-header__button md-logo" aria-label="Protean" data-md-component="logo">
+      <img src="../../assets/protean-mark-light.svg" alt="logo" class="pt-logo pt-logo--light">
+<img src="../../assets/protean-mark-dark.svg" alt="logo" class="pt-logo pt-logo--dark">
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Protean
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              0028 · Partition-key sequencing
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="deep-orange"  aria-label="Switch to dark"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="deep-orange"  aria-label="Switch to light"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/proteanhq/protean" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    proteanhq/protean
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../.." class="md-tabs__link">
+          
+  
+  
+    
+  
+  Protean
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../guides/getting-started/installation/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../guides/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../reference/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../concepts/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Concepts
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../patterns/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Patterns & Recipes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../api/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  API
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../glossary/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Glossary
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../community/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Community
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Protean" class="md-nav__button md-logo" aria-label="Protean" data-md-component="logo">
+      <img src="../../assets/protean-mark-light.svg" alt="logo" class="pt-logo pt-logo--light">
+<img src="../../assets/protean-mark-dark.svg" alt="logo" class="pt-logo pt-logo--dark">
+    </a>
+    Protean
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/proteanhq/protean" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    proteanhq/protean
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../.." class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protean
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../guides/getting-started/installation/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../guides/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/applicability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Applicability Charter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/guarantees/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guarantees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/versioning-policy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Versioning Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/stable-surface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stable Surface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security Considerations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/domain-elements/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domain Elements
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_7" id="__nav_4_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Domain Elements
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/domain-elements/domain-constructor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domain Constructor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/domain-elements/element-bases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Element Bases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/domain-elements/object-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Object Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/domain-elements/identity/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Identity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/domain-elements/indexes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Indexes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/fields/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fields
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_8" id="__nav_4_8_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Fields
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/fields/defining-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Defining fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/fields/simple-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Simple Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/fields/custom-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Custom Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/fields/container-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Container Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/fields/association-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Association Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/fields/arguments/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Common Arguments
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/configuration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Configuration
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/logging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_11" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/cli/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_11" id="__nav_4_11_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    CLI
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Conventions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/check/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    protean check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/verify/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    protean verify
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/upgrade/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    protean upgrade
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../reference/cli/project/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../reference/cli/runtime/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Runtime
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../reference/cli/ir/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IR
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../reference/cli/schema/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Schema
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../reference/cli/data/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_12" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_12" id="__nav_4_12_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fitness Functions
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_12">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Fitness Functions
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/fitness-functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fitness Function Catalog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_13" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_13" id="__nav_4_13_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Init & Runtime Diagnostics
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_13_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_13">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Init & Runtime Diagnostics
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/init-diagnostics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Diagnostics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_14" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/server/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_14" id="__nav_4_14_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_14">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Server
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/server/subscription-types/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Subscription Types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/server/sequential-by/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sequential by Partition Key
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/server/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Subscription Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/server/supervisor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multi-Worker Mode
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/server/observability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/server/hardening/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server Hardening Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_15" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/adapters/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adapters
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_15" id="__nav_4_15_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_15_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_15">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Adapters
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../reference/adapters/database/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Database
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../reference/adapters/broker/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Brokers
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../reference/adapters/cache/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Caches
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../reference/adapters/eventstore/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Stores
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_16" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/type-checking/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Type Checking
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_16_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_16">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Type Checking
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_17" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/testing/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_17" id="__nav_4_17_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_17_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_17">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Testing
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/testing/pytest-plugin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pytest Plugin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/testing/conformance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adapter Conformance Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_18" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/compatibility/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compatibility
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_18_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_18">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Compatibility
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_19" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/migration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_19" id="__nav_4_19_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_19_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_19">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Migration
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/migration/v0-19/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.19
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/migration/v0-18/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.18
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/migration/v0-17/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.17
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/migration/v0-16/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.16
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/migration/v0-15/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.15
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_20" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture Decisions
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_20" id="__nav_4_20_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_20_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_20">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture Decisions
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0000-guiding-principles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0000 · Guiding principles
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0001-monotonic-integer-event-versioning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001 · Integer event versioning
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0002-event-publication-visibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0002 · Event publication visibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0003-one-ir-document-per-bounded-context/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0003 · One IR per bounded context
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0004-release-workflow-and-breaking-change-policy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0004 · Release & breaking-change policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0005-ir-first-schema-generation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0005 · IR-first schema generation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0006-standard-json-schema-with-x-extensions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006 · JSON Schema + x-protean
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0007-domain-scoped-opentelemetry-providers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007 · Domain-scoped OTel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0008-centralized-telemetry-gateway-and-traceparent-bridging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0008 · Telemetry gateway
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0009-concurrent-event-processing-strategy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0009 · Concurrent processing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0010-logging-overhaul-and-wide-event-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0010 · Wide-event logging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0011-engine-shutdown-and-resource-lifecycle-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0011 · Engine shutdown contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0012-health-check-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0012 · Health checks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0013-optimistic-concurrency-and-claim-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0013 · Find-and-claim contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0014-aggregate-metadata-decorator-params-over-meta-class/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0014 · Metadata via decorator params
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0015-event-store-append-as-durable-anchor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0015 · Append as durable anchor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0016-breadth-first-synchronous-event-dispatch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0016 · Breadth-first dispatch
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0017-consume-side-idempotency-for-projectors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0017 · Consume-side idempotency
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0018-type-safety-strategy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0018 · Type-safety strategy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0019-check-engine-determinism-boundary-and-behavioral-substrate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0019 · Determinism boundary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0020-dependency-floor-policy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0020 · Dependency floor policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0021-uuid-identity-is-a-string-in-python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0021 · UUID identity is a string
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0022-pre-persist-aggregate-enricher/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0022 · Pre-persist enricher
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0023-query-api-conformance-contract-and-capability-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0023 · Query API conformance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0024-event-store-read-position-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0024 · Read-position contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0025-all-subscription-gap-safety/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0025 · Gap-safe $all checkpointing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0026-max-length-bounds-the-sanitized-value/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0026 · Sanitized value bounds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0027-unit-of-work-is-a-real-transaction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0027 · UoW is a real transaction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0028 · Partition-key sequencing
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0028 · Partition-key sequencing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Context
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decision" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decision
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Decision">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-partition-per-key-dynamic-streams" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Partition per key, dynamic streams
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-declaring-the-key" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Declaring the key
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-reject-unsafe-and-empty-keys-at-record-creation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Reject unsafe and empty keys at record creation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-flat-stream-names-collisions-handled-by-rejection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Flat stream names, collisions handled by rejection
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-single-active-consumer-per-partition-by-ownership-with-a-fencing-token" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Single active consumer per partition, by ownership with a fencing token
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-halt-on-poison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Halt on poison
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-partition-discovery-by-a-maintained-index" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Partition discovery by a maintained index
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8-capability-gating" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Capability gating
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mapping-each-guarantee-to-the-test-831-must-pass" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mapping each guarantee to the test #831 must pass
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#applicability-and-limits-when-redis-is-the-wrong-tool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Applicability and limits: when Redis is the wrong tool
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#consequences" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Consequences
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Consequences">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#positive" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Positive
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#negative" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Negative
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#alternatives-considered" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alternatives Considered
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#amendment-october-2026-projectors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Amendment (October 2026): projectors
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#amendment-october-2026-outbox-side-ordering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Amendment (October 2026): outbox-side ordering
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0029-runtime-dependency-boundary-and-extras/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0029 · Dependency boundary & extras
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0030-canonical-project-layout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0030 · Canonical project layout
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0031-handlers-persist-or-call-out/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0031 · Persist or call out
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0032-annotation-file-for-the-event-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0032 · Event-model annotation file
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0033-change-plan-versioned-structural-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0033 · ChangePlan contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0034-project-manifest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0034 · Project manifest
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0035-generation-gap-seam/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0035 · Generation-gap seam
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0036-configurable-graceful-drain-window/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0036 · Graceful drain window
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0037-idempotent-file-projection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0037 · Idempotent managed files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0038-canonical-field-style-for-mypy-strict/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0038 · Field style for mypy-strict
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0039-dx-pack-ships-as-package-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0039 · DX pack as package data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0040-schema-evolution-ladder/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0040 · Schema-evolution ladder
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0041-textual-event-model-grammar-over-ir/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0041 · Event-model grammar over IR
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0042-subscription-owns-retry-and-dead-lettering/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0042 · Subscription owns retry and dead-lettering
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0043-typed-query-dispatch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0043 · Typed query dispatch
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0044-custom-field-extension-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0044 · Custom-field extension contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0045-handle-only-the-errors-you-expect/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0045 · Handle only the errors you expect
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0046-one-aggregate-instance-per-unit-of-work/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0046 · One aggregate instance per Unit of Work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0047-mypy-plugin-subclasses-decorated-elements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0047 · Decorated elements subclass their base under mypy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0048-sql-event-store/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0048 · SQL event store for SQLite and PostgreSQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0049-adapter-ports-as-protocols/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0049 · Adapter ports as Protocols with framework services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0050-annotation-states-the-type-field-states-the-rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0050 · The annotation states the type, field() the rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0051-declare-an-element-with-a-class-statement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0051 · Declare an element with a class statement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0052-track-in-place-changes-to-list-and-dict-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0052 · Track in-place changes to list and dict fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_21" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_21" id="__nav_4_21_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_21_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_21">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Troubleshooting
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../concepts/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../patterns/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patterns & Recipes
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../api/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../glossary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Glossary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../community/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Community
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Context
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decision" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decision
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Decision">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-partition-per-key-dynamic-streams" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Partition per key, dynamic streams
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-declaring-the-key" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Declaring the key
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-reject-unsafe-and-empty-keys-at-record-creation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Reject unsafe and empty keys at record creation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-flat-stream-names-collisions-handled-by-rejection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Flat stream names, collisions handled by rejection
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-single-active-consumer-per-partition-by-ownership-with-a-fencing-token" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Single active consumer per partition, by ownership with a fencing token
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-halt-on-poison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Halt on poison
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-partition-discovery-by-a-maintained-index" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Partition discovery by a maintained index
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8-capability-gating" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Capability gating
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mapping-each-guarantee-to-the-test-831-must-pass" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mapping each guarantee to the test #831 must pass
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#applicability-and-limits-when-redis-is-the-wrong-tool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Applicability and limits: when Redis is the wrong tool
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#consequences" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Consequences
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Consequences">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#positive" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Positive
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#negative" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Negative
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#alternatives-considered" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alternatives Considered
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#amendment-october-2026-projectors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Amendment (October 2026): projectors
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#amendment-october-2026-outbox-side-ordering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Amendment (October 2026): outbox-side ordering
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+      
+        
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="../../reference/" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    Reference
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="../" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    Architecture Decisions
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="adr-0028-partition-per-key-sequential-processing-sequential_by">ADR-0028: Partition-Per-Key Sequential Processing (<code>sequential_by</code>)</h1>
+<p><strong>Status:</strong> Accepted</p>
+<blockquote>
+<p>Amended October 2026, see the
+<a href="#amendment-october-2026-projectors">projectors amendment</a> and the
+<a href="#amendment-october-2026-outbox-side-ordering">outbox-side ordering amendment</a>
+below.</p>
+</blockquote>
+<p><strong>Date:</strong> July 2026</p>
+<p><strong>Supersedes:</strong> ADR-0009 Section 4 (which deferred <code>sequential_by</code> to the 5.2 epic)</p>
+<h2 id="context">Context</h2>
+<p>ADR-0009 analysed concurrent event processing and decided the framework would
+compose existing primitives (always-on OCC, process managers, idempotent handler
+patterns) rather than add new concurrency infrastructure. Its Section 4 deferred
+one feature, <code>sequential_by</code>, to the 5.2 Subscription Profiles &amp; Tuning epic. It
+named the infrastructure that feature would need (partitioned streams, a modified
+publishing path, consumer-group management changes) but ratified no design for
+any of it.</p>
+<p>Epic 5.2 now revives the feature, and its two implementation issues sit blocked
+on a design decision. #830 (publishing side) and #831 (consumer side) each
+already assume a scheme that ADR-0009 never approved, and #831 in particular
+assumes a consumer model that does not hold the guarantee it promises. This ADR
+supersedes ADR-0009's deferral and pins the design so #830 and #831 can each cite
+a ratified contract.</p>
+<p><code>sequential_by</code> gives a handler this guarantee: two <em>different</em> events that
+share a partition key are never processed concurrently, and their effects are
+committed in publish order. Events with different keys still run in parallel.
+<code>sequential_by</code> does not promise exactly-once execution: delivery stays
+at-least-once, so the single in-flight event a partition is working on can be
+redelivered and re-run on failover. Under ADR-0009, always-on OCC and
+idempotent handler patterns already cover that remaining duplication, the
+standard at-least-once case. On top of that, <code>sequential_by</code> adds two
+properties that OCC alone does not give: the ordering, and the
+no-concurrent-different-events property.</p>
+<p><code>sequential_by</code> is for the cases the ADR-0009 primitives do not cover: a single
+high-throughput handler that must serialize by an entity key without collapsing
+all keys onto one worker. The connective pattern doc, "Designing for Concurrent
+Event Processing," already routes those cases here.</p>
+<p>Six facts about the current runtime shape every decision below. We confirmed
+these facts against the working tree. <code>sequential_by</code> is a greenfield feature:
+no <code>sequential_by</code> or <code>partition_key</code> identifier exists in <code>src/</code> or <code>tests/</code>
+yet, and only a dormant <code>STREAM_PARTITIONING</code> capability flag and the
+priority-lane suffix machinery are in place.</p>
+<ol>
+<li><strong>A Redis consumer group load-balances by message, not by key</strong>: Every engine
+   instance running a handler shares one consumer group (the group name is the
+   handler's FQN); only the consumer name is per-process. Redis delivers
+   different messages to different consumers with no key affinity, so two
+   instances can receive two events for the same key and run them at the same
+   time. A shared group cannot serialize a key. This is the central problem the
+   consumer design must solve.</li>
+<li><strong>The broker has no <code>XCLAIM</code>/<code>XAUTOCLAIM</code></strong>: <code>NACK</code> only leaves a message
+   pending for redelivery to the same consumer name. Reclaiming another
+   consumer's in-flight (pending) entries after a crash is not possible today.</li>
+<li><strong><code>process_batch</code> does not halt on failure</strong>: On a failed message it NACKs (or
+   moves to DLQ after retries) and continues to the next message in the batch.
+   Under partition-per-key, the next message in a batch can be a later event for
+   the same key, so continuing past a failure reorders that key under
+   at-least-once retry.</li>
+<li><strong>The reserved stream suffixes are <code>:dlq</code> and <code>:{backfill_suffix}</code></strong> (default
+   <code>backfill</code>), both appended after the stream category. Separately, the broker
+   caches consumer groups under a composite key <code>{stream}:{group}</code> and recovers
+   the stream name by splitting that key on the first colon. As a result, the
+   broker mis-parses any stream name that itself contains a colon. A partition
+   stream named <code>{category}:{key}</code> collides with the reserved suffixes when the
+   key is <code>dlq</code> or the configured backfill suffix. The same stream breaks the
+   group-cache reverse-parse whenever the key (or the <code>{category}:{key}</code> shape)
+   contains a colon.</li>
+<li><strong>Stream discovery does not scan the keyspace</strong>: The broker discovers streams by
+   walking the domain registry and deliberately avoids <code>SCAN</code>/<code>KEYS</code> for that. (The
+   Redis cache adapter does use <code>SCAN</code> for its own key lookups; the point here is
+   scoped to stream and broker discovery.) Partition keys are data-driven and not in
+   the registry, so registry-walking cannot enumerate them.</li>
+<li><strong>Routing has one choke point</strong>: The outbox processor maps a message to its
+   physical stream in one place, immediately before <code>broker.publish</code>, where the
+   backfill suffix is already applied. The outbox processor will also apply
+   partition routing and the backstop key check at that point.</li>
+</ol>
+<h2 id="decision">Decision</h2>
+<p>We adopt <strong>partition-per-key sequential processing</strong> with the contract below.
+<code>sequential_by</code> is the developer-facing option; partition ownership is how the
+guarantee is actually kept.</p>
+<h3 id="1-partition-per-key-dynamic-streams">1. Partition per key, dynamic streams</h3>
+<p>Each distinct partition-key value gets its own Redis stream,
+<code>{stream_category}:{key}</code> (for example <code>order:client-123</code>). There is no fixed
+partition count and no hash-based routing. The set of partitions grows with the
+data. This keeps the stream name readable and debuggable in Redis, at the cost of
+an unbounded partition set (addressed under discovery and consequences).</p>
+<h3 id="2-declaring-the-key">2. Declaring the key</h3>
+<p><code>sequential_by</code> is an option on the handler's metadata, supported on event
+handlers, command handlers, and process managers (and projectors, see the
+<a href="#amendment-october-2026-projectors">amendment</a> at the end of this record). On
+an event or command handler its value is the name of a direct attribute on the event or command payload; nested
+paths and computed keys are out of scope. On a process manager it is a boolean
+opt-in, because a PM already declares its serialization domain through its
+<code>correlate</code> specs (see below).</p>
+<p>Validation runs at registration, not at publish: every event or command type the
+handler handles must carry a field with that name, or registration fails loud.
+This turns a whole class of "the key field was missing" runtime surprises into a
+startup error.</p>
+<p><strong>The partition key is a property of the stream category, not of one handler.</strong> An
+event is published once to its category and consumed by every subscriber on that
+category through consumer groups, so a category is either partitioned by exactly
+one key or not partitioned at all. Two handlers on the same category cannot ask for
+different partition keys. All handlers on a category that declare <code>sequential_by</code>
+must declare the same key; a conflict is a registration error. One key per
+category lets the publisher decide the partition at publish time (decision 3)
+from the event alone, without knowing which handler will consume it.</p>
+<p><strong>Process managers partition by correlation value.</strong> A PM subscribes to several
+categories and correlates each event to a PM instance through a per-event
+<code>correlate</code> spec, which can map a different field on each event type to the same
+correlation value. So a PM's natural serialization domain is not a single named
+field, it is the correlation value the PM already resolves. With
+<code>sequential_by</code> set on a PM, the partition key on each subscribed category is
+the field <code>correlate</code> maps to the correlation value there (<code>order</code> partitioned
+by <code>order_id</code>, <code>payment</code> partitioned by the field that maps to <code>order_id</code>). As
+a result, every event for one PM instance carries the same correlation value
+across those categories.</p>
+<p>For a PM, the guarantee covers the instance and promises no total order: <strong>no
+two events for the same PM instance are ever processed concurrently.</strong> Strict
+cross-category publish order is not well defined (the events live on different
+streams), and a PM does not need it. A PM is an eventually-consistent
+coordinator whose instance is a stateful aggregate, so OCC already makes it
+correct across arrival orders. <code>sequential_by</code> adds serialization: it stops the
+PM from handling two events for the same instance at once. That serialization
+removes the OCC-thrash and the concurrent-handler races a busy PM would
+otherwise hit.</p>
+<p>Ownership for a PM is therefore keyed by the correlation value and spans the PM's
+subscribed category partitions: one instance leases correlation value <code>X</code> and is the
+sole processor of <code>order:X</code>, <code>payment:X</code>, and so on, applying them one at a time.
+This reuses the lease and fence of decision 5, keyed by correlation rather than by a
+single stream. A PM's categories are now partitioned by the correlation field,
+so the one-key-per-category rule above binds every other handler on those
+categories. Such a handler must partition by the same field or not partition at
+all, or Protean raises a registration error. Enabling <code>sequential_by</code> on a PM
+is thus a decision about the categories it subscribes to, not the PM alone.</p>
+<h3 id="3-reject-unsafe-and-empty-keys-at-record-creation">3. Reject unsafe and empty keys at record creation</h3>
+<p>The Unit of Work that registers the message extracts the partition key value as
+it creates the outbox record. It validates the value <strong>there</strong>, synchronously,
+in the caller's transaction. A key is rejected (fail loud, the caller's
+operation fails) when it is:</p>
+<ul>
+<li>null or empty, or</li>
+<li>containing a colon, or</li>
+<li>equal to a reserved lane/DLQ token (<code>dlq</code> or the configured backfill suffix), or</li>
+<li>of the reserved sentinel form <code>__name__</code> (double-underscore delimited), which is
+  how internal streams are named. The partition index (decision 7) uses
+  <code>{category}:__partitions__</code>, so a key of <code>__partitions__</code> would collide with
+  it. Protean rejects the whole <code>__*__</code> shape, which reserves that namespace
+  for internal use and covers future sentinels too.</li>
+</ul>
+<p>Protean checks the field's <em>existence</em> at registration (decision 2), but it
+knows the field's <em>value</em> only per message. The outbox publish path is
+asynchronous, so Protean must check the value at record creation, before
+publish. If a bad value were allowed to become an outbox record and only
+rejected at publish, that record could never publish and would sit failing on
+the outbox. Validating in the caller's UoW means a bad value fails the user's
+operation immediately and never enters the outbox. As a backstop, the outbox
+processor marks a record <code>ABANDONED</code> at once (the existing terminal state, with
+an invalid-key reason) when an invalid value reaches the publish path. The
+processor does not retry that record, so it does not fail over and over. The
+abandoned record keeps its key, so that key's later records wait until an
+operator re-queues the record or marks it published. Other keys keep flowing.</p>
+<p>We reject rather than route a bad key to a default partition. A default partition
+would silently coalesce unrelated keys and quietly break the ordering guarantee
+for all of them, which is exactly the kind of silent corruption the framework
+refuses. Real partition keys are entity identifiers (a <code>client_id</code>, an
+<code>order_id</code>, a UUID), which these rules never reject, so the rejection guards a
+corner case and adds no cost on the common path. It is the same fail-loud
+stance the framework takes for a missing key.</p>
+<h3 id="4-flat-stream-names-collisions-handled-by-rejection">4. Flat stream names, collisions handled by rejection</h3>
+<p>Partition streams stay flat: <code>{stream_category}:{key}</code>. The colon and
+reserved-token rejection in decision 3 is what keeps them from colliding with the
+<code>:dlq</code> and <code>:backfill</code> suffixes. Because a key can never contain a colon, the
+per-partition lane and DLQ names have a fixed segment count and compose
+unambiguously:</p>
+<ul>
+<li>partition stream: <code>{stream_category}:{key}</code> (two segments)</li>
+<li>partition backfill lane: <code>{stream_category}:{key}:{backfill_suffix}</code></li>
+<li>partition DLQ: <code>{stream_category}:{key}:dlq</code></li>
+</ul>
+<p>A partition stream name now carries a colon (the <code>category:key</code> shape), and the
+current group-cache reverse-parse (Context fact 4, first-colon split)
+mis-parses it. #831 must update that reverse-parse (or change the group-cache
+key encoding) so a partition stream round-trips, and must make the suffix
+detection read three-segment partition lane/DLQ names. This is true whatever
+naming scheme we pick, so it is not a point of difference between the options.</p>
+<p>Where the options do differ, we rejected the structural escape (routing partitions
+under a reserved infix such as <code>{category}:__p__:{key}</code>). The structural escape
+is collision-proof for any key value, but it still needs colon rejection to
+stay unambiguous. So the escape keeps key validation and only adds a segment to
+the name. Both schemes need key validation, so the infix adds no collision
+protection beyond the reject rule. They also carry the same parser cost, and
+the flat name is the more readable of the two.</p>
+<h3 id="5-single-active-consumer-per-partition-by-ownership-with-a-fencing-token">5. Single active consumer per partition, by ownership with a fencing token</h3>
+<p>The guarantee is enforced by <strong>partition ownership</strong>, not by a per-message lock
+and not by "each instance reads all partitions." Ownership is what serializes a
+partition; the fence is what keeps a stale owner from corrupting order after
+ownership moves. Redis Streams has no native fencing, so the fence is an
+application-level lease-check. We specify the check concretely below, so #831
+can implement it as written.</p>
+<p><strong>The mechanism.</strong></p>
+<ul>
+<li><strong>Lease with a generation</strong>: One engine instance at a time owns a partition
+  through a lease key, <code>{stream}:__lease__</code>, that holds
+  <code>{owner_id}:{generation}</code>. The owner sets the key with <code>NX PX &lt;ttl&gt;</code> and
+  renews it with a heartbeat. Acquire and renew go through a compare-and-set
+  script (a Lua script, so the check and the write are atomic): only the
+  current <code>{owner_id}:{generation}</code> may renew; a fresh acquire after expiry
+  increments the generation. Only the current owner runs a consumer for that
+  partition's stream, so under normal operation there is exactly one reader
+  applying that key's events strictly in order.</li>
+<li><strong>The generation is the fence</strong>: The owner's consumer name in the group
+  encodes its generation (<code>{owner_id}:{generation}</code>). An atomic "do I still
+  hold the lease at this generation" check guards every read and ack for the
+  partition (again a Lua script pairing the lease check with the
+  <code>XREADGROUP</code>/<code>XACK</code>). When a stalled owner resumes after its lease expired,
+  it fails that check and can neither read the next message nor ack. So the
+  stale owner cannot advance the partition or commit while the new owner holds
+  it. This is the classic fencing token: it rejects the stale owner's <em>actions
+  on the stream</em>.</li>
+<li><strong>What the fence does and does not stop</strong>: The fence guarantees the new owner is
+  the only instance that <em>advances</em> the partition, so two <em>different</em> same-key
+  events are never processed concurrently and committed order is preserved. It
+  does <strong>not</strong> un-run a handler body that a stalled owner already entered
+  before it was fenced. During a stall-and-resume, the stale owner can finish
+  executing the one in-flight event (its non-idempotent side effects, an email
+  or an external call, are not recalled) even though its ack is then rejected.
+  That is the single-in-flight-event, at-least-once duplication ADR-0009
+  already assigns to OCC and idempotent handler patterns. The stale owner never
+  reaches the <em>next</em> event, so it cannot reorder the key.</li>
+<li><strong>Crash reclaim</strong>: On owner death the lease expires and another instance claims
+  the partition at a new generation and reclaims the dead owner's pending (unacked)
+  entries so none are lost or skipped. Reclaiming another consumer's pending
+  entries requires <code>XCLAIM</code>/<code>XAUTOCLAIM</code>, which the broker does not have today;
+  adding it to the broker is part of #831's implementation of this design.</li>
+<li><strong>Horizontal scaling</strong>: Partitions distribute across instances, so more instances
+  spread ownership of more partitions rather than piling onto one stream.</li>
+</ul>
+<p>Kafka (partition assignment with a generation/epoch) and Axon (segment claims
+in a token store with a lease) both use this lease-and-fence model to give a
+real per-key ordering guarantee. Protean already uses atomic claim-based
+ownership in the outbox <code>_claim</code> contract (ADR-0013). The partition lease
+follows the same <em>pattern</em> (atomic claim, single owner) on the broker instead
+of the outbox table, and it does not reuse that code.</p>
+<p>We <strong>reject a per-message distributed lock</strong> as the enforcement mechanism.
+Under a lock taken per message, a handler can run longer than the lock's
+expiry. A second instance then acquires the lock and processes the <em>next</em>
+same-key event while the first is still on the previous one, so two different
+same-key events run concurrently and can commit their effects out of order.
+That is an ordering break, silent, under exactly the load that motivated the
+feature. The lease-plus-fence avoids that ordering break because the fence
+stops the stale owner from advancing to the next event. The only remaining risk
+is at-least-once re-execution of the one in-flight event, the universal
+delivery caveat, and that re-run does not break ordering. We do not accept an
+ordering guarantee whose correctness depends on processing time staying under
+a timeout.</p>
+<p>Issue #831 must implement the full ownership layer (lease with generation, the
+lease-checked read/ack guard, and <code>XCLAIM</code>-based reclaim). We are not shipping
+a single-instance-only interim, because a guarantee that holds only until you
+add a second instance fails the first time it matters. ADR-0009 deferred this
+feature precisely so the infrastructure could be built correctly here.</p>
+<h3 id="6-halt-on-poison">6. Halt on poison</h3>
+<p>A partition halts on a message it cannot process. When a message at a
+partition's head exhausts its retries, the partitioned consumer stops advancing
+that partition and leaves the message pending as the head. The existing
+alerting path (the pending/lag and DLQ-alert signals) reports the stall to an
+operator. The halt is scoped to one partition; other partitions keep flowing.</p>
+<p>This deliberately does <strong>not</strong> use the shared consumer's move-to-DLQ-and-continue
+behavior. The shared path moves the poison message to a DLQ stream and advances
+to the next message, which under partition-per-key is a later event for the
+same key. The consumer would then apply a later event before an earlier one,
+the exact reordering that <code>sequential_by</code> prevents. So for a partitioned
+handler, retry exhaustion does not auto-DLQ-and-continue; it halts. An operator
+advances the partition past a poison head by an explicit action (inspect, then
+skip or move the head to the DLQ by hand), and the consumer never does this
+silently. The halt is a behavior change from the shared <code>process_batch</code> loop,
+which continues past failures: the partitioned consumer breaks that loop on an
+unresolved head failure instead.</p>
+<h3 id="7-partition-discovery-by-a-maintained-index">7. Partition discovery by a maintained index</h3>
+<p>The consumer enumerates live partitions from a <strong>maintained index</strong>, not a
+keyspace scan. On publish to <code>{stream_category}:{key}</code>, the publisher records the
+key in a per-category index (a Redis set, <code>{stream_category}:__partitions__</code>). The
+consumer reads the index each discovery cycle and picks up new partitions with no
+restart. (The publisher may keep a per-process cache of already-recorded keys
+to skip a redundant write on every publish. That cache is an optimization #831
+can make, and the contract does not require it.)</p>
+<p>The index gives an exact partition list, while a scan is cursor-based, only
+eventually consistent, and would return the <code>:dlq</code>/<code>:backfill</code> streams to
+filter back out. The index also matches how the codebase already discovers
+streams (a runtime registry, with no scan) and how Kafka treats partition
+membership (authoritative metadata, found without scanning).</p>
+<p>The consumer must reap cold partitions (an idle, empty stream whose key still
+remains in the index), or the index grows without bound. Reaping has a
+publish/reap race: the consumer can drop a key from the index just as a
+publisher re-adds it. #831 owns the prune step and must make it safe (only reap
+a partition that is empty, has no pending entries, and has been idle, and
+tolerate eventual re-discovery). This ties into the epic's stream-retention
+work. The unbounded partition set is inherent to partition-per-key and would
+exist under a scan too, so it is not a reason to prefer scanning.</p>
+<h3 id="8-capability-gating">8. Capability gating</h3>
+<p>Partition-per-key routing is gated behind the broker's <code>STREAM_PARTITIONING</code>
+capability (a flag that exists but is advertised by no broker today). A broker
+that does not advertise it rejects a handler that declares <code>sequential_by</code>, fail
+loud, at registration. The inline broker is single-threaded and processes
+messages in submission order, so <code>sequential_by</code> is a no-op there and is treated
+as satisfied; it is not an error to run a partitioned handler under the inline
+broker in tests.</p>
+<h2 id="mapping-each-guarantee-to-the-test-831-must-pass">Mapping each guarantee to the test #831 must pass</h2>
+<p>Issue #831 closes on a two-instance Redis integration test whose assertions map
+to the guarantees above. With two engine instances running one handler declared
+<code>sequential_by="client_id"</code>, and interleaved events published for at least two
+keys (<code>client-A</code>, <code>client-B</code>):</p>
+<ul>
+<li><strong>Strict per-key order</strong>: For each key, the handler applies that key's events in
+  published order. Assert the observed per-key sequence equals the published
+  per-key sequence.</li>
+<li><strong>No concurrent entry for different same-key events</strong>: Two different events for
+  the same key never overlap in the handler. The in-progress marker must be
+  <strong>cross-instance</strong>, recorded in Redis or the store with the instance id. If
+  the marker is kept in process memory, a two-instance test cannot see the
+  overlap the marker exists to catch. Assert the marker is never held by two
+  instances for the same key at once.</li>
+<li><strong>Cross-key parallelism preserved</strong>: <code>client-A</code> and <code>client-B</code> can be in their
+  handlers at the same time. Assert their processing windows overlap, so the
+  feature serializes per key without serializing everything.</li>
+<li><strong>Halt on poison is partition-scoped</strong>: A poison event at <code>client-A</code>'s head
+  stops <code>client-A</code> from advancing past it (no later <code>client-A</code> event is
+  applied), and the consumer does not auto-move the event to a DLQ. Meanwhile
+  <code>client-B</code> keeps flowing to completion.</li>
+<li><strong>Crash failover: no loss, order preserved</strong>: Kill the instance that owns a
+  partition mid-stream. Assert another instance claims the partition, reclaims the
+  dead owner's pending entries (<code>XCLAIM</code>), and resumes in strict order with no
+  event lost or skipped. Apply may be at-least-once across the crash (an event
+  processed but not acked before the crash is re-run). So assert order, no
+  loss, and a correct final state under OCC, and do not assert a literal single
+  handler call per event.</li>
+<li><strong>Stall failover: the fence holds</strong>: This is the assertion the fence exists for,
+  and a kill cannot exercise it. Stall the owner past its lease (freeze its
+  heartbeat) so a second instance takes the partition, then let the first resume.
+  Assert the resumed stale owner cannot advance the partition or ack (its
+  lease-checked read/ack is rejected), so it never reaches <code>client-A</code>'s next event
+  and committed order stays intact.</li>
+<li><strong>Registration validation fails loud</strong>: A handler declaring
+  <code>sequential_by="client_id"</code> for an event type that has no <code>client_id</code> field
+  fails at registration, not at publish.</li>
+<li><strong>Capability gating fails loud</strong>: Registering a <code>sequential_by</code> handler against a
+  broker that does not advertise <code>STREAM_PARTITIONING</code> raises at registration; the
+  same handler under the single-threaded inline broker is accepted and behaves as a
+  no-op (messages already run in submission order).</li>
+<li><strong>One partition key per category</strong>: Two handlers on the same category declaring
+  different <code>sequential_by</code> keys fail at registration. Registration also fails
+  for a handler that partitions a category by a field different from a
+  <code>sequential_by</code> PM's correlation field on the same category.</li>
+<li><strong>Process manager serializes per instance</strong>: Run a PM correlated by
+  <code>order_id</code> across the <code>order</code> and <code>payment</code> categories, and publish
+  interleaved order and payment events for two correlation values. Assert that
+  no two events for the same correlation value are ever in the PM handler at
+  once (cross-instance marker), and that different correlation values progress
+  in parallel. Order and payment events for one instance need not apply in a
+  strict cross-category order, only never concurrently.</li>
+<li><strong>Unsafe key values fail loud at record creation</strong>: When an event's key value
+  is null, empty, colon-bearing, a reserved lane/DLQ token, or the
+  <code>__partitions__</code> sentinel, raising the event fails the caller's operation in
+  its UoW and never creates an outbox record.</li>
+</ul>
+<h2 id="applicability-and-limits-when-redis-is-the-wrong-tool">Applicability and limits: when Redis is the wrong tool</h2>
+<p>Partition-per-key on Redis is bounded-cardinality by design, and staying within
+that bound is a precondition for using the feature. The partition key must be a
+natural serialization domain with a bounded live set: a tenant, a region, an
+account, an aggregate with few live instances. It must <strong>not</strong> be a
+high-cardinality per-entity key (one partition per order, per request, or per
+user in a large user base).</p>
+<p>The reason is structural. Every live partition is a stream, a consumer group, an
+index entry, and a share of every consumer poll cycle, so the system's standing
+cost scales with the number of live partitions, not with throughput. Redis carries
+this comfortably at the order of hundreds to a few thousand live partitions per
+category. Beyond that range, memory and per-cycle poll cost dominate. The
+cold-partition reaper then removes partitions more slowly than new ones arrive.
+So the practical ceiling is on the order of low thousands of live partitions
+per category. Treat that as a guide to measure against and not as a hard limit.
+Have the framework emit a warning when a category's live partition count
+crosses a configurable threshold, so an operator sees a high-cardinality misuse
+before Redis runs out of memory.</p>
+<p>When a workload genuinely needs high-cardinality partitioned ordering, Redis
+Streams is the wrong tool and the answer is not to push it past this regime. A
+purpose-built partitioned log (Kafka and its kind) has a bounded partition
+count and broker-managed partition assignment as its native model, and that
+model fits high-cardinality ordered consumption exactly. Protean does not ship
+a Kafka broker adapter today. If that demand is real, the right response is a
+Kafka adapter that maps <code>sequential_by</code> onto native partitions, and a
+reimplementation of Kafka on Redis Streams is the wrong one. This ADR
+deliberately keeps <code>sequential_by</code> a bounded-cardinality Redis feature and
+draws the line there.</p>
+<p>EventStoreDB and MessageDB solve a different problem and offer no way past this
+ceiling. They are durable event stores (Protean already uses MessageDB), giving
+per-stream ordering and durable subscriptions, not high-cardinality key fan-out
+with competing consumers. A workload past the ceiling needs a different broker
+(a partitioned log), and a different event store does not help.</p>
+<p>Below the ceiling, and for the many cases the ADR-0009 primitives already cover
+(combine handlers, a process manager, OCC retry), prefer those. <code>sequential_by</code> is
+for the specific case of one handler that must serialize by a bounded key without
+collapsing every key onto a single worker.</p>
+<h2 id="consequences">Consequences</h2>
+<h3 id="positive">Positive</h3>
+<ul>
+<li>The per-key ordering guarantee holds under horizontal scaling as well as on a
+  single instance, because ownership (not a shared group) serializes
+  each partition.</li>
+<li>The ordering guarantee is deterministic, not probabilistic. Committed order does
+  not degrade when a handler runs slowly, because nothing about the <em>ordering</em>
+  depends on processing time staying under a timeout (unlike the per-message lock).</li>
+<li>Partition streams are readable and debuggable (<code>order:client-123</code>), and the
+  reject-unsafe-keys rule keeps them from colliding with lane and DLQ streams
+  without a scheme change.</li>
+<li>Discovery is exact and uses no keyspace scan, which the codebase avoids.</li>
+<li>Issues #830 and #831 each have a ratified contract to cite for their
+  partition scheme, key handling, and ordering guarantee, and are unblocked.</li>
+</ul>
+<h3 id="negative">Negative</h3>
+<ul>
+<li>This is the most infrastructure of the options considered: a lease with
+  heartbeats, a fencing token, and <code>XCLAIM</code>-based reclaim added to the broker. It
+  is more moving parts than a lock, and more than ADR-0009 wanted to add in the
+  near term. ADR-0009 deferred the feature here so it could be built correctly,
+  and we judge that building the real mechanism fits that intent.</li>
+<li>The partition set is unbounded, so cold-partition reaping is required,
+  and #831 must make the reap step safe against its publish/reap race. Worse, a
+  high-cardinality key slowly drives Redis toward running out of memory (OOM)
+  and does not fail fast (see Applicability and limits). So the partition-count
+  warning is a required safeguard.</li>
+<li>Halt-on-poison stops a partition until its head message is resolved, so a stuck
+  key blocks its own later events by design. That is the intended trade for
+  ordering, but it means a poison message has a larger blast radius within its key
+  than in a non-partitioned handler. To restart a halted partition, an operator
+  needs tooling (inspect the head, then skip it or move it to the DLQ by hand)
+  that does not exist yet. That tooling is a required follow-up, because
+  without it an operator cannot clear a poison message on a hot key.</li>
+<li>Process-manager support couples categories together. When a PM sets
+  <code>sequential_by</code>, Protean partitions every category the PM subscribes to by
+  the PM's correlation field. All other handlers on those categories must then
+  use the same key (the one-key-per-category rule). Enabling <code>sequential_by</code> on
+  a PM is a decision about the shared categories as well as the PM. A
+  co-subscriber that wants a different partitioning of one of those categories
+  cannot have it.</li>
+<li>A PM's ownership lease spans several category partition streams for one
+  correlation value, more than the single-stream lease a handler needs. #831
+  must key the lease and the fence by correlation value and have the owner read
+  every partition stream of that correlation.</li>
+<li>The lease introduces a failover window between an owner's death and the next
+  instance's claim, tunable by the lease expiry (shorter means faster failover but
+  more reclaim churn; longer means the opposite).</li>
+<li>Delivery stays at-least-once. On a stall-and-resume or a crash-and-reclaim, the
+  one in-flight event can be re-run, so non-idempotent side effects can fire twice
+  for that event. <code>sequential_by</code> limits the re-run to the single in-flight
+  event and never reorders, but it does not remove the re-run. Handlers still
+  depend on OCC and the idempotent patterns from ADR-0009 for
+  exactly-once <em>effect</em>.</li>
+</ul>
+<h2 id="alternatives-considered">Alternatives Considered</h2>
+<ul>
+<li><strong>Per-message distributed lock</strong>: Simpler and stateless on failover, but its
+  correctness depends on the handler finishing before the lock expires. When
+  the handler runs past the lock's expiry, a second instance takes the lock and
+  runs the <em>next</em> same-key event while the first is still on the previous one.
+  Two different same-key events then run concurrently, and they can commit
+  their effects out of order without any error. Rejected as the enforcement
+  mechanism for a feature whose whole point is ordering.</li>
+<li><strong>Single-instance-only, defer distribution</strong>: Ship a guarantee that holds only
+  when one engine instance runs the partitioned subscription, and document the
+  limit. Rejected: the guarantee fails as soon as a second instance runs, and
+  the issue explicitly asked for scaling to be stated and solved instead
+  of assumed.</li>
+<li><strong>Fixed partition count with hashing</strong> (Kafka's on-disk model). Bounds the
+  partition set and removes discovery, but replaces readable per-key streams with
+  hashed partition indices and reintroduces rebalancing across a fixed set.
+  Rejected in favour of the epic's readable dynamic-stream model.</li>
+<li><strong>Discovery by keyspace scan</strong>: The consumer runs <code>SCAN MATCH {category}:*</code> each
+  cycle. Simple and needs no publisher bookkeeping, but it is only eventually
+  consistent, returns reserved streams to filter out, and is the exact
+  keyspace-scan pattern the broker's stream discovery avoids. Rejected in favour of
+  the maintained index.</li>
+<li><strong>Structural name escape (<code>{category}:__p__:{key}</code>)</strong>: Collision-proof for any
+  key, but it still needs colon rejection to stay unambiguous, so it does not
+  remove key validation, and it deepens every partition name by a segment for no
+  gain the reject rule does not already provide. Rejected in favour of the more
+  readable flat name (both schemes carry the same reverse-parse cost, per
+  decision 4).</li>
+</ul>
+<h2 id="amendment-october-2026-projectors">Amendment (October 2026): projectors</h2>
+<p>Decision 2 listed event handlers, command handlers and process managers. Users
+could not declare ordering on a projector whose category no other handler
+partitions, even though the consumer already reads a partitioned category
+partition by partition for every stream-subscribed handler on it.</p>
+<p><strong>Amended decision:</strong> projectors also accept <code>sequential_by</code>, with the
+event-handler meaning. The value names a direct field on every event the
+projector handles. Each handled event's published category is partitioned by that
+field. The same registration rules apply: field existence, one key per category
+(shared with every other handler on the category), and broker capability. The
+process-manager boolean form does not apply to projectors. The ordering holds
+for a projector on a stream subscription. An event-store subscription reads the
+event store directly, so <code>sequential_by</code> does not change its behaviour.
+Ordering is per stream category, so a projector over several aggregates is not
+ordered across their categories.</p>
+<h2 id="amendment-october-2026-outbox-side-ordering">Amendment (October 2026): outbox-side ordering</h2>
+<p>The consumer kept a key's events in publish order, but the outbox did not
+publish them in commit order. The claim sorts rows by priority and then by
+commit order, but it claimed each row on its own. A failed row was retried
+later while the rows behind it published, and two workers could publish one
+key's rows at the same time. The consumer then applied a key's
+events out of commit order.</p>
+<p><strong>Amended decision:</strong> the outbox holds a partitioned row back until every
+earlier row of its group has published.</p>
+<ul>
+<li><strong>Commit order</strong> is <code>created_at</code>, then <code>sequence_number</code>, the event's
+  position within its Unit of Work commit. The claim orders rows by
+  <code>-priority</code>, <code>created_at</code>, <code>sequence_number</code>, <code>id</code>. Rows of one key that
+  commit concurrently are ordered by <code>created_at</code>, which is not always the
+  order in which their commits became visible (see the limits below).</li>
+<li><strong>The group is the destination stream:</strong> <code>(target_broker, stream_category,
+  partition_key, lane)</code>. The lane is backfill when priority lanes are enabled,
+  the row targets the internal broker, and its priority is below the threshold.
+  Every other row is in the primary lane. The two lanes and the different
+  brokers are separate streams with no order promised between them, so a row
+  in one never holds a row in another. Rows without a partition key are never
+  held.</li>
+<li><strong>The outbox row stores its stream category.</strong> The Unit of Work and the
+  reconciliation sweep copy <code>metadata.domain.stream_category</code> into a new
+  <code>stream_category</code> column, so the claim query can compare it and an index
+  (<code>ix_outbox_hold_back</code>) can cover it. A row with no stream category is not
+  grouped.</li>
+<li><strong>The claim rule.</strong> A row is claimable only when every earlier row of its
+  group that is <code>pending</code>, <code>processing</code>, <code>failed</code> or <code>abandoned</code> is claimed in
+  the same call. One claim can therefore take a run of rows from one group. A
+  row another worker has locked, a failed row whose retry is not due, and an
+  abandoned row all hold the rows behind them.</li>
+<li><strong>Candidates are narrowed before the limit applies.</strong> A row is a candidate
+  only when every earlier holding row of its group is itself claimable now and
+  sorts before it in the claim order. Without that, a halted key with more
+  rows than the batch size would fill every batch and starve other keys, and a
+  later high-priority row would take the batch slot its earlier low-priority
+  group rows needed. The cost is that a later high-priority row waits one tick
+  for the earlier rows of its group.</li>
+<li><strong>An abandoned partitioned row halts its key</strong>, matching decision 6 (halt on
+  poison) on the consumer side. Cleanup does not delete abandoned rows that
+  have a partition key. An operator re-queues the row or marks it published
+  to restart the key. Deleting it is unsafe when its event belongs to an
+  event-sourced aggregate, because startup reconciliation can rebuild it as
+  <code>pending</code> behind the key's later rows.</li>
+<li><strong>The processor publishes each group's rows in commit order within a batch.</strong>
+  When a row fails, the processor puts the group's later rows from that batch
+  back to <code>pending</code> (<code>Outbox.release()</code>), without changing their retry counts.</li>
+<li><strong>No flag.</strong> <code>sequential_by</code> has promised commit order since 0.17.0, and a
+  flag that defaulted to the old behaviour would default to breaking that
+  promise.</li>
+</ul>
+<p>The hold-back is a parameter on the DAO claim contract (ADR-0013). PostgreSQL
+applies it in the single claim statement. The other databases and the
+in-memory adapter apply it in the portable guarded read-then-update path.</p>
+<p><strong>Limits:</strong></p>
+<ul>
+<li>When <code>sequential_by</code> names a field that several aggregate instances carry,
+  nothing serializes commits across those instances. A row with an earlier
+  <code>created_at</code> can become visible after a later row of the same key has
+  published.</li>
+<li><code>created_at</code> comes from the writing host's clock. When clock skew between
+  hosts is larger than the gap between two commits, the skew can swap the order
+  of those commits.</li>
+<li>A row rebuilt by reconciliation gets the default priority, because the
+  original priority is not stored with the event. With priority lanes on, the
+  rebuilt row can be in the backfill lane while the key's other rows are in the
+  primary lane. The two lanes are separate groups with no order between them,
+  so the rebuilt row is ordered only against the key's other backfill rows.</li>
+<li><code>specs/Outbox.tla</code> does not model the hold-back yet. <code>Outbox.release()</code>
+  emits no trace record, the same as the backstop abandon.</li>
+</ul>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../0027-unit-of-work-is-a-real-transaction/" class="md-footer__link md-footer__link--prev" aria-label="Previous: 0027 · UoW is a real transaction">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                0027 · UoW is a real transaction
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../0029-runtime-dependency-boundary-and-extras/" class="md-footer__link md-footer__link--next" aria-label="Next: 0029 · Dependency boundary &amp; extras">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                0029 · Dependency boundary & extras
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2019 - 2026 Subhash Bhushan
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.annotate", "content.code.copy", "content.code.select", "content.tabs.link", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.instant", "navigation.instant.prefetch", "navigation.instant.progress", "navigation.path", "navigation.prune", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/app-resume.js"></script>
+      
+    
+  </body>
+</html>

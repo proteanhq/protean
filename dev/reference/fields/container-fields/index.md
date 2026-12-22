@@ -1,0 +1,419 @@
+# Container Fields
+
+Applies to: DDD · CQRS · Event Sourcing
+
+## `ValueObject`
+
+Represents a field that holds a value object. This field is used to embed a Value Object within an entity or within another value object.
+
+**Arguments**
+
+- **`value_object_cls`**: The class of the value object to be embedded, or its name as a string. The domain resolves a name at `domain.init()`.
+
+```
+from protean import Aggregate, Domain, ValueObject
+from protean.fields import Float, String
+from protean.fields import ValueObject as ValueObjectField
+
+domain = Domain()
+
+
+class Balance(ValueObject):
+    """A composite amount object, containing two parts:
+    * currency code - a three letter unique currency code
+    * amount - a float value
+    """
+
+    currency: String(max_length=3, required=True)
+    amount: Float(required=True, min_value=0.0)
+
+
+class Account(Aggregate):
+    balance = ValueObjectField(Balance)
+    name: String(max_length=30)
+```
+
+You can provide an instance of the Value Object as input to the value object field:
+
+```
+In [1]: account = Account(
+   ...:     balance=Balance(currency="USD", amount=100.0),
+   ...:     name="Checking"
+   ...: )
+
+In [2]: account.to_dict()
+Out[2]:
+{'name': 'Checking',
+ 'id': '513b8a78-e00f-45ce-bb6f-11ef0cccbec6',
+ 'balance': {'currency': 'USD', 'amount': 100.0},
+ '_version': -1}
+```
+
+### Annotation form
+
+An annotation that names a value object class also embeds the value object. The field holds one nested value, and accepts an instance or a dict. It has no shadow attributes. `ValueObject(Address)` on an aggregate adds `shipping_address_city`, and the annotation form does not:
+
+```
+# fragment
+class Order(Aggregate):
+    shipping_address: Address | None = None
+
+
+order = Order(shipping_address={"city": "Pune"})
+order.shipping_address  # Address(city="Pune")
+```
+
+`field()` gives the field its options, such as `default`, `description`, `unique`, `frozen` and `init`. A keyword that fits a scalar type, such as `max_length` or `min_value`, raises `IncorrectUsageError` that names the field and the keyword:
+
+```
+# fragment
+class Customer(Aggregate):
+    email: Email = field(unique=True, description="Login address")
+    billing_address: Address | None = field(default=None)
+    addresses: list[Address] = field(default_factory=list)
+```
+
+A value object defined later in the module, or in another module, goes in quotes. Pydantic binds a quoted name that the class's module or defining function holds when the class is created. `domain.init()` resolves each name left. It looks in the names the defining function held at the class statement, then the registered value objects, then the class's module:
+
+```
+# fragment
+class Order(Aggregate):
+    shipping_address: "Address | None" = field(default=None)
+
+
+class Address(ValueObject):
+    city: str
+```
+
+Commands, events, entities, projections, queries and process managers take the same quoted names. When no class has the name, `domain.init()` raises `ConfigurationError`:
+
+```
+`Order.shipping_address` has a type annotation that names undefined `Addres`
+```
+
+`domain.init()` also raises `ConfigurationError` when two registered value objects share the name. A quoted name of a registered event, command or other element that is not a value object raises `IncorrectUsageError`, because the class is not a legal field type. A quoted name that holds a value other than a type, such as a module constant, also raises `IncorrectUsageError`:
+
+```
+Field `stop` of `Order` is annotated `Stop | MAX_STOPS`, which does not evaluate to a type.
+```
+
+On an aggregate or entity, a quoted name of a registered entity declares a `HasOne` or `HasMany` field at `domain.init()`, as [Child Entity Annotations](https://docs.proteanhq.com/dev/reference/fields/association-fields/#child-entity-annotations) describes. A quoted name of a registered aggregate on an aggregate or entity raises `IncorrectUsageError`. A quoted name of a registered entity or aggregate on any other element also raises `IncorrectUsageError`. Each raises once the name resolves, when the class statement runs or at `domain.init()`. With `field()`, `domain.init()` raises `IncorrectUsageError` for an entity name too.
+
+## `ValueObjectFromEntity`
+
+A convenience variant of `ValueObject` that auto-generates its value object class from an entity. Instead of manually defining a VO that mirrors an entity's fields, this descriptor derives it at class-body evaluation time.
+
+**Arguments**
+
+- **`entity_cls`**: The entity (or aggregate) class to project into a value object. Identity/unique fields become optional, `Reference` fields are excluded, and `HasOne`/`HasMany` associations are recursively converted. A `HasOne`, `HasMany` or `ValueObject` field whose target is still a string raises `IncorrectUsageError`, so pass the target class itself.
+
+```
+from protean.fields import (
+    HasMany,
+    Identifier,
+    Integer,
+    List,
+    String,
+    ValueObjectFromEntity,
+)
+
+
+class Order(Aggregate):
+    customer_id: Identifier(required=True)
+    items = HasMany("OrderItem")
+
+
+class OrderItem(Entity, part_of=Order):
+    product_id: String(max_length=50, required=True)
+    quantity: Integer(min_value=1)
+
+
+class PlaceOrder(Command, part_of=Order):
+    customer_id: Identifier(required=True)
+    items: List(content_type=ValueObjectFromEntity(OrderItem))
+```
+
+The `ValueObjectFromEntity(OrderItem)` field is equivalent to calling `value_object_from_entity(OrderItem)` and passing the result to a `ValueObject` field. Use whichever form is clearer for your use case.
+
+See [Projecting Entities into Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/#projecting-entities-into-value-objects) for the full guide including round-trip conversion back to entities.
+
+## `List`
+
+A field that represents a list of values.
+
+**Optional Arguments**
+
+- **`content_type`**: The type of items in the list. It can be a simple field such as `String`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Identifier`, `Text` or `Dict`, or a `ValueObject` field (see [List of Value Objects](#list-of-value-objects)). `Auto` raises a `ValidationError`. Association fields such as `HasMany` and `Reference` are not supported. When you leave out `content_type`, the list accepts items of any type.
+- **`max_length`**: The most items the list holds.
+- **`min_length`**: The fewest items the list holds.
+
+`List(content_type=String(), max_length=2)` refuses `["a", "b", "c"]` with a `ValidationError` keyed on the field. A required `List` with no `min_length` accepts an empty list. The `List` ignores the `max_length` of its item field, so `List(content_type=String(max_length=2))` accepts `["abcdef"]`.
+
+```
+from protean import Aggregate, Domain
+from protean.fields import List, String
+
+domain = Domain()
+
+
+class User(Aggregate):
+    email: String(max_length=255, required=True, unique=True)
+    roles: List(content_type=String)
+```
+
+You provide the value as a `list`. Protean validates that each value in the `list` is of the right type. A `List(content_type=DateTime())` field holds each element as a UTC-aware `datetime`, with the rule of the [`DateTime`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#datetime) field.
+
+```
+In [1]: user = User(email="john.doe@gmail.com", roles=['ADMIN', 'EDITOR'])
+
+In [2]: user.to_dict()
+Out[2]:
+{'email': 'john.doe@gmail.com',
+ 'roles': ['ADMIN', 'EDITOR'],
+ 'id': '582d946b-409b-4b15-b3be-6a90284264b3',
+ '_version': -1}
+
+In [3]: user2 = User(email="jane.doe@gmail.com", roles=[1, 2])
+...
+ValidationError: {'roles': ['item 0: Input should be a valid string', 'item 1: Input should be a valid string']}
+```
+
+### List of Value Objects
+
+A `List` field can even hold a list of `ValueObject` instances. Protean persists the content of the `List` as a list of dicts, so for persistence the field behaves like `List(Dict())`. Unlike `List(Dict())`, it also validates each item against the value object.
+
+```
+from protean import Aggregate, Domain, Entity, ValueObject
+from protean.fields import HasOne, List, String
+from protean.fields import ValueObject as ValueObjectField
+
+domain = Domain()
+
+
+class Address(ValueObject):
+    street: String(max_length=100)
+    city: String(max_length=25)
+    state: String(max_length=25)
+    country: String(max_length=25)
+
+
+class Customer(Entity, part_of="Order"):
+    name: String(max_length=50, required=True)
+    email: String(max_length=254, required=True)
+    addresses: List(content_type=ValueObjectField(Address))
+
+
+class Order(Aggregate):
+    customer = HasOne(Customer)
+```
+
+```
+In [1]: order = Order(
+   ...:         customer=Customer(
+   ...:             name="John Doe",
+   ...:             email="john@doe.com",
+   ...:             addresses=[
+   ...:                 Address(street="123 Main St", city="Anytown", state="CA", country="USA"),
+   ...:                 Address(street="321 Side St", city="Anytown", state="CA", country="USA"),
+   ...:             ],
+   ...:         )
+   ...:     )
+
+In [2]: order.to_dict()
+Out[2]:
+{'id': '4a9538bf-1eb1-4621-8ced-86bcc4362a51',
+ 'customer': {'name': 'John Doe',
+  'email': 'john@doe.com',
+  'addresses': [{'street': '123 Main St',
+    'city': 'Anytown',
+    'state': 'CA',
+    'country': 'USA'},
+   {'street': '321 Side St',
+    'city': 'Anytown',
+    'state': 'CA',
+    'country': 'USA'}],
+  'id': 'f5c5a750-e9fe-47db-877e-44b7c0ca1dfc'},
+ '_version': -1}
+
+In [3]: domain.repository_for(Order).add(order)
+Out[3]: <Order: Order object (id: 4a9538bf-1eb1-4621-8ced-86bcc4362a51)>
+
+In [4]: retrieved_order = domain.repository_for(Order).get(order.id)
+
+In [5]: len(retrieved_order.customer.addresses)
+Out[5]: 2
+```
+
+To change the list, call a list method such as `append()` on the field, or assign a new list to it. Then save the aggregate through its repository. The change is stored only when you save.
+
+```
+def add_address(order_id: str, address: Address) -> Order:
+    repository = domain.repository_for(Order)
+    order = repository.get(order_id)
+    order.customer.addresses.append(address)
+    repository.add(order)
+    return order
+```
+
+```
+In [6]: add_address(
+   ...:     order.id,
+   ...:     Address(street="456 Side St", city="Anytown", state="CA", country="USA"),
+   ...: )
+Out[6]: <Order: Order object (id: 4a9538bf-1eb1-4621-8ced-86bcc4362a51)>
+
+In [7]: len(domain.repository_for(Order).get(order.id).customer.addresses)
+Out[7]: 3
+```
+
+On an aggregate or an entity, an in-place change, such as `append()` on a `List` field or `d["key"] = value` on a `Dict` field, counts as an assignment to the field. It runs the field's rules and the entity's invariants, and it marks the entity changed. A change to a list or dict nested inside the field's value counts the same way. A projection, a value object and a process manager hold a plain list or dict, and an in-place change to it runs no check.
+
+When a rule or an invariant refuses the change, the call raises `ValidationError` and the field keeps its value from before the call:
+
+```
+# fragment
+class Basket(Aggregate):
+    items: List(content_type=String, max_length=2)
+
+
+basket = Basket(items=["apple", "pear"])
+basket.items.append("plum")  # raises ValidationError, items stays two long
+```
+
+A list or dict that the field no longer holds, because the field was assigned a new value or the item was removed from the field's value, is a plain value. Protean does not mark the entity changed when it changes.
+
+Protean does not track these changes:
+
+- A call through a `heapq` function, such as `heapq.heappush(order.tags, "rush")`, which writes the list's storage directly.
+- A change to a `list` or `dict` subclass nested in the value, such as an `OrderedDict`, or to a list or dict inside a tuple.
+
+To mark the entity changed after such a call, assign the field its own value, as in `order.tags = order.tags`. That assignment runs the same checks as any other assignment: the `frozen` check, the field's validation and the invariants.
+
+Each in-place call copies the field's whole value and runs its checks. A loop of many calls on a long list takes longer than one assignment of the final list.
+
+## Sets
+
+A field annotated `set[T]` holds a Python `set`, as in `tags: set[str] = field(default_factory=set)`. `to_dict()` writes the set as a list. Protean writes each item in its [JSON form](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#json-forms), and then orders the items by the RFC 8785 canonical JSON text of that form. Canonical JSON text has sorted object keys, no whitespace and one fixed spelling for each number. The texts compare as Python strings. The list therefore comes out in the same order in every process, whatever the hash seed. An empty set writes `[]`.
+
+In the table below, the first set is the value of a `set[float | None]` field. The second is the value of a `set[Money]` field, where the value object `Money` has the fields `amount: int` and `currency: str`.
+
+| Set                                                                   | Canonical texts                                                   | `to_dict()`                                                             |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `{None, 10.0, 9.0, 2.5}`                                              | `null`, `10`, `9`, `2.5`                                          | `[10.0, 2.5, 9.0, None]`                                                |
+| `{Money(amount=10, currency="USD"), Money(amount=9, currency="EUR")}` | `{"amount":10,"currency":"USD"}`, `{"amount":9,"currency":"EUR"}` | `[{"amount": 10, "currency": "USD"}, {"amount": 9, "currency": "EUR"}]` |
+
+An Enum member sorts by its value, a `UUID` by its text, and a value object by its `to_dict()` object. The constructor reads the list back as a set.
+
+Canonical JSON text has no spelling for NaN or infinity. A `set[float]` field accepts both values, and `to_dict()` then raises `ValueError`. A `list[float]` field writes them unchanged.
+
+A database stores the set as a list, in the column a `list[T]` field takes:
+
+| Database         | Column                   |
+| ---------------- | ------------------------ |
+| PostgreSQL       | `ARRAY` of the item type |
+| SQLite and MySQL | `JSON`                   |
+| MariaDB          | `LONGTEXT` holding JSON  |
+| SQL Server       | `NVARCHAR` holding JSON  |
+| Elasticsearch    | the dynamic mapping      |
+
+The stored list holds the items in sorted order, whatever order the set was built in. Items that do not compare with each other are sorted by their `repr`. A `-0.0` item is stored as `0.0`, because the two are equal. The field loads the list back as a `set`.
+
+A JSON column holds each item in its [JSON form](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#json-forms). A `time` or `timedelta` item is therefore stored as ISO 8601 text on SQLite, MySQL, MariaDB and SQL Server, and loads back as a `time` or `timedelta`.
+
+## `Dict`
+
+A field that represents a dictionary.
+
+```
+from protean import Aggregate, Domain
+from protean.fields import Dict, String
+
+domain = Domain()
+
+
+class UserEvent(Aggregate):
+    name: String(max_length=255)
+    payload: Dict()
+```
+
+A regular dictionary can be supplied as value to payload:
+
+```
+In [1]: event=UserEvent(
+   ...:     name="UserRegistered",
+   ...:     payload={'name': 'John Doe', 'email': 'john.doe@example.com'}
+   ...: )
+
+In [2]: event.to_dict()
+Out[2]:
+{'name': 'UserRegistered',
+ 'payload': {'name': 'John Doe', 'email': 'john.doe@example.com'},
+ 'id': '44e9143f-f4a6-40da-9128-4b6c013420d4',
+ '_version': -1}
+```
+
+A `Dict()` field declared without `value_type` holds JSON content. Its value is a dict or a list. At any depth, it may contain these values:
+
+- `None`, `bool`, `int`, `str` and a finite `float`
+- a list of these values
+- a dict with `str` keys and these values
+
+Any other value raises `ValidationError` keyed on the field name. Examples are a `datetime`, a `Decimal`, a set, a tuple, `float("nan")`, a dict that contains itself, an `int` with more digits than `sys.get_int_max_str_digits()` allows (4300 by default), or a key that is not a `str`. Each type must match exactly, so an enum member that subclasses `int` or `str` also raises. The error names the value's path inside the dict and why JSON cannot hold it, such as the value's type. Convert such a value before you assign it, for example with `isoformat()` for a `datetime` or `str()` for a `Decimal`.
+
+```
+# fragment
+event = UserEvent(name="UserRegistered", payload={"joined_at": datetime.now()})
+# ValidationError: {'payload': ["Value at 'joined_at' is of type datetime,
+# which is not a JSON type"]}
+```
+
+The check runs when you build the object and when you assign the field. On an entity or aggregate, it also runs on a change made inside the stored dict or list. `user.payload["at"] = datetime.now()` raises the same `ValidationError` and leaves the dict unchanged.
+
+`Dict(max_length=1)` refuses a dict with two keys, and a list value with two items. `min_length` sets the fewest keys or items. Each count applies to the top level of the value only.
+
+`List(content_type=Dict())` holds a list of such dicts. Each dict follows the same rule, and so does each dict in a nested `List(content_type=List(...))`. The list itself may be passed as a tuple or a generator, as for any `List`.
+
+Four free-form JSON annotations check the content inside the value by the same rule. A value inside gives the error message `Dict()` gives for it.
+
+- `dict[str, Any]` holds an object.
+- `list[Any]` holds an array. Each item must be JSON content.
+- `list[dict[str, Any]]` holds an array of objects. Pydantic refuses an item that is not a dict.
+- `dict[str, Any] | list[Any]` holds either. The field refuses a set or a tuple as the whole value, as `Dict()` does.
+
+The `typing` spellings, such as `Dict[str, Any]`, `List[Any]` and `Optional[...]`, get the same check. Each form may add `| None`, and then the field also holds `None`.
+
+The list forms take the whole value as a `List` field does. A tuple, a set, a range or a generator is stored as a list. A set has no fixed order, so sort it before you store it.
+
+The check runs on a bare annotation, an annotation with a default and an annotation with `field()`. It runs on build, on assignment and, on an entity or aggregate, on a change inside the stored value, as for `Dict()`. An untyped `List()` field keeps unchecked content, also when it is annotated `items: list[Any] = List()`.
+
+```
+# fragment
+class Order(Aggregate):
+    meta: dict[str, Any] = field(default_factory=dict)
+
+
+Order(meta={"placed": datetime.now()})
+# ValidationError: {'meta': ["Value at 'placed' is of type datetime,
+# which is not a JSON type"]}
+```
+
+### Dict of Value Objects
+
+A `Dict` field can hold a string-keyed `code → value object` map with `value_type`. Each value is a `ValueObject` instance that Protean reconstructs and validates on load. For storage, Protean serializes each value to a plain dict (a single JSON column), as it does for a [list of value objects](#list-of-value-objects):
+
+```
+from protean.fields import Dict, String
+from protean.fields import ValueObject as ValueObjectField
+
+
+class Address(ValueObject):
+    street: String(max_length=100)
+    city: String(max_length=25)
+
+
+class Customer(Aggregate):
+    name: String(max_length=50)
+    addresses: Dict(value_type=ValueObjectField(Address))  # {"home": Address(...), ...}
+```
+
+The values must be value objects. For JSON of primitives with no fixed structure, use the untyped `Dict()` instead. When you model a small, embedded `code → concept` map, use a `Dict` field with `value_type` (see the [reference-data pattern](https://docs.proteanhq.com/dev/patterns/model-reference-data/index.md)).

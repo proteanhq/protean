@@ -1,0 +1,6876 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+      
+      
+      
+        <link rel="canonical" href="https://docs.proteanhq.com/dev/reference/cli/upgrade/">
+      
+      
+        <link rel="prev" href="../verify/">
+      
+      
+        <link rel="next" href="../project/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/protean-favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+  <title>protean upgrade - Protean</title>
+
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        
+        <link rel="stylesheet" href="../../../assets/external/fonts.googleapis.com/css.e9cc3c37.css">
+        <style>:root{--md-text-font:"Hanken Grotesk";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <link rel="manifest" href="../../../manifest.webmanifest">
+  
+    
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Protean">
+    <meta property="og:title" content="protean upgrade - Protean">
+    <meta property="og:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+    <meta property="og:url" content="https://docs.proteanhq.com/dev/reference/cli/upgrade/">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="protean upgrade - Protean">
+    <meta name="twitter:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+  
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="deep-orange">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#protean-upgrade" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  
+    You are reading the docs for unreleased code on the main branch.
+  
+  <a href="../../../..">
+    <strong>Go to the latest release.</strong>
+  </a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../../.."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="Protean" class="md-header__button md-logo" aria-label="Protean" data-md-component="logo">
+      <img src="../../../assets/protean-mark-light.svg" alt="logo" class="pt-logo pt-logo--light">
+<img src="../../../assets/protean-mark-dark.svg" alt="logo" class="pt-logo pt-logo--dark">
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Protean
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              protean upgrade
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="deep-orange"  aria-label="Switch to dark"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="deep-orange"  aria-label="Switch to light"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/proteanhq/protean" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    proteanhq/protean
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../.." class="md-tabs__link">
+          
+  
+  
+    
+  
+  Protean
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../guides/getting-started/installation/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../guides/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../concepts/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Concepts
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../patterns/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Patterns & Recipes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../api/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  API
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../../glossary/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Glossary
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../community/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Community
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="Protean" class="md-nav__button md-logo" aria-label="Protean" data-md-component="logo">
+      <img src="../../../assets/protean-mark-light.svg" alt="logo" class="pt-logo pt-logo--light">
+<img src="../../../assets/protean-mark-dark.svg" alt="logo" class="pt-logo pt-logo--dark">
+    </a>
+    Protean
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/proteanhq/protean" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    proteanhq/protean
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../.." class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protean
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../guides/getting-started/installation/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../guides/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../applicability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Applicability Charter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guarantees/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guarantees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../versioning-policy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Versioning Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../stable-surface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stable Surface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security Considerations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../domain-elements/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domain Elements
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_7" id="__nav_4_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Domain Elements
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../domain-elements/domain-constructor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domain Constructor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../domain-elements/element-bases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Element Bases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../domain-elements/object-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Object Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../domain-elements/identity/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Identity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../domain-elements/indexes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Indexes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../fields/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fields
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_8" id="__nav_4_8_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Fields
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../fields/defining-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Defining fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../fields/simple-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Simple Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../fields/custom-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Custom Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../fields/container-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Container Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../fields/association-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Association Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../fields/arguments/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Common Arguments
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../configuration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Configuration
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../logging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_11" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_11" id="__nav_4_11_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_11_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    CLI
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Conventions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../check/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    protean check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../verify/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    protean verify
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    protean upgrade
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    protean upgrade
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-rewrite-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the rewrite changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#field-declarations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Field declarations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-each-class-gets-its-domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where each class gets its domain
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#forms-the-rewrite-leaves-unchanged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Forms the rewrite leaves unchanged
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#files-the-command-reads" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Files the command reads
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Output
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#exit-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exit codes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#readiness-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Readiness checks
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Readiness checks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-the-source-checks-cover" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the source checks cover
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#generated-sql" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generated SQL
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#opportunities-what-you-hand-roll-that-the-framework-now-ships" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Opportunities: what you hand-roll that the framework now ships
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Opportunities: what you hand-roll that the framework now ships">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-pinned-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The pinned version
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#detectors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Detectors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#where-the-line-is" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where the line is
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../project/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../runtime/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Runtime
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../ir/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IR
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../schema/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Schema
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../data/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_12" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_12" id="__nav_4_12_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fitness Functions
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_12">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Fitness Functions
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../fitness-functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fitness Function Catalog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_13" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_13" id="__nav_4_13_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Init & Runtime Diagnostics
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_13_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_13">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Init & Runtime Diagnostics
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../init-diagnostics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Diagnostics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_14" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../server/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_14" id="__nav_4_14_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_14">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Server
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server/subscription-types/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Subscription Types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server/sequential-by/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sequential by Partition Key
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Subscription Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server/supervisor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multi-Worker Mode
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server/observability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server/hardening/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server Hardening Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_15" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../adapters/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adapters
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_15" id="__nav_4_15_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_15_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_15">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Adapters
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../adapters/database/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Database
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../adapters/broker/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Brokers
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../adapters/cache/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Caches
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../adapters/eventstore/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Stores
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_16" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../type-checking/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Type Checking
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_16_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_16">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Type Checking
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_17" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../testing/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_17" id="__nav_4_17_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_17_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_17">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Testing
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/pytest-plugin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pytest Plugin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/conformance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adapter Conformance Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_18" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../compatibility/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compatibility
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_18_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_18">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Compatibility
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_19" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../migration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_19" id="__nav_4_19_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_19_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_19">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Migration
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../migration/v0-19/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.19
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../migration/v0-18/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.18
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../migration/v0-17/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.17
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../migration/v0-16/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.16
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../migration/v0-15/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.15
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_20" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../adr/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture Decisions
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_20" id="__nav_4_20_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_20_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_20">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture Decisions
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0000-guiding-principles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0000 · Guiding principles
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0001-monotonic-integer-event-versioning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001 · Integer event versioning
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0002-event-publication-visibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0002 · Event publication visibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0003-one-ir-document-per-bounded-context/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0003 · One IR per bounded context
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0004-release-workflow-and-breaking-change-policy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0004 · Release & breaking-change policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0005-ir-first-schema-generation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0005 · IR-first schema generation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0006-standard-json-schema-with-x-extensions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006 · JSON Schema + x-protean
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0007-domain-scoped-opentelemetry-providers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007 · Domain-scoped OTel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0008-centralized-telemetry-gateway-and-traceparent-bridging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0008 · Telemetry gateway
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0009-concurrent-event-processing-strategy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0009 · Concurrent processing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0010-logging-overhaul-and-wide-event-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0010 · Wide-event logging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0011-engine-shutdown-and-resource-lifecycle-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0011 · Engine shutdown contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0012-health-check-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0012 · Health checks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0013-optimistic-concurrency-and-claim-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0013 · Find-and-claim contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0014-aggregate-metadata-decorator-params-over-meta-class/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0014 · Metadata via decorator params
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0015-event-store-append-as-durable-anchor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0015 · Append as durable anchor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0016-breadth-first-synchronous-event-dispatch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0016 · Breadth-first dispatch
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0017-consume-side-idempotency-for-projectors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0017 · Consume-side idempotency
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0018-type-safety-strategy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0018 · Type-safety strategy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0019-check-engine-determinism-boundary-and-behavioral-substrate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0019 · Determinism boundary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0020-dependency-floor-policy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0020 · Dependency floor policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0021-uuid-identity-is-a-string-in-python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0021 · UUID identity is a string
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0022-pre-persist-aggregate-enricher/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0022 · Pre-persist enricher
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0023-query-api-conformance-contract-and-capability-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0023 · Query API conformance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0024-event-store-read-position-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0024 · Read-position contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0025-all-subscription-gap-safety/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0025 · Gap-safe $all checkpointing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0026-max-length-bounds-the-sanitized-value/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0026 · Sanitized value bounds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0027-unit-of-work-is-a-real-transaction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0027 · UoW is a real transaction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0028-partition-per-key-sequential-processing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0028 · Partition-key sequencing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0029-runtime-dependency-boundary-and-extras/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0029 · Dependency boundary & extras
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0030-canonical-project-layout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0030 · Canonical project layout
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0031-handlers-persist-or-call-out/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0031 · Persist or call out
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0032-annotation-file-for-the-event-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0032 · Event-model annotation file
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0033-change-plan-versioned-structural-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0033 · ChangePlan contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0034-project-manifest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0034 · Project manifest
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0035-generation-gap-seam/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0035 · Generation-gap seam
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0036-configurable-graceful-drain-window/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0036 · Graceful drain window
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0037-idempotent-file-projection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0037 · Idempotent managed files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0038-canonical-field-style-for-mypy-strict/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0038 · Field style for mypy-strict
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0039-dx-pack-ships-as-package-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0039 · DX pack as package data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0040-schema-evolution-ladder/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0040 · Schema-evolution ladder
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0041-textual-event-model-grammar-over-ir/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0041 · Event-model grammar over IR
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0042-subscription-owns-retry-and-dead-lettering/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0042 · Subscription owns retry and dead-lettering
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0043-typed-query-dispatch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0043 · Typed query dispatch
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0044-custom-field-extension-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0044 · Custom-field extension contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0045-handle-only-the-errors-you-expect/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0045 · Handle only the errors you expect
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0046-one-aggregate-instance-per-unit-of-work/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0046 · One aggregate instance per Unit of Work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0047-mypy-plugin-subclasses-decorated-elements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0047 · Decorated elements subclass their base under mypy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0048-sql-event-store/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0048 · SQL event store for SQLite and PostgreSQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0049-adapter-ports-as-protocols/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0049 · Adapter ports as Protocols with framework services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0050-annotation-states-the-type-field-states-the-rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0050 · The annotation states the type, field() the rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0051-declare-an-element-with-a-class-statement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0051 · Declare an element with a class statement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0052-track-in-place-changes-to-list-and-dict-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0052 · Track in-place changes to list and dict fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_21" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_21" id="__nav_4_21_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_21_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_21">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Troubleshooting
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../concepts/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../patterns/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patterns & Recipes
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../api/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../glossary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Glossary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../community/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Community
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-rewrite-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the rewrite changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#field-declarations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Field declarations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-each-class-gets-its-domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where each class gets its domain
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#forms-the-rewrite-leaves-unchanged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Forms the rewrite leaves unchanged
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#files-the-command-reads" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Files the command reads
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Output
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#exit-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exit codes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#readiness-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Readiness checks
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Readiness checks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-the-source-checks-cover" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the source checks cover
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#generated-sql" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generated SQL
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#opportunities-what-you-hand-roll-that-the-framework-now-ships" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Opportunities: what you hand-roll that the framework now ships
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Opportunities: what you hand-roll that the framework now ships">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-pinned-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The pinned version
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#detectors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Detectors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#where-the-line-is" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where the line is
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+      
+        
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="../../" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    Reference
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="../" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    CLI
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="protean-upgrade"><code>protean upgrade</code></h1>
+<p><code>protean upgrade &lt;path&gt;</code> rewrites the old forms in the <code>.py</code> files under
+<code>&lt;path&gt;</code> as the forms of this release, in place. An old form is one of these:</p>
+<ul>
+<li>an element decorator, such as <code>@domain.aggregate</code></li>
+<li>a call of an element decorator method, such as <code>domain.aggregate(Order)</code></li>
+<li>a <code>register()</code> call that passes element options, or that sits in its
+  domain's folder</li>
+<li>a <code>register_database_model()</code> call</li>
+<li>a <code>Base*</code> name, such as <code>BaseAggregate</code></li>
+<li>a field declared with <code>String</code>, <code>Text</code>, <code>Integer</code>, <code>Float</code>, <code>Decimal</code>,
+  <code>Boolean</code>, <code>Date</code>, <code>DateTime</code>, <code>Status</code>, <code>List</code> or <code>Dict</code></li>
+</ul>
+<p>The command reads the source and imports none of it, so it runs on code that
+no longer loads.</p>
+<p><code>protean upgrade --check &lt;path&gt;</code> lists each old form with its fix and writes no
+file. With <code>--domain</code>, it also loads the domain and runs the readiness checks.
+The readiness checks report what needs attention when a domain moves to a newer
+Protean, with remediation.</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>upgrade<span class="w"> </span>src/
+protean<span class="w"> </span>upgrade<span class="w"> </span>--check<span class="w"> </span>src/
+protean<span class="w"> </span>upgrade<span class="w"> </span>--check<span class="w"> </span>.<span class="w"> </span>--domain<span class="o">=</span>my_app
+protean<span class="w"> </span>upgrade<span class="w"> </span>--check<span class="w"> </span>.<span class="w"> </span>--domain<span class="o">=</span>my_app<span class="w"> </span>--format<span class="o">=</span>json
+</code></pre></div>
+<h2 id="options">Options</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;path&gt;</code></td>
+<td>required</td>
+<td>Folder or <code>.py</code> file to rewrite or check</td>
+</tr>
+<tr>
+<td><code>--check</code></td>
+<td>off</td>
+<td>List the old forms and write no file</td>
+</tr>
+<tr>
+<td><code>--domain</code> / <code>-d</code></td>
+<td>none</td>
+<td>Path to the domain module (e.g. <code>my_app.domain</code>), to run the readiness checks too. Only with <code>--check</code></td>
+</tr>
+<tr>
+<td><code>--format</code> / <code>-f</code></td>
+<td><code>rich</code></td>
+<td>Output format: <code>rich</code> or <code>json</code>. Only with <code>--check</code></td>
+</tr>
+<tr>
+<td><code>--opportunities</code></td>
+<td>off</td>
+<td>Report shipped capability the domain still hand-rolls, instead of the readiness checks (see <a href="#opportunities-what-you-hand-roll-that-the-framework-now-ships">Opportunities</a>). Only with <code>--check</code> and <code>--domain</code></td>
+</tr>
+<tr>
+<td><code>--pinned-version</code></td>
+<td>installed Protean</td>
+<td>The version the domain is pinned to, for <code>--opportunities</code>. Only with <code>--check</code> and <code>--domain</code></td>
+</tr>
+</tbody>
+</table>
+<p>The readiness checks initialize the domain, so the schema check can read the
+configured databases. <code>--opportunities</code> skips that step. Its detectors only
+read your source, so the mode runs with the databases and brokers down.</p>
+<h2 id="what-the-rewrite-changes">What the rewrite changes</h2>
+<p>The rewrite turns each old form into a class statement, as
+<a href="../../../adr/0051-declare-an-element-with-a-class-statement/">ADR-0051</a>
+describes. The base of the element kind joins the class's bases, and the
+decorator's options become keywords of the class statement:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="nd">@shop</span><span class="o">.</span><span class="n">aggregate</span><span class="p">(</span><span class="n">stream_category</span><span class="o">=</span><span class="s2">"orders"</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">AuditMixin</span><span class="p">):</span>
+    <span class="k">pass</span>
+
+
+<span class="c1"># After</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">AuditMixin</span><span class="p">,</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">stream_category</span><span class="o">=</span><span class="s2">"orders"</span><span class="p">):</span>
+    <span class="k">pass</span>
+</code></pre></div>
+<ul>
+<li><strong>Decorators:</strong> each of the 18 element decorators becomes its base:
+  <code>@shop.event</code> becomes <code>Event</code>, <code>@shop.value_object</code> becomes <code>ValueObject</code>, and
+  so on. A class that already names the base, under its own name or an alias
+  such as <code>from protean import Aggregate as Agg</code>, or the matching <code>Base*</code> name,
+  lists it once.</li>
+<li><strong>Kind calls:</strong> a call such as <code>shop.aggregate(Cart, stream_category="carts")</code>
+  that is not a decorator changes the same way as <code>register()</code> with options.</li>
+<li><strong><code>register()</code> with options:</strong> the options move to the class statement of a
+  class in the same module. The command deletes the call when the class sits in
+  its domain's folder, and keeps <code>shop.register(Order)</code> outside every folder.
+  A decorator without options and one <code>register()</code> call with options merge
+  into one class statement.</li>
+<li><strong><code>register()</code> without options:</strong> inside the domain's folder the command
+  deletes the call when the class is declared in the same module. It also
+  deletes the call when an import names the class and the module that declares
+  the class sits in the same domain's folder. The command follows a name that
+  the imported module imports from another module.</li>
+<li><strong>Renamed options:</strong> <code>is_event_sourced=</code> becomes <code>event_sourced=</code>. When both
+  are given, <code>event_sourced=</code> wins.</li>
+<li><strong><code>Base*</code> names:</strong> each <code>Base*</code> name becomes the name <code>protean</code> exports, such
+  as <code>Aggregate</code> for <code>BaseAggregate</code>, in class headers and in every other use in
+  the module, such as <code>isinstance(message, Command)</code>. A use inside a function
+  that binds the old name, such as a parameter called <code>BaseAggregate</code>, stays as
+  it was. When a function around a use binds the new name, such as a parameter
+  called <code>Command</code>, the module imports the new name under the old one, as in
+  <code>from protean import Command as BaseCommand</code>, and keeps each use. It does the
+  same when the scope of the import, or a class inside that scope, binds the
+  old name a second time.</li>
+<li><strong>Imports:</strong> the added bases join the module's <code>from protean import ...</code> line,
+  or a new one. A new line goes before the first import outside the standard
+  library. With no such import, it follows the last import or the module
+  docstring, after a blank line. In a module with neither, it opens the module,
+  followed by the blank lines that ruff's formatter puts after an import. An
+  import of a <code>Base*</code> name from any <code>protean</code> submodule, such as
+  <code>protean.core.aggregate</code>, moves to <code>from protean import ...</code>. The command deletes a module-level <code>from</code>
+  import of the domain object when the module it names binds the domain with
+  <code>Domain(...)</code>, the rewrite removed the last use of the name, and the module's
+  <code>__all__</code> does not list it. An import of a name that the module re-exports
+  from another module stays.</li>
+<li><strong>The <code>ValueObject</code> field:</strong> in a module where the rewrite adds the
+  <code>ValueObject</code> base, an import of the <code>ValueObject</code> field from
+  <code>protean.fields</code> or <code>protean.fields.embedded</code> becomes an import of
+  <code>ValueObjectField</code>, so the name <code>ValueObject</code> stays free for the base.</li>
+</ul>
+<p>The command keeps every other line byte for byte, with these exceptions:</p>
+<ul>
+<li>It removes the blank lines before a deleted call when a blank line or the
+  end of the file follows the call.</li>
+<li>It writes <code>pass</code> in place of a deleted call that is the only statement in
+  its block, or that shares its line with other code.</li>
+<li>It writes the class name in place of a deleted call whose result the module
+  assigns to another name, such as <code>Order2 = shop.aggregate(Order)</code>.</li>
+<li>It puts blank lines before an added <code>register()</code> line: two at module level
+  and one in an indented block, such as a function body.</li>
+</ul>
+<h2 id="field-declarations">Field declarations</h2>
+<p>The field pass rewrites a call that a module imports from <code>protean.fields</code>,
+<code>protean.fields.basic</code>, <code>protean.fields.simple</code> or <code>protean.fields.containers</code>.
+It recognizes an alias and a call through the imported <code>protean.fields</code> module.
+A same-named class of your application does not match, and neither does a name
+that the class body binds again.</p>
+<p>The call must assign one name directly in a class body. The pass accepts an
+assignment, an annotated assignment, or a call used as the annotation:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+    <span class="n">count</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">tags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+</code></pre></div>
+<p>The annotation maps <code>String</code> and <code>Text</code> to <code>str</code>, <code>Integer</code> to <code>int</code>, <code>Float</code> to
+<code>float</code>, <code>Decimal</code> to <code>decimal.Decimal</code>, <code>Boolean</code> to <code>bool</code>, <code>Date</code> to
+<code>datetime.date</code>, and <code>DateTime</code> to <code>datetime.datetime</code>. <code>Status(E)</code> and an Enum
+passed to <code>choices=</code> use the Enum as the annotation. <code>List()</code> becomes
+<code>list[Any]</code>, and <code>Dict()</code> becomes <code>dict[str, Any] | list[Any]</code>. A typed <code>List</code>
+uses its item type. <code>List(content_type=dict)</code>, <code>List(content_type=Dict)</code>, and
+<code>List(content_type=Dict())</code> become <code>list[dict[str, Any]]</code>.</p>
+<p>A required field has no default. An optional scalar gets <code>| None</code> and a <code>None</code>
+default. An optional <code>List</code> or <code>Dict</code> gets a <code>list</code> or <code>dict</code> factory. A call
+with both <code>required=True</code> and a default keeps the default. A required text
+field with a <code>None</code> default gets <code>min_length=1</code>, so it keeps refusing <code>""</code>. A
+literal stays a value default. A mutable display, a lambda, a builtin type, a function or class
+in the module, and a recognized <code>datetime</code> or <code>uuid</code> callable become factories.
+A named default counts only when one unconditional module-level statement binds
+the name and no other module-level, class-body or <code>global</code> statement binds it.
+A named mutable display also needs every read of the name to be a <code>default=</code>.
+An Enum name and a named <code>indexes</code> value follow the same binding rule, and the
+class body must not bind the Enum name. A named <code>indexes</code> list or set also needs
+every read of the name to be an <code>indexes</code> value.
+A default that the source cannot sort stays unchanged, and the fix names both
+<code>default=</code> and <code>default_factory=</code>.</p>
+<p>Positional arguments become their parameter names. Other options keep their
+source order, and the default or factory comes last. A tuple of <code>choices</code>
+becomes a list. <code>pickled</code> on <code>List</code> goes away. <code>error_messages</code> renames <code>invalid</code>
+to <code>type</code> and <code>invalid_choice</code> to <code>choices</code>. An optional text field with no
+<code>min_length</code> gets <code>min_length=0</code> when its default is <code>""</code>, a module constant that holds <code>""</code>,
+or the <code>str</code> factory.</p>
+<p>The pass adds <code>field</code> from <code>protean.fields</code> only when a statement needs it. It
+reuses an existing import of the same function, including an alias. It removes
+each field-function import that has no use left and that <code>__all__</code> does not
+export. Standard types reuse
+the module's unconditional <code>datetime</code>, <code>decimal</code>, and <code>typing</code> bindings that no
+module-level or class-body name rebinds, or the pass adds the needed import. Comments and line endings outside a rewritten statement stay as
+they were.</p>
+<p><code>OLD_FIELD_FUNCTION</code> shows the exact new statement. The pass leaves the call
+unchanged and explains the manual fix in these cases:</p>
+<ul>
+<li>The call sits outside a class field statement, where it needs a shared field
+  type.</li>
+<li>The statement holds more than one field call.</li>
+<li>A conditional import binds the field function.</li>
+<li>The call unpacks arguments, passes too many positional arguments, repeats an
+  argument, or declares both <code>default=</code> and a non-<code>None</code> <code>default_factory=</code>.</li>
+<li>The call uses <code>identifier</code>, <code>auto_now</code>, <code>auto_now_add</code>, or <code>referenced_as</code>.</li>
+<li>The call uses an option that <code>field()</code> does not declare, or its <code>required</code>
+  value is not one of the constants <code>True</code>, <code>False</code> and <code>None</code>.</li>
+<li>A <code>List</code> call declares <code>Status</code> as its item type. The call needs a shared
+  field type.</li>
+<li>Another item type has options or has no supported annotation. A value
+  object, an association, a custom field, or <code>List(content_type=list)</code> needs a
+  shared field type.</li>
+<li>A <code>Dict</code> call declares <code>value_type</code>. Choose <code>dict[str, Any]</code> or a shared
+  value-object type by hand.</li>
+<li>The source cannot resolve an Enum or sort a default.</li>
+<li>A required <code>String</code> or <code>Text</code> has the default <code>""</code>, which the old field
+  refuses. Remove <code>default=</code> or <code>required=True</code>.</li>
+<li><code>error_messages</code> is not a readable dictionary with string-literal keys, or a
+  key has no check on the rewritten field.</li>
+<li>A <code>String</code> or <code>Text</code> without a maximum has <code>unique=True</code>, appears in an
+  <code>Index</code>, or has an <code>indexes</code> value the pass cannot read. Add
+  <code>field(max_length=..., unique=True)</code> after choosing the length.</li>
+<li>Another class-body or module-level binding already owns the name the new
+  statement would need for <code>field()</code>.</li>
+<li>The class or module rebinds a builtin name that the new statement needs, such
+  as <code>str</code> or <code>list</code>.</li>
+</ul>
+<h2 id="where-each-class-gets-its-domain">Where each class gets its domain</h2>
+<p>A decorated class states its domain only where the folder rule cannot give one:</p>
+<table>
+<thead>
+<tr>
+<th>The module</th>
+<th>The rewritten decorated class</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sits in the folder of the domain the decorator names</td>
+<td>States no domain</td>
+</tr>
+<tr>
+<td>Sits outside every domain folder</td>
+<td>States <code>domain=shop</code></td>
+</tr>
+<tr>
+<td>Names a domain that any module calls <code>init(traverse=False)</code> on</td>
+<td>States <code>domain=shop</code></td>
+</tr>
+<tr>
+<td>Uses a receiver the source does not trace to a domain file, such as a <code>test_domain</code> fixture</td>
+<td>States no domain, and <code>test_domain.register(Order)</code> follows the class</td>
+</tr>
+</tbody>
+</table>
+<p>A <code>shop.aggregate(Order)</code> call that is not a decorator keeps a call in the two
+rows that give <code>domain=shop</code>. The class gets the <code>Aggregate</code> base and states
+no domain. The call becomes <code>shop.register(Order)</code> in its place. A call on a <code>test_domain</code> fixture becomes
+<code>test_domain.register(Order)</code> in the same way.</p>
+<p>The command finds the domain files under the project root. The project root is
+the nearest folder at or above <code>&lt;path&gt;</code> that holds <code>pyproject.toml</code>. A domain
+file binds a call of <code>Domain</code> at module level, where a module-level import
+binds <code>Domain</code> to Protean's class, as <code>from protean import Domain</code> or
+<code>import protean</code> does. A domain's folder is the folder of
+its domain file, with the subfolders that <code>domain.init()</code> reads. A subfolder
+that holds <code>domain.toml</code>, <code>.domain.toml</code> or <code>pyproject.toml</code> starts another
+domain's folder. An import such as <code>from shop.domain import shop</code> resolves
+against the project root and its <code>src/</code> folder, to a module file or a
+package's <code>__init__.py</code>. The command follows a name that a module imports from
+another module and binds again, such as <code>shop</code> in <code>from shop.core import shop</code>.
+With no <code>pyproject.toml</code> at or above <code>&lt;path&gt;</code>, the folder of <code>&lt;path&gt;</code> is the
+project root.</p>
+<p>A call or decorator on a receiver that traces to no domain file is an old form
+only when the receiver can still name a domain. A name that <code>import x</code> binds
+cannot, as in <code>atexit.register(Cleanup)</code>. A name that a module-level statement
+such as <code>bus = Bus()</code> binds can only when one of its words is <code>domain</code>. A word
+is a letter followed by lowercase letters and digits, so <code>test_domain</code> and
+<code>shopDomain</code> hold the word and <code>DOMAIN</code> does not. The
+same rule holds for a name that a <code>from</code> import brings from a project module
+that binds it that way, for a dotted name, and for another expression such as
+<code>get_domain()</code>. A function argument such as a <code>test_domain</code> fixture can name a
+domain.</p>
+<h2 id="forms-the-rewrite-leaves-unchanged">Forms the rewrite leaves unchanged</h2>
+<p>The command lists each of these forms with the reason, and leaves the source as
+it was:</p>
+<ul>
+<li>A class that gets options from more than one statement, such as a decorator
+  with options and a <code>register()</code> call with options.</li>
+<li>A class that two statements each give an element kind, such as a decorator
+  and a <code>shop.entity(Order)</code> call.</li>
+<li>A decorator or call that passes an argument by position, or unpacks its
+  arguments with <code>*</code> or <code>**</code>.</li>
+<li>A <code>register()</code> call with options, or a call such as <code>shop.aggregate(Order)</code>,
+  on a class declared in another module.</li>
+<li>A call whose options name a value that the class statement cannot read, such
+  as a name the module binds after the class, or a name local to the function
+  that holds the call.</li>
+<li>A class under a <code>test_domain</code> fixture decorator whose <code>abstract</code> option is
+  not a constant, such as <code>abstract=flag</code>. With a true constant such as
+  <code>abstract=True</code>, the command adds no <code>register()</code> line, since <code>register()</code>
+  refuses an abstract class.</li>
+<li>A <code>register()</code> call in a domain's folder on a class whose class statement the
+  command cannot find under the project root.</li>
+<li>A class in a module that binds the name of the added base, such as
+  <code>Aggregate</code>, to a class other than Protean's.</li>
+<li>A decorator, or a <code>register()</code> call, that names a domain other than the one
+  whose folder holds the module.</li>
+<li>The classes of a folder where more than one domain file does not call
+  <code>init(traverse=False)</code>.</li>
+<li>The classes of a <code>Domain(...)</code> whose <code>root_path</code> is set to a value other
+  than <code>__file__</code> or <code>None</code>.</li>
+<li>A class declared inside a function in a domain's folder, whether a
+  decorator, a <code>register()</code> call or a call such as <code>shop.aggregate(Order)</code>
+  names it. A call inside a function in that folder on a class the module
+  does not declare is left too.</li>
+<li>A <code>Base*</code> name reached through an attribute, such as
+  <code>protean.core.aggregate.BaseAggregate</code>.</li>
+<li>A file that Python cannot parse.</li>
+<li>A file or folder that the command cannot read.</li>
+<li>The forms of a file whose rewritten text Python could not parse. The command
+  checks each rewritten file before it writes it.</li>
+</ul>
+<h2 id="files-the-command-reads">Files the command reads</h2>
+<p>The command reads the <code>.py</code> files under <code>&lt;path&gt;</code>. It skips the folders that
+<code>domain.init()</code> skips: <code>__pycache__</code>, a dot folder such as <code>.venv</code>, a folder
+that holds <code>pyvenv.cfg</code>, <code>alembic.ini</code> or <code>script.py.mako</code>, and a symlinked
+folder. It also skips <code>site-packages</code>
+and a symlinked file.</p>
+<h2 id="output">Output</h2>
+<p><code>protean upgrade &lt;path&gt;</code> prints one <code>rewrote &lt;file&gt;</code> line for each file it
+changes. It then prints one line for each form it leaves unchanged, and a
+count:</p>
+<div class="highlight"><pre><span></span><code>rewrote shop/orders.py
+rewrote shop/payments.py
+shop/refunds.py:6: OLD_DECORATOR Left unchanged: the call passes an argument by position or unpacks its arguments with `*` or `**`. Write each option as a keyword on the class statement of Refund.
+2 file(s) rewritten, 1 form(s) left unchanged
+</code></pre></div>
+<p>Behaviour findings follow the left-unchanged lines and precede the summary. The
+summary counts only forms left unchanged. A behaviour finding does not change
+the rewrite's exit code.</p>
+<p><code>protean upgrade --check &lt;path&gt;</code> prints one <code>&lt;file&gt;:&lt;line&gt;: &lt;CODE&gt; &lt;fix&gt;</code> line
+for each old form, then <code>&lt;n&gt; old form(s) found</code> or <code>No old forms found.</code>. A
+<code>SYNTAX_ERROR</code> line carries the parser's message in place of the fix. An
+<code>UNREADABLE_PATH</code> line carries the operating system's message, and the line of
+a folder gives the folder with no line number. The count includes each
+<code>SYNTAX_ERROR</code> and <code>UNREADABLE_PATH</code> line. With
+<code>--domain</code>, the report of the readiness checks follows. A line never wraps,
+and a fix that spans lines prints on one line. Under <code>--format json</code>, each old
+form is an entry with <code>level</code> set to <code>warning</code>, <code>element</code> set to
+<code>&lt;file&gt;:&lt;line&gt;</code>, the old text in <code>detail</code> and the fix in <code>remediation</code>. A
+<code>SYNTAX_ERROR</code> entry holds the parser's message in <code>detail</code>, and an
+<code>UNREADABLE_PATH</code> entry holds the operating system's message. The readiness
+findings follow in the same list. Each behaviour entry follows the
+<code>OLD_FIELD_FUNCTION</code> entry of its statement. The text count excludes behaviour
+findings, and the JSON list includes them with <code>level</code> set to <code>warning</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Behaviour code</th>
+<th>Title</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FIELD_LENGTH_LIMIT_DROPPED</code></td>
+<td>String field loses the limit of 255 characters</td>
+<td>Add <code>field(max_length=...)</code> to keep a limit. The stored column keeps 255 until a migration widens it.</td>
+</tr>
+<tr>
+<td><code>FIELD_REFUSES_EMPTY</code></td>
+<td>Field now refuses an empty value</td>
+<td>Add <code>field(min_length=0)</code> for a field, or use a shared field type with <code>min_length=0</code> for an item. The finding names every empty value that the rewritten field newly refuses.</td>
+</tr>
+<tr>
+<td><code>FIELD_HOLDS_ENUM_MEMBER</code></td>
+<td>Field now holds the Enum member</td>
+<td>Review the member default and each length or sanitize option that the rewrite drops.</td>
+</tr>
+</tbody>
+</table>
+<p>When the domain given with <code>--domain</code> fails to load, to initialize or to run
+its checks and the tree holds an old form or a file that does not read or
+parse, the command prints those lines and a note on stderr, and exits <code>1</code>. An
+old form, or a file Python cannot read or parse, can be the reason the domain
+fails to load.</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Title</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OLD_DECORATOR</code></td>
+<td>Element declared with a removed decorator</td>
+</tr>
+<tr>
+<td><code>OLD_KIND_CALL</code></td>
+<td>Element registered by calling a removed decorator method</td>
+</tr>
+<tr>
+<td><code>OLD_BASE_NAME</code></td>
+<td>Removed <code>Base*</code> name in use</td>
+</tr>
+<tr>
+<td><code>OLD_REGISTER_OPTIONS</code></td>
+<td>Element options passed to <code>register()</code></td>
+</tr>
+<tr>
+<td><code>OLD_REGISTER_IN_FOLDER</code></td>
+<td>Element registered with <code>register()</code> inside its domain's folder</td>
+</tr>
+<tr>
+<td><code>OLD_REGISTER_DATABASE_MODEL</code></td>
+<td>Database model registered with the removed <code>register_database_model()</code></td>
+</tr>
+<tr>
+<td><code>OLD_FIELD_FUNCTION</code></td>
+<td>Field declared with a legacy field function</td>
+</tr>
+<tr>
+<td><code>FIELD_LENGTH_LIMIT_DROPPED</code></td>
+<td>String field loses the limit of 255 characters</td>
+</tr>
+<tr>
+<td><code>FIELD_REFUSES_EMPTY</code></td>
+<td>Field now refuses an empty value</td>
+</tr>
+<tr>
+<td><code>FIELD_HOLDS_ENUM_MEMBER</code></td>
+<td>Field now holds the Enum member</td>
+</tr>
+<tr>
+<td><code>SYNTAX_ERROR</code></td>
+<td>File that Python cannot parse</td>
+</tr>
+<tr>
+<td><code>UNREADABLE_PATH</code></td>
+<td>File or folder that the command cannot read</td>
+</tr>
+</tbody>
+</table>
+<h2 id="exit-codes">Exit codes</h2>
+<table>
+<thead>
+<tr>
+<th>Exit code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0</code></td>
+<td>Nothing left to change: no old form, no form left unchanged, and only advisory (<code>info</code>) readiness findings.</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td>An old form under <code>--check</code>, a form the rewrite left unchanged, a <code>SYNTAX_ERROR</code> or <code>UNREADABLE_PATH</code> line, or a <code>warning</code> readiness finding, including <code>CHECK_FAILED</code>.</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td>A usage or environment error: a missing path, a path that is neither a folder nor a <code>.py</code> file, an option outside its mode, a bad <code>--format</code>, a bad <code>--pinned-version</code>, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form and every file reads and parses. A check that fails on its own reports <code>CHECK_FAILED</code> and exits <code>1</code>. The message goes to stderr, and stdout stays empty, including under <code>--format json</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Behaviour findings do not add to either old-form count and do not change the
+exit code by themselves.</p>
+<p><code>--format json</code> prints the findings as a plain JSON list. It does not use the
+<a href="../conventions/#the-result-envelope">result envelope</a>.</p>
+<h2 id="readiness-checks">Readiness checks</h2>
+<p>The readiness checks run under <code>--check</code> with <code>--domain</code>. They add up across
+releases, so the table spans 0.16 and 0.17, and each row names the release of
+its change. The checks write nothing: the command prints schema changes as SQL
+for you to review and run.</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Level</th>
+<th>Surface</th>
+<th>What it reports</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POOL_DEFAULTS_CHANGED</code></td>
+<td>warning</td>
+<td>Config</td>
+<td>A PostgreSQL or MSSQL database with <code>pool_size</code> unset. 0.16 raised the SQLAlchemy pool defaults to <code>pool_size=5</code>, <code>max_overflow=10</code>.</td>
+</tr>
+<tr>
+<td><code>HEALTH_PORT_BIND</code></td>
+<td>info</td>
+<td>Config</td>
+<td><code>protean server</code> runs a health-check server on port 8080; 0.17 changed its default bind host to loopback (<code>127.0.0.1</code>), so probes are no longer reachable off-host unless you set <code>host = "0.0.0.0"</code>.</td>
+</tr>
+<tr>
+<td><code>ELASTICSEARCH_SERVER_V8</code></td>
+<td>warning</td>
+<td>Infra</td>
+<td>An Elasticsearch provider; installs now default to the v8 client, which requires an Elasticsearch 8.x server.</td>
+</tr>
+<tr>
+<td><code>OUTBOX_NEEDS_ALTER</code></td>
+<td>warning</td>
+<td>Schema</td>
+<td>A live <code>outbox</code> table outside SQLite with a bounded column that is not a string, has no length or is longer than its bound; emits the exact backend <code>ALTER</code> to apply the new <code>VARCHAR(N)</code> bounds.</td>
+</tr>
+<tr>
+<td><code>NESTED_UNIT_OF_WORK</code></td>
+<td>warning</td>
+<td>Source</td>
+<td>A <code>with UnitOfWork()</code> block opened inside another. After ADR-0027 it joins the outer transaction with no savepoints, so a nested rollback dooms the whole thing.</td>
+</tr>
+<tr>
+<td><code>UNIT_OF_WORK_NESTING_REVIEW</code></td>
+<td>info</td>
+<td>Source</td>
+<td>No lexical nesting found, but nesting through a call cannot be seen statically. Reports how many blocks are worth walking.</td>
+</tr>
+<tr>
+<td><code>IO_INSIDE_UNIT_OF_WORK</code></td>
+<td>warning</td>
+<td>Source</td>
+<td>An HTTP call, broker publish or email send inside a <code>with UnitOfWork()</code> block, which now holds database locks for the length of the call.</td>
+</tr>
+<tr>
+<td><code>OUTBOX_TARGET_BROKER_NULLABLE</code></td>
+<td>warning</td>
+<td>Schema</td>
+<td>A live <code>outbox</code> table outside SQLite whose <code>target_broker</code> still allows NULL. Emits the backfill plus the <code>SET NOT NULL</code> for your dialect. Shipped in 0.16.2; reaches <code>main</code> in 0.17.</td>
+</tr>
+<tr>
+<td><code>OUTBOX_UNIQUE_INDEX_LEGACY</code></td>
+<td>warning</td>
+<td>Schema</td>
+<td>A live <code>outbox</code> table still carrying the <code>message_id</code>-only unique index. Emits the swap to the composite <code>(message_id, target_broker)</code> index that the dual-write idempotency guard depends on.</td>
+</tr>
+<tr>
+<td><code>CHECK_FAILED</code></td>
+<td>warning</td>
+<td>—</td>
+<td>A check could not complete (e.g. the database was unreachable); the report may be incomplete for that area.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="what-the-source-checks-cover">What the source checks cover</h3>
+<p><code>NESTED_UNIT_OF_WORK</code>, <code>UNIT_OF_WORK_NESTING_REVIEW</code> and <code>IO_INSIDE_UNIT_OF_WORK</code>
+read <code>with UnitOfWork():</code> and <code>async with UnitOfWork():</code> blocks, where the
+statement calls <code>UnitOfWork</code> by that name. A Unit of Work opened any other way
+is not seen: through an alias (<code>from protean import UnitOfWork as U</code>), through a
+variable (<code>uow = UnitOfWork()</code> and then <code>with uow:</code>), or with <code>uow.start()</code>. The
+scan reads the modules in the folders that <code>Domain.init()</code> traverses, at every
+depth.</p>
+<p>A clean report leaves three gaps:</p>
+<ul>
+<li><strong>The Unit of Work the framework opens for you.</strong> A <code>@handle</code> method (event
+  handlers, command handlers, projectors and process managers) and a
+  <code>@use_case</code> method run inside a Unit of Work that no <code>with</code> statement shows.
+  The scan cannot see it. An explicit <code>with UnitOfWork()</code> block inside one of
+  these methods is still scanned, and I/O inside it is reported. The block is
+  nested inside the framework's Unit of Work, though, and <code>NESTED_UNIT_OF_WORK</code>
+  does not report that. <code>protean check</code> has no nesting rule, so neither tool
+  reports this case. Search your handler and <code>@use_case</code> methods for
+  <code>UnitOfWork</code> by hand.</li>
+<li><strong>I/O in a method body with no explicit block.</strong> For <code>@handle</code> methods, run
+  <code>protean check</code>. It reports a method that calls out after its first
+  <code>repository_for(...)</code> as
+  <a href="../../fitness-functions/#handler-persists-and-calls-out"><code>HANDLER_PERSISTS_AND_CALLS_OUT</code></a>,
+  at <code>info</code> level. An <code>info</code> finding does not change the exit code unless you
+  set <code>[lint].level = "info"</code> (see <a href="../check/#exit-codes"><code>protean check</code></a>).
+  <code>protean check</code> does not read <code>@use_case</code> methods, so review those by hand.</li>
+<li><strong>I/O the rules do not recognise.</strong> Both tools count a call as I/O in two
+  cases. An HTTP verb (<code>get</code>, <code>post</code>, <code>send</code> and the like) counts when it is
+  called on <code>httpx</code>, <code>requests</code>, <code>urllib</code>, <code>urllib3</code>, <code>aiohttp</code> or <code>smtplib</code>, or
+  on a name imported from one of them. A call named <code>publish</code>, <code>send_email</code>,
+  <code>sendmail</code>, <code>send_message</code> or <code>urlopen</code> also counts. <code>upgrade --check</code> counts it
+  on any receiver. <code>protean check</code> counts it only when the call resolves to an
+  imported name. It therefore misses a call on an object held on <code>self</code> or in a
+  local variable. A method with another name on an injected port or adapter
+  (<code>self.gateway.charge()</code>) is not flagged, and neither is a call into a client
+  library outside that list, such as <code>stripe</code> or <code>boto3</code>.</li>
+</ul>
+<h2 id="generated-sql">Generated SQL</h2>
+<p>For <code>OUTBOX_NEEDS_ALTER</code>, the command introspects the live table and emits the
+<code>ALTER</code> tailored to the connected database, for example on PostgreSQL:</p>
+<div class="highlight"><pre><span></span><code><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">outbox</span>
+<span class="w">  </span><span class="k">ALTER</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">message_id</span><span class="w"> </span><span class="k">TYPE</span><span class="w"> </span><span class="nb">varchar</span><span class="p">(</span><span class="mi">255</span><span class="p">),</span>
+<span class="w">  </span><span class="k">ALTER</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">status</span><span class="w"> </span><span class="k">TYPE</span><span class="w"> </span><span class="nb">varchar</span><span class="p">(</span><span class="mi">32</span><span class="p">),</span>
+<span class="w">  </span><span class="p">...</span>
+</code></pre></div>
+<p>Review the output, confirm no existing value exceeds the new bounds, then run it.
+Protean never applies the migration for you: schema changes are an
+adapter/operator concern (see <a href="../../../adr/0004-release-workflow-and-breaking-change-policy/">ADR-0004</a>).</p>
+<p>See the <a href="../../migration/v0-16/">v0.16 migration guide</a> for the full upgrade notes.</p>
+<h2 id="opportunities-what-you-hand-roll-that-the-framework-now-ships">Opportunities: what you hand-roll that the framework now ships</h2>
+<p>The checks above report what needs attention when you move <em>up</em> a release.
+<code>--opportunities</code> reports the other direction: capability the framework has
+already shipped that your domain still appears to hand-roll. A codebase written
+against an older Protean keeps its hand-rolled queue table, its custom
+middleware, its raw SQL, long after the framework caught up, because nobody goes
+back to re-check. This mode names those spots.</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>upgrade<span class="w"> </span>--check<span class="w"> </span>.<span class="w"> </span>--opportunities<span class="w"> </span>--domain<span class="o">=</span>my_app
+protean<span class="w"> </span>upgrade<span class="w"> </span>--check<span class="w"> </span>.<span class="w"> </span>--opportunities<span class="w"> </span>--domain<span class="o">=</span>my_app<span class="w"> </span>--pinned-version<span class="o">=</span><span class="m">0</span>.15
+protean<span class="w"> </span>upgrade<span class="w"> </span>--check<span class="w"> </span>.<span class="w"> </span>--opportunities<span class="w"> </span>--domain<span class="o">=</span>my_app<span class="w"> </span>--format<span class="o">=</span>json
+</code></pre></div>
+<p>Every detector is <strong>deterministic</strong>, so it gives the same findings every run.
+It reads your source and matches on its structure: imports, call shapes, and
+the literal choices in a field. The raw-SQL detector is import-gated: <code>text</code> is
+matched only when it comes from <code>sqlalchemy</code>. The middleware detector matches a
+<code>BaseHTTPMiddleware</code> subclass or a <code>dispatch</code> method. It also matches an
+<code>add_middleware</code> call that names something outside the framework's own
+middlewares and the standard Starlette and FastAPI ones. The queue-status
+detector reads a call assigned to <code>state</code> or to a name that holds <code>status</code>, such
+as <code>order_status</code>, and needs at least two queue-vocabulary choices before it
+fires. Detector findings are advisory
+(<code>info</code>) and do not change the exit code. The one exception is <code>CHECK_FAILED</code>:
+if a detector cannot complete, that is a <code>warning</code>, and any warning exits <code>1</code>.</p>
+<h3 id="the-pinned-version">The pinned version</h3>
+<p>Each detector declares the release its capability arrived in. A finding is
+reported only when that release is at or below the <em>pinned</em> version, i.e. you
+already have the capability installed but still hand-roll it. The pinned version
+defaults to the installed Protean. <code>--pinned-version</code> overrides it, so you can
+ask "what has arrived since the release this code was written against". Pinning
+below a capability's release suppresses that capability's finding, because you do
+not own it yet.</p>
+<p><code>--pinned-version</code> takes <code>MAJOR.MINOR</code> with an optional patch and an optional
+release tag: <code>0.16</code>, <code>0.16.3</code>, <code>0.16.0rc1</code>, <code>0.16.0.dev1</code>. Anything else exits
+<code>2</code>, so a typo does not silently read as some other version.</p>
+<h3 id="detectors">Detectors</h3>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Level</th>
+<th>Capability (release)</th>
+<th>What it finds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OPPORTUNITY_QUERY_API</code></td>
+<td>info</td>
+<td>Query API (0.16.0)</td>
+<td>Raw <code>sqlalchemy.text(...)</code> SQL sites. The query API (<code>Q(field__isnull=)</code>, <code>F()</code>, <code>QuerySet.count()</code>, <code>.only()</code>, <code>.all(with_total=False)</code>, dispatched through <code>@domain.query_handler</code> and <code>domain.dispatch()</code>) covers most of what raw SQL is reached for. The <code>text</code> name is import-gated to <code>sqlalchemy</code>, so an unrelated <code>text(</code> call is not flagged.</td>
+</tr>
+<tr>
+<td><code>OPPORTUNITY_DOMAIN_CONTEXT_MIDDLEWARE</code></td>
+<td>info</td>
+<td><code>DomainContextMiddleware</code> (0.15.0)</td>
+<td>A custom ASGI middleware: a <code>BaseHTTPMiddleware</code> subclass, a class with <code>async def dispatch(self, request, call_next)</code>, or an <code>app.add_middleware(...)</code> of a class the framework does not ship. <code>DomainContextMiddleware</code> wires domain context plus correlation-id propagation, and registering it (or a standard Starlette/FastAPI middleware like <code>CORSMiddleware</code> or <code>GZipMiddleware</code>) is not flagged.</td>
+</tr>
+<tr>
+<td><code>OPPORTUNITY_OUTBOX</code></td>
+<td>info</td>
+<td>Outbox (0.14.0)</td>
+<td>A status/state field whose choices cycle through queue states (pending / processing / done / failed). That is usually a hand-rolled work queue the outbox (retry, backoff, DLQ) now covers. The match needs a queue-like choice set, so a plain <code>status</code> with business choices does not fire.</td>
+</tr>
+<tr>
+<td><code>SANITIZE_DEFAULT_CHANGED</code></td>
+<td>info</td>
+<td>Sanitize default flip (0.18.0)</td>
+<td>A <code>String</code>/<code>Text</code> field that leaves <code>sanitize</code> unset, either by not passing it or by passing <code>None</code>, and therefore relied on the pre-0.18 default of <code>sanitize=True</code>. Every site is listed by <code>module:line</code> so the finding works as a migration checklist. Not flagged: a field that declares <code>sanitize</code> by keyword or positionally (<code>Text(True)</code>), a field with a real <code>choices=</code> value (never sanitized), a container content spec (<code>List(String(...))</code>, never sanitized), a <code>String</code>/<code>Text</code> that is not Protean's, and a field whose arguments hide behind a splat (<code>String(**opts)</code>). The whole finding is suppressed when the domain sets <code>[field_defaults] sanitize = true</code>, which opts every unset field back into the old behaviour. See <a href="../../migration/v0-18/#string-and-text-no-longer-sanitize-by-default">the migration guide</a>.</td>
+</tr>
+<tr>
+<td><code>CHECK_FAILED</code></td>
+<td>warning</td>
+<td>n/a</td>
+<td>A detector could not complete; the report may be incomplete for that area.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="where-the-line-is">Where the line is</h3>
+<p>This mode ships only deterministic detectors, so the report gives the same
+verdict every run. Most of them report a capability the domain hand-rolls that
+the framework now ships. <code>SANITIZE_DEFAULT_CHANGED</code> is the exception: it reports
+a behaviour change, the 0.18.0 sanitize-default flip, whose effect is silent at
+runtime. It works the same way, a deterministic source scan gated on the
+release. Protean's open-source release leaves out advice that needs judgment
+("this orchestration is really a process manager"). Under the open-core model,
+that advice belongs to the commercial Domain Assessment, whose findings are
+not deterministic.</p>
+<div class="admonition warning">
+<p class="admonition-title">A warning exit is easier to hit from 0.17</p>
+<p><code>NESTED_UNIT_OF_WORK</code> and <code>IO_INSIDE_UNIT_OF_WORK</code> are both warnings, and
+both read your source rather than your config. A domain that exited <code>0</code> on
+0.16 can exit non-zero on 0.17 with nothing changed. On 0.17 and 0.18 a
+warning exits <code>2</code>. From 0.19 a warning exits <code>1</code> and a failed run exits
+<code>2</code>. See <a href="../../migration/v0-19/#upgrade-check-exits-1-for-warnings-and-2-for-errors"><code>upgrade --check</code> exits 1 for warnings and 2 for errors</a>.
+See <a href="../../migration/v0-17/#the-unit-of-work-is-a-real-transaction">the 0.17 migration guide</a>
+for what the two findings mean.</p>
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../verify/" class="md-footer__link md-footer__link--prev" aria-label="Previous: protean verify">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                protean verify
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../project/" class="md-footer__link md-footer__link--next" aria-label="Next: Project Commands">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Project Commands
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2019 - 2026 Subhash Bhushan
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["content.code.annotate", "content.code.copy", "content.code.select", "content.tabs.link", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.instant", "navigation.instant.prefetch", "navigation.instant.progress", "navigation.path", "navigation.prune", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.suggest", "toc.follow"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../../javascripts/app-resume.js"></script>
+      
+    
+  </body>
+</html>

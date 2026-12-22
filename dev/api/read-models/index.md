@@ -1,0 +1,276 @@
+# Read Models
+
+Projections are read-optimized views. Projectors maintain them by reacting to domain events. Together, projections and projectors form the read side of CQRS.
+
+**Guides:** [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md)
+
+______________________________________________________________________
+
+## Projection
+
+```
+Projection(*args: Any, **kwargs: Any)
+```
+
+Bases: `Element`, `BaseModel`, `OptionsMixin`
+
+Base class for projections, read-optimized views that projectors update from events.
+
+Projections are mutable. Two projections are equal when their identifiers are equal. They accept basic field types and `ValueObject` fields. `Reference`, `HasOne` and `HasMany` fields are not allowed. Every projection must have exactly one field marked `identifier=True`. Each attribute of a `ValueObject` field can be queried on its own. See the Projections guide for storage and querying.
+
+**Meta Options**
+
+| Option                 | Type             | Default                  | Description                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------------- | ---------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `abstract`             | `bool`           | `False`                  | The class is a base for other projections. It needs no identifier and cannot be instantiated.                                                                                                                                                                                                                                                                                                                                             |
+| `cache`                | `str`            | `None`                   | The cache that stores the projection, by its name in the cache config. When set, it replaces `database`.                                                                                                                                                                                                                                                                                                                                  |
+| `externally_populated` | `bool`           | `False`                  | A subscriber or event handler fills the projection, instead of a `@projector` in this domain. Turns off the `PROJECTION_WITHOUT_PROJECTOR` check.                                                                                                                                                                                                                                                                                         |
+| `indexes`              | `tuple`          | `()`                     | `Index` declarations for the persistence layer. A raw SQL index from `Index.from_sql` raises `IncorrectUsageError`, because it belongs in a database model's `indexes`.                                                                                                                                                                                                                                                                   |
+| `order_by`             | `tuple`          | `()`                     | The default sort of the projection's queries: field names or attribute names, each with an optional leading `-` for descending order. A query with no `order_by()` call sorts by it, and an `order_by()` call with at least one field replaces it. `Domain.init()` raises `IncorrectUsageError` for a value that is not a tuple or list, for a name that is neither a field nor an attribute, and for a value object, list or dict field. |
+| `database`             | `str`            | `"default"`              | The `[databases.*]` entry that persists the projection.                                                                                                                                                                                                                                                                                                                                                                                   |
+| `schema_name`          | `str`            | Class name in snake case | The table or collection name Protean derives and stores on `meta_`. A database model's `schema_name` sets the table name, and passing `schema_name` here raises `ConfigurationError`.                                                                                                                                                                                                                                                     |
+| `limit`                | `int`            | `100`                    | The most results a query returns when it sets no limit of its own.                                                                                                                                                                                                                                                                                                                                                                        |
+| `suppress_checks`      | `tuple` of `str` | `()`                     | Diagnostic codes that `protean check` does not report for this projection.                                                                                                                                                                                                                                                                                                                                                                |
+
+| PARAMETER  | DESCRIPTION                                                                             |
+| ---------- | --------------------------------------------------------------------------------------- |
+| `*args`    | Not accepted. A positional argument raises TypeError. **TYPE:** `Any` **DEFAULT:** `()` |
+| `**kwargs` | Field values for the projection. **TYPE:** `Any` **DEFAULT:** `{}`                      |
+
+| RAISES            | DESCRIPTION                                                       |
+| ----------------- | ----------------------------------------------------------------- |
+| `TypeError`       | A positional argument is passed.                                  |
+| `ValidationError` | A field value fails validation, or a required field has no value. |
+
+Example::
+
+```
+@domain.projection
+class OrderSummary(BaseProjection):
+    order_id = Identifier(identifier=True)
+    customer_name = String(max_length=100)
+    total_amount = Float()
+    status = String(max_length=20)
+    shipping_address = ValueObject(Address)
+```
+
+Source code in `src/protean/core/projection.py`
+
+```
+def __init__(self, *args: Any, **kwargs: Any) -> None:
+    if args:
+        _refuse_positional(type(self))
+    # Check ``abstract`` before Pydantic validates. An abstract class can
+    # lack fields, and Pydantic would then raise a misleading error.
+    if self.meta_.abstract is True:
+        raise NotSupportedError(
+            f"{self.__class__.__name__} class has been marked abstract"
+            f" and cannot be instantiated"
+        )
+
+    if not is_rebuilding():
+        refuse_init_false(type(self), kwargs)
+        # A load keeps the stored values, so a value stored before the
+        # field existed leaves the field unset.
+        fill_time_roles(type(self), kwargs)
+
+    # Protean generates shadow fields such as ``address_street``. They and
+    # the ``ValueObject`` values must not reach Pydantic's ``__init__``,
+    # because ``extra="forbid"`` rejects them.
+    projection_cls = type(self)
+    values = _split_init_values(
+        kwargs,
+        _vo_shadow_field_names(projection_cls),
+        lambda name: self._is_vo_descriptor(projection_cls, name),
+    )
+
+    stack: list[dict[str, Any]] = getattr(_projection_init_context, "stack", [])
+    depth_before_init = len(stack)
+    stack.append(
+        {
+            "descriptor_kwargs": values.descriptor_kwargs,
+            "shadow_kwargs": values.shadow_kwargs,
+        }
+    )
+    _projection_init_context.stack = stack
+
+    # Raise the Pydantic errors and the missing required value objects
+    # together.
+    collected_errors: dict[str, list[str]] = {}
+    collected_codes: list[str] = []
+
+    try:
+        super().__init__(**values.kwargs)
+    except PydanticValidationError as e:
+        collected_errors, collected_codes = pydantic_errors_and_codes(e, type(self))
+    finally:
+        # ``model_post_init`` pops this call's entry on a successful init.
+        # When Pydantic validation raises before it runs, the entry is left
+        # behind. Truncate to the pre-push depth so this call's entry is
+        # balanced, without popping a parent's entry or double-popping one
+        # ``model_post_init`` already removed.
+        del stack[depth_before_init:]
+
+    _add_missing_required_errors(
+        projection_cls,
+        values.descriptor_kwargs,
+        values.shadow_kwargs,
+        collected_errors,
+    )
+
+    if collected_errors:
+        raise ValidationError(collected_errors, codes=collected_codes)
+```
+
+### state\_
+
+```
+state_: _EntityState
+```
+
+Return the projection's lifecycle state.
+
+### \_\_validate_for_basic_field_types
+
+```
+__validate_for_basic_field_types() -> None
+```
+
+Raise `IncorrectUsageError` for a `Reference`, `HasOne` or `HasMany` field.
+
+A `ValueObject` field is allowed, because its shadow fields store it flat.
+
+Source code in `src/protean/core/projection.py`
+
+```
+@classmethod
+def __validate_for_basic_field_types(cls) -> None:
+    """Raise ``IncorrectUsageError`` for a ``Reference``, ``HasOne`` or ``HasMany`` field.
+
+    A ``ValueObject`` field is allowed, because its shadow fields store it flat.
+    """
+    for field_name, field_obj in vars(cls).items():
+        refuse_association_field(
+            cls.__name__, cls.element_type, field_name, field_obj
+        )
+```
+
+### from_dict
+
+```
+from_dict(data: dict[str, Any]) -> Self
+```
+
+Build an instance from `data` through the constructor, in create mode.
+
+Every field check and default fill runs as in the constructor. Each dict on a value object field, or in a list, set or dict of value objects, is built through its class's `from_dict`. `data` and the dicts inside it stay unchanged.
+
+| PARAMETER | DESCRIPTION                                                       |
+| --------- | ----------------------------------------------------------------- |
+| `data`    | The field values, keyed by field name. **TYPE:** `dict[str, Any]` |
+
+| RETURNS | DESCRIPTION       |
+| ------- | ----------------- |
+| `Self`  | The new instance. |
+
+| RAISES            | DESCRIPTION                                                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `TypeError`       | data is not a dict.                                                                                                                     |
+| `ValidationError` | A key starts with an underscore or names an init=False field, or a value fails a check. One error holds the failures of the whole tree. |
+
+Source code in `src/protean/core/projection.py`
+
+```
+@classmethod
+def from_dict(cls, data: dict[str, Any]) -> Self:
+    """Build an instance from ``data`` through the constructor, in create mode.
+
+    Every field check and default fill runs as in the constructor. Each
+    dict on a value object field, or in a list, set or dict of value
+    objects, is built through its class's ``from_dict``. ``data`` and the
+    dicts inside it stay unchanged.
+
+    Args:
+        data: The field values, keyed by field name.
+
+    Returns:
+        The new instance.
+
+    Raises:
+        TypeError: ``data`` is not a dict.
+        ValidationError: A key starts with an underscore or names an
+            ``init=False`` field, or a value fails a check. One error holds
+            the failures of the whole tree.
+    """
+    return build_from_dict(cls, data)
+```
+
+### to_dict
+
+```
+to_dict() -> dict[str, Any]
+```
+
+Return the field values as a dict, with `ValueObject` fields in their `as_dict()` form.
+
+Source code in `src/protean/core/projection.py`
+
+```
+def to_dict(self) -> dict[str, Any]:
+    """Return the field values as a dict, with ``ValueObject`` fields in their ``as_dict()`` form."""
+    result: dict[str, Any] = {}
+    for fname, shim in getattr(self, _FIELDS, {}).items():
+        value = getattr(self, fname, None)
+        result[fname] = shim.as_dict(value)
+    return result
+```
+
+______________________________________________________________________
+
+## Projector
+
+Bases: `Element`, `HandlerMixin`, `OptionsMixin`
+
+Base class for projectors, which keep a projection up to date from domain events.
+
+A projector names its projection with `projector_for` and can listen to events from several aggregates. The `@handle` decorator, or its alias `@on`, maps an event type to a handler method. A handler method receives the event as its only argument and creates, updates or deletes the projection record. See the Projectors guide for a walk-through.
+
+**Meta Options**
+
+| Option                 | Type                                 | Default           | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------- | ------------------------------------ | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `abstract`             | `bool`                               | `False`           | When `True`, the class is a base for other projectors. A class statement does not register it in a domain.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `projector_for`        | `type` or `str`                      | Required          | The projection this projector maintains, as the class or its name.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `aggregates`           | `list`                               | `[]`              | Aggregate classes whose events the projector handles. Protean derives `stream_categories` from them.                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `stream_categories`    | `list`                               | From `aggregates` | Stream categories to subscribe to. A value given here replaces the ones derived from `aggregates`. A value without `::` gets the domain prefix, and `$all` stays as written. The projector needs `aggregates` or `stream_categories`.                                                                                                                                                                                                                                                                                 |
+| `retries`              | `int`                                | `None`            | Maximum retry attempts on a transient exception. Overrides the domain-level `server.transient_retry` config. `None` uses that config.                                                                                                                                                                                                                                                                                                                                                                                 |
+| `backoff`              | `str`                                | `None`            | Delay strategy between retries: `"exponential"`, `"linear"` or `"fixed"`. `None` uses the `server.transient_retry` config.                                                                                                                                                                                                                                                                                                                                                                                            |
+| `retry_exceptions`     | `type`, `str` or an iterable of them | `None`            | Exception classes or dotted paths treated as transient. They replace the configured set. `None` uses the `server.transient_retry` config.                                                                                                                                                                                                                                                                                                                                                                             |
+| `sequential_by`        | `str`                                | `None`            | Name of a direct attribute on every handled event. Protean partitions each handled stream category by its value. Events with the same value in one category and priority lane are then processed one at a time, in order. Events from different categories can run at the same time. Partitioning applies only to a stream subscription on a broker that can partition streams. `None` declares no key. A stream subscription on a category that another handler partitions still consumes it partition by partition. |
+| `subscription_type`    | `SubscriptionType` or `str`          | `None`            | The subscription type (STREAM or EVENT_STORE), as the enum member or its name. `None` uses `server.default_subscription_type`.                                                                                                                                                                                                                                                                                                                                                                                        |
+| `subscription_profile` | `SubscriptionProfile` or `str`       | `None`            | A built-in profile (PRODUCTION, FAST, BATCH, DEBUG, PROJECTION) as the enum member or its name, or a custom profile name from `[server.profiles]`.                                                                                                                                                                                                                                                                                                                                                                    |
+| `subscription_config`  | `dict`                               | `{}`              | Custom configuration overrides that take precedence over profile defaults.                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `idempotent`           | `bool`                               | `False`           | Each handler method records a `(message_id, handler)` marker in the same unit of work as its writes. A redelivered event is then applied once on a transactional database. It has no effect on a cache-backed projection.                                                                                                                                                                                                                                                                                             |
+| `suppress_checks`      | `tuple` of `str`                     | `()`              | Diagnostic codes that `protean check` does not report for this projector.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+
+Example::
+
+```
+@domain.projector(projector_for=OrderSummary, aggregates=[Order])
+class OrderSummaryProjector(BaseProjector):
+
+    @on(OrderPlaced)
+    def on_order_placed(self, event):
+        repo = current_domain.repository_for(OrderSummary)
+        repo.add(OrderSummary(
+            order_id=event.order_id,
+            status="placed",
+        ))
+
+    @on(OrderShipped)
+    def on_order_shipped(self, event):
+        repo = current_domain.repository_for(OrderSummary)
+        summary = repo.get(event.order_id)
+        summary.status = "shipped"
+        repo.add(summary)
+```

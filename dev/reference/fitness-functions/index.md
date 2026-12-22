@@ -1,0 +1,549 @@
+# Fitness Function Catalog
+
+Every diagnostic `protean check` can report, grouped by category. Each entry lists the rule's category and severity level, why it fires, and how to fix it.
+
+For a task-oriented walkthrough (running the checks, suppressing findings, and wiring them into CI) see the [Architecture Fitness Functions guide](https://docs.proteanhq.com/dev/guides/architecture-fitness-functions/index.md). For the JSON/SARIF shape of a finding and the CLI flags, see the [`protean check` reference](https://docs.proteanhq.com/dev/reference/cli/check/index.md).
+
+Each diagnostic carries a stable **code** (e.g. `AGGREGATE_TOO_LARGE`). A code is a public identifier you can rely on in CI gates, suppression lists, and SARIF consumers: renaming or removing one is a breaking change. Every code and its metadata live in one place, `protean.ir.diagnostics`, so what you match on here is what the tool emits.
+
+## Severity levels
+
+| Level     | Meaning                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------ |
+| `error`   | Code that fails at runtime. Fails `protean check` with exit `1` at every `[lint].level`.         |
+| `warning` | A likely design problem worth addressing. Gates CI at the default `[lint].level = "warn"` floor. |
+| `info`    | An advisory observation. Never gates CI unless `[lint].level = "info"`.                          |
+
+An `error` diagnostic counts in the report's `counts.errors`, so the report's `status` is `fail`. `suppress_checks` and `[lint.suppressions]` silence it like any other code.
+
+Validator **errors** (malformed domains that cannot build an IR) are a second fatal class. They are not listed here, and they always exit `1`.
+
+The coded exceptions raised at init and by runtime accessors (the `kind = "raise"` codes) are catalogued separately in [Init-time and Runtime Diagnostics](https://docs.proteanhq.com/dev/reference/init-diagnostics/index.md).
+
+______________________________________________________________________
+
+## Aggregate Design
+
+Rules that keep aggregates within their consistency boundary and value objects immutable.
+
+### CROSS_AGGREGATE_REFERENCE
+
+|              |                    |
+| ------------ | ------------------ |
+| **Category** | `aggregate_design` |
+| **Level**    | `warning`          |
+
+**Why.** Aggregates coordinate other aggregates by identity, not by object reference (Vernon's Rule 3). A `Reference` to another aggregate's root couples the two into one object graph and invites a single transaction to span both clusters.
+
+**Fix.** Hold the other aggregate by its identifier instead of a `Reference`. Replace `Reference(<Other>)` with an `Identifier` field (for example `<other>_id: Identifier()`) and load the other aggregate through its own repository when needed.
+
+### ES_AGGREGATE_NO_EVENTS
+
+|              |                    |
+| ------------ | ------------------ |
+| **Category** | `aggregate_design` |
+| **Level**    | `warning`          |
+
+**Why.** An event-sourced aggregate reconstitutes its state by replaying its events. With no events registered it can record no state changes and cannot be rebuilt from its stream.
+
+**Fix.** Declare at least one domain event with `part_of=<Aggregate>` and raise it from the aggregate's behaviour, or drop `event_sourced=True` if the aggregate is not meant to be event-sourced.
+
+### VALUE_OBJECT_MUTABLE_FIELD
+
+|              |                    |
+| ------------ | ------------------ |
+| **Category** | `aggregate_design` |
+| **Level**    | `warning`          |
+
+**Why.** Value objects are compared by value and must be immutable. A `List` or `Dict` field gives the value object mutable internal state, so two instances that should be equal can diverge and value equality no longer holds.
+
+**Fix.** Replace the mutable collection with an immutable representation, or move the collection onto the containing entity or aggregate. If the values form a concept with its own identity, model them as an entity referenced by the aggregate instead.
+
+### POST_INIT_NEVER_CALLED
+
+|              |                    |
+| ------------ | ------------------ |
+| **Category** | `aggregate_design` |
+| **Level**    | `warning`          |
+
+**Why.** Protean builds aggregates, entities, value objects, commands, events, queries, projections and process managers on Pydantic models. Pydantic never calls `__post_init__` on a model, so the method and every check in it never run. The rule also reports a `__post_init__` that the element inherits from a base class or a mixin.
+
+**Fix.** On an aggregate, entity or value object, move a validation rule into an `@invariant.post` method. On a command, event, query, projection or process manager, state the rule as a field option such as `required` or `max_length`. Move other setup into a field default or into the code that creates the element.
+
+The check in this `__post_init__` never runs:
+
+```
+# fragment
+class EmailAddress(ValueObject):
+    address = String(max_length=254)
+
+    def __post_init__(self):
+        if "@" not in self.address:
+            raise ValueError("Invalid email address")
+```
+
+Protean runs the invariant each time it builds the value object:
+
+```
+from protean import Domain, ValueObject, invariant
+from protean.exceptions import ValidationError
+from protean.fields import String
+
+domain = Domain(name="Mailing")
+
+
+class EmailAddress(ValueObject):
+    address = String(max_length=254, required=True)
+
+    @invariant.post
+    def address_has_an_at_sign(self):
+        if "@" not in self.address:
+            raise ValidationError({"address": ["Invalid email address"]})
+```
+
+The rule reads the class and never the method bodies. A `model_post_init` override that calls `super().model_post_init(context)` and then `self.__post_init__()` makes the method run, and the rule still reports the element. Add `POST_INIT_NEVER_CALLED` to the element's `suppress_checks` option in that case. The option does not pass from an abstract base to its subclasses, so set it on each concrete element.
+
+### AGGREGATE_TOO_LARGE
+
+|              |                    |
+| ------------ | ------------------ |
+| **Category** | `aggregate_design` |
+| **Level**    | `info`             |
+
+**Why.** A large aggregate is a consistency boundary and contention hotspot; oversized clusters are hard to keep transactionally consistent.
+
+**Fix.** Split the aggregate into smaller aggregates, or raise `[lint] aggregate_size_limit` (default `5` entities) if the size is intentional.
+
+### HANDLER_TOO_BROAD
+
+|              |                    |
+| ------------ | ------------------ |
+| **Category** | `aggregate_design` |
+| **Level**    | `info`             |
+
+**Why.** A handler for many message types collects unrelated responsibilities and becomes hard to reason about.
+
+**Fix.** Split the handler into focused handlers, or raise `[lint] handler_breadth_limit` (default `5` message types) if the breadth is intentional.
+
+### EVENT_WITHOUT_DATA
+
+|              |                    |
+| ------------ | ------------------ |
+| **Category** | `aggregate_design` |
+| **Level**    | `info`             |
+
+**Why.** An event with no fields carries no information beyond its name, so consumers cannot react to what actually changed.
+
+**Fix.** Add fields capturing the state change, or confirm the event is intentionally a bare signal.
+
+### AGGREGATE_NO_INVARIANTS
+
+|              |                    |
+| ------------ | ------------------ |
+| **Category** | `aggregate_design` |
+| **Level**    | `info`             |
+
+**Why.** An aggregate is a consistency boundary. With no pre- or post-invariants it enforces no business rules and is usually an anemic data holder rather than a true aggregate.
+
+**Fix.** Add one or more `@invariant.pre` or `@invariant.post` methods expressing the business rules the aggregate must always satisfy, or reconsider whether this concept is an aggregate at all.
+
+______________________________________________________________________
+
+## Bounded Context
+
+Rules that preserve independent decomposition and the ports-and-adapters boundary.
+
+### CIRCULAR_CLUSTER_DEPENDENCY
+
+|              |                   |
+| ------------ | ----------------- |
+| **Category** | `bounded_context` |
+| **Level**    | `warning`         |
+
+**Why.** When aggregate clusters hold circular identity references to each other, you cannot decompose, deploy, or event-source the aggregates independently.
+
+**Fix.** Break the cycle by replacing one direction of the reference with a domain event or a process manager that coordinates the two aggregates asynchronously.
+
+### INFRA_IMPORT_IN_DOMAIN
+
+|              |                    |
+| ------------ | ------------------ |
+| **Category** | `bounded_context`  |
+| **Level**    | `warning` (opt-in) |
+
+Off by default. Enable with `[lint].check_infra_imports = true`; the rule then AST-parses each resolvable domain element's source module.
+
+**Why.** Domain elements must not depend on concrete infrastructure adapters; importing from `protean.adapters` couples the domain layer to a specific adapter and breaks the ports-and-adapters boundary.
+
+**Fix.** Remove the `protean.adapters` import from the domain module. Depend on domain-layer abstractions and let the adapter be wired through the domain's provider configuration instead.
+
+### ADAPTER_CALL_IN_DOMAIN
+
+|              |                    |
+| ------------ | ------------------ |
+| **Category** | `bounded_context`  |
+| **Level**    | `warning` (opt-in) |
+
+Off by default. Enable with `[lint].check_adapter_calls = true`. It is gated separately from `check_infra_imports`, so you can switch the two rules on independently. This rule reads method bodies instead of the module's import list. It catches a call whose import was aliased or made locally.
+
+**Why.** Domain elements must not depend on concrete infrastructure adapters. Calling into `protean.adapters` from a domain method couples the domain layer to a specific adapter at runtime and breaks the ports-and-adapters boundary.
+
+**Fix.** Remove the `protean.adapters` call from the domain method. Depend on domain-layer abstractions and let the adapter be wired through the domain's provider configuration instead.
+
+See the [ADAPTER_CALL_IN_DOMAIN reference](https://docs.proteanhq.com/dev/concepts/protean-check/rules/adapter-call-from-domain/index.md) for the exact scope and the receivers it resolves.
+
+______________________________________________________________________
+
+## Handler Completeness
+
+Rules that flag missing or misplaced write, read, and reaction paths.
+
+### UNHANDLED_EVENT
+
+|              |                        |
+| ------------ | ---------------------- |
+| **Category** | `handler_completeness` |
+| **Level**    | `warning`              |
+
+**Why.** An event with no registered handler is published but never consumed, so a state change goes unobserved.
+
+**Fix.** Register an event handler, projector, or process manager for this event, or mark it `published=True` if it is intentionally external.
+
+### UNRAISED_EVENT
+
+|              |                        |
+| ------------ | ---------------------- |
+| **Category** | `handler_completeness` |
+| **Level**    | `info`                 |
+
+**Why.** The event is declared and wired, but no aggregate or entity method raises it. The check reads only aggregate and entity method bodies, so an event raised from a command handler, subscriber, or module-level factory is outside its scope and still shows here.
+
+**Fix.** Raise the event from the aggregate or entity method that makes the change it records, or remove the event if nothing produces it.
+
+`UNRAISED_EVENT` is an advisory. The check correlates a raise to a construction inside one method, so it still reports an event raised through a helper (`self._emit(Placed(...))` calling `self.raise_(e)`) or from caller code such as a command handler or subscriber. Suppress the code where a documented pattern raises the event outside an aggregate or entity method.
+
+### UNUSED_COMMAND
+
+|              |                        |
+| ------------ | ---------------------- |
+| **Category** | `handler_completeness` |
+| **Level**    | `warning`              |
+
+**Why.** A command with no handler cannot be processed, so the intent it represents can never be fulfilled.
+
+**Fix.** Add a command handler method for this command, or remove the command if it is unused.
+
+### ES_EVENT_MISSING_APPLY
+
+|              |                        |
+| ------------ | ---------------------- |
+| **Category** | `handler_completeness` |
+| **Level**    | `warning`              |
+
+**Why.** An event-sourced aggregate rebuilds its state by applying events; an event without an `@apply` handler cannot be applied. Raising or replaying it raises `IncorrectUsageError` at runtime.
+
+**Fix.** Add an `@apply` method on the aggregate for this event.
+
+### PUBLISHED_NO_EXTERNAL_BROKER
+
+|              |                        |
+| ------------ | ---------------------- |
+| **Category** | `handler_completeness` |
+| **Level**    | `warning`              |
+
+**Why.** Events marked `published` are meant to leave the bounded context, but with no external broker configured they are only dispatched internally.
+
+**Fix.** Configure `outbox.external_brokers`, or remove `published=True` if the events are internal.
+
+### AGGREGATE_WITHOUT_COMMAND_HANDLER
+
+|              |                        |
+| ------------ | ---------------------- |
+| **Category** | `handler_completeness` |
+| **Level**    | `warning`              |
+
+**Why.** An aggregate with no command handler has no write path, so nothing can change its state.
+
+**Fix.** Add a command handler for the aggregate, or model it as a read-only projection if no writes are expected.
+
+### PROJECTION_WITHOUT_PROJECTOR
+
+|              |                        |
+| ------------ | ---------------------- |
+| **Category** | `handler_completeness` |
+| **Level**    | `warning`              |
+
+**Why.** A projection with no projector is never populated, so queries against it will always return empty.
+
+**Fix.** Add a projector for the projection, or set `externally_populated=True` if it is filled by a subscriber.
+
+### UNSOURCED_PROJECTION_FIELD
+
+|              |                        |
+| ------------ | ---------------------- |
+| **Category** | `handler_completeness` |
+| **Level**    | `info`                 |
+
+**Why.** A projection field that no projector method writes is a dead column: it renders in the read model and carries a type, but nothing ever fills it. The check reads what a projection's projector methods write, either constructing the projection with the field as a keyword or writing it as an attribute. The check stays conservative in three ways. A construction whose field set it cannot read (a `**kwargs` splat, or a positional argument as in `Projection(data, key=...)`, which raises `TypeError` at runtime) disables the check for the whole projection. The check skips a projection with no observed write at all. The `identity_field` is exempt, because the framework fills it on write. These attribute writes are not counted as filling a field: a `del record.field`, which unbinds rather than fills; a write on one of an `@on` handler's own parameters (`self.field = ...`, `event.field = ...`), which is not a write to the record; a write on the receiver of any other projector method (`self.field = ...` in a helper), which is the projector rather than the record; and a write whose name is not a field of this projection. The level is `info` because the check works from observed writes. A projector may write some fields and fill a sibling field only through a helper, a dict splat, or a bulk `update(...)`. The check cannot follow those paths, so it can still flag that sibling field.
+
+**Fix.** Write the field from the projector method that handles the event carrying it, or drop the field from the projection if nothing sources it.
+
+### QUERY_HANDLER_WITHOUT_QUERY
+
+|              |                        |
+| ------------ | ---------------------- |
+| **Category** | `handler_completeness` |
+| **Level**    | `warning`              |
+
+**Why.** A projection with a query handler but no query has a read path that nothing can invoke, because no query is registered for the handler to serve.
+
+**Fix.** Register a `Query(part_of=<projection>)` for the handler to serve, or remove the query handler if the projection needs no read path.
+
+### PROJECTOR_HANDLES_ORPHANED_EVENT
+
+|              |                        |
+| ------------ | ---------------------- |
+| **Category** | `handler_completeness` |
+| **Level**    | `warning`              |
+
+**Why.** A projector handling an event the domain does not register is wired to a type that can never be dispatched. It is usually a stale reference after a rename or removal.
+
+**Fix.** Register the event, or remove the handler for the orphaned type from the projector.
+
+### COMMAND_HANDLER_CROSS_CLUSTER
+
+|              |                        |
+| ------------ | ---------------------- |
+| **Category** | `handler_completeness` |
+| **Level**    | `warning`              |
+
+**Why.** A command handler that processes another cluster's command puts that aggregate's write path outside its consistency boundary.
+
+**Fix.** Move the command handler into the owning cluster, or model the interaction as an event reaction across the boundary.
+
+### EVENT_HANDLER_FOREIGN_EVENT
+
+|              |                        |
+| ------------ | ---------------------- |
+| **Category** | `handler_completeness` |
+| **Level**    | `warning`              |
+
+**Why.** An event handler should react to events of its own aggregate cluster. Handling another cluster's event couples two aggregates through the handler and is often better expressed as a Process Manager coordinating the two.
+
+**Fix.** Move the handler into the owning cluster, or introduce a `ProcessManager` that reacts to the source event and issues a command into this cluster.
+
+### SUBSCRIBER_NO_STREAMS
+
+|              |                        |
+| ------------ | ---------------------- |
+| **Category** | `handler_completeness` |
+| **Level**    | `info`                 |
+
+**Why.** A subscriber with no stream has nothing to consume, so it is registered but can never be invoked.
+
+**Fix.** Set the subscriber's `stream`, or remove the subscriber if it is unused.
+
+### PROCESS_MANAGER_UNCLOSED
+
+|              |                        |
+| ------------ | ---------------------- |
+| **Category** | `handler_completeness` |
+| **Level**    | `info`                 |
+
+**Why.** A process manager with no `end=True` handler never signals completion, so its instances accumulate without being retired.
+
+**Fix.** Mark the terminating handler with `end=True` so the process manager closes its instances.
+
+______________________________________________________________________
+
+## Naming Conventions
+
+Advisory rules that keep element names aligned with their role in the ubiquitous language. All are `info`-level.
+
+### EVENT_NOT_PAST_TENSE
+
+|              |                      |
+| ------------ | -------------------- |
+| **Category** | `naming_conventions` |
+| **Level**    | `info`               |
+
+**Why.** A domain event records a fact that has already happened, so a past-tense name (`OrderPlaced`) reads truthfully; a gerund (`OrderPlacing`) describes an in-flight action and reads like a command.
+
+**Fix.** Rename the event to the past tense (e.g. `OrderPlaced`).
+
+### COMMAND_NOT_IMPERATIVE
+
+|              |                      |
+| ------------ | -------------------- |
+| **Category** | `naming_conventions` |
+| **Level**    | `info`               |
+
+**Why.** A command expresses an intent to act, so a verb-first imperative name (`PlaceOrder`) reads truthfully; a noun-like name (`OrderCreation`) obscures the intent.
+
+**Fix.** Rename the command to a verb-first imperative phrase (e.g. `PlaceOrder`). If the name already starts with a verb Protean does not know (`AdjustStock`), add the verb to [`[lint].command_verbs`](https://docs.proteanhq.com/dev/reference/configuration/#lint) in `domain.toml`.
+
+### AGGREGATE_NOT_NOUN
+
+|              |                      |
+| ------------ | -------------------- |
+| **Category** | `naming_conventions` |
+| **Level**    | `info`               |
+
+**Why.** An aggregate models a thing in the domain, so a noun name (`Order`) reads truthfully; a gerund, verb, or adjective (`OrderProcessing`) reads like a process or capability rather than an entity.
+
+**Fix.** Rename the aggregate to the domain-concept noun it represents (e.g. `Order` rather than `OrderProcessing`).
+
+______________________________________________________________________
+
+## Persistence
+
+### ES_APPEND_MIXED_WITH_DATABASE_WRITE
+
+|              |               |
+| ------------ | ------------- |
+| **Category** | `persistence` |
+| **Level**    | `error`       |
+
+**Why.** The memory event store, Message DB and a SQL event store with its own `database_uri` commit an append on a connection of their own. A Unit of Work that appends an event-sourced aggregate's events and also writes to a database cannot commit both together. The Unit of Work refuses the mix at commit and raises `IncorrectUsageError`. The check reports the handler before it runs.
+
+The rule reports two shapes:
+
+1. A command handler, event handler, projector or process manager method that calls `add` on the repository of an event-sourced aggregate and on the repository of a state-based aggregate or a projection.
+1. A subscriber registered with `idempotent=True` that calls `current_domain.process(...)` synchronously with a command of an event-sourced aggregate that a command handler handles. The subscriber's idempotency marker is the database write. A call is synchronous when it passes `asynchronous=False`, or passes no `asynchronous` argument or `asynchronous=None` while `command_processing` is `"sync"`.
+
+For the handler shape, the rule's control-flow analysis reports a method only when it can place both writes in one normal run. A normal run ends at the method's end or at a `return`. The rule drops a run that ends in an exception the method does not catch.
+
+The rule does not evaluate conditions. It also treats a generator expression as consumed where the expression appears, even when the method never iterates it. If nesting exceeds the analysis bound, the rule uses every pair of writes in the method. These approximations can report a method even when no concrete run makes both writes. The two tests in the following example exclude each other at run time:
+
+```
+# fragment
+if event.name:
+    current_domain.repository_for(Account).add(account)
+if not event.name:
+    current_domain.repository_for(Customer).add(customer)
+```
+
+For this example, split the method to keep the writes on separate runs, or add `ES_APPEND_MIXED_WITH_DATABASE_WRITE` to the handler's `suppress_checks`. The suppression silences the rule for every method of the handler class.
+
+A SQL event store with no `database_uri` shares the default database's transaction, so the rule reports nothing for it.
+
+The rule reports an `add` of an event-sourced aggregate whether or not the aggregate raised events. The Unit of Work refuses the commit only when that aggregate has events to append.
+
+In the subscriber shape, the rule reads the aggregate that the command belongs to. It does not read what the command handler writes. A command handler that writes only state-based aggregates for a command of an event-sourced aggregate is still reported. A command of a state-based aggregate whose handler adds an event-sourced aggregate is not reported.
+
+**Fix.** In a handler, keep one aggregate per Unit of Work. Have the event-sourced aggregate raise an event, and change the state-based aggregate or the projection in a handler of that event. In a subscriber, drop `idempotent=True` and pass the subscriber's name and the broker message's id as the command's `idempotency_key`.
+
+The rule reads one method body at a time. It resolves a repository from `current_domain.repository_for(X)`, called inline or bound to a local name with one assignment that reaches the call. It resolves a command the same way from its construction. It reports only the two shapes above, and only a call written in that form. It reports no other spelling, such as a write in a helper method, a repository held on `self`, a name with two reaching assignments, or an `asynchronous` argument that is not a literal `True`, `False` or `None`. It also reports no other idempotent handler, such as an idempotent subscriber that calls `add` on an event-sourced aggregate's repository or an idempotent projector that processes a command synchronously. The Unit of Work still refuses each of these mixes at commit.
+
+### HANDLER_PERSISTS_AND_CALLS_OUT
+
+|              |               |
+| ------------ | ------------- |
+| **Category** | `persistence` |
+| **Level**    | `info`        |
+
+**Why.** A handler method runs inside a Unit of Work, and the transaction opens at its first repository access. An external call after that point holds row locks and a pooled connection for as long as the call takes. A retry re-runs the whole method and re-issues the call.
+
+**Fix.** Split the method: one that persists, and one that calls out. A method that touches no repository runs no transaction, so the call costs only wall-clock time. When the call must follow the write, have the persisting method raise an event. A handler for that event then makes the call.
+
+`HANDLER_PERSISTS_AND_CALLS_OUT` is an advisory instead of a warning, because a handler that needs the call's result to compute its write is expected to do both in one method. Pass the remote system's idempotency key so a retry does not duplicate the effect, and silence the check on that handler with `suppress_checks`.
+
+Process managers are covered too: their dispatch loop wraps each method in its own Unit of Work, so the hazard is the same. The remedy differs, though. Every process-manager method drives a state transition. The transition is persisted after each method. So splitting a method in two records two transitions where you wanted one. Have the process manager raise an event and let a plain handler make the call instead.
+
+The rule is import-driven. It fires only when two signals resolve in the same method: a `repository_for(...)` call, and a call into a known I/O library after the first `repository_for`. The rule does not resolve the `repo.get(...)` and `repo.add(...)` calls that follow a `repository_for`, and never guesses at them.
+
+It reads one method body at a time and reports nothing it cannot see statically, so it trades completeness for no false positives. The rule does not flag a persist delegated to a helper the method calls, a repository held on `self`, a persist through the event store instead of `repository_for`, an I/O client reached through a local variable or a subscript, or a port or adapter held on `self`. A port held on `self` is missed whatever its method is called. A port imported at module level or inside the method counts only when its method is named `publish`, `send_email`, `sendmail`, `send_message` or `urlopen`, so `gateway.charge()` is not seen. A clean report is not proof; when in doubt, keep the external call out of any method that also persists. See [ADR-0031](https://github.com/proteanhq/protean/blob/main/docs/adr/0031-handlers-persist-or-call-out.md).
+
+### UNBOUNDED_INDEXED_STRING
+
+|              |               |
+| ------------ | ------------- |
+| **Category** | `persistence` |
+| **Level**    | `warning`     |
+
+**Why.** An index over an unbounded string field is unportable: the DDL fails on SQL Server, needs a prefix length on MySQL and MariaDB, and is inefficient on PostgreSQL. The SQL Server and MySQL providers raise `IncorrectUsageError` when they hit one, so this rule is the build-time warning for the same mismatch.
+
+**Fix.** Give the field a bounded length (`String(max_length=N)`) sized to its domain, or remove it from the index if it does not need to be indexed.
+
+See the [UNBOUNDED_INDEXED_STRING reference](https://docs.proteanhq.com/dev/concepts/protean-check/rules/unbounded-indexed-string/index.md) for the exact scope, limits, and per-engine behaviour.
+
+### UNINDEXED_FILTER_PATH
+
+|              |               |
+| ------------ | ------------- |
+| **Category** | `persistence` |
+| **Level**    | `warning`     |
+
+**Why.** A repository filter on a field with no covering index forces a full table scan on a relational backend. The cost is invisible on small development data and grows with the production table.
+
+**Fix.** Add an index led by this field to the aggregate (`indexes=[Index("field")]`), or suppress the check when the table is small or the query is a one-off, such as admin or reporting access.
+
+A field counts as covered when it is the aggregate's identifier, carries a single-column `unique` constraint, or leads a declared index. Target resolution is conservative: the builder skips a receiver it cannot resolve to an aggregate and does not guess. An unresolved query is therefore a silent miss instead of a false positive.
+
+See the [UNINDEXED_FILTER_PATH reference](https://docs.proteanhq.com/dev/concepts/protean-check/rules/unindexed-filter-path/index.md) for the recognized query surfaces and the resolution rules.
+
+### LOW_POOL_SIZE
+
+|              |               |
+| ------------ | ------------- |
+| **Category** | `persistence` |
+| **Level**    | `warning`     |
+
+Fires when a database provider declares `pool_size` below `5`. The `memory` provider is skipped, since it holds no connections. `Domain.init()` logs this warning at startup. `protean check` does not report it.
+
+**Why.** A connection pool smaller than the production default starves concurrent requests under load, so operations queue or fail while waiting for a free connection.
+
+**Fix.** Raise the provider's `pool_size` to at least `5` for production workloads.
+
+______________________________________________________________________
+
+## Versioning
+
+### UPCASTER_GAP
+
+|              |              |
+| ------------ | ------------ |
+| **Category** | `versioning` |
+| **Level**    | `warning`    |
+
+**Why.** When a stored payload is at an older version with no upcaster path to the current version, Protean cannot deserialize it at read time.
+
+**Fix.** Add upcasters covering the missing source versions. See [Evolving Events Over Time](https://docs.proteanhq.com/dev/guides/evolving-events/index.md).
+
+______________________________________________________________________
+
+## Deprecation
+
+Rules that report elements and fields scheduled for removal. See the [v0.17 migration guide](https://docs.proteanhq.com/dev/reference/migration/v0-17/index.md) for the deprecation timeline.
+
+Deprecation coverage is a release gate
+
+Every active framework-API deprecation is recorded in the declarative registry in `protean._deprecation` (`DEPRECATIONS`). Each framework-API warn site routes through `warn_from_registry` / `deprecated_from_registry`, which read the removal version and replacement advice from the entry. So a framework deprecation cannot warn without being registered. A source-scan test fails if any module uses the low-level `warn_deprecated` / `@deprecated` primitives directly. The one exception is a user-declared deprecated *event*, whose removal comes from the user's event meta instead of the registry. A deprecation may not ship unless it is registered with `detection="runtime"`. Its per-version `DeprecationWarning` detects each use, and the entry records a `reason` for why `protean check` cannot see it. The audit in `tests/ir/test_deprecation_coverage_audit.py` enforces this rule. The audit fails for an entry with `detection="check"`, because no `protean check` rule reads the registry.
+
+### DEPRECATED_ELEMENT
+
+|              |               |
+| ------------ | ------------- |
+| **Category** | `deprecation` |
+| **Level**    | `info`        |
+
+**Why.** A deprecated element is scheduled for removal; code depending on it will break at the removal version.
+
+**Fix.** Migrate to the replacement element before the scheduled removal version.
+
+### DEPRECATED_FIELD
+
+|              |               |
+| ------------ | ------------- |
+| **Category** | `deprecation` |
+| **Level**    | `info`        |
+
+**Why.** A deprecated field is scheduled for removal; code depending on it will break at the removal version.
+
+**Fix.** Migrate to the replacement field before the scheduled removal version.
+
+______________________________________________________________________
+
+## Custom rules
+
+Rules loaded through `[lint].rules` emit findings under the `custom` category by default. See [Writing custom rules](https://docs.proteanhq.com/dev/guides/architecture-fitness-functions/#writing-custom-rules).

@@ -1,0 +1,3500 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+      
+      
+      
+        <link rel="canonical" href="https://docs.proteanhq.com/dev/community/contributing/testing/">
+      
+      
+        <link rel="prev" href="../setup/">
+      
+      
+        <link rel="next" href="../changelog/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/protean-favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+  <title>Testing Protean - Protean</title>
+
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        
+        <link rel="stylesheet" href="../../../assets/external/fonts.googleapis.com/css.e9cc3c37.css">
+        <style>:root{--md-text-font:"Hanken Grotesk";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <link rel="manifest" href="../../../manifest.webmanifest">
+  
+    
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Protean">
+    <meta property="og:title" content="Testing Protean - Protean">
+    <meta property="og:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+    <meta property="og:url" content="https://docs.proteanhq.com/dev/community/contributing/testing/">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Testing Protean - Protean">
+    <meta name="twitter:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+  
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="deep-orange">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#testing-protean" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  
+    You are reading the docs for unreleased code on the main branch.
+  
+  <a href="../../../..">
+    <strong>Go to the latest release.</strong>
+  </a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../../.."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="Protean" class="md-header__button md-logo" aria-label="Protean" data-md-component="logo">
+      <img src="../../../assets/protean-mark-light.svg" alt="logo" class="pt-logo pt-logo--light">
+<img src="../../../assets/protean-mark-dark.svg" alt="logo" class="pt-logo pt-logo--dark">
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Protean
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Testing Protean
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="deep-orange"  aria-label="Switch to dark"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="deep-orange"  aria-label="Switch to light"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/proteanhq/protean" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    proteanhq/protean
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../.." class="md-tabs__link">
+          
+  
+  
+    
+  
+  Protean
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../guides/getting-started/installation/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../guides/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../reference/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../concepts/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Concepts
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../patterns/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Patterns & Recipes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../api/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  API
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../../glossary/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Glossary
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Community
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="Protean" class="md-nav__button md-logo" aria-label="Protean" data-md-component="logo">
+      <img src="../../../assets/protean-mark-light.svg" alt="logo" class="pt-logo pt-logo--light">
+<img src="../../../assets/protean-mark-dark.svg" alt="logo" class="pt-logo pt-logo--dark">
+    </a>
+    Protean
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/proteanhq/protean" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    proteanhq/protean
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../.." class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protean
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../guides/getting-started/installation/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../guides/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../reference/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../concepts/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../patterns/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patterns & Recipes
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../api/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../glossary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Glossary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Community
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_10" id="__nav_10_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Community
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_10_2" id="__nav_10_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developer setup
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_10_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_10_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Developer setup
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Setting up Protean locally
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing Protean
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing Protean
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#protean-test-command-and-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        protean test Command and Options
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="protean test Command and Options">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#which-runs-include-the-conformance-suites" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which runs include the conformance suites
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#which-leg-runs-a-test-with-two-adapter-markers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which leg runs a test with two adapter markers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#parallel-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Parallel runs
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#multi-version-testing-with-nox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multi-Version Testing with Nox
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Multi-Version Testing with Nox">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prerequisites" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prerequisites
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#running" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#available-nox-sessions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Available Nox Sessions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#docker-containers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Docker Containers
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Docker Containers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#service-image-mirror-ghcr" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Service image mirror (GHCR)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tests-organization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tests Organization
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Tests Organization">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#distribution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Distribution
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#local-fixtures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local Fixtures
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pytest-markers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pytest Markers
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Pytest Markers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#running-the-postgresql-leg-on-each-driver" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running the PostgreSQL leg on each driver
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#running-the-mysql-leg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running the MySQL leg
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#protean-test-test-adapter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        protean test test-adapter
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#writing-tests-that-last" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Writing tests that last
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Writing tests that last">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#test-behaviour-through-the-public-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test behaviour through the public API
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#test-one-behaviour-per-test-and-name-it-for-that-behaviour" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test one behaviour per test and name it for that behaviour
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#assert-the-exact-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Assert the exact value
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#keep-if-and-for-out-of-the-test-body" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keep if and for out of the test body
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mock-only-an-external-service-the-clock-or-a-failure-you-cannot-cause" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mock only an external service, the clock, or a failure you cannot cause
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-the-recorded-time-instead-of-racing-a-sleep" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read the recorded time instead of racing a sleep
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#extend-an-existing-test-before-writing-a-new-one" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Extend an existing test before writing a new one
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#do-not-write-a-test-only-to-reach-a-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Do not write a test only to reach a line
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#delete-a-test-when-the-evidence-says-it-adds-nothing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Delete a test when the evidence says it adds nothing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prefer-one-property-test-to-a-long-list-of-examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prefer one property test to a long list of examples
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#important-fixtures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Important Fixtures
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Important Fixtures">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#test_domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        test_domain
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#db" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        db
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run_around_tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        run_around_tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#register_elements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        register_elements
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#auto_set_and_close_loop" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        auto_set_and_close_loop
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#db_config" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        db_config
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#store_config" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        store_config
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#code-on-documentation-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Code on documentation pages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#code-coverage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Code Coverage
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Code Coverage">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#constraints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Constraints
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#auditing-the-suite" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Auditing the suite
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#github-actions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Github Actions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Writing the Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docstrings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Writing Docstrings and Comments
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mutation-testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mutation Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../quality/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quality Report
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#protean-test-command-and-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        protean test Command and Options
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="protean test Command and Options">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#which-runs-include-the-conformance-suites" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which runs include the conformance suites
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#which-leg-runs-a-test-with-two-adapter-markers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which leg runs a test with two adapter markers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#parallel-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Parallel runs
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#multi-version-testing-with-nox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multi-Version Testing with Nox
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Multi-Version Testing with Nox">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prerequisites" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prerequisites
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#running" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#available-nox-sessions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Available Nox Sessions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#docker-containers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Docker Containers
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Docker Containers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#service-image-mirror-ghcr" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Service image mirror (GHCR)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tests-organization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tests Organization
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Tests Organization">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#distribution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Distribution
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#local-fixtures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local Fixtures
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pytest-markers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pytest Markers
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Pytest Markers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#running-the-postgresql-leg-on-each-driver" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running the PostgreSQL leg on each driver
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#running-the-mysql-leg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running the MySQL leg
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#protean-test-test-adapter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        protean test test-adapter
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#writing-tests-that-last" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Writing tests that last
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Writing tests that last">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#test-behaviour-through-the-public-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test behaviour through the public API
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#test-one-behaviour-per-test-and-name-it-for-that-behaviour" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test one behaviour per test and name it for that behaviour
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#assert-the-exact-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Assert the exact value
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#keep-if-and-for-out-of-the-test-body" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keep if and for out of the test body
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mock-only-an-external-service-the-clock-or-a-failure-you-cannot-cause" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mock only an external service, the clock, or a failure you cannot cause
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-the-recorded-time-instead-of-racing-a-sleep" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read the recorded time instead of racing a sleep
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#extend-an-existing-test-before-writing-a-new-one" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Extend an existing test before writing a new one
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#do-not-write-a-test-only-to-reach-a-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Do not write a test only to reach a line
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#delete-a-test-when-the-evidence-says-it-adds-nothing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Delete a test when the evidence says it adds nothing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prefer-one-property-test-to-a-long-list-of-examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prefer one property test to a long list of examples
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#important-fixtures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Important Fixtures
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Important Fixtures">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#test_domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        test_domain
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#db" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        db
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run_around_tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        run_around_tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#register_elements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        register_elements
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#auto_set_and_close_loop" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        auto_set_and_close_loop
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#db_config" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        db_config
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#store_config" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        store_config
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#code-on-documentation-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Code on documentation pages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#code-coverage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Code Coverage
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Code Coverage">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#constraints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Constraints
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#auditing-the-suite" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Auditing the suite
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#github-actions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Github Actions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+      
+        
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="../../" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    Community
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="../setup/" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    Developer setup
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="testing-protean">Testing Protean</h1>
+<p>Protean places a high emphasis on testing to ensure the framework's stability, correctness, and reliability. The project follows test-driven development practices. Add tests with every new feature or bug fix.</p>
+<p>Protean uses <code>pytest</code> as the testing tool, because it allows for simple unit tests as well as complex functional testing. Protean uses <code>pytest</code> fixtures to manage test setup and teardown, ensuring tests are isolated and repeatable. The use of <code>pytest</code> also enables easy integration with other tools and plugins, such as coverage reporting and parallel test execution.</p>
+<h2 id="protean-test-command-and-options"><code>protean test</code> Command and Options</h2>
+<p>Protean provides a built-in command for running tests:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span><span class="o">[</span>OPTIONS<span class="o">]</span>
+</code></pre></div>
+<p>Options:</p>
+<ul>
+<li><code>-c, --category [CORE|EVENTSTORE|DATABASE|BROKER|COVERAGE|FULL|PR]</code>: Specifies which category of tests to run</li>
+<li><code>-n, --workers TEXT</code>: Worker processes for the core suite in <code>CORE</code> and <code>PR</code>, and for the tests that need no service in <code>FULL</code> and <code>COVERAGE</code>. The value is a number, <code>auto</code>, or <code>logical</code> (the default, one per logical CPU). <code>0</code> runs them in one process. You can also set it with the <code>PROTEAN_TEST_WORKERS</code> environment variable.</li>
+<li><code>-a, --adapter TEXT</code>: <code>PR</code> only. An adapter, or a group of adapters, from <code>tests/adapters.toml</code> to run. Repeat it for more. Without it, <code>PR</code> runs the adapters every pull request runs; with it, only the ones you name.</li>
+<li><code>--no-core</code>: <code>PR</code> and <code>FULL</code> only. Skip the core suite in <code>PR</code>, and the tests that need no service in <code>FULL</code>.</li>
+<li><code>--no-adapters</code>: <code>PR</code> only. Skip the adapter suites. <code>PR</code> rejects it together with <code>--no-core</code>.</li>
+<li><code>--no-coverage</code>: <code>FULL</code> only. Run the suites without measuring coverage, and write no coverage data or report.</li>
+</ul>
+<p>Categories:</p>
+<ul>
+<li><code>CORE</code>: Runs core tests without external dependencies (default)</li>
+<li><code>EVENTSTORE</code>: Runs the <code>eventstore</code> tests on each configured event store, and the event-store conformance suite on Message DB</li>
+<li><code>DATABASE</code>: Runs the database conformance suite on every configured
+  database, and the tests marked <code>basic_storage</code> or <code>transactional</code> on
+  PostgreSQL. A conformance test runs only on a database that declares the
+  capability flags it requires. See <a href="../../../reference/testing/conformance/">Adapter Conformance
+  Testing</a> for details.</li>
+<li><code>BROKER</code>: Runs the broker conformance suite on Redis Streams and Redis PubSub</li>
+<li><code>FULL</code>: Runs the complete test suite for all adapters</li>
+<li><code>COVERAGE</code>: Runs the complete test suite with all adapters and generates coverage report</li>
+<li><code>PR</code>: Runs what a pull request's CI runs: the core suite and the adapter suites from <code>tests/adapters.toml</code>, all under coverage. <code>protean test -c PR -a elasticsearch</code> runs the core suite and the Elasticsearch suites only. A pull request that touches Elasticsearch runs the PostgreSQL and Redis suites too; <code>protean test -c PR -a postgresql -a redis -a elasticsearch</code> runs what its CI runs.</li>
+</ul>
+<p>Example:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>-c<span class="w"> </span>DATABASE
+</code></pre></div>
+<blockquote>
+<p><strong>Note</strong>: Make sure that the underlying database services are running within Docker before executing tests in the <code>DATABASE</code>, <code>EVENTSTORE</code>, or <code>FULL</code> categories. Use the <code>make up</code> command to start the necessary services.</p>
+</blockquote>
+<h3 id="which-runs-include-the-conformance-suites">Which runs include the conformance suites</h3>
+<p>The port conformance suites live in <code>tests/conformance/&lt;port&gt;/</code> (see <a href="../../../reference/testing/conformance/">Adapter Conformance Testing</a>). The core run collects <code>tests/</code>, so it runs each suite once on the port's default adapter: <code>inline</code> for <code>broker</code>, <code>memory</code> for the other three. That covers <code>CORE</code>, <code>PR</code> with or without <code>--no-adapters</code>, and the in-memory pass of <code>FULL</code> and <code>COVERAGE</code>. <code>DATABASE</code> runs no core tests, so it runs the database suite on memory as well as on the other databases.</p>
+<p>An entry in <code>tests/adapters.toml</code> names the other adapters with its <code>conformance</code> key. Each item is a <code>"&lt;port&gt;:&lt;adapter&gt;"</code> pair, or a <code>{ port, adapter, config }</code> table whose <code>config</code> the run passes as <code>--adapter-config</code>. For each item, <code>protean test</code> runs pytest over <code>tests/conformance/&lt;port&gt;/</code> with <code>--port &lt;port&gt; --adapter &lt;adapter&gt;</code>, under coverage unless <code>FULL</code> runs with <code>--no-coverage</code>:</p>
+<ul>
+<li>in the entry's leg, such as <code>protean test -c PR --no-core -a message-db</code>. An entry whose lane is <code>core</code> or <code>off</code> has no leg.</li>
+<li>in <code>protean test -c FULL</code> and <code>protean test -c COVERAGE</code>, unless the entry's lane is <code>off</code>.</li>
+</ul>
+<p>The <code>redis-cache</code> entry lists <code>cache:redis</code>, so both run the cache suite on Redis. The <code>message-db</code> entry lists <code>event_store:message_db</code>, so both run the event-store suite on Message DB. The <code>sqlite</code> entry lists <code>event_store:sql</code>, so both run the event-store suite on the SQL event store with its built-in SQLite configuration. The <code>postgresql</code> entry lists a table for <code>event_store:sql</code> with a PostgreSQL <code>database_uri</code>. The <code>redis-broker</code> entry lists <code>broker:redis</code> and the <code>redis-pubsub</code> entry lists <code>broker:redis_pubsub</code>, so both run the broker suite on Redis Streams and on Redis PubSub. A table run is named after its entry, as in <code>Conformance: event_store/sql (postgresql)</code>, so one adapter can run on two databases.</p>
+<p><code>protean test -c EVENTSTORE</code> does not read <code>tests/adapters.toml</code>. It runs the event-store suite on each event store in its own store list except memory, without coverage, like its <code>eventstore</code> runs. Its list holds <code>MEMORY</code> and <code>MESSAGE_DB</code>, so it runs the suite on Message DB.</p>
+<p><code>protean test -c BROKER</code> does not read <code>tests/adapters.toml</code> either. It runs the broker suite on each broker in its own broker list except inline, without coverage. Its list holds <code>REDIS</code>, <code>INLINE</code> and <code>REDIS_PUBSUB</code>, so it runs the suite on Redis Streams and on Redis PubSub.</p>
+<p>The entry's <code>paths</code> must include <code>tests/conformance/&lt;port&gt;/</code>, so a change to the suite runs the leg. <code>tests/cli/test_adapter_manifest.py</code> fails when a path is missing.</p>
+<h3 id="which-leg-runs-a-test-with-two-adapter-markers">Which leg runs a test with two adapter markers</h3>
+<p><code>tests/conftest.py</code> skips a test for each adapter marker whose flag the run does not pass. A test marked both <code>postgresql</code> and <code>message_db</code> runs only when the run passes <code>--postgresql</code> and <code>--message_db</code>. An entry's marker run passes <code>-m &lt;marker&gt; --&lt;marker&gt;</code>, so on its own it skips such a test.</p>
+<p>An entry's <code>enables</code> key lists the other adapter markers whose flags its marker run also passes. The <code>message-db</code> entry enables <code>postgresql</code> and <code>sqlite</code>, so its marker run is <code>-m message_db --message_db --postgresql --sqlite tests</code>. The <code>-m</code> expression still selects only the tests marked <code>message_db</code>. The entry's <code>services</code> must include the services of the markers it enables, so the <code>message-db</code> entry lists <code>postgres</code> next to <code>message-db</code>. The <code>redis-broker</code> entry enables <code>postgresql</code> and lists <code>postgres</code>, so the <code>redis</code> leg runs the tests marked <code>postgresql</code> and <code>redis</code>. When several entries in one leg share a marker, the leg's marker run passes the flags that any of them enables.</p>
+<p>When one run of <code>protean test</code> holds both runs, the run of an enabled marker leaves out the tests the enabling run takes. With <code>-a postgresql -a redis</code>, the postgresql marker run is <code>-m "postgresql and not redis" --postgresql tests</code>, so the test marked <code>postgresql</code> and <code>redis</code> runs once, in the redis marker run. With <code>-a postgresql</code> alone, the postgresql marker run keeps those tests and skips them.</p>
+<p><code>tests/cli/test_adapter_manifest.py</code> collects <code>tests/</code> and fails when a test carries two or more adapter markers and no leg passes the flag of each one and starts each one's service. Add the missing markers to the <code>enables</code> of one of the test's adapters, and their services to its <code>services</code>.</p>
+<h3 id="parallel-runs">Parallel runs</h3>
+<p><code>CORE</code> runs on <a href="https://pytest-xdist.readthedocs.io/">pytest-xdist</a> with <code>--dist loadfile</code>, so all the tests in one file run on the same worker. <code>PR</code> runs its core suite the same way.</p>
+<p><code>FULL</code> and <code>COVERAGE</code> start with two passes over the whole suite, one after the other. The first runs every test that needs no service on pytest-xdist, as <code>CORE</code> does. The second runs the tests that need one, on pytest-xdist with <code>--dist loadgroup</code>. A test needs a service when it runs only with a flag such as <code>--redis</code> or <code>--mssql</code>. Such a test carries that marker or is in a package of that name, such as <code>tests/adapters/database/sqlalchemy_repo/mssql/</code>. The suite's own <code>--service-tests=none</code> and <code>--service-tests=only</code> options make the split. After the two passes, <code>FULL</code> and <code>COVERAGE</code> run the separate adapter suites in parallel, up to three at a time.</p>
+<p>In the second pass, all the tests of one server run on the same worker, because they share a database, Redis keys, Elasticsearch indexes, or the Message-DB <code>$all</code> stream. A test that needs two servers puts the tests of both on one worker. SQLite has no server, so each SQLite test file can run on any worker and needs its own database file. <code>tests/conftest.py</code> sets these groups. Each separate adapter suite runs in one process. <code>EVENTSTORE</code>, <code>DATABASE</code> and <code>BROKER</code> never use pytest-xdist and ignore <code>--workers</code>. With <code>--sequential</code>, <code>FULL</code> and <code>COVERAGE</code> run every suite one at a time and in one process.</p>
+<p>Under coverage, each pytest-xdist worker saves its coverage data when its session ends. Coverage would otherwise write a worker's data only when the process exits. pytest-xdist kills a worker that is still running 10 seconds after the controller asks it to exit. When the run is under coverage and a worker saves no data, a run that would pass fails, and the run prints <code>pytest-xdist workers saved no coverage data</code> with the worker ids.</p>
+<p>A test that passes alone but fails in a parallel run depends on state that another test left behind. The root <code>conftest.py</code> already resets the domain, the adapters, the global logging configuration, and the structlog context after every test. Fix that shared state in the test or its fixtures. To run the suite in one process, for example to rule out ordering, run:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--workers<span class="w"> </span><span class="m">0</span>
+</code></pre></div>
+<h2 id="multi-version-testing-with-nox">Multi-Version Testing with Nox</h2>
+<p>Protean supports Python 3.12, 3.13, and 3.14, and tests against the 3.15 prerelease. To run tests across all supported versions locally, Protean uses <a href="https://nox.thea.codes/">Nox</a> with a <code>noxfile.py</code> at the repository root.</p>
+<h3 id="prerequisites">Prerequisites</h3>
+<p>Install the stable Python versions with <a href="https://github.com/pyenv/pyenv">pyenv</a>. List them in <code>.python-version</code>, so that <code>python3.12</code>, <code>python3.13</code>, and <code>python3.14</code> are available on <code>$PATH</code>:</p>
+<div class="highlight"><pre><span></span><code>pyenv<span class="w"> </span>install<span class="w"> </span><span class="m">3</span>.12<span class="w"> </span><span class="m">3</span>.13<span class="w"> </span><span class="m">3</span>.14
+</code></pre></div>
+<p>Nox also has a <code>3.15</code> session. It runs only if a <code>python3.15</code> is on your <code>$PATH</code>, and Nox skips it otherwise. To exercise it locally, install the current 3.15 prerelease as well (for example <code>pyenv install 3.15.0rc1</code>).</p>
+<h3 id="running">Running</h3>
+<div class="highlight"><pre><span></span><code>make<span class="w"> </span>test-matrix<span class="w">            </span><span class="c1"># Core tests across all Python versions</span>
+make<span class="w"> </span>test-matrix-full<span class="w">       </span><span class="c1"># Full suite across all versions (starts Docker services)</span>
+</code></pre></div>
+<p>You can also target a single version:</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>nox<span class="w"> </span>-s<span class="w"> </span>tests-3.13<span class="w">    </span><span class="c1"># Core tests on 3.13 only</span>
+uv<span class="w"> </span>run<span class="w"> </span>nox<span class="w"> </span>-s<span class="w"> </span>full-3.12<span class="w">     </span><span class="c1"># Full suite on 3.12 only</span>
+</code></pre></div>
+<p>Nox runs sessions <strong>serially</strong> (not in parallel) because the full suite shares database services started by <code>make up</code>.</p>
+<h3 id="available-nox-sessions">Available Nox Sessions</h3>
+<table>
+<thead>
+<tr>
+<th>Session</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tests-3.X</code></td>
+<td>Core tests (memory adapters) on Python 3.X</td>
+</tr>
+<tr>
+<td><code>full-3.X</code></td>
+<td>Full test suite (all adapters) on Python 3.X</td>
+</tr>
+</tbody>
+</table>
+<h2 id="docker-containers">Docker Containers</h2>
+<p>Protean uses Docker Compose to provide a consistent development and testing environment. The included <code>docker-compose.yml</code> file defines services for all supported adapters:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">services</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">elasticsearch</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${ELASTICSEARCH_IMAGE:-elasticsearch:8.7.0}</span>
+<span class="w">    </span><span class="c1"># configuration...</span>
+
+<span class="w">  </span><span class="nt">redis</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${REDIS_IMAGE:-redis:7.0.11}</span>
+<span class="w">    </span><span class="c1"># configuration...</span>
+
+<span class="w">  </span><span class="nt">postgres</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${POSTGRES_IMAGE:-postgres:15.2}</span>
+<span class="w">    </span><span class="c1"># configuration...</span>
+
+<span class="w">  </span><span class="nt">message-db</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${MESSAGE_DB_IMAGE:-ethangarofolo/message-db:1.3.1}</span>
+<span class="w">    </span><span class="c1"># configuration...</span>
+
+<span class="w">  </span><span class="nt">mysql</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${MYSQL_IMAGE:-mysql:8.4}</span>
+<span class="w">    </span><span class="c1"># configuration...</span>
+
+<span class="w">  </span><span class="nt">mariadb</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${MARIADB_IMAGE:-mariadb:11.4}</span>
+<span class="w">    </span><span class="c1"># configuration...</span>
+
+<span class="w">  </span><span class="l l-Scalar l-Scalar-Plain">...</span>
+</code></pre></div>
+<p>The development environment includes:</p>
+<ul>
+<li>PostgreSQL for relational database testing</li>
+<li>MySQL and MariaDB, both served by the one <code>mysql</code> provider</li>
+<li>SQL Server for the MSSQL provider</li>
+<li>Elasticsearch for document store testing</li>
+<li>Redis for caching and simple key-value storage</li>
+<li>Message-DB for event sourcing and messaging</li>
+</ul>
+<p>Services listen on non-standard ports so they do not clash with anything else
+on the machine: PostgreSQL 55432, Message-DB 55433, Redis 56379, SQL Server
+51433, MySQL 53306, MariaDB 53307, Elasticsearch 59200. The ports live in
+<code>tests/shared.py</code>, which lists the other files to change alongside them.</p>
+<p>To start the development environment, Protean provides easy <code>make</code> commands:</p>
+<div class="highlight"><pre><span></span><code>make<span class="w"> </span>up
+</code></pre></div>
+<p>Refer to <code>Makefile</code> for a full list of supported <code>make</code> commands.</p>
+<p>These containers are also used in CI pipelines to ensure consistent testing across environments.</p>
+<h3 id="service-image-mirror-ghcr">Service image mirror (GHCR)</h3>
+<p>CI does not pull these images from Docker Hub. Instead it pulls them from a
+public mirror in this org's GitHub Container Registry (GHCR), at
+<code>ghcr.io/proteanhq/mirror/&lt;image&gt;</code>. With the mirror, CI avoids Docker Hub's
+anonymous pull rate limit on shared CI runners. The mirror also lets pull
+requests from forks run the full suite with no secrets, because a fork's
+<code>GITHUB_TOKEN</code> can read public GHCR packages. The
+<code>.github/workflows/mirror-images.yml</code> workflow refreshes the mirror weekly (and
+on demand via <strong>Run workflow</strong>).</p>
+<p>Local <code>make up</code> still pulls from upstream registries by default, so no mirror
+access is needed for day-to-day development. To point a service at the mirror
+instead, override its image via an environment variable before <code>make up</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="nv">POSTGRES_IMAGE</span><span class="o">=</span>ghcr.io/proteanhq/mirror/postgres:16<span class="w"> </span>make<span class="w"> </span>up
+</code></pre></div>
+<p>The mirror carries the tags CI uses (which differ from the compose defaults), so
+use these exact refs when overriding:</p>
+<table>
+<thead>
+<tr>
+<th>Override variable</th>
+<th>Mirror ref</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ELASTICSEARCH_IMAGE</code></td>
+<td><code>ghcr.io/proteanhq/mirror/elasticsearch:8.7.0</code></td>
+</tr>
+<tr>
+<td><code>REDIS_IMAGE</code></td>
+<td><code>ghcr.io/proteanhq/mirror/redis:7</code></td>
+</tr>
+<tr>
+<td><code>POSTGRES_IMAGE</code></td>
+<td><code>ghcr.io/proteanhq/mirror/postgres:16</code></td>
+</tr>
+<tr>
+<td><code>MESSAGE_DB_IMAGE</code></td>
+<td><code>ghcr.io/proteanhq/mirror/message-db:1.3.1</code></td>
+</tr>
+<tr>
+<td><code>MSSQL_IMAGE</code></td>
+<td><code>ghcr.io/proteanhq/mirror/mssql-server:2022-latest</code></td>
+</tr>
+<tr>
+<td><code>MYSQL_IMAGE</code></td>
+<td><code>ghcr.io/proteanhq/mirror/mysql:8.4</code></td>
+</tr>
+<tr>
+<td><code>MARIADB_IMAGE</code></td>
+<td><code>ghcr.io/proteanhq/mirror/mariadb:11.4</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="tests-organization">Tests Organization</h2>
+<p>Protean follows a systematic approach to test organization and naming:</p>
+<ul>
+<li>Test files are named with a <code>test_</code> prefix (e.g., <code>test_domain.py</code>) or a <code>_test</code> suffix (e.g., <code>domain_test.py</code>).</li>
+<li>Test functions within these files should also be prefixed with <code>test_</code> followed by a descriptive name of what's being tested.</li>
+<li>Test classes should be named with <code>Test</code> prefix followed by the name of the component being tested (e.g., <code>TestDomain</code>).</li>
+<li>The test organization mirrors the package structure, with each core component having its own test directory.</li>
+</ul>
+<h3 id="configuration">Configuration</h3>
+<p>Protean uses <code>domain.toml</code> configuration files to define test domains. The main <code>tests/domain.toml</code> provides default settings (sample below):</p>
+<div class="highlight"><pre><span></span><code><span class="n">debug</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="n">testing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="n">secret_key</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"secret-key"</span>
+<span class="n">identity_strategy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"uuid"</span>
+<span class="n">identity_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"string"</span>
+<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+
+<span class="k">[databases.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
+
+<span class="k">[databases.memory]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
+
+<span class="k">[databases.sqlite]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sqlite"</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sqlite:///test.db"</span>
+
+<span class="k">[brokers.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"inline"</span>
+
+<span class="k">[caches.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
+</code></pre></div>
+<p>This configuration establishes a consistent testing environment, setting key parameters like:</p>
+<ul>
+<li>Enabling debug and test modes</li>
+<li>Setting up default database providers (memory and SQLite)</li>
+<li>Configuring default brokers and caches</li>
+<li>Setting identity and event processing strategies for a dev environment</li>
+</ul>
+<p>The root <code>conftest.py</code> file provides common test fixtures and configuration for the entire test suite. It includes:</p>
+<ul>
+<li>Global pytest configuration</li>
+<li>Command-line options for specific test types (e.g., <code>--slow</code>, <code>--database</code>, <code>--postgresql</code>)</li>
+<li>Fixtures for database and event store configuration</li>
+<li>The critical <code>test_domain</code> fixture that creates a clean test domain for each test</li>
+<li>The <code>db</code> fixture that creates and drops database artifacts for tests</li>
+<li>The <code>run_around_tests</code> fixture that resets data after tests complete</li>
+</ul>
+<h3 id="distribution">Distribution</h3>
+<p>The Protean test suite is organized into specialized directories matching the framework's architecture:</p>
+<ul>
+<li>Each core element has its own test directory (e.g., <code>tests/aggregate/</code>, <code>tests/entity/</code>, <code>tests/repository/</code>)</li>
+<li>Common utility tests are in the tests root (e.g., <code>test_registry.py</code>, <code>test_utils.py</code>)</li>
+<li>Integration tests that span multiple components are organized by functionality</li>
+</ul>
+<p>Within each core element's test directory, the tests are further divided:</p>
+<ul>
+<li>Each aspect of functionality is tested separately</li>
+<li>Complex components are tested in dedicated files for better organization</li>
+<li>Tests progressively build complexity, starting with simple unit tests and progressing to more complex integration scenarios</li>
+</ul>
+<p>For example, in the <code>tests/domain/</code> directory, different aspects of domain functionality are split into individual files:</p>
+<ul>
+<li><code>test_domain_config.py</code></li>
+<li><code>test_domain_traversal.py</code></li>
+<li><code>test_domain_shell_context.py</code></li>
+</ul>
+<h3 id="local-fixtures">Local Fixtures</h3>
+<p>For specialized test requirements, you can create local <code>conftest.py</code> files within test subdirectories. These local configurations:</p>
+<ul>
+<li>Override fixtures defined in the root <code>conftest.py</code></li>
+<li>Define fixtures specific to tests in that directory</li>
+<li>Create test data relevant to the component being tested</li>
+<li>Allow for specialized domain configurations without affecting other tests</li>
+</ul>
+<p>Local <code>domain.toml</code> files can also be created to customize domain configuration for specific test directories. The resolution order follows pytest's fixture resolution, with more specific configurations (closer to the test) taking precedence.</p>
+<h3 id="pytest-markers">Pytest Markers</h3>
+<p>Pytest markers are used to categorize tests and control their execution. Protean uses the following markers:</p>
+<ul>
+<li><code>slow</code>: Tests that take longer to run and may be skipped during development</li>
+<li><code>pending</code>: Tests that are not yet fully implemented or are waiting for a feature</li>
+<li><code>sqlite</code>, <code>postgresql</code>, <code>elasticsearch</code>, <code>redis</code>, <code>message_db</code>: Tests for specific adapters</li>
+<li><code>database</code>: Tests that require database interaction</li>
+<li><code>broker_common</code>: Tests for message broker functionality</li>
+<li><code>eventstore</code>: Tests for event store functionality</li>
+<li><code>no_test_domain</code>: Tests that should not use the default test domain</li>
+<li><code>flaky</code>: Timing-sensitive or non-deterministic tests. The marker records the
+  fragility and lets you run just those tests, in isolation, with
+  <code>make test-flaky</code>. It does <strong>not</strong> exclude them from any run: <code>protean test</code>
+  and the CI suite still execute them, so a marked test that starts failing
+  still turns the build red. Treat the marker as a note to the next reader, not
+  a quarantine. Rather than fix a timing test with a longer sleep, see
+  <a href="#read-the-recorded-time-instead-of-racing-a-sleep">Read the recorded time instead of racing a sleep</a>.</li>
+</ul>
+<p><strong>Database markers</strong> (for tests outside <code>tests/conformance/</code>):</p>
+<ul>
+<li><code>basic_storage</code>: CRUD, filtering, bulk operations, ordering</li>
+<li><code>transactional</code>: Transaction support (real or simulated)</li>
+</ul>
+<p><code>--db</code> picks the database for these tests, e.g., <code>pytest -m "basic_storage or transactional" --db=POSTGRESQL --ignore=tests/support/</code>. A test in <code>tests/conformance/database/</code> names the <code>DatabaseCapabilities</code> flags it needs with a <code>requires</code> or <code>requires_any</code> marker instead.</p>
+<p>Refer to <code>tests/conftest.py</code> for other database options.</p>
+<h4 id="running-the-postgresql-leg-on-each-driver">Running the PostgreSQL leg on each driver</h4>
+<p>The <code>postgresql</code> provider supports psycopg 3 and psycopg2. The <code>postgresql</code>
+target uses a plain <code>postgresql://</code> URL, which picks psycopg 3. The
+<code>postgresql_psycopg2</code> target uses a <code>postgresql+psycopg2://</code> URL, so the same
+conformance suite runs on psycopg2:</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>test-adapter<span class="w"> </span>--port<span class="w"> </span>database<span class="w"> </span>--provider<span class="w"> </span>postgresql
+uv<span class="w"> </span>run<span class="w"> </span>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>test-adapter<span class="w"> </span>--port<span class="w"> </span>database<span class="w"> </span>--provider<span class="w"> </span>postgresql_psycopg2
+</code></pre></div>
+<h4 id="running-the-mysql-leg">Running the MySQL leg</h4>
+<p>The <code>mysql</code> provider serves MySQL and MariaDB. SQLAlchemy reports a different
+dialect name for each, so both are in the matrix. <code>make up</code> starts both
+containers. The <code>mariadb</code> target configures the <code>mysql</code> provider for the
+MariaDB container. To run the conformance suite against them:</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>test-adapter<span class="w"> </span>--port<span class="w"> </span>database<span class="w"> </span>--provider<span class="w"> </span>mysql
+uv<span class="w"> </span>run<span class="w"> </span>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>test-adapter<span class="w"> </span>--port<span class="w"> </span>database<span class="w"> </span>--provider<span class="w"> </span>mariadb
+</code></pre></div>
+<p>The server-specific tests in <code>tests/adapters/database/sqlalchemy_repo/mysql/</code>
+run against both MySQL and MariaDB. Pass <code>--mysql</code> to pytest to run them. <code>NATIVE_ARRAY</code> is one of the capabilities the provider does
+not declare, so the conformance tests that require it skip.</p>
+<h3 id="protean-test-test-adapter"><code>protean test test-adapter</code></h3>
+<p>In addition to <code>protean test</code>, Protean provides a dedicated subcommand for
+validating that an adapter correctly implements its declared capabilities:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>test-adapter<span class="w"> </span>--provider<span class="w"> </span>postgresql<span class="w"> </span>--uri<span class="w"> </span><span class="s2">"postgresql://..."</span>
+protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>test-adapter<span class="w"> </span>--port<span class="w"> </span>event_store<span class="w"> </span>--provider<span class="w"> </span>message_db<span class="w"> </span>--uri<span class="w"> </span><span class="s2">"postgresql://..."</span>
+</code></pre></div>
+<p><code>--port</code> picks the port: <code>database</code> (the default), <code>broker</code>, <code>cache</code> or
+<code>event_store</code>. <code>--provider</code> names the adapter registered for that port, <code>--uri</code>
+sets its connection URI, and <code>--config</code> merges a JSON object into its
+configuration. For <code>broker</code>, <code>cache</code> and <code>event_store</code>, the command runs the
+port's conformance suite once for the tests that need no flag (the <code>unmarked</code>
+row) and then once per capability flag. On <code>database</code>, <code>--provider</code> also takes
+a target in <code>tests/conformance/adapter_configs.py</code>, such as
+<code>postgresql_psycopg2</code> or <code>mariadb</code>. A flag the adapter does not declare is
+reported as SKIP.</p>
+<p>The suites are not in the wheel, so the command runs from a source checkout.
+See <a href="../../../reference/testing/conformance/">Adapter Conformance Testing</a> for
+full CLI reference and usage examples.</p>
+<h2 id="writing-tests-that-last">Writing tests that last</h2>
+<p>A test lasts when it fails only because the behaviour it checks has changed. A refactor that keeps the behaviour must leave it green, and a bug in that behaviour must turn it red. The rules below follow from that.</p>
+<p>The good examples on this page are test modules under <code>docs_src/community/contributing/testing/</code>, and <code>tests/docs/community/contributing/test_testing.py</code> runs each one under pytest. Every example block carries the <code># fragment</code> marker. A bad example carries the marker so that it does not run. A good example carries the marker because <code>test_testing.py</code> already runs its file (see <a href="#code-on-documentation-pages">Code on documentation pages</a>).</p>
+<h3 id="test-behaviour-through-the-public-api">Test behaviour through the public API</h3>
+<p>Build objects the way a user of the framework builds them, and check what a user can see: a public attribute, a return value, a raised exception. Never build an object with <code>__new__</code>, set a private attribute, or assert on one. A test that reaches into private state breaks when the internals change, even if the behaviour did not, and it can pass for a state no user can reach.</p>
+<p>This test skips the constructor and checks a private attribute it set itself:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_money_amount</span><span class="p">():</span>
+    <span class="n">money</span> <span class="o">=</span> <span class="n">Money</span><span class="o">.</span><span class="fm">__new__</span><span class="p">(</span><span class="n">Money</span><span class="p">)</span>
+    <span class="n">money</span><span class="o">.</span><span class="n">_amount</span> <span class="o">=</span> <span class="o">-</span><span class="mf">5.0</span>
+    <span class="k">assert</span> <span class="n">money</span><span class="o">.</span><span class="n">_amount</span> <span class="o">==</span> <span class="o">-</span><span class="mf">5.0</span>
+</code></pre></div>
+<p>These tests build <code>Money</code> normally and check its public attributes and the error it raises:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_money_keeps_its_amount_and_currency</span><span class="p">():</span>
+    <span class="n">money</span> <span class="o">=</span> <span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mf">12.5</span><span class="p">,</span> <span class="n">currency</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>
+
+    <span class="k">assert</span> <span class="n">money</span><span class="o">.</span><span class="n">amount</span> <span class="o">==</span> <span class="mf">12.5</span>
+    <span class="k">assert</span> <span class="n">money</span><span class="o">.</span><span class="n">currency</span> <span class="o">==</span> <span class="s2">"USD"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">test_a_negative_amount_is_rejected</span><span class="p">():</span>
+    <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+        <span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=-</span><span class="mf">5.0</span><span class="p">,</span> <span class="n">currency</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>
+
+    <span class="k">assert</span> <span class="n">exc</span><span class="o">.</span><span class="n">value</span><span class="o">.</span><span class="n">messages</span> <span class="o">==</span> <span class="p">{</span><span class="s2">"amount"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Amount cannot be negative"</span><span class="p">]}</span>
+</code></pre></div>
+<h3 id="test-one-behaviour-per-test-and-name-it-for-that-behaviour">Test one behaviour per test and name it for that behaviour</h3>
+<p>When a test checks one behaviour, its name says what broke when it fails. The test below places an order, cancels it and checks the error for a draft order. It stops at the first failing assert and does not show whether the later steps still work:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_order</span><span class="p">():</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>
+    <span class="n">order</span><span class="o">.</span><span class="n">place</span><span class="p">()</span>
+    <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"PLACED"</span>
+    <span class="n">order</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>
+    <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"CANCELLED"</span>
+    <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">):</span>
+        <span class="n">Order</span><span class="p">()</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>
+</code></pre></div>
+<p>Split it into one test per behaviour. Each name reads as a statement of what the code does:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_placing_an_order_marks_it_placed</span><span class="p">():</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>
+
+    <span class="n">order</span><span class="o">.</span><span class="n">place</span><span class="p">()</span>
+
+    <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"PLACED"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">test_cancelling_a_placed_order_marks_it_cancelled</span><span class="p">():</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>
+    <span class="n">order</span><span class="o">.</span><span class="n">place</span><span class="p">()</span>
+
+    <span class="n">order</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>
+
+    <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"CANCELLED"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">test_a_draft_order_cannot_be_cancelled</span><span class="p">():</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>
+
+    <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+        <span class="n">order</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>
+
+    <span class="k">assert</span> <span class="n">exc</span><span class="o">.</span><span class="n">value</span><span class="o">.</span><span class="n">messages</span> <span class="o">==</span> <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Only a placed order can be cancelled"</span><span class="p">]}</span>
+</code></pre></div>
+<h3 id="assert-the-exact-value">Assert the exact value</h3>
+<p>Compare against the value you expect: <code>assert result == 3</code>. A bare <code>assert result</code> passes for any truthy value, so it passes when the total is wrong too. The same goes for <code>is not None</code>, a length check, or <code>"amount" in str(exc.value)</code> when the full message is known.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_order_total</span><span class="p">():</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>
+    <span class="n">order</span><span class="o">.</span><span class="n">add_line</span><span class="p">(</span><span class="n">price</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+    <span class="n">order</span><span class="o">.</span><span class="n">add_line</span><span class="p">(</span><span class="n">price</span><span class="o">=</span><span class="mf">5.0</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">total</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_the_total_adds_price_times_quantity_for_each_line</span><span class="p">():</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">()</span>
+    <span class="n">order</span><span class="o">.</span><span class="n">add_line</span><span class="p">(</span><span class="n">price</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+    <span class="n">order</span><span class="o">.</span><span class="n">add_line</span><span class="p">(</span><span class="n">price</span><span class="o">=</span><span class="mf">5.0</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+
+    <span class="k">assert</span> <span class="n">order</span><span class="o">.</span><span class="n">total</span> <span class="o">==</span> <span class="mf">35.0</span>
+</code></pre></div>
+<h3 id="keep-if-and-for-out-of-the-test-body">Keep <code>if</code> and <code>for</code> out of the test body</h3>
+<p>A loop in a test stops at the first failing input and does not say which inputs ran. An <code>if</code> in a test means the test checks different things on different runs, and one of the branches may never run at all. Use <code>pytest.mark.parametrize</code> for several inputs. pytest then runs and reports each input as its own test.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_email_addresses</span><span class="p">():</span>
+    <span class="k">for</span> <span class="n">address</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"ana@example.com"</span><span class="p">,</span> <span class="s2">"ana.example.com"</span><span class="p">]:</span>
+        <span class="k">if</span> <span class="s2">"@"</span> <span class="ow">in</span> <span class="n">address</span><span class="p">:</span>
+            <span class="k">assert</span> <span class="n">Email</span><span class="p">(</span><span class="n">address</span><span class="o">=</span><span class="n">address</span><span class="p">)</span><span class="o">.</span><span class="n">address</span> <span class="o">==</span> <span class="n">address</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">):</span>
+                <span class="n">Email</span><span class="p">(</span><span class="n">address</span><span class="o">=</span><span class="n">address</span><span class="p">)</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">parametrize</span><span class="p">(</span><span class="s2">"address"</span><span class="p">,</span> <span class="p">[</span><span class="s2">"ana@example.com"</span><span class="p">,</span> <span class="s2">"a.b+tag@example.org"</span><span class="p">])</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_a_valid_address_is_accepted</span><span class="p">(</span><span class="n">address</span><span class="p">):</span>
+    <span class="k">assert</span> <span class="n">Email</span><span class="p">(</span><span class="n">address</span><span class="o">=</span><span class="n">address</span><span class="p">)</span><span class="o">.</span><span class="n">address</span> <span class="o">==</span> <span class="n">address</span>
+
+
+<span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">parametrize</span><span class="p">(</span><span class="s2">"address"</span><span class="p">,</span> <span class="p">[</span><span class="s2">"ana.example.com"</span><span class="p">,</span> <span class="s2">"ana@@example.com"</span><span class="p">])</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_an_address_without_exactly_one_at_sign_is_rejected</span><span class="p">(</span><span class="n">address</span><span class="p">):</span>
+    <span class="k">with</span> <span class="n">pytest</span><span class="o">.</span><span class="n">raises</span><span class="p">(</span><span class="n">ValidationError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+        <span class="n">Email</span><span class="p">(</span><span class="n">address</span><span class="o">=</span><span class="n">address</span><span class="p">)</span>
+
+    <span class="k">assert</span> <span class="n">exc</span><span class="o">.</span><span class="n">value</span><span class="o">.</span><span class="n">messages</span> <span class="o">==</span> <span class="p">{</span><span class="s2">"address"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Email needs exactly one @"</span><span class="p">]}</span>
+</code></pre></div>
+<h3 id="mock-only-an-external-service-the-clock-or-a-failure-you-cannot-cause">Mock only an external service, the clock, or a failure you cannot cause</h3>
+<p>A mock replaces real code with code the test wrote, so the test stops checking the real code. A mock is acceptable in three cases:</p>
+<ul>
+<li>an external service, such as a payment provider or an email API, that a test cannot call</li>
+<li>the clock, when the code reads the current time</li>
+<li>a failure you cannot produce for real, such as a full disk or a dropped connection</li>
+</ul>
+<p>For everything else, use the real object. For persistence, use the in-memory adapters. The test configuration in <code>tests/domain.toml</code> sets the <code>memory</code> database provider, the <code>inline</code> broker and the <code>memory</code> cache (see <a href="#configuration">Configuration</a>). In the test below, a <code>MagicMock</code> replaces the repository. The test still passes if <code>pay_invoice</code> stores the wrong status, because the mock records the <code>add</code> call and stores nothing:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_paying_an_invoice</span><span class="p">():</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">MagicMock</span><span class="p">()</span>
+    <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="o">.</span><span class="n">return_value</span> <span class="o">=</span> <span class="n">Invoice</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mf">30.0</span><span class="p">)</span>
+    <span class="k">with</span> <span class="p">(</span>
+        <span class="n">patch</span><span class="o">.</span><span class="n">object</span><span class="p">(</span><span class="n">current_domain</span><span class="p">,</span> <span class="s2">"repository_for"</span><span class="p">,</span> <span class="n">return_value</span><span class="o">=</span><span class="n">repo</span><span class="p">),</span>
+        <span class="n">patch</span><span class="o">.</span><span class="n">object</span><span class="p">(</span><span class="n">gateway</span><span class="p">,</span> <span class="s2">"charge"</span><span class="p">,</span> <span class="n">return_value</span><span class="o">=</span><span class="s2">"pay-1"</span><span class="p">),</span>
+    <span class="p">):</span>
+        <span class="n">pay_invoice</span><span class="p">(</span><span class="s2">"inv-1"</span><span class="p">)</span>
+    <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="o">.</span><span class="n">assert_called_once</span><span class="p">()</span>
+</code></pre></div>
+<p>This test stores the invoice in the in-memory database, patches only the call to the payment provider, and reads the invoice back:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_paying_an_invoice_records_the_payment_id</span><span class="p">():</span>
+    <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Invoice</span><span class="p">)</span>
+    <span class="n">invoice</span> <span class="o">=</span> <span class="n">Invoice</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="mf">30.0</span><span class="p">)</span>
+    <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">invoice</span><span class="p">)</span>
+
+    <span class="k">with</span> <span class="n">patch</span><span class="o">.</span><span class="n">object</span><span class="p">(</span><span class="n">gateway</span><span class="p">,</span> <span class="s2">"charge"</span><span class="p">,</span> <span class="n">return_value</span><span class="o">=</span><span class="s2">"pay-1"</span><span class="p">)</span> <span class="k">as</span> <span class="n">charge</span><span class="p">:</span>
+        <span class="n">pay_invoice</span><span class="p">(</span><span class="n">invoice</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+
+    <span class="n">charge</span><span class="o">.</span><span class="n">assert_called_once_with</span><span class="p">(</span><span class="mf">30.0</span><span class="p">)</span>
+    <span class="n">paid</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">invoice</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">paid</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"PAID"</span>
+    <span class="k">assert</span> <span class="n">paid</span><span class="o">.</span><span class="n">payment_id</span> <span class="o">==</span> <span class="s2">"pay-1"</span>
+</code></pre></div>
+<h3 id="read-the-recorded-time-instead-of-racing-a-sleep">Read the recorded time instead of racing a sleep</h3>
+<p>A test that sleeps and then asserts depends on how busy the machine is. It is slow when the sleep is long and flaky when it is short. When code schedules something, it records when: a delay, or a time such as <code>next_attempt_at</code>. Assert the value the code recorded. To test the other side, move the recorded times into the past by more than the delay and check again.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_retry_becomes_due</span><span class="p">():</span>
+    <span class="n">retry</span> <span class="o">=</span> <span class="n">Retry</span><span class="p">(</span><span class="n">delay</span><span class="o">=</span><span class="n">timedelta</span><span class="p">(</span><span class="n">seconds</span><span class="o">=</span><span class="mf">0.2</span><span class="p">))</span>
+    <span class="n">retry</span><span class="o">.</span><span class="n">schedule</span><span class="p">()</span>
+    <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mf">0.2</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">retry</span><span class="o">.</span><span class="n">is_due</span><span class="p">()</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_scheduling_records_the_next_attempt_one_delay_after_now</span><span class="p">():</span>
+    <span class="n">retry</span> <span class="o">=</span> <span class="n">Retry</span><span class="p">(</span><span class="n">delay</span><span class="o">=</span><span class="n">timedelta</span><span class="p">(</span><span class="n">minutes</span><span class="o">=</span><span class="mi">5</span><span class="p">))</span>
+    <span class="n">before</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span>
+
+    <span class="n">retry</span><span class="o">.</span><span class="n">schedule</span><span class="p">()</span>
+
+    <span class="k">assert</span> <span class="n">before</span> <span class="o">&lt;=</span> <span class="n">retry</span><span class="o">.</span><span class="n">scheduled_at</span> <span class="o">&lt;=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">retry</span><span class="o">.</span><span class="n">next_attempt_at</span> <span class="o">-</span> <span class="n">retry</span><span class="o">.</span><span class="n">scheduled_at</span> <span class="o">==</span> <span class="n">timedelta</span><span class="p">(</span><span class="n">minutes</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">test_a_retry_is_not_due_before_its_next_attempt</span><span class="p">():</span>
+    <span class="n">retry</span> <span class="o">=</span> <span class="n">Retry</span><span class="p">(</span><span class="n">delay</span><span class="o">=</span><span class="n">timedelta</span><span class="p">(</span><span class="n">minutes</span><span class="o">=</span><span class="mi">5</span><span class="p">))</span>
+
+    <span class="n">retry</span><span class="o">.</span><span class="n">schedule</span><span class="p">()</span>
+
+    <span class="k">assert</span> <span class="n">retry</span><span class="o">.</span><span class="n">is_due</span><span class="p">()</span> <span class="ow">is</span> <span class="kc">False</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">test_a_retry_is_due_once_its_next_attempt_has_passed</span><span class="p">():</span>
+    <span class="n">retry</span> <span class="o">=</span> <span class="n">Retry</span><span class="p">(</span><span class="n">delay</span><span class="o">=</span><span class="n">timedelta</span><span class="p">(</span><span class="n">minutes</span><span class="o">=</span><span class="mi">5</span><span class="p">))</span>
+    <span class="n">retry</span><span class="o">.</span><span class="n">schedule</span><span class="p">()</span>
+
+    <span class="n">retry</span><span class="o">.</span><span class="n">scheduled_at</span> <span class="o">-=</span> <span class="n">timedelta</span><span class="p">(</span><span class="n">minutes</span><span class="o">=</span><span class="mi">6</span><span class="p">)</span>
+    <span class="n">retry</span><span class="o">.</span><span class="n">next_attempt_at</span> <span class="o">-=</span> <span class="n">timedelta</span><span class="p">(</span><span class="n">minutes</span><span class="o">=</span><span class="mi">6</span><span class="p">)</span>
+
+    <span class="k">assert</span> <span class="n">retry</span><span class="o">.</span><span class="n">is_due</span><span class="p">()</span> <span class="ow">is</span> <span class="kc">True</span>
+</code></pre></div>
+<h3 id="extend-an-existing-test-before-writing-a-new-one">Extend an existing test before writing a new one</h3>
+<p>Before you add a test file, look for the tests that already cover the code you changed. The test folders follow the source packages (see <a href="#distribution">Distribution</a>):</p>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Tests</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/protean/core/aggregate.py</code></td>
+<td><code>tests/aggregate/</code></td>
+</tr>
+<tr>
+<td><code>src/protean/core/entity.py</code></td>
+<td><code>tests/entity/</code></td>
+</tr>
+<tr>
+<td><code>src/protean/core/value_object.py</code></td>
+<td><code>tests/value_object/</code></td>
+</tr>
+<tr>
+<td><code>src/protean/adapters/database/</code></td>
+<td><code>tests/adapters/database/</code></td>
+</tr>
+<tr>
+<td><code>src/protean/server/</code></td>
+<td><code>tests/server/</code></td>
+</tr>
+</tbody>
+</table>
+<p>Search there for the name of the function or class you changed:</p>
+<div class="highlight"><pre><span></span><code>grep<span class="w"> </span>-rln<span class="w"> </span><span class="s2">"add_comments"</span><span class="w"> </span>tests/aggregate/<span class="w"> </span>tests/entity/
+</code></pre></div>
+<p>If a test already sets up the case, add the new behaviour as a test next to it, or as one more <code>parametrize</code> input. A new file for a small change spreads one behaviour over several places.</p>
+<h3 id="do-not-write-a-test-only-to-reach-a-line">Do not write a test only to reach a line</h3>
+<p>The <code>codecov/patch</code> check needs 96% of the changed lines to be covered. A test can run a line without checking what the line does. It counts toward the 96%, and it still passes when the line is wrong. The usual shape is a test that builds an object with <code>__new__</code>, sets a private attribute by hand to force a guard, and asserts on private state. No user of the framework can reach that state, so the test checks nothing a user depends on.</p>
+<p>When a changed line is not covered, do one of these:</p>
+<ul>
+<li>Reach the line through a behaviour. Find the public call that runs it, and write the test for what that call does.</li>
+<li>If no public path reaches the line, the line is dead code or a guard that cannot fire. Remove it, or mark it <code># pragma: no cover</code> with the reason on the same line:</li>
+</ul>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+    <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># pragma: no cover - domain.init() always sets a store first</span>
+        <span class="k">raise</span> <span class="n">ConfigurationError</span><span class="p">(</span><span class="s2">"no event store configured"</span><span class="p">)</span>
+</code></pre></div>
+<p>A <code>pragma</code> with no reason leaves the next reader to work out why the line is excluded.</p>
+<h3 id="delete-a-test-when-the-evidence-says-it-adds-nothing">Delete a test when the evidence says it adds nothing</h3>
+<p>A test may be deleted or merged into another when the behaviour it covered no longer exists in the code. Otherwise, both of these checks must pass:</p>
+<ul>
+<li><strong>Coverage.</strong> For every source module the deleted or merged tests covered, <code>coverage json</code> gives the same <code>missing_lines</code> and <code>missing_branches</code> before and after the change. Compare the line lists, because one line can be lost while another is gained and the percentage stays the same. Run the "before" measurement twice. If a line differs between those two runs, list it in the pull request. Leave that line out of the comparison.</li>
+<li><strong>Mutation.</strong> For a module with a <a href="../mutation-testing/">mutation testing</a> target, the run after the change has no new survivor compared with the run before. Its not-covered count is also no higher. A mutant is a small change mutmut makes to the source. It survives when the tests that reach it run and pass, and it is not covered when no test reaches it. <code>make mutation</code> prints the survivor names and the not-covered count. Compare those two, not the score. The score divides by the mutants some test reached. If you delete the only test that reaches a mutant, the mutant moves to not-covered, so the score can stay the same or rise.</li>
+</ul>
+<p>"Before" is the merge-base of your branch with <code>main</code>. <code>main</code> itself moves as other pull requests merge. Measure it in a second worktree, with the same commands you use on your branch:</p>
+<div class="highlight"><pre><span></span><code>git<span class="w"> </span>worktree<span class="w"> </span>add<span class="w"> </span>../before<span class="w"> </span><span class="k">$(</span>git<span class="w"> </span>merge-base<span class="w"> </span>origin/main<span class="w"> </span>HEAD<span class="k">)</span>
+<span class="nb">cd</span><span class="w"> </span>../before
+uv<span class="w"> </span>sync<span class="w"> </span>--all-extras<span class="w"> </span>--all-groups
+uv<span class="w"> </span>run<span class="w"> </span>protean<span class="w"> </span><span class="nb">test</span><span class="w"> </span>-c<span class="w"> </span>PR<span class="w"> </span>--no-adapters
+uv<span class="w"> </span>run<span class="w"> </span>coverage<span class="w"> </span>json<span class="w"> </span>-o<span class="w"> </span>coverage-before.json
+make<span class="w"> </span>mutation<span class="w"> </span><span class="nv">TARGET</span><span class="o">=</span>entity
+</code></pre></div>
+<p><code>uv sync</code> gives the worktree its own virtual environment, so the tests import the code at the merge-base and not your branch. Run the same commands on your branch for the "after" numbers. <code>protean test -c PR --no-adapters</code> measures the core tests. A test with a service marker never runs in the core lane, so measure it with the adapter leg that runs it, for example <code>uv run protean test -c PR -a redis --no-core</code>. The pull request lists each deleted or merged test, the test that now covers its behaviour, the before and after numbers, and the commands that produced them.</p>
+<p><code>make test-audit</code> lists duplicate and private-state tests to review (see <a href="#auditing-the-suite">Auditing the suite</a>). A test from that list still needs this evidence before you delete it.</p>
+<h3 id="prefer-one-property-test-to-a-long-list-of-examples">Prefer one property test to a long list of examples</h3>
+<p>Some rules are properties: they hold for every input. For such a rule, a list of examples checks only the inputs the test's author thought of. A property test with <a href="https://hypothesis.readthedocs.io/">Hypothesis</a> generates the inputs. When an input fails, Hypothesis shrinks it to a simpler failing input. Hypothesis is in the <code>test</code> dependency group.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">parametrize</span><span class="p">(</span>
+    <span class="s2">"amount, currency"</span><span class="p">,</span>
+    <span class="p">[(</span><span class="mf">0.0</span><span class="p">,</span> <span class="s2">"USD"</span><span class="p">),</span> <span class="p">(</span><span class="mf">1.5</span><span class="p">,</span> <span class="s2">"USD"</span><span class="p">),</span> <span class="p">(</span><span class="mf">99.99</span><span class="p">,</span> <span class="s2">"EUR"</span><span class="p">),</span> <span class="p">(</span><span class="mf">1000.0</span><span class="p">,</span> <span class="s2">"INR"</span><span class="p">),</span> <span class="p">(</span><span class="mf">0.01</span><span class="p">,</span> <span class="s2">"EUR"</span><span class="p">)],</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_money_round_trip</span><span class="p">(</span><span class="n">amount</span><span class="p">,</span> <span class="n">currency</span><span class="p">):</span>
+    <span class="n">rebuilt</span> <span class="o">=</span> <span class="n">Money</span><span class="p">(</span><span class="o">**</span><span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span> <span class="n">currency</span><span class="o">=</span><span class="n">currency</span><span class="p">)</span><span class="o">.</span><span class="n">to_dict</span><span class="p">())</span>
+    <span class="k">assert</span> <span class="p">(</span><span class="n">rebuilt</span><span class="o">.</span><span class="n">amount</span><span class="p">,</span> <span class="n">rebuilt</span><span class="o">.</span><span class="n">currency</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">amount</span><span class="p">,</span> <span class="n">currency</span><span class="p">)</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="nd">@settings</span><span class="p">(</span><span class="n">deadline</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<span class="nd">@given</span><span class="p">(</span>
+    <span class="n">amount</span><span class="o">=</span><span class="n">st</span><span class="o">.</span><span class="n">floats</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">max_value</span><span class="o">=</span><span class="mi">1_000_000</span><span class="p">,</span> <span class="n">allow_nan</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+    <span class="n">currency</span><span class="o">=</span><span class="n">st</span><span class="o">.</span><span class="n">sampled_from</span><span class="p">([</span><span class="s2">"EUR"</span><span class="p">,</span> <span class="s2">"INR"</span><span class="p">,</span> <span class="s2">"USD"</span><span class="p">]),</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_money_rebuilt_from_its_dict_equals_the_original</span><span class="p">(</span><span class="n">amount</span><span class="p">,</span> <span class="n">currency</span><span class="p">):</span>
+    <span class="n">money</span> <span class="o">=</span> <span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span> <span class="n">currency</span><span class="o">=</span><span class="n">currency</span><span class="p">)</span>
+
+    <span class="n">rebuilt</span> <span class="o">=</span> <span class="n">Money</span><span class="p">(</span><span class="o">**</span><span class="n">money</span><span class="o">.</span><span class="n">to_dict</span><span class="p">())</span>
+
+    <span class="k">assert</span> <span class="n">rebuilt</span><span class="o">.</span><span class="n">amount</span> <span class="o">==</span> <span class="n">amount</span>
+    <span class="k">assert</span> <span class="n">rebuilt</span><span class="o">.</span><span class="n">currency</span> <span class="o">==</span> <span class="n">currency</span>
+</code></pre></div>
+<p>The test compares the rebuilt fields with the generated inputs, so a failure names the field that did not survive the round trip. <code>deadline=None</code> turns off Hypothesis's time limit for each input, which building a domain object can exceed on a busy CI machine.</p>
+<p><code>tests/serialization/test_roundtrip_value_object.py</code> checks the same round trip for every field type, with strategies shared from <code>tests/serialization/strategies.py</code>. Keep examples for the cases a property does not describe, such as one known boundary or a bug that was fixed.</p>
+<h2 id="important-fixtures">Important Fixtures</h2>
+<p>Protean provides several important fixtures to simplify test setup and make tests more consistent:</p>
+<h3 id="test_domain"><code>test_domain</code></h3>
+<p>The <code>test_domain</code> fixture creates a fresh Protean domain for each test. It:</p>
+<ul>
+<li>Creates a new Domain instance with test configuration</li>
+<li>Configures the domain with database and event store settings</li>
+<li>Initializes the domain and provides a domain context</li>
+<li>Is automatically used in all tests unless the <code>no_test_domain</code> marker is applied</li>
+</ul>
+<p>Example usage:</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">test_domain_initialization</span><span class="p">(</span><span class="n">test_domain</span><span class="p">):</span>
+    <span class="k">assert</span> <span class="n">test_domain</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"Test"</span>
+    <span class="k">assert</span> <span class="n">test_domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"testing"</span><span class="p">]</span> <span class="ow">is</span> <span class="kc">True</span>
+</code></pre></div>
+<h3 id="db"><code>db</code></h3>
+<p>The <code>db</code> fixture sets up and tears down the database:</p>
+<ul>
+<li>Automatically associated with tests marked with <code>database</code></li>
+<li>Creates all database artifacts (tables, collections, etc.) before tests</li>
+<li>Drops all artifacts after tests complete</li>
+<li>Resets the registry to ensure a clean state for subsequent tests</li>
+</ul>
+<h3 id="run_around_tests"><code>run_around_tests</code></h3>
+<p>The <code>run_around_tests</code> fixture runs automatically for all tests and:</p>
+<ul>
+<li>Resets data in all providers after each test</li>
+<li>Ensures tests don't interfere with each other</li>
+<li>Maintains test isolation even when using memory providers</li>
+</ul>
+<h3 id="register_elements"><code>register_elements</code></h3>
+<p>This fixture registers domain elements for testing:</p>
+<ul>
+<li>Registers aggregates, entities, value objects, etc. with the test domain</li>
+<li>Creates a clean environment with only the elements needed for the specific test</li>
+<li>Helps isolate tests and prevent unexpected interactions</li>
+</ul>
+<h3 id="auto_set_and_close_loop"><code>auto_set_and_close_loop</code></h3>
+<p>For asynchronous tests, this fixture:</p>
+<ul>
+<li>Sets up an event loop for testing async code</li>
+<li>Ensures the loop is properly closed after tests</li>
+<li>Works with pytest-asyncio to simplify async testing</li>
+</ul>
+<h3 id="db_config"><code>db_config</code></h3>
+<p>The <code>protean test</code> command uses fixtures to target different adapters. The below fixtures are present in <code>tests/conftest.py</code>:</p>
+<p>The <code>db_config</code> fixture is used by <code>protean test</code> command and configures database adapters based on command-line options:</p>
+<ul>
+<li>Returns configuration for MEMORY, POSTGRESQL, ELASTICSEARCH, or SQLITE</li>
+<li>Used to dynamically select the database to test against</li>
+<li>Reads the <code>--db</code> option, which specifies the database type</li>
+</ul>
+<p>To configure Protean to use a local database on your system, edit the connection settings that the <code>db_config</code> fixture returns.</p>
+<h3 id="store_config"><code>store_config</code></h3>
+<p>The <code>store_config</code> fixture configures event store adapters in the same way,
+based on command-line options:</p>
+<ul>
+<li>Returns configuration for MEMORY or MESSAGE_DB</li>
+<li>Used to dynamically select the event store to test against</li>
+<li>Reads the <code>--store</code> option, which specifies the store type</li>
+</ul>
+<h2 id="code-on-documentation-pages">Code on documentation pages</h2>
+<p><code>tests/docs/test_doc_pages_run.py</code> runs every <code>python</code> (or <code>py</code>) block on every page under <code>docs/</code>, except the pages in <code>docs/adr/</code> and <code>docs/api/</code>. The blocks of a page run top to bottom in one module, so a block can use a name an earlier block defined. The module starts with a <code>domain</code> and the public names from <code>protean</code> and <code>protean.fields</code>. A block that builds a <code>Domain</code> starts a new module in a new empty folder. The new module holds the public names from <code>protean</code> and <code>protean.fields</code>, and no <code>domain</code>. It holds none of the names the earlier blocks defined. Before the new module starts, the test initializes each earlier domain and then closes it. The test does the same after the last block. A <code>part_of</code> must resolve within its own module.</p>
+<p>Put runnable code in a file under <code>docs_src</code> and include it on the page by a named section. A section starts at a line <code># --8&lt;-- &#91;start:place_order]</code> and ends at a line <code># --8&lt;-- &#91;end:place_order]</code>. Between them goes the code the page shows:</p>
+<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">status</span> <span class="o">=</span> <span class="n">String</span><span class="p">()</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p>The page includes it with <code>--8&lt;-- "path/to/file.py:place_order"</code> inside a <code>python</code> fence. The test replaces that line with the section's code before it runs the block. Prefer a named section to a line range like <code>file.py:10:24</code>, because a line range points at the wrong lines once the file changes.</p>
+<p>A block whose first line is <code># fragment</code> does not run. Use it only for:</p>
+<ul>
+<li>a signature, such as <code>Index.from_sql(dialect, ddl, name=None) -&gt; RawIndex</code></li>
+<li>part of a class or a method</li>
+<li>a wrong example shown on purpose</li>
+<li>code that needs a service the core test lane does not run, such as a database</li>
+<li>code that starts a server or otherwise blocks</li>
+</ul>
+<p>A <code>&gt;&gt;&gt;</code> REPL session uses a <code>pycon</code> fence, and an IPython session uses <code>ipython</code>. Neither runs.</p>
+<p>Give each page its own folder under <code>docs_src</code>, at the page's path. Give each example a numbered folder in the order the page shows them, with its code in <code>domain.py</code>. The examples for <code>docs/guides/change-state/unit-of-work.md</code> are <code>docs_src/guides/change-state/unit-of-work/001/domain.py</code> and <code>docs_src/guides/change-state/unit-of-work/002/domain.py</code>.</p>
+<p>A test already runs some files, such as a test module or a <code>conftest.py</code>. When a block includes a section of such a file, mark the block <code># fragment</code>. The page runner would otherwise run that code again in the page's namespace. Put <code># fragment</code> on the line above the include.</p>
+<p>Each page you move to <code>docs_src</code> gets behaviour tests in <code>tests/docs</code>, in one file per page at the page's path. Folder names use underscores, and the file name starts with <code>test_</code>: the tests for <code>docs/guides/change-state/unit-of-work.md</code> are in <code>tests/docs/guides/change_state/test_unit_of_work.py</code>. A test loads an example with <code>load_example(path)</code> from <code>tests/docs/support.py</code>, then checks what the example does. The <code>path</code> is relative to <code>docs_src</code>. Pass the path as a string literal.</p>
+<p><code>tests/docs/test_docs_src_is_tested.py</code> fails on a <code>docs_src</code> file that no test loads. It finds the loaded files by reading the test source for <code>load_example</code> and <code>run_example_tests</code> calls with a literal path, and for imports of <code>docs_src</code> packages. A file no test loads yet goes into its <code>ALLOWLIST</code>. That list is strict too: a listed file that a test now loads fails the check until you remove its entry.</p>
+<p>Once a page takes all its code from <code>docs_src</code>, add it to <code>PAGES</code> in <code>tests/docs/test_pages_take_code_from_docs_src.py</code>, in sorted order. On a page in <code>PAGES</code>, every Python block is either marked <code># fragment</code> or holds only named-section includes, so the page cannot go back to inline code.</p>
+<p><code>ruff format</code> formats the files in <code>docs_src</code> and skips Markdown. On a Markdown page, ruff would read an include line such as <code>--8&lt;-- "guides/x/001/domain.py:full"</code> as a Python expression and rewrite it, and the include would stop working. The code left inline on a page is signatures, partial code and wrong examples, which keep the layout the page gives them.</p>
+<p>If a page's code fails, fix it. If you cannot fix it in the same change, add the page to <code>ALLOWLIST</code> in <code>tests/docs/test_doc_pages_run.py</code>. Do not mark a block <code># fragment</code> to hide an error. The allowlist is strict: once a listed page passes, the test fails until you remove its entry.</p>
+<p>Two checks have no allowlist. Every block that is not a fragment must parse, and every <code>--8&lt;--</code> include must point at a file and a section that exist.</p>
+<h2 id="code-coverage">Code Coverage</h2>
+<p>Protean uses Coverage.py to track test coverage. <code>coverage</code> configuration is maintained in <code>pyproject.toml</code>.</p>
+<p>When you run the full test suite with <code>protean test -c FULL</code> (or the pull request lane with <code>protean test -c PR</code>), the command collects coverage data from tests across multiple adapters and combines it:</p>
+<ol>
+<li>Each test run generates a <code>.coverage</code> file</li>
+<li>The <code>coverage combine</code> command merges these files</li>
+<li>The <code>coverage report</code> command generates a summary</li>
+</ol>
+<p><code>protean test -c FULL --no-coverage</code> skips all three steps.</p>
+<p>You can also view coverage diffs and look for lines missing coverage with the <code>protean test -c COVERAGE</code>. The command generates an HTML report that visually represents the coverage data, making it easy to identify untested code paths.</p>
+<p>It compares the current branch's coverage against the main branch to highlight changes in coverage, which is especially useful for pull request reviews. Codecov checks the lines each pull request changes, as described under Constraints.</p>
+<h3 id="constraints">Constraints</h3>
+<p>Protean enforces coverage constraints to ensure code quality:</p>
+<ul>
+<li>Coverage is checked as part of the CI pipeline</li>
+<li>Overall project coverage is reported on each pull request but does not fail it</li>
+</ul>
+<p>If tests cover fewer than 96% of the lines a pull request changes, the <code>codecov/patch</code> check fails and the coverage report lists the uncovered lines. Meet the gate in one of two ways:</p>
+<ul>
+<li>Write a test for a behaviour that runs the line, and assert what that behaviour does.</li>
+<li>If no public path reaches the line, remove it, or mark it <code># pragma: no cover</code> with the reason on the same line.</li>
+</ul>
+<p>For why a test that only runs the line does not count, see <a href="#do-not-write-a-test-only-to-reach-a-line">Do not write a test only to reach a line</a>.</p>
+<h3 id="auditing-the-suite">Auditing the suite</h3>
+<p><code>make test-audit</code> reports tests worth a second look. It runs the core suite,
+which needs no Docker, and writes <code>.test-audit/report.md</code> and
+<code>.test-audit/report.json</code>:</p>
+<div class="highlight"><pre><span></span><code>make<span class="w"> </span>test-audit
+</code></pre></div>
+<p>The report has four sections:</p>
+<ul>
+<li><strong>Duplicate candidates.</strong> The suite runs under coverage.py, and the audit
+  switches coverage.py's context (the label it stores each recorded arc
+  under) to the running test. An arc is a step from one line to the next. The
+  audit lists a test when its arcs are a subset of another test's arcs. The
+  listing shows the covering test next to it. The list is grouped by top-level
+  test folder. Tests that cover no source arcs of their own are listed apart.</li>
+</ul>
+<p>Only arcs run in the test body count. Fixture setup and teardown, and any
+  child process the test starts, are not counted. Code that runs once per
+  worker process, such as an import or a cache filled on first use, counts
+  only for the first test on that worker. A test that failed or xfailed in
+  this run is left out, and so is a test whose every case was skipped.
+- <strong>Private-state and coverage-named tests.</strong> A scan of <code>tests/</code> (except
+  <code>tests/support/</code>) lists calls to <code>X.__new__(X)</code>, writes to private
+  attributes, patches of private names, files named <code>*_coverage.py</code>, and
+  docstrings or comments that say a test exists for coverage. The scan does not
+  list a write through <code>self</code> or <code>cls</code> in a test class, or a write to a mock
+  the same function created. The two files that guard doc and deprecation
+  coverage are not scanned, and the report says why.
+- <strong>The 50 slowest tests</strong>, timed in a run without coverage.
+- <strong>Order-dependent tests.</strong> The suite runs again in a random order with
+  <a href="https://github.com/pytest-dev/pytest-randomly">pytest-randomly</a>. The
+  coverage run keeps the default order. When a test fails in the random-order
+  run and also failed in the coverage run, the audit lists it as a plain
+  failure. The audit runs every other test that fails in the random-order run
+  again alone. It lists a test that passes alone as order-dependent. A flaky
+  test can pass alone too, so check each one. A test that is skipped or xfailed
+  alone is listed on its own, since the re-run did not show whether it passes.
+  The section shows the seed.
+  <code>uv run python scripts/test_audit.py --seed &lt;seed&gt;</code> shuffles each file the
+  same way again.</p>
+<p>The report ranks candidates for review. The audit changes no test and writes
+only under <code>.test-audit/</code>. A test listed as a duplicate can still check a
+value the covering test does not.</p>
+<p>pytest-randomly is installed with the <code>test</code> group and turned off in
+<code>addopts</code>, so <code>protean test</code>, CI and <code>make mutation</code> run the suite in its usual
+order. The audit turns it on for its own run. Some tests start a pytest run of
+their own, such as the one <code>protean verify</code> runs in a temporary project. That
+run keeps the usual order too, because <code>tests/conftest.py</code> sets
+<code>PYTEST_ADDOPTS=-p no:randomly</code> for each test.</p>
+<h2 id="github-actions">Github Actions</h2>
+<p>Protean's CI runs in three lanes, so a pull request's cost follows the size of the change rather than the number of adapters:</p>
+<ul>
+<li><strong>Pull request.</strong> Lint, mypy, and the DX pack. The in-memory core suite on 3.12, 3.13, and 3.14 (the 3.14 leg at the lowest supported dependency versions). The <code>Adapters</code> check: PostgreSQL and Redis on every pull request, plus each adapter whose files the pull request changes. <code>tests/adapters.toml</code> lists every adapter, its paths, and the services it needs; a test fails if an adapter module is missing from it. The <code>Coverage</code> job combines the core and adapter coverage into one upload, and Codecov's <code>codecov/patch</code> check requires 96% of the changed lines to be covered.</li>
+<li><strong>Push to <code>main</code>.</strong> Lint, mypy, the DX pack and the core suite, plus the tests that need a service, for every adapter on 3.14 (<code>protean test -c FULL --no-core</code>). The <code>Coverage</code> job combines their coverage with the 3.14 core leg's, uploads it as <code>main</code>'s coverage and enforces the 94% project floor. A red run opens or updates a <code>ci-failure</code> issue.</li>
+<li><strong>Nightly.</strong> The full suite (<code>protean test -c FULL</code>) on every Python version, including the 3.15 prerelease (non-blocking). A red run opens or updates the same <code>ci-failure</code> issue.</li>
+</ul>
+<p>Pull requests cannot be merged until the required checks pass. The checks run the tests on every supported Python version, catch regressions, and keep code coverage high.</p>
+<p>The pipeline also deploys documentation updates when changes are merged to the main branch.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../setup/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Setting up Protean locally">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Setting up Protean locally
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../changelog/" class="md-footer__link md-footer__link--next" aria-label="Next: Writing the Changelog">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Writing the Changelog
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2019 - 2026 Subhash Bhushan
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["content.code.annotate", "content.code.copy", "content.code.select", "content.tabs.link", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.instant", "navigation.instant.prefetch", "navigation.instant.progress", "navigation.path", "navigation.prune", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.suggest", "toc.follow"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../../javascripts/app-resume.js"></script>
+      
+    
+  </body>
+</html>

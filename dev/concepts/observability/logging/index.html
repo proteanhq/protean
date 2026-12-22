@@ -1,0 +1,4262 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+      
+      
+      
+        <link rel="canonical" href="https://docs.proteanhq.com/dev/concepts/observability/logging/">
+      
+      
+        <link rel="prev" href="../../async-processing/stream-categories/">
+      
+      
+        <link rel="next" href="../../ports-and-adapters/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/protean-favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+  <title>Observability: Logging - Protean</title>
+
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        
+        <link rel="stylesheet" href="../../../assets/external/fonts.googleapis.com/css.e9cc3c37.css">
+        <style>:root{--md-text-font:"Hanken Grotesk";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <link rel="manifest" href="../../../manifest.webmanifest">
+  
+    
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Protean">
+    <meta property="og:title" content="Observability: Logging - Protean">
+    <meta property="og:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+    <meta property="og:url" content="https://docs.proteanhq.com/dev/concepts/observability/logging/">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Observability: Logging - Protean">
+    <meta name="twitter:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+  
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="deep-orange">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#logging" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  
+    You are reading the docs for unreleased code on the main branch.
+  
+  <a href="../../../..">
+    <strong>Go to the latest release.</strong>
+  </a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../../.."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="Protean" class="md-header__button md-logo" aria-label="Protean" data-md-component="logo">
+      <img src="../../../assets/protean-mark-light.svg" alt="logo" class="pt-logo pt-logo--light">
+<img src="../../../assets/protean-mark-dark.svg" alt="logo" class="pt-logo pt-logo--dark">
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Protean
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Observability: Logging
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="deep-orange"  aria-label="Switch to dark"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="deep-orange"  aria-label="Switch to light"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/proteanhq/protean" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    proteanhq/protean
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../.." class="md-tabs__link">
+          
+  
+  
+    
+  
+  Protean
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../guides/getting-started/installation/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../guides/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../reference/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Concepts
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../patterns/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Patterns & Recipes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../api/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  API
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../../glossary/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Glossary
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../community/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Community
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="Protean" class="md-nav__button md-logo" aria-label="Protean" data-md-component="logo">
+      <img src="../../../assets/protean-mark-light.svg" alt="logo" class="pt-logo pt-logo--light">
+<img src="../../../assets/protean-mark-dark.svg" alt="logo" class="pt-logo pt-logo--dark">
+    </a>
+    Protean
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/proteanhq/protean" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    proteanhq/protean
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../.." class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protean
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../guides/getting-started/installation/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../guides/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../reference/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Concepts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../comparisons/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comparisons
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../philosophy/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Philosophy & Principles
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5_3" id="__nav_5_3_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Philosophy & Principles
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../philosophy/always-valid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The Always-Valid Domain
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../foundations/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Foundations
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5_4" id="__nav_5_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Foundations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../foundations/ubiquitous-language/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ubiquitous Language
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../foundations/bounded-contexts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bounded Contexts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../foundations/analysis-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../foundations/identity/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Identity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../foundations/invariants/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Invariants
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../foundations/changing-state/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changing State
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../foundations/streams/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Streams
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../architecture/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture Patterns
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5_5" id="__nav_5_5_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture Patterns
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/ddd/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DDD
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/cqrs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CQRS
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/event-sourcing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Sourcing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/architecture-decision/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choosing Between Patterns
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../building-blocks/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Building Blocks
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5_6" id="__nav_5_6_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Building Blocks
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/aggregates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Aggregates
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/entities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Entities
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/value-objects/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Value Objects
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/choosing-element-types/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deciding Between Elements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/domain-services/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domain Services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Events
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commands
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/command-handlers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command Handlers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/event-handlers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Handlers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/application-services/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Application Services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/repositories/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repositories
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/subscribers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Subscribers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/projections/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Projections
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/projectors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Projectors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/queries/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Queries
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/query-handlers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Query Handlers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../building-blocks/process-managers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Process Managers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../async-processing/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Async Processing
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5_7" id="__nav_5_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Async Processing
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../async-processing/engine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engine Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../async-processing/subscriptions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Subscriptions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../async-processing/outbox/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Outbox Pattern
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../async-processing/priority-lanes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Priority Lanes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../async-processing/stream-categories/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stream Categories
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Observability: Logging
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Observability: Logging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#why-structured-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why structured logs?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-wide-event-pattern" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The wide event pattern
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The wide event pattern">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#designing-fields-for-queryability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Designing fields for queryability
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-stdlib-structlog-pipeline-bridge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The stdlib → structlog pipeline bridge
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-protean-builds-wide-events-automatically" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How Protean builds wide events automatically
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#query-oriented-field-design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Query-oriented field design
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#high-cardinality-fields-and-backend-choice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        High-cardinality fields and backend choice
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-proteans-logging-differs-from-django-and-fastapi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How Protean's logging differs from Django and FastAPI
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-four-sources-of-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The four sources of context
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-correlation-propagates-to-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How correlation propagates to logs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-trace-context-reaches-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How trace context reaches logs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why-redaction-is-processor-based" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why redaction is processor-based
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#multi-worker-hygiene" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multi-worker hygiene
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#two-layers-of-wide-events" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two layers of wide events
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Two layers of wide events">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#why-the-split" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why the split
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#enrichment-flows-across-both-layers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Enrichment flows across both layers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tail-sampling-keep-what-matters-at-scale" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tail sampling: keep what matters at scale
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-protean-deliberately-does-not-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What Protean deliberately does not do
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../ports-and-adapters/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ports & Adapters
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Ports & Adapters
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_10" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../internals/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Internals
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5_10" id="__nav_5_10_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Internals
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../internals/field-system/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Field system
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../internals/shadow-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shadow fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../internals/query-system/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Query system
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../internals/event-sourcing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Sourcing Internals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../internals/event-upcasting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Upcasting Internals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../internals/ir-specification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Intermediate Representation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_11" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_11" id="__nav_5_11_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture Checks
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture Checks
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../protean-check/behavioral-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Behavioral analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../protean-check/rules/unbounded-indexed-string/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UNBOUNDED_INDEXED_STRING
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../protean-check/rules/adapter-call-from-domain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADAPTER_CALL_IN_DOMAIN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../protean-check/rules/unindexed-filter-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UNINDEXED_FILTER_PATH
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../patterns/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patterns & Recipes
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../api/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../glossary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Glossary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../community/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Community
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#why-structured-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why structured logs?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-wide-event-pattern" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The wide event pattern
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The wide event pattern">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#designing-fields-for-queryability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Designing fields for queryability
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-stdlib-structlog-pipeline-bridge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The stdlib → structlog pipeline bridge
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-protean-builds-wide-events-automatically" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How Protean builds wide events automatically
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#query-oriented-field-design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Query-oriented field design
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#high-cardinality-fields-and-backend-choice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        High-cardinality fields and backend choice
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-proteans-logging-differs-from-django-and-fastapi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How Protean's logging differs from Django and FastAPI
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-four-sources-of-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The four sources of context
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-correlation-propagates-to-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How correlation propagates to logs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-trace-context-reaches-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How trace context reaches logs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why-redaction-is-processor-based" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why redaction is processor-based
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#multi-worker-hygiene" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multi-worker hygiene
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#two-layers-of-wide-events" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two layers of wide events
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Two layers of wide events">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#why-the-split" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why the split
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#enrichment-flows-across-both-layers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Enrichment flows across both layers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tail-sampling-keep-what-matters-at-scale" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tail sampling: keep what matters at scale
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-protean-deliberately-does-not-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What Protean deliberately does not do
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="logging">Logging</h1>
+<p>Why Protean's logging works the way it does. For task-oriented instructions
+see the <a href="../../../guides/server/logging/">Logging guide</a>; for the config keys,
+framework loggers, and event schemas, see the
+<a href="../../../reference/logging/">Logging reference</a>.</p>
+<hr />
+<h2 id="why-structured-logs">Why structured logs?</h2>
+<p>The <a href="https://12factor.net/logs">12-factor</a> approach treats logs as an event
+stream and has been common practice for more than a decade, but most codebases
+still write human-formatted strings and stop there:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># The old way: looks readable, queries like grep</span>
+<span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Refunded $</span><span class="si">{</span><span class="n">amount</span><span class="si">}</span><span class="s2"> for order </span><span class="si">{</span><span class="n">order_id</span><span class="si">}</span><span class="s2"> because </span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+<p>When a customer reports a missing refund, you open Loki or Elasticsearch
+and search. You don't know whether people wrote <code>"Refunded"</code> or
+<code>"Refund issued"</code> or <code>"Processing refund"</code>; you don't know whether the
+amount comes before or after the order id; you don't know whether the
+reason is free text or a code. Answering any question means reading the text.</p>
+<p>Structured logs invert that:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># The Protean way: the event name is stable, the fields are queryable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_logger</span>
+
+<span class="n">logger</span> <span class="o">=</span> <span class="n">get_logger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
+<span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span>
+    <span class="s2">"payment_refunded"</span><span class="p">,</span> <span class="n">order_id</span><span class="o">=</span><span class="s2">"ord-123"</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="mf">19.99</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="s2">"customer_request"</span>
+<span class="p">)</span>
+</code></pre></div>
+<p><code>event=payment_refunded AND reason=customer_request</code> is a viable query.
+<code>avg(amount) by reason</code> is a viable aggregation. <code>count by hour</code> draws a
+time series. Strings are opaque; fields are data.</p>
+<p>Protean follows this pattern throughout. Every hot-path event the framework
+emits uses a stable name and structured fields. The <code>get_logger()</code> API
+encourages application code to do the same.</p>
+<hr />
+<h2 id="the-wide-event-pattern">The wide event pattern</h2>
+<p>Structured logs alone still leave an observability gap. When something goes
+wrong inside a handler, you typically have a dozen scattered log lines:
+"started processing", "loaded aggregate", "validated input", "raised event",
+"saved aggregate", "committed UoW". You then have to reconstruct what happened
+by filtering on <code>correlation_id</code>.</p>
+<p>The <strong>wide event pattern</strong> replaces that stream of thin events with one
+<strong>rich event per unit of work</strong>. Boris Tane's
+<a href="https://loggingsucks.com"><em>Logging Sucks</em></a> made the term popular. Stripe
+engineering described the same pattern independently, as
+the <a href="https://brandur.org/canonical-log-lines">canonical log line</a>:</p>
+<blockquote>
+<p>We emit one log line for every request our application handles. The
+log line contains every field we might want to query on: request id,
+user id, response time, status code, billing plan, A/B test cohorts,
+and so on.</p>
+</blockquote>
+<p>That one log line answers:</p>
+<ul>
+<li>"Which requests failed in the last 10 minutes?"</li>
+<li>"What's the p99 latency for premium users on the checkout endpoint?"</li>
+<li>"Which feature-flag cohort shows the highest error rate?"</li>
+</ul>
+<p>…without joining log lines or re-running the query over a dozen thin events.</p>
+<h3 id="designing-fields-for-queryability">Designing fields for queryability</h3>
+<p>The practical insight: <strong>choose log fields by asking "what questions will
+operators ask at 3 AM?"</strong> not "what is my code doing right now." With fields
+chosen this way, you debug with analytics: you run an aggregation on a
+queryable schema. You no longer grep for strings until a pattern emerges.</p>
+<p>With the right fields bound, wide events answer queries like these:</p>
+<ul>
+<li>"Show all payment failures for premium users in the last hour grouped
+  by error code."</li>
+<li>"What's the p99 handler duration for <code>PlaceOrder</code> commands where
+  <code>coupon_applied</code> is not null?"</li>
+<li>"Which aggregates have the highest <code>events_raised_count</code>? (potential
+  aggregate design smell.)"</li>
+<li>"Which correlation chains span more than five handlers? (long-running
+  flows worth inspecting.)"</li>
+</ul>
+<p>If your wide event can answer those questions, you've picked the right
+fields. If it can't, you are still reading log lines by hand.</p>
+<hr />
+<h2 id="the-stdlib-structlog-pipeline-bridge">The stdlib → structlog pipeline bridge</h2>
+<p>Protean uses <code>structlog</code> for its processor chain but keeps stdlib
+<code>logging.getLogger(__name__)</code> in framework internals. Protean joins the two
+logging paths with a single <code>structlog.stdlib.ProcessorFormatter</code> installed on
+every stdlib handler:</p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/0765688f38546142-light.svg" alt="Flowchart" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/0765688f38546142-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+
+<p><code>ProcessorFormatter</code> runs <code>foreign_pre_chain</code> on stdlib records only. A
+<code>get_logger()</code> event arrives already processed by the structlog processor
+chain. Both chains apply, in this order, correlation injection, OpenTelemetry
+trace context (when telemetry is enabled), caller-supplied processors, and
+redaction. The structlog chain runs tail sampling before redaction.
+<code>TailSamplingFilter</code> samples stdlib records on the <code>protean.access</code> loggers,
+before any handler sees them. The structlog chain also adds the call site's
+<code>filename</code>, <code>lineno</code> and <code>func_name</code>. The renderer then writes each event once.
+As a result, the stdlib call
+<code>logger.error("db.query_failed", extra={"stmt": stmt})</code> and the structlog call
+<code>get_logger(__name__).error("db.query_failed", stmt=stmt)</code> both write a flat
+JSON line with <code>event</code>, <code>level</code>, <code>logger</code>, <code>timestamp</code> and <code>stmt</code> at the top
+level. The structlog line adds the call-site fields.</p>
+<p>See <a href="../../../adr/0010-logging-overhaul-and-wide-event-architecture/">ADR-0010 §1</a>
+for why this bridge is preferred over mass-migrating every internal
+module to structlog.</p>
+<hr />
+<h2 id="how-protean-builds-wide-events-automatically">How Protean builds wide events automatically</h2>
+<p>No other Python framework can auto-populate domain fields like
+<code>aggregate</code>, <code>events_raised</code>, or <code>uow_outcome</code> because no other framework
+models those concepts at the framework layer. Protean builds the wide
+event from two sources:</p>
+<ul>
+<li><strong>A framework layer</strong>, always present with no code required, handler
+  identity, duration, aggregate, events raised, repository operations, UoW
+  outcome, correlation, and (when telemetry is enabled) trace context. See the
+  <a href="../../../reference/logging/#proteanaccess">reference</a> for the exhaustive
+  field list.</li>
+<li><strong>An application layer</strong>, whatever the handler binds via
+  <code>bind_event_context()</code>, user tier, order total, feature flags, tenant plan.</li>
+</ul>
+<p>The two layers merge into a single event emitted when the handler
+returns. The framework reserves its own field names. Before emission, the
+framework drops any application key that collides with a framework-reserved
+name. The meaning of <code>handler</code> or <code>uow_outcome</code> therefore never depends on what
+the caller bound.</p>
+<hr />
+<h2 id="query-oriented-field-design">Query-oriented field design</h2>
+<p>When choosing what to <code>bind_event_context()</code>, favour fields that:</p>
+<ul>
+<li><strong>Are queryable dimensions, not free text</strong>: Prefer <code>user_tier="premium"</code> to
+  <code>note="premium user doing checkout"</code>.</li>
+<li><strong>Are stable</strong>: If a value changes shape every deployment, it's a poor
+  aggregation key.</li>
+<li><strong>Are low enough cardinality to group by, high enough to be useful.</strong>
+  <code>tenant_id</code> is a good choice. <code>uuid_of_every_request</code> is a poor one unless
+  your backend indexes high-cardinality fields well (see below).</li>
+<li><strong>Name the business concept the operator will ask about.</strong>
+  <code>coupon_applied=True</code> is better than <code>flags.coupon=1</code> because
+  <code>coupon_applied=True</code> reads clearly in a filter.</li>
+</ul>
+<p>Leave out fields that only matter inside the handler itself. Those belong in
+DEBUG-level thin events, not the wide event.</p>
+<hr />
+<h2 id="high-cardinality-fields-and-backend-choice">High-cardinality fields and backend choice</h2>
+<p>Wide events produce data that legacy log backends index and query slowly. A
+single event carries a request id, a user id, an aggregate id, a correlation
+id, and possibly a tenant id. Each of them is high-cardinality by design,
+because they're exactly what an operator filters by.</p>
+<p>Syslog-era stores built for low-cardinality tagging don't index these
+well; queries over them fall back to full scans. Modern columnar log stores
+index high-cardinality fields natively: Loki with structured metadata,
+ClickHouse, BigQuery, CloudWatch Logs Insights, Datadog Log Analytics.</p>
+<p>Protean does not recommend a specific vendor. The heuristic is: if your
+logging aggregator makes <code>filter user_id=X</code> or <code>top by aggregate_id</code>
+queries slow, the bottleneck is the backend, not the event shape. Fix
+that first before trimming fields out of the wide event.</p>
+<hr />
+<h2 id="how-proteans-logging-differs-from-django-and-fastapi">How Protean's logging differs from Django and FastAPI</h2>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Django</th>
+<th>FastAPI (ASGI + uvicorn)</th>
+<th>Protean</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Structured logs by default</td>
+<td>No (stdlib messages)</td>
+<td>No (uvicorn access log is plain-text)</td>
+<td>Yes (<code>structlog</code> pipeline on by default)</td>
+</tr>
+<tr>
+<td>Wide event per request</td>
+<td>No</td>
+<td>No</td>
+<td>Yes (<code>protean.access</code>)</td>
+</tr>
+<tr>
+<td>Domain context in logs</td>
+<td>Manual</td>
+<td>Manual</td>
+<td>Auto (aggregate, events, UoW outcome, correlation)</td>
+</tr>
+<tr>
+<td>Correlation ID in logs</td>
+<td>Manual</td>
+<td>Manual</td>
+<td>Auto</td>
+</tr>
+<tr>
+<td>OpenTelemetry trace context in logs</td>
+<td>Manual</td>
+<td>Manual</td>
+<td>Auto when <code>telemetry.enabled = true</code></td>
+</tr>
+<tr>
+<td><code>dictConfig</code> support</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes (via <code>--log-config</code> or <code>dict_config=</code>)</td>
+</tr>
+<tr>
+<td>Redaction</td>
+<td>Manual</td>
+<td>Manual</td>
+<td>Built-in processor with default keys</td>
+</tr>
+<tr>
+<td>Multi-worker hygiene</td>
+<td>N/A (single process)</td>
+<td>Manual</td>
+<td>Built-in <code>QueueHandler</code> / <code>QueueListener</code> in <code>--workers N</code> mode</td>
+</tr>
+</tbody>
+</table>
+<p>The gap Protean closes is the domain-aware one: aggregate, events raised,
+UoW outcome. No other Python framework can populate those automatically
+because no other framework models them. The commodity features
+(structured logs, dictConfig, correlation filter) are also on by default, where
+Django and FastAPI leave them to the operator.</p>
+<hr />
+<h2 id="the-four-sources-of-context">The four sources of context</h2>
+<p>Every resolved setting comes from one of four places. The precedence,
+from highest to lowest:</p>
+<ol>
+<li><strong>Explicit keyword arguments</strong> to <code>Domain.configure_logging()</code> or
+   <code>configure_logging()</code>. Keyword arguments from the caller override every
+   other source.</li>
+<li><strong>Environment variables</strong> (<code>PROTEAN_LOG_LEVEL</code>, <code>PROTEAN_ENV</code>). Useful
+   for container orchestration.</li>
+<li><strong><code>domain.toml [logging]</code> section</strong>: The declarative settings that operators
+   tune during deployment.</li>
+<li><strong>Environment-based defaults</strong>: <code>PROTEAN_ENV=production</code> picks INFO +
+   JSON; <code>development</code> picks DEBUG + console; <code>test</code> picks WARNING +
+   console. With no environment variable set, or any other value,
+   Protean picks INFO + console.</li>
+</ol>
+<p>This precedence matches every other resolvable setting in Protean
+(<code>server</code>, <code>telemetry</code>, <code>databases</code>) so operators don't need to memorize
+a per-subsystem rule. It also means the right answer to "what will my
+deployment see?" is always: check the kwargs, then the env vars, then
+<code>domain.toml</code>, then the environment.</p>
+<hr />
+<h2 id="how-correlation-propagates-to-logs">How correlation propagates to logs</h2>
+<p>The <code>ProteanCorrelationFilter</code> (stdlib) and <code>protean_correlation_processor</code>
+(structlog) read <code>g.message_in_context.metadata.domain.correlation_id</code>
+first, then fall back to <code>g.correlation_id</code>. The fallback is the
+documented extension point for HTTP middleware, CLI commands, and
+background jobs that tag context before any domain message exists.</p>
+<p><code>ProteanCorrelationFilter</code> and <code>protean_correlation_processor</code> are safe no-ops
+outside a domain context: they return <code>""</code> for both fields, so formatters
+referencing <code>%(correlation_id)s</code> never raise <code>KeyError</code>. That no-op semantics
+is the reason Protean can attach the filter to the root logger and its handlers
+unconditionally. The filter sets two attributes each time it runs on a record,
+once on the root logger and once per root handler. When context is absent, the
+filter does not change the output shape.</p>
+<p>For how correlation IDs propagate across HTTP, events, subscribers, and OTel
+spans, see
+<a href="../../../guides/observability/correlation-and-causation/">Correlation and Causation IDs</a>.</p>
+<hr />
+<h2 id="how-trace-context-reaches-logs">How trace context reaches logs</h2>
+<p>OpenTelemetry trace context (<code>trace_id</code>, <code>span_id</code>, <code>trace_flags</code>) is injected
+by <code>OTelTraceContextFilter</code> and <code>protean_otel_processor</code>. Both are installed
+only when <code>telemetry.enabled = true</code>. When telemetry is disabled, the structlog
+chain has one fewer processor, and the root logger and its handlers have one
+fewer filter. Logging on the hot path then costs nothing extra for
+trace context.</p>
+<p>The processor lazily resolves OpenTelemetry symbols on first access and
+caches the result. If <code>opentelemetry</code> is not installed (the <code>telemetry</code>
+extra is optional), the processor emits empty values and never retries
+the import.</p>
+<p>Because log records carry <code>trace_id</code>, you can make the <strong>log ↔ trace jump</strong> in
+APM tools: click a trace in Jaeger or Datadog, copy its <code>trace_id</code>, paste it
+into Loki or Elasticsearch, and see every log record from the same request.
+Without the <code>trace_id</code> field on log records, that jump requires
+custom middleware.</p>
+<p>See <a href="../../../adr/0007-domain-scoped-opentelemetry-providers/">ADR-0007</a>
+and <a href="../../../adr/0008-centralized-telemetry-gateway-and-traceparent-bridging/">ADR-0008</a>
+for the OTel architecture this layer builds on.</p>
+<hr />
+<h2 id="why-redaction-is-processor-based">Why redaction is processor-based</h2>
+<p>Call-site redaction ("be careful what you log!") eventually fails in every real
+codebase. Someone, somewhere, forgets. A stacktrace inlines a request body. A
+new feature logs more than its predecessor. A well-meaning debug line ships
+to production.</p>
+<p>The only pattern that works reliably is <strong>redaction as a pipeline stage</strong>. The
+pipeline masks any mention of a sensitive key name in any log event before
+rendering, at whatever stage the value entered the pipeline. Protean's
+redaction processor runs <strong>last</strong> in the structlog pipeline, after every
+caller-supplied processor. An operator-supplied processor therefore cannot pass
+a sensitive value through unmasked, on purpose or by accident.</p>
+<p>The redact list is <strong>unioned</strong> with the built-in defaults, not replaced.
+Operators can only widen the list, never narrow it. You cannot turn off
+<code>password</code> masking by supplying your own list.</p>
+<p>Redaction is a hygiene filter and does not provide a security boundary. Don't
+store secrets anywhere that relies on redaction as their only protection.
+Authentication tokens belong in a vault, not a best-effort log filter.</p>
+<hr />
+<h2 id="multi-worker-hygiene">Multi-worker hygiene</h2>
+<p>stdout writes from separate processes are not atomic beyond <code>PIPE_BUF</code> bytes,
+typically 4096 on Linux, 512 on BSD. A structured JSON log record easily
+exceeds either. Without coordination, concurrent worker output interleaves
+mid-record, and the resulting lines are unparseable.</p>
+<p><code>protean server --workers N</code> (with <code>N &gt; 1</code>) solves this the way Python's stdlib
+recommends. Each worker installs a <code>QueueHandler</code> as its sole root handler. The
+supervisor runs a <code>QueueListener</code>, which drains the queue and forwards records
+to the supervisor's real handlers. Records cross the process boundary through a
+<code>multiprocessing.Queue</code>, which preserves record integrity.</p>
+<p>The listener is stopped in a <code>finally</code> block on shutdown so buffered records
+are flushed before the supervisor exits. Single-worker mode is unchanged, no
+queue overhead.</p>
+<hr />
+<h2 id="two-layers-of-wide-events">Two layers of wide events</h2>
+<p>Protean emits wide events at <strong>two</strong> layers, deliberately kept as separate
+loggers so operators can route them independently:</p>
+<table>
+<thead>
+<tr>
+<th>Logger</th>
+<th>Answers</th>
+<th>Emitted from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>protean.access</code></td>
+<td><em>"What did my handler do?"</em>, aggregate, events raised, repo operations, UoW outcome.</td>
+<td>Every command / event / query / projector handler dispatch.</td>
+</tr>
+<tr>
+<td><code>protean.access.http</code></td>
+<td><em>"What happened at the HTTP boundary?"</em>, method, path, status, duration, commands dispatched.</td>
+<td>FastAPI requests routed through <code>DomainContextMiddleware</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>A single HTTP request that dispatches three commands produces <strong>one</strong>
+<code>access.http_completed</code> event and <strong>three</strong> <code>access.handler_completed</code>
+events. All four events share the same <code>correlation_id</code>, so operators can fetch
+every event for the request with a single log-aggregator query:</p>
+<div class="highlight"><pre><span></span><code>{logger=~"protean.access.*"} | json | correlation_id="req-abc-123"
+</code></pre></div>
+<h3 id="why-the-split">Why the split</h3>
+<p>A unified <code>protean.access</code> logger covering both layers was considered and
+rejected. Operational concerns differ:</p>
+<ul>
+<li>HTTP 4xx rate limits and domain-level handler failures are different
+  problems with different alerting rules. Routing them under one logger
+  name would force operators to re-split them by regex at ingestion time.</li>
+<li>HTTP requests are often higher-cardinality than domain operations
+  (scanners, bots, rate-limit probes). Two loggers let operators send HTTP
+  events to their own sink or drop them at ingestion.</li>
+</ul>
+<p>One <code>[logging.sampling]</code> section configures sampling for both loggers.
+<code>Domain.configure_logging</code> attaches the tail sampling filter to
+<code>protean.access</code> and to <code>protean.access.http</code>, because Python does not run a
+parent logger's filters for a child's records. The split doesn't cost
+operators a second place to configure sampling.</p>
+<p>See the <a href="../../../guides/fastapi/http-wide-events/">HTTP wide events guide</a>
+for the full field schema of <code>access.http_completed</code>, and the
+<a href="../../../reference/logging/#proteanaccesshttp">logging reference</a> for a
+factual lookup of every HTTP-layer field.</p>
+<h3 id="enrichment-flows-across-both-layers">Enrichment flows across both layers</h3>
+<p><code>bind_event_context()</code> called from a FastAPI endpoint reaches <strong>both</strong>
+the HTTP wide event and the domain wide event. Internally, the API does two
+things. It binds the kwargs via <code>structlog.contextvars</code>, where the domain-layer
+emission picks them up. It also mirrors the kwargs onto
+<code>g._http_wide_event_extras</code>, which the middleware reads when the request
+finishes. Starlette runs endpoint functions in a child asyncio task. The
+middleware's parent task cannot observe that child task's contextvars copy, so
+the API needs the mirror.</p>
+<p>Application code does not need to know this. One <code>bind_event_context()</code> call
+reaches both the HTTP and the domain layer. The mirroring is described here for
+operators who debug field drift between the two layers.</p>
+<hr />
+<h2 id="tail-sampling-keep-what-matters-at-scale">Tail sampling: keep what matters at scale</h2>
+<p>Wide events are rich and expensive. At volume, storing one per message
+can outgrow your log backend's budget. But the naive fix is <strong>head sampling</strong>,
+which decides at request entry whether to log the request. Head sampling loses
+exactly the events you most want at exactly the wrong moment: a 2 % head sample
+drops 98 % of your production errors.</p>
+<p>Protean uses <strong>tail sampling</strong>: it decides to keep or drop an event after the
+unit of work completes. At that point, <code>status</code>, <code>duration_ms</code>, and
+<code>message_type</code> are known. Operators specify rules:</p>
+<ol>
+<li><strong>Always keep errors</strong>: <code>status="failed"</code> or level &gt;= <code>ERROR</code>.</li>
+<li><strong>Always keep slow requests</strong>: <code>status="slow"</code>.</li>
+<li><strong>Always keep critical message types</strong>: Glob match on <code>message_type</code>,
+   for when a whole family of operations (Payment*, Auth*) must be
+   kept regardless of outcome.</li>
+<li><strong>Random sample the rest</strong> at <code>default_rate</code>.</li>
+</ol>
+<p>Rules run in order, first match wins. Every surviving event carries three
+metadata fields (<code>sampling_decision</code>, <code>sampling_rule</code>, <code>sampling_rate</code>) so
+downstream aggregators can compute accurate throughput (<code>actual_count =
+sampled_count / sampling_rate</code>). Without those fields, sampled logs report a
+lower volume than the real one, with no sign that the count is sampled.</p>
+<p>The safety defaults (<code>always_keep_errors=true</code>, <code>always_keep_slow=true</code>) exist
+because a careless <code>default_rate=0.001</code> with the safety flags unset would drop
+the error and slow-request events you need for debugging. Operators can turn
+them off, but an operator who never sets them still keeps errors and
+slow requests.</p>
+<p>To enable tail sampling, see the <a href="../../../guides/server/logging/#control-wide-event-volume-with-tail-sampling">logging guide</a>.
+For the config schema, see the <a href="../../../reference/logging/#loggingsampling">reference</a>.</p>
+<hr />
+<h2 id="what-protean-deliberately-does-not-do">What Protean deliberately does not do</h2>
+<p>Some capabilities that adjacent frameworks ship with are out of scope for
+Protean's logging:</p>
+<ul>
+<li><strong>Email-on-error handlers</strong>: Django's <code>AdminEmailHandler</code> is a leftover from
+  older practice. An alerting layer (PagerDuty, Opsgenie, Alertmanager) that
+  reads from the log backend should send pages, and a handler inside the
+  logging library should not.</li>
+<li><strong>An Observatory log viewer</strong>: Logs belong in log aggregators. The
+  Observatory shows live traces and event timelines. Protean does not try to
+  compete with Loki, Elasticsearch, and Datadog at log search, where those
+  tools are strongest.</li>
+<li><strong>PII heuristics</strong>: Automatic PII detection is a research problem; the
+  current state of the art is too flaky to enable by default without
+  false positives that mask real signal. Operators explicitly list the
+  keys they care about via <code>[logging].redact</code>.</li>
+<li><strong>Audit log persistence</strong>: Domain events already capture the
+  append-only history of what happened. The logging layer is for
+  debugging and observability, not business audit trails.</li>
+</ul>
+<p>Protean leaves email-on-error handlers, a log viewer, PII heuristics, and audit
+log persistence out of scope on purpose. A smaller, coherent set of logging
+features serves operators better than a large one that duplicates
+downstream tools.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../../async-processing/stream-categories/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Stream Categories">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Stream Categories
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../../ports-and-adapters/" class="md-footer__link md-footer__link--next" aria-label="Next: Ports &amp;amp; Adapters Architecture">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Ports &amp; Adapters Architecture
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2019 - 2026 Subhash Bhushan
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["content.code.annotate", "content.code.copy", "content.code.select", "content.tabs.link", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.instant", "navigation.instant.prefetch", "navigation.instant.progress", "navigation.path", "navigation.prune", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.suggest", "toc.follow"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../../javascripts/app-resume.js"></script>
+      
+    
+  </body>
+</html>

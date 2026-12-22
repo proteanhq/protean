@@ -1,0 +1,371 @@
+# Expressing Relationships
+
+DDD CQRS ES
+
+Relationships live inside aggregate boundaries
+
+In DDD, associations (`HasOne`, `HasMany`, `Reference`) only connect objects *within the same aggregate cluster*. Aggregates never hold direct object references to other aggregates. They reference each other by identity. This rule keeps transaction boundaries clean and prevents hidden coupling between independently consistent clusters.
+
+See [Cross-Aggregate References](#cross-aggregate-references) for the identity-based pattern.
+
+Protean provides a relationship system for modeling associations between domain entities within an aggregate cluster. Relationships are expressed through association fields (`HasOne`, `HasMany`) and their corresponding reference fields (`Reference`), which work together to establish bidirectional linkages.
+
+## Relationship Types
+
+### One-to-One (HasOne)
+
+A `HasOne` relationship represents a one-to-one association between an aggregate and a child entity. The aggregate can have at most one instance of the related entity.
+
+```
+class Blog(Aggregate):
+    title: String(max_length=100)
+    settings = HasOne("BlogSettings")
+
+
+class BlogSettings(Entity, part_of=Blog):
+    theme: String(max_length=50)
+    allow_comments: Boolean(default=True)
+```
+
+### One-to-Many (HasMany)
+
+A `HasMany` relationship represents a one-to-many association where an aggregate can contain multiple instances of a child entity.
+
+```
+class Post(Aggregate):
+    title: String(max_length=100)
+    comments = HasMany("Comment")
+
+
+class Comment(Entity, part_of=Post):
+    content: String(max_length=500)
+    author: String(max_length=50)
+```
+
+### Child Entity Annotations
+
+You can also declare a child entity field with a type annotation. Protean builds a `HasMany` field from `list[OrderItem]` and a `HasOne` field from `Shipment` or `Shipment | None`:
+
+```
+class OrderItem(Entity, part_of="Order"):
+    sku: str
+    quantity: int = 1
+
+
+class Shipment(Entity, part_of="Order"):
+    carrier: str
+
+
+class Order(Aggregate):
+    customer: str
+    items: list[OrderItem]
+    shipment: Shipment | None = None
+    notes: list["Note"] = field(default_factory=list)
+
+
+class Note(Entity, part_of=Order):
+    text: str
+```
+
+Each form sets whether the field is required:
+
+- `items: list[OrderItem]` with no default is required. The constructor, an assignment and `remove_items` each raise `ValidationError` when the list would be empty.
+- `field(default_factory=list)` makes the list optional, so it starts empty.
+- `field(min_length=0)` keeps the list required and accepts an empty list.
+- `shipment: Shipment` is required, and `shipment: Shipment | None = None` is optional. A single child with no default is required, with or without `| None`. `shipment: Shipment | None = field(init=False)` is optional.
+
+The child links back through a `Reference` named after the parent, such as `order`, and stores the parent's identity in `order_id`. The link takes this name whatever the parent's identifier field is called. Pass `field(via="order_ref")` to give the link another name. When a child entity annotation holds the same child type as another field of the parent, each of the two fields needs its own link. One field may keep the default link, and the other names its link with `via`. The domain raises `IncorrectUsageError` at init when the two share a link.
+
+```
+# fragment
+domain.init()
+
+with domain.domain_context():
+    order = Order(customer="Ana", items=[OrderItem(sku="A-1")])
+    order.add_items(OrderItem(sku="B-2", quantity=2))
+
+    # From child to parent
+    item = order.items[0]
+    parent = item.order  # The Order object
+    parent_id = item.order_id  # The Order's ID value
+```
+
+A child declared later in the module goes in quotes, such as `list["Note"]`. Protean resolves the name when the domain initializes. The [association fields reference](https://docs.proteanhq.com/dev/reference/fields/association-fields/#child-entity-annotations) lists the `field()` options a child field takes and the declarations that raise.
+
+### Value Object Embedding
+
+Value objects are embedded using the `ValueObject` field type, not `HasOne`/`HasMany`. Unlike entity associations, value objects are stored inline with the parent. They don't have their own identity or separate table.
+
+```
+class Address(ValueObject):
+    street: String(max_length=200)
+    city: String(max_length=100)
+    zip_code: String(max_length=10)
+
+
+class Customer(Aggregate):
+    name: String(max_length=100)
+    billing_address = ValueObjectField(Address)
+```
+
+See the [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md) guide for details on embedding and initialization.
+
+## Reference Fields
+
+Every association automatically creates a corresponding `Reference` field in the child entity that points back to the parent aggregate. This establishes the inverse relationship and provides access to the parent from the child.
+
+### Automatic Reference Creation
+
+Protean automatically adds a `Reference` field to entities based on the aggregate they belong to:
+
+```
+# fragment
+# After registration, Comment automatically gets:
+# post = Reference(Post)  # Field name derived from aggregate name
+# post_id = String()      # Shadow field for the foreign key
+```
+
+### Explicit Reference Fields
+
+You can explicitly define reference fields for more control:
+
+```
+class Comment(Entity, part_of=Post):
+    content: String(max_length=500)
+    author: String(max_length=50)
+    post = Reference(Post)  # Explicit reference field
+```
+
+A `Reference` to the parent has to carry the parent's name and hold the link that the parent's field uses. Under `comments = HasMany("Comment")`, the declaration `article = Reference(Post)` holds the link `article_id`, and the parent loads its comments by `post_id`. `domain.init()` raises `IncorrectUsageError` for it. Name the field `post`. For a child entity field declared by annotation, Protean adds the `Reference`, so a child that declares its own `Reference` to that parent raises.
+
+### Shadow Fields
+
+Reference fields automatically create shadow fields (foreign key attributes) that store the actual identifier values:
+
+- `Reference` field: `comment.post` → Contains the Post object
+- Shadow field: `comment.post_id` → Contains the Post's ID value
+
+## Customizing Relationships
+
+### The `via` Parameter
+
+The `via` parameter allows you to specify which field in the child entity should be used as the foreign key, instead of the default naming convention:
+
+```
+class Product(Aggregate):
+    name: String(max_length=100)
+    sku: String(identifier=True, max_length=20)
+    reviews = HasMany("Review", via="reviewed_sku")
+
+
+class Review(Entity, part_of=Product):
+    content: String(max_length=1000)
+    rating: Integer(min_value=1, max_value=5)
+    reviewed_sku: String()  # Custom foreign key field
+```
+
+Without `via`, the foreign key would be `product_sku`: the aggregate name joined to its identifier field, `sku`. With `via="reviewed_sku"`, Protean stores the product's `sku` in `reviewed_sku` and loads a product's reviews by that field. It still adds the default `product_sku` field to `Review` and fills it with the same value.
+
+### The `referenced_as` Parameter
+
+The `referenced_as` parameter in Reference fields allows you to specify a custom name for the shadow field:
+
+```
+class Order(Aggregate):
+    items = HasMany("OrderItem", via="order_number")
+
+
+class OrderItem(Entity, part_of=Order):
+    product_name: String(max_length=100)
+    order = Reference(Order, referenced_as="order_number")
+    # Creates shadow field named 'order_number' instead of 'order_id'
+```
+
+When you use both `via` and `referenced_as`, they must agree. The `via` value on the `HasOne`/`HasMany` side should match the `referenced_as` value on the `Reference` side, so both ends resolve to the same field.
+
+## Auto-Generated Helper Methods
+
+For `HasMany` associations, Protean automatically generates helper methods on the parent object. Given a field named `comments`, the following methods are created:
+
+| Method                            | Behavior                                                                          |
+| --------------------------------- | --------------------------------------------------------------------------------- |
+| `add_comments(item_or_list)`      | Append one or more entities to the collection                                     |
+| `remove_comments(item_or_list)`   | Remove one or more entities from the collection                                   |
+| `get_one_from_comments(**kwargs)` | Return a single entity matching the criteria (raises if zero or multiple matches) |
+| `filter_comments(**kwargs)`       | Return all entities matching the criteria                                         |
+
+The method names are derived from the field name: `add_<field>`, `remove_<field>`, `get_one_from_<field>`, `filter_<field>`.
+
+```
+domain.init()
+
+with domain.domain_context():
+    post = Post(title="New Post")
+
+    # Add comments
+    post.add_comments(Comment(content="First comment", author="alice"))
+    post.add_comments(
+        [
+            Comment(content="Second comment", author="bob"),
+            Comment(content="Third comment", author="alice"),
+        ]
+    )
+
+    # Query within the collection
+    alice_comments = post.filter_comments(author="alice")
+    bob_comment = post.get_one_from_comments(author="bob")
+
+    # Remove
+    post.remove_comments(bob_comment)
+```
+
+Note
+
+`HasOne` fields do not generate helper methods, assign directly (e.g. `blog.settings = BlogSettings(...)`).
+
+## Bidirectional Navigation
+
+Relationships in Protean are bidirectional, allowing navigation in both directions:
+
+```
+with domain.domain_context():
+    # From parent to child
+    post = Post(title="My Post")
+    post.add_comments(Comment(content="Great post!", author="alice"))
+    comments = post.comments  # List of Comment objects
+
+    # From child to parent
+    comment = post.comments[0]
+    post = comment.post  # Post object
+    post_id = comment.post_id  # Post's ID value
+```
+
+## Dictionary Assignment
+
+You can assign a plain dictionary where an entity or value object is expected. Protean will automatically convert it:
+
+```
+# fragment
+class Post(Aggregate):
+    title: String(max_length=100)
+    stats = HasOne("Statistic")
+
+
+class Statistic(Entity, part_of=Post):
+    likes: Integer()
+    dislikes: Integer()
+
+
+domain.init()
+
+with domain.domain_context():
+    post = Post(title="My Post")
+    post.stats = {"likes": 10, "dislikes": 1}
+    # Equivalent to: post.stats = Statistic(likes=10, dislikes=1)
+```
+
+This also works during aggregate initialization for nested structures.
+
+## Association Constraints
+
+All association fields (`HasOne`, `HasMany`, `Reference`) are implicitly optional, Protean sets `required=False` on them internally. There is currently no way to make an association required at the field level; enforce mandatory children through aggregate invariants instead:
+
+```
+# fragment
+class Order(Aggregate):
+    items = HasMany("OrderItem")
+
+    @invariant.post
+    def must_have_at_least_one_item(self):
+        if not self.items:
+            raise ValidationError({"items": ["Order must have at least one item"]})
+
+
+class OrderItem(Entity, part_of=Order):
+    product_name: String(max_length=100)
+```
+
+## Cross-Aggregate References
+
+Aggregates are independent consistency boundaries. They should **never** hold direct object references (`HasOne`, `HasMany`, `Reference`) to other aggregates. Doing so would create hidden transactional coupling.
+
+Instead, reference another aggregate by storing its identity as a simple `Identifier` or `String` field:
+
+```
+# fragment
+class Order(Aggregate):
+    customer_id = Identifier(required=True)  # References Customer aggregate
+    items = HasMany("OrderItem")
+
+
+class Customer(Aggregate):
+    name: String(max_length=100)
+    email = ValueObjectField("Email")
+
+
+class Email(ValueObject):
+    address: String(max_length=254, required=True)
+
+
+class OrderItem(Entity, part_of=Order):
+    product_name: String(max_length=100)
+```
+
+When you need to load the referenced aggregate, do so explicitly through its repository:
+
+```
+# fragment
+domain.init()
+
+with domain.domain_context():
+    jane = Customer(name="Jane", email=Email(address="jane@example.com"))
+    domain.repository_for(Customer).add(jane)
+    order = Order(customer_id=jane.id)
+
+    customer = domain.repository_for(Customer).get(order.customer_id)
+```
+
+This keeps each aggregate independently loadable, persistable, and deployable. For keeping aggregates in sync after state changes, use [domain events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-events/index.md).
+
+## Cascade Behavior
+
+When an aggregate is persisted, all enclosed entities (connected via `HasOne`/`HasMany`) are persisted together as part of the same transaction. When an aggregate is deleted, its enclosed entities are deleted with it. They cannot exist independently.
+
+Removing a stored entity from a `HasMany` collection (via `remove_<field>`) marks it for deletion during the next persistence operation. Removing an entity that was never stored drops it from the pending changes, so the save writes nothing for it.
+
+The save also deletes the entities enclosed in a removed entity, at every depth. This holds for an entity removed with `remove_<field>`, an entity dropped by assigning an empty list to a `HasMany`, and a `HasOne` entity set to `None` or replaced. The save deletes each row after the rows enclosed in it. An entity removed from one field of its parent and added to another field keeps its row and the entities enclosed in it.
+
+## Loading Behavior
+
+Entity associations within an aggregate are loaded **eagerly**. When you retrieve an aggregate with `get`, `get_or_none` or `find_by`, the repository loads its enclosed entities in the same operation. An aggregate that `find()` or `query` returns loads its entities the first time code reads them.
+
+This is by design: an aggregate is a consistency boundary, and partial loading would make it impossible to enforce invariants that span the root and its children.
+
+Each loaded entity's `Reference` to its parent holds the loaded parent object. After `post = repository.get(post_id)`, `post.comments[0].post is post` is true, and the link shows the post's unsaved changes. A child invariant that reads a field of its parent sees that object during the load. A child invariant that reads the parent's collection holding that child, such as `self.post.comments`, fails on load. The collection loads after the child, so the read loads the collection again, and the load repeats until Python's recursion limit stops it. A child you load through its own repository has no loaded parent, so its link fetches the parent on first read.
+
+## Event Sourcing Considerations
+
+For **event-sourced aggregates** (`event_sourced=True`), associations behave differently because state is reconstructed from events rather than loaded from a database:
+
+- Entity collections (`HasMany`, `HasOne`) start empty after event replay begins and are populated only by `@apply` handlers that process the relevant events.
+- There are no database-level foreign keys or joins. Protean rebuilds the aggregate's entire state (including its entities) from its event stream.
+- Cross-aggregate references by identity work the same way as in standard aggregates.
+
+______________________________________________________________________
+
+See also
+
+**Concept overview:** [Aggregates](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/index.md): How aggregates define consistency boundaries that contain entities and value objects.
+
+**Related guides:**
+
+- [Entities](https://docs.proteanhq.com/dev/guides/domain-definition/entities/index.md): Define entities with identity within an aggregate.
+- [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md): Embed immutable descriptive objects in aggregates.
+
+**Reference:**
+
+- [Association Fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md): Full API reference for `HasOne`, `HasMany`, `Reference`, and `ValueObject` fields.
+
+**Patterns:**
+
+- [Design Small Aggregates](https://docs.proteanhq.com/dev/patterns/design-small-aggregates/index.md): Why smaller aggregates lead to better systems.

@@ -1,0 +1,375 @@
+# Fields
+
+DDD CQRS ES
+
+Fields are the attributes you declare on aggregates, entities, value objects, commands, and events. They define what data an element carries, which values are valid, how defaults are supplied, and how relationships are expressed.
+
+Here is the everyday work of **putting fields on a domain element**: picking the right type, making a field required, giving it a default, constraining its values, and hooking up relationships. For the full list of field types and every argument they accept, see the [Fields Reference](https://docs.proteanhq.com/dev/reference/fields/index.md).
+
+## Declaring a field
+
+Fields are declared inside a domain element using one of Protean's field functions, `String`, `Integer`, `Float`, `DateTime`, `List`, and so on. The recommended form is an annotation:
+
+```
+from datetime import UTC, datetime
+
+from protean import Aggregate, Domain
+from protean.fields import DateTime, Float, String
+
+domain = Domain(name="Catalogue")
+
+
+def utc_now():
+    return datetime.now(UTC)
+
+
+class Product(Aggregate):
+    name: String(max_length=100, required=True)
+    price: Float(min_value=0)
+    created_at: DateTime(default=utc_now)
+```
+
+You can also assign fields as class attributes (`name = String(...)`). The two styles are interchangeable and can be mixed freely.
+
+A field can state its type as a plain Python annotation. `field()` sets its default:
+
+```
+from datetime import date
+
+from protean import Aggregate, Domain
+from protean.fields import field
+
+domain = Domain()
+
+
+class Customer(Aggregate):
+    name: str = field()
+    born_on: date
+    nickname: str | None = None
+    loyalty_points: int = 0
+    tags: list[str] = field(default_factory=list)
+```
+
+`name` and `born_on` are required. `nickname` and `loyalty_points` take their defaults, and `default_factory=list` gives each `Customer` its own list. `field()` also takes rule keywords, such as `max_length`. See [Rule keywords on `field()`](https://docs.proteanhq.com/dev/reference/fields/arguments/#rule-keywords-on-field).
+
+See [Defining Fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/index.md) for the differences between styles and the types a plain annotation covers.
+
+______________________________________________________________________
+
+## Choosing a field type
+
+Protean groups field types into three families. Pick from the family that matches the shape of the data you're modeling:
+
+| You need to store...                                  | Use a...                                                                                         |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| A primitive value (string, number, date, boolean, id) | [Simple field](https://docs.proteanhq.com/dev/reference/fields/simple-fields/index.md)           |
+| A list, dict, or embedded value object                | [Container field](https://docs.proteanhq.com/dev/reference/fields/container-fields/index.md)     |
+| A relationship to another entity or aggregate         | [Association field](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md) |
+
+A typical aggregate uses all three:
+
+```
+from datetime import UTC, datetime
+
+from protean import Aggregate, Domain, Entity
+from protean.fields import DateTime, Float, HasMany, Integer, List, String
+
+domain = Domain(name="Ordering")
+
+
+def utc_now():
+    return datetime.now(UTC)
+
+
+class Order(Aggregate):
+    customer_name: String(max_length=100, required=True)  # simple
+    placed_at: DateTime(default=utc_now)  # simple
+    tags: List(content_type=String)  # container
+    items = HasMany("LineItem")  # association
+
+
+class LineItem(Entity, part_of=Order):
+    product_name: String(max_length=100, required=True)
+    quantity: Integer(min_value=1, default=1)
+    price: Float(min_value=0)
+```
+
+Lifecycle state gets its own type. Use [`Status`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#status) when the value must move through a defined state machine. See the [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md) guide for patterns like `atomic_change` and event-sourced flows.
+
+______________________________________________________________________
+
+## Making a field required
+
+By default, every field is optional. Mark a field `required=True` to reject construction when the value is missing or blank:
+
+```
+class Customer(Aggregate):
+    email: String(required=True)
+    name: String(max_length=100)
+```
+
+When you build a `Customer` without an email, Protean raises a `ValidationError`. Its `messages` dict names the offending field:
+
+```
+In [1]: Customer(name="Jane Doe")
+...
+ValidationError: {'email': ['is required']}
+```
+
+Identifier fields are an exception. They are auto-generated when you don't provide one. See [Identity](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md) for how identity generation is configured.
+
+A field declared by its annotation is required unless it has a default. A `str` field with no `| None` refuses `""`, with or without a default. A `list`, `set` or `dict` field with no default refuses an empty value. So `body: str` refuses `""`, and `slots: list[str]` refuses `[]` and an item of `""`. `notes: str | None` accepts `""`, and `tags: list[str] | None = None` accepts `[]`. When an empty value is valid for a field, declare it with `field(min_length=0)`, as in `caption: str = field(min_length=0)`. A `list`, `set` or `dict` field also accepts an empty value when it has a default factory, as in `tags: list[str] = field(default_factory=list)`. See [Plain type style](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#plain-type-style) for the full rule.
+
+______________________________________________________________________
+
+## Setting defaults
+
+A field function such as `String(...)` takes a literal value or a callable as `default`. Pass the callable itself, not its result, so Protean can call it at construction time:
+
+```
+from datetime import UTC, datetime
+
+from protean import Aggregate, Domain
+from protean.fields import DateTime, String
+
+domain = Domain(name="Shopping")
+
+
+def _utc_now():
+    return datetime.now(UTC)
+
+
+class ShoppingCart(Aggregate):
+    created_at: DateTime(default=_utc_now)
+    currency: String(default="USD")
+```
+
+List and dict defaults are copied for each instance
+
+Protean turns `default=[]` and `default={}` into a fresh list or dict for each instance. The copy is shallow, so objects nested inside the default are still shared. A callable such as `default=list` gives the same result:
+
+```
+# fragment
+# Protean gives each Customer its own copy of this list
+tags: List(default=[])
+
+# The same result, with a callable
+tags: List(default=list)
+```
+
+When a default needs to reference other field values (e.g. `total = subtotal * (1 + tax_rate)`), compute it in a [named factory classmethod](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/#defaults-from-other-fields) rather than in `default=`.
+
+A field declared with `field()` takes a value as `default` and a callable as `default_factory`. Protean never calls a `default`. A function, method, class or `functools.partial` as `default` raises `IncorrectUsageError` at class creation. See [Defining Fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#plain-type-style).
+
+______________________________________________________________________
+
+## Constraining values
+
+Most field types accept constraints as arguments. The common ones:
+
+```
+from protean import Aggregate, Domain
+from protean.fields import Float, Integer, String
+
+domain = Domain(name="Marketplace")
+
+
+class Listing(Aggregate):
+    title: String(max_length=200, min_length=3)  # length bounds
+    priority: Integer(min_value=1, max_value=5)  # numeric bounds
+    discount: Float(min_value=0, max_value=1)
+    status: String(choices=["DRAFT", "PUBLISHED", "SOLD"])  # enumerated
+```
+
+`choices` also accepts an `Enum` class, which is the preferred form when the set of values is reused across the domain. See the [Arguments reference](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md) for the full list of options.
+
+### Sharing a field type
+
+A `type` statement declares rules that several fields share. Annotate each field with the type it declares:
+
+```
+from typing import Annotated
+
+from protean import Aggregate, Domain
+from protean.fields import field
+
+domain = Domain(name="Sales")
+
+type Email = Annotated[str, field(max_length=254)]
+
+
+class Customer(Aggregate):
+    email: Email
+    billing_email: Email | None = None
+
+
+class Supplier(Aggregate):
+    contact_email: Email = field(unique=True)
+```
+
+Each field that uses `Email` refuses a value over 254 characters. A field adds its own options in its own `field()`, as `contact_email` adds `unique=True`. A shared type cannot set an option that describes one field, such as `identifier`, `unique` or `default`. See [Shared field types](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types) for how the options combine.
+
+### Enforcing uniqueness
+
+Add `unique=True` to require that no two aggregates share the same value for a field. Uniqueness is enforced by the underlying persistence store when the aggregate is saved:
+
+```
+class User(Aggregate):
+    email: String(required=True, unique=True)
+    name: String(max_length=100)
+```
+
+An event-sourced aggregate cannot declare `unique=True` on a field other than its identifier. See [`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique) for the reason.
+
+For multi-field uniqueness, conditional (partial) uniqueness, or non-unique indexes that speed up queries, declare an [index on the aggregate](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) instead. Protean raises `IncorrectUsageError` for `Index(..., unique=True)` on an event-sourced aggregate or its entities. See [Indexes on event-sourced aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/#indexes-on-event-sourced-aggregates).
+
+______________________________________________________________________
+
+## Adding custom validation
+
+For single-field format checks that go beyond length or numeric bounds (email addresses, phone numbers, SKUs) pass a callable to `validators`:
+
+```
+from protean import Aggregate, Domain
+from protean.exceptions import ValidationError
+from protean.fields import String
+
+domain = Domain(name="Staffing")
+
+
+class EmailDomainValidator:
+    def __init__(self, allowed_domain: str):
+        self.allowed_domain = allowed_domain
+
+    def __call__(self, value: str) -> None:
+        if not value.endswith(f"@{self.allowed_domain}"):
+            raise ValidationError(f"Email does not belong to {self.allowed_domain}")
+
+
+class Employee(Aggregate):
+    email: String(validators=[EmailDomainValidator("mydomain.com")])
+```
+
+Validators run on every assignment and raise `ValidationError` if the value is rejected. Empty values (`None`, `""`, and empty collections) skip validators, so an optional field left unset is never validated and your validators do not need to be `None`-aware.
+
+Single field vs. cross-field rules
+
+Use `validators` when the rule involves **one field in isolation**. When a rule spans multiple fields ("shipping date must be after order date", "balance cannot go negative for USD") express it as an [invariant](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md) on the aggregate or value object instead.
+
+______________________________________________________________________
+
+## Expressing relationships
+
+Associations connect aggregates to the entities they own and let entities reference their parent aggregate. Use the association field that matches the cardinality you need:
+
+- `HasOne`: The aggregate owns exactly one child entity.
+- `HasMany`: The aggregate owns zero or more child entities.
+- `Reference`: The inverse link from a child entity back to its aggregate (Protean adds this automatically when you define `HasOne` or `HasMany`).
+
+```
+from protean import Aggregate, Domain, Entity
+from protean.fields import HasMany, String
+
+domain = Domain(name="Publishing")
+
+
+class Post(Aggregate):
+    title: String(max_length=200, required=True)
+    comments = HasMany("Comment")
+
+
+class Comment(Entity, part_of=Post):
+    content: String(max_length=500)
+```
+
+Aggregates never reference each other directly. Cross-aggregate links are modeled as `Identifier` fields. See [Expressing Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md) for the full treatment, including bidirectional navigation, `via`, and shadow fields.
+
+______________________________________________________________________
+
+## Embedding value objects
+
+When a group of fields always travels together and represents a single concept (money, an address, a coordinate), promote them to a [value object](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md) and embed it with `ValueObject`:
+
+```
+from protean import Aggregate, Domain, ValueObject
+from protean.fields import Float, String
+from protean.fields import ValueObject as ValueObjectField
+
+domain = Domain(name="Banking")
+
+
+class Money(ValueObject):
+    currency: String(max_length=3, required=True)
+    amount: Float(min_value=0, required=True)
+
+
+class Account(Aggregate):
+    owner: String(max_length=100, required=True)
+    balance = ValueObjectField(Money)
+```
+
+You can pass a `Money(...)` instance or the flattened attributes (`balance_currency`, `balance_amount`). Protean reconstitutes the value object in either case.
+
+______________________________________________________________________
+
+## Mapping to a different storage name
+
+Use `referenced_as` when the persisted column or document key needs to differ from the Python attribute name, typically when matching an existing database schema:
+
+```
+class Person(Aggregate):
+    name: String(required=True, referenced_as="full_name")
+    email: String()
+```
+
+The attribute on the aggregate stays `name`, but the persisted field is `full_name`. Domain code reads and writes `person.name`. Reflection helpers that describe storage, such as `attributes()`, list the field as `full_name`.
+
+______________________________________________________________________
+
+## Introspecting fields
+
+To see what's declared on an element (during debugging, or inside a custom behaviour) use the helpers in `protean.utils.reflection`:
+
+```
+In [1]: from protean.utils.reflection import declared_fields
+
+In [2]: list(declared_fields(Post))
+Out[2]: ['title', 'id', 'comments']
+```
+
+`attributes()` additionally exposes shadow fields such as the foreign key columns that `HasMany` and `Reference` create behind the scenes.
+
+______________________________________________________________________
+
+## Common errors
+
+| Exception             | When it occurs                                                                                                                                                                                                                                                                                                                                  |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValidationError`     | A `required` field is missing, a length/numeric bound is violated, or a value isn't in the declared `choices`. Contains a `messages` dict keyed by field name.                                                                                                                                                                                  |
+| `ValidationError`     | A custom `validators` callable raises it. The message from the validator is preserved.                                                                                                                                                                                                                                                          |
+| `ValidationError`     | A `unique` field collides with an existing record at persistence time.                                                                                                                                                                                                                                                                          |
+| `IncorrectUsageError` | A value object field is marked `unique=True` or `identifier=True`, value objects have no concept of identity.                                                                                                                                                                                                                                   |
+| `IncorrectUsageError` | A `field()` call has no type annotation, or an annotation that takes no `field()`, such as an aggregate class. The message names the field. See [Defining Fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#plain-type-style).                                                                                           |
+| `ConfigurationError`  | `domain.init()` finds a field annotation that names a class it cannot find, such as `"Addres"`. The message names the element, the field and the class name.                                                                                                                                                                                    |
+| `IncorrectUsageError` | A `field()` rule keyword does not fit the annotated type, such as `max_value` on a `bool`. A field also raises it for `min_value` with `greater_than`, `max_value` with `less_than`, or a `pattern` that does not compile. See [Rule keywords on `field()`](https://docs.proteanhq.com/dev/reference/fields/arguments/#rule-keywords-on-field). |
+
+______________________________________________________________________
+
+See also
+
+**Reference:**
+
+- [Fields Overview](https://docs.proteanhq.com/dev/reference/fields/index.md): All field types and options.
+- [Common Arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md): `required`, `default`, `choices`, `unique`, `validators`, `referenced_as`, and more.
+- [Simple Fields](https://docs.proteanhq.com/dev/reference/fields/simple-fields/index.md), [Container Fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/index.md), [Association Fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md), Per-type specs.
+
+**Related guides:**
+
+- [Expressing Relationships](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md): `HasOne`, `HasMany`, `Reference`, `via`, and shadow fields.
+- [Value Objects](https://docs.proteanhq.com/dev/guides/domain-definition/value-objects/index.md): Immutable, attribute-identified types.
+- [Validations](https://docs.proteanhq.com/dev/guides/domain-behavior/validations/index.md) and [Invariants](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md), Single-field vs. cross-field rules.
+- [Status Transitions](https://docs.proteanhq.com/dev/guides/domain-behavior/status-transitions/index.md): Enforced lifecycle states with the `Status` field.
+
+**Explanation:**
+
+- [Field system internals](https://docs.proteanhq.com/dev/concepts/internals/field-system/index.md): How Protean resolves field declarations and integrates with Pydantic.

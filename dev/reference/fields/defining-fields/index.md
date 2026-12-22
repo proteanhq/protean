@@ -1,0 +1,429 @@
+# Defining fields
+
+Applies to: DDD · CQRS · Event Sourcing
+
+Protean supports three ways to define fields on domain elements. A class can mix the three. Choose the style that reads best for each field.
+
+## Field-function annotation style
+
+Fields are declared as type annotations using Protean's field functions:
+
+```
+from protean import Aggregate, Domain, Entity
+from protean.fields import Float, HasMany, Integer, String
+
+domain = Domain()
+
+
+class LineItem(Entity, part_of="Order"):
+    description: String(max_length=200, required=True)
+    quantity: Integer(min_value=1, default=1)
+    unit_price: Float(min_value=0)
+
+
+class Order(Aggregate):
+    customer_name: String(max_length=100, required=True)
+    items = HasMany("LineItem")
+```
+
+This style reads as a declaration ("description IS a String"). It fits domain modeling, where you state what something **is** instead of assigning it a value.
+
+## Assignment style
+
+Fields are assigned as class variables, using the same field functions:
+
+```
+from protean import Aggregate, Domain, Entity
+from protean.fields import HasOne, Integer, String
+
+domain = Domain()
+
+
+class InventoryManager(Entity, part_of="Warehouse"):
+    name = String(max_length=100)
+    warehouse_ref = String()
+
+
+class Warehouse(Aggregate):
+    name = String(max_length=100, required=True)
+    capacity = Integer(min_value=0)
+    manager = HasOne("InventoryManager", via="warehouse_ref")
+```
+
+This style is familiar if you have used Django models or earlier versions of Protean. It reads as "name equals a String with max_length 100." The semantics are identical to annotation style. Both produce the same runtime behavior, validation, and persistence.
+
+## Plain type style
+
+A field can state its type as a plain Python annotation:
+
+```
+from datetime import date
+
+from protean import Aggregate, Domain
+from protean.fields import field
+
+domain = Domain()
+
+
+class Customer(Aggregate):
+    name: str = field()
+    born_on: date
+    nickname: str | None = None
+    loyalty_points: int = 0
+    tags: list[str] = field(default_factory=list)
+```
+
+This is the recommended style. Documentation generators, schema exporters, and IDE inspectors can discover fields declared this way.
+
+A bare annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or `datetime` builds a field with the checks of the matching field function. So does a `list` or `set` of one of these types, or a `dict` with `str` keys and values of one of these types. `born_on: date` declares the same field as `born_on: Date(required=True)`. A bare `int` or `float` field refuses `True` and `False`.
+
+A bare `str` field has no `max_length`. `String()` sets `max_length` to 255, so `name: str` accepts a value that `name: String(required=True)` refuses.
+
+`field()` sets the rules of a plain type, such as `max_length`, `min_value` and `choices`. Use a field function for a field that needs an option `field()` does not take.
+
+A field is required unless it has a default:
+
+- `name: str = field()` and `born_on: date` are required.
+- `nickname: str | None = None` is optional, and its value is `None` when the caller passes none.
+- `loyalty_points: int = 0` takes `0` when the caller passes none.
+- `notes: str | None = field()` is required, and it accepts `None` as its value. A SQL database stores a required field in a `NOT NULL` column, so saving `None` in `notes` fails there. Declare `notes: str | None = None` to store `None`.
+
+A field declared by its annotation refuses an empty value:
+
+- A `str` field with no `| None` refuses `""`, with or without a default. `notes: str | None` accepts `""`.
+- Each item of a `list[str]` or `set[str]` refuses `""`. `list[str | None]` accepts `""` as an item.
+- A `list`, `set` or `dict` field with no default refuses `[]`, `set()` or `{}`. `tags: list[str] | None = None` has a default, so it accepts `[]`.
+
+Two declarations lift the rule for a field whose empty value is valid:
+
+- `caption: str = field(min_length=0)` accepts `""`, and `slots: list[str] = field(min_length=0)` accepts `[]`. The items of `slots` still refuse `""`.
+- `tags: list[str] = field(default_factory=list)` accepts `[]`.
+
+`addresses: list[Address] = field(default_factory=list)` declares a list of value objects that accepts `[]`. `items: list[OrderItem]` declares a list of child entities as a `HasMany` field. See [Child entity annotations](https://docs.proteanhq.com/dev/reference/fields/association-fields/#child-entity-annotations).
+
+An error that Pydantic reports on a list or set item names the item at the start of its message. A list item is named by its position, as in `item 1: String should have at least 1 character`. A set item is named by its value, as in `item '': String should have at least 1 character`. A dict value is named by its key, as in `item 'home': String should have at least 1 character`. A field validator's error, such as the boolean check on a `list[int]`, sits on the whole field and names no item.
+
+A `str` field with no `| None` and the default `""` raises `IncorrectUsageError` when Protean creates the class. Declare it as `nick: str = field(default="", min_length=0)`. A `str` field with no `| None` and no `min_length` raises the same error when it declares `max_length=0` or the choice `""`. A `list`, `set` or `dict` field with no default and no `min_length` raises it when it declares `max_length=0`. A field function such as `String()` keeps its own rule: it refuses `""` only with `required=True`.
+
+`field()` takes two keyword arguments for the default:
+
+| Argument          | Meaning                                                                                        |
+| ----------------- | ---------------------------------------------------------------------------------------------- |
+| `default`         | The field's value when the caller passes none. Protean never calls it.                         |
+| `default_factory` | A function of no arguments. Each instance that gets no value gets the function's return value. |
+
+A field takes at most one of the two arguments. Passing both raises `IncorrectUsageError`. `tags: list[str] = field(default_factory=list)` gives each `Customer` its own list.
+
+`field()` also takes rule keywords, such as `max_length`, `greater_than` and `pattern`. Each keyword fits some annotated types. See [Rule keywords on `field()`](https://docs.proteanhq.com/dev/reference/fields/arguments/#rule-keywords-on-field) for the keywords and the types each one fits.
+
+Protean raises `IncorrectUsageError` when `field()` sits on:
+
+- a name with no annotation,
+- a `ClassVar` or an `Annotated[...]` annotation,
+- an aggregate class, alone or in a `list`, `dict`, `tuple` or `set`,
+- an entity class on any element other than an aggregate or entity,
+- an entity class on an aggregate or entity in a form other than `list[Child]`, `Child` or `Child | None` in the field's own annotation, such as a shared type,
+- an annotation that is itself a field declaration, such as `orders: HasMany("Order")`,
+- a name that starts with `_`.
+
+On an aggregate or entity, `field()` on `list[Child]`, `Child` or `Child | None` declares a child entity field. See [Child entity annotations](https://docs.proteanhq.com/dev/reference/fields/association-fields/#child-entity-annotations).
+
+Protean also raises `IncorrectUsageError` for `field(default=None)` on an annotation that does not accept `None`, such as `str`. Annotate the field as `str | None`.
+
+Protean checks each default when it creates the class, and raises `IncorrectUsageError` when the default is:
+
+- a `list`, `dict` or `set`. Declare `field(default_factory=list)` instead.
+- a function or a class. Pass it as `field(default_factory=...)`.
+- a value the field rejects, such as `quantity: int = "one"`.
+
+The same check covers a plain default such as `tags: list[str] = []`. A default whose annotation holds a string that does not evaluate, such as a class declared later in the module, gets no type check at class creation. Neither does the default of a field that a `before`, `wrap` or `plain` field validator receives, because the validator can convert it. Pydantic validates both when it builds an instance.
+
+`field(default_factory=...)` raises `IncorrectUsageError` when the function has a positional or keyword parameter with no default. A function that takes only `*args` or `**kwargs` passes. Protean never calls the factory at class creation. It validates the factory's return value when it builds an instance.
+
+## Shared field types
+
+A `type` statement declares a field type that several fields share. Its value is `Annotated[T, field(...)]`, where `T` is a type that `field()` takes. The highlighted lines declare three shared types:
+
+```
+from typing import Annotated
+
+from protean import Aggregate, Domain
+from protean.fields import field
+
+domain = Domain()
+
+
+def is_company_address(value: str) -> None:
+    if not value.endswith("@acme.com"):
+        raise ValueError("Use an acme.com address")
+
+
+type OrderId = Annotated[str, field(max_length=12)]
+type Email = Annotated[str, field(max_length=254)]
+type WorkEmail = Annotated[Email, field(validators=[is_company_address])]
+
+
+class Order(Aggregate):
+    order_id: OrderId = field(identifier=True)
+    buyer_email: Email
+    approver_email: WorkEmail | None = None
+    cc: list[Email] = field(default_factory=list)
+```
+
+Protean replaces the shared type with its value when it creates the class. `buyer_email: Email` declares the same field as `buyer_email: str = field(max_length=254)`. The field's `FieldSpec` in `__protean_field_meta__` holds the shared type's name in `shared_type`. A collection field holds its item's shared type name in `content_shared_type`. A `type` statement with no `field()`, such as `type CustomerId = str`, declares the plain type.
+
+A field can use a shared type in these positions:
+
+- alone, as in `buyer_email: Email`,
+- with `| None`, as in `approver_email: WorkEmail | None = None`,
+- as the item of a `list` or `set`, as in `cc: list[Email]`,
+- as the value of a `dict` with `str` keys, as in `contacts: dict[str, Email]`.
+
+A shared type in any other position, such as `list[Email | None]`, raises `IncorrectUsageError`.
+
+Declare each shared type before the class that uses it. Under `from __future__ import annotations`, a shared type declared after the class skips the field reader. Protean then raises `IncorrectUsageError` when Pydantic first builds the class, such as at the first instance.
+
+A collection item takes the options of its shared type. The collection field takes the options of its own `field()`, so `field(default_factory=list)` on `cc` gives each order its own list.
+
+### Combining options
+
+The field's own `field()` adds to the options of its shared type. `order_id: OrderId = field(identifier=True)` declares an identifier with a `max_length` of 12. A plain default, as in `approver_email: WorkEmail | None = None`, sets the field's default.
+
+Each option takes its value from one place, with two exceptions:
+
+| Option           | When the shared type and the field both set it                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------- |
+| `validators`     | The field runs the shared type's validators, then its own.                                              |
+| `error_messages` | The field's text for a key replaces the shared type's text. The other keys keep the shared type's text. |
+| any other option | Protean raises `IncorrectUsageError`.                                                                   |
+
+A shared type can be built from another shared type, as `WorkEmail` is built from `Email`. The same rules combine the inner type's options with the outer type's options. The inner type's validators run first. For an `error_messages` key that both types set, the outer type's text wins. Two shared types that both set `max_length` raise `IncorrectUsageError`. A shared type built from itself also raises `IncorrectUsageError`.
+
+### Options a shared type cannot set
+
+These options describe one field, so only the field's own `field()` sets them: `identifier`, `unique`, `transitions`, `frozen`, `init`, `renamed_from`, `deprecated`, `default`, `default_factory` and `via`. A shared type whose `field()` passes one of them raises `IncorrectUsageError`, also when it passes the option's default value, as in `field(init=True)`. The message names the field, the shared type and the option. A shared type holds at most one `field()` call.
+
+A field that a field function declares, such as `buyer_email: Email = String()`, takes no options from its shared type. When the shared type holds a `field()` call, Protean raises `IncorrectUsageError`. When it holds none, as `type CustomerId = str` does, the field builds from its field function, and its `FieldSpec` holds `None` in `shared_type`.
+
+### `field()` inside `Annotated` on a field
+
+`field()` declares a shared type only inside a `type` statement. A field annotated `Annotated[str, field(max_length=8)]` raises `IncorrectUsageError`. So does an alias assigned with `=`, such as `OrderId = Annotated[str, field(max_length=8)]`, and a `field()` call inside the item of a collection. The message gives the two forms to write: the plain type with `= field(...)` after it, or a `type` statement.
+
+A generic `type` statement, such as `type Many[T] = list[T]`, is not a shared type. Protean refuses it as it refuses any other annotation outside the [legal field types](#legal-field-types).
+
+## Legal field types
+
+Protean checks the type annotation of each field when it creates the class. A field's type is one of these:
+
+- a scalar type: `str`, `int`, `float`, `bool`, `Decimal`, `date`, `datetime`, `time`, `timedelta`, `bytes` or `UUID`,
+- an Enum whose member values are all `str` or all `int`,
+- a value object class,
+- an entity class,
+- `list[T]`, `set[T]` or `dict[str, T]`, with an item type that follows the item rules below,
+- a shared type, in the positions that [Shared field types](#shared-field-types) lists,
+- a free-form JSON form: `dict[str, Any]`, `list[Any]`, `list[dict[str, Any]]` or `dict[str, Any] | list[Any]`.
+
+Each of these types is also legal as `T | None`. `Optional[int]` reads as `int | None`, and `typing.List[int]` reads as `list[int]`. A scalar type matches exactly, so a subclass of `str` that is not an Enum is a plain class.
+
+A free-form JSON field holds any JSON value:
+
+```
+from typing import Any
+
+from protean import Aggregate, Domain
+from protean.fields import String, field
+
+domain = Domain()
+
+
+class Metric(Aggregate):
+    name: String(max_length=100, required=True)
+    score: float = 0.0
+    metadata: dict[str, Any] = field(default_factory=dict)
+```
+
+The items of a collection follow these rules:
+
+- A `list` or a `set` holds a scalar type, an Enum or a value object.
+- A `list` also holds a child entity, as in `items: list[LineItem]`.
+- A `dict` has `str` keys. Its values are a scalar type, an Enum or a value object.
+- A scalar, Enum or value object item may be `| None`, as in `list[str | None]`.
+- A child entity item is never `| None`.
+- A collection never holds a collection. `list[dict[str, Any]]` is the one exception.
+
+Protean raises `IncorrectUsageError` for any other annotation. The message names the class, the field and the form to write:
+
+| Annotation                                                                                                                                                         | Write instead                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `dict`                                                                                                                                                             | `dict[str, T]`, or `dict[str, Any]` for free-form JSON                                |
+| `list`                                                                                                                                                             | `list[T]`, or `list[Any]` for free-form JSON                                          |
+| `Any`                                                                                                                                                              | a type from the legal list, or \`dict[str, Any]                                       |
+| `frozenset[T]`                                                                                                                                                     | `set[T]`                                                                              |
+| `tuple[...]`                                                                                                                                                       | `list[T]`, or a value object for a fixed set of parts                                 |
+| a union of two types, such as \`int                                                                                                                                | str\`                                                                                 |
+| `Literal[...]`                                                                                                                                                     | the value type, with the values in `field(choices=[...])`                             |
+| a Pydantic type, such as `EmailStr` or `HttpUrl`                                                                                                                   | `str`                                                                                 |
+| `NewType("Sku", str)`                                                                                                                                              | the base type, `str`                                                                  |
+| a plain class                                                                                                                                                      | a value object                                                                        |
+| a generic `type` statement alias, such as `type Many[T] = list[T]`                                                                                                 | the alias's value, written on the field                                               |
+| a shared type in another position, such as \`list\[Email                                                                                                           | None\]\`                                                                              |
+| `Annotated[T, ...]` on a legal type `T`, with any metadata such as a Pydantic `Field(...)`, a constrained type such as `conint(gt=0)`, or a `= Field(...)` default | the plain type with `field(...)`, or a field function such as `String(max_length=50)` |
+| a collection inside a collection                                                                                                                                   | a value object                                                                        |
+| `dict[int, T]`                                                                                                                                                     | `dict[str, T]`                                                                        |
+| `set[LineItem]` or `dict[str, LineItem]` with a child entity `LineItem`                                                                                            | `list[LineItem]`                                                                      |
+| \`list\[LineItem                                                                                                                                                   | None\]`with a child entity`LineItem\`                                                 |
+| `Annotated[Money, ...]` with a value object `Money`                                                                                                                | `Money` with `field(...)`                                                             |
+| `Annotated[LineItem, ...]` with a child entity `LineItem`                                                                                                          | `LineItem` with `field(...)`                                                          |
+| `list[int, str]`, `set[int, str]` or `dict[str]`                                                                                                                   | `list[T]`, `set[T]` or `dict[str, T]`                                                 |
+| `None`                                                                                                                                                             | the type of the value, with \`                                                        |
+| `Final[T]` or `InitVar[T]`                                                                                                                                         | `T`                                                                                   |
+| `Self` or another `typing` special form                                                                                                                            | the type the field holds                                                              |
+| an Enum with mixed member value types, with no members, or with `bool` or `float` values                                                                           | an Enum whose values are all `str` or all `int`                                       |
+
+Protean checks the annotations a class declares. It also checks the annotations of a base class that is not a Pydantic model, such as a mixin, and the message then names the mixin. It skips a name that starts with `_`, a `ClassVar`, a field function such as `String()`, an association such as `ValueObject(Money)`, and a string annotation that names a class Protean cannot find yet. `domain.init()` checks that annotation once it resolves the name. It also skips the `id` field that Protean adds, and the classes that Protean builds itself, such as a fact event.
+
+## Enum and UUID fields
+
+An Enum field holds the Enum member, and a `uuid.UUID` field holds a `UUID` object. Pydantic converts a raw value when it builds an instance:
+
+```
+import uuid
+from enum import Enum
+
+from protean import Aggregate, Domain
+
+domain = Domain()
+
+
+class ShipmentStatus(Enum):
+    PACKED = "packed"
+    SHIPPED = "shipped"
+
+
+class Priority(Enum):
+    LOW = 1
+    HIGH = 2
+
+
+class Shipment(Aggregate):
+    status: ShipmentStatus | None = None
+    priority: Priority | None = None
+    tracking_ref: uuid.UUID | None = None
+```
+
+```
+# fragment
+shipment = Shipment(
+    status="packed",
+    priority=2,
+    tracking_ref="6f1c1f3e-2b4a-4c55-9a0e-3d2b7f9c8e10",
+)
+shipment.status              # ShipmentStatus.PACKED
+shipment.priority            # Priority.HIGH
+type(shipment.tracking_ref)  # <class 'uuid.UUID'>
+```
+
+A value outside the Enum, or a string that is not a UUID, raises `ValidationError`.
+
+`to_dict()` writes the member's value and the UUID as lowercase hyphenated text, so `json.dumps()` accepts the result. A list or a dict writes each item the same way.
+
+Each database adapter stores the member's value and the UUID, and loads them back as the member and a `UUID` object:
+
+| Field                              | SQL column                  | Elasticsearch mapping |
+| ---------------------------------- | --------------------------- | --------------------- |
+| An Enum whose values are all `str` | the column of a `str` field | `keyword`             |
+| An Enum whose values are all `int` | `INTEGER`                   | `integer`             |
+| A `uuid.UUID` field                | UUID                        | `keyword`             |
+
+A UUID column holds 32 hex digits in `CHAR(32)` on SQLite, MySQL and MariaDB. It is `UUID` on PostgreSQL and `UNIQUEIDENTIFIER` on SQL Server. The memory adapter and Elasticsearch hold the lowercase hyphenated text. On PostgreSQL, a `list[E]` field with an Enum `E` stores an array of the member values' type. A `list[uuid.UUID]` field stores a `VARCHAR` array.
+
+A filter takes the member, the UUID or the stored value. `filter(priority=Priority.HIGH)` and `filter(priority=2)` match the same rows. Protean rewrites UUID text in its lowercase hyphenated form, so `filter(tracking_ref=ref)` and `filter(tracking_ref=str(ref).upper())` match the same rows. A field inside a `Q` object follows the same rules.
+
+A filter compares stored values. A member of another Enum with the same value matches the same rows. A text lookup, such as `startswith` or `icontains`, on a `uuid.UUID` field that is not an identifier raises `NotImplementedError`.
+
+On MySQL, MariaDB and SQL Server, an Enum field with `str` values has a column with no length. Such a column cannot be unique or part of an `Index`, and an Enum field takes no `max_length`. To index the field, annotate it with `str` and list the values in `field(choices=[...], max_length=...)`.
+
+## Mixing styles
+
+All three styles can coexist in a single class. Each field is processed according to its form:
+
+```
+from typing import Any
+
+from protean import Aggregate, Domain
+from protean.fields import Boolean, Float, String, field
+
+domain = Domain()
+
+
+class Product(Aggregate):
+    # Annotation style (recommended)
+    name: String(max_length=50, required=True)
+    sku: String(max_length=20, unique=True)
+
+    # Assignment style
+    price = Float(min_value=0)
+    in_stock = Boolean(default=True)
+
+    # Plain type
+    metadata: dict[str, Any] = field(default_factory=dict)
+```
+
+A field function behaves the same in the annotation style and the assignment style. A plain type carries only the checks listed in [Plain type style](#plain-type-style).
+
+______________________________________________________________________
+
+## Which style should I use?
+
+| Style                         | Best for                                                       | Example                             |
+| ----------------------------- | -------------------------------------------------------------- | ----------------------------------- |
+| **Field-function annotation** | Fields that need field-function options in annotation position | `name: String(max_length=100)`      |
+| **Field-function assignment** | Teams familiar with Django-style models                        | `name = String(max_length=100)`     |
+| **Plain type**                | Most fields                                                    | `name: str = field(max_length=100)` |
+
+**Recommendation:** Use plain type style as your default. Use a field function when you need an option that `field()` does not take.
+
+______________________________________________________________________
+
+## Deferred annotations
+
+Every style works for a field that a field function or `field()` declares in a module that uses `from __future__ import annotations`:
+
+```
+from __future__ import annotations
+
+from typing import Any
+
+from protean import Aggregate, Domain
+from protean.fields import Float, String, field
+
+domain = Domain(name="Catalog")
+
+
+class Product(Aggregate):
+    name: String(max_length=50, required=True)
+    price = Float(min_value=0)
+    stock: int = field(default=0)
+    metadata: dict[str, Any] = field(default_factory=dict)
+```
+
+Under this import, Python stores each annotation as a string. Protean evaluates each string against the class's module and the class body. A string that names a class declared later in the module does not evaluate yet. A name local to the function that declares the class does not evaluate either. For a bare annotation and for a `field()` call, `domain.init()` resolves the name. It raises `ConfigurationError` and names the field when the name matches no class.
+
+Protean checks a string annotation against the [legal field types](#legal-field-types) once the string evaluates. So `tuple[int, int]` raises under this import as it does without it.
+
+An association field such as `ValueObject(...)`, `HasOne(...)` or `HasMany(...)` stays a string in the annotation position under this import, and Pydantic raises `PydanticSchemaGenerationError`. Assign an association field, as in `address = ValueObject(Address)`, in such a module.
+
+______________________________________________________________________
+
+## How it works
+
+Protean's field functions (`String`, `Integer`, `Float`, etc.) each return a `FieldSpec` object that carries the base Python type, constraints, and metadata. A plain type annotation from the list in [Plain type style](#plain-type-style) also gets a `FieldSpec`, with the checks of the matching field function. That spec sets no `max_length` on a `str`. During class creation, the metaclass resolves every `FieldSpec` into standard Pydantic type annotations.
+
+A field function gives the same field in the annotation style and the assignment style:
+
+- **Validation** applies the same checks. `String(max_length=50)` enforces the same length limit whether written as an annotation or an assignment.
+- **Serialization** (`to_dict()`, JSON export) produces the same output.
+- **Persistence** stores and retrieves the same data.
+- **JSON Schema** generation includes the same constraints.
+
+For a deeper look at the resolution process and the design reasoning behind supporting multiple styles, see the [Field system internals](https://docs.proteanhq.com/dev/concepts/internals/field-system/index.md).

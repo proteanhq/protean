@@ -1,0 +1,1866 @@
+# Migrating to 0.19
+
+From 0.18 to 0.19
+
+Protean 0.19 needs Python 3.12, changes the column types of several fields, and raises on declarations that 0.18 accepted. Work through the checklist to upgrade. Then look up each error you meet in the change tables.
+
+## Upgrade checklist
+
+1. **Run Python 3.12 or newer.** Protean 0.19 uses the type parameter syntax of PEP 695, which Python 3.11 cannot parse. On Python 3.11, pip and uv install the newest 0.18 release. A uv project that declares `requires-python = ">=3.11"` stays on 0.18 on any interpreter, with no error.
+
+   1. Install Python 3.12 or newer, and recreate the virtual environment with it.
+   1. Set `requires-python = ">=3.12"` in your project's `pyproject.toml`.
+   1. Move each CI job and Docker base image to 3.12 or newer, such as `python:3.12-slim`.
+
+1. **Require Alembic 1.18 or newer.** The `postgresql`, `postgresql-psycopg2`, `sqlite`, `mssql` and `mysql` extras require `alembic>=1.18.0`. Alembic 1.13.0 to 1.17.2 report the SQL event store's `messages.global_position` column as changed on SQLite, so `protean db check` reports drift. A project that pins or locks Alembic below 1.18.0 fails to resolve. Set the requirement to `>=1.18.0` or remove the pin, then update the lock file, such as with `uv lock --upgrade-package alembic`.
+
+1. **Install Protean 0.19.**
+
+1. **Run `protean upgrade` on your source.** `protean upgrade <path>` rewrites the 0.18 forms, such as field functions, and prints a finding for each rewrite to review. The [`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/index.md) lists the rewrites. Then run `protean upgrade --check <path> --domain <module>` for the readiness checks.
+
+1. **Regenerate `.protean/ir.json`.** Several changes alter the IR, and `protean ir check` reports a committed baseline as stale:
+
+   ```
+   protean ir show --domain <module> --canonical > .protean/ir.json
+   ```
+
+1. **Migrate the database and stored data.** Each of these changes has steps for existing tables, indexes, streams or stored messages in some deployments. Run the steps of each one that applies before you deploy:
+
+   - [Outbox claim order](#outbox-claim-order)
+   - [Outbox rows wait for their partition key's earlier rows](#outbox-rows-wait-for-their-partition-keys-earlier-rows)
+   - [Event-sourced commits on an own-connection event store](#event-sourced-commits-on-an-own-connection-event-store)
+   - [The processed-message marker stores unsent messages](#the-processed-message-marker-stores-unsent-messages)
+   - [SQL Server stores `DateTime` as `DATETIME2`](#sql-server-stores-datetime-as-datetime2)
+   - [Elasticsearch maps long string fields to `text`](#elasticsearch-maps-long-string-fields-to-text)
+   - [A database model's `schema_name` names its table](#a-database-models-schema_name-names-its-table)
+   - [A declared identifier gets a column of its own type](#a-declared-identifier-gets-a-column-of-its-own-type)
+   - [A free-form list is a `JSON` column on PostgreSQL](#a-free-form-list-is-a-json-column-on-postgresql)
+   - [Enum and UUID fields store their values in typed columns](#enum-and-uuid-fields-store-their-values-in-typed-columns)
+   - [`contains` on a list field takes a list](#contains-on-a-list-field-takes-a-list)
+   - [Optional value objects get nullable columns](#optional-value-objects-get-nullable-columns)
+   - [Identifier columns are NOT NULL, and indexes on optional fields gain a sort index](#identifier-columns-are-not-null-and-indexes-on-optional-fields-gain-a-sort-index)
+   - [Two events or commands with one class name raise at `domain.init()`](#two-events-or-commands-with-one-class-name-raise-at-domaininit)
+   - [A `uuid` identity is a `UUID` object](#a-uuid-identity-is-a-uuid-object)
+   - [A child with a `Reference` to another class gains a parent link](#a-child-with-a-reference-to-another-class-gains-a-parent-link)
+   - [`Float` and `Integer` fields reject a boolean](#float-and-integer-fields-reject-a-boolean)
+   - [`DateTime` fields hold UTC-aware values](#datetime-fields-hold-utc-aware-values)
+   - [A `str` or collection field refuses an empty value](#a-str-or-collection-field-refuses-an-empty-value)
+   - [Event handler and projector categories get the domain prefix](#event-handler-and-projector-categories-get-the-domain-prefix)
+   - [Elasticsearch prefixes a database model's `schema_name`](#elasticsearch-prefixes-a-database-models-schema_name)
+
+1. **Check the change tables.** Each row under [Changes](#changes) names what changed, the error or symptom you see, and the fix.
+
+## Changes
+
+### Persistence
+
+| What changed                                                                             | Error or symptom                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **A Unit of Work commits only under the domain it started in**                           | `commit()` and `rollback()` of a Unit of Work raise `TransactionError` while another domain's context is active. A `with UnitOfWork():` block raises the same error when it ends inside another domain's context.                                                                                                                                                                                                                                                                              | Commit or roll back under the domain context the Unit of Work started in. Run the other domain's work after the Unit of Work ends.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| **SQL Server indexes refuse an unbounded key column**                                    | On SQL Server, an index whose key column maps to a `max`, `TEXT`, `NTEXT`, `IMAGE` or `XML` type raises `IncorrectUsageError` on the first repository access, in `protean db setup`, and in `protean schema render --indexes` for `mssql`.                                                                                                                                                                                                                                                     | Give the field a `max_length`, or remove the index. A column that maps to `max` or `XML` may move to `include=`. A `TEXT`, `NTEXT` or `IMAGE` column may not.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Elasticsearch schema commands cover the outbox and skip abstract elements**            | The Elasticsearch provider's `drop_schema()` and `clear()` delete and empty the outbox and `processed_message` indexes. `create_schema()`, `clear()` and `drop_schema()` skip abstract aggregates, entities and projections.                                                                                                                                                                                                                                                                   | Delete by hand any index an earlier `create_schema()` made for an abstract element. Check tests that call `clear()` or `drop_schema()` with the outbox on.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **`protean db setup-outbox` and `Domain.setup_outbox()` are removed**                    | `protean db setup-outbox` exits with "No such command". `Domain.setup_outbox()` and `InfrastructureManager.setup_outbox()` raise `AttributeError`.                                                                                                                                                                                                                                                                                                                                             | Run [`protean db setup`](https://docs.proteanhq.com/dev/reference/cli/data/database/#protean-db-setup) or call `domain.setup_database()`. On a database under migrations, run `protean db migrate` and `protean db upgrade`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| **A standard repository on an event-sourced aggregate raises**                           | Registering a standard repository for an event-sourced aggregate raises `IncorrectUsageError` with code `USAGE_REPOSITORY_ON_EVENT_SOURCED_AGGREGATE`. It raises at registration when the aggregate is already event sourced, and at `domain.init()` otherwise.                                                                                                                                                                                                                                | Declare the repository as a subclass of `EventSourcedRepository` with the aggregate as `part_of`. `domain.repository_for()` then returns an instance of it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **A save inside `atomic_change` raises**                                                 | `repository.add()`, `DAO.save()`, `DAO.save_if_absent()` and `DAO.update()` raise `IncorrectUsageError` when the aggregate has an `atomic_change` block open, for the aggregate and for any of its child entities. `UnitOfWork.commit()` raises it for a saved aggregate with a block open, and the Unit of Work stays in progress. No row or event is written.                                                                                                                                | Move the save after the `atomic_change` block exits. Check aggregate enrichers and `@apply` handlers that save the aggregate, because Protean runs both inside a block.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **A lost `save_if_absent` key with events raises on the memory adapter**                 | On the memory adapter, a `save_if_absent()` inside a Unit of Work whose unique key another session took raises `ExpectedVersionError` at the next flush when the aggregate holds events. The Unit of Work rolls back and appends no events.                                                                                                                                                                                                                                                    | Catch `ExpectedVersionError` for a lost unique key too, and stop looking for such a row in `dropped_rows`. A `@handle` method re-runs under `server.version_retry`, and its `save_if_absent()` then returns `None`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| **An `update_all` over a changed row raises on the memory adapter**                      | On the memory adapter, a flush or commit raises `ExpectedVersionError` when another session deleted or changed a row that `update_all()` wrote inside a Unit of Work. `DAO.claim()` writes through `update_all()` and raises the same error.                                                                                                                                                                                                                                                   | Catch `ExpectedVersionError` for a changed row too. A `@handle` method that opens its own Unit of Work re-runs under `server.version_retry` and reads the other session's change.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **`QuerySet.raw()` binds `data` on SQLAlchemy and rejects it on the memory adapter**     | The SQLAlchemy adapter binds the `data` of `QuerySet.raw(query, data)` to the query's named placeholders. The memory adapter raises `NotSupportedError` for non-empty `data`. Both raise `IncorrectUsageError` when `data` is neither `None` nor a mapping.                                                                                                                                                                                                                                    | Pass `data` as a dict that maps placeholder names to values, or drop the argument. On the memory adapter, drop a non-empty `data`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| **A chained query call keeps the limit as it was set**                                   | `filter()`, `exclude()`, `order_by()`, `offset()` and `only()` keep a `None` or 0 limit. `limit(None).filter(...)` returns every match, at most 10000 on Elasticsearch, and `delete()` on that query removes every match.                                                                                                                                                                                                                                                                      | Call `limit()` with a number where code relied on the default limit after `limit(None)`. Call `limit(None)` to fetch every record where code chained a call after `limit(0)`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **A unique field with `referenced_as` rejects a duplicate**                              | Adding a second aggregate with a taken value in a `unique=True` field that sets `referenced_as` raises `ValidationError` keyed on the field name, on every provider. The deprecated `DAO.update()` raises it too.                                                                                                                                                                                                                                                                              | Catch `ValidationError` in place of `TransactionError` to detect such a duplicate. Expect `ValidationError` on the second save in tests on the memory and Elasticsearch providers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| **Deleting an absent cache or database raises `KeyError`**                               | `del domain.caches[name]` or `del domain.databases[name]` for a name that is not configured raises `KeyError` naming the key.                                                                                                                                                                                                                                                                                                                                                                  | Use `pop()` with a default, as in `domain.caches.pop("reporting", None)` or `domain.databases.pop("analytics", None)`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **`setup_database` creates the tables of an event store that manages its schema**        | `domain.setup_database()`, `protean db setup`, `domain.truncate_database()` and `protean db truncate` create the tables of an event store that declares `EventStoreCapabilities.SCHEMA_MANAGEMENT`. `domain.drop_database()` and `protean db drop` drop them.                                                                                                                                                                                                                                  | Remove calls to the event store's `create_schema()` or `drop_schema()` that ran next to these commands. The memory and Message DB stores need no change.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Provider capability helpers removed**                                                  | `has_capability`, `has_all_capabilities` and `has_any_capability` are gone from providers, and Protean calls no override of them. A built-in provider's `capabilities` holds extra flags, so `==` against a convenience set such as `DatabaseCapabilities.IN_MEMORY` is false.                                                                                                                                                                                                                 | Test flags with `in` for all of a set and `&` for any of a set, as in `DatabaseCapabilities.RAW_QUERIES in provider.capabilities`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| **`outside_uow()` returns a new DAO**                                                    | `dao.outside_uow()` returns a new DAO and leaves the DAO it is called on unchanged. Later operations through `repo._dao` join the active Unit of Work.                                                                                                                                                                                                                                                                                                                                         | Keep the returned DAO: `dao = repo._dao.outside_uow()`. A chained call such as `repo._dao.outside_uow().get(identifier)` needs no change.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| **A save through `outside_uow()` stays out of the Unit of Work**                         | Inside a Unit of Work, a save through the DAO that `outside_uow()` returns writes the row in its own session. The Unit of Work keeps its tracked instance, and the commit does not store the saved aggregate's events.                                                                                                                                                                                                                                                                         | Save the aggregate with `repo.add()` inside the Unit of Work when the Unit of Work must store its events.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| **A provider's `is_alive()` is now `ping()`**                                            | Calling `is_alive()` on a provider raises `AttributeError`.                                                                                                                                                                                                                                                                                                                                                                                                                                    | Call `ping()`, as in `domain.databases["default"].ping()`. A custom provider renames its method. `is_alive()` on a process or a thread is unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **A provider's `_data_reset()` is now `clear()`**                                        | Calling `_data_reset()` on a provider raises `AttributeError`. `DomainFixture` and the `test_domain` fixture call the new name.                                                                                                                                                                                                                                                                                                                                                                | Call `clear()` on each database in `domain.databases.values()`. A custom provider renames its method.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **A provider's `_create_database_artifacts()` is now `create_schema()`**                 | Calling `_create_database_artifacts()` on a provider raises `AttributeError`. `domain.setup_database()` calls `create_schema()` and skips an override under the old name.                                                                                                                                                                                                                                                                                                                      | Rename a custom provider's override to `create_schema()`. Call `domain.setup_database()` in place of the method on a provider.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| **A provider's `_drop_database_artifacts()` is now `drop_schema()`**                     | Calling `_drop_database_artifacts()` on a provider raises `AttributeError`. `domain.drop_database()` calls `drop_schema()` and skips an override under the old name.                                                                                                                                                                                                                                                                                                                           | Rename a custom provider's override to `drop_schema()`. Call `domain.drop_database()` in place of the method on a provider.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **A provider's `get_dao()` is now `dao_for()`**                                          | Calling `get_dao()` on a provider raises `AttributeError`. The repository calls `dao_for(entity_cls, model_cls)`.                                                                                                                                                                                                                                                                                                                                                                              | Rename a custom provider's `get_dao` to `dao_for` and its second argument to `model_cls`. Call `dao_for()` where code called `get_dao()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| **A provider's `pool_stats()` is now `health().pool`**                                   | Calling `pool_stats()` on a database raises `AttributeError`. A custom database adapter must implement `health()`.                                                                                                                                                                                                                                                                                                                                                                             | Read `domain.databases[name].health().pool`. It holds `size`, `checked_out`, `overflow` and `checked_in`, and is `None` for a database without a pool. A custom adapter implements `health()` and returns a `DatabaseHealth`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **A provider's `conn_info` is now `config`**                                             | Reading `conn_info` on a database raises `AttributeError`. On Elasticsearch, `database_uri` in `domain.config` keeps the JSON string you configured after `domain.init()`.                                                                                                                                                                                                                                                                                                                     | Read `domain.databases[name].config`. Parse an Elasticsearch `database_uri` string with `json.loads()` before you read `hosts`. A custom provider takes `(name, domain, config)` and keeps the table as `config`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Event store `_write` is now `write_message`**                                          | Calling `_write` on an event store adapter raises `AttributeError`. With a SQL event store that shares the `default` database, `domain.process(command, asynchronous=True)` inside a Unit of Work returns `None`.                                                                                                                                                                                                                                                                              | Call `write_message` with the same arguments, and rename the method in a custom event store. Handle a `None` return from `write_message`, `append` or `domain.process()` inside a Unit of Work.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| **Reading one stream uses `get_stream_messages`**                                        | Calling `_read` on an event store adapter raises `AttributeError`. A custom event store must implement `get_stream_messages`, `get_category_messages` and `get_all_messages`.                                                                                                                                                                                                                                                                                                                  | Replace `_read("user-1", ...)` with `get_stream_messages(stream_name, position=0, limit=1000)`. The read includes the row at `position`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Reading a category uses `get_category_messages`**                                      | A read of category `user` on the memory store no longer returns the rows of `poweruser-1`. The memory store raises `NotSupportedError` when `consumer_group_member` or `consumer_group_size` is given.                                                                                                                                                                                                                                                                                         | Replace `_read("user", ...)` with `get_category_messages(category, position=0, limit=1000)`. The read pages by `global_position` and includes the row at `position`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **Reading the whole store uses `get_all_messages`**                                      | Calling `_read("$all")` on an event store adapter raises `AttributeError`.                                                                                                                                                                                                                                                                                                                                                                                                                     | Call `get_all_messages(position=0, limit=1000)`. It takes no stream name, pages by `global_position` and includes the row at `position`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **The last message has one method per scope**                                            | Calling `_read_last_message(stream_name)` on an event store adapter raises `AttributeError`.                                                                                                                                                                                                                                                                                                                                                                                                   | Call `get_last_stream_message("user-1")` for a stream, `get_last_category_message("user")` for a category, or `get_last_message()` for `$all`. Each returns the raw row with the highest position, or `None`. A custom event store implements all three.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Event store `_stream_identifiers` is now `stream_ids`**                                | Calling `_stream_identifiers(category)` on an event store adapter raises `AttributeError`.                                                                                                                                                                                                                                                                                                                                                                                                     | Call `stream_ids(category)` on the adapter, and rename the method in a custom event store. It returns the ID part of each stream in the category.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Event store `_data_reset` is now `clear`**                                             | A test fixture that calls `_data_reset()` on the event store adapter raises `AttributeError`.                                                                                                                                                                                                                                                                                                                                                                                                  | Call `domain.event_store.clear()`. `DomainFixture` and the Protean pytest plugin already call it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **`MessageDBStore.client` is now `get_connection()`**                                    | Reading `client` on the Message DB store raises `AttributeError`.                                                                                                                                                                                                                                                                                                                                                                                                                              | Call `domain.event_store.get_connection()`. It returns the same `MessageDB` client and opens the connection pool on first use.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| **`EventStore.read` takes `limit` and no longer takes `sql`**                            | `domain.event_store.read()` raises `TypeError` on the old row-count keyword. A positional call such as `read("user-1", None, 5)` now passes `None` as `position`.                                                                                                                                                                                                                                                                                                                              | Pass `position` and `limit` by keyword: `domain.event_store.read("user-1", position=5, limit=20)`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| **`stream_head_position` is now `category_head_position`**                               | Calling `stream_head_position` on the event store adapter raises `AttributeError`.                                                                                                                                                                                                                                                                                                                                                                                                             | Call `domain.event_store.category_head_position(category)`. It returns `-1` for an empty category, and accepts `$all` and a stream name such as `user-1`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| **`EventStore` moved to `protean.infra`**                                                | Importing `EventStore` from `protean.adapters.event_store` fails. `domain.event_store` has no `store` property. `BaseEventStore._last_event_of_type` and `BaseEventStore._events_of_type` are removed.                                                                                                                                                                                                                                                                                         | Import `EventStore` from `protean.infra`. Call each method you called on `domain.event_store.store` on `domain.event_store` itself, and call `clear()` in place of `_data_reset()`. The [call table](#event-store-calls-before-and-after) maps each call. To find the events of one type, call `domain.event_store.read_all(stream)` and filter on `message.metadata.headers.type`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| **A memory event store row carries `time` as a `datetime`**                              | A raw row from the memory event store carries `time` as a `datetime`, as on Message DB. `datetime.fromisoformat(row["time"])` raises `TypeError`.                                                                                                                                                                                                                                                                                                                                              | Use `row["time"]` directly.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **A memory event store write survives a Unit of Work rollback**                          | On the memory event store, a message appended inside a Unit of Work that then raises stays in the store. A test that counts events or commands after a rollback counts them too.                                                                                                                                                                                                                                                                                                               | Change the expected count to the one Message DB gives. Read rows through `domain.event_store._adapter` with `get_stream_messages`, `get_category_messages` or `get_all_messages`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Import `CausationNode` from `protean.infra`**                                          | Importing `CausationNode` from `protean.port.event_store` fails.                                                                                                                                                                                                                                                                                                                                                                                                                               | Import `CausationNode` from `protean.infra`. Its fields do not change.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Import `IntegrityReport` and `IntegrityViolation` from `protean.infra`**               | Importing `IntegrityReport` or `IntegrityViolation` from `protean.port.event_store` fails.                                                                                                                                                                                                                                                                                                                                                                                                     | Import both from `protean.infra`. Call `domain.event_store.verify()` to run the check.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Causation tracing and `verify()` are no longer adapter methods**                       | Calling `trace_causation`, `trace_effects`, `build_causation_tree` or `verify` on an event store adapter raises `AttributeError`.                                                                                                                                                                                                                                                                                                                                                              | Call the method on `domain.event_store`. For another adapter, call `integrity.verify(adapter)` or `causation.build_causation_tree(adapter, correlation_id)` from `protean.infra`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **The `VERIFY_*` constants are now `ViolationKind`**                                     | The six `VERIFY_*` constants on the event store adapter class are gone. `IntegrityViolation.kind` is a `ViolationKind` member, which equals the old string.                                                                                                                                                                                                                                                                                                                                    | Compare `violation.kind` with a `ViolationKind` member from `protean.infra`, such as `ViolationKind.POSITION_GAP`. A comparison with a plain string such as `"position_gap"` keeps working.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **`build_causation_tree` writes `time` in ISO 8601**                                     | When a row's `time` is a `datetime`, `CausationNode.time` reads `2026-04-01T12:00:00+00:00` in place of `2026-04-01 12:00:00+00:00`.                                                                                                                                                                                                                                                                                                                                                           | Update code that compares `time` with a hard-coded string. `datetime.fromisoformat()` reads both forms.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **The database port is named Database**                                                  | An old import path such as `protean.port.provider` raises `ImportError`. A renamed option such as `provider=` raises `ConfigurationError` that names its replacement. `domain.providers` and `meta_.provider` raise `AttributeError`.                                                                                                                                                                                                                                                          | Rename `provider=` to `database=` on aggregates, projections and subscribers, `database=` to `database_type=` on repositories and database models, and imports and classes by the [rename table](#database-names-before-and-after).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| **`BaseDatabase` is removed, and `domain.databases[name]` returns a `Database` service** | `domain.databases[name]` returns a `Database` service, so code that reads an adapter member such as `_engine`, `create_schema()`, `managed` or `owns()` through it fails. Importing `BaseDatabase` raises `ImportError`. `domain.init()` raises `ConfigurationError` for an adapter that declares `RAW_QUERIES` or `SCHEMA_MIGRATIONS` and does not subclass the matching sub-protocol.                                                                                                        | Call `get_connection()` for the native handle, and `get_connection().get_bind()` for the SQLAlchemy engine behind a session. Call `domain.setup_database()` or `domain.drop_database()` in place of `create_schema()` and `drop_schema()`. Replace `isinstance(domain.databases[name], SADatabase)` with a capability check such as `DatabaseCapabilities.SCHEMA_MIGRATIONS in domain.databases[name].capabilities`. A custom adapter subclasses `RegisterLookupMixin` and `DatabasePort`, or the sub-protocol for each capability it declares, and sets `name`, `domain` and `config`. An adapter with schema migrations subclasses `SchemaMigrationDatabasePort`, renames `_schema_migrator()` to `schema_migrator()` and implements the `metadata` property. Adapter code calls `owns(domain, name, cls)` from `protean.infra.database` in place of `self.owns(cls)`. |
+| **An entity takes no `database` option**                                                 | `database=` or `provider=` on an entity raises `ConfigurationError` at registration, or at class creation for a class keyword. Reading an entity's `meta_.database` before `domain.init()` raises `AttributeError`.                                                                                                                                                                                                                                                                            | Remove `database=` and `provider=` from each entity. Set `database` on the aggregate only. `domain.init()` gives the entity its aggregate's database.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **The table name is set on a database model**                                            | `schema_name=` on an aggregate, entity or projection raises `ConfigurationError` at class creation, or when the decorator or `register()` runs. `meta_.schema_name` holds the name derived from the class name.                                                                                                                                                                                                                                                                                | Remove `schema_name=` from the element and set the same `schema_name` on a database model for it. Read the table name from `domain.repository_for(Order)._dao.schema_name`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **Raw SQL indexes are declared on a database model**                                     | An `Index.from_sql(...)` entry in the `indexes` of an aggregate, entity or projection raises `IncorrectUsageError` at registration. A portable `Index(...)` on a database model raises the same error.                                                                                                                                                                                                                                                                                         | Move each `Index.from_sql(...)` entry to the `indexes` of the element's database model. Keep portable `Index(...)` entries on the element.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **A loaded child links to the loaded parent object**                                     | A child loaded with its aggregate holds the loaded parent in its `Reference`, so `post.comments[0].post is post` is true. A change through `comment.post` changes `post`. A child invariant that reads a parent field runs on load.                                                                                                                                                                                                                                                            | Check code that changes a loaded child's parent link and expects the parent to stay as it was.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| **A loaded `HasOne` child is unchanged**                                                 | Saving a loaded aggregate with no field change and no raised event writes nothing and leaves `_version` as it was, also when it has a `HasOne` child. Two concurrent saves that each add or remove a `HasMany` child no longer raise `ExpectedVersionError`.                                                                                                                                                                                                                                   | Change a field on the aggregate before the save to advance `_version` or keep the version check. Change a field on the `HasOne` child to rewrite it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **A projection's `order_by` option sorts its queries**                                   | A projection query with no `order_by()` call sorts by the projection's `order_by` option. `domain.init()` raises `IncorrectUsageError` for an `order_by` value that is not a tuple or list, or names no field or attribute. It also raises for an entry that names a value object, `List` or `Dict` field. On SQLAlchemy, rows with equal sort keys come back in an undefined order, so `offset()` pages can repeat or skip them.                                                              | Remove the option, or call `order_by()` on a query that needs another order. Pass a tuple, such as `order_by=("n",)`, in place of a string. For a value object field, name one of its attributes, such as `address_street`. Add the identifier as the last key, such as `order_by=("status", "id")`, to page through the rows in a stable order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **An in-place change to a `List` or `Dict` field is saved**                              | On an aggregate or entity, an in-place change such as `order.tags.append("rush")` marks the entity changed, and the next save stores it. A change that breaks a field rule or an invariant raises `ValidationError`. An in-place change inside an invariant runs the invariants again. An invariant that makes such a change on every run repeats until Python's recursion limit stops it. `type(order.tags) is list` returns `False`, because the field holds a subclass of `list` or `dict`. | Wrap a series of changes that passes only as a whole in `atomic_change`. Move an in-place change out of an invariant into the method that changes the aggregate. Use `isinstance()` in place of `type(...) is list` or `type(...) is dict` checks on these fields.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+
+### IR and schemas
+
+| What changed                                                                              | Error or symptom                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Fix                                                                                                                                                                                                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Generated `.proto` files import each other**                                            | `protean schema generate --format protobuf` defines each value object and entity only in its own file, and files import it. Referenced types carry their full name with a leading dot. Two elements that map to one file make the command fail.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Pass `-I <output>/schemas` to `protoc`. Point generated code that used a copied type at the type's own full name, such as `shared.kernel.Money`. Rename one of two classes that clash.                                                                                                                                                 |
+| **Generated JSON Schema and Avro files refer to each other**                              | `protean schema generate --format json` and `--format avro` write a `$ref` or a full record name for each referenced value object and entity. A validator or parser that loads one file alone fails.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Give the JSON Schema validator every file of the tree. Parse referenced Avro files first, such as with fastavro's `load_schema_ordered()` ([Schema generation](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-generation/#references-between-written-files)).                                                           |
+| **The standalone `.proto` generators are deprecated**                                     | `generate_proto_schemas()`, and `generate_proto_schema()` without `import_path`, emit `RemovedInProtean021Warning`. Both raise `ValueError` when two copied classes share a name or a copied class has the element's name.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Write the files with `write_schemas(domain.to_ir(), output_dir, fmt="protobuf")` or `protean schema generate --format protobuf`. Rename one of two classes that share a name.                                                                                                                                                          |
+| **Avro schemas no longer mark `Identifier` fields as `uuid`**                             | Generated Avro schemas write every `Identifier` field as a plain `string` with no `uuid` logical type. A schema registry sees a changed type, and Avro readers get a string.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Re-register the schemas after you check the subject's compatibility mode. Parse the string into a UUID where code needs one.                                                                                                                                                                                                           |
+| **Deprecation versions must be strings**                                                  | `deprecated=` on an element, a field or a `FieldSpec` raises `ConfigurationError` when `since` or `removal` is a number. `diff_ir()` raises on a malformed `deprecated` block in either IR, and `protean ir diff` exits 2.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Quote every `since` and `removal` version, such as `"0.20"`. Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                          |
+| **The IR's `$schema` URL moved**                                                          | New IR files name `https://docs.proteanhq.com/assets/ir/v{X}/schema.json` as `$schema`. Each IR schema file's `$id` moved to the same URL. `protean ir check` and `protean ir diff` ignore `$schema`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | None. If a tool of yours matches the `$schema` value, make it accept both URLs.                                                                                                                                                                                                                                                        |
+| **The CLI envelope and scaffold schemas name their published URL**                        | The CLI result envelope schema's `$id` is `https://docs.proteanhq.com/assets/cli/v0.1.0/envelope.schema.json`, and the scaffold ChangePlan schema's is `https://docs.proteanhq.com/assets/scaffold/v0.1.0/schema.json`. `--json` output does not change.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Use the new URL where a tool loads either schema by its `$id` or keeps it in a schema registry under that `$id`.                                                                                                                                                                                                                       |
+| **New in `ir diff`: value type changes on `Dict` and `List` fields**                      | `ir diff` reports adding, changing or removing the value type of a `Dict` or `List` field as a breaking `field_type_changed`. Under `strictness = "strict"`, it exits 1 and the `protean-check-compat` hook fails.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Review each reported value type change. Rows stored while the field was untyped can fail to load once it is typed ([Dict and List value types](https://docs.proteanhq.com/dev/reference/compatibility/#dict-and-list-value-types)).                                                                                                    |
+| **New in `ir diff`: moving an event's Protobuf field numbers is breaking**                | `ir diff` reports a breaking `field_number_changed` when an event keeps its `__version__` and a kept field gets a different Protobuf number. A gate on `protean ir diff` or the `protean-check-compat` hook fails.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Bump the event's `__version__` and register an upcaster for the old version, which may return the payload unchanged ([Breaking change rules](https://docs.proteanhq.com/dev/reference/compatibility/#breaking-change-rules)).                                                                                                          |
+| **The IR schema is now v0.4.0, and schemas type a `Dict` of value objects**               | `protean ir check` reports a version mismatch and exits 3, and the `protean-check-staleness` hook fails. `protean schema generate` types a `Dict` of value objects as a map of that value object. A Protobuf field that refers to a value object whose name ends in `Entry`, such as `LedgerEntry`, names it by its full name. A nested message that shares its name with the hidden entry message of a map field in the same message gets a trailing underscore, such as `LedgerEntry_`.                                                                                                                                                                                                                                                                          | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)). Register the new generated schemas with every registry and consumer that holds the old ones.                                                                                                                                                                          |
+| **The IR records a value object on a command or event**                                   | Against an old baseline, `protean ir diff` reports a `ValueObject` field on a command or event, and a field annotated with a value object class, as a breaking type change from `String`. Under `strictness = "strict"`, it exits 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)). Register the new generated schemas with every registry and consumer that holds the old ones.                                                                                                                                                                          |
+| **Value objects held by a `Dict` on a message or by another value object join a cluster** | A value object's own `ValueObject` field shows in the IR as a `value_object` field, and `protean ir diff` reports a breaking `field_type_changed`. A value object that declares `part_of` and that another aggregate's field holds now joins its `part_of` aggregate's cluster, and `protean ir diff` reports a breaking `element_removed` for it. Under `strictness = "strict"`, `protean ir diff` exits 1 and the `protean-check-compat` hook fails. `write_schemas` moves that value object's schema files to the `part_of` aggregate's folder, and a Protobuf file that imports it imports the new path. More value objects join a cluster, and `protean check` gives a newly placed one with a `List` or `Dict` field a `VALUE_OBJECT_MUTABLE_FIELD` warning. | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)). Register the new generated schemas with every registry and consumer that holds the old ones. Rename one of two same-named value objects that land in one cluster, because `write_schemas` raises `ValueError: Several elements map to the same schema file` for them. |
+| **Value objects outside every cluster get an IR section and schema files**                | The IR gains a top-level `value_objects` section for value objects that no cluster places, so the committed `.protean/ir.json` is stale. Each such value object gets its own files under `schemas/value_objects/`. Its Protobuf full name becomes `<vo-package>.<Name>` in place of `<holder-package>.<Holder>.<Name>`. `protean check` now reports `VALUE_OBJECT_MUTABLE_FIELD` for such a value object with a `List` or `Dict` field, and `DEPRECATED_ELEMENT` for one marked deprecated. Two such value objects with one class name make `protean schema generate` fail with `ValueError: Several elements map to the same schema file`.                                                                                                                        | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)). Run `protean schema generate` and register the new schemas with every registry and consumer that holds the old ones. Rename one of two such value objects that share a class name.                                                                                    |
+| **JSON Schema `$defs` keys are fully qualified names**                                    | Each `$defs` key in the JSON Schema from `protean schema show` and `generate_schemas()` is the referenced element's fully qualified name, such as `billing.Address`, and each `$ref` points to `#/$defs/<FQN>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Look up `$defs` entries by fully qualified name. Regenerate committed schemas with `protean schema generate` and register them with every registry that holds the old ones.                                                                                                                                                            |
+| **The IR keeps the type of list choices**                                                 | `protean ir check` reports a committed `.protean/ir.json` as stale, and the `protean-check-staleness` hook fails, when a field declares its choices as a list of values that are not all strings. The IR keeps each choice's type and sorts the choices by value.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                                                                                       |
+| **The IR follows a handler's helpers for `invokes` edges**                                | `protean ir check` reports a committed `.protean/ir.json` as stale, and the `protean-check-staleness` hook fails, when a handler calls an aggregate method through a module-level function or a private method called on `self`. The IR records those `invokes` edges under the calling handler method.                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                                                                                       |
+| **The IR keeps a Pydantic `gt` or `lt` bound exclusive**                                  | The IR writes a Pydantic `gt` bound as `greater_than` and an `lt` bound as `less_than`. Generated JSON Schema writes them as `exclusiveMinimum` and `exclusiveMaximum`, except on a `Decimal` field. `ResolvedField.min_value` and `max_value` stay `None` for them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)) and the schemas generated from it. Read `ResolvedField.greater_than` or `less_than` for these bounds. Write `field(greater_than=0)` in place of `Annotated[int, Field(gt=0)]`.                                                                                         |
+
+### CLI
+
+| What changed                                                         | Error or symptom                                                                                                                                                                                                                           | Fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`ir diff` exits 3 for non-breaking changes and 2 for errors**      | `protean ir diff` exits 3 for non-breaking changes only and 2 for a usage, load or config error, with the message on stderr. Under `strictness = "off"`, an IR that does not load exits 2.                                                 | Accept 3 as the code for safe changes in a CI gate. Treat 2 as a failed gate that needs fixing.                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **`upgrade --check` exits 1 for warnings and 2 for errors**          | `protean upgrade --check` exits 1 for warning findings and 2 for a usage or environment error. Error messages go to stderr, and stdout stays empty under `--format json`.                                                                  | Read 1 as warnings found and 2 as a run that failed. Check the exit code to detect an error in place of parsing stdout as JSON.                                                                                                                                                                                                                                                                                                                                                                                              |
+| **`check` exits 2 when the domain module raises at import**          | When the domain module raises an error other than `ImportError` at import, `protean check` prints the error and exits 2. Seven other commands that load the domain print the error envelope and exit 2 under `--json`.                     | Read exit code 2 from `protean check` as a domain that did not load.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **A domain module's output during a CLI load goes to stderr**        | Output that a domain module or a custom lint rule writes to stdout while a CLI command loads the domain goes to stderr, in commands such as `protean check` and `protean ir show` and the MCP tools. The command's result stays on stdout. | Read a domain module's printed output from stderr, for example with `2>&1` or `2>domain.log`.                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| **A domain or IR load error goes to stderr**                         | When the domain or `--ir` file fails to load, `protean ir show`, `schema show`, `schema generate`, `schema render` and `docs generate` write the error to stderr and leave stdout empty. The exit code stays 1.                            | Read the error from stderr, for example with `2>&1`. Capture stderr to keep a record, because `--log-config` handlers no longer receive the error.                                                                                                                                                                                                                                                                                                                                                                           |
+| **`protean new` drops the `migrate` target and lists empty folders** | A project that `protean new` generates has no `migrate` Makefile target, so `make migrate` stops with "No rule to make target". The `--dry-run` list and the `create_project` return value include empty folders with a trailing `/`.      | Run `make db-migrate m="message"` and `make db-upgrade` on a SQL project ([Schema migrations](https://docs.proteanhq.com/dev/reference/cli/project/new/#schema-migrations)). Skip or handle list entries that end in `/`.                                                                                                                                                                                                                                                                                                    |
+| **`protean check` reads imports inside a method**                    | `protean check` resolves names imported inside a method, so a domain that imports inside methods can get new or fewer findings. `protean ir check` reports a materialized IR as stale.                                                     | Run `protean check` and fix or suppress each new finding. Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)).                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **`protean check` reports a `__post_init__` method**                 | `protean check` reports the warning `POST_INIT_NEVER_CALLED` for each concrete element that defines or inherits `__post_init__`. At the default `[lint].level = "warn"` the run exits `1`, and `protean ir check` reports the IR as stale. | On an aggregate, entity or value object, move each validation rule into an `@invariant.post` method. On a command, event, query, projection or process manager, state the rule as a field option such as `required` or `max_length`. Move other setup into a field default or into the code that creates the element, or suppress the finding. See [Fitness functions](https://docs.proteanhq.com/dev/reference/fitness-functions/#post-init-never-called). Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)). |
+| **`protean new` and `protean add` write the class form**             | `protean new` and `protean add` write each element with a base class and class keywords and no domain import. `generate_slice_plan()` called with three arguments raises `TypeError`.                                                      | Drop the `domain_var` argument from `generate_slice_plan()` calls. Rename an element that clashes with a name the generated module imports. Files written by earlier releases keep their decorators.                                                                                                                                                                                                                                                                                                                         |
+| **The agent skills and rules teach the class form**                  | Files installed by `protean dx install` or by `protean new` 0.18 still teach the domain decorators. A skill's example file `assets/<stem>.py` is now `assets/<stem>/domain.py`.                                                            | Run `protean dx refresh`. Claude Code plugin users run `claude plugin marketplace update proteanhq`, then `claude plugin update protean@proteanhq`. Change prompts and scripts that name `assets/<stem>.py`.                                                                                                                                                                                                                                                                                                                 |
+| **`protean upgrade-check` is now `protean upgrade --check`**         | `protean upgrade-check` is removed. `protean upgrade --check <path>` lists old forms as `warning` findings and exits `1`. It runs the readiness checks only with `--domain`.                                                               | Change scripts and CI jobs to `protean upgrade --check . --domain=my_app`. Pass `--domain` with `--opportunities` or `--pinned-version` too. See the [`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/index.md).                                                                                                                                                                                                                                                                           |
+| **`protean upgrade` rewrites field functions**                       | `protean upgrade <path>` rewrites a field function in a class body as an annotation, with `field()` where needed, and reports `OLD_FIELD_FUNCTION` for each.                                                                               | Review the `FIELD_LENGTH_LIMIT_DROPPED`, `FIELD_REFUSES_EMPTY` and `FIELD_HOLDS_ENUM_MEMBER` findings after a rewrite. Add `field(max_length=...)` to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.                                                                                                                                                                                                                                                                      |
+
+### Domain model
+
+| What changed                                                                              | Error or symptom                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Email port removed**                                                                    | `@domain.email`, `Domain.send_email()`, `BaseEmail`, the email providers and the `sendgrid` extra are gone, and code that uses them raises `AttributeError` or `ImportError`. Protean ignores an `[email_providers]` block.                                                                                                                                                                                                                                                                                                                                                                                                   | Send email from an event handler or subscriber that calls your own notification service. Delete `[email_providers]` blocks, including those in environment sections.                                                                                                                                                                                                                                                                                                                              |
+| **APIs deprecated for removal in 0.19.0 are removed**                                     | Code that uses an API 0.18 scheduled for removal in 0.19.0 raises `ConfigurationError`, `ImportError`, `AttributeError` or `TypeError`. These are `is_event_sourced=`, `published` on a command, `Method`, `Nested`, `pickled=` on `List` and `protean.utils.*` shims.                                                                                                                                                                                                                                                                                                                                                        | Use `event_sourced=` in place of `is_event_sourced=`. Remove `published` on commands, `Method`, `Nested`, `pickled=` on `List` and the `protean.utils.*` shim imports.                                                                                                                                                                                                                                                                                                                            |
+| **State-based aggregates save their events only through `add()`**                         | Events raised on a state-based aggregate that was only read are not saved at commit, with no log and no error. Events raised on an aggregate before its removal with `_dao.delete()` are not saved either. Tests that expect such an event in the event store or the outbox fail.                                                                                                                                                                                                                                                                                                                                             | Call `repository.add()` on the aggregate after its last change, and again after any later change.                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **An aggregate with a database-generated id cannot raise an event before its first save** | `raise_()` on an aggregate with `Auto(identifier=True, increment=True)` and no id yet raises `InvalidOperationError`. An event-sourced aggregate with `increment=True` and no id passed to the constructor raises it on every `raise_()`. Streams named `<stream_category>-None` that the event store already holds stay as they are.                                                                                                                                                                                                                                                                                         | Save with `repository.add()`, then raise the event and call `add()` again. Or generate the id at construction with the `uuid` strategy or a custom identity function. A switch to the `uuid` strategy needs a data migration of the id column and every column that references it. A custom function with `identity_type="integer"` keeps an integer id column, and the aggregate holds the id as a string. Check code that compares, sorts or serializes the id.                                 |
+| **A cache-backed projection cannot use a database-generated id**                          | Registering a cache-backed projection whose identifier is `Auto(identifier=True, increment=True)` raises `IncorrectUsageError`, and so does a cache-backed subclass that inherits it. `Cache.add()` and `Cache.remove()` raise the same error for a projection whose id is `None`.                                                                                                                                                                                                                                                                                                                                            | Drop `increment=True` so that `Auto` generates the id. Or declare the field as `Identifier(identifier=True)` and pass the id when you create the projection.                                                                                                                                                                                                                                                                                                                                      |
+| **A cache-backed projection rejects a database model**                                    | A database model for a cache-backed projection raises `IncorrectUsageError`. Registration raises when the model names the projection as a class and the projection already has its cache. `domain.init()` raises in every other case.                                                                                                                                                                                                                                                                                                                                                                                         | Delete the model. To keep its table name or columns, store the projection in a database instead of a cache.                                                                                                                                                                                                                                                                                                                                                                                       |
+| **An event-sourced aggregate cannot declare a unique field**                              | A `unique=True` field on an event-sourced aggregate or one of its entities raises `IncorrectUsageError`. Registration raises for a field on the aggregate, and `domain.init()` raises for a field on an entity. The identifier is exempt.                                                                                                                                                                                                                                                                                                                                                                                     | Remove `unique=True` from the field.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **An event-sourced aggregate cannot declare a unique index**                              | An `Index(..., unique=True)` on an event-sourced aggregate or one of its entities makes `domain.init()` raise `IncorrectUsageError`. `protean check` reports the same error.                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Remove `unique=True` from the index. A non-unique `Index` still passes.                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| **Two query handlers for one query raise at `domain.init()`**                             | Two query-handler classes that read one query make `domain.init()` raise `IncorrectUsageError`. `protean check` reports the same error.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Keep one handler per query. Merge the logic into one `@read` method on one handler class, or delete the handler you do not need.                                                                                                                                                                                                                                                                                                                                                                  |
+| **A retried `domain.init()` raises the first error again**                                | A second call to `domain.init()` after a failed one raises the same error as the first. `init()` rebuilds the handler maps of every command handler, projector, query handler and process manager.                                                                                                                                                                                                                                                                                                                                                                                                                            | Fix the handler that the error names, then call `init()` again.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **An unused `identity_function` raises at `domain.init()`**                               | A domain with an `identity_function` and the default `identity_strategy`, `uuid`, makes `domain.init()` raise `ConfigurationError`. `protean check` reports the same error.                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Set `identity_strategy = "function"` in `domain.toml` to use the function. Remove `identity_function` from `Domain(...)` to keep UUIDs.                                                                                                                                                                                                                                                                                                                                                           |
+| **A string reference that names two registered elements raises the ambiguous code**       | A string reference such as `HasMany("Line")` that matches two registered elements makes `domain.init()` raise `ConfigurationError` with code `CONFIG_AMBIGUOUS_ELEMENT_NAME`. `protean check` reports the same error.                                                                                                                                                                                                                                                                                                                                                                                                         | Name the class by its fully qualified name, as in `HasMany("shop.billing.Line")`, or rename one class. Check `exc.code` where code matched the `Unresolved references` text.                                                                                                                                                                                                                                                                                                                      |
+| **An annotation that names an undefined class raises at `domain.init()`**                 | `domain.init()` raises `ConfigurationError` when a quoted field annotation on an aggregate, entity, event, command, query, projection or process manager names a class that does not exist.                                                                                                                                                                                                                                                                                                                                                                                                                                   | Correct the name, or define the value object it names in the element's module or register it with the domain.                                                                                                                                                                                                                                                                                                                                                                                     |
+| **A child's `Reference` to its parent must carry the parent's name and link**             | `domain.init()` raises `IncorrectUsageError` when a child under `HasOne` or `HasMany` declares a `Reference` to its parent under another name or with another link, or another kind of field under the parent's name.                                                                                                                                                                                                                                                                                                                                                                                                         | Rename the `Reference` to the parent's name, such as `post`, with the link the parent reads. Keep `referenced_as` when the `HasMany` or `HasOne` field names that link with `via`. Rename a field of another kind that uses the parent's name.                                                                                                                                                                                                                                                    |
+| **A removed child keeps its own children**                                                | A child removed from a `HasMany` field, or a `HasOne` field set to `None`, keeps its own `HasMany` and `HasOne` fields. A child moved to another field of its parent keeps its children in memory and in storage.                                                                                                                                                                                                                                                                                                                                                                                                             | Clear a removed child's fields in your own code where you expected them empty.                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **Abstract events and commands cannot be created**                                        | Creating an event or command registered with `abstract=True` raises `NotSupportedError`. Reading a stored event of a class with `abstract=True` and `part_of` raises `DeserializationError`, and an event-sourced aggregate with one in its stream fails to load.                                                                                                                                                                                                                                                                                                                                                             | Declare a concrete subclass that belongs to an aggregate, and create that. To keep stored events readable, remove `abstract=True` from a class that has `part_of`.                                                                                                                                                                                                                                                                                                                                |
+| **An inner `class Meta:` raises `ConfigurationError`**                                    | An element class that declares an inner `class Meta:` raises `ConfigurationError`. The check runs on a decorated class, a class statement and a subclass of `ElasticsearchModel`.                                                                                                                                                                                                                                                                                                                                                                                                                                             | Move each option to a class keyword, as in `class Ledger(Aggregate, limit=50):`. An Elasticsearch model keeps its inner `class Index:`.                                                                                                                                                                                                                                                                                                                                                           |
+| **`domain.init()` registers each class in the domain's folder**                           | `domain.init()` imports modules at every depth of the domain's folder and registers each element class in it, with or without a decorator. Two domains on one folder, unregistered classes and test folders under the domain file can now raise. A base class in the folder registers as an element of its own, such as the `<Name>Base` class that `protean add` wrote to `aggregate_base.py`. `init()` skips a folder whose name starts with a dot, a symlinked folder, a folder that holds `pyvenv.cfg` and a migrations folder. A class that registered only because `init()` imported such a folder no longer registers. | Give each domain its own folder, declare shared base classes with `abstract=True`, and register classes before `init()`. Add `abstract=True` by hand to each existing `<Name>Base` class that `protean add` wrote. Move a module from a skipped folder into a folder that `init()` imports, or import it where the domain runs. See [Register elements](https://docs.proteanhq.com/dev/guides/compose-a-domain/register-elements/#by-folder).                                                     |
+| **A class belongs to one live domain at a time**                                          | When a second domain registers a class that a live domain holds, the decorators, `register()` and `init()` raise `IncorrectUsageError`. `register_external_event()` raises it when its type string differs from the one the holding domain sets.                                                                                                                                                                                                                                                                                                                                                                              | Call `close()` on each domain when its test ends. Map an event your domain registers only under the domain's own type string. See [One live domain per class](https://docs.proteanhq.com/dev/guides/compose-a-domain/register-elements/#one-live-domain-per-class).                                                                                                                                                                                                                               |
+| **mypy with the plugin checks class keywords on Pydantic kinds**                          | With `protean.ext.mypy_plugin` enabled, mypy reports a misspelt class keyword on an aggregate, entity, value object, command, event, query, projection or process manager as `[call-arg]`, and a value of the wrong type as `[arg-type]`.                                                                                                                                                                                                                                                                                                                                                                                     | Fix the keyword the error names. The [type-checking reference](https://docs.proteanhq.com/dev/reference/type-checking/#class-keywords) lists the keywords the plugin leaves unchecked.                                                                                                                                                                                                                                                                                                            |
+| **Commands, events, queries and projections reject `@invariant` methods**                 | A command, event, query or projection that defines or inherits an `@invariant.pre` or `@invariant.post` method raises `IncorrectUsageError` when Python creates the class.                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Move a single-field rule into a field constraint, such as `Integer(min_value=1)`, or `validators=[...]`. Move a rule across fields into the handler, aggregate, query handler or projector that acts on the class.                                                                                                                                                                                                                                                                                |
+| **`atomic_change` checks the status fields of child entities**                            | On exit, `atomic_change` raises `ValidationError` for an illegal `Status` move on a child entity and restores the aggregate and its children. `@apply` handlers and aggregate enrichers run inside such a block, so they raise too.                                                                                                                                                                                                                                                                                                                                                                                           | Check each child status assignment in `@apply` handlers and aggregate enrichers against the field's `transitions` map. Run a lone assignment outside a block to get the error at once.                                                                                                                                                                                                                                                                                                            |
+| **Projections require their required value objects**                                      | A projection created without a `ValueObject` field declared `required=True` raises `ValidationError` keyed on the field name. Passing the value object or one of its shadow fields, such as `price_amount`, counts as given.                                                                                                                                                                                                                                                                                                                                                                                                  | Pass the value object when the projector constructs the projection. When the value is not known at construction, drop `required=True` from the field.                                                                                                                                                                                                                                                                                                                                             |
+| **A projection with two identifier fields raises**                                        | A non-abstract projection with more than one `identifier=True` field raises `NotSupportedError` when Protean creates the class or the domain registers it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Declare one identifier field built from both values, such as `json.dumps([customer_id, product_id])`. Keep the two values as plain fields to filter on them.                                                                                                                                                                                                                                                                                                                                      |
+| **A process manager no longer gets an `id` field**                                        | A process manager has no `id` field, and passing `auto_add_id_field` raises `ConfigurationError`. Two constructed instances with no correlation value are unequal. `protean ir check` reports a committed IR as stale for a domain with a process manager.                                                                                                                                                                                                                                                                                                                                                                    | Read the correlation field, such as `pm.order_id`, in place of `pm.id`, and remove `auto_add_id_field`. An instance started before 0.19 saved its correlation value under `id`, and Protean does not rerun its start handler. If that handler did not assign `order_id`, `pm.order_id` is `None` after the upgrade: declare `id = Identifier(identifier=True)` and keep reading `pm.id` until every such instance has completed. Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)). |
+| **Construction takes keyword arguments only**                                             | Passing a positional argument of any type to an aggregate, entity, value object, command, event, query, projection, process manager or `DAO.create()` raises `TypeError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Merge dicts with \`                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **Invariant errors carry a plain `dict`**                                                 | A `ValidationError` from an invariant on an existing entity or aggregate carries `messages` as a plain `dict`. Reading an absent key raises `KeyError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Read a key that may be absent with `e.messages.get(key, [])`.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **`process(..., asynchronous=True)` inside a Unit of Work waits for the commit**          | In a `command_processing = "sync"` domain, `domain.process(command, asynchronous=True)` inside a Unit of Work returns `None` and runs the command after the commit. A failure in that command raises `TransactionError` from the caller's `commit()`. In a process manager, the transition stays saved when the command fails, and the `TransactionError` stops the remaining handler methods for that event. A command that Protean handles itself is stored with `asynchronous` set to `False` in its metadata.                                                                                                             | Remove code that reads the return value inside a Unit of Work. Read the command's changes after the commit, or call `process` without `asynchronous=True`. Catch the command's error as `TransactionError` from `commit()`.                                                                                                                                                                                                                                                                       |
+| **An empty `HasOne` field of an event-sourced aggregate reads `None`**                    | On an event-sourced aggregate or one of its entities, a `HasOne` field with no child reads `None` in place of `[]`, the same as on an aggregate that is not event-sourced. A `HasMany` field with no children still reads `[]`.                                                                                                                                                                                                                                                                                                                                                                                               | Test the field with `is None` in place of a comparison with `[]` or a list method. A truth test such as `if order.shipment:` needs no change.                                                                                                                                                                                                                                                                                                                                                     |
+| **A handler with no method for a command or query raises `IncorrectUsageError`**          | A direct call to `_handle` on a command handler or query handler with no method for the message raises `IncorrectUsageError`. `domain.process` and the server are not affected.                                                                                                                                                                                                                                                                                                                                                                                                                                               | Catch `IncorrectUsageError` in place of `StopIteration` around a direct `_handle` call.                                                                                                                                                                                                                                                                                                                                                                                                           |
+| **`can_transition_to()` raises for an unknown field**                                     | `can_transition_to()` raises `IncorrectUsageError` for a field name the class does not have, such as a misspelled name.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Pass the name of a field of the class. For a `Reference` or `ValueObject` field, pass the field's own name, such as `order` or `address`, in place of `order_id` or `address_city`.                                                                                                                                                                                                                                                                                                               |
+| **`defaults()` removed**                                                                  | Protean no longer calls a `defaults()` method on an aggregate, entity, value object or projection, so the field it filled keeps its declared default, usually `None`. A `super().defaults()` call raises `AttributeError`.                                                                                                                                                                                                                                                                                                                                                                                                    | Move the computation into a factory classmethod named after the domain action, such as `Invoice.issue()`, that returns `cls(...)`. Test the optional argument with `is None`.                                                                                                                                                                                                                                                                                                                     |
+| **A subclass replaces an inherited invariant only with an `@invariant` method**           | A plain method with the name of an inherited invariant raises `IncorrectUsageError` when Protean registers the class. An `@invariant` method of that name now replaces the parent's rule.                                                                                                                                                                                                                                                                                                                                                                                                                                     | Rename the subclass method to keep the parent's rule. Mark it with `@invariant.pre` or `@invariant.post` to replace the rule. In a value object, use `@invariant.post`.                                                                                                                                                                                                                                                                                                                           |
+| **Two `$any` methods on one event handler raise at `domain.init()`**                      | An event handler with more than one `@handle("$any")` method, inherited methods included, raises `IncorrectUsageError` at `domain.init()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Merge the logic into one `@handle("$any")` method.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| **`init()` leaves out the classes of an earlier load of a file**                          | After a module of a domain is reloaded in one process, `init()` leaves out the earlier classes and emits a `RuntimeWarning`. It raises `IncorrectUsageError` when the domain or a module that was not reloaded still refers to an earlier class.                                                                                                                                                                                                                                                                                                                                                                              | Close the domain, then reload each of its modules, the module that creates the domain included, or restart the process. See the [registration guide](https://docs.proteanhq.com/dev/guides/compose-a-domain/register-elements/#reloading-a-domains-modules).                                                                                                                                                                                                                                      |
+| **`init()` leaves out a class whose class statement raised**                              | `init()` registers only the classes whose class statement finished, so the first error of a class statement is no longer hidden by a second one from `init()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                | None. Code that forced a garbage collection or kept the class outside the domain folder to avoid the second error can drop that step.                                                                                                                                                                                                                                                                                                                                                             |
+| **Events and commands compare by id and payload**                                         | Two events or commands compare equal only with the same class, message id and payload, so `PlaceOrder(order_id="1") == PlaceOrder(order_id="2")` is `False`. `hash()` raises on a payload JSON cannot encode.                                                                                                                                                                                                                                                                                                                                                                                                                 | Compare `_metadata.headers.id` to match messages by id alone.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **A command's message id is a UUID4**                                                     | Each command gets a UUID4 message id in `metadata.headers.id`. An event's `causation_id`, the span attribute `protean.command.id` and the CloudEvents `id` carry that UUID4.                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Read the aggregate identifier from the command's identity field, such as `command.order_id`, or from `metadata.headers.stream`.                                                                                                                                                                                                                                                                                                                                                                   |
+| **`part_of` must name the right kind of element**                                         | An element whose `part_of` names the wrong kind of element as a class raises `IncorrectUsageError` when it registers. A `part_of` string that names the wrong kind registers, and `domain.init()` raises `ConfigurationError` that reports the reference as unresolved and lists no accepted kinds. An entity tied to an abstract aggregate raises too, and an entity chain that loops back on itself fails `domain.init()` with `ConfigurationError`.                                                                                                                                                                        | Point `part_of` at a kind of element the element accepts. The `IncorrectUsageError` message names the kinds it accepts. Check a `part_of` string against the same kinds.                                                                                                                                                                                                                                                                                                                          |
+
+### Fields
+
+| What changed                                                                                            | Error or symptom                                                                                                                                                                                                                                                                                                                                                                  | Fix                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A `bytes` field reads text as base64, and `to_dict()` writes JSON forms**                             | A `bytes` field reads a `str` as strict standard base64 and raises `ValidationError` on text that is not valid base64. `to_dict()` and message payloads write `time`, `timedelta` and `bytes` values as text and a `set` as a list.                                                                                                                                               | Pass `bytes`, such as `"hello".encode()`, or base64 text to a `bytes` field. Read `to_dict()` output in the [JSON forms](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#json-forms), or pass the dict to the element's constructor.                                                                                                                                             |
+| **Choices must match the field's type**                                                                 | A field whose choices mix types, include `None`, or hold a subclass of the field's type raises `IncorrectUsageError` when Protean creates the class. `choices` on a `List()` or a `Dict()` field raises too.                                                                                                                                                                      | Give each choice the field's type, as in `Float(choices=[1.0, 0.5])`. Leave `None` out of an optional field's choices. For an Enum over integer values, annotate the field with the Enum or use `Integer(choices=Priority)`.                                                                                                                                                                    |
+| **`List` and `Dict` enforce `max_length` and `min_length`**                                             | A `List` or `Dict` field raises `ValidationError` on create and on update for a value outside its `max_length` or `min_length`. A bound that is not an `int` of zero or more, or a `min_length` above `max_length`, raises `IncorrectUsageError` when Protean creates the class.                                                                                                  | Raise the bound to the largest count the field must hold, or remove the keyword. Give each bound a whole number of zero or more.                                                                                                                                                                                                                                                                |
+| **Surrogate `Auto` fields read the identity settings**                                                  | An `Auto()` field without `identifier=True` generates its value from its own identity arguments and the domain's `identity_strategy`, `identity_function` and `identity_type`. The default domain still generates UUID text. A custom strategy, function or type can give another value.                                                                                          | Check code and stored data that depend on the UUID form. Pass an explicit surrogate key when an existing record must keep its value.                                                                                                                                                                                                                                                            |
+| **A plain type annotation builds a Protean field**                                                      | A plain annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or `datetime`, or a collection of them, builds a Protean field. A `str` field with no \`                                                                                                                                                                                                                   | None`refuses`""`, and an `int`or`float`field refuses`True`and`False\`.                                                                                                                                                                                                                                                                                                                          |
+| **A field annotation outside the legal list raises**                                                    | A field annotation outside the legal field types, such as `dict`, `Any`, `tuple[int, int]`, \`int                                                                                                                                                                                                                                                                                 | str`or`Annotated[int, Field(...)]`, raises `IncorrectUsageError\` when Python creates the class.                                                                                                                                                                                                                                                                                                |
+| **A field that names an entity or an aggregate raises**                                                 | An aggregate, an entity or a process manager raises `IncorrectUsageError` for a field that names an aggregate. A process manager, command, event, value object, projection or query raises it for a field that names an entity or an aggregate. An aggregate or entity builds a child entity field for an entity of the same aggregate. The check reads unions such as \`Customer | None`, type arguments such as `list[Item]`, `Annotated`, type aliases, and the annotation written beside a `ValueObject(...)`field. A quoted name raises once it resolves, when the class statement runs or at`domain.init()`. On a command, an event, a value object, a projection, a query or a process manager, a `HasOne`, `HasMany`or`Reference\` field raises with the same message form. |
+| **Numeric bounds must be finite numbers**                                                               | A `min_value`, `max_value`, `greater_than` or `less_than` that is NaN, infinite, a `decimal.Decimal` too large for a float, or an integer too long to write as text raises `ValidationError` keyed on the bound when you declare the field.                                                                                                                                       | Delete a `min_value` of minus infinity or a `max_value` of plus infinity. Replace any other non-finite bound with the finite number you meant, or delete it.                                                                                                                                                                                                                                    |
+| **`Dict` fields accept only JSON content**                                                              | A `Dict()` field without `value_type` raises `ValidationError` for content JSON cannot hold: a `datetime`, `Decimal`, set, tuple, enum member, non-finite float or non-`str` key. The check runs at construction and on assignment.                                                                                                                                               | Convert each value before you assign it, as in `datetime.now().isoformat()`, `str(Decimal("9.99"))` or `Status.OPEN.value`. Write each key as a `str`.                                                                                                                                                                                                                                          |
+| **Free-form JSON annotations accept only JSON content**                                                 | A field annotated `dict[str, Any]`, `list[Any]`, `list[dict[str, Any]]` or \`dict[str, Any]                                                                                                                                                                                                                                                                                       | list[Any]`raises`ValidationError`for content JSON cannot hold, as`Dict()`does. An enricher that returns such a value makes`raise\_()`or`domain.process()\` raise.                                                                                                                                                                                                                               |
+| **An error inside a `dict` value names its key**                                                        | An error inside a `dict` value starts with the value's key in `repr` form, as in `item 'home':`. An error on a `dict` key names no item.                                                                                                                                                                                                                                          | Compare the message with the new text, or match only the text after the `item '<key>':` start.                                                                                                                                                                                                                                                                                                  |
+| **Transition maps raise on commands, events and queries, and bind projections and process managers**    | A `transitions` map on a command, event or query, or `transitions={}` on a value object, raises `IncorrectUsageError` when Python creates the class. A projection or process manager refuses a move outside its map with `ValidationError`. `transitions={}` makes every state terminal.                                                                                          | Drop the map on a command, event, query or value object. On a projection or process manager, add each missing move to the map. Remove `transitions={}` where every change was meant to pass.                                                                                                                                                                                                    |
+| **A `Status` transition map refuses a state outside its Enum**                                          | A `Status` field raises `IncorrectUsageError` when Python creates the class if its `transitions` map names a state outside its Enum or a member of another Enum. A map that is not a mapping from each state to a list of states raises too.                                                                                                                                      | Correct each state to a member of the field's Enum, or remove it. Replace a member of another Enum with the field's own member. Remove a `transitions` value that is not a mapping, such as `[]`.                                                                                                                                                                                               |
+| **A field default of the wrong type raises**                                                            | A field default that the field rejects raises `ValidationError` keyed on the field name when an aggregate, entity, command, event, projection, query or process manager is created without that value. A `String` or `Text` field with sanitizing on stores its default escaped.                                                                                                  | Give each default the field's type, as in `String(default="5")`, `Date(default=date.today)` and `String(default=lambda: str(uuid4()))`. Declare an annotated field with a `None` default as \`note: str                                                                                                                                                                                         |
+| **A validator's `ValueError` on a `ValueObject` or `Reference` field is reported under the field name** | A validator's `ValueError` on a `ValueObject` or `Reference` field is reported under the field name. Assignment and `_update_data` raise `ValidationError`. The list holds every failing validator's message.                                                                                                                                                                     | Catch `ValidationError` around assignments and `_update_data` calls. Read `e.messages["<field>"]` in place of `e.messages["_entity"]`.                                                                                                                                                                                                                                                          |
+| **A `Reference` field raises for an object of the wrong class**                                         | Assigning or passing a value that is not an instance of the target class to a `Reference` field raises `ValidationError` keyed `_entity`. `None` and the empty values `""`, `[]`, `()` and `{}` pass.                                                                                                                                                                             | Assign an instance of the target class, or set the shadow attribute, such as `post_id`, to its identifier. Catch `ValidationError` in place of `AssertionError`.                                                                                                                                                                                                                                |
+| **Field validator errors carry a plain `dict` with dotted keys**                                        | A field validator's `ValidationError` gives `e.messages` as a plain `dict[str, list[str]]`. A list goes under the field name, and each key of a dict joins the field name with a dot, as in `{'t.code': ['has x']}`.                                                                                                                                                              | Read the messages under the field name or the dotted key. Read a key that may be absent with `e.messages.get(key, [])`.                                                                                                                                                                                                                                                                         |
+| **A dict passed as a value object or `HasOne` entity gets dotted error keys**                           | A dict that does not fit a `ValueObject` field or a `HasOne` association raises `ValidationError` with each key prefixed by the outer field name, such as `email.address`.                                                                                                                                                                                                        | Read `e.messages["email.address"]` in place of `e.messages["address"]`.                                                                                                                                                                                                                                                                                                                         |
+| **Field defaults are checked when the class is created**                                                | A field declared by its annotation with a `list`, `dict` or `set` default, a function or class as the default, or a default the field rejects raises `IncorrectUsageError` when Protean creates the class. `field(default_factory=f)` raises it when `f` has a parameter with no default.                                                                                         | Use `field(default_factory=...)` for a mutable or computed default, and give a default the field accepts, such as \`note: str                                                                                                                                                                                                                                                                   |
+| **`error_messages` texts are keyed by the argument that declares the check**                            | An `error_messages` key that names no check of the field, a text with an unknown placeholder or a literal brace raises `IncorrectUsageError` when the class is created. A field's `error_messages` text now replaces the default message.                                                                                                                                         | Rename `invalid` to `type` and `invalid_choice` to `choices`. Remove keys for checks the field does not declare. Write `{{` and `}}` for a literal brace. See [`error_messages`](https://docs.proteanhq.com/dev/reference/fields/arguments/#error_messages).                                                                                                                                    |
+
+### Server
+
+| What changed                                                                   | Error or symptom                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Fix                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **The server stops when an outbox table is missing**                           | With the outbox on, the server stops at startup with `ConfigurationError` when a managed database provider has no outbox table, including a provider that stores no aggregate.                                                                                                                                                                                                                                                                                                                                                                             | Run `protean db setup` before you start the server. On a database under migrations, run `protean db migrate` and `protean db upgrade`.                                                                                                                                                                                                                                                                          |
+| **Outbox reconcile rejects an unknown provider**                               | When the domain has an outbox, `reconcile_outbox()` raises `ConfigurationError` for a provider with no outbox. `protean outbox reconcile --provider` prints the message on stderr and exits 2.                                                                                                                                                                                                                                                                                                                                                             | Correct the provider name, or catch `ConfigurationError` where the provider may have no outbox.                                                                                                                                                                                                                                                                                                                 |
+| **Deleting an absent broker raises `KeyError`**                                | `del domain.brokers[name]` for a name that is not configured raises `KeyError` naming the key, before and after `domain.init()`.                                                                                                                                                                                                                                                                                                                                                                                                                           | Use `pop()` with a default, as in `domain.brokers.pop("notifications", None)`.                                                                                                                                                                                                                                                                                                                                  |
+| **Idle event-store subscriptions wait up to 1 second between reads**           | An idle event-store subscription waits longer after each empty read, up to `max_tick_interval`, 1 second by default. A new event in an idle category can take up to 1 second longer to reach its handler, and shutdown up to 1 second longer.                                                                                                                                                                                                                                                                                                              | Set `max_tick_interval = 0` under `[server.event_store_subscription]` to keep the wait at `tick_interval`, as in 0.18. With the default `tick_interval` of 0, the subscription reads again at once after an empty read.                                                                                                                                                                                         |
+| **`domain.caches` and `cache_for()` return a `Cache`**                         | `domain.caches[<name>]` and `domain.cache_for(Projection)` return a `Cache` from `protean.infra.cache`. `isinstance(cache, RedisCache)` is false, and adapter attributes such as `.r` are absent.                                                                                                                                                                                                                                                                                                                                                          | Get the native client with `cache.get_connection()` and the adapter with `cache._adapter`. Pass `ttl` to `add` or `set_ttl` per call.                                                                                                                                                                                                                                                                           |
+| **`flush_all()` is now `clear()`**                                             | Calling `flush_all()` on a cache or a cache adapter raises `AttributeError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Call `clear()`, as in `domain.cache_for(OrderSummary).clear()`. A custom cache adapter implements `clear()`.                                                                                                                                                                                                                                                                                                    |
+| **`IdempotencyStore.flush()` preserves unrelated Redis keys**                  | `IdempotencyStore.flush()` deletes only keys under the `idempotency:` prefix and keeps other keys in the Redis database.                                                                                                                                                                                                                                                                                                                                                                                                                                   | Delete unrelated keys separately, or clear the whole database with your own Redis client.                                                                                                                                                                                                                                                                                                                       |
+| **A cache's config no longer gains a `"cache"` key**                           | `domain.config["caches"][<name>]` holds only the configured keys, so reading its `"cache"` key raises `KeyError`.                                                                                                                                                                                                                                                                                                                                                                                                                                          | Read the `"provider"` key, or check `domain.caches[<name>].capabilities` for the behaviour you need.                                                                                                                                                                                                                                                                                                            |
+| **Import `Caches` from `protean.infra`**                                       | Importing `Caches` from `protean.adapters.cache` raises `ImportError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Import it with `from protean.infra import Caches`.                                                                                                                                                                                                                                                                                                                                                              |
+| **A rebuild of every projection checks caches first**                          | `protean projection rebuild` without `--projection` and `domain.rebuild_all_projections()` raise `NotSupportedError` before they truncate any projection when a cache-backed projection's cache lacks `CacheCapabilities.PATTERN_MATCH`.                                                                                                                                                                                                                                                                                                                   | Rebuild the other projections one at a time with `--projection`, or move that projection to a cache that supports `PATTERN_MATCH`.                                                                                                                                                                                                                                                                              |
+| **`domain.brokers` returns `Broker` services**                                 | `domain.brokers[name]` returns a `Broker` service from `protean.infra.broker`. Reading an adapter-only attribute such as `redis_instance` or `conn_info` on it fails.                                                                                                                                                                                                                                                                                                                                                                                      | Call the `Broker` service's methods. A broker adapter subclasses `BrokerPort` and implements the public methods (`publish`, `read`, `ack` and the rest) in place of the underscore hooks.                                                                                                                                                                                                                       |
+| **`Brokers` moved to `protean.infra`**                                         | `from protean.adapters.broker import Brokers` raises `ImportError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Import `Brokers` from `protean.infra`.                                                                                                                                                                                                                                                                                                                                                                          |
+| **Broker `health_stats()` is now `health()`**                                  | Calling `health_stats()` on `domain.brokers[name]` fails. The two Redis brokers count `total_messages` on fewer streams.                                                                                                                                                                                                                                                                                                                                                                                                                                   | Call `domain.brokers[name].health()`. It returns the same keys. A custom adapter implements `health()` and returns a `BrokerHealth` record in place of a dict.                                                                                                                                                                                                                                                  |
+| **Broker `info()` is now `consumer_groups()`**                                 | `domain.brokers[name].info()` raises `AttributeError` and has no public replacement. `protean subscriptions status` reports an inline-broker subscriber as `lagging` while a delivered message waits for its acknowledgement.                                                                                                                                                                                                                                                                                                                              | Remove calls to `info()` on the service. A custom adapter implements `consumer_groups()`, which returns a dict of `ConsumerGroupInfo` keyed by group name.                                                                                                                                                                                                                                                      |
+| **Broker `read()` takes `limit`**                                              | Passing `no_of_messages=` to a broker's `read()` fails.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Rename the argument to `limit`: `broker.read("orders", "billing", limit=10)`.                                                                                                                                                                                                                                                                                                                                   |
+| **The Redis broker reads pending messages before new ones**                    | `RedisBroker.read()` returns this consumer's pending messages first, oldest first. A nacked or reclaimed message comes back on the next tick. Code that reads and never acks gets the same pending messages back once `limit` or more are pending.                                                                                                                                                                                                                                                                                                         | Ack each message after you handle it. Fix a failing dead-letter publish, because `messages_per_tick` or more pending messages then stop new-message handling.                                                                                                                                                                                                                                                   |
+| **Broker `read_blocking()` and `read_blocking_streams()` take `limit`**        | Passing `count=` to `read_blocking()` or `read_blocking_streams()` fails. A broker that declares `BLOCKING_READ` without subclassing `BlockingReadPort` raises `ConfigurationError` at `domain.init()`.                                                                                                                                                                                                                                                                                                                                                    | Rename `count` to `limit`. A custom broker that declares `BLOCKING_READ` or `ENTERPRISE_STREAMING` subclasses `BlockingReadPort` and implements `read_blocking` and `read_blocking_streams`.                                                                                                                                                                                                                    |
+| **Broker partition methods move to `PartitioningPort`**                        | `domain.brokers[name]` has no public partition methods. A broker that declares `STREAM_PARTITIONING` without subclassing `PartitioningPort` raises `ConfigurationError` at `domain.init()`.                                                                                                                                                                                                                                                                                                                                                                | Check `BrokerCapabilities.STREAM_PARTITIONING in broker.capabilities`, then call `partition_keys` on `broker._adapter`. A custom broker subclasses `PartitioningPort` and implements its nine public methods.                                                                                                                                                                                                   |
+| **`retention_maxlen` is removed**                                              | A `retention_maxlen` key in server config is ignored, a profile that sets it raises `ConfigurationError` at startup, and `retention_maxlen=` in code raises `TypeError`. Each subscription now trims its stream after every batch. A handler added in a later deploy does not see entries already trimmed. The event store keeps the full history of domain events. When a handler declares `sequential_by` on a category, every handler on that category reads per-key partition streams, and those streams are not trimmed.                              | Delete every `retention_maxlen` setting and argument. Delete a consumer group whose handler is gone with `XGROUP DESTROY`. A group that never read stops every trim of its stream.                                                                                                                                                                                                                              |
+| **Broker `ack()` and `nack()` take `message_id`**                              | A call to `ack()` or `nack()` that passes `identifier=` by keyword raises `TypeError`. A call that passes the argument by position works unchanged.                                                                                                                                                                                                                                                                                                                                                                                                        | Rename the keyword `identifier=` to `message_id=`.                                                                                                                                                                                                                                                                                                                                                              |
+| **Broker `redis_instance` is replaced by `get_connection()`**                  | `domain.brokers[name]` is a `Broker` service with no `redis_instance` attribute, so reading it raises `AttributeError`.                                                                                                                                                                                                                                                                                                                                                                                                                                    | Call `domain.brokers[name].get_connection()`. It returns the Redis client on the two Redis brokers and `None` on the inline broker.                                                                                                                                                                                                                                                                             |
+| **Broker `_data_reset()` is now `clear()`**                                    | Test cleanup that calls `_data_reset()` on a broker raises `AttributeError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Call `clear()` on each broker. A custom adapter implements `clear()` in place of `_data_reset()`.                                                                                                                                                                                                                                                                                                               |
+| **Broker `ensure_connection()` is now `reconnect()`**                          | A call to `domain.brokers[name].ensure_connection()` raises `AttributeError`. The `Broker` service has no public `reconnect()` either.                                                                                                                                                                                                                                                                                                                                                                                                                     | Drop the call. The service calls `reconnect()` once and retries after a connection error in `publish`, `read`, `get_next`, `ack`, `nack`, `read_blocking` and `read_blocking_streams`. A custom adapter implements `reconnect()` in place of `_ensure_connection()`.                                                                                                                                            |
+| **Broker `close()` is called through `domain.brokers.close()`**                | A call to `domain.brokers[name].close()` raises `AttributeError`. The `Broker` service has no public `close()`.                                                                                                                                                                                                                                                                                                                                                                                                                                            | Call `domain.brokers.close()`, which closes each broker. A custom adapter still implements `close()`, and the `BrokerPort` default does nothing.                                                                                                                                                                                                                                                                |
+| **Broker `dlq_inspect()` is now `dlq_get()`**                                  | A call to `dlq_inspect()` on the `Broker` service raises `AttributeError`. The Observatory's OpenAPI operation ID for `GET /api/dlq/{dlq_id}` is now `dlq_get_api_dlq__dlq_id__get`.                                                                                                                                                                                                                                                                                                                                                                       | Rename the call, and the method on a custom broker, to `dlq_get()`. The arguments do not change. Regenerate an API client built from the Observatory's OpenAPI document.                                                                                                                                                                                                                                        |
+| **Broker `dlq_trim()` takes a cutoff time**                                    | `dlq_trim()` raises `TypeError` for a Redis stream ID and `ValueError` for a naive `datetime`. It removes the entries that failed before `older_than` and returns how many it removed.                                                                                                                                                                                                                                                                                                                                                                     | Pass `older_than` as a timezone-aware `datetime`, such as `datetime(2026, 1, 1, tzinfo=UTC)`.                                                                                                                                                                                                                                                                                                                   |
+| **The inline broker keeps its DLQ on `{stream}:dlq`**                          | On the inline broker, `get_dlq_messages()`, `reprocess_dlq_message()` and `_dead_letter_queue` are gone. An entry's `dlq_id` is its ID on the DLQ stream, and `dlq_depth()` counts entries, so a DLQ alert threshold can fire.                                                                                                                                                                                                                                                                                                                             | Call `dlq_list()` and `dlq_replay()` on the `Broker` service. Read the original message ID from `original_id`.                                                                                                                                                                                                                                                                                                  |
+| **The Observatory trace routes answer an unreachable Redis with 503**          | The Observatory trace routes return 503 with `{"error": "Redis not available"}` when a Redis call raises `redis.exceptions.ConnectionError`. `GET /stream` sends one `error` event and ends the body.                                                                                                                                                                                                                                                                                                                                                      | Check for 503 in a client or health check that read a 500 from a trace route as "Redis is down".                                                                                                                                                                                                                                                                                                                |
+| **`Caches.get_connection()` raises `ConfigurationError` for an unknown cache** | `domain.caches.get_connection()` and `domain.connection_for()` on a cache-backed projection raise `ConfigurationError` for an unknown cache name. An adapter's own `KeyError` propagates unchanged.                                                                                                                                                                                                                                                                                                                                                        | Catch `ConfigurationError` in place of `AssertionError`. Correct the cache name, or add a `[caches.<name>]` table to the domain configuration.                                                                                                                                                                                                                                                                  |
+| **`get_logger()` events render once**                                          | After `configure_logging()`, a `get_logger()` JSON line holds the event's fields at the top level. A query that parses the `event` field as JSON stops matching. A `caplog` record holds the event dict in `record.msg`. A `dict_config` handler with a plain `logging.Formatter` writes the event dict's `repr`. Under a `dict_config`, a field that a logging filter writes, such as `trace_id`, is missing from `get_logger()` lines. A stock `QueueHandler` in front of Protean's handlers writes the event's fields inside the line's `event` string. | Read log fields from the top level of the line. In tests, read `record.msg["event"]`. Give a `dict_config` handler a `structlog.stdlib.ProcessorFormatter` with a renderer. Pass `extra_processors=[protean_otel_processor]` to `configure_logging()` to put the trace ids on `get_logger()` lines. Override `QueueHandler.prepare()` to return a copy of the record that keeps the event dict in `record.msg`. |
+
+### Database names before and after
+
+The database port, its adapters and the options that point at it use the word "database". There are no aliases.
+
+| Before                                                | After                                                                                                                                                                        |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `protean.port.provider`                               | `protean.port.database`                                                                                                                                                      |
+| `ProviderPort`                                        | `DatabasePort`                                                                                                                                                               |
+| `RawQueryProviderPort`                                | `RawQueryDatabasePort`                                                                                                                                                       |
+| `ProviderHealth`                                      | `DatabaseHealth`                                                                                                                                                             |
+| `BaseProvider`                                        | Removed. See [`BaseDatabase` is removed, and `domain.databases[name]` returns a `Database` service](#basedatabase-is-removed-domaindatabasesname-returns-a-database-service) |
+| `protean.adapters.repository`                         | `protean.adapters.database`                                                                                                                                                  |
+| `MemoryProvider`                                      | `MemoryDatabase`                                                                                                                                                             |
+| `SAProvider`                                          | `SADatabase`                                                                                                                                                                 |
+| `PostgresqlProvider`                                  | `PostgresqlDatabase`                                                                                                                                                         |
+| `SqliteProvider`                                      | `SqliteDatabase`                                                                                                                                                             |
+| `MssqlProvider`                                       | `MssqlDatabase`                                                                                                                                                              |
+| `MysqlProvider`                                       | `MysqlDatabase`                                                                                                                                                              |
+| `ESProvider`                                          | `ESDatabase`                                                                                                                                                                 |
+| `Providers`, `domain.providers`                       | `Databases` in `protean.infra`, `domain.databases`                                                                                                                           |
+| `protean.infra.registry.providers`                    | `protean.infra.databases`                                                                                                                                                    |
+| Entry-point group `protean.providers`                 | `protean.databases`                                                                                                                                                          |
+| `provider=` on an aggregate, projection or subscriber | `database=`                                                                                                                                                                  |
+| `provider=` on an entity                              | Removed. See [An entity takes no `database` option](#an-entity-takes-no-database-option)                                                                                     |
+| `meta_.provider`                                      | `meta_.database`                                                                                                                                                             |
+| `database=` on a repository or database model         | `database_type=`                                                                                                                                                             |
+| `meta_.database` on a repository or database model    | `meta_.database_type`                                                                                                                                                        |
+| `protean.utils.Database`                              | A string, such as `"postgresql"`, or a dialect's `database_type`                                                                                                             |
+| `SAProvider.databases`                                | Each dialect's `database_type`, such as `PostgresqlDatabase.database_type`                                                                                                   |
+| `protean.utils.Cache`                                 | A string, such as `"redis"`                                                                                                                                                  |
+| `__broker__` on a broker class                        | `broker_type`                                                                                                                                                                |
+
+### Event store calls before and after
+
+`domain.event_store` is the `EventStore` service. A call on the adapter that the removed `store` property returned becomes a call on the service:
+
+| 0.18 call on the adapter from `store`  | 0.19 call                                                                              |
+| -------------------------------------- | -------------------------------------------------------------------------------------- |
+| `read(stream)`                         | `domain.event_store.read(stream)`                                                      |
+| `read_all(stream)`                     | `domain.event_store.read_all(stream)`                                                  |
+| `read_last_message(stream)`            | `domain.event_store.read_last_message(stream)`                                         |
+| `append(message)`                      | `domain.event_store.append(message)`                                                   |
+| `load_aggregate(cls, identifier)`      | `domain.event_store.load_aggregate(cls, identifier)`                                   |
+| `create_snapshot(cls, identifier)`     | `domain.event_store.create_snapshot(cls, identifier)`                                  |
+| `create_snapshots(cls)`                | `domain.event_store.create_snapshots(cls)`                                             |
+| `trace_causation(message_id)`          | `domain.event_store.trace_causation(message_id)`                                       |
+| `trace_effects(message_id)`            | `domain.event_store.trace_effects(message_id)`                                         |
+| `build_causation_tree(correlation_id)` | `domain.event_store.build_causation_tree(correlation_id)`                              |
+| `verify()`                             | `domain.event_store.verify()`                                                          |
+| `stream_head_position(category)`       | `domain.event_store.category_head_position(category)`                                  |
+| `category(stream)`                     | `domain.event_store.category(stream)`                                                  |
+| `_data_reset()`                        | `domain.event_store.clear()`                                                           |
+| `_stream_identifiers(category)`        | No public replacement. A custom event store adapter implements `stream_ids(category)`. |
+| `close()`                              | `domain.event_store.close()`                                                           |
+
+______________________________________________________________________
+
+## Outbox claim order
+
+The outbox processor used to claim rows by priority alone. Rows of the same priority came back in whatever order the database returned them, so on PostgreSQL one aggregate's events could be published out of commit order.
+
+`claim_batch` and `find_unprocessed` now order rows by:
+
+1. `priority`, highest first.
+1. `created_at`, oldest first.
+1. `sequence_number`, lowest first.
+1. `id`, lowest first.
+
+The last key, `id`, says nothing about commit order. It only makes the order the same on every run when the other three keys tie.
+
+The Unit of Work now writes `sequence_number` on every outbox row. It holds the event's position within its commit: 0 for the first event, 1 for the next, and so on. Each database provider has its own outbox table, and the count starts at 0 for each provider in the commit. Within a provider, the Unit of Work numbers events one aggregate at a time, each aggregate's events in the order it raised them. When two rows share a `created_at`, the row with the lower number is claimed first. Every outbox row written for one event (the internal row and one row per external broker) carries the same number. At startup, a sweep rebuilds lost outbox rows from the event store. The sweep numbers the rebuilt rows in event store order.
+
+### When can the claim order differ from commit order?
+
+`created_at` is the time the Unit of Work built the row, just before the commit. One aggregate's events go out in commit order, because a second commit on that aggregate has to load it after the first commit finished. Rows of different aggregates go out in the order their rows were built, which can differ from the order their commits finished.
+
+The claim order can also differ from commit order in these cases:
+
+- A higher-priority message is claimed ahead of an earlier lower-priority one.
+- A retried row, or a second worker, publishes events out of order. This does not apply to a category partitioned with `sequential_by`: a later row of a key waits until the key's earlier rows have published (see [below](#outbox-rows-wait-for-their-partition-keys-earlier-rows)).
+- `created_at` comes from the clock of the host that wrote the row. If two hosts' clocks disagree, or a clock steps back, a later commit can get an earlier `created_at` and be claimed first.
+- On a SQL Server outbox table created before 0.19 and not converted, `created_at` is a `DATETIME`, which rounds to about 3 milliseconds. When two commits write rows in the same rounding step, their rows share a `created_at`. Each commit numbers its events from 0, so the rows of the two commits can interleave. See [SQL Server stores `DateTime` as `DATETIME2`](#sql-server-stores-datetime-as-datetime2).
+
+### Rows written before the upgrade
+
+Rows already in the outbox have a NULL `sequence_number`. They are ordered by `created_at` first, like every other row. Among rows with the same `created_at`, a NULL `sequence_number` sorts after every number, on the in-memory adapter and every SQL database.
+
+To place NULLs the same way everywhere, an ascending sort on a nullable column now puts NULLs last on SQLite, MySQL, MariaDB and SQL Server, and a descending sort puts them first. PostgreSQL and the in-memory adapter already did this. The rule applies to every repository query that orders by a nullable field, not only to the outbox. If a query relied on NULLs coming first in an ascending sort on SQLite, MySQL, MariaDB or SQL Server, the query now gets them last.
+
+### Rebuild `ix_outbox_active`
+
+The partial polling index `ix_outbox_active` now covers the claim order: `status`, `priority DESC`, `created_at`, `sequence_number`.
+
+- **New deployments**: Nothing to do. Tables Protean creates on 0.19 get the new index. A schema you manage yourself, with Alembic or by hand, needs the rebuild below.
+- **Existing deployments**: Protean does not change an existing table's indexes. Claims work without the rebuild, but the old index does not cover the new sort. Drop and recreate the index once.
+
+On SQLite, MySQL 8.0.13 and later, MariaDB and SQL Server, a 0.19 outbox table also has the sort index `ix_outbox_active_nl`. The statements below leave it out. A generated migration adds it, as [Identifier columns are NOT NULL, and indexes on optional fields gain a sort index](#identifier-columns-are-not-null-and-indexes-on-optional-fields-gain-a-sort-index) describes.
+
+The statements below use the default table name `outbox`.
+
+=== "PostgreSQL"
+
+````
+```sql
+DROP INDEX IF EXISTS ix_outbox_active;
+CREATE INDEX ix_outbox_active
+    ON outbox (status, priority DESC, created_at, sequence_number)
+    WHERE status IN ('pending', 'failed');
+````
+
+On a busy table, use `DROP INDEX CONCURRENTLY` and `CREATE INDEX CONCURRENTLY` to avoid blocking writes. Neither runs inside a transaction block.
+
+```
+
+=== "SQLite"
+
+```
+
+```sql
+DROP INDEX IF EXISTS ix_outbox_active;
+CREATE INDEX ix_outbox_active
+    ON outbox (status, priority DESC, created_at, sequence_number)
+    WHERE status IN ('pending', 'failed');
+```
+
+```
+
+=== "SQL Server (full index)"
+
+```
+
+Protean builds a full index on SQL Server, without the `WHERE` filter.
+
+```sql
+DROP INDEX IF EXISTS ix_outbox_active ON outbox;
+CREATE INDEX ix_outbox_active
+    ON outbox (status, priority DESC, created_at, sequence_number);
+```
+
+```
+
+=== "MySQL / MariaDB (full index)"
+
+```
+
+MySQL and MariaDB have no partial indexes, so Protean builds a full index there.
+
+```sql
+DROP INDEX ix_outbox_active ON outbox;
+CREATE INDEX ix_outbox_active
+    ON outbox (status, priority DESC, created_at, sequence_number);
+```
+
+```
+
+---
+
+## Outbox rows wait for their partition key's earlier rows
+
+A handler category that declares
+[`sequential_by`](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md) gives each outbox row a
+partition key. The outbox processor used to claim and publish each row on its
+own. If a key's first row failed, its second row could still publish, and the
+consumer saw the two events out of commit order.
+
+The claim now groups partitioned rows by target broker, stream category,
+partition key and priority lane. A row is claimed only when every earlier row
+of its group has been published or discarded, or is claimed in the same call. An earlier
+row holds the later ones while it is `pending`, `processing`, `failed` or
+`abandoned`. Rows without a partition key are claimed as before.
+
+### Add the `stream_category` column
+
+The outbox table has a new `stream_category` column. The Unit of Work copies
+it from the event's `metadata.domain.stream_category` when it writes a row. A
+new index, `ix_outbox_hold_back`, backs the lookup of a row's earlier group
+rows.
+
+- **New deployments**: Nothing to do. Tables Protean creates on 0.19 have the
+  column and the index.
+- **Existing deployments**: Protean does not change an existing table. Add the
+  column before you start 0.19, because every outbox query reads it. Then
+  create the index.
+
+The statements below use the default table name `outbox`.
+
+=== "PostgreSQL"
+
+```
+
+```sql
+ALTER TABLE outbox ADD COLUMN stream_category VARCHAR(255);
+CREATE INDEX ix_outbox_hold_back
+    ON outbox (target_broker, stream_category, partition_key, status);
+```
+
+On a busy table, use `CREATE INDEX CONCURRENTLY` to avoid blocking writes. It does not run inside a transaction block.
+
+```
+
+=== "SQLite"
+
+```
+
+```sql
+ALTER TABLE outbox ADD COLUMN stream_category VARCHAR(255);
+CREATE INDEX ix_outbox_hold_back
+    ON outbox (target_broker, stream_category, partition_key, status);
+```
+
+```
+
+=== "SQL Server"
+
+```
+
+```sql
+ALTER TABLE outbox ADD stream_category VARCHAR(255);
+CREATE INDEX ix_outbox_hold_back
+    ON outbox (target_broker, stream_category, partition_key, status);
+```
+
+```
+
+=== "MySQL / MariaDB"
+
+```
+
+```sql
+ALTER TABLE outbox ADD COLUMN stream_category VARCHAR(255);
+CREATE INDEX ix_outbox_hold_back
+    ON outbox (target_broker, stream_category, partition_key, status);
+```
+
+```
+
+### Rows already in the outbox
+
+Rows already in the outbox have a NULL `stream_category`. The claim treats
+them as rows without a partition key: they are not held, and they do not hold
+later rows.
+
+To keep a key in order across the upgrade, fill the column on the rows that
+are not yet published. Protean stores each row's metadata pickled, so plain
+SQL cannot read the stream category out of it. Run this function once, with
+0.19 installed, after the `ALTER TABLE` and before you start the server:
+
+```
+
+from protean.utils.outbox import OutboxStatus
+
+UNPUBLISHED = [ OutboxStatus.PENDING.value, OutboxStatus.PROCESSING.value, OutboxStatus.FAILED.value, OutboxStatus.ABANDONED.value, ]
+
+def fill_stream_category(provider: str = "default", page_size: int = 500) -> int: filled = 0 skipped = 0 with domain.domain_context(): repo = domain._get_outbox_repo(provider) while True: rows = ( repo.query.filter( partition_key\_\_isnull=False, stream_category\_\_isnull=True, status\_\_in=UNPUBLISHED, ) .order_by(["created_at", "id"]) .offset(skipped) .limit(page_size) .all() .items ) if not rows: return filled for row in rows: meta = row.metadata_.domain if meta is None or meta.stream_category is None: skipped += 1 continue row.stream_category = meta.stream_category repo.add(row) filled += 1
+
+```
+
+It returns the number of rows it filled. Pass the provider name when the
+outbox lives on a provider other than `default`. A row whose metadata has no
+stream category is left NULL.
+
+The fill also sets the column on `abandoned` rows, and a filled abandoned row
+halts its key as soon as 0.19 starts (see the next section). That includes
+every row the key gets after the upgrade. Before you run the fill, list the
+abandoned rows that have a partition key, and retry or skip the ones you do not
+want to halt their key:
+
+```
+
+SELECT id, partition_key, created_at, last_error FROM outbox WHERE status = 'abandoned' AND partition_key IS NOT NULL;
+
+```
+
+### A partition key can halt
+
+A key whose earliest row is `abandoned` stops: none of its later rows publish
+until you retry or skip that row. A key whose earliest row is `failed` waits
+until the row's retry is due. When the row runs out of retries it becomes
+`abandoned` and the key stops. Other keys, rows without a key, and the other
+priority lane keep publishing.
+
+The cleanup job no longer deletes abandoned rows that have a partition key,
+since deleting one would let the key's later rows publish out of order.
+
+To restart a halted key, either retry the abandoned row or skip it.
+`protean outbox halted` lists the halted keys with the id of each one's abandoned
+row. Retrying sends the row again with a fresh retry budget:
+
+```
+
+protean outbox retry <row id> --domain=my_domain
+
+```
+
+Skipping the row marks it `discarded` without sending it. The skipped row's
+event is dropped for the row's target broker. The processor can then claim the
+key's next row. The row stays in the table, with your reason in `last_error`,
+until cleanup deletes it after `abandoned_retention_hours`:
+
+```
+
+protean outbox discard <row id> --reason "payload rejected by the broker" --domain=my_domain
+
+```
+
+Both commands refuse a row that is not `failed` or `abandoned`. See the
+[`protean outbox` reference](https://docs.proteanhq.com/dev/reference/cli/data/outbox/index.md).
+
+Two outbox methods changed with these commands:
+
+- `Outbox.reset_for_retry()` now also sets `retry_count` back to 0, so a
+  retried row gets the full number of attempts again. Code that called it and
+  expected the count to carry over now sees 0. A row whose `max_retries` is 0
+  gets `max_retries` 1, since the processor never claims a row with no
+  attempts left.
+- `OutboxRepository.cleanup_old_messages()` now also deletes discarded rows
+  older than `abandoned_retention_hours`, and its result has a `discarded`
+  count. `total` includes that count.
+
+Do not delete an abandoned row to restart its key. Outbox reconciliation runs
+when the server starts and can rebuild a deleted row of a recent event-sourced
+aggregate's event as `pending`. The rebuilt row would then publish after the
+key's later rows.
+
+---
+
+## Event-sourced commits on an own-connection event store
+
+The memory and Message DB event stores commit each append on their own
+connection. A SQL event store with its own `database_uri` does the same. On
+such a store, the Unit of Work appends an event-sourced aggregate's events
+before it commits the database sessions.
+
+Before, a failure after the append raised `TransactionError`, and the events
+stayed in the stream. A retry of the command then applied it a second time.
+
+Two things change for a Unit of Work that appends an event-sourced
+aggregate's events to such a store:
+
+1. A failure in a before-commit hook, the outbox save or the database commit
+   no longer fails the commit. Protean logs it as `uow.commit_failed`, rolls
+   back the sessions, and finishes the commit. `protean outbox reconcile`
+   rebuilds the lost outbox rows. The outbox sweep at server startup rebuilds
+   them for the `default` provider only. For another provider, run
+   `protean outbox reconcile --provider=<name>`.
+2. The commit raises `IncorrectUsageError` before it appends the aggregate's
+   events when any other database write ran in the same Unit of Work. Such writes include a
+   state-based aggregate, a projection and the processed-message marker of an
+   `idempotent=True` handler:
+
+```
+
+IncorrectUsageError: Event-sourced aggregate `Order` cannot commit in the same Unit of Work as other database writes: aggregate `Inventory`. The event store commits its append on its own connection, so a failed database commit would keep the events and lose these writes. Commit each change in its own Unit of Work, and connect them with domain events.
+
+```
+
+A SQL event store that shares the `default` provider appends inside the Unit
+of Work's transaction. It keeps the earlier behaviour on both points.
+
+### Who is affected
+
+Code that saves an event-sourced aggregate with new events beside a
+state-based aggregate, a projection or another database write in one Unit of
+Work, on a memory, Message DB or separate SQL event store. Two event-sourced
+aggregates still commit together. Move the other write to a handler of the
+event-sourced aggregate's event.
+
+A subscriber or projector with `idempotent=True` that processes a command
+synchronously is also affected. Its processed-message marker is a database
+write. Drop `idempotent=True`, and pass the subscriber's name and the broker
+message's id as the command's `idempotency_key`. The
+[subscribers guide](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/#idempotent-optional-default-false)
+shows the change.
+
+`protean check` reports two of these cases as
+[`ES_APPEND_MIXED_WITH_DATABASE_WRITE`](https://docs.proteanhq.com/dev/reference/fitness-functions/#es-append-mixed-with-database-write),
+an error that fails the check. The first is a handler method where one run adds
+an event-sourced aggregate and a state-based aggregate or a projection. The
+second is an idempotent subscriber that processes a command of an event-sourced
+aggregate synchronously. The check does not report an idempotent projector.
+
+---
+
+## The processed-message marker stores unsent messages
+
+A subscriber or projector with `idempotent=True` writes a marker for each
+message it handles. The marker now also stores the broker messages the
+subscriber or projector published while it handled the message. Protean sends
+them after the commit and then clears them. When a send fails, the next
+delivery sends the stored messages and skips the subscriber or projector.
+Before, the next delivery skipped it and the messages were lost.
+
+The `processed_message` table gains a nullable `unsent_messages` column. A
+deployment that uses `idempotent=True` needs the column before it runs the new
+version. On a database under schema migrations, run these before you deploy:
+
+```
+
+$ protean db migrate -m "store unsent messages on the marker" --domain=my_domain $ protean db upgrade --domain=my_domain
+
+```
+
+On a database without schema migrations, `protean db setup` creates the
+`processed_message` table with the column when the table is missing. It leaves
+an existing table untouched, so add the column to an existing table yourself:
+
+```
+
+ALTER TABLE processed_message ADD COLUMN unsent_messages JSON;
+
+```
+
+The column is `JSON` on PostgreSQL, SQLite, MySQL and MariaDB, and
+`NVARCHAR(max) NULL` on SQL Server, where the statement is
+`ALTER TABLE processed_message ADD unsent_messages NVARCHAR(max) NULL`.
+
+Protean stores each message as JSON text. A `datetime` or a `UUID` in a message
+comes back as a string, so a message sent again on a redelivery carries the
+string.
+
+---
+
+## SQL Server stores `DateTime` as `DATETIME2`
+
+On SQL Server, a `DateTime` field used to map to a `DATETIME` column, which
+rounds to increments of about 3 milliseconds. Protean writes
+microsecond-precision timestamps, so two values written less than 3 ms apart
+could read back equal, and a value read back could differ from the one written.
+
+A `DateTime` field now maps to `DATETIME2`, which keeps 100-nanosecond steps.
+`Date` fields still map to `DATE`. Other databases are unchanged.
+
+- **New deployments**: Nothing to do. Tables Protean creates on 0.19 get
+  `DATETIME2` columns.
+- **Existing deployments**: Protean does not change an existing table, so its
+  columns stay `DATETIME` and keep rounding. Convert them.
+
+The column that matters most is the outbox's `created_at`. The outbox processor
+claims rows in `created_at` order. So when SQL Server rounds `created_at`, the
+processor can publish the events of two commits interleaved
+(see [When can the claim order differ from commit order?](#when-can-the-claim-order-differ-from-commit-order)).
+
+### Convert a column
+
+```
+
+ALTER TABLE <table> ALTER COLUMN <column> DATETIME2 NULL;
+
+```
+
+Write `NULL` for an optional field and `NOT NULL` for a required one.
+`ALTER COLUMN` sets the column's nullability to what the statement says, and
+makes it nullable when the statement says nothing.
+
+SQL Server refuses to alter a column that an index or a constraint uses. Drop
+an index with `DROP INDEX <index> ON <table>` and create it again after the
+`ALTER`. A `DateTime(unique=True)` field has a `UNIQUE` constraint with a name
+SQL Server generated. Find the name in `sys.key_constraints`, drop it with
+`ALTER TABLE <table> DROP CONSTRAINT <name>`, and add it back with
+`ALTER TABLE <table> ADD UNIQUE (<column>)` after the `ALTER`.
+
+### Convert the outbox
+
+All five outbox timestamps are nullable, and `ix_outbox_active` uses
+`created_at`. The statements below use the default table name `outbox`:
+
+```
+
+DROP INDEX IF EXISTS ix_outbox_active ON outbox; ALTER TABLE outbox ALTER COLUMN created_at DATETIME2 NULL; ALTER TABLE outbox ALTER COLUMN published_at DATETIME2 NULL; ALTER TABLE outbox ALTER COLUMN last_processed_at DATETIME2 NULL; ALTER TABLE outbox ALTER COLUMN next_retry_at DATETIME2 NULL; ALTER TABLE outbox ALTER COLUMN locked_until DATETIME2 NULL; CREATE INDEX ix_outbox_active ON outbox (status, priority DESC, created_at, sequence_number);
+
+```
+
+The statements above also do the
+[`ix_outbox_active` rebuild](#rebuild-ix_outbox_active) for SQL Server.
+
+Rows already in the table keep the point in time `DATETIME` stored, but they
+can read back with different microseconds. `DATETIME` stores steps of 1/300
+second, and `DATETIME2` shows them in full, so `.123` reads back as `.123333`.
+Code that compares against a timestamp it read before the conversion no longer
+finds a match.
+
+The `processed_message` table records the messages each handler has handled.
+Its `processed_at` column also stays `DATETIME`. Convert it the same way, with
+`ALTER TABLE processed_message ALTER COLUMN processed_at DATETIME2 NULL`. Until
+then, the cutoff for removing old records can be off by up to 3 ms.
+
+---
+
+## Elasticsearch maps long string fields to `text`
+
+Elasticsearch refuses a `keyword` value over 32766 bytes. Protean used to map
+every string field to `keyword`, so a save of a long `Text` value failed.
+
+Protean now maps a string field with no `max_length`, or a `max_length` over
+8191, to `text` with a `wildcard` sub-field named `keyword`. This covers
+`Text()`, `String(max_length=None)` and an annotated `str` with no
+`max_length`. A field with `choices` and an identifier field keep `keyword`.
+Every lookup except `isnull`, and every `order_by`, reads the `keyword`
+sub-field.
+
+### Who is affected
+
+- **Elasticsearch deployments with existing indexes**: An index keeps the
+  `keyword` mapping it was created with. Elasticsearch cannot change a
+  field's type in place. Drop and recreate the index, then reindex the data,
+  to get the `text` mapping. Until then, lookups other than `isnull` on such
+  a field read `<field>.keyword`, which the old index lacks. They return no
+  rows and raise no error. `delete_top` with the field as its sort key
+  raises `DatabaseError`.
+- **Custom Elasticsearch models written as plain classes, with a `Text`
+  field and no `keyword` sub-field**: Lookups other than `isnull`, and sorts, read `<field>.keyword`,
+  which such a field lacks. Add a `keyword` sub-field to the field.
+- **Custom Elasticsearch models written as plain classes, with a `Text`
+  field and a `keyword` sub-field**: `iexact`, `icontains`, `gt`, `gte`, `lt`, `lte` and sorts
+  move from the analyzed field to the sub-field. A `keyword` sub-field with
+  `ignore_above` holds no value longer than that limit, so these lookups
+  never match such a value. Elasticsearch's dynamic mapping sets
+  `ignore_above` to 256. Remove `ignore_above`, or use a `wildcard`
+  sub-field.
+
+A custom model that subclasses `ElasticsearchModel` reads each field itself,
+as before.
+
+See [Field Mapping](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#field-mapping).
+
+---
+
+## A database model's `schema_name` names its table
+
+A database model can set `schema_name`, as in
+`class CustomerModel(DatabaseModel, part_of=Customer, schema_name="crm_customers")`. The
+SQL providers already stored rows in that table. Protean now reads the
+model's `schema_name` in every other place that names the table.
+
+- **Memory provider**: Rows and `Auto(increment=True)` counters are kept under
+  `crm_customers`, where they were kept under `customer`.
+- **`has_table()`**: Looks for `crm_customers` on the SQL providers.
+- **`protean schema render --indexes`**: The statements name `crm_customers`,
+  the default index name is `ix_crm_customers_email`, and the output file is
+  `crm_customers.indexes.<dialect>.sql`. For the `mariadb` dialect, the
+  renderer reads the model registered for `mysql`.
+- **Elasticsearch**: The refresh after `delete_all()` and `delete_top()`
+  targets the index the delete used. A model that subclasses
+  `ElasticsearchModel` and declares no inner `Index` takes its index name from
+  its `schema_name`, or from the aggregate's schema name when the model sets
+  none. `NAMESPACE_PREFIX` applies to either name. Such a model used to read
+  and write with no index name.
+
+### Who is affected
+
+- **Projects that applied rendered index DDL for an aggregate whose custom
+  model sets `schema_name`**: The earlier output named the aggregate's table, which the SQL
+  providers never created. Render the DDL again and apply it.
+- **Elasticsearch models that subclass `ElasticsearchModel` with no inner
+  `Index`**: Create the named index with `protean db setup`, then reindex the
+  data into it.
+
+---
+
+## A declared identifier gets a column of its own type
+
+The SQL adapter used to type an identifier column from the domain's
+`identity_type`, unless the identifier was `Auto(increment=True)`. A
+`String(identifier=True)` field on a `uuid` domain got a UUID column, and an
+`Integer(identifier=True)` field on a `string` domain got a `VARCHAR(255)`
+column. The first saved only UUID-shaped strings. The second stored its values
+as text, so rows sorted and compared as text.
+
+A declared identifier now gets a column of its own type on every
+`identity_type`:
+
+| Identifier | Column now |
+| --- | --- |
+| `String`, `Text`, `Status` | `VARCHAR(255)` |
+| `Integer` | `INTEGER` |
+| `Float`, `Decimal`, `Date`, `DateTime`, `Boolean` | the field's own column type |
+| A `uuid.UUID` annotation | UUID |
+| A union of several types, such as `Union[int, str]` | `VARCHAR(255)` |
+| `Auto` that sets `identity_type` | the column of that `identity_type` |
+
+A UUID column is `CHAR(32)` on SQLite and MySQL, `UUID` on PostgreSQL and
+`UNIQUEIDENTIFIER` on SQL Server.
+
+The implicit `id` field, and an `Auto` or `Identifier` field that sets no
+`identity_type`, keep the column the domain's `identity_type` sets. An
+`Auto(increment=True)` identifier keeps its `INTEGER` column.
+
+A column that links to an entity, such as a `HasMany` child's
+`<parent>_<identifier>` column or a `Reference` column, takes the type of the
+identifier it points to. A link to a `Decimal` identifier keeps its precision
+and scale. A link to an `Auto(increment=True)` identifier is
+an `INTEGER` column. Outside MySQL and MariaDB, a string link column carries no
+length.
+
+On an `integer` domain, `Domain.init()` used to refuse an `Auto` field that
+sets `identity_type="string"` or `"uuid"`. That field now gets a
+`VARCHAR(255)` or UUID column.
+
+### Who is affected
+
+New tables need nothing. An existing table needs a conversion when its
+identifier column or a link column changes type. The domain's `identity_type`
+gave the old column: `VARCHAR(255)` on `string`, `INTEGER` on `integer` and
+UUID on `uuid`. Compare it with the column the table above gives.
+
+- **An `Integer` identifier on a `string` domain**: PostgreSQL refuses to
+  compare a `VARCHAR` column with an integer, so a lookup fails until you
+  convert the column. MySQL, MariaDB and SQLite convert the value in a
+  lookup. Until you convert the column, they still sort and compare its
+  values as text.
+- **A `String` identifier on a `uuid` domain**: The column held only
+  UUID-shaped strings. Convert the column and rewrite its values in the form
+  Protean returned on load: lowercase hex digits in groups of 8, 4, 4, 4 and
+  12, joined with `-`.
+- **A `String` identifier on an `integer` domain**: The column held only
+  numeric strings. Convert it to `VARCHAR(255)`.
+- **An `Integer` identifier on a `uuid` domain**: Saves failed before, so the
+  table holds no rows. Drop it and let Protean create it again.
+- **Any other identifier whose column changes type**: Convert the column to
+  the type in the table above, the same way as `invoice` below.
+- **A link to a converted identifier**: Convert the link column to the same
+  base type as the identifier.
+- **A link to an `Auto(increment=True)` identifier**: On a `string` domain,
+  convert the `VARCHAR` link column to `INTEGER` the same way as an `Integer`
+  identifier. On a `uuid` domain, a save with a link value failed, so the
+  column holds only `NULL`. Drop the column and add it back as a nullable
+  `INTEGER` column.
+
+An `INTEGER` column holds values up to 2147483647. When the stored values of
+an `Integer` identifier exceed it, the conversion fails. Declare that column
+as `BIGINT` in a custom database model, and convert the column to `BIGINT`.
+
+A `Decimal` identifier with no `precision` gets a `NUMERIC` column. MySQL,
+MariaDB and SQL Server give that column a scale of 0, and round each key to a
+whole number. Set `precision` and `scale` on a `Decimal` identifier.
+
+### Convert the columns
+
+In these examples, `book` has a `String` identifier `isbn` on a `uuid` domain,
+and `invoice` has an `Integer` identifier `number` on a `string` domain.
+
+PostgreSQL:
+
+```
+
+ALTER TABLE invoice ALTER COLUMN number TYPE INTEGER USING number::integer; ALTER TABLE book ALTER COLUMN isbn TYPE VARCHAR(255) USING isbn::text;
+
+```
+
+MySQL and MariaDB:
+
+```
+
+ALTER TABLE invoice MODIFY number INTEGER NOT NULL; ALTER TABLE book MODIFY isbn VARCHAR(255) NOT NULL; UPDATE book SET isbn = LOWER(CONCAT_WS('-', SUBSTR(isbn, 1, 8), SUBSTR(isbn, 9, 4), SUBSTR(isbn, 13, 4), SUBSTR(isbn, 17, 4), SUBSTR(isbn, 21, 12)));
+
+```
+
+A link column is nullable. In a MySQL `MODIFY` or a SQL Server `ALTER COLUMN`
+for a link column, write `NULL` in place of `NOT NULL`. A PostgreSQL
+`ALTER COLUMN ... TYPE` takes no nullability clause.
+
+SQL Server refuses to alter a column that a primary key or `UNIQUE`
+constraint uses. For each table, find the constraint names in
+`sys.key_constraints`, drop the constraints, and add them back after the
+`ALTER`:
+
+```
+
+ALTER TABLE invoice DROP CONSTRAINT \<primary_key_name>; ALTER TABLE invoice DROP CONSTRAINT \<unique_name>; ALTER TABLE invoice ALTER COLUMN number INTEGER NOT NULL; ALTER TABLE invoice ADD PRIMARY KEY (number); ALTER TABLE invoice ADD UNIQUE (number);
+
+ALTER TABLE book DROP CONSTRAINT \<primary_key_name>; ALTER TABLE book DROP CONSTRAINT \<unique_name>; ALTER TABLE book ALTER COLUMN isbn VARCHAR(255) NOT NULL; UPDATE book SET isbn = LOWER(isbn); ALTER TABLE book ADD PRIMARY KEY (isbn); ALTER TABLE book ADD UNIQUE (isbn);
+
+```
+
+SQL Server converts a `UNIQUEIDENTIFIER` to uppercase text, so the `UPDATE`
+lowercases it.
+
+SQLite cannot change a column's type. For the `String` identifier, rewrite the
+values:
+
+```
+
+UPDATE book SET isbn = lower( substr(isbn, 1, 8) || '-' || substr(isbn, 9, 4) || '-' || substr(isbn, 13, 4) || '-' || substr(isbn, 17, 4) || '-' || substr(isbn, 21, 12));
+
+```
+
+For the `Integer` identifier, rebuild `invoice`, so its values sort as
+numbers:
+
+1. Rename the old table:
+
+```
+
+ALTER TABLE invoice RENAME TO invoice_old;
+
+```
+2. Run `domain.setup_database()`, so Protean creates `invoice`.
+3. Copy the rows, and drop the old table:
+
+```
+
+INSERT INTO invoice (number, customer, \_version) SELECT CAST(number AS INTEGER), customer, \_version FROM invoice_old; DROP TABLE invoice_old;
+
+```
+
+---
+
+## A free-form list is a `JSON` column on PostgreSQL
+
+A free-form list is a list field that declares no item type: `List()`,
+`list`, `list[Any]` or `list[dict[str, Any]]`, with or without `| None`. The
+PostgreSQL adapter used to store it in a `VARCHAR[]` or `TEXT[]` column. The
+column turned every item into text, so `[1, 2]` read back as `['1', '2']` and
+`[True]` as `['true']`. A list that mixed types, or held dicts, failed at
+save. The adapter now stores a free-form list in a `JSON` column. A string, a
+number, a boolean, `None`, a list or a dict reads back with its own type. A
+`Decimal`, `date` or `datetime` item reads back as a string. An item that JSON
+cannot hold, such as a `UUID` or `float("nan")`, fails at save. A list that
+declares its item type, such as `list[str]` or `List(content_type=Integer())`,
+keeps its `ARRAY` column.
+
+The `any`, `overlap` and `contains` lookups now raise `NotImplementedError` on
+a free-form list, on every adapter. Before, each adapter compared the items in
+its own way. SQLite raised `AttributeError` for `any` and `overlap`, and ran
+`contains` as a substring match on the stored text. On a list that declares
+its item type, the memory, PostgreSQL and Elasticsearch adapters keep these
+lookups.
+
+A `JSON` column on PostgreSQL has no equality or ordering operator. On a
+free-form list, `exact`, `in`, the comparison and text lookups, and
+`order_by` now raise a database error on PostgreSQL. A free-form list with
+`unique=True` or in an `Index` fails `setup_database()` on PostgreSQL, because
+PostgreSQL cannot index a `JSON` column.
+
+A list field with a default, such as `list[Any] | None = None`, set to `None`
+is now saved as SQL `NULL` wherever the adapter stores the list as JSON:
+PostgreSQL, SQLite, MySQL and MariaDB. The `isnull=True` lookup finds these
+rows. A list field with no default takes a NOT NULL column, so `None` is
+saved as the JSON value `null` there. On SQLite, MySQL and MariaDB, a row
+saved earlier holds the JSON value `null` instead, and `isnull=True` does not
+find it.
+
+### Who is affected
+
+- **A PostgreSQL table with a free-form list column**: The table keeps its
+array column until you convert it. Protean still reads the column, and a
+save raises `TransactionError` caused by a `DatatypeMismatch` error.
+- **A filter with `any`, `overlap` or `contains` on a free-form list**: The
+filter raises `NotImplementedError` on every adapter.
+- **A filter or sort on a free-form list on PostgreSQL**: `exact`, `in`,
+comparisons and `order_by` on the field raise a database error.
+- **A free-form list with `unique=True` or in an `Index` on PostgreSQL**:
+Creating the table fails, and so does converting the column.
+- **An `isnull=True` filter on a list saved as `None` on SQLite, MySQL or
+MariaDB**: Rows saved before the upgrade do not match.
+
+### How to migrate
+
+Convert each free-form list column on PostgreSQL to `json`:
+
+```
+
+ALTER TABLE <table> ALTER COLUMN <column> TYPE json USING to_json(<column>);
+
+```
+
+On a database under schema migrations, `protean db migrate` generates an
+`alter_column(...)` call that changes the column type to `postgresql.JSON`.
+PostgreSQL cannot cast an array to `json` on its own, so the generated
+migration fails. Add
+`postgresql_using="to_json(<column>)"` to the call before you run
+`protean db upgrade`.
+
+A converted row keeps the text items the array held, so `['1', '2']` stays a
+list of strings. Rows saved after the conversion keep their item types.
+
+PostgreSQL rebuilds each index on the column during `ALTER COLUMN TYPE`, and
+`json` has no B-tree operator class. Drop each index on the column, including
+the one `unique=True` creates, before you convert it.
+
+When a filter uses `any`, `overlap` or `contains` on the field, or the field
+needs `unique=True` or an `Index`, declare the item type the list holds, such
+as `list[str]`. The field then keeps its `ARRAY` column on PostgreSQL, and
+needs no conversion.
+
+On SQLite, MySQL and MariaDB, set the column to SQL `NULL` in each row that
+holds the JSON value `null`, so that `isnull=True` finds the row.
+
+---
+
+## Enum and UUID fields store their values in typed columns
+
+An Enum field holds the Enum member, and a `uuid.UUID` field holds a `UUID`
+object. Protean stores the member's value and the UUID, and loads them back as
+the member and a `UUID` object.
+
+The SQL adapter used to give an Enum field and a `uuid.UUID` field that is not
+an identifier the column of a `str` field. Each now gets a column of the type
+it stores:
+
+| Field | Column now |
+| --- | --- |
+| An Enum whose values are all `str` | the column of a `str` field, unchanged |
+| An Enum whose values are all `int` | `INTEGER` |
+| A `uuid.UUID` field | UUID |
+| `list[E]` on PostgreSQL, with an Enum `E` whose values are all `int` | `INTEGER[]` |
+
+A UUID column is `CHAR(32)` on SQLite, MySQL and MariaDB, `UUID` on PostgreSQL
+and `UNIQUEIDENTIFIER` on SQL Server. A `list[uuid.UUID]` field keeps its
+`VARCHAR[]` column on PostgreSQL.
+
+The Elasticsearch adapter maps an Enum field with `int` values to `integer`.
+It used to map the field to `keyword`.
+
+A text lookup (`iexact`, `contains`, `icontains`, `startswith` or `endswith`)
+on a `uuid.UUID` field that is not an identifier now raises
+`NotImplementedError` on every adapter. Filter the field with `exact` or `in`.
+
+### Who is affected
+
+New tables and new indexes need nothing. An existing table keeps its old
+columns, and an existing index keeps its old mapping.
+
+- **A `uuid.UUID` field that is not an identifier**: Convert its column to
+  the UUID column type.
+- **An Enum field with `int` values**: Convert its column to `INTEGER`.
+- **A `list[E]` field with an `int`-valued Enum `E`, on PostgreSQL**: Convert
+  its column to `INTEGER[]`.
+- **An Elasticsearch index with an Enum field that has `int` values**: Drop
+  and recreate the index, then reindex the data.
+- **A filter with a text lookup on a `uuid.UUID` field**: Replace the lookup
+  with `exact` or `in`.
+
+### Convert the columns
+
+In these examples, `shipment` has a `uuid.UUID` field `tracking_ref` and an
+Enum field `priority` whose values are `int`.
+
+PostgreSQL:
+
+```
+
+ALTER TABLE shipment ALTER COLUMN tracking_ref TYPE uuid USING tracking_ref::uuid; ALTER TABLE shipment ALTER COLUMN priority TYPE INTEGER USING priority::integer;
+
+```
+
+On a database under schema migrations, `protean db migrate` generates an
+`alter_column(...)` call for each changed column. On PostgreSQL, add
+`postgresql_using="tracking_ref::uuid"` or
+`postgresql_using="priority::integer"` to the call before you run
+`protean db upgrade`.
+
+The UUID column on SQLite, MySQL and MariaDB holds 32 lowercase hex digits
+with no `-`. Rewrite each stored UUID in that form when you convert the
+column.
+
+---
+
+## `contains` on a list field takes a list
+
+On a list or set field that declares its item type, such as
+`tags: list[str]`, `contains` now takes a list. It matches a row whose field
+holds every item in the given list. PostgreSQL already gave `contains` this
+meaning.
+
+The other adapters used to read `contains` on a list differently. The memory
+adapter tested one item, so `tags__contains="a"` matched `["a", "b"]` and
+`tags__contains=["a"]` matched nothing. Elasticsearch ran a substring match on
+one item. SQLite, MySQL, MariaDB and SQL Server ran a substring match on the
+list's JSON text, so `tags__contains="a"` also matched `["cat"]`.
+
+On every adapter, `contains` on a list or set field now raises
+`IncorrectUsageError` for these values:
+
+- a value that is not a list, a tuple or an `F` column reference, such as
+  `tags__contains="a"`
+- an empty list
+- a list that holds a list, a tuple, a set or a dict
+- a list that holds `None`, which only the memory adapter matched. Filter
+  missing values with `isnull`.
+
+SQLite, MySQL, MariaDB and SQL Server store a list or set as JSON text and
+cannot compare its items. On these databases, `contains`, `any` and `overlap`
+on a list or set field now raise `NotImplementedError`. On SQLite, `any` and
+`overlap` raised `AttributeError` before.
+
+`contains` on a string field keeps its substring match on every adapter. A
+list, tuple or set value on a string field now raises `IncorrectUsageError`.
+
+### Who is affected
+
+- **A filter that passes one item to `contains` on a list or set field**: The
+  filter raises `IncorrectUsageError`.
+- **A filter that passes a list to `contains` on a string field**: The filter
+  raises `IncorrectUsageError`.
+- **A filter with `contains`, `any` or `overlap` on a list or set field on
+  SQLite, MySQL, MariaDB or SQL Server**: The filter raises
+  `NotImplementedError`.
+
+### How to migrate
+
+Pass a one-item list to `contains`, or use `any` to match one item:
+
+```
+
+# fragment
+
+# Before
+
+repository.query.filter(tags\_\_contains="urgent")
+
+# After
+
+repository.query.filter(tags\_\_contains=["urgent"]) repository.query.filter(tags\_\_any="urgent")
+
+```
+
+To filter a list or set field by item, use the memory, PostgreSQL or
+Elasticsearch adapter.
+
+---
+
+## Optional value objects get nullable columns
+
+The SQL adapter stores each field of a value object in its own column. It
+used to set each column's nullability from the inner field alone. So a
+required field of an optional value object got a NOT NULL column, and saving
+the aggregate with no value object raised `IntegrityError`:
+
+```
+
+# fragment
+
+class Money(ValueObject): amount = Float(required=True) currency = String(max_length=3)
+
+class Order(Aggregate): customer = String(required=True) discount = ValueObjectField(Money)
+
+```
+
+On SQLite, the error read:
+
+```
+
+sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) NOT NULL constraint failed: order.discount_amount
+
+```
+
+A column is now NOT NULL only when the `ValueObject` field and the inner
+field are both required. The rule holds for aggregates, entities and
+projections. A value object nested in another value object is stored in one
+column, and that column is nullable when any `ValueObject` field above it is
+optional. The value object's own validation still rejects a `Money` with no
+`amount`.
+
+- **New deployments**: Nothing to do. Tables Protean creates on 0.19 get
+  nullable columns for the fields of an optional value object.
+- **Existing deployments**: Protean does not change an existing table, so its
+  columns stay NOT NULL. Saving the aggregate with no value object still
+  raises `IntegrityError`. Generate a migration, review it, and apply it. A
+  project with no `migrations/` folder runs `protean db init` first, as
+  [Adopt migrations on an existing database](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/#adopt-migrations-on-an-existing-database)
+  shows:
+
+```
+
+protean db migrate -m "make optional value object columns nullable" protean db upgrade
+
+```
+
+Alembic autogenerate detects a change in a column's nullability, so the
+generated migration alters each affected column.
+
+---
+
+## Identifier columns are NOT NULL, and indexes on optional fields gain a sort index
+
+SQLite, MySQL, MariaDB and SQL Server sort NULL before every other value.
+Protean places empty fields last in ascending order, so it puts a key before
+each sort column that can hold NULL. A plain index does not hold that key, so
+the database sorted the rows itself and read no index. Two schema changes let
+an index serve these sorts.
+
+The SQL adapter now declares each identifier column NOT NULL. A sort on the
+identifier needs no key and reads the primary key. PostgreSQL, MySQL, MariaDB
+and SQL Server already stored a primary key as NOT NULL, so only SQLite
+tables change.
+
+On SQLite, MySQL 8.0.13 and later, MariaDB and SQL Server, each declared
+`Index` that covers an optional field gains a second index. Its name is the
+declared index's name with an `_nl` suffix, such as `ix_order_placed_at_nl`.
+Protean shortens a name that is longer than the database allows and ends it
+with a hash of the full name. MySQL and MariaDB allow 64 characters. The second
+index puts each optional column's key before the column. SQLite and MySQL hold
+the key in the index. MariaDB and SQL Server hold it in a generated column
+named `_nl_<column>`. Protean maps no field to the generated column, so entities
+and `to_dict()` leave it out. A raw `SELECT *` on the table returns it. The
+declared index stays, and filters keep reading it. PostgreSQL gets no second
+index. Protean leaves out a sort index that would pass the database's key
+limits: 3072 bytes or 16 key parts on MySQL and MariaDB, and 1700 bytes or 32
+key columns on SQL Server. A sort on that index's fields then sorts the
+matching rows. Protean builds no second index on MySQL before 8.0.13. The
+server sorts the matching rows itself. `protean schema render --indexes`
+renders the declared indexes only, with no sort index and no generated column.
+
+The outbox table follows the same rule. Its `ix_outbox_active`,
+`correlation_id` and `ix_outbox_hold_back` indexes cover optional fields, so
+the outbox gains three sort indexes, and on MariaDB and SQL Server the
+generated columns they read. Each outbox insert and status update writes them.
+
+```
+
+[databases.default] provider = "sqlite" database_uri = "sqlite:///app.db" null_sort_indexes = false
+
+```
+
+Set `null_sort_indexes = false` on a database to build only the declared
+indexes and no generated columns. Sorts return the same order either way. On a
+database that already has sort indexes, the next generated migration drops
+them, and on MariaDB and SQL Server it drops the generated columns too. On
+SQLite, a table that declares an `Index.from_sql` without a `name` keeps its
+sort indexes, and you drop them by hand.
+
+### Who is affected
+
+- **New deployments**: Nothing to do. Tables Protean creates on 0.19 get the
+  NOT NULL identifier and the sort indexes.
+- **Existing deployments**: Protean does not change an existing table. Generate
+  a migration, review it, and apply it:
+
+```
+
+protean db migrate -m "add sort indexes" protean db upgrade
+
+```
+
+Schema autogenerate adds each sort index in the model, and the generated
+column on MariaDB and SQL Server. The model has no sort index on a MySQL server
+before 8.0.13. On SQLite, schema autogenerate leaves the nullable identifier
+column of an existing table as it is, because changing it copies the whole
+table. Protean writes no NULL identifier, so only raw SQL can store one in that
+column. A table created on 0.19 refuses a NULL identifier.
+
+A migration carries the sort-index DDL of the MySQL server that generated it.
+The migration fails on MySQL before 8.0.13 when it contains a functional index.
+Schema autogenerate proposes adding sort indexes after an upgrade from MySQL
+before 8.0.13 to 8.0.13 or later. It proposes removing existing sort indexes
+when the server reports a version before 8.0.13. Set
+`null_sort_indexes = false` to keep one schema when environments run MySQL on
+both sides of 8.0.13.
+
+---
+
+## Two events or commands with one class name raise at `domain.init()`
+
+An event or command's type string is `Domain.ClassName.vN`. It holds no module
+and no aggregate. Before 0.19, a domain could register two events or commands
+with one class name, such as a `Cancelled` event in an `orders` module and
+another in a `shipments` module. At one version, both classes got one type
+string, and a stored message of either class loaded as the class registered
+last. At different versions, their upcasters joined one chain.
+
+`domain.init()` now raises `ConfigurationError` when two events or commands
+share a class name, at any versions. An event and a command with one name raise
+too. `protean check` reports the same error. The message names each class by
+its module and class name:
+
+```
+
+# fragment
+
+class Cancelled(Event, part_of=Order): # in orders/events.py order_id = Identifier(required=True)
+
+class Cancelled(Event, part_of=Shipment): # in shipments/events.py shipment_id = Identifier(required=True)
+
+# ConfigurationError: {'element': 'Events and commands in domain `Shop` must
+
+# have unique class names: `Cancelled` (event orders.events.Cancelled, event
+
+# shipments.events.Cancelled). Rename one class, or keep the newest version and
+
+# add an upcaster from each older one.'}
+
+```
+
+The check also counts the fact event of each aggregate with `fact_events=True`
+and the transition event of each process manager. Two aggregates named `Order`
+with fact events collide on `OrderFactEvent`, and the message names the two
+aggregates. Python can import one file under two module paths, such as
+`shop.orders.events` and `orders.events`, which gives two classes with one name.
+The message names that case, and the fix is to import the module under one
+path.
+
+Rename one class, such as `OrderCancelled`. A stored message keeps the type
+string it was written with, so the stored messages of both classes still carry
+`Shop.Cancelled.v1`. After the rename, the domain reads each `Shop.Cancelled.v1`
+message as the class that kept the name `Cancelled`. A message of the renamed
+class then fails validation with a `DeserializationError`, or loads as the other
+class when the fields fit. When you rename both classes, reading a
+`Shop.Cancelled.v1` message raises `DeserializationError`:
+
+```
+
+Failed to deserialize message <message id>: Message type Shop.Cancelled.v1 is not registered with the domain.
+
+```
+
+Before you deploy the rename, rewrite the type of each stored message of the
+renamed class. A stored message records the class that wrote it in
+`metadata.domain.fqn`, such as `orders.events.Cancelled`. It also sits in a
+stream of its aggregate, such as `shop::order-<id>`. Select the messages whose
+`metadata.headers.type` is `Shop.Cancelled.v1` and whose `metadata.domain.fqn`
+names the renamed class. Set their type to `Shop.OrderCancelled.v1`, in
+`metadata.headers.type` and in the event store's own type column where it has
+one.
+
+When the two classes are two versions of one event, keep the class at the newest
+version and delete the older class. Register an upcaster from each older
+version, so every stored version loads as the newest class:
+
+```
+
+# fragment
+
+class OrderPlaced(Event, part_of=Order): __version__ = 2 order_id = Identifier(required=True) currency = String(default="USD")
+
+class UpcastOrderPlacedV1ToV2( Upcaster, event_type=OrderPlaced, from_version=1, to_version=2, ): def upcast(self, data: dict) -> dict: data["currency"] = "USD" return data
+
+```
+
+`domain.init()` also raises `ConfigurationError` for an upcaster whose
+`event_type` is a class that the domain does not register but that shares its
+name with a registered event or command. Before 0.19, the upcaster joined the
+chain of the registered class. Pass the registered class as `event_type`.
+
+An upcaster raises `IncorrectUsageError` for a `from_version` or
+`to_version` of `True` or `False`. Before 0.19, it read `True` as version 1.
+Write the version as an integer.
+
+---
+
+## A `uuid` identity is a `UUID` object
+
+Before 0.19, a domain with `identity_type = "uuid"` gave the added `id` the
+text of a UUID. An `auto()` field annotated `uuid.UUID` already held a
+`uuid.UUID` object.
+
+The added `id` now holds a `uuid.UUID` object. An `auto()` field annotated
+`str`, an `Auto` field and an `Identifier` field still hold the text.
+`to_dict()` and event and command payloads still write the text, so the data
+Protean writes does not change.
+
+```
+
+# fragment
+
+customer = Customer(name="Jane Doe")
+
+customer.id # UUID('9cf4ddc4-2919-4021-bd1a-c8083b5fdda7') customer.to_dict()["id"] # '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7'
+
+```
+
+For a field that holds the object, the constructor and a repository's
+`get()` accept the object or its text. Text that is not a UUID raises
+`ValidationError`, which names the identifier field.
+
+`_create_new()` now converts the identity as the constructor does. An
+identifier annotated `uuid.UUID` gets a `UUID`, where it got text before.
+
+The added `id` takes its form from the active domain's `identity_type`. On
+an `integer` domain, a `UUID` passed as `id` now stays a `UUID`. Before 0.19
+it became text.
+
+### Who is affected
+
+- **Code that compares a `uuid` identity with text**: A `UUID` never equals
+  its text, so `customer.id == "9cf4ddc4-..."` is now `False`. Compare with
+  `str(customer.id)` or with a `UUID`.
+- **Code that uses the identity as a dict key or in a set beside text**:
+  Convert the text with `uuid.UUID(...)`, or the identity with `str(...)`.
+- **Code that passes the identity where text is required**, such as string
+  concatenation or a library that checks for `str`: Pass `str(customer.id)`.
+- **Code that passes the identity to a field annotated `str` or declared
+  `String()`** on an event, a command or an aggregate: That field raises
+  `ValidationError` ("Input should be a valid string"). Annotate the field
+  `uuid.UUID` or declare it `Identifier()`, or pass `str(customer.id)`.
+- **Code that catches `ObjectNotFoundError` from `get()`**, for example to
+  return HTTP 404: `get("not-a-uuid")` and `get(5)` now raise
+  `ValidationError`, and `get_or_none("not-a-uuid")` raises it too. Catch
+  `ValidationError` as well, or check the text with `uuid.UUID(...)` first.
+- **Stored identities that are not lower-case UUID text**: Upper-case UUID
+  text, or UUID text without hyphens, from an `id` you passed. `get()` turns
+  the text into a `UUID`, and Elasticsearch and the event store then look up
+  the lower-case text, so they miss such a document or stream. A stored `id`
+  that is not a UUID, such as `"ORD-1"`, makes `get("ORD-1")` raise
+  `ValidationError`, and loading its row raises it too. SQLite and PostgreSQL
+  store the identity in a UUID column and are unaffected. Before you
+  upgrade, rewrite each such identity as lower-case UUID text, or set
+  `identity_type = "string"`.
+- **Code that builds or loads objects outside a domain context**: The added
+  `id` keeps the value it is given there, so text stays text. Build and load
+  objects inside `domain.domain_context()`.
+
+---
+
+## A child with a `Reference` to another class gains a parent link
+
+Before 0.19, a child entity that declared a `Reference` to any class got no
+`Reference` to its parent. In 0.19, Protean adds the parent `Reference` unless
+the child declares a `Reference` to the parent, or a field under the parent's
+name, such as `order`. In this example,
+`OrderItem` now has an `order` field and stores the link `order_id`:
+
+```
+
+# fragment
+
+class OrderItem(Entity, part_of=Order): warehouse = Reference(Warehouse)
+
+```
+
+Add the link column, such as `order_id`, to the child's table before you
+deploy. On a SQL database, `protean db migrate -m "..."` writes the migration.
+
+---
+
+## `Float` and `Integer` fields reject a boolean
+
+A `Float` or `Integer` field accepted `True` and `False` and stored them as
+`1.0` and `0.0`, or `1` and `0`. A `List` of `Float` or `Integer` did the same
+for each element. A flag passed to a numeric field by mistake was saved as a
+number with no error.
+
+The fields now reject `True` and `False` with a `ValidationError` keyed on the
+field name. This holds at construction on aggregates, entities, value objects,
+commands and events, and on assignment to an aggregate or entity field. The fields accept every other value
+they accepted before, including a string that holds a number. `Decimal` and
+`Boolean` fields are unchanged.
+
+```
+
+# fragment
+
+reading = Reading(count=True)
+
+# ValidationError: {'count': ['Input should be a valid number, not a boolean']}
+
+```
+
+When your code means to store a flag as a number, convert it first:
+
+```
+
+# fragment
+
+reading = Reading(count=int(is_enabled), temperature=float(is_enabled))
+
+```
+
+An event stored before 0.19 with `true` or `false` in a `Float` or `Integer`
+field now raises `DeserializationError` when it is read back. Correct the
+stored data, or raise the event's version and register an upcaster from the
+old version to the new one that converts the value to a number. When you
+correct a stored payload in place, also set `metadata.envelope.checksum` to
+`MessageEnvelope.compute_checksum(corrected_payload)`, imported from
+`protean.utils.eventing`. Protean checks the checksum when it reads the event,
+and a payload that no longer matches raises `DeserializationError`. See
+[Bump the version and write upcasters](https://docs.proteanhq.com/dev/guides/evolving-events/#bump-the-version-and-write-upcasters).
+
+---
+
+## `DateTime` fields hold UTC-aware values
+
+A `DateTime` field kept the value it was given. A naive value stayed naive, and
+an aware value kept its offset. SQLite, MySQL, MariaDB and SQL Server returned a
+UTC-aware value on load. PostgreSQL returned a naive value, and the memory
+provider returned what was saved. A value read after a load could then differ
+from the same value before the save. A field that declared naive `choices`
+rejected the aware value that SQLite, MySQL, MariaDB or SQL Server returned on
+load.
+
+A `DateTime` field now holds every value as a UTC-aware `datetime`. The field
+reads a naive value as UTC and converts an aware value to UTC. A naive string,
+such as `"2026-01-01T09:00:00"` in a stored event payload, is read as UTC too.
+The rule covers each element of a `List(content_type=DateTime())` field. It
+also covers a field declared with the `datetime` or `list[datetime]`
+annotation, with or without `| None`. Other annotations, such as
+`dict[str, datetime]` and `list[datetime | None]`, keep the value as given.
+`Date` fields are unchanged.
+
+```
+
+# fragment
+
+meeting = Meeting(at=datetime(2026, 1, 1, 9)) meeting.at
+
+# datetime.datetime(2026, 1, 1, 9, 0, tzinfo=datetime.timezone.utc)
+
+meeting = Meeting(slots=[datetime(2026, 1, 1, 11, tzinfo=timezone(timedelta(hours=2)))]) meeting.slots
+
+# [datetime.datetime(2026, 1, 1, 9, 0, tzinfo=datetime.timezone.utc)]
+
+```
+
+Python raises `TypeError` when it compares a naive `datetime` with an aware one
+using `<` or `>`. Code that compares a field with a naive value, such as
+`datetime.now()`, now raises:
+
+```
+
+# fragment
+
+if meeting.at < datetime.now(): ...
+
+# TypeError: can't compare offset-naive and offset-aware datetimes
+
+```
+
+Compare with an aware value instead:
+
+```
+
+# fragment
+
+from datetime import UTC, datetime
+
+if meeting.at < datetime.now(UTC): ...
+
+```
+
+An `==` comparison between a naive and an aware value raises no error and
+returns `False`. Check each `==` against a `DateTime` field too.
+
+A field declared with `default=datetime.now` gets the host's local time, and
+the field reads it as UTC. Declare `default=lambda: datetime.now(UTC)` instead.
+
+`DateTime(...)` converts its `choices` to UTC when it is declared. A naive
+choice is read as UTC, so `DateTime(choices=[datetime(2026, 1, 1, 9)])` accepts
+09:00 UTC, the same instant at another offset, and the naive value. The
+`FieldSpec` that `DateTime(...)` returns holds each choice UTC-aware in its
+`choices`. A list, tuple or set keeps its type there, and any other iterable,
+such as a dict, becomes a tuple. An `Enum` class of choices keeps its values
+unchanged, and the field reads each naive value as UTC when it builds its type.
+Both forms list each choice as UTC-aware in the JSON schema
+(`"2026-01-01T09:00:00Z"`) and in the IR (`"2026-01-01T09:00:00+00:00"`). A
+committed `.protean/ir.json` goes stale when it lists a datetime choice that is
+naive or not in UTC, so regenerate it. A field with datetime `choices` now also
+accepts a string, such as `"2026-01-01T09:00:00+00:00"`, that parses to one of
+the choices. A timestamp, such as `0`, still fails the choice check.
+
+PostgreSQL now stores a `DateTime` value in UTC, whatever the session time
+zone, and returns it UTC-aware on load. The column definition is unchanged.
+PostgreSQL used to store an aware value in the session's time zone, and a
+naive value unchanged. A row written from an aware value in a session outside
+UTC holds that zone's local time, and is now read as UTC. Stop every writer,
+then convert those rows once. When every row in a column was written from an
+aware value in one zone, this statement converts `placed_at` on an `orders`
+table from `Asia/Kolkata` to UTC:
+
+```
+
+UPDATE orders SET placed_at = (placed_at AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'UTC';
+
+```
+
+The column does not record whether a row came from a naive or an aware value,
+or from which session zone. When a column mixes them, identify the affected
+rows from the application's history first, and convert only those rows, each
+from its own zone.
+
+---
+
+## A `str` or collection field refuses an empty value
+
+Before 0.19, a field declared by its annotation accepted an empty value.
+`body: str` and `nickname: str = "anon"` accepted `""`, `slots: list[str]`
+accepted `[]` and `[""]`, and `nick: str = ""` built.
+
+Protean now applies these rules to a field declared by its annotation:
+
+- A `str` field with no `| None` refuses `""`, with or without a default.
+- Each item of a `list[str]` or `set[str]` refuses `""`. The message names the
+  item by its index in a list, as in `item 1: ...`, and by its value in a set,
+  as in `item '': ...`.
+- A `list`, `set` or `dict` field with no default refuses `[]`, `set()` or `{}`.
+- A `str` field with no `| None` and the default `""` raises
+  `IncorrectUsageError` when Python creates the class.
+- A `str` field with no `| None` and no `min_length` that declares
+  `max_length=0` or the choice `""` raises `IncorrectUsageError` when Python
+  creates the class. A `list`, `set` or `dict` field with no default and no
+  `min_length` that declares `max_length=0` raises the same error.
+- The IR records each of these fields with `"min_length": 1`, except a `set`
+  field. The IR records a `set` field with the `String` type, where a
+  `min_length` would read as a count of characters, so its entry carries no
+  `min_length`.
+- A fact event or a value object that `value_object_from_entity` builds keeps
+  the `min_length` of each field it copies.
+
+A `str | None` field accepts `""`, and so does an item of a
+`list[str | None]`. A field function such as `String()` or `List()` keeps its
+rules on which values it accepts.
+
+An error that Pydantic reports on a list or set item now starts with the
+item's name. A field validator's error, such as the boolean check on a
+`list[int]`, sits on the whole field and names no item. A field declared with
+`List()` names the item too:
+
+```
+
+# fragment
+
+class Calendar(Aggregate): slots = List(content_type=String)
+
+Calendar(slots=["09:00", 1])
+
+# ValidationError: {'slots': ['item 1: Input should be a valid string']}
+
+```
+
+```
+
+# fragment
+
+class Note(Aggregate): body: str slots: list[str]
+
+Note(body="", slots=[])
+
+# ValidationError: {'body': ['String should have at least 1 character'],
+
+# 'slots': ['List should have at least 1 item after validation, not 0']}
+
+Note(body="Call back", slots=["09:00", ""])
+
+# ValidationError: {'slots': ['item 1: String should have at least 1 character']}
+
+class Member(Aggregate): nick: str = ""
+
+# IncorrectUsageError: Field `nick` has the default `""`, and a `str` with no
+
+# `| None` refuses `""`. To allow an empty value, add `min_length=0` to the
+
+# field, as in `nick: str = field(default="", min_length=0)`.
+
+```
+
+### Who is affected
+
+Code that builds an element with `""` in a `str` field, or with an empty
+`list`, `set` or `dict` in a collection field that has no default, now gets a
+`ValidationError`. A class that declares a `str` field with no `| None` and no
+`min_length`, and gives it the default `""`, fails when Python creates it.
+
+Stored data that holds an empty value no longer loads. A repository that reads
+a row with `""` in such a `str` field, or with `[]` in such a collection
+field, raises `ValidationError`. A stored event with such a value raises
+`DeserializationError` when `to_domain_object()` builds it. So a projection
+rebuild or an event-sourced aggregate that replays old events fails on that
+event.
+
+Code that compares the text of a list or set item error gets the new
+`item <name>:` start of the message.
+
+An assignment to a process manager field that fails validation raises
+Protean's `ValidationError`, as an assignment on an aggregate, entity or
+projection does. Before 0.19, it raised `pydantic.ValidationError`. The change
+covers every field of a process manager, including a field this release does
+not change. Catch `protean.exceptions.ValidationError` and read its `messages`
+in place of `pydantic.ValidationError` and its `errors()`.
+
+### How to migrate
+
+Declare each field whose empty value is valid with `field(min_length=0)`, or
+give a collection field a default factory:
+
+```
+
+# fragment
+
+caption: str = field(min_length=0) # accepts "" nick: str = field(default="", min_length=0) # was nick: str = "" slots: list[str] = field(min_length=0) # accepts [] tags: list[str] = field(default_factory=list) # accepts [], defaults to []
+
+```
+
+`field(min_length=0)` on `slots` sets the list's minimum length to 0, and each
+item still refuses `""`. Declare `slots: list[str | None]` when an item may be
+empty.
+
+`items: list[Money] = field(default_factory=list)` declares a list of value
+objects that accepts `[]`.
+
+For stored data, declare `field(min_length=0)` on each field whose stored
+values hold an empty value. Or write an
+[upcaster](https://docs.proteanhq.com/dev/guides/evolving-events/index.md) for each stored event, or a data
+migration for each table, that replaces the empty value.
+
+---
+
+## Event handler and projector categories get the domain prefix
+
+**Behaviour change, event handlers that set `stream_category` or
+`source_stream`, and projectors that set `stream_categories`.** Protean now
+prefixes each of these values with the domain name when the value has no `::`.
+In a domain named `ecommerce`, `stream_category="all_orders"` registers as
+`ecommerce::all_orders`, which is the category an aggregate with
+`stream_category="all_orders"` writes to. Two values stay as written: `$all`,
+and a value that already contains `::`, such as `billing::invoice`.
+
+An aggregate's category follows a different rule. Protean prefixes it even
+when it contains `::`, so an aggregate with `stream_category="billing::invoice"`
+in a domain named `ecommerce` writes to `ecommerce::billing::invoice`. To read
+that aggregate, a handler names `ecommerce::billing::invoice` or uses
+`part_of`.
+
+The handler and the projector now read the same streams on the memory store
+and on Message DB. Before, Message DB delivered nothing to a bare category, and
+the memory store delivered the events because its category match was looser.
+A bare `source_stream` never matched before, because the origin stream in an
+event's metadata always carries the domain prefix.
+
+The category also names the handler's position stream
+(`position-<Handler>-<category>`) and its dead-letter stream
+(`<category>:dlq`). A handler with a bare category finds no stored position under
+the prefixed name, so at its first start after the upgrade it reads the
+category from the first event. On Message DB, the handler never received these
+events before, so it now handles every event the category already holds. Check
+that its side effects are safe to run for past events before you deploy. The
+positions and dead-letter messages stored under the bare name stay where they
+are.
+
+A handler that read streams written without a domain prefix, for example by a
+producer outside Protean, can no longer name them with a bare value. Subscribe
+it to `$all` and filter the events in the handler, or consume the stream with
+a [subscriber](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/index.md).
+
+Code that compares `meta_.stream_category` to a bare string compares it to the
+prefixed value:
+
+```
+
+# fragment
+
+assert OrderReportHandler.meta\_.stream_category == "ecommerce::all_orders"
+
+````
+
+---
+
+## Elasticsearch prefixes a database model's `schema_name`
+
+**Breaking, every Elasticsearch database that sets `NAMESPACE_PREFIX` and has a
+database model with its own `schema_name`.** Before 0.19, the Elasticsearch
+provider used the `schema_name` of a database model that does not subclass
+`ElasticsearchModel` as the index name with no prefix. The provider now adds
+the prefix to that name, as it does to a derived name. Under the prefix `prod`, a model with `schema_name="customer_index"`
+reads and writes the index `prod_customer_index`, where it used
+`customer_index` before.
+
+An `ElasticsearchModel` that declares an inner `Index` class with a `name`
+keeps that name as given, with no prefix.
+
+### How to upgrade
+
+Pick one of these for each such model:
+
+1. Reindex the existing data from `customer_index` into `prod_customer_index`
+   with the Elasticsearch reindex API before you deploy.
+2. Keep the old index. Declare an inner `Index` class on an `ElasticsearchModel`
+   with `name = "customer_index"` in place of `schema_name`.
+
+---
+
+## For adapter authors
+
+These changes affect a custom database provider, DAO, event store, broker or cache, and the adapter conformance tests.
+
+| What changed | Error or symptom | Fix |
+| --- | --- | --- |
+| **A custom cache adapter must define `capabilities`** | `Domain.init()` raises `ConfigurationError` for a cache adapter class that does not define the `capabilities` property. | Add a `capabilities` property that returns `CacheCapabilities.LOCAL` for an in-process cache or `CacheCapabilities.DISTRIBUTED` for a shared one. See [`BaseCache` is replaced by three cache protocols](#basecache-is-replaced-by-three-cache-protocols). |
+| **An event store written outside Protean must define `capabilities`** | An event store that subclasses `EventStorePort` and does not define `capabilities` raises `ConfigurationError` naming `capabilities` at `domain.init()`. Creating an instance directly raises `TypeError`. | Define a `capabilities` property that returns the `EventStoreCapabilities` flags the store guarantees. See [What each event store guarantees](https://docs.proteanhq.com/dev/reference/adapters/eventstore/#what-each-event-store-guarantees). |
+| **Adapter registries moved to `protean.infra`** | Importing `registry` from `protean.port.provider`, `protean.port.broker`, `protean.adapters.repository` or `protean.adapters.broker` raises `ImportError`. `EVENT_STORE_PROVIDERS` and `CACHE_PROVIDERS` are removed. An unknown name in `[event_store]` or `[caches.<name>]` raises `ConfigurationError` from `Domain.init()`. The unknown-name message reads the same on every port, such as `Unknown database provider 'x'. Available: memory, sqlite.` A database provider class that fails to import gives a message that begins `Failed to load database provider 'x'`. An adapter class with an unimplemented abstract member raises `ConfigurationError` from `Domain.init()` in place of `TypeError`. | Call `register()` on `databases` or `brokers` from `protean.infra`. Register an event store or cache through an entry point in the `protean.event_stores` or `protean.caches` group, as [Write an Event-Store Adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/event-store/index.md) shows. Update code that matches the old texts `Available providers:`, `Broker 'x' is not registered` or `Failed to load provider 'x'`. |
+| **Capability flags choose the claim and bounded-delete paths** | The `DAO` service ignores a custom DAO's `_claim`, `_claim_candidates` and `_delete_top` and picks the path from the provider's flags. A flag declared for a DAO class that does not subclass its port raises `ConfigurationError` on the first repository use. | Rename each override to `claim`, `claim_candidates` or `delete_top`, add the `session` first argument, subclass its port and declare its flag, as [Declare capabilities](https://docs.proteanhq.com/dev/guides/write-an-adapter/database/#declare-capabilities) shows. A provider that subclasses `SADatabase` directly adds the flags its dialect provider declares. |
+| **A claim advances the row's version** | With a custom provider that declares `NATIVE_CLAIM` and a `claim` that leaves `_version` unchanged, a stale outbox worker can release or fail a row another worker holds, and the row can be published twice. | Make the DAO's `claim` add one to `_version` on each claimed row and return the rows with the new value. |
+| **`BaseDAO` is split into `DAOPort` and the `DAO` service** | Importing `BaseDAO` from `protean.port.dao` raises `ImportError`. A repository's DAO is the `DAO` service from `protean.infra.dao`, which drops the underscore from `_update_all`, `_delete_all`, `_claim`, `_delete_top`, `_apply_pre_persist_hooks` and `_flush`. | Call the public names and pass `update_all` its values as a dict. Reach the adapter DAO as `dao._adapter`. An adapter author implements `DAOPort` with a `session` first argument and adds `new_session()`, `commit()` and `rollback()` to the provider. |
+| **The Unit of Work flushes and commits through the provider** | The Unit of Work calls the provider's `flush(session)`, `commit(session)` and `rollback(session)` and never calls `begin()` on a session. An error other than `ExpectedVersionError` or `ConfigurationError` becomes `TransactionError`. | Define `flush(session)` on the provider when sessions write before commit. Return a session with its transaction open from `get_session()`. Raise `ExpectedVersionError` from `flush` or `commit` for a version conflict. |
+| **The `adapter_conformance` pytest plugin is deprecated** | Importing `protean.integrations.pytest.adapter_conformance` emits `RemovedInProtean021Warning`. The suite in `tests/conformance/database/` ignores the plugin's `--db-*` options and runs against the in-memory database. | Remove the `pytest_plugins` line from `conftest.py`. Run `protean test test-adapter --port database --provider <name>` from a source checkout. |
+| **The plugin's `--db` options are deprecated** | The plugin's `--db`, `--db-provider`, `--db-uri` and `--db-extra` options are deprecated and are removed in 0.21.0. | Use `--adapter <name>` for `--db` and `--db-provider`, and `--adapter-config '<json>'` for `--db-uri` and `--db-extra`. `--db MARIADB` becomes `--adapter mysql` with a MariaDB URI. |
+| **`get_generic_test_dir()` is deprecated** | `protean.testing.get_generic_test_dir()` emits `RemovedInProtean021Warning` on each call and returns `tests/conformance/database/`. It is removed in 0.21.0. | Run `protean test test-adapter --provider <name>` from a source checkout. |
+| **`test-adapter` marker names in `--capabilities` are deprecated** | `protean test test-adapter --capabilities` with a marker name such as `basic_storage` emits `RemovedInProtean021Warning`. An unknown name exits 1, and a run where no report row collects a test exits 1. | Pass the port's flag names. `basic_storage` becomes `--capabilities CRUD,FILTER,BULK_OPERATIONS,ORDERING`. |
+| **`test-adapter --test-dir` is deprecated** | `protean test test-adapter --test-dir` emits `RemovedInProtean021Warning`. It works for `--port database` until its removal in 0.21.0. | Remove `--test-dir` and run the command from a Protean source checkout. |
+| **`BaseCache` is replaced by three cache protocols** | Importing `BaseCache` from `protean.port.cache` raises `ImportError`. `Domain.init()` raises `ConfigurationError` for an adapter that declares `TTL` or `PATTERN_MATCH` without the matching protocol, or that lacks `capabilities` or `config`. On a cache whose adapter does not declare `TTL`, `add()` with an explicit TTL raises `NotSupportedError`, and `add()` without a TTL stores an entry with no expiry. `set_ttl`, `get_ttl`, `count`, `remove_by_key_pattern` and `_get_all` raise `NotSupportedError` on a cache whose adapter does not declare the capability they need. | Rewrite the adapter on `CachePort`, adding `CacheTTLPort` for `TTL` and `CachePatternPort` for `PATTERN_MATCH`. The adapter stores plain dicts under string keys. Call `add()` with a TTL, `set_ttl`, `get_ttl`, `count`, `remove_by_key_pattern` and `_get_all` only on a cache whose adapter declares the capability they need. |
+| **A cache adapter's `conn_info` is now `config`** | A cache adapter's constructor takes `(name, domain, config)` and keeps the `[caches.<name>]` table as `config`. Reading `conn_info` on an adapter raises `AttributeError`. | Rename the constructor argument and the attribute to `config`, and leave the table unchanged. Code outside the adapter reads `domain.caches[<name>]._adapter.config`. |
+| **A provider's two model builders are now `model_for()`** | Protean no longer calls `construct_database_model_class()` or `decorate_database_model_class()`. A custom database adapter without `model_for()` raises `ConfigurationError` that names `model_for` when the domain loads it. | Replace the two methods with `model_for(entity_cls, model_cls=None)`. Build a model when `model_cls` is `None`, and decorate `model_cls` when it is given. |
+| **A provider's model class is typed as `DatabaseModelPort`** | mypy reports an incompatible override on a `dao_for()` typed with `type[BaseDatabaseModel]`, `has no attribute` on a DAO that reads `meta_` through `self.database_model_cls`, and `[arg-type]` or `[union-attr]` on code that assumes an entity. | Annotate `model_cls` as `type[DatabaseModelPort]`. Declare the concrete model class on the DAO (`database_model_cls: type[MyModel]`). Type `from_entity()` as taking `Entity | Projection`, and narrow the result of `to_entity()` with `isinstance()`. |
+| **A provider's `_raw()` is now `raw()` on `RawQueryDatabasePort`** | Protean no longer calls a provider's `_raw()`. A provider class that subclasses `RawQueryDatabasePort` without defining `raw()` raises `ConfigurationError` that names `raw` when the domain loads it. | In a provider that declares `RAW_QUERIES`, subclass `RawQueryDatabasePort` and rename `_raw(query, data=None)` to `raw(query, data=None)`. |
+| **A provider's `__database__` is now `database_type`** | Protean reads `database_type` on a provider to match a repository or database model registered with `database_type="..."`. A custom provider that sets only `__database__` no longer matches them. | Rename the class attribute `__database__` to `database_type`. Code that reads `__database__` on a provider reads `database_type`. |
+| **`BaseLookup` is now `LookupPort`** | Importing `protean.port.dao.BaseLookup` fails. `get_lookup()` raises `NotImplementedError` naming the lookup and the provider when the registered class does not have `LookupPort` in its MRO. | Subclass `LookupPort`. Set `source`, `target` and `database_model_cls` in your base class constructor, and define `process_source()` and `process_target()` if you call them. A subclass of the SQL or Elasticsearch `DefaultLookup` needs no change. |
+| **Splitting a filter key uses `split_lookup_key()`** | `BaseProvider._extract_lookup(key)` is gone. | Call `split_lookup_key(key)` from `protean.utils.query` to get the field name and the lookup name (`"exact"` for a key without `__`). Pass the name to the adapter's `get_lookup()` to get the class. |
+| **`REQUIRED_LOOKUPS` moved to `protean.port.dao`, and `validate_lookups()` is gone** | `BaseProvider.REQUIRED_LOOKUPS` and `BaseProvider.validate_lookups()` are gone. Setting `REQUIRED_LOOKUPS` on a provider subclass no longer changes which lookups the registry requires. | Import `REQUIRED_LOOKUPS` from `protean.port.dao`. List the missing lookups with `sorted(REQUIRED_LOOKUPS - set(YourDatabase.get_lookups()))`. |
+| **A provider missing a required lookup fails to load** | A provider class that lacks a lookup in `REQUIRED_LOOKUPS`, or registers one as a class that does not subclass `LookupPort`, raises `ConfigurationError` that names the provider and the lookups when the registry loads it. | Register every missing lookup with `@YourProvider.register_lookup`, and make each lookup class subclass `LookupPort`. A provider that implements the port without `RegisterLookupMixin` defines the class method `get_lookups()`. |
+| **A custom event store no longer defines `_stream_head_position`** | Protean no longer calls `_stream_head_position` on an event store adapter. Calling it raises `AttributeError`. | Delete `_stream_head_position` from a custom event store. Call `domain.event_store.category_head_position(category)` where code called `_stream_head_position`. |
+| **An event store takes `(name, domain, config)` and keeps `config`** | Protean builds an event store with `(name, domain, config)` and the name `default`. A custom event store with the old `(domain, conn_info)` constructor fails when the domain builds it. | Take `(name, domain, config)` in `__init__`, set `self.name`, `self.domain` and `self.config`, and read settings from `self.config` in place of `self.conn_info`. |
+| **A custom event store must define `ping()`, `health()` and `get_connection()`** | A custom event store that lacks `ping()`, `health()` or `get_connection()` raises `ConfigurationError` that names the missing methods at `domain.init()`. Creating an instance directly raises `TypeError`. The `/readyz` event store check calls `ping()`. | Define `ping()` to return `True` or `False` without raising. Return `EventStoreHealth(reachable=self.ping(), pool=...)` from `health()`, and the native client or `None` from `get_connection()`. |
+| **`BaseEventStore` is removed, and event store adapters implement `EventStorePort`** | Importing `BaseEventStore` from `protean.port.event_store` fails. The adapter no longer has `read`, `append`, `load_aggregate` or `verify`. | Subclass `EventStorePort`, set `name`, `domain` and `config` in `__init__`, and implement `snapshot_streams()`. Call the removed methods on `domain.event_store` ([table](#eventstore-moved-to-proteaninfra)). |
+| **The port modules and `protean.infra` declare `__all__`** | A star import from a `protean.port.*` module or `protean.infra` brings in only the names the [export index](https://docs.proteanhq.com/dev/reference/stable-surface/#export-index) lists. Constants such as `DLQ_SUFFIX` and helpers such as `parse_dlq_entry` are left out. | Import such a name by name. |
+| **Stream trimming has its own `STREAM_RETENTION` flag** | The `Broker` service skips trimming on a broker without `STREAM_RETENTION`, so an overridden `trim` no longer runs. A broker that declares the flag without subclassing `StreamRetentionPort` raises `ConfigurationError` at `domain.init()`. | Declare `BrokerCapabilities.STREAM_RETENTION`, subclass `StreamRetentionPort` and implement `trim(stream)`. Remove only entries every consumer group has read and acknowledged, and return the count removed. |
+| **`BrokerCapabilities.REPLAY` is removed** | A custom broker that declares `BrokerCapabilities.REPLAY` raises `AttributeError` where it reads the removed flag. | Delete `REPLAY` from the broker's capabilities. Dead-letter replay stays under `DEAD_LETTER_QUEUE` through `dlq_replay()` and `dlq_replay_all()`. |
+| **Broker `_ensure_group()` is now `create_group()`** | A custom adapter that defines `_ensure_group(group_name, stream=None)` no longer matches the `BrokerPort` hook. | Implement `create_group(stream, consumer_group)`. The stream is the first argument, and both arguments are required. |
+| **Broker `_reclaim_idle_pending()` is now `reclaim_idle_pending()`** | A custom adapter that defines `_reclaim_idle_pending()` no longer matches the `BrokerPort` hook `reclaim_idle_pending()`. | Rename the method to `reclaim_idle_pending()` and its `group_name` argument to `consumer_group`. An adapter without pending-message tracking drops the method, because the Port's default returns an empty dict. |
+| **Broker `_cleanup_stale_consumers()` and `_mark_subscription_owned()` lose the underscore** | The framework no longer calls `_cleanup_stale_consumers()` or `_mark_subscription_owned()`, so an adapter override of either one stops running. | Rename the overrides to `remove_stale_consumers(stream, consumer_group, current_consumer)` and `mark_subscription_owned(stream, consumer_group)`. |
+| **Broker `conn_info` is now `config`** | A custom broker adapter that reads `self.conn_info` raises `AttributeError`. | Take `config` in `__init__` in place of `conn_info`, and read the settings from `self.config`. |
+| **Dead letter queue operations move to `DeadLetterQueuePort`** | A broker that declares `BrokerCapabilities.DEAD_LETTER_QUEUE` or `ENTERPRISE_STREAMING` and does not subclass `DeadLetterQueuePort` raises `ConfigurationError` at `domain.init()`. The message names any missing DLQ methods. | Subclass `DeadLetterQueuePort` from `protean.port.broker` and implement `dlq_list`, `dlq_get`, `dlq_replay`, `dlq_replay_all`, `dlq_purge`, `dlq_trim` and `dlq_depth`. A broker without the capability drops its `_dlq_*` methods. |
+| **`BaseBroker` is removed, and broker adapters implement `BrokerPort`** | Importing `BaseBroker` or `OperationState` from `protean.port.broker` raises `ImportError`. `has_capability()`, `has_all_capabilities()` and `has_any_capability()` on a broker raise `AttributeError`. | Test `flag in broker.capabilities` for one flag or all flags of a set, and `broker.capabilities & flags` for any of them. A custom broker subclasses `BrokerPort` and sets `name`, `domain` and `config` in its own `__init__`. |
+| **A custom database adapter receives a set as a sorted list** | A custom database adapter receives the value of a `set[T]` field as a sorted `list` on save, in `update_all()` and as a filter value. An item `-0.0` arrives as `0.0`. | Accept a `list` where the adapter accepted a `set`. Return stored items as a `list` or a `set`. Save again each record the adapter stored as an ordered list. |
+| **The broker conformance suite drops its capability markers** | The `basic_pubsub`, `simple_queuing`, `reliable_messaging`, `ordered_messaging` and `enterprise_streaming` pytest markers are gone. The suite lives in `tests/conformance/broker/`, and each test names the `BrokerCapabilities` flag it needs. | Remove these markers from a custom broker's own tests, and select tests by capability flag. |
+| **The database conformance suite drops its capability markers** | The suite no longer uses the `atomic_transactions`, `raw_queries`, `schema_management`, `native_json` and `native_array` markers. It lives in `tests/conformance/database/`, and a test that needs capability flags names them with `requires` or `requires_any`. | A custom suite that `protean test test-adapter --test-dir` runs keeps its markers, because that path selects tests by marker until its removal in 0.21.0. When you move the suite off `--test-dir`, replace the markers with `requires` or `requires_any` and the capability flags. |```
+````

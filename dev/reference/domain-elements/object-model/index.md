@@ -1,0 +1,173 @@
+# Object Model
+
+Applies to: DDD · CQRS · Event Sourcing
+
+Domain elements in Protean have a common structure and share a few behavioral traits.
+
+## Meta Options
+
+Protean elements have a `meta_` attribute that holds the configuration options specified for the element.
+
+Options are passed as class keywords on the class statement:
+
+```
+from protean import Aggregate, Domain
+from protean.fields import Integer, String
+
+domain = Domain(name="Accounts")
+
+
+class User(Aggregate, stream_category="account"):
+    first_name: String(max_length=50)
+    last_name: String(max_length=50)
+    age: Integer()
+```
+
+```
+In [1]: User.meta_
+Out[1]:
+{'stream_category': 'accounts::account',
+ 'abstract': False,
+ 'aggregate_cluster': User,
+ 'auto_add_id_field': True,
+ 'fact_events': False,
+ 'indexes': (),
+ 'is_event_sourced': False,
+ 'database': 'default',
+ 'schema_name': 'user',
+ 'limit': 100,
+ 'suppress_checks': (),
+ 'reserved': (),
+ 'deprecated': None}
+```
+
+### `abstract`
+
+Every element kind takes the `abstract` class keyword. A class declared with `abstract=True` registers in no domain. Use it as a base that subclasses share. Creating an instance of an abstract aggregate, entity, value object, command, event, projection or process manager raises `NotSupportedError`.
+
+Note
+
+Field orders are preserved in container elements.
+
+## `from_dict`
+
+Every element kind that declares fields has a `from_dict(data)` class method. The method builds a new instance from a plain dict in create mode.
+
+```
+# fragment
+class Address(ValueObject):
+    street: String(required=True)
+    city: String(required=True)
+
+
+class LineItem(Entity, part_of="Order"):
+    sku: String(required=True)
+    quantity: Integer(min_value=1)
+
+
+class Order(Aggregate):
+    customer: String(required=True)
+    shipping_address = ValueObject(Address)
+    items = HasMany(LineItem)
+
+
+order = Order.from_dict(
+    {
+        "customer": "Jane",
+        "shipping_address": {"street": "1 Main St", "city": "Austin"},
+        "items": [{"sku": "A-1", "quantity": 2}],
+    }
+)
+```
+
+### Create mode
+
+`from_dict` builds the instance through the class constructor. Every field check, invariant, generated identity, default and create-time timestamp runs, as it does for `Order(...)`. `from_dict` also sets a field declared `frozen=True`. The method leaves the caller's dict unchanged, nested dicts included.
+
+### Nested dicts
+
+`from_dict` builds a nested dict through the `from_dict` method of the class the field names. This covers a `ValueObject` field, a field annotated with a value object class, a `HasOne` field, each item of a `HasMany` field, each item of a list or set of value objects and each value of a dict of value objects. In the example, `from_dict` builds `shipping_address` as an `Address` and each item as a `LineItem`. `from_dict` passes an object that is already built through unchanged.
+
+### One error for the whole tree
+
+`from_dict` collects the failures of every nested build and of the outer class into one `ValidationError`. Each failure keeps the key the constructor gives it:
+
+```
+# fragment
+Order.from_dict(
+    {
+        "shipping_address": {"street": "1 Main St"},
+        "items": [{"sku": "A-1", "quantity": 0}],
+    }
+)
+```
+
+```
+ValidationError: {
+    'shipping_address.city': ['is required'],
+    'quantity': ['Input should be greater than or equal to 1'],
+    'customer': ['is required']
+}
+```
+
+### Refused input
+
+- **Underscore keys:** A key that starts with an underscore, such as `_version` or `_metadata`, raises `ValidationError` keyed by that key, with the message `is an internal key, and from_dict does not take it`. The rule holds in nested dicts too. An event or command dict from `to_dict()` carries `_metadata`, so `from_dict` refuses it.
+- **`init=False` fields:** A key that names a field declared `init=False` raises `ValidationError` keyed by the field, with the message `` is an `init=False` field, and from_dict does not take it ``. The constructor raises `TypeError` for the same key.
+- **Input that is not a dict:** A list, a string or `None` raises `TypeError` that names the class and the type, for example `Order.from_dict() takes a dict, but received list.`
+
+## Reflection
+
+Protean provides reflection methods to explore container elements. Each of the below methods accept a element or an instance of one.
+
+### `has_fields`
+
+Returns `True` if the element encloses fields.
+
+### `fields`
+
+Return a dictionary of the fields in the element, keyed by field name, both explicitly defined and internally added.
+
+Raises `IncorrectUsageError` if called on non-container elements like Application Services or Command Handlers.
+
+### `declared_fields`
+
+Return a dictionary of the declared fields, keyed by field name. This includes the identity field Protean adds automatically, but leaves out the internal `_version` and `_metadata` fields.
+
+### `data_fields`
+
+Return a dictionary of the data fields in this element, keyed by field name. Does not include metadata.
+
+Raises `IncorrectUsageError` if called on non-container elements like Application Services or Command Handlers.
+
+### `has_association_fields`
+
+Returns `True` if element contains associations.
+
+### `association_fields`
+
+Return a dictionary of the association fields, keyed by field name.
+
+Raises `IncorrectUsageError` if called on non-container elements.
+
+### `id_field`
+
+Return the identity field of this element, or `None` if there is no identity field.
+
+### `has_id_field`
+
+Returns `True` if the element has an identity field.
+
+### `attributes`
+
+Internal. Returns a dictionary of fields that generate a representation of data for external use.
+
+Attributes include simple field representations of complex fields like value objects and associations.
+
+Raises `IncorrectUsageError` if called on non-container elements
+
+### `unique_fields`
+
+Return a dictionary of the fields marked as unique, keyed by attribute name. These are the same keys `attributes` returns, so a field that sets `referenced_as` appears under that name. The identity field is always unique.
+
+Raises `IncorrectUsageError` if called on non-container elements.

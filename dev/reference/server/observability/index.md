@@ -1,0 +1,523 @@
+# Observability
+
+Protean provides built-in observability for the async message processing pipeline. Two components work together to give you real-time visibility into how messages flow through the engine:
+
+- **TraceEmitter**: Lightweight instrumentation embedded in the engine that emits structured trace events as messages are processed.
+- **Protean Observatory**: A standalone monitoring server that subscribes to those trace events and exposes them through a dashboard, SSE stream, REST API, and Prometheus metrics endpoint.
+
+The TraceEmitter writes to two Redis channels:
+
+- **Pub/Sub** (`protean:trace`). Real-time fan-out for live SSE clients. The emitter checks `PUBSUB NUMSUB` and skips publishing when nobody is listening.
+- **Stream** (`protean:traces`), Time-bounded history for the dashboard and REST API. Always writes when persistence is enabled (the default). Old entries are automatically trimmed using Redis `MINID` based on the configured retention period.
+
+## Trace events
+
+The TraceEmitter publishes structured `MessageTrace` events at key points in the message processing pipeline. Each trace event captures:
+
+| Field            | Description                                                                      |
+| ---------------- | -------------------------------------------------------------------------------- |
+| `event`          | Stage identifier (see table below)                                               |
+| `domain`         | Domain name                                                                      |
+| `stream`         | Stream category (e.g. `identity::customer`)                                      |
+| `message_id`     | Domain event or command UUID                                                     |
+| `message_type`   | Class name (e.g. `CustomerRegistered`)                                           |
+| `status`         | `ok`, `error`, or `retry`                                                        |
+| `handler`        | Handler class name (when applicable)                                             |
+| `duration_ms`    | Processing time in milliseconds (handler stages)                                 |
+| `error`          | Error message (failure stages)                                                   |
+| `metadata`       | Extra context dict                                                               |
+| `correlation_id` | Correlation chain identifier (shared by all messages in a business operation)    |
+| `causation_id`   | Parent message identifier (the `headers.id` of the message that caused this one) |
+| `worker_id`      | Subscription instance that processed this message                                |
+| `timestamp`      | ISO 8601 UTC timestamp                                                           |
+
+### Event types
+
+| Event               | Emitted by         | When                                             |
+| ------------------- | ------------------ | ------------------------------------------------ |
+| `handler.started`   | Engine             | Before a handler processes a message             |
+| `handler.completed` | Engine             | After successful handler execution               |
+| `handler.failed`    | Engine             | When a handler raises an exception               |
+| `message.acked`     | StreamSubscription | After a message is acknowledged                  |
+| `message.nacked`    | StreamSubscription | When a message is returned to pending            |
+| `message.dlq`       | StreamSubscription | When a message is moved to the dead letter queue |
+| `outbox.published`  | OutboxProcessor    | After a message is published to the broker       |
+| `outbox.failed`     | OutboxProcessor    | When outbox publishing fails                     |
+
+In the Observatory dashboard, you can group and filter trace events by business operation with the `correlation_id` and `causation_id` fields. For a complete guide on how these IDs propagate through the system, see [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md).
+
+## Trace persistence and retention
+
+By default, the TraceEmitter persists trace events to a Redis Stream (`protean:traces`) for 7 days. This allows the dashboard and REST API to serve historical data even after SSE clients disconnect.
+
+### Configuration
+
+Set `trace_retention_days` in your domain configuration:
+
+```
+# domain.toml
+[observatory]
+trace_retention_days = 7   # Default: 7 days. Set to 0 to disable persistence.
+```
+
+When `trace_retention_days` is set to `0`, persistence is disabled and only real-time Pub/Sub streaming is available. The REST API trace endpoints will return empty results.
+
+Old entries are automatically trimmed using Redis `MINID`-based trimming on every write, so no separate cleanup process is needed.
+
+## Zero-overhead design
+
+The TraceEmitter is designed to add no measurable overhead when nobody is listening and persistence is disabled:
+
+1. **Lazy initialization**: The Redis connection is not established until the first emit call.
+1. **Subscriber check**: Before serializing any trace, the emitter runs `PUBSUB NUMSUB` to check if anyone is subscribed to the trace channel. This result is cached for 2 seconds.
+1. **Short-circuit**: If no Pub/Sub subscribers are found *and* persistence is disabled (`trace_retention_days = 0`), `emit()` returns immediately without constructing or serializing the `MessageTrace`.
+1. **Silent failure**: If Redis is unavailable or publishing fails, the error is logged at DEBUG level and swallowed. Tracing never affects message processing.
+
+When persistence is enabled (the default), the emitter always writes to the Stream. It writes even when no SSE clients are connected. The Pub/Sub broadcast is still conditional on subscriber count.
+
+## Protean Observatory
+
+The Observatory is a standalone FastAPI server that subscribes to trace events and provides multiple monitoring interfaces. It runs on its own port (default 9000), separate from your application.
+
+### Starting the Observatory
+
+```
+# fragment
+from protean.server.observatory import Observatory
+
+# Single domain
+observatory = Observatory(domains=[domain])
+observatory.run(port=9000)
+
+# Multi-domain monitoring
+observatory = Observatory(domains=[identity, catalogue, orders])
+observatory.run(port=9000)
+```
+
+For deployment with uvicorn directly:
+
+```
+from protean import Domain
+
+identity = Domain(name="identity")
+```
+
+```
+catalogue = Domain(name="catalogue")
+```
+
+```
+# fragment
+from protean.server.observatory import create_observatory_app
+
+app = create_observatory_app(domains=[identity, catalogue])
+
+# Then run with: uvicorn my_module:app --host 0.0.0.0 --port 9000
+```
+
+### Endpoints
+
+#### Dashboard: `GET /`
+
+An embedded HTML dashboard that connects to the SSE stream and displays real-time message flow. Open `http://localhost:9000` in your browser.
+
+The dashboard includes a **DLQ tab** alongside Messages, Events, and Errors. The DLQ tab provides a filterable list of failed messages, with buttons to inspect, replay, or purge entries. These are the same operations available through the [`protean dlq`](https://docs.proteanhq.com/dev/reference/cli/data/dlq/index.md) CLI commands and the `/api/dlq/*` REST endpoints documented below.
+
+#### SSE stream: `GET /stream`
+
+Server-Sent Events endpoint for real-time trace streaming. Supports server-side filtering via query parameters:
+
+| Parameter | Description                   | Example                      |
+| --------- | ----------------------------- | ---------------------------- |
+| `domain`  | Filter by domain name         | `?domain=identity`           |
+| `stream`  | Filter by stream category     | `?stream=identity::customer` |
+| `event`   | Filter by event type (glob)   | `?event=handler.*`           |
+| `type`    | Filter by message type (glob) | `?type=Customer*`            |
+
+```
+# Stream all events
+curl -N http://localhost:9000/stream
+
+# Stream only handler failures
+curl -N "http://localhost:9000/stream?event=handler.failed"
+
+# Stream events for a specific domain and stream
+curl -N "http://localhost:9000/stream?domain=identity&stream=identity::customer"
+```
+
+Each SSE message has `event: trace` and a JSON `data` payload matching the `MessageTrace` structure.
+
+#### Health: `GET /api/health`
+
+Infrastructure health check returning broker connectivity, version, memory usage, and throughput:
+
+```
+{
+  "status": "ok",
+  "domains": ["identity", "catalogue"],
+  "infrastructure": {
+    "redis": {
+      "healthy": true,
+      "version": "7.2.4",
+      "connected_clients": 5,
+      "memory": "2.50M",
+      "uptime_seconds": 86400,
+      "ops_per_sec": 142
+    }
+  }
+}
+```
+
+#### Outbox: `GET /api/outbox`
+
+Outbox message counts per domain, broken down by status:
+
+```
+{
+  "identity": {
+    "status": "ok",
+    "counts": {"PENDING": 3, "PUBLISHED": 1250, "FAILED": 0}
+  }
+}
+```
+
+#### Streams: `GET /api/streams`
+
+Redis stream lengths, message counts, and consumer group information:
+
+```
+{
+  "message_counts": {"total_messages": 2139, "in_flight": 5},
+  "streams": {"count": 8},
+  "consumer_groups": {"identity::user": [...]}
+}
+```
+
+#### Stats: `GET /api/stats`
+
+Combined outbox and stream statistics for dashboard consumption.
+
+#### Trace history: `GET /api/traces`
+
+Query persisted trace history from the Redis Stream. Returns traces in reverse chronological order (newest first).
+
+| Parameter    | Description                             | Default |
+| ------------ | --------------------------------------- | ------- |
+| `count`      | Number of traces to return (1--1000)    | `200`   |
+| `domain`     | Filter by domain name                   | all     |
+| `stream`     | Filter by stream category               | all     |
+| `event`      | Filter by event type                    | all     |
+| `message_id` | Filter by message ID (lifecycle lookup) | all     |
+
+```
+# Recent 200 traces
+curl http://localhost:9000/api/traces
+
+# Last 50 traces for a specific domain
+curl "http://localhost:9000/api/traces?count=50&domain=identity"
+
+# Trace the lifecycle of a specific message
+curl "http://localhost:9000/api/traces?message_id=abc-123-def"
+```
+
+The `message_id` filter returns all trace events for a single message across its entire lifecycle (handler.started, handler.completed, message.acked, etc.), making it useful for debugging individual message flows.
+
+```
+{
+  "traces": [
+    {
+      "event": "handler.completed",
+      "domain": "identity",
+      "stream": "identity::customer",
+      "message_id": "abc-123",
+      "message_type": "CustomerRegistered",
+      "status": "ok",
+      "handler": "CustomerProjector",
+      "duration_ms": 12.5,
+      "timestamp": "2025-01-15T10:30:00Z",
+      "_stream_id": "1705312200000-0"
+    }
+  ],
+  "count": 1
+}
+```
+
+#### Trace statistics: `GET /api/traces/stats`
+
+Aggregated statistics over a time window, including event type breakdown, error rate, and average handler latency.
+
+| Parameter | Description                                    | Default |
+| --------- | ---------------------------------------------- | ------- |
+| `window`  | Time window: `5m`, `15m`, `1h`, `24h`, or `7d` | `5m`    |
+
+```
+# Stats for the last 5 minutes
+curl http://localhost:9000/api/traces/stats
+
+# Stats for the last 24 hours
+curl "http://localhost:9000/api/traces/stats?window=24h"
+```
+
+```
+{
+  "window": "5m",
+  "counts": {
+    "handler.started": 42,
+    "handler.completed": 40,
+    "handler.failed": 2,
+    "message.acked": 40,
+    "outbox.published": 15
+  },
+  "error_count": 2,
+  "error_rate": 1.44,
+  "avg_latency_ms": 8.75,
+  "total": 139
+}
+```
+
+The `error_rate` is the percentage of trace events that are error types (`handler.failed` or `message.dlq`). The `avg_latency_ms` is calculated from `handler.completed` events only.
+
+#### Subscriptions: `GET /api/subscriptions`
+
+Subscription lag status for all domains. Returns per-subscription lag, pending count, DLQ depth, and summary aggregation. The endpoint queries infrastructure directly, so it works without the engine running.
+
+```
+curl http://localhost:9000/api/subscriptions
+```
+
+```
+{
+  "identity": {
+    "status": "ok",
+    "subscriptions": [
+      {
+        "name": "identity-customer-projector-customer",
+        "handler_name": "CustomerProjector",
+        "subscription_type": "event_store",
+        "stream_category": "customer",
+        "lag": 0,
+        "lag_seconds": 0.0,
+        "pending": 0,
+        "current_position": "42",
+        "head_position": "42",
+        "status": "ok",
+        "consumer_count": 0,
+        "dlq_depth": 0
+      }
+    ],
+    "summary": {
+      "total": 3,
+      "ok": 2,
+      "lagging": 1,
+      "unknown": 0,
+      "total_lag": 5,
+      "total_pending": 3,
+      "total_dlq": 0
+    }
+  }
+}
+```
+
+#### DLQ Messages: `GET /api/dlq`
+
+List dead letter queue messages across all subscriptions. Returns messages sorted by failure time (newest first).
+
+| Parameter      | Description                | Default |
+| -------------- | -------------------------- | ------- |
+| `subscription` | Filter by stream category  | all     |
+| `limit`        | Maximum messages to return | `100`   |
+
+```
+# List all DLQ messages
+curl http://localhost:9000/api/dlq
+
+# Filter by subscription
+curl "http://localhost:9000/api/dlq?subscription=order&limit=50"
+```
+
+```
+{
+  "entries": [
+    {
+      "dlq_id": "1705312200000-0",
+      "original_id": "abc-123",
+      "stream": "order",
+      "consumer_group": "tests.order_handler.OrderEventHandler",
+      "payload": {"type": "OrderPlaced", "data": {"order_id": "123"}},
+      "failure_reason": "ConnectionError: database unavailable",
+      "failed_at": "2025-01-15T10:30:00Z",
+      "retry_count": 3,
+      "dlq_stream": "order:dlq"
+    }
+  ],
+  "total": 1,
+  "subscriptions": ["order", "payment"]
+}
+```
+
+#### DLQ Inspect: `GET /api/dlq/{dlq_id}`
+
+Inspect a single DLQ message with full payload details.
+
+```
+curl http://localhost:9000/api/dlq/1705312200000-0
+```
+
+#### DLQ Replay: `POST /api/dlq/{dlq_id}/replay`
+
+Replay a single DLQ message back to its original stream for reprocessing.
+
+```
+curl -X POST http://localhost:9000/api/dlq/1705312200000-0/replay
+```
+
+```
+{"status": "ok", "replayed": true, "dlq_id": "1705312200000-0"}
+```
+
+#### DLQ Replay All: `POST /api/dlq/replay-all`
+
+Replay all DLQ messages for a subscription. The `subscription` query parameter is required.
+
+```
+curl -X POST "http://localhost:9000/api/dlq/replay-all?subscription=order"
+```
+
+```
+{"status": "ok", "replayed_count": 5, "subscription": "order"}
+```
+
+#### DLQ Purge: `DELETE /api/dlq`
+
+Purge all DLQ messages for a subscription. The `subscription` query parameter is required.
+
+```
+curl -X DELETE "http://localhost:9000/api/dlq?subscription=order"
+```
+
+```
+{"status": "ok", "purged_count": 5, "subscription": "order"}
+```
+
+#### Queue Depth: `GET /api/queue-depth`
+
+Queue depth snapshot for backpressure visualization. Returns outbox pending counts per domain, per-stream XLEN, and per-consumer-group XPENDING.
+
+#### Delete traces: `DELETE /api/traces`
+
+Clear all persisted trace history from the Redis Stream.
+
+```
+curl -X DELETE http://localhost:9000/api/traces
+```
+
+```
+{"status": "ok", "deleted": true}
+```
+
+#### Prometheus metrics: `GET /metrics`
+
+Metrics in Prometheus text exposition format, suitable for scraping by Prometheus, Grafana Agent, or any compatible collector:
+
+```
+# HELP protean_outbox_pending_count Current pending outbox messages
+# TYPE protean_outbox_pending_count gauge
+protean_outbox_pending_count{domain="identity"} 3
+
+# HELP protean_broker_up Broker health (1=up, 0=down)
+# TYPE protean_broker_up gauge
+protean_broker_up 1
+
+# HELP protean_broker_memory_bytes Broker memory usage in bytes
+# TYPE protean_broker_memory_bytes gauge
+protean_broker_memory_bytes 2621440
+
+# HELP protean_stream_messages_total Total messages in streams
+# TYPE protean_stream_messages_total gauge
+protean_stream_messages_total 2139
+
+# HELP protean_stream_pending Pending (in-flight) messages
+# TYPE protean_stream_pending gauge
+protean_stream_pending 5
+
+# HELP protean_projection_staleness_seconds Seconds a projection is behind its source events
+# TYPE protean_projection_staleness_seconds gauge
+protean_projection_staleness_seconds{domain="identity",projection="UserDirectory"} 0
+```
+
+The endpoint emits these gauges unless OpenTelemetry is on and the `opentelemetry-exporter-prometheus` package is installed. In that case it returns the OpenTelemetry metrics, which include most of these gauges but not the stream and per-consumer gauges. The OpenTelemetry exporter also names the broker operations gauge `protean_broker_ops_per_sec_per_second`; see [OpenTelemetry integration](#opentelemetry-integration).
+
+| Metric                                   | Type  | Description                                                                                            |
+| ---------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------ |
+| `protean_outbox_pending_count`           | gauge | Pending outbox messages (per domain)                                                                   |
+| `protean_broker_up`                      | gauge | Broker health (1=up, 0=down)                                                                           |
+| `protean_broker_memory_bytes`            | gauge | Broker memory usage in bytes                                                                           |
+| `protean_broker_connected_clients`       | gauge | Number of connected broker clients                                                                     |
+| `protean_broker_ops_per_sec`             | gauge | Broker operations per second                                                                           |
+| `protean_stream_messages_total`          | gauge | Total messages across all streams                                                                      |
+| `protean_stream_pending`                 | gauge | Pending (in-flight) messages                                                                           |
+| `protean_streams_count`                  | gauge | Number of active streams                                                                               |
+| `protean_consumer_groups_count`          | gauge | Number of consumer groups                                                                              |
+| `protean_subscription_consumer_lag`      | gauge | Messages behind stream head (per subscription)                                                         |
+| `protean_subscription_lag_seconds`       | gauge | Seconds since the last processed position (per event-store subscription); not emitted when unavailable |
+| `protean_subscription_pending_messages`  | gauge | Unacknowledged messages (per subscription)                                                             |
+| `protean_subscription_dlq_depth`         | gauge | Dead letter queue depth (per subscription)                                                             |
+| `protean_subscription_status`            | gauge | Subscription health: 1=ok, 0=not ok                                                                    |
+| `protean_projection_staleness_seconds`   | gauge | Seconds a projection is behind its source events (per projection)                                      |
+| `protean_consumer_pending`               | gauge | Unacknowledged messages (per consumer)                                                                 |
+| `protean_consumer_idle_ms`               | gauge | Idle time in milliseconds (per consumer)                                                               |
+| `protean_db_pool_size`                   | gauge | Database connection pool size                                                                          |
+| `protean_db_pool_checked_out`            | gauge | Checked-out database connections                                                                       |
+| `protean_db_pool_checked_in`             | gauge | Available database connections                                                                         |
+| `protean_db_pool_overflow`               | gauge | Overflow database connections                                                                          |
+| `protean_broker_pool_active_connections` | gauge | Active broker pool connections                                                                         |
+
+### Prometheus scrape configuration
+
+```
+# prometheus.yml
+scrape_configs:
+  - job_name: 'protean'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['localhost:9000']
+```
+
+### CORS configuration
+
+The Observatory enables CORS by default to allow browser-based dashboards. You can customize the allowed origins:
+
+```
+# fragment
+from protean.server.observatory import Observatory
+
+observatory = Observatory(
+    domains=[domain],
+    enable_cors=True,
+    cors_origins=["https://monitoring.example.com"],
+)
+```
+
+## Prerequisites
+
+The observability system requires **Redis** as the message broker. The TraceEmitter uses Redis Pub/Sub (channel `protean:trace`) as the transport between the engine and the Observatory. When you use the `InlineBroker` (the default for development), the TraceEmitter does nothing. It raises no errors and adds no overhead.
+
+The Observatory server requires the `fastapi` and `uvicorn` packages:
+
+```
+pip install fastapi uvicorn
+```
+
+## OpenTelemetry integration
+
+For production APM environments, Protean supports native OpenTelemetry distributed tracing and metrics alongside the Observatory. When OTel is enabled, spans cover every layer of the stack (commands, handlers, UoW, repositories, event store, server, outbox). The `/metrics` endpoint then switches automatically to OTel-powered Prometheus exposition.
+
+See [OpenTelemetry Integration](https://docs.proteanhq.com/dev/guides/server/opentelemetry/index.md) for configuration, span and metric catalogs, APM setup guides, and TraceParent propagation details.
+
+## Next steps
+
+- [OpenTelemetry Integration](https://docs.proteanhq.com/dev/guides/server/opentelemetry/index.md): Distributed tracing, metrics, APM setup, and TraceParent propagation with OpenTelemetry
+- [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/message-tracing/index.md): Correlation and causation IDs for end-to-end traceability across commands and events
+- [Engine Architecture](https://docs.proteanhq.com/dev/concepts/async-processing/engine/index.md): How the engine manages subscriptions and lifecycle
+- [Running the Server](https://docs.proteanhq.com/dev/guides/server/index.md): CLI options, deployment, and monitoring
+- [Subscription Types](https://docs.proteanhq.com/dev/reference/server/subscription-types/index.md): StreamSubscription vs EventStoreSubscription

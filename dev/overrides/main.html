@@ -1,0 +1,56 @@
+{#-
+  Extends material/templates/base.html.
+
+  It sets the page title, adds the web app manifest, writes the Open Graph and
+  Twitter card tags, and fills the banner that Material shows on every docs
+  version other than `latest`. MkDocs renders theme templates without
+  autoescape, so each attribute value is escaped with `e`.
+-#}
+{% extends "base.html" %}
+
+{#- The nav puts index.md inside the "Protean" section, so MkDocs does not
+    mark it as the homepage and Material would title it "Index - Protean". -#}
+{% if page and page.file.src_uri == "index.md" %}
+  {% set pt_title = config.site_name %}
+{% elif page and page.meta.title %}
+  {% set pt_title = page.meta.title ~ " - " ~ config.site_name %}
+{% elif page and page.title %}
+  {% set pt_title = (page.title | striptags) ~ " - " ~ config.site_name %}
+{% else %}
+  {% set pt_title = config.site_name %}
+{% endif %}
+
+{% block htmltitle %}
+  <title>{{ pt_title | e }}</title>
+{% endblock %}
+
+{% block extrahead %}
+  {{ super() }}
+  <link rel="manifest" href="{{ 'manifest.webmanifest' | url }}">
+  {% if page %}
+    {% set pt_description = page.meta.description or config.site_description %}
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ config.site_name | e }}">
+    <meta property="og:title" content="{{ pt_title | e }}">
+    <meta property="og:description" content="{{ pt_description | e }}">
+    <meta property="og:url" content="{{ page.canonical_url | e }}">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="{{ pt_title | e }}">
+    <meta name="twitter:description" content="{{ pt_description | e }}">
+  {% endif %}
+{% endblock %}
+
+{#- `scripts/docs_versions.py prepare` copies this block into the builds of
+    older releases, which predate it. The docs workflow sets `docs_channel`. -#}
+{% block outdated %}
+  {% if config.extra.docs_channel == "dev" %}
+    You are reading the docs for unreleased code on the main branch.
+  {% elif config.extra.docs_channel == "pre" %}
+    You are reading the docs for a release candidate.
+  {% else %}
+    You are reading the docs for an older release.
+  {% endif %}
+  <a href="{{ '../' ~ base_url }}">
+    <strong>Go to the latest release.</strong>
+  </a>
+{% endblock %}

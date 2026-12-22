@@ -1,0 +1,188 @@
+# Elasticsearch
+
+The Elasticsearch provider uses the [DSL module](https://elasticsearch-py.readthedocs.io/en/stable/dsl.html) that ships with the `elasticsearch` client (`elasticsearch.dsl`) for document store operations, making it suitable for search and analytics workloads.
+
+## Overview
+
+Elasticsearch is a document-oriented provider designed for:
+
+- **Full-text search** across domain data
+- **Analytics and aggregation** workloads
+- **Read-optimized views** when combined with projections
+
+Unlike relational providers, Elasticsearch does not support real transactions or raw queries. It is best used for read-heavy workloads where eventual consistency is acceptable, or alongside a relational provider for write operations.
+
+## Installation
+
+```
+pip install "protean[elasticsearch]"
+
+# Or install the client separately
+pip install "elasticsearch>=8.18.0,<9.0.0"
+```
+
+## Configuration
+
+```
+[databases.default]
+provider = "memory"
+
+[databases.search]
+provider = "elasticsearch"
+database_uri = { hosts = ["${ELASTICSEARCH_HOST|http://localhost:9200}"] }
+NAMESPACE_PREFIX = "${PROTEAN_ENV}"
+NAMESPACE_SEPARATOR = "-"
+SETTINGS = { number_of_shards = 3 }
+```
+
+Aggregates declared with `database="search"` are stored in Elasticsearch. `${ELASTICSEARCH_HOST|...}` reads the host from the `ELASTICSEARCH_HOST` environment variable, and uses the value after `|` when it is not set.
+
+The provider reads `NAMESPACE_PREFIX`, `NAMESPACE_SEPARATOR` and `SETTINGS` in upper case only. In lower case they are ignored.
+
+### Configuration Options
+
+| Option                | Default  | Description                                                                                                                                                                                                                                   |
+| --------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `provider`            | Required | Must be `"elasticsearch"` for Elasticsearch                                                                                                                                                                                                   |
+| `database_uri`        | Required | A table with a `hosts` list. Each host is a `scheme://host:port` URL. A host without a scheme gets `http`, or `https` when `USE_SSL` is true. A host without a port gets port 9200, except an `https://` URL, which the client gives port 443 |
+| `NAMESPACE_PREFIX`    | `None`   | Prefix for index names (e.g. `prod` → `prod_person`)                                                                                                                                                                                          |
+| `NAMESPACE_SEPARATOR` | `"_"`    | Character joining prefix and index name                                                                                                                                                                                                       |
+| `SETTINGS`            | `None`   | Index settings passed as-is to Elasticsearch                                                                                                                                                                                                  |
+
+### Namespace Prefixing
+
+Index names are derived from aggregate class names. When `NAMESPACE_PREFIX` is set, it is prepended to every index name:
+
+| Prefix | Separator     | Aggregate | Index Name    |
+| ------ | ------------- | --------- | ------------- |
+| `prod` | `_` (default) | `Person`  | `prod_person` |
+| `prod` | `-`           | `Person`  | `prod-person` |
+| (none) | —             | `Person`  | `person`      |
+
+The prefix also applies to a `schema_name` set on a database model. A model with `schema_name="customer_index"` under the prefix `prod` reads and writes the index `prod_customer_index`. An `ElasticsearchModel` that declares an inner `Index` class with a `name` keeps that name as given, with no prefix.
+
+Using `NAMESPACE_PREFIX = "${PROTEAN_ENV}"` lets you share a single Elasticsearch cluster across environments by giving each environment a distinct prefix.
+
+## Capabilities
+
+The Elasticsearch provider supports the following capabilities:
+
+- **CRUD**: Create, Read, Update, Delete single records
+- **FILTER**: Query/filter records with lookup criteria
+- **BULK_OPERATIONS**: `update_all()`, `delete_all()`
+- **ORDERING**: Server-side ordering of results
+- **SCHEMA_MANAGEMENT**: Create/drop indices
+- **OPTIMISTIC_LOCKING**: Version-based concurrency control
+- **TRANSACTIONS**: No transaction support (session has no-op commit/rollback)
+- **SIMULATED_TRANSACTIONS**: Not applicable
+- **RAW_QUERIES**: Not supported
+- **CONNECTION_POOLING**: Managed by the `elasticsearch` client internally
+- **SCHEMA_MIGRATIONS**: Index changes are not versioned
+- **NATIVE_JSON**: Elasticsearch stores JSON natively, but this flag refers to SQL-style JSON columns
+- **NATIVE_ARRAY**: No SQL-style array columns
+- **BOUNDED_DELETE**: Deletes up to `limit` rows in one operation, without a separate read of their ids
+- **NATIVE_CLAIM**: Claims rows in one statement
+- **FILTERED_CLAIM_CANDIDATES**: Leaves held rows out of a claim's candidates
+- **INSERT_IF_ABSENT**: Writes a row only when no other row holds its unique key, in one atomic step. Without it, `save_if_absent` checks the key and then saves, and Elasticsearch keeps both rows when two writers pass the check together.
+
+## Indexes
+
+Elasticsearch does not use relational indexes, so portable [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) declarations are not translated into DDL here. Configure search behavior through the Elasticsearch field mapping (below) instead. Index declarations on an aggregate remain valid (they are honored by SQL providers); they are not applied by this adapter.
+
+## Field Mapping
+
+Protean auto-generates an explicit Elasticsearch mapping for every aggregate. Each Protean field type is mapped to an appropriate `elasticsearch.dsl` field type:
+
+| Protean Field                                                             | ES Mapping Type                                    | Notes                                                                 |
+| ------------------------------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------- |
+| `String`, `Text` or annotated `str` with `max_length` up to 8191          | `keyword`                                          | Exact match, sortable, aggregatable                                   |
+| `String`, `Text` or annotated `str` with no `max_length` or one over 8191 | `text` with a `wildcard` sub-field named `keyword` | Holds a value of any length. A field with `choices` maps to `keyword` |
+| `Identifier` / `Auto`                                                     | `keyword`                                          | Identity fields                                                       |
+| An Enum whose values are all `str`                                        | `keyword`                                          | Holds the member's value, with no `max_length`                        |
+| An Enum whose values are all `int`                                        | `integer`                                          | Holds the member's value                                              |
+| `uuid.UUID`                                                               | `keyword`                                          | Holds the lowercase hyphenated text                                   |
+| `Integer`                                                                 | `integer`                                          |                                                                       |
+| `Float`                                                                   | `float`                                            |                                                                       |
+| `Boolean`                                                                 | `boolean`                                          |                                                                       |
+| `DateTime`                                                                | `date`                                             |                                                                       |
+| `Date`                                                                    | `date`                                             |                                                                       |
+| annotated `datetime.time`                                                 | `keyword`                                          | Holds the ISO 8601 text, such as `09:30:00`                           |
+| annotated `datetime.timedelta`                                            | `long`                                             | Holds the whole number of microseconds                                |
+| `Dict`                                                                    | *(dynamic)*                                        | Uses ES dynamic mapping                                               |
+| `List`                                                                    | *(dynamic)*                                        | Uses ES dynamic mapping                                               |
+| annotated `set[T]`                                                        | *(dynamic)*                                        | Holds the set as a list                                               |
+| `ValueObjectList`                                                         | `nested`                                           | Nested objects                                                        |
+
+A string field with a `max_length` of 8191 or less maps to `keyword`. It supports exact matching, sorting and aggregations. Elasticsearch refuses a `keyword` value over 32766 bytes, and 8191 characters is the longest string that always fits in UTF-8.
+
+A string field with no `max_length`, or a `max_length` over 8191, maps to `text` with a `wildcard` sub-field named `keyword`. This covers `Text()`, `String(max_length=None)` and an annotated `str` with no `max_length`. The `wildcard` sub-field holds a value of any length. Every lookup on the field reads the sub-field, except `isnull`. An `order_by` on the field sorts by the sub-field, in code point order, as `keyword` does. Identifier fields always map to `keyword`. A string field with `choices`, such as `Status` or `Text(choices=...)`, also maps to `keyword`.
+
+Existing indexes
+
+An index that already maps such a field as `keyword` keeps that mapping. Elasticsearch cannot change a field's type in place. Drop and recreate the index, then reindex the data, to get the `text` mapping.
+
+Until then, every lookup on such a field except `isnull` reads `<field>.keyword`, which the old index lacks. These lookups return no rows and raise no error. A `filter` that sorts on the field drops the sort. `delete_top` with the field as its sort key raises `DatabaseError`.
+
+If you need full-text search with analyzers, define a custom Elasticsearch Model (see below).
+
+## Custom Elasticsearch Model
+
+Declare a custom model as a subclass of `DatabaseModel` when you need ES-specific field tuning (analyzers, multi-fields, normalizers, etc.). User-defined fields take precedence; unmapped attributes are filled in automatically from the aggregate. This example needs a running Elasticsearch server:
+
+```
+# fragment
+import os
+
+from elasticsearch import dsl
+
+from protean import Aggregate, DatabaseModel, Domain
+from protean.fields import String
+
+domain = Domain(name="Articles")
+domain.config["databases"]["default"] = {
+    "provider": "elasticsearch",
+    "database_uri": {
+        "hosts": [os.environ.get("ELASTICSEARCH_HOST", "http://localhost:9200")]
+    },
+}
+
+
+class Article(Aggregate):
+    title: String()
+    body: String()
+    category: String()
+
+
+class ArticleModel(DatabaseModel, part_of=Article, schema_name="articles"):
+    # Full-text search with .keyword subfield for exact match
+    title = dsl.Text(analyzer="standard", fields={"keyword": dsl.Keyword()})
+    # Full-text search only
+    body = dsl.Text(analyzer="english")
+    # category is not listed: auto-mapped as Keyword from the aggregate
+
+
+domain.init()
+```
+
+The index is named `articles`, from the database model's `schema_name` option. `title` and `body` are mapped as `text`, and `category` as `keyword`.
+
+Note
+
+Index settings come from the `SETTINGS` configuration option. For a custom model written as a plain class, as above, Protean builds the model's `Index` inner class itself, so `settings` declared on that class are not used. A custom model that already subclasses Protean's `ElasticsearchModel` keeps its own `Index` class.
+
+Note
+
+When a custom model written as a plain class defines a `Text` field, every lookup on it except `isnull` reads its `.keyword` sub-field, and so does an `order_by` on it. Give each such field a `keyword` sub-field, as `fields={"keyword": Keyword()}` does. On a `Text` field without one, these lookups match nothing. A `filter` drops the sort, and `delete_top` raises `DatabaseError`. A custom model that subclasses `ElasticsearchModel` reads each field itself.
+
+## Limitations
+
+- **No Real Transactions**: Elasticsearch does not support ACID transactions. The session object provides no-op `commit()` and `rollback()` methods. Data is indexed immediately on write.
+- **Eventual Consistency**: Newly indexed documents may not be immediately searchable. Elasticsearch refreshes indices periodically (default: 1 second).
+- **No Raw Queries**: The `raw()` method is not supported. Use the Elasticsearch DSL directly if you need advanced query features.
+- **Requires Running Service**: Elasticsearch must be installed and running. Use `make up` to start Protean's Docker-based development services.
+
+## Related pages
+
+- Learn about [database capabilities](https://docs.proteanhq.com/dev/reference/adapters/database/#database-capabilities) in detail
+- Explore [PostgreSQL](https://docs.proteanhq.com/dev/reference/adapters/database/postgresql/index.md) for transactional workloads
+- Understand the [ports and adapters architecture](https://docs.proteanhq.com/dev/concepts/ports-and-adapters/index.md)

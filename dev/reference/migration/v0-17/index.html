@@ -1,0 +1,7528 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+      
+      
+      
+        <link rel="canonical" href="https://docs.proteanhq.com/dev/reference/migration/v0-17/">
+      
+      
+        <link rel="prev" href="../v0-18/">
+      
+      
+        <link rel="next" href="../v0-16/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/protean-favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+  <title>Migrating to 0.17 - Protean</title>
+
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        
+        <link rel="stylesheet" href="../../../assets/external/fonts.googleapis.com/css.e9cc3c37.css">
+        <style>:root{--md-text-font:"Hanken Grotesk";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <link rel="manifest" href="../../../manifest.webmanifest">
+  
+    
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Protean">
+    <meta property="og:title" content="Migrating to 0.17 - Protean">
+    <meta property="og:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+    <meta property="og:url" content="https://docs.proteanhq.com/dev/reference/migration/v0-17/">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Migrating to 0.17 - Protean">
+    <meta name="twitter:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
+  
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="deep-orange">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#migrating-to-017" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+  
+    You are reading the docs for unreleased code on the main branch.
+  
+  <a href="../../../..">
+    <strong>Go to the latest release.</strong>
+  </a>
+
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../../.."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="Protean" class="md-header__button md-logo" aria-label="Protean" data-md-component="logo">
+      <img src="../../../assets/protean-mark-light.svg" alt="logo" class="pt-logo pt-logo--light">
+<img src="../../../assets/protean-mark-dark.svg" alt="logo" class="pt-logo pt-logo--dark">
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Protean
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Migrating to 0.17
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="deep-orange"  aria-label="Switch to dark"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="deep-orange"  aria-label="Switch to light"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/proteanhq/protean" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    proteanhq/protean
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../.." class="md-tabs__link">
+          
+  
+  
+    
+  
+  Protean
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../guides/getting-started/installation/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../guides/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../concepts/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Concepts
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../patterns/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Patterns & Recipes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../api/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  API
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../../glossary/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Glossary
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../community/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Community
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="Protean" class="md-nav__button md-logo" aria-label="Protean" data-md-component="logo">
+      <img src="../../../assets/protean-mark-light.svg" alt="logo" class="pt-logo pt-logo--light">
+<img src="../../../assets/protean-mark-dark.svg" alt="logo" class="pt-logo pt-logo--dark">
+    </a>
+    Protean
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/proteanhq/protean" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    proteanhq/protean
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../.." class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protean
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../guides/getting-started/installation/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../guides/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../applicability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Applicability Charter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guarantees/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guarantees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../versioning-policy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Versioning Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../stable-surface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stable Surface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security Considerations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../domain-elements/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domain Elements
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_7" id="__nav_4_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Domain Elements
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../domain-elements/domain-constructor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domain Constructor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../domain-elements/element-bases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Element Bases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../domain-elements/object-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Object Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../domain-elements/identity/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Identity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../domain-elements/indexes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Indexes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../fields/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fields
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_8" id="__nav_4_8_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Fields
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../fields/defining-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Defining fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../fields/simple-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Simple Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../fields/custom-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Custom Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../fields/container-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Container Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../fields/association-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Association Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../fields/arguments/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Common Arguments
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../configuration/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Configuration
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../logging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_11" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../cli/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_11" id="__nav_4_11_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    CLI
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../cli/conventions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Conventions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../cli/check/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    protean check
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../cli/verify/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    protean verify
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../cli/upgrade/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    protean upgrade
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../cli/project/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../cli/runtime/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Runtime
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../cli/ir/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IR
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../cli/schema/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Schema
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../cli/data/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_12" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_12" id="__nav_4_12_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fitness Functions
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_12">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Fitness Functions
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../fitness-functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fitness Function Catalog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_13" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_13" id="__nav_4_13_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Init & Runtime Diagnostics
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_13_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_13">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Init & Runtime Diagnostics
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../init-diagnostics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Diagnostics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_14" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../server/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_14" id="__nav_4_14_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_14">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Server
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server/subscription-types/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Subscription Types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server/sequential-by/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sequential by Partition Key
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Subscription Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server/supervisor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multi-Worker Mode
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server/observability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../server/hardening/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server Hardening Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_15" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../adapters/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adapters
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_15" id="__nav_4_15_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_15_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_15">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Adapters
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../adapters/database/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Database
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../adapters/broker/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Brokers
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../adapters/cache/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Caches
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../adapters/eventstore/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Stores
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_16" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../type-checking/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Type Checking
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_16_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_16">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Type Checking
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_17" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../testing/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_17" id="__nav_4_17_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_17_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_17">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Testing
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/pytest-plugin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pytest Plugin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/conformance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adapter Conformance Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_18" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../compatibility/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compatibility
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_18_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_18">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Compatibility
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_19" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_19" id="__nav_4_19_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_19_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_19">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Migration
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../v0-19/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.19
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../v0-18/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.18
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.17
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.17
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-unit-of-work-is-a-real-transaction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Unit of Work is a real transaction
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Unit of Work is a real transaction">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-you-are-gaining" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What you are gaining
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#change-1-a-nested-unit-of-work-joins-the-outer-transaction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Change 1: a nested Unit of Work joins the outer transaction
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#change-2-external-io-inside-a-unit-of-work-now-holds-locks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Change 2: external I/O inside a Unit of Work now holds locks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-to-find-both-in-your-codebase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How to find both in your codebase
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#two-things-to-size-before-you-upgrade" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two things to size before you upgrade
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#event_sourced-replaces-is_event_sourced" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        event_sourced replaces is_event_sourced
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#is_fact_event-is-now-framework-internal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        is_fact_event is now framework-internal
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#email-subsystem-deprecation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Email subsystem deprecation
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Email subsystem deprecation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-to-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What to do
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#identity_type-uuid-yields-a-string" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        identity_type = "uuid" yields a string
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-that-used-to-fit-may-now-be-rejected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data that used to fit may now be rejected
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#streams-are-trimmed-by-default-and-trimming-can-drop-unread-messages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Streams are trimmed by default, and trimming can drop unread messages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-failing-handler-now-pauses-itself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A failing handler now pauses itself
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#readyz-reports-an-object-where-it-reported-a-number" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        /readyz reports an object where it reported a number
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#update-now-goes-through-the-same-path-as-save" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        update() now goes through the same path as save()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#config-that-was-silently-ignored-now-stops-start-up" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Config that was silently ignored now stops start-up
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Config that was silently ignored now stops start-up">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-is-affected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who is affected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-to-do_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What to do
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#also-newly-rejected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Also newly rejected
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#errors-you-may-start-seeing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors you may start seeing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean-check-reports-more-so-ci-may-go-red" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        protean check reports more, so CI may go red
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cacheget_ttl-returns-seconds-on-redis-not-milliseconds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        cache.get_ttl() returns seconds on Redis, not milliseconds
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="cache.get_ttl() returns seconds on Redis, not milliseconds">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-is-affected_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who is affected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#why-it-was-not-deprecated-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why it was not deprecated first
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#application-services-accept-constructor-arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Application services accept constructor arguments
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-failing-handler-method-no-longer-stops-its-siblings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A failing handler method no longer stops its siblings
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="A failing handler method no longer stops its siblings">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-is-affected_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who is affected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-surfaces-to-the-caller" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What surfaces to the caller
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#two-failures-are-not-collected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two failures are not collected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-this-does-not-cover" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What this does not cover
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#redelivery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Redelivery
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#why-it-was-not-put-behind-a-flag" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why it was not put behind a flag
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sibling-handler-classes-are-independent-in-failure-under-synchronous-dispatch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sibling handler classes are independent in failure under synchronous dispatch
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Sibling handler classes are independent in failure under synchronous dispatch">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-is-affected_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who is affected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-surfaces-to-the-caller_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What surfaces to the caller
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-this-does-not-cover_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What this does not cover
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#smaller-changes-worth-knowing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Smaller changes worth knowing
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../v0-16/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.16
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../v0-15/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrating to 0.15
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_20" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../adr/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture Decisions
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_20" id="__nav_4_20_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_20_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_20">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture Decisions
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0000-guiding-principles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0000 · Guiding principles
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0001-monotonic-integer-event-versioning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0001 · Integer event versioning
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0002-event-publication-visibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0002 · Event publication visibility
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0003-one-ir-document-per-bounded-context/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0003 · One IR per bounded context
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0004-release-workflow-and-breaking-change-policy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0004 · Release & breaking-change policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0005-ir-first-schema-generation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0005 · IR-first schema generation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0006-standard-json-schema-with-x-extensions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0006 · JSON Schema + x-protean
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0007-domain-scoped-opentelemetry-providers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007 · Domain-scoped OTel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0008-centralized-telemetry-gateway-and-traceparent-bridging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0008 · Telemetry gateway
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0009-concurrent-event-processing-strategy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0009 · Concurrent processing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0010-logging-overhaul-and-wide-event-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0010 · Wide-event logging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0011-engine-shutdown-and-resource-lifecycle-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0011 · Engine shutdown contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0012-health-check-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0012 · Health checks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0013-optimistic-concurrency-and-claim-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0013 · Find-and-claim contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0014-aggregate-metadata-decorator-params-over-meta-class/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0014 · Metadata via decorator params
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0015-event-store-append-as-durable-anchor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0015 · Append as durable anchor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0016-breadth-first-synchronous-event-dispatch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0016 · Breadth-first dispatch
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0017-consume-side-idempotency-for-projectors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0017 · Consume-side idempotency
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0018-type-safety-strategy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0018 · Type-safety strategy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0019-check-engine-determinism-boundary-and-behavioral-substrate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0019 · Determinism boundary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0020-dependency-floor-policy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0020 · Dependency floor policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0021-uuid-identity-is-a-string-in-python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0021 · UUID identity is a string
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0022-pre-persist-aggregate-enricher/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0022 · Pre-persist enricher
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0023-query-api-conformance-contract-and-capability-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0023 · Query API conformance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0024-event-store-read-position-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0024 · Read-position contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0025-all-subscription-gap-safety/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0025 · Gap-safe $all checkpointing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0026-max-length-bounds-the-sanitized-value/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0026 · Sanitized value bounds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0027-unit-of-work-is-a-real-transaction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0027 · UoW is a real transaction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0028-partition-per-key-sequential-processing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0028 · Partition-key sequencing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0029-runtime-dependency-boundary-and-extras/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0029 · Dependency boundary & extras
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0030-canonical-project-layout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0030 · Canonical project layout
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0031-handlers-persist-or-call-out/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0031 · Persist or call out
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0032-annotation-file-for-the-event-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0032 · Event-model annotation file
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0033-change-plan-versioned-structural-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0033 · ChangePlan contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0034-project-manifest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0034 · Project manifest
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0035-generation-gap-seam/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0035 · Generation-gap seam
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0036-configurable-graceful-drain-window/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0036 · Graceful drain window
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0037-idempotent-file-projection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0037 · Idempotent managed files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0038-canonical-field-style-for-mypy-strict/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0038 · Field style for mypy-strict
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0039-dx-pack-ships-as-package-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0039 · DX pack as package data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0040-schema-evolution-ladder/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0040 · Schema-evolution ladder
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0041-textual-event-model-grammar-over-ir/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0041 · Event-model grammar over IR
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0042-subscription-owns-retry-and-dead-lettering/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0042 · Subscription owns retry and dead-lettering
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0043-typed-query-dispatch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0043 · Typed query dispatch
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0044-custom-field-extension-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0044 · Custom-field extension contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0045-handle-only-the-errors-you-expect/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0045 · Handle only the errors you expect
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0046-one-aggregate-instance-per-unit-of-work/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0046 · One aggregate instance per Unit of Work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0047-mypy-plugin-subclasses-decorated-elements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0047 · Decorated elements subclass their base under mypy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0048-sql-event-store/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0048 · SQL event store for SQLite and PostgreSQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0049-adapter-ports-as-protocols/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0049 · Adapter ports as Protocols with framework services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0050-annotation-states-the-type-field-states-the-rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0050 · The annotation states the type, field() the rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0051-declare-an-element-with-a-class-statement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0051 · Declare an element with a class statement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0052-track-in-place-changes-to-list-and-dict-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0052 · Track in-place changes to list and dict fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_21" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_21" id="__nav_4_21_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_21_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_21">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Troubleshooting
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../concepts/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../patterns/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patterns & Recipes
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../api/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../glossary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Glossary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../../community/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Community
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-unit-of-work-is-a-real-transaction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Unit of Work is a real transaction
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Unit of Work is a real transaction">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-you-are-gaining" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What you are gaining
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#change-1-a-nested-unit-of-work-joins-the-outer-transaction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Change 1: a nested Unit of Work joins the outer transaction
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#change-2-external-io-inside-a-unit-of-work-now-holds-locks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Change 2: external I/O inside a Unit of Work now holds locks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-to-find-both-in-your-codebase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How to find both in your codebase
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#two-things-to-size-before-you-upgrade" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two things to size before you upgrade
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#event_sourced-replaces-is_event_sourced" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        event_sourced replaces is_event_sourced
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#is_fact_event-is-now-framework-internal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        is_fact_event is now framework-internal
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#email-subsystem-deprecation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Email subsystem deprecation
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Email subsystem deprecation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-to-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What to do
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#identity_type-uuid-yields-a-string" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        identity_type = "uuid" yields a string
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-that-used-to-fit-may-now-be-rejected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data that used to fit may now be rejected
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#streams-are-trimmed-by-default-and-trimming-can-drop-unread-messages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Streams are trimmed by default, and trimming can drop unread messages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-failing-handler-now-pauses-itself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A failing handler now pauses itself
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#readyz-reports-an-object-where-it-reported-a-number" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        /readyz reports an object where it reported a number
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#update-now-goes-through-the-same-path-as-save" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        update() now goes through the same path as save()
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#config-that-was-silently-ignored-now-stops-start-up" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Config that was silently ignored now stops start-up
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Config that was silently ignored now stops start-up">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-is-affected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who is affected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-to-do_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What to do
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#also-newly-rejected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Also newly rejected
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#errors-you-may-start-seeing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors you may start seeing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protean-check-reports-more-so-ci-may-go-red" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        protean check reports more, so CI may go red
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cacheget_ttl-returns-seconds-on-redis-not-milliseconds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        cache.get_ttl() returns seconds on Redis, not milliseconds
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="cache.get_ttl() returns seconds on Redis, not milliseconds">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-is-affected_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who is affected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#why-it-was-not-deprecated-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why it was not deprecated first
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#application-services-accept-constructor-arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Application services accept constructor arguments
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-failing-handler-method-no-longer-stops-its-siblings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A failing handler method no longer stops its siblings
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="A failing handler method no longer stops its siblings">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-is-affected_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who is affected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-surfaces-to-the-caller" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What surfaces to the caller
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#two-failures-are-not-collected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two failures are not collected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-this-does-not-cover" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What this does not cover
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#redelivery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Redelivery
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#why-it-was-not-put-behind-a-flag" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why it was not put behind a flag
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sibling-handler-classes-are-independent-in-failure-under-synchronous-dispatch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sibling handler classes are independent in failure under synchronous dispatch
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Sibling handler classes are independent in failure under synchronous dispatch">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-is-affected_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who is affected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-surfaces-to-the-caller_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What surfaces to the caller
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-this-does-not-cover_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What this does not cover
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#smaller-changes-worth-knowing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Smaller changes worth knowing
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+      
+        
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="../../" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    Reference
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="../" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    Migration
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="migrating-to-017">Migrating to 0.17</h1>
+<div class="admonition abstract">
+<p class="admonition-title">From 0.16 to 0.17</p>
+</div>
+<p>Protean 0.17 makes the Unit of Work a real database transaction, begins
+consolidating the 1.0 public API surface, and retires the built-in email
+subsystem. <strong>The transaction change is the one to read before upgrading:</strong> it
+changes behaviour in code you did not touch. Renamed <strong>public</strong> options are drop-in: the deprecated
+spelling keeps working (behind a warning) through the transition window. One
+<strong>framework-internal</strong> option that was never part of the public API is removed
+outright, with no transition window. The email subsystem keeps working too, now
+behind a deprecation warning, and is scheduled for removal in v1.0.0.</p>
+<div class="admonition note">
+<p class="admonition-title">Removal versions changed in 0.18</p>
+<p>0.18 moved the removal of the email subsystem and the <code>is_event_sourced</code>
+alias to 0.19.0 and changed the warning class to
+<code>RemovedInProtean019Warning</code>. See
+<a href="../v0-18/#deprecations-that-named-100-now-name-0190-or-0200">Deprecations that named 1.0.0 now name 0.19.0 or 0.20.0</a>.</p>
+</div>
+<p><strong>On this page:</strong></p>
+<ul>
+<li><a href="#the-unit-of-work-is-a-real-transaction">The Unit of Work is a real transaction</a>: <strong>read this first</strong>, nested blocks and external I/O behave differently</li>
+<li><a href="#event_sourced-replaces-is_event_sourced"><code>event_sourced</code> replaces <code>is_event_sourced</code></a>: canonical boolean option spelling</li>
+<li><a href="#is_fact_event-is-now-framework-internal"><code>is_fact_event</code> is now framework-internal</a>: it can no longer be passed as an option</li>
+<li><a href="#email-subsystem-deprecation">Email subsystem deprecation</a>: the email subsystem is deprecated in favor of application-level notification</li>
+<li><a href="#identity_type-uuid-yields-a-string"><code>identity_type = "uuid"</code> yields a string</a>: uuid identities are now UUID strings, not native <code>uuid.UUID</code> objects</li>
+<li><a href="#data-that-used-to-fit-may-now-be-rejected">Data that used to fit may now be rejected</a>: length bounds are checked after sanitization</li>
+<li><a href="#streams-are-trimmed-by-default-and-trimming-can-drop-unread-messages">Streams are trimmed by default</a>: profiles set <code>retention_maxlen</code>, and a single-consumer stream can lose unread entries</li>
+<li><a href="#a-failing-handler-now-pauses-itself">A failing handler now pauses itself</a>: the circuit breaker is on by default</li>
+<li><a href="#readyz-reports-an-object-where-it-reported-a-number"><code>/readyz</code> reports an object where it reported a number</a>: response-shape break</li>
+<li><a href="#update-now-goes-through-the-same-path-as-save"><code>update()</code> now goes through the same path as <code>save()</code></a>: timestamps, enrichers and OCC</li>
+<li><a href="#errors-you-may-start-seeing">Errors you may start seeing</a>: fixes that turned silent misbehaviour into exceptions</li>
+<li><a href="#protean-check-reports-more-so-ci-may-go-red"><code>protean check</code> reports more</a>: CI can fail on unchanged code</li>
+<li><a href="#a-failing-handler-method-no-longer-stops-its-siblings">A failing handler method no longer stops its siblings</a>: every <code>@handle</code> method for an event now runs (0.17.1)</li>
+<li><a href="#sibling-handler-classes-are-independent-in-failure-under-synchronous-dispatch">Sibling handler classes are independent in failure under synchronous dispatch</a>: every handler class for an event now runs under <code>event_processing = "sync"</code> (0.17.1)</li>
+<li><a href="#smaller-changes-worth-knowing">Smaller changes worth knowing</a></li>
+</ul>
+<hr />
+<h2 id="the-unit-of-work-is-a-real-transaction">The Unit of Work is a real transaction</h2>
+<p>On the PostgreSQL and MSSQL adapters, Protean 0.17 maps a Unit of Work onto one
+real database transaction. Before 0.17, the engine ran in <code>AUTOCOMMIT</code> and the
+UoW buffered writes in memory until commit. See
+<a href="https://github.com/proteanhq/protean/blob/main/docs/adr/0027-unit-of-work-is-a-real-transaction.md">ADR-0027</a>
+for the measurements behind the decision.</p>
+<p><strong>This section is longer than the others on purpose.</strong> The change is a
+correctness fix. Most codebases work better after it with no change on your
+part. But two code shapes that were harmless before are now harmful. Your code
+does not change, so neither shape shows up in a diff. You have to go looking.</p>
+<h3 id="what-you-are-gaining">What you are gaining</h3>
+<p>Read this list first, because it shows that the work below adapts your code to
+fixes for real defects in 0.16 and does not work around a regression in 0.17.
+Before 0.17, on PostgreSQL and MSSQL:</p>
+<ul>
+<li><strong>A rollback could leave a corrupted aggregate.</strong> Saving an aggregate with
+  child entities forced a mid-UoW flush. Under <code>AUTOCOMMIT</code> that flush committed
+  the parent row durably while the children were still pending, so a later
+  rollback left an orphaned parent with none of its children.</li>
+<li><strong>The transactional outbox was not atomic.</strong> A UoW writing to two tables where
+  the second write failed left the first durably committed. A domain write and
+  its outbox message could split, which is the exact failure the outbox pattern
+  exists to prevent.</li>
+<li><strong>Reads inside a UoW did not see the UoW's own writes.</strong> A <code>filter</code>, <code>count</code>
+  or <code>exists</code> never flushed pending changes, so it returned stale results and
+  in-UoW uniqueness checks read committed state.</li>
+</ul>
+<p>All three are fixed by the same change. The Memory and SQLite adapters already
+ran a Unit of Work as one transaction, so 0.17 brings PostgreSQL and MSSQL into
+line with them.</p>
+<h3 id="change-1-a-nested-unit-of-work-joins-the-outer-transaction">Change 1: a nested Unit of Work joins the outer transaction</h3>
+<p>A <code>UnitOfWork</code> opened while another is already active on the same context no
+longer runs independently. It joins the outermost transaction, and <strong>there are
+no savepoints</strong>, so a rollback anywhere inside dooms the whole transaction.</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="n">order</span><span class="p">,</span> <span class="n">entry</span><span class="p">):</span>
+    <span class="k">with</span> <span class="n">UnitOfWork</span><span class="p">():</span>
+        <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">with</span> <span class="n">UnitOfWork</span><span class="p">():</span>  <span class="c1"># joins the outer transaction</span>
+                <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Audit</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
+                <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"audit failed"</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">RuntimeError</span><span class="p">:</span>
+            <span class="k">pass</span>  <span class="c1"># the exception is handled...</span>
+
+        <span class="c1"># ...but on 0.17 the outer transaction is already doomed, and the</span>
+        <span class="c1"># order is not saved either. On 0.16 the order was saved. From 0.18.1</span>
+        <span class="c1"># the outer block also raises the RuntimeError when it ends.</span>
+</code></pre></div>
+<p>The shape to look for is a nested block whose failure you deliberately swallow
+so the outer work survives. That no longer works.</p>
+<p>Nesting is otherwise safe, and in one way safer than before: previously a nested
+UoW shared the outer session, so an inner <em>commit</em> durably persisted the outer's
+pending writes. Only the outermost UoW commits now.</p>
+<p><strong>This is most likely to bite you indirectly</strong>, where a handler opens a UoW and
+calls a service method that opens its own. Neither function looks nested on its
+own.</p>
+<h3 id="change-2-external-io-inside-a-unit-of-work-now-holds-locks">Change 2: external I/O inside a Unit of Work now holds locks</h3>
+<p>A real transaction holds its row locks and its pooled connection for as long as
+the block runs. Under <code>AUTOCOMMIT</code> no transaction was open between flushes, so an
+HTTP call inside a UoW cost only wall-clock time. Now it holds database locks for
+the duration of that call, and a pooled connection with it.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Costly on 0.17: locks and a connection are held for the whole HTTP call.</span>
+<span class="k">with</span> <span class="n">UnitOfWork</span><span class="p">():</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order_id</span><span class="p">)</span>
+    <span class="n">order</span><span class="o">.</span><span class="n">confirm</span><span class="p">()</span>
+    <span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+    <span class="n">httpx</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"https://partner.example/webhook"</span><span class="p">,</span> <span class="n">json</span><span class="o">=</span><span class="n">payload</span><span class="p">)</span>   <span class="c1"># &lt;-- move this</span>
+</code></pre></div>
+<p>A better order is to commit first and then call the external system.</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">confirm_order</span><span class="p">(</span><span class="n">order_id</span><span class="p">,</span> <span class="n">payload</span><span class="p">):</span>
+    <span class="k">with</span> <span class="n">UnitOfWork</span><span class="p">():</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">order_id</span><span class="p">)</span>
+        <span class="n">order</span><span class="o">.</span><span class="n">confirm</span><span class="p">()</span>
+        <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+
+    <span class="n">httpx</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"https://partner.example/webhook"</span><span class="p">,</span> <span class="n">json</span><span class="o">=</span><span class="n">payload</span><span class="p">)</span>
+</code></pre></div>
+<p>The best fix is to raise a domain event and let the outbox publish it after the
+transaction commits. The outbox also retries delivery.</p>
+<p>Both fixes above move the call after a <code>with UnitOfWork():</code> block. Inside a
+<code>@handle</code> method there is no "after the commit": <code>@handle</code> owns the Unit of Work
+and the method returns before it commits, so you cannot append the call at the
+end. Split the method instead. A method that only calls out reaches no repository
+and runs no transaction, and when the call must follow the write, the persisting
+method raises an event that a second handler acts on. See <a href="../../../patterns/calling-external-systems-from-handlers/">Calling External
+Systems from Handlers</a>.</p>
+<p>The shapes to look for are an HTTP client call, a broker publish, an email send,
+and anything else that waits on a system you do not control.</p>
+<h3 id="how-to-find-both-in-your-codebase">How to find both in your codebase</h3>
+<p><code>protean upgrade --check</code> with <code>--domain</code> reads your explicit
+<code>with UnitOfWork()</code> blocks:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>upgrade<span class="w"> </span>--check<span class="w"> </span>.<span class="w"> </span>--domain<span class="o">=</span>my_domain
+</code></pre></div>
+<p>It reports <code>NESTED_UNIT_OF_WORK</code> for blocks opened inside another and
+<code>IO_INSIDE_UNIT_OF_WORK</code> for external calls inside one. When it finds no
+lexical nesting, it reports a <code>UNIT_OF_WORK_NESTING_REVIEW</code> note with the
+number of blocks to check by hand for the indirect case. These rules read your
+source and change nothing.</p>
+<p><code>protean check</code> covers I/O in <code>@handle</code> methods, where the framework opens the
+Unit of Work and no <code>with</code> block appears:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>check<span class="w"> </span>--domain<span class="o">=</span>my_domain
+</code></pre></div>
+<p>It reports <code>HANDLER_PERSISTS_AND_CALLS_OUT</code>, at <code>info</code> level, for an event
+handler, command handler, projector or process-manager method that calls out
+after its first <code>repository_for(...)</code>. An <code>info</code> finding does not fail the
+command unless you set <code>[lint].level = "info"</code>. See
+<a href="../../fitness-functions/#handler-persists-and-calls-out"><code>HANDLER_PERSISTS_AND_CALLS_OUT</code></a>
+for what it can and cannot see.</p>
+<p>Both reports are advisory and deliberately incomplete, so a clean report is not
+proof:</p>
+<ul>
+<li>Nesting through a call cannot be seen statically. Walk the call graph under
+  your UoW blocks for anything that opens its own.</li>
+<li>A <code>with UnitOfWork()</code> block written inside a <code>@handle</code> or <code>@use_case</code> method
+  is nested inside the Unit of Work the framework opens, and neither command
+  reports that nesting. Change 1 names this as the case most likely to bite
+  you. Search those methods for <code>UnitOfWork</code> by hand.</li>
+<li><code>protean check</code> does not read <code>@use_case</code> methods. Review their bodies for
+  external calls by hand.</li>
+<li>Only some calls count as I/O: an HTTP verb on <code>httpx</code>, <code>requests</code>, <code>urllib</code>,
+  <code>urllib3</code>, <code>aiohttp</code> or <code>smtplib</code>, and a call named <code>publish</code>, <code>send_email</code>,
+  <code>sendmail</code>, <code>send_message</code> or <code>urlopen</code>. A port or adapter method with
+  another name, or a call into a client library outside that list, is not
+  flagged. <code>protean check</code> also misses any port held on <code>self</code>.</li>
+</ul>
+<p>The <a href="../../cli/upgrade/#what-the-source-checks-cover"><code>protean upgrade</code> reference</a>
+lists the full scope of the source checks.</p>
+<h3 id="two-things-to-size-before-you-upgrade">Two things to size before you upgrade</h3>
+<ul>
+<li><strong>Connection pool.</strong> Each concurrent UoW holds a pooled connection for its
+  whole transaction. Size <code>pool_size</code> to peak UoW concurrency under a threaded
+  host. The async engine runs on one event-loop thread and is not exposed to
+  this.</li>
+<li><strong>MSSQL locking.</strong> Read-committed on MSSQL uses row locks rather than MVCC, so
+  a reader can block on a writer holding a row inside a UoW where PostgreSQL
+  would not. Enable <code>READ_COMMITTED_SNAPSHOT</code> if that blocking shows up.</li>
+</ul>
+<p>Finally, prefer <code>with UnitOfWork():</code> over a manual <code>uow.start()</code>. Without a
+<code>try/finally</code>, a manual start leaks the transaction, its connection and its locks
+if an exception is raised before commit or rollback.</p>
+<hr />
+<h2 id="event_sourced-replaces-is_event_sourced"><code>event_sourced</code> replaces <code>is_event_sourced</code></h2>
+<p><strong>Tier 1.</strong> Boolean element options are now bare predicates. The aggregate
+option that enables event sourcing is <code>event_sourced</code>; the old
+<code>is_event_sourced</code> spelling is a deprecated alias.</p>
+<div class="highlight"><pre><span></span><code><span class="nd">@domain</span><span class="o">.</span><span class="n">aggregate</span><span class="p">(</span><span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># was: is_event_sourced=True</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">:</span> <span class="o">...</span>
+</code></pre></div>
+<p>The alias still works but emits a <code>RemovedInProtean10Warning</code>. <code>protean check</code>
+reports it as a <code>DEPRECATED_OPTION</code> diagnostic. The alias will be removed in
+v1.0.0. If both spellings are supplied, <code>event_sourced</code> wins. The internal
+<code>meta_.is_event_sourced</code> attribute is unchanged.</p>
+<div class="admonition note">
+<p class="admonition-title">Removal versions changed in 0.18</p>
+<p>0.18 moved the removal of the <code>is_event_sourced</code> alias to 0.19.0 and changed the warning class to
+<code>RemovedInProtean019Warning</code>. See
+<a href="../v0-18/#deprecations-that-named-100-now-name-0190-or-0200">Deprecations that named 1.0.0 now name 0.19.0 or 0.20.0</a>.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Removed in 0.19</p>
+<p>0.19.0 removed the <code>is_event_sourced</code> alias, so passing it raises <code>ConfigurationError</code>. See
+<a href="../v0-19/#apis-deprecated-for-removal-in-0190-are-removed">APIs deprecated for removal in 0.19.0 are removed</a>.</p>
+</div>
+<hr />
+<h2 id="is_fact_event-is-now-framework-internal"><code>is_fact_event</code> is now framework-internal</h2>
+<p><strong>Internal option removed (no deprecation window).</strong> <code>is_fact_event</code> was never a
+public option user code should set: the framework assigns it when it generates
+fact events for an aggregate marked <code>fact_events=True</code>. Because it was never part
+of the public API, it is removed outright rather than deprecated: passing
+<code>is_fact_event=</code> to an event or command (via the decorator or <code>domain.register</code>)
+now raises <code>ConfigurationError</code> immediately.</p>
+<p>Nothing changes for reads: <code>meta_.is_fact_event</code> is still present on every
+event and command (defaulting to <code>False</code>), and fact events still carry
+<code>meta_.is_fact_event is True</code>. If you were setting the option by hand, drop it
+and let <code>fact_events=True</code> on the aggregate drive generation.</p>
+<hr />
+<h2 id="email-subsystem-deprecation">Email subsystem deprecation</h2>
+<p><strong>Tier 1.</strong> The built-in email subsystem is deprecated and will be removed in
+v1.0.0. An application-level notification service should send email, because
+email is an infrastructure concern and does not belong in the domain framework.
+Every email entry point still works but now emits
+a <code>RemovedInProtean10Warning</code>:</p>
+<ul>
+<li>registering an email element, via either <code>@domain.email</code> or
+  <code>domain.register(SomeEmail)</code>;</li>
+<li><code>domain.send_email(...)</code> and <code>domain.get_email_provider(...)</code>;</li>
+<li>configuring a non-default <code>[email_providers]</code> block in <code>domain.toml</code>.</li>
+</ul>
+<p>Deprecation warnings are silent by default. To surface them, run Python with
+<code>-W default::DeprecationWarning</code>. Then run <code>protean check</code>, which lists every
+registered email element as a <code>DEPRECATED_EMAIL</code> info diagnostic and a
+non-default <code>[email_providers]</code> block as a <code>DEPRECATED_CONFIG</code> info diagnostic
+(neither fails the check).</p>
+<div class="admonition note">
+<p class="admonition-title">Removal versions changed in 0.18</p>
+<p>0.18 moved the removal of the email subsystem to 0.19.0 and changed the warning class to
+<code>RemovedInProtean019Warning</code>. See
+<a href="../v0-18/#deprecations-that-named-100-now-name-0190-or-0200">Deprecations that named 1.0.0 now name 0.19.0 or 0.20.0</a>.</p>
+</div>
+<h3 id="what-to-do">What to do</h3>
+<p>Move notification out of the domain. Handle the domain event (or subscribe to
+the stream) and call your own notification service, which owns the email
+transport:</p>
+<div class="highlight"><pre><span></span><code><span class="nd">@domain</span><span class="o">.</span><span class="n">aggregate</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Person</span><span class="p">:</span>
+    <span class="n">first_name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">email</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="nd">@domain</span><span class="o">.</span><span class="n">event</span><span class="p">(</span><span class="n">part_of</span><span class="o">=</span><span class="n">Person</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">PersonAdded</span><span class="p">:</span>
+    <span class="n">first_name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">email</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="nd">@domain</span><span class="o">.</span><span class="n">event_handler</span><span class="p">(</span><span class="n">part_of</span><span class="o">=</span><span class="n">Person</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">SendWelcomeNotification</span><span class="p">:</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">PersonAdded</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_person_added</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">PersonAdded</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># `notifications` is your application-level service wrapping whatever</span>
+        <span class="c1"># email/SMS/push transport you use (SendGrid, SES, a queue, ...).</span>
+        <span class="n">notifications</span><span class="o">.</span><span class="n">send_welcome</span><span class="p">(</span><span class="n">to</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">email</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">first_name</span><span class="p">)</span>
+</code></pre></div>
+<p>With this split, the domain records what happened (<code>PersonAdded</code>) and
+infrastructure you control owns the delivery mechanism. As a result, the
+delivery mechanism can change independently of the framework.</p>
+<hr />
+<h2 id="identity_type-uuid-yields-a-string"><code>identity_type = "uuid"</code> yields a string</h2>
+<p><strong>Behavior change.</strong> When <code>identity_type = "uuid"</code>, an auto-generated identity is
+now a UUID <em>string</em> in Python, not a native <code>uuid.UUID</code> object (ADR-0021).
+Before 0.17, the auto-injected <code>id</code> field held a native <code>UUID</code>, which is not
+JSON-serializable and broke <code>to_dict()</code>, event and command payloads, and API
+responses. An explicitly declared <code>Auto(identity_type="uuid")</code> field already
+produced a string, so the two fields disagreed. They now agree on <code>str</code>.</p>
+<p>Nothing changes for storage: adapters that support a native UUID column still use
+one (the SQLAlchemy adapter maps the <code>uuid</code> type to its <code>GUID</code> column). Integer
+identities are unaffected.</p>
+<p>If you have code that treated a uuid id as a native <code>uuid.UUID</code> (calling <code>.hex</code> or
+<code>.int</code>, or passing it where a <code>UUID</code> is required), wrap it explicitly:
+<code>uuid.UUID(entity.id)</code>. Comparisons and lookups by id keep working, since a
+repository <code>get(id)</code> accepts the string form.</p>
+<hr />
+<h2 id="data-that-used-to-fit-may-now-be-rejected">Data that used to fit may now be rejected</h2>
+<p>Length bounds on <code>String</code> and <code>Text</code> are checked against the <strong>sanitized</strong>
+value, not the raw one. <code>sanitize=True</code> and <code>max_length=255</code> are the defaults
+on every <code>String</code>. Sanitizing escapes <code>&amp;</code>, <code>&lt;</code>, <code>&gt;</code>, <code>"</code> and <code>'</code> into HTML
+entities, and each entity is longer than the character it replaces.</p>
+<blockquote>
+<p><strong>Note:</strong> the <code>sanitize</code> default was <code>True</code> at 0.17. It flipped to <code>False</code> in
+0.18.0 (issue #1455); see the <a href="../v0-18/#string-and-text-no-longer-sanitize-by-default">0.18 migration guide</a>.
+This length re-check still applies wherever a field does sanitize.</p>
+</blockquote>
+<p>So a value that fit in 0.16 could be rejected in 0.17 without your code or your
+data changing. From 0.18, a field sanitizes only with <code>sanitize=True</code>, so the
+example sets that option:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Note</span><span class="p">:</span>
+    <span class="n">body</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">sanitize</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+<span class="n">Note</span><span class="p">(</span><span class="n">body</span><span class="o">=</span><span class="s2">"a &amp; b &amp; c"</span><span class="p">)</span>   <span class="c1"># 9 characters</span>
+<span class="c1"># ValidationError: String has 17 characters after sanitization,</span>
+<span class="c1">#                  exceeding max_length of 10</span>
+</code></pre></div>
+<p><code>&amp;</code> becomes <code>&amp;amp;</code>, so nine characters became seventeen.</p>
+<p><strong>Who this hits.</strong> Any field holding text a human typed: names with <code>&amp;</code>,
+addresses, free-text notes, anything pasted from a rich-text editor. The
+narrower the <code>max_length</code>, the more likely the field is to reject a value.</p>
+<p><strong>What to do.</strong> Either raise <code>max_length</code> to leave room for escaping, or set
+<code>sanitize=False</code> on fields whose content is never rendered as HTML:</p>
+<div class="highlight"><pre><span></span><code><span class="nd">@domain</span><span class="o">.</span><span class="n">value_object</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Note</span><span class="p">:</span>
+    <span class="n">body</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">sanitize</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+</code></pre></div>
+<p>Set <code>max_length</code> to roughly 5x the raw text length for text likely to contain
+many HTML entities. See <a href="https://github.com/proteanhq/protean/blob/main/docs/adr/0026-sanitize-before-length-validation.md">ADR-0026</a>
+for why the check moved after sanitization.</p>
+<hr />
+<h2 id="streams-are-trimmed-by-default-and-trimming-can-drop-unread-messages">Streams are trimmed by default, and trimming can drop unread messages</h2>
+<p>Every named subscription profile now sets <code>retention_maxlen</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Profile</th>
+<th><code>retention_maxlen</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>production</code></td>
+<td>100,000</td>
+</tr>
+<tr>
+<td><code>fast</code></td>
+<td>100,000</td>
+</tr>
+<tr>
+<td><code>batch</code></td>
+<td>500,000</td>
+</tr>
+<tr>
+<td><code>debug</code></td>
+<td><strong>1,000</strong></td>
+</tr>
+<tr>
+<td><code>projection</code></td>
+<td>none</td>
+</tr>
+<tr>
+<td>no profile</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<p>If you name a profile, your streams are now capped. In 0.16 they grew until
+something else trimmed them.</p>
+<p><strong>The part to read carefully.</strong> What trimming does depends on how many consumer
+groups read the stream:</p>
+<ul>
+<li><strong>Two or more groups:</strong> the stream is trimmed to the slowest group's read
+  position and <code>retention_maxlen</code> is ignored. Nothing unread is lost.</li>
+<li><strong>One group, or none:</strong> the stream is capped at <code>retention_maxlen</code>, and this
+  is <strong>not</strong> progress-safe. If the single reader falls further behind than the
+  cap, the oldest <strong>unread</strong> entries are deleted. That happens during an initial
+  catch-up over a pre-existing stream, after an outage, or whenever the producer
+  outruns the handler.</li>
+</ul>
+<p><code>debug</code>'s cap of 1,000 is the sharp edge: it is meant for watching one message
+at a time in development, and it will discard a backlog.</p>
+<p><strong>What to do.</strong> If you name a profile on a single-consumer stream, size
+<code>retention_maxlen</code> above the largest backlog you expect rather than the
+steady-state length, or set it to <code>none</code> and trim out of band. See
+<a href="../../../guides/server/tuning-subscriptions/#stop-a-stream-from-growing-forever">Tuning subscriptions</a>.</p>
+<hr />
+<h2 id="a-failing-handler-now-pauses-itself">A failing handler now pauses itself</h2>
+<p>Stream subscriptions have a circuit breaker on by default: <strong>10</strong> consecutive
+handler failures pause reads for <strong>60</strong> seconds, then a single probe message
+decides whether to resume.</p>
+<p>Nothing is lost. Messages stay in the stream and the pending list and are
+redelivered. But a subscription with a persistent failure used to keep
+processing, retrying each message and then sending it to the DLQ. It now stops
+instead, and if you are not expecting the stop, it looks like a stall.</p>
+<p>An open breaker does <strong>not</strong> make the engine unready: <code>/readyz</code> still returns
+200, because the pod is healthy and its other subscriptions are still working.</p>
+<p>Tune or disable it per handler:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[server.subscriptions.PaymentHandler]</span>
+<span class="n">circuit_breaker_threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">50</span><span class="w">        </span><span class="c1"># more tolerant</span>
+<span class="n">circuit_breaker_reset_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span>
+</code></pre></div>
+<hr />
+<h2 id="readyz-reports-an-object-where-it-reported-a-number"><code>/readyz</code> reports an object where it reported a number</h2>
+<p>The engine's readiness probe changed shape:</p>
+<div class="highlight"><pre><span></span><code><span class="gd">- "subscriptions": 12</span>
+<span class="gi">+ "subscriptions": {"total": 12, "details": [...]}</span>
+</code></pre></div>
+<p>Anything parsing <code>checks.subscriptions</code> as a number breaks: a dashboard panel, an
+alert expression, a script doing <code>checks.subscriptions &gt; 0</code>.</p>
+<p>The block now carries per-subscription lag, pending count, DLQ depth, status and
+circuit-breaker state. It is informational and never changes the probe's verdict.
+The FastAPI health router is unchanged and still has no <code>subscriptions</code> key at
+all, so a script reading both entry points must treat it as optional. Full shape
+in <a href="../../server/hardening/">Server hardening</a>.</p>
+<hr />
+<h2 id="update-now-goes-through-the-same-path-as-save"><code>update()</code> now goes through the same path as <code>save()</code></h2>
+<p><code>repository.update()</code> and <code>QuerySet.update()</code> used to write fields directly. They
+now run the full persistence path, which means three changes at once:</p>
+<ul>
+<li><code>auto_now</code> timestamps are stamped, so <code>updated_at</code> moves on an update that
+  previously left it alone.</li>
+<li>Pre-persist enrichers run.</li>
+<li>The optimistic-concurrency version advances, so a concurrent update that
+  silently won before now raises <code>ExpectedVersionError</code>.</li>
+</ul>
+<p>And <code>update()</code> on an entity that was never persisted now raises
+<code>ObjectNotFoundError</code> instead of quietly doing nothing.</p>
+<p>This is the correct behaviour and matches <code>save()</code>, but it will surface in tests
+that asserted a frozen <code>updated_at</code>, and in code that relied on last-write-wins.</p>
+<hr />
+<h2 id="config-that-was-silently-ignored-now-stops-start-up">Config that was silently ignored now stops start-up</h2>
+<p><strong>Behavioural break.</strong> Three config guards used to test a value's truthiness
+before its type, so a <em>falsy</em> wrong value was read as "not set" and skipped in
+silence while a truthy one raised. Turning a feature off is the likelier thing
+to write than turning it on, so the shape most people would use was the shape
+nobody heard about.</p>
+<p>The three guards now check the type first. A value of the wrong shape is
+rejected whether it is falsy or not, which means config that started fine on
+0.16 can stop start-up on 0.17.</p>
+<h3 id="who-is-affected">Who is affected</h3>
+<p>Anyone whose <code>domain.toml</code> has one of these:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[server]</span>
+<span class="n">priority_lanes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span><span class="w">      </span><span class="c1"># a scalar, not a table</span>
+<span class="n">profiles</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span><span class="w">            </span><span class="c1"># a scalar, not a table</span>
+
+<span class="k">[caches.default]</span>
+<span class="n">TTL</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="w">                     </span><span class="c1"># or a negative, or "nan", or "inf"</span>
+</code></pre></div>
+<p>None of these did what they look like they do. <code>priority_lanes = false</code> did not
+disable priority lanes, which were already off by default. Protean discarded
+the setting. <code>TTL = 0</code> reached the memory cache as an immediate expiry and the
+Redis cache as an invalid one.</p>
+<h3 id="what-to-do_1">What to do</h3>
+<p>Write the tables as tables, and give the cache a real TTL:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[server.priority_lanes]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span><span class="w">             </span><span class="c1"># or delete the section entirely</span>
+
+<span class="k">[caches.default]</span>
+<span class="n">TTL</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3600</span><span class="w">                  </span><span class="c1"># a positive, finite number of seconds</span>
+</code></pre></div>
+<p>The error names the key and shows the correct form, so a domain that fails to
+start tells you which line to change.</p>
+<h3 id="also-newly-rejected">Also newly rejected</h3>
+<p><code>cache.add(projection, ttl=0)</code> used to fall through to the cache default, so a
+caller asking for immediate expiry silently got 300 seconds. It now raises. Pass
+a positive number of seconds, or omit the argument to use the cache's own <code>TTL</code>.</p>
+<hr />
+<h2 id="errors-you-may-start-seeing">Errors you may start seeing</h2>
+<p>Several fixes in 0.17 converted <em>silently wrong behaviour</em> into a <em>raised
+exception</em>. Each is right on its own; together they mean an upgrade can turn a
+quiet bug into a loud failure in code you did not touch. If one of these appears
+after upgrading, it is usually reporting a real problem that was there before.</p>
+<table>
+<thead>
+<tr>
+<th>Exception</th>
+<th>Now raised when</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ExpectedVersionError</code></td>
+<td>A concurrent update loses the race, including from a <code>filter</code>/<code>count</code> <strong>read</strong> inside a Unit of Work</td>
+<td>Optimistic concurrency actually conflicts now: memory compare-and-set, SQLAlchemy <code>version_id_col</code>, and a child-entity edit bumping the root version</td>
+</tr>
+<tr>
+<td><code>ObjectNotFoundError</code></td>
+<td><code>update()</code> on an entity that was never persisted</td>
+<td>It used to do nothing</td>
+</tr>
+<tr>
+<td><code>ValidationError</code></td>
+<td>Text exceeds <code>max_length</code> after sanitization; a duplicate violates <code>Index(unique=True)</code> on the in-memory repo</td>
+<td>Bounds are checked post-sanitization; the memory adapter now enforces unique indexes</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td>A <code>[databases.*]</code> section names an unknown provider; <code>__version__ = True</code> on an element; <code>is_fact_event</code> passed as an option</td>
+<td>Misconfiguration that used to be ignored is now refused at startup</td>
+</tr>
+</tbody>
+</table>
+<p>A read inside a UoW can also raise <code>ExpectedVersionError</code>. With a real
+transaction, a read flushes pending writes first, so a version-guarded <code>UPDATE</code>
+can lose its race at the read instead of at the commit. Protean translates that
+conflict to <code>ExpectedVersionError</code>, so your existing version-retry path
+catches it.</p>
+<hr />
+<h2 id="protean-check-reports-more-so-ci-may-go-red"><code>protean check</code> reports more, so CI may go red</h2>
+<p>The rule catalogue roughly doubled. New warning-level rules include
+<code>CIRCULAR_CLUSTER_DEPENDENCY</code>, <code>COMMAND_HANDLER_CROSS_CLUSTER</code>,
+<code>CROSS_AGGREGATE_REFERENCE</code>, <code>ES_AGGREGATE_NO_EVENTS</code>,
+<code>EVENT_HANDLER_FOREIGN_EVENT</code>, <code>INFRA_IMPORT_IN_DOMAIN</code>,
+<code>PROJECTOR_HANDLES_ORPHANED_EVENT</code>, <code>QUERY_HANDLER_WITHOUT_QUERY</code>,
+<code>UNBOUNDED_INDEXED_STRING</code>, <code>UNINDEXED_FILTER_PATH</code>, <code>UPCASTER_GAP</code>,
+<code>VALUE_OBJECT_MUTABLE_FIELD</code> and <code>DEPRECATED_OPTION</code>.</p>
+<p><code>protean check</code> exits 2 on warnings, unchanged from 0.16, so a domain that
+passed can now fail CI without any change to your code.</p>
+<p><strong>What to do.</strong> Fix the new findings, because they point at real problems. To
+adopt gradually, either raise the gate so only errors fail:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[lint]</span>
+<span class="n">level</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"error"</span>
+</code></pre></div>
+<p>or suppress specific findings while you work through them, with
+<code>[lint].suppressions</code>. See
+<a href="../../../guides/architecture-fitness-functions/#config-level-lintsuppressions">Architecture fitness functions</a>.</p>
+<hr />
+<h2 id="cacheget_ttl-returns-seconds-on-redis-not-milliseconds"><code>cache.get_ttl()</code> returns seconds on Redis, not milliseconds</h2>
+<p><strong>Behavioural break, Redis cache only.</strong> <code>RedisCache.get_ttl()</code> returned Redis'
+<code>PTTL</code> unchanged, which is milliseconds, while <code>MemoryCache.get_ttl()</code> returned
+seconds. So the same method meant different things on different adapters. Every
+other TTL on the port is in seconds: the <code>TTL</code> config key, <code>add(ttl=...)</code>,
+<code>set_ttl()</code>. Redis now returns seconds too.</p>
+<h3 id="who-is-affected_1">Who is affected</h3>
+<p>Anyone calling <code>get_ttl()</code> on a Redis-backed cache. The value is now <strong>1000x
+smaller</strong>. Code that divided by 1000 to get seconds is now dividing seconds by
+1000:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before: correct on Redis, wrong on the memory cache</span>
+<span class="n">seconds_left</span> <span class="o">=</span> <span class="n">cache</span><span class="o">.</span><span class="n">get_ttl</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="o">/</span> <span class="mi">1000</span>
+</code></pre></div>
+<p>After:</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">seconds_left</span><span class="p">(</span><span class="n">cache</span><span class="p">,</span> <span class="n">key</span><span class="p">):</span>
+    <span class="c1"># Correct on both Redis and the memory cache</span>
+    <span class="k">return</span> <span class="n">cache</span><span class="o">.</span><span class="n">get_ttl</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+</code></pre></div>
+<p>Redis' two sentinel answers are unchanged: <code>-1</code> (the key exists with no expiry)
+and <code>-2</code> (no such key). They are flags, so Protean returns them as they are and
+does not scale them.</p>
+<p>Nothing inside Protean calls <code>get_ttl()</code>, so this only affects your own code.</p>
+<h3 id="why-it-was-not-deprecated-first">Why it was not deprecated first</h3>
+<p>There is no shape that could carry both meanings through a deprecation window:
+the return is a bare number, so an old caller and a new caller want different
+values from the same call. Correcting it outright, in a release that already
+documents the unit, was judged clearer than shipping two spellings.</p>
+<hr />
+<h2 id="application-services-accept-constructor-arguments">Application services accept constructor arguments</h2>
+<p><strong>Fixed, not a break.</strong> <code>@domain.application_service</code> appeared to forbid
+constructor injection: any service defining <code>__init__</code> failed with</p>
+<div class="highlight"><pre><span></span><code>TypeError: object.__new__() takes exactly one argument (the type to instantiate)
+</code></pre></div>
+<p>That was a bug, not a rule. <code>__new__</code> forwarded its arguments to
+<code>object.__new__</code>, which takes only the class. Services can now take constructor
+arguments, which is what makes them testable with fakes:</p>
+<div class="highlight"><pre><span></span><code><span class="nd">@domain</span><span class="o">.</span><span class="n">aggregate</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">:</span>
+    <span class="n">customer</span> <span class="o">=</span> <span class="n">String</span><span class="p">()</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">FakeGateway</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">charged</span> <span class="o">=</span> <span class="p">[]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">charge</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">charged</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">order_id</span><span class="p">)</span>
+
+
+<span class="nd">@domain</span><span class="o">.</span><span class="n">application_service</span><span class="p">(</span><span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">gateway</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">gateway</span> <span class="o">=</span> <span class="n">gateway</span>
+
+    <span class="nd">@use_case</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order_id</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">gateway</span><span class="o">.</span><span class="n">charge</span><span class="p">(</span><span class="n">order_id</span><span class="p">)</span>
+
+
+<span class="c1"># in a unit test</span>
+<span class="n">service</span> <span class="o">=</span> <span class="n">PlaceOrder</span><span class="p">(</span><span class="n">gateway</span><span class="o">=</span><span class="n">FakeGateway</span><span class="p">())</span>
+</code></pre></div>
+<p>Nothing that worked before stops working; this only accepts what used to raise.</p>
+<p>A <code>@use_case</code> method still needs an active domain context, because it opens a
+Unit of Work. That is by design, but the error said
+<code>AttributeError: 'NoneType' object has no attribute 'providers'</code> from inside the
+transaction machinery. It now names the use case and tells you to wrap the call
+in <code>with domain.domain_context():</code> or use the <code>test_domain</code> fixture.</p>
+<hr />
+<h2 id="a-failing-handler-method-no-longer-stops-its-siblings">A failing handler method no longer stops its siblings</h2>
+<p><strong>Behavioural break, event handlers and projectors (0.17.1).</strong> An event handler or
+projector can register several <code>@handle</code> methods for the same event. Each one
+already ran in its own Unit of Work, so they were transactionally independent.
+They were not independent in failure: the first exception propagated and the
+remaining methods never ran. Because the registry is a <code>set</code>, which methods got
+skipped was unspecified: it can shift with any change to the code.</p>
+<p>Every method now runs, apart from two exceptions named below. Protean collects
+the failures and raises them once dispatch finishes.</p>
+<h3 id="who-is-affected_2">Who is affected</h3>
+<p>Anyone with more than one <code>@handle</code> method for a single event, where one of them
+can fail. Methods that used to be skipped now run, so their side effects now
+happen even when another method for the event fails.</p>
+<div class="highlight"><pre><span></span><code><span class="nd">@domain</span><span class="o">.</span><span class="n">event</span><span class="p">(</span><span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">:</span>
+    <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="c1"># `stock` and `partner` are clients for two outside services</span>
+<span class="nd">@domain</span><span class="o">.</span><span class="n">event_handler</span><span class="p">(</span><span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderReactions</span><span class="p">:</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">reserve_stock</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span>
+        <span class="n">stock</span><span class="o">.</span><span class="n">reserve</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">)</span>  <span class="c1"># may raise</span>
+
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">notify_partner</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span>
+        <span class="c1"># Before 0.17 this might never run. Now it always gets its turn.</span>
+        <span class="n">partner</span><span class="o">.</span><span class="n">notify</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">)</span>
+</code></pre></div>
+<p>If two methods were coupled so that the second must not run when the first
+fails, they were relying on an ordering the framework never guaranteed. Put them
+in one method, where ordering is ordinary code, or chain them: have the first
+raise an event that the second handles.</p>
+<h3 id="what-surfaces-to-the-caller">What surfaces to the caller</h3>
+<p>One failure propagates unchanged, so a <code>handle_error</code> override that matches on
+exception type keeps working. Two or more are raised together as an
+<code>ExceptionGroup</code>, so no failure is lost to whichever one happened to be last.
+Anything matching on exception type has to unwrap <code>exc.exceptions</code>; see
+<a href="../../../patterns/classify-async-processing-errors/">Classify async processing errors</a>.</p>
+<p>Under <code>event_processing = "sync"</code> the dispatch runs inside the Unit of Work's
+commit, which classifies by exception type. A group is not one of the types it
+knows, so application code at <code>repository.add()</code> or at the end of a
+<code>with UnitOfWork():</code> block sees a <code>TransactionError</code> with the group as its
+<code>__cause__</code>. Neither <code>except SomeError:</code> nor <code>except* SomeError:</code> matches; walk
+<code>__cause__.exceptions</code> instead.</p>
+<p>That reclassification has a sharp edge worth knowing. One failing sibling raising
+<code>ValueError</code> still reaches the caller as <code>ExpectedVersionError</code>, because the
+commit translates a bare <code>ValueError</code>. Two failing siblings become a
+<code>TransactionError</code>. Adding a second failing method changes the exception class
+your application code catches.</p>
+<h3 id="two-failures-are-not-collected">Two failures are not collected</h3>
+<p>An <strong><code>ExpectedVersionError</code></strong> propagates immediately and does stop the siblings
+that have not run yet. If Protean grouped the <code>ExpectedVersionError</code>, the Unit
+of Work's commit classification would not see it. The commit would then report
+the conflict as a <code>TransactionError</code>, and the enclosing handler's version retry
+would not run. The conflicting method's own retry has already run and exhausted
+by this point.</p>
+<p>A <strong><code>BaseException</code> that is not an <code>Exception</code></strong>, such as <code>KeyboardInterrupt</code>,
+also stops dispatch where it is raised.</p>
+<p>On both paths, failures gathered before the one that ended dispatch are attached
+to it as a note and logged at ERROR, since nothing downstream would otherwise
+report them.</p>
+<h3 id="what-this-does-not-cover">What this does not cover</h3>
+<p>This change is per handler method. Under async processing, two handler
+<em>classes</em> subscribing to one event were already isolated from each other,
+because each has its own subscription. Under synchronous dispatch they were not
+yet isolated. That gap is closed separately (see <a href="#sibling-handler-classes-are-independent-in-failure-under-synchronous-dispatch">Sibling handler classes are
+independent in failure under synchronous
+dispatch</a>).
+Process managers run their own dispatch loop and are unchanged.</p>
+<h3 id="redelivery">Redelivery</h3>
+<p>Delivery is at-least-once, so a failed message is retried (broker redelivery, or
+the event-store recovery pass while <code>enable_recovery</code> is on), and the sibling
+methods that already committed run again.</p>
+<p>For a <strong>projector</strong>, <code>idempotent=True</code> prevents the repeated run: the marker is
+keyed per handler method, so each sibling deduplicates on its own and an
+already-applied method is skipped on the retry. It needs an event carrying a
+message id and a projection on a provider with a marker store, so a
+cache-backed projection gets no deduplication (see ADR-0017).</p>
+<p><strong>Event handlers have no such option.</strong> In 0.17, <code>idempotent</code> is projector-only,
+so a sibling that already committed runs again on the retry, and its method has
+to tolerate that. Later releases add the option to subscribers, and event
+handlers still do not have it.</p>
+<h3 id="why-it-was-not-put-behind-a-flag">Why it was not put behind a flag</h3>
+<p>The skipping was a defect against the model the framework documents, and which
+siblings got skipped was arbitrary, so no program could depend on it
+deliberately. A flag would have preserved a behaviour that cannot be reasoned
+about. See
+<a href="https://github.com/proteanhq/protean/blob/main/docs/adr/0031-handlers-persist-or-call-out.md">ADR-0031</a>.</p>
+<hr />
+<h2 id="sibling-handler-classes-are-independent-in-failure-under-synchronous-dispatch">Sibling handler classes are independent in failure under synchronous dispatch</h2>
+<p><strong>Behavioural break, <code>event_processing = "sync"</code> (0.17.1).</strong> Two event handler or projector
+<em>classes</em> can subscribe to the same event. Under async each class has its own
+subscription, so one class failing never touched the others. Under synchronous
+dispatch the drain stopped at the first class that raised, and every class queued
+behind it was discarded. Now every class runs, and the failures surface once the
+drain finishes. This completes the guarantee that
+<a href="https://github.com/proteanhq/protean/blob/main/docs/adr/0031-handlers-persist-or-call-out.md">ADR-0031</a>
+states. The <a href="#a-failing-handler-method-no-longer-stops-its-siblings">handler-method
+change</a> had delivered
+it only for methods within one class.</p>
+<h3 id="who-is-affected_3">Who is affected</h3>
+<p>Anyone with more than one handler class subscribing to one event under
+<code>event_processing = "sync"</code>, where one class can fail. Classes that used to be
+skipped now run, so their side effects now happen even when another class for
+the event fails.</p>
+<div class="highlight"><pre><span></span><code><span class="nd">@domain</span><span class="o">.</span><span class="n">event_handler</span><span class="p">(</span><span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">ReserveStock</span><span class="p">:</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">reserve</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span>
+        <span class="n">stock</span><span class="o">.</span><span class="n">reserve</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">)</span>  <span class="c1"># may raise</span>
+
+
+<span class="nd">@domain</span><span class="o">.</span><span class="n">event_handler</span><span class="p">(</span><span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">NotifyPartner</span><span class="p">:</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderPlaced</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">notify</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span>
+        <span class="n">partner</span><span class="o">.</span><span class="n">notify</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">order_id</span><span class="p">)</span>  <span class="c1"># before: might never run under sync</span>
+        <span class="c1"># after: no longer skipped</span>
+</code></pre></div>
+<h3 id="what-surfaces-to-the-caller_1">What surfaces to the caller</h3>
+<p>The drain runs inside the enclosing Unit of Work's commit. The commit
+classifies each exception that escapes the drain by its type. So at
+<code>repository.add()</code> (or the end of a <code>with UnitOfWork():</code> block) a caller does
+not see the handler's exception verbatim. <code>handle_error</code> is an async-engine
+hook and does not fire on this path at all.</p>
+<p>One failing class hits the same sharp edge the handler-method change describes:
+the commit reclassifies it. The commit turns a bare <code>ValueError</code> into
+<code>ExpectedVersionError</code> and wraps most other exceptions in a <code>TransactionError</code>
+with the failure as its <code>__cause__</code>. A few exceptions that the commit treats
+specially, such as <code>ConfigurationError</code>, pass through as themselves. Adding a
+second failing class changes the class your <code>except</code> catches.</p>
+<p>Two or more failing classes are raised together as an <code>ExceptionGroup</code>, which the
+commit wraps as a <code>TransactionError</code> with the group as its <code>__cause__</code>. As in the
+handler-method case, neither <code>except</code> nor <code>except*</code> on that <code>TransactionError</code>
+matches the failures inside, so walk <code>__cause__.exceptions</code>. Handler classes add
+one more case: a handler class with several failing <code>@handle</code> methods
+contributes a nested sub-group. So recurse into any member that is itself an
+<code>ExceptionGroup</code>, or re-raise <code>__cause__</code> and match it with <code>except*</code>, which
+does recurse.</p>
+<p>An <code>ExpectedVersionError</code> and a <code>BaseException</code> that is not an <code>Exception</code> are the
+two exclusions. Each ends the drain where it is raised and propagates at once, for
+the same reasons they do among sibling methods: a version conflict has to reach
+the commit classification as itself so version retry still fires, and an interrupt
+must not be swallowed. Failures gathered before either one are attached to it as a
+note and logged at ERROR.</p>
+<h3 id="what-this-does-not-cover_1">What this does not cover</h3>
+<p>The isolation is a property of the synchronous drain, so it covers more than
+two sibling classes for one event. Reactions to different events raised in the
+same commit are collected the same way, and so is a process manager taking part
+as one handler class among others. This change does <em>not</em> touch two cases. A
+process manager's own dispatch loop still stops at the first of its <code>@handle</code>
+methods to fail (what that means for the instance's state is a separate
+decision). Broker subscribers under <code>message_processing = "sync"</code> still stop at
+the first failing subscriber. Both are tracked separately.</p>
+<hr />
+<h2 id="smaller-changes-worth-knowing">Smaller changes worth knowing</h2>
+<ul>
+<li><strong>The health probe binds <code>127.0.0.1</code>, not <code>0.0.0.0</code>.</strong> Kubernetes probes from
+  outside the pod will fail until you set <code>[server.health] host = "0.0.0.0"</code>.
+  <code>protean upgrade --check</code> with <code>--domain</code> reports this as <code>HEALTH_PORT_BIND</code>.</li>
+<li><strong>Synchronous dispatch is breadth-first.</strong> A nested
+  <code>process(cmd, asynchronous=False)</code> returns before its downstream cascade runs,
+  so a read immediately after it may not see the effects yet. See ADR-0016.</li>
+<li><strong><code>version=</code> is honoured on explicit <code>BaseEvent</code>/<code>BaseCommand</code> subclasses.</strong>
+  The type string was pinned at <code>v1</code> regardless; it now reflects the declared
+  version, which changes <code>__type__</code> on both write and read matching. Stored
+  <code>...v1</code> messages will not match a class that now reports <code>v3</code>, so add an
+  upcaster or keep the version. <code>__version__ = True</code> now raises.</li>
+<li><strong>datetime and date payloads use ISO-8601</strong> (<code>isoformat()</code>) in the event store,
+  Elasticsearch and the outbox. Existing records stay readable; external
+  consumers comparing raw timestamp text need updating.</li>
+<li><strong><code>Outbox.target_broker</code> is NOT NULL.</strong> Existing tables are not altered
+  automatically. Backfill and alter before upgrading; <code>protean upgrade --check</code> with
+  <code>--domain</code> reports outbox schema drift.</li>
+<li><strong><code>Auto(increment=True)</code> inserts flush early</strong>, so a constraint violation
+  surfaces at <code>add()</code> rather than at <code>commit()</code>. Error handling wrapped only
+  around <code>commit()</code> will stop catching it.</li>
+<li><strong>A <code>ValueObject</code> is now considered present by identity, not truthiness.</strong> An
+  all-default value object round-trips instead of reading back as <code>None</code>.</li>
+<li><strong><code>$all</code> subscriptions wait at position gaps</strong>, up to
+  <code>[server.event_store_subscription] gap_timeout_seconds</code> (default 5), which adds
+  latency but stops events being skipped. See ADR-0025.</li>
+<li><strong><code>protean.utils.__all__</code> is trimmed.</strong> <code>from protean.utils import *</code> no longer
+  brings in <code>derive_element_class</code>, <code>generate_identity</code>, <code>fully_qualified_name</code>,
+  <code>convert_str_values_to_list</code>, <code>TypeMatcher</code> or <code>utcnow_func</code>. Direct imports
+  still work, behind a deprecation warning.</li>
+<li><strong>CLI removals.</strong> <code>protean generate</code> and <code>generate docker-compose</code> are gone, as
+  is <code>--debug</code> on <code>server</code> and <code>observatory</code> (deprecated in 0.16; use
+  <code>--log-level DEBUG</code>).</li>
+<li><strong>Dependency floors raised</strong>: <code>elasticsearch&gt;=8.18</code> with <code>elasticsearch-dsl</code>
+  dropped, plus newer floors for <code>fastapi</code>, <code>typer</code>, <code>uvicorn</code> and OpenTelemetry.
+  <code>import elasticsearch_dsl</code> will fail.</li>
+<li><strong>Committed IR baselines go stale.</strong> The IR gained fields, so
+  <code>protean-check-staleness</code> reports STALE on the first run after upgrading.
+  Regenerate with <code>protean ir show --canonical</code>.</li>
+<li><strong>New deprecations</strong> (warnings only, nothing removed yet): <code>published</code> on
+  commands, the <code>Method</code> and <code>Nested</code> fields, and <code>List(pickled=True)</code>.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../v0-18/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Migrating to 0.18">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Migrating to 0.18
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../v0-16/" class="md-footer__link md-footer__link--next" aria-label="Next: Migrating to 0.16">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Migrating to 0.16
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2019 - 2026 Subhash Bhushan
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["content.code.annotate", "content.code.copy", "content.code.select", "content.tabs.link", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.instant", "navigation.instant.prefetch", "navigation.instant.progress", "navigation.path", "navigation.prune", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.suggest", "toc.follow"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../../javascripts/app-resume.js"></script>
+      
+    
+  </body>
+</html>

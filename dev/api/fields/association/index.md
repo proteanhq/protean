@@ -1,0 +1,543 @@
+# Association fields
+
+Fields for establishing relationships between domain elements, connecting entities and aggregates.
+
+See [Association Fields reference](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md) for usage examples.
+
+## HasOne
+
+```
+HasOne(to_cls: str | type, **kwargs: Any)
+```
+
+Bases: `Association`
+
+A field that holds at most one child entity of an aggregate.
+
+The field builds an instance of the target entity from an assigned dict. Assigning `None` removes the child. The child's link field takes the parent's identity.
+
+The parent's `_temp_cache` records the change as `ADDED`, `UPDATED` or `DELETED`. The repository reads this record to decide what to persist. Replacing or removing a stored child also records that child, so the save deletes it. A later replacement keeps the recorded stored child. Assigning a stored, unchanged child back records no change for the child and marks the parent changed. Assigning an unsaved child back keeps its pending `ADDED`.
+
+The save that deletes a removed child also deletes the entities stored under it. The aggregate checks its invariants after the assignment. Inside an `@apply` method of an event-sourced aggregate, an assigned child takes the event's time in its unset `on="create"` fields, and in its `on="save"` fields unless the method assigned them in this run.
+
+| PARAMETER  | DESCRIPTION                                                                                                                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `to_cls`   | The target entity class, or its name. **TYPE:** \`str                                                                                                                             |
+| `**kwargs` | description, referenced_as, and via: the attribute on the target entity that holds the parent's identifier, in place of <parent>\_<identifier>. **TYPE:** `Any` **DEFAULT:** `{}` |
+
+| RAISES            | DESCRIPTION                                                |
+| ----------------- | ---------------------------------------------------------- |
+| `ValidationError` | An assigned value is not an instance of the target entity. |
+
+Source code in `src/protean/fields/association.py`
+
+```
+def __init__(self, to_cls: "str | type", **kwargs: Any) -> None:
+    super().__init__(**kwargs)
+
+    self._to_cls = to_cls
+    self.via: str | None = kwargs.pop("via", None)
+    self.change = None
+
+    # An association holds no data of its own, so it is never required or unique.
+    self.required = False
+    self.unique = False
+```
+
+______________________________________________________________________
+
+## HasMany
+
+```
+HasMany(to_cls: str | type, **kwargs: Any)
+```
+
+Bases: `Association`
+
+A field that holds the many child entities of an aggregate.
+
+Assigning a list, as in `order.items = [item1, item2]`, adds its items as `add()` does. The field builds an instance of the target entity from each dict item.
+
+| PARAMETER  | DESCRIPTION                                                                                                                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `to_cls`   | The target entity class, or its name. **TYPE:** \`str                                                                                                                             |
+| `**kwargs` | description, referenced_as, and via: the attribute on the target entity that holds the parent's identifier, in place of <parent>\_<identifier>. **TYPE:** `Any` **DEFAULT:** `{}` |
+
+Source code in `src/protean/fields/association.py`
+
+```
+def __init__(self, to_cls: "str | type", **kwargs: Any) -> None:
+    super().__init__(**kwargs)
+
+    self._to_cls = to_cls
+    self.via: str | None = kwargs.pop("via", None)
+    self.change = None
+
+    # An association holds no data of its own, so it is never required or unique.
+    self.required = False
+    self.unique = False
+```
+
+### add
+
+```
+add(instance: Any, items: Any) -> None
+```
+
+Add one or more child entities to the parent.
+
+Available on the parent as `add_<field name>`.
+
+The parent's `_temp_cache` records an entity whose identity is not yet linked as added. It records a linked entity that is persisted and changed as updated. The repository reads this record to decide what to persist. Each child's link field takes the parent's identity. An empty list removes every current child. The aggregate checks its invariants before and after the change. Inside an `@apply` method of an event-sourced aggregate, each added child takes the event's time in its unset `on="create"` fields, and in its `on="save"` fields unless the method assigned them in this run.
+
+| PARAMETER  | DESCRIPTION                                          |
+| ---------- | ---------------------------------------------------- |
+| `instance` | The parent entity. **TYPE:** `Any`                   |
+| `items`    | The child entity or entities to add. **TYPE:** `Any` |
+
+| RAISES            | DESCRIPTION                                      |
+| ----------------- | ------------------------------------------------ |
+| `ValidationError` | An item is not an instance of the target entity. |
+
+Source code in `src/protean/fields/association.py`
+
+```
+def add(self, instance: Any, items: Any) -> None:
+    """Add one or more child entities to the parent.
+
+    Available on the parent as `add_<field name>`.
+
+    The parent's ``_temp_cache`` records an entity whose identity is not yet
+    linked as added. It records a linked entity that is persisted and changed as
+    updated. The repository reads this record to decide what to persist. Each
+    child's link field takes the parent's identity. An empty list removes every
+    current child. The aggregate checks its invariants before and after the
+    change. Inside an ``@apply`` method of an event-sourced aggregate, each
+    added child takes the event's time in its unset ``on="create"``
+    fields, and in its ``on="save"`` fields unless the method assigned
+    them in this run.
+
+    Args:
+        instance: The parent entity.
+        items: The child entity or entities to add.
+
+    Raises:
+        ValidationError: An item is not an instance of the target entity.
+    """
+    items = [items] if not isinstance(items, list) else items
+    _check_item_types(self, items)
+
+    super().__set__(instance, items)
+    _precheck_root(instance)
+
+    assert self.field_name is not None
+    data = getattr(instance, self.field_name)
+
+    entity_id_name = _id_field_name(self._target_cls)
+    instance_id_name = _id_field_name(instance)
+
+    current_value_ids = [getattr(value, entity_id_name) for value in data]
+
+    if len(items) == 0 and len(current_value_ids) > 0:
+        self.remove(instance, data)
+
+    # ``remove()`` may have changed the cache, so ``new_data`` starts from it.
+    try:
+        cached = self.get_cached_value(instance)
+        new_data = list(cached) if isinstance(cached, list) else [cached]
+    except KeyError:
+        new_data = list(data)
+
+    cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
+    for item in items:
+        identity = getattr(item, entity_id_name)
+        if identity not in current_value_ids:
+            # When one item is added twice, the cache keeps the last one.
+            cache.added[identity] = item
+            _link_has_many_child(self, instance, item, instance_id_name)
+            item._stamp_added()
+            new_data.append(item)
+        elif (
+            identity in current_value_ids
+            and item.state_.is_persisted
+            and item.state_.is_changed
+        ):
+            _link_has_many_child(self, instance, item, instance_id_name)
+            cache.updated[identity] = item
+            _replace_by_identity(new_data, item, entity_id_name, identity)
+
+    # The full list in the cache makes the items visible through ``__get__``
+    # with no database query. An event-sourced aggregate needs this, because it
+    # has no tables.
+    self.set_cached_value(instance, new_data)
+
+    _postcheck_root(instance)
+```
+
+### remove
+
+```
+remove(instance: Any, items: Any) -> None
+```
+
+Remove one or more child entities from the parent.
+
+Available on the parent as `remove_<field name>`. The parent's `_temp_cache` records each removed child that was stored, and forgets an added child that was never stored. The save that deletes a removed child also deletes the entities stored under it. The aggregate checks its invariants before and after the change.
+
+| PARAMETER  | DESCRIPTION                                             |
+| ---------- | ------------------------------------------------------- |
+| `instance` | The parent entity. **TYPE:** `Any`                      |
+| `items`    | The child entity or entities to remove. **TYPE:** `Any` |
+
+| RAISES            | DESCRIPTION                                      |
+| ----------------- | ------------------------------------------------ |
+| `ValidationError` | An item is not an instance of the target entity. |
+
+Source code in `src/protean/fields/association.py`
+
+```
+def remove(self, instance: Any, items: Any) -> None:
+    """Remove one or more child entities from the parent.
+
+    Available on the parent as ``remove_<field name>``. The parent's
+    ``_temp_cache`` records each removed child that was stored, and forgets an
+    added child that was never stored. The save that deletes a removed
+    child also deletes the entities stored under it. The aggregate checks its invariants before and after the
+    change.
+
+    Args:
+        instance: The parent entity.
+        items: The child entity or entities to remove.
+
+    Raises:
+        ValidationError: An item is not an instance of the target entity.
+    """
+    _precheck_root(instance)
+
+    assert self.field_name is not None
+    data = getattr(instance, self.field_name)
+    items = [items] if not isinstance(items, list) else items
+    _check_item_types(self, items)
+
+    entity_id_name = _id_field_name(self._target_cls)
+
+    current_value_ids = [getattr(value, entity_id_name) for value in data]
+
+    cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
+    removed_ids: set[Any] = set()
+    for item in items:
+        identity = getattr(item, entity_id_name)
+        # A child passed twice is still in ``current_value_ids`` the second
+        # time, so it would get a delete it may not need.
+        if identity in removed_ids:
+            continue
+        # A removed child needs no update, or the save would write it again.
+        cache.updated.pop(identity, None)
+        if identity in cache.added:
+            # The code deletes the child from ``cache.added``. Only a stored child
+            # needs a delete.
+            added_item = cache.added.pop(identity)
+            if added_item.state_.is_persisted:
+                cache.removed[identity] = added_item
+            removed_ids.add(identity)
+        elif identity in current_value_ids and identity not in cache.removed:
+            cache.removed[identity] = item
+            removed_ids.add(identity)
+
+    for item in items:
+        if getattr(item, entity_id_name) in removed_ids:
+            _unlink_from_shared_child(self, instance, item)
+
+    if removed_ids:
+        new_data = [
+            item
+            for item in data
+            if getattr(item, entity_id_name) not in removed_ids
+        ]
+        self.set_cached_value(instance, new_data)
+
+    _postcheck_root(instance)
+```
+
+### get
+
+```
+get(instance: Any, **kwargs: Any) -> Any
+```
+
+Return the one child whose attributes equal `kwargs`.
+
+Available on the parent as `get_one_from_<field name>`.
+
+| PARAMETER  | DESCRIPTION                                                      |
+| ---------- | ---------------------------------------------------------------- |
+| `instance` | The parent entity. **TYPE:** `Any`                               |
+| `**kwargs` | The attribute values to match. **TYPE:** `Any` **DEFAULT:** `{}` |
+
+| RAISES                | DESCRIPTION                  |
+| --------------------- | ---------------------------- |
+| `ObjectNotFoundError` | No child matches.            |
+| `TooManyObjectsError` | More than one child matches. |
+
+Source code in `src/protean/fields/association.py`
+
+```
+def get(self, instance: Any, **kwargs: Any) -> Any:
+    """Return the one child whose attributes equal ``kwargs``.
+
+    Available on the parent as ``get_one_from_<field name>``.
+
+    Args:
+        instance: The parent entity.
+        **kwargs: The attribute values to match.
+
+    Raises:
+        ObjectNotFoundError: No child matches.
+        TooManyObjectsError: More than one child matches.
+    """
+    data = self.filter(instance, **kwargs)
+
+    if len(data) == 0:
+        raise exceptions.ObjectNotFoundError(
+            "No linked entities matching criteria found"
+        )
+
+    if len(data) > 1:
+        raise exceptions.TooManyObjectsError(
+            "Multiple linked entities matching criteria found"
+        )
+
+    return data[0]
+```
+
+### filter
+
+```
+filter(instance: Any, **kwargs: Any) -> list[Any]
+```
+
+Return the children whose attributes equal `kwargs`.
+
+Available on the parent as `filter_<field name>`.
+
+| PARAMETER  | DESCRIPTION                                                      |
+| ---------- | ---------------------------------------------------------------- |
+| `instance` | The parent entity. **TYPE:** `Any`                               |
+| `**kwargs` | The attribute values to match. **TYPE:** `Any` **DEFAULT:** `{}` |
+
+Source code in `src/protean/fields/association.py`
+
+```
+def filter(self, instance: Any, **kwargs: Any) -> list[Any]:
+    """Return the children whose attributes equal ``kwargs``.
+
+    Available on the parent as ``filter_<field name>``.
+
+    Args:
+        instance: The parent entity.
+        **kwargs: The attribute values to match.
+    """
+    assert self.field_name is not None
+    data = getattr(instance, self.field_name)
+    return [
+        item
+        for item in data
+        if all(getattr(item, key) == value for key, value in kwargs.items())
+    ]
+```
+
+______________________________________________________________________
+
+## Reference
+
+```
+Reference(to_cls: str | type, **kwargs: Any)
+```
+
+Bases: `FieldCacheMixin`, `Field`
+
+A field that refers to another entity, the reverse side of an association.
+
+The entity also gets a shadow attribute that holds the referenced entity's identifier. Its name is `referenced_as` when set, else `<field>_<identifier field>`. Assigning an unsaved entity, whose identifier is `None`, raises `ValueError`. Assigning an object that is not an instance of the resolved `to_cls`, or passing one to the entity's constructor, raises `ValidationError`.
+
+| PARAMETER  | DESCRIPTION                                                   |
+| ---------- | ------------------------------------------------------------- |
+| `to_cls`   | The target entity class, or its name. **TYPE:** \`str         |
+| `**kwargs` | Options passed on to Field. **TYPE:** `Any` **DEFAULT:** `{}` |
+
+Source code in `src/protean/fields/association.py`
+
+```
+def __init__(self, to_cls: "str | type", **kwargs: Any) -> None:
+    super().__init__(**kwargs)
+    self._to_cls = to_cls
+
+    self.relation = _ReferenceField(self)
+    #: The links to the same parent that other fields of the parent read,
+    #: keyed by attribute name. Each holds the parent's identifier.
+    self.extra_links: dict[str, _ReferenceField] = {}
+```
+
+### to_cls
+
+```
+to_cls: str | type
+```
+
+Return the target entity class, or its name until the domain resolves it.
+
+### linked_attribute
+
+```
+linked_attribute: str
+```
+
+Return the name of the target entity's identifier attribute.
+
+`__set_name__()` calls it through `get_attribute_name()` before `to_cls` resolves, and it then returns `"id"`. The attribute name is set again once `to_cls` resolves.
+
+### get_shadow_field
+
+```
+get_shadow_field() -> tuple[str | None, _ReferenceField]
+```
+
+Return the `(attribute name, shadow field)` pair.
+
+Entity initialization registers the shadow field from it.
+
+Source code in `src/protean/fields/association.py`
+
+```
+def get_shadow_field(self) -> "tuple[str | None, _ReferenceField]":
+    """Return the ``(attribute name, shadow field)`` pair.
+
+    Entity initialization registers the shadow field from it.
+    """
+    return (self.attribute_name, self.relation)
+```
+
+### link_fields
+
+```
+link_fields() -> list[tuple[str, _ReferenceField]]
+```
+
+Return the `(attribute name, shadow field)` pair of each link the reference stores.
+
+Source code in `src/protean/fields/association.py`
+
+```
+def link_fields(self) -> "list[tuple[str, _ReferenceField]]":
+    """Return the ``(attribute name, shadow field)`` pair of each link the reference stores."""
+    links = [(name, link) for name, link in self.extra_links.items()]
+    if self.attribute_name is not None:
+        links.insert(0, (self.attribute_name, self.relation))
+    return links
+```
+
+### add_extra_link
+
+```
+add_extra_link(owner_cls: type, name: str) -> None
+```
+
+Add attribute `name` to `owner_cls` as a further link to the reference's target.
+
+Source code in `src/protean/fields/association.py`
+
+```
+def add_extra_link(self, owner_cls: type, name: str) -> None:
+    """Add attribute ``name`` to ``owner_cls`` as a further link to the reference's target."""
+    link = _ReferenceField(self)
+    self.extra_links[name] = link
+    setattr(owner_cls, name, link)
+    link.__set_name__(owner_cls, name)
+```
+
+### link_value
+
+```
+link_value(instance: Any) -> Any
+```
+
+Return the identifier a read of the reference resolves, or `None` when no link holds one.
+
+Source code in `src/protean/fields/association.py`
+
+```
+def link_value(self, instance: Any) -> Any:
+    """Return the identifier a read of the reference resolves, or ``None`` when no link holds one."""
+    id_value = getattr(instance, self.get_attribute_name(), None)
+    # A child held by another field of the parent holds only that field's
+    # link.
+    for name in self.extra_links:
+        id_value = id_value or instance.__dict__.get(name)
+    return id_value
+```
+
+### drop_parent_if_moved
+
+```
+drop_parent_if_moved(instance: Any, before: Any) -> None
+```
+
+Drop the linked object of `instance` when its link no longer holds `before`.
+
+The next read resolves the link again.
+
+Source code in `src/protean/fields/association.py`
+
+```
+def drop_parent_if_moved(self, instance: Any, before: Any) -> None:
+    """Drop the linked object of ``instance`` when its link no longer holds ``before``.
+
+    The next read resolves the link again.
+    """
+    # A SQL adapter can hold a ``UUID`` where the caller passes a ``str``.
+    if str(self.link_value(instance)) != str(before):
+        instance.__dict__.pop(self.field_name, None)
+        self.delete_cached_value(instance)
+```
+
+### drop_stale_link
+
+```
+drop_stale_link(instance: Any, id_value: Any) -> None
+```
+
+Drop the linked object of `instance` when `id_value` names another one.
+
+The next read resolves the link from `id_value`.
+
+Source code in `src/protean/fields/association.py`
+
+```
+def drop_stale_link(self, instance: Any, id_value: Any) -> None:
+    """Drop the linked object of ``instance`` when ``id_value`` names another one.
+
+    The next read resolves the link from ``id_value``.
+    """
+    current = instance.__dict__.get(self.get_attribute_name())
+    # A SQL adapter can hold a ``UUID`` where the caller passes a ``str``.
+    if current is not None and str(current) != str(id_value):
+        instance.__dict__.pop(self.field_name, None)
+        self.delete_cached_value(instance)
+```
+
+### as_dict
+
+```
+as_dict(value: Any) -> Any
+```
+
+Raise `NotImplementedError`.
+
+Source code in `src/protean/fields/association.py`
+
+```
+@override
+def as_dict(self, value: Any) -> Any:
+    """Raise ``NotImplementedError``."""
+    raise NotImplementedError
+```

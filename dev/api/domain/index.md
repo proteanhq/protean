@@ -1,0 +1,562 @@
+# Domain
+
+The central registry object. Create one per bounded context to register all domain elements, load configuration, and initialize and shut down infrastructure adapters.
+
+See [Compose a Domain](https://docs.proteanhq.com/dev/guides/compose-a-domain/index.md) for a practical guide.
+
+The registry for a domain's elements and the access point to its adapters.
+
+Create one `Domain` in your main module or in your package's `__init__.py`::
+
+```
+from protean import Domain
+domain = Domain()
+```
+
+You can also set the root path explicitly::
+
+```
+domain = Domain(root_path="/path/to/domain")
+```
+
+The root path is the first of these that is set:
+
+1. The `root_path` argument.
+1. The `DOMAIN_ROOT_PATH` environment variable.
+1. The folder of the file that created the domain.
+1. The current working directory.
+
+| PARAMETER           | DESCRIPTION                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| `root_path`         | The folder that holds the domain file. **TYPE:** \`str                                      |
+| `name`              | The domain's name. Defaults to the calling module's name. **TYPE:** `str` **DEFAULT:** `''` |
+| `config`            | Configuration values that override the defaults. **TYPE:** \`dict[str, Any]                 |
+| `identity_function` | A function that generates identities for domain objects. **TYPE:** \`Callable[..., Any]     |
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def __init__(
+    self,
+    root_path: str | None = None,
+    name: str = "",
+    config: dict[str, Any] | None = None,
+    identity_function: Callable[..., Any] | None = None,
+) -> None:
+    self.root_path: str
+    if root_path is None:
+        env_root_path = os.environ.get("DOMAIN_ROOT_PATH")
+        if env_root_path:
+            self.root_path = env_root_path
+        else:
+            self.root_path = self._guess_caller_path()
+    else:
+        self.root_path = root_path
+
+    caller_frame = inspect.stack()[1]
+    # This file already ran, also when ``sys.modules`` holds no module from
+    # it, as after IPython's ``%run`` or ``runpy.run_path()``.
+    self._created_in: str = os.path.realpath(caller_frame.filename)
+    caller_module = caller_frame.frame.f_globals["__name__"]
+    self._created_by = folders.record_module_load(caller_module)
+    self.name = name if name else caller_module
+
+    self._domain_registry = _DomainRegistry()
+
+    # The directory searched for a config file when none was found; the
+    # next ``init`` logs it once, after logging is configured.
+    self._missing_config_dir: str | None = None
+
+    #: Configuration, a dictionary that can also load config from files.
+    self.config: Config2 = self.load_config(config)
+
+    self._identity_function = identity_function
+
+    # Injectable source of "now" for deadline, lock, and retry-backoff time
+    # comparisons, and for the stamps those comparisons read later (such as
+    # outbox and idempotency-marker timestamps). Defaults to real UTC; tests
+    # assign a stub clock to make boundary behavior deterministic. See
+    # :class:`protean.utils.Clock`.
+    self.clock: Clock = SystemClock()
+
+    self.databases: Databases = Databases(self)
+    self.event_store: EventStore = EventStore(self)
+    self.brokers: Brokers = Brokers(self)
+    self.caches: Caches = Caches(self)
+    # ``_initialize`` builds the router from the registry on every call. It
+    # is empty until then.
+    self._router: MessageRouter = MessageRouter()
+
+    # Database models by element FQN, then by database type, the same keys
+    # as ``Databases._repositories``. A model registered with
+    # ``database_type=None`` is stored under the ``None`` key and serves any
+    # database type.
+    self._database_models: dict[str, dict[str | None, type[BaseDatabaseModel]]] = (
+        defaultdict(dict)
+    )
+    self._constructed_models: dict[str, BaseDatabaseModel] = {}
+
+    # Enrichers return a ``dict[str, Any]`` that is merged into
+    # ``metadata.extensions``. An event enricher takes ``(event, aggregate)``,
+    # and a command enricher takes ``(command,)``.
+    self._event_enrichers: list[Callable[..., Any]] = []
+    self._command_enrichers: list[Callable[..., Any]] = []
+    # Aggregate pre-persist enrichers receive (aggregate,) and mutate it
+    # in place to stamp cross-cutting lifecycle/audit fields on save.
+    self._aggregate_enrichers: list[Callable[..., Any]] = []
+
+    self._command_processor = CommandProcessor(self)
+    self._handler_configurator = HandlerConfigurator(self)
+    self._infrastructure = InfrastructureManager(self)
+    self._query_processor = QueryProcessor(self)
+    self._resolver = ElementResolver(self)
+    self._type_manager = TypeManager(self)
+    self._validator = DomainValidator(self)
+
+    #: Functions that run when the domain context is destroyed, such as
+    #: database disconnects.
+    self.teardown_domain_context_functions: list[Callable[..., Any]] = []
+
+    self._pending_class_resolutions: defaultdict[str, list[Any]] = defaultdict(list)
+    # Pending references whose name matches more than one registered
+    # element, as ``(name, pending entry, matching qualified names)``.
+    self._ambiguous_class_resolutions: list[tuple[str, Any, list[str]]] = []
+
+    # Partition-per-key routing map (ADR-0028): stream_category ->
+    # partition-key field name. Built by ``HandlerConfigurator`` during
+    # ``_prepare()`` from every handler that declares ``sequential_by``, and
+    # read by the Unit of Work at commit to denormalize the key onto each
+    # outbox row. Empty when no handler opts in.
+    self._partition_keys: dict[str, str] = {}
+
+    # Event classes that have already emitted a raise-time deprecation
+    # warning, so a deprecated event warns once per type, not per instance.
+    self._deprecated_events_warned: set[type] = set()
+
+    # Set once ``init()`` has validated the elements registered before it,
+    # so a later repository or database model is checked as it registers.
+    self._validated = False
+
+    # Set while ``init()`` runs. A class registered then is part of it and
+    # waits for no later ``init()``.
+    self._preparing = False
+
+    # Set once ``init()`` or ``check()`` has assigned the classes of the
+    # domain's folder. A class statement that runs in the folder after that
+    # raises.
+    self._folder_assigned = False
+
+    # The classes registered after ``init()``, which wait for the next one.
+    self._pending_init: list[type] = []
+
+    # The classes a failed ``init()`` imported, checked again at the next.
+    self._unchecked_classes: list[type] = []
+
+    self._closed = False
+
+    # The classes the domain registered, in registration order.
+    # ``close()`` releases them from here, because a test fixture can
+    # empty the registry first.
+    self._held: dict[type, _Holding] = {}
+
+    # The event classes the domain mapped with ``register_external_event()``,
+    # with their type strings.
+    self._mapped_external: dict[type, str] = {}
+
+    self._idempotency_store: IdempotencyStore | None = None
+
+    self._trace_emitter: TraceEmitter | None = None
+
+    # Lazy-initialized OpenTelemetry providers (set by init_telemetry)
+    self._otel_tracer_provider: Any = None
+    self._otel_meter_provider: Any = None
+    self._otel_init_attempted = False
+```
+
+## has_outbox
+
+```
+has_outbox: bool
+```
+
+Whether the outbox is active.
+
+The outbox is active when `server.default_subscription_type` is `"stream"`. An explicit `enable_outbox = true` also turns it on, for backward compatibility.
+
+## camel_case_name
+
+```
+camel_case_name: str
+```
+
+The domain name in CamelCase, with only letters and digits.
+
+Examples:
+
+- `my_domain` -> `MyDomain`
+- `my_domain_1` -> `MyDomain1`
+- `my_domain_1_0` -> `MyDomain10`
+
+## normalized_name
+
+```
+normalized_name: str
+```
+
+The domain name in lowercase, with underscores between words.
+
+Examples:
+
+- `MyDomain` -> `my_domain`
+- `My Domain` -> `my_domain`
+- `My-Domain` -> `my_domain`
+- `My Domain 1` -> `my_domain_1`
+- `My Domain 1.0` -> `my_domain_1_0`
+
+## init
+
+```
+init(traverse: bool = True) -> None
+```
+
+Load the domain's elements, validate them, and initialize its adapters.
+
+Before loading, `init` configures logging with `configure_logging()`. It skips this when the root logger already has handlers or when the `PROTEAN_NO_AUTO_LOGGING` environment variable is `1` or `true` in any case. A failure in this step does not stop `init`.
+
+With `traverse` on, the domain claims its folder: the folder of the domain file and every subfolder, up to a subfolder that holds its own `domain.toml`, `.domain.toml` or `pyproject.toml`. The folder leaves out the folders that `protean.utils.folders.is_skipped` names, such as `__pycache__` and a virtual environment. `init` registers each concrete element class with no domain whose module lies in that folder. `close()` releases the claim. So does an `init` that raises while it imports the folder's modules, registers their classes or checks the classes it created.
+
+When a module file in the folder was loaded again, `init` leaves out the classes of the earlier load and emits one `RuntimeWarning` that names their modules.
+
+| PARAMETER  | DESCRIPTION                                                                                                                                                                                                                                                                                                                                              |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `traverse` | Import every module in the domain file's folder and its subfolders, so their elements register. With False, the domain claims no folder. A class then registers only through domain=, a decorator or register(), when your code imports its module, so import subscribers and event handlers where the domain runs. **TYPE:** `bool` **DEFAULT:** `True` |
+
+| RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | When the folder overlaps the folder of another domain that has not closed, or when that domain holds a class in this folder. A class statement that the traversal runs raises it when the class gets another domain from domain=, a base class or a linked class. init raises it for an event with no part_of that no register_external_event() call mapped, and for an event the domain holds and mapped under a type string other than the one it sets. After close(), init registers the domain's classes again, and raises when another live domain now holds one of them, or when another live domain mapped one of its events under another type string. It also raises when the domain, or a module in its folder that was not reloaded, still holds a class or a domain from an earlier load. |
+| `ConfigurationError`  | When an imported module creates a concrete element class with no domain outside the domain's root folder. A value object with no part_of, a mapped external event, an abstract class and a parametrized generic are exempt.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def init(self, traverse: bool = True) -> None:
+    """Load the domain's elements, validate them, and initialize its adapters.
+
+    Before loading, ``init`` configures logging with ``configure_logging()``.
+    It skips this when the root logger already has handlers or when the
+    ``PROTEAN_NO_AUTO_LOGGING`` environment variable is ``1`` or ``true``
+    in any case. A failure in this step does not stop ``init``.
+
+    With ``traverse`` on, the domain claims its folder: the folder of the
+    domain file and every subfolder, up to a subfolder that holds its own
+    ``domain.toml``, ``.domain.toml`` or ``pyproject.toml``. The folder
+    leaves out the folders that ``protean.utils.folders.is_skipped``
+    names, such as ``__pycache__`` and a virtual environment. ``init``
+    registers each concrete element class with no domain whose module
+    lies in that folder. ``close()`` releases the claim. So does an
+    ``init`` that raises while it imports the folder's modules, registers
+    their classes or checks the classes it created.
+
+    When a module file in the folder was loaded again, ``init`` leaves out
+    the classes of the earlier load and emits one ``RuntimeWarning`` that
+    names their modules.
+
+    Args:
+        traverse: Import every module in the domain file's folder and its
+            subfolders, so their elements register. With ``False``, the
+            domain claims no folder. A class then registers only through
+            ``domain=``, a decorator or ``register()``, when your code
+            imports its module, so import subscribers and event handlers
+            where the domain runs.
+
+    Raises:
+        IncorrectUsageError: When the folder overlaps the folder of another
+            domain that has not closed, or when that domain holds a class
+            in this folder. A class statement that the traversal runs
+            raises it when the class gets another domain from ``domain=``,
+            a base class or a linked class. ``init`` raises it for an event
+            with no ``part_of`` that no ``register_external_event()`` call
+            mapped, and for an event the domain holds and mapped under a
+            type string other than the one it sets. After ``close()``, ``init`` registers the domain's
+            classes again, and raises when another live domain now holds
+            one of them, or when another live domain mapped one of its
+            events under another type string. It also raises when the
+            domain, or a module in its folder that was not reloaded, still
+            holds a class or a domain from an earlier load.
+        ConfigurationError: When an imported module creates a concrete
+            element class with no domain outside the domain's root folder.
+            A value object with no ``part_of``, a mapped external event, an
+            abstract class and a parametrized generic are exempt.
+    """
+    self._init(traverse)
+```
+
+## domain_context
+
+```
+domain_context(**kwargs: Any) -> DomainContext
+```
+
+Return a `DomainContext` for this domain.
+
+A `with` block pushes the context, so `current_domain` points at this domain::
+
+```
+with domain.domain_context():
+    init_db()
+```
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def domain_context(self, **kwargs: Any) -> DomainContext:
+    """Return a ``DomainContext`` for this domain.
+
+    A ``with`` block pushes the context, so ``current_domain`` points at
+    this domain::
+
+        with domain.domain_context():
+            init_db()
+    """
+    return DomainContext(self, **kwargs)
+```
+
+## register
+
+```
+register(element_cls: Any, internal: bool = False, auto_generated: bool = False, **kwargs: Any) -> Any
+```
+
+Register an element with the domain.
+
+Returns the element class built from `element_cls` for its element type. With no options, a class from a class statement registers with the class keywords it was declared with.
+
+A class belongs to one live domain at a time. A domain is live from its first registration until `close()`. A registration on a closed domain makes it live again and holds its classes again. A value object outside every folder with no `part_of` is the exception: every domain can register it. Registering a class again in the domain that holds it passes the one-live-domain check.
+
+| RAISES                | DESCRIPTION                                                                                                                                                                   |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NotSupportedError`   | When element_cls is no element class.                                                                                                                                         |
+| `IncorrectUsageError` | When, with no options, element_cls is abstract or its class statement already gave it a domain, or when another live domain holds element_cls. The message names that domain. |
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def register(
+    self,
+    element_cls: Any,
+    internal: bool = False,
+    auto_generated: bool = False,
+    **kwargs: Any,
+) -> Any:
+    """Register an element with the domain.
+
+    Returns the element class built from ``element_cls`` for its element type.
+    With no options, a class from a class statement registers with the
+    class keywords it was declared with.
+
+    A class belongs to one live domain at a time. A domain is live from
+    its first registration until ``close()``. A registration on a closed
+    domain makes it live again and holds its classes again. A value object
+    outside every folder with no ``part_of`` is the exception: every domain
+    can register it. Registering a class again in the domain that holds it passes the
+    one-live-domain check.
+
+    Raises:
+        NotSupportedError: When ``element_cls`` is no element class.
+        IncorrectUsageError: When, with no options, ``element_cls`` is
+            abstract or its class statement already gave it a domain, or
+            when another live domain holds ``element_cls``. The message
+            names that domain.
+    """
+    if getattr(element_cls, "element_type", None) not in list(DomainObjects):
+        raise NotSupportedError(
+            f"Element `{element_cls.__name__}` is not a valid element class",
+            code=DiagnosticCode.UNSUPPORTED_ELEMENT_CLASS,
+            location="Domain.register",
+        )
+
+    if not kwargs and not internal and not auto_generated:
+        if getattr(element_cls.__dict__.get("meta_"), "abstract", False):
+            raise IncorrectUsageError(
+                f"`{element_cls.__name__}` is abstract. Register a concrete "
+                f"subclass of it.",
+                location="Domain.register",
+            )
+        class_domain = element_cls.__dict__.get(CLASS_DOMAIN)
+        if class_domain is not None:
+            raise IncorrectUsageError(
+                f"`{element_cls.__name__}` already belongs to domain "
+                f"`{class_domain.name}` through its class statement.",
+                location="Domain.register",
+            )
+
+    return self._register_element(
+        element_cls.element_type, element_cls, internal, auto_generated, **kwargs
+    )
+```
+
+## close
+
+```
+close() -> None
+```
+
+Close the domain's adapter connections, and release its folder and classes.
+
+Closes the adapters in reverse initialization order, so dependents close before their dependencies. A failure to close one adapter is logged, and the rest still close. A repeated call reaches the adapters again. Each registry guards against a double close, and the outcome then depends on the adapter.
+
+Another domain can then claim the folder. A later `init()` of this domain claims it again, and raises when another domain claimed it in between.
+
+Each class the domain registered gets back the attributes it had before its first registration, such as `meta_` and `_handlers`, and the state of each field. The class loses the fields it gained and the attributes registration added, such as `_deprecated_options_used`. A shared value object that another live domain also registered passes to that domain, and the last of them to close restores it. Another domain can then register the class. `__type__` stays while another live domain holds the class or maps it with `register_external_event()`, and the last of them to close removes it. The classes stay in this domain's registry, so a later `init()` registers them again.
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def close(self) -> None:
+    """Close the domain's adapter connections, and release its folder and classes.
+
+    Closes the adapters in reverse initialization order, so dependents close
+    before their dependencies. A failure to close one adapter is logged, and
+    the rest still close. A repeated call reaches the adapters again. Each
+    registry guards against a double close, and the outcome then depends on
+    the adapter.
+
+    Another domain can then claim the folder. A later ``init()`` of this
+    domain claims it again, and raises when another domain claimed it in
+    between.
+
+    Each class the domain registered gets back the attributes it had before
+    its first registration, such as ``meta_`` and ``_handlers``, and the
+    state of each field. The class loses the fields it gained and the
+    attributes registration added, such as ``_deprecated_options_used``.
+    A shared value object that another live domain also registered passes
+    to that domain, and the last of them to close restores it. Another
+    domain can then register the class. ``__type__`` stays while another
+    live domain holds the class or maps it with
+    ``register_external_event()``, and the last of them to close removes
+    it. The classes stay in this domain's registry, so a later ``init()``
+    registers them again.
+    """
+    folders.release(self)
+    self._folder_assigned = False
+    self._closed = True
+
+    self._close_adapters()
+    self._release_classes()
+```
+
+## process
+
+```
+process(command: Any, asynchronous: bool | None = None, idempotency_key: str | None = None, raise_on_duplicate: bool = False, priority: int | None = None, correlation_id: str | None = None, deadline: datetime | None = None, timeout: timedelta | None = None) -> Any | None
+```
+
+Store a command in the event store and handle it now or later.
+
+The command is handled synchronously when `asynchronous` is `False` or when the `command_processing` config is `"sync"`. Otherwise the engine handles it later.
+
+With `command_processing` set to `"sync"`, Protean defers an asynchronous command that a caller processes inside an active unit of work. A handler, a `@use_case` method, a `with UnitOfWork():` block and an explicit `UnitOfWork.start()` each run in a unit of work. Protean stores a deferred command at once. It handles the command in a unit of work of its own, after the caller's unit of work commits. When the deferred command fails, the caller's commit raises `TransactionError`. A deadline that passed before the commit is one such failure. When the caller rolls back, the command never runs. The memory and Message DB stores write outside the unit of work, and so does a SQL store on its own database. With those stores, the command stays stored and unhandled. A SQL store that shares the `default` database writes inside the unit of work. The rollback then discards the command too.
+
+| PARAMETER            | DESCRIPTION                                                                                                                                                                            |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `command`            | Instance of a @domain.command-decorated class. **TYPE:** `Any`                                                                                                                         |
+| `asynchronous`       | Whether to handle the command later. Defaults to the command_processing config. **TYPE:** \`bool                                                                                       |
+| `idempotency_key`    | Key for deduplicating submissions. When the idempotency store already holds a success for this key, the cached result is returned and the command is not stored again. **TYPE:** \`str |
+| `raise_on_duplicate` | Raise DuplicateCommandError on a duplicate key. When False, the cached result is returned. **TYPE:** `bool` **DEFAULT:** `False`                                                       |
+| `priority`           | Processing priority for the events this command produces. Defaults to the current processing_priority() context. **TYPE:** \`int                                                       |
+| `correlation_id`     | Correlation ID carried by every command and event in the causal chain. A new one is generated when omitted. **TYPE:** \`str                                                            |
+| `deadline`           | Absolute time after which the command must not run. Passed on to downstream commands in the same causal chain. **TYPE:** \`datetime                                                    |
+| `timeout`            | Relative deadline, converted to now + timeout on submission. **TYPE:** \`timedelta                                                                                                     |
+
+| RETURNS | DESCRIPTION |
+| ------- | ----------- |
+| \`Any   | None\`      |
+| \`Any   | None\`      |
+| \`Any   | None\`      |
+| \`Any   | None\`      |
+| \`Any   | None\`      |
+| \`Any   | None\`      |
+
+| RAISES                  | DESCRIPTION                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `DuplicateCommandError` | If raise_on_duplicate is True and the idempotency key was already processed. |
+| `CommandExpiredError`   | If the deadline has passed when a synchronous handler is about to run.       |
+
+Source code in `src/protean/domain/__init__.py`
+
+```
+def process(
+    self,
+    command: Any,
+    asynchronous: bool | None = None,
+    idempotency_key: str | None = None,
+    raise_on_duplicate: bool = False,
+    priority: int | None = None,
+    correlation_id: str | None = None,
+    deadline: datetime | None = None,
+    timeout: timedelta | None = None,
+) -> Any | None:
+    """Store a command in the event store and handle it now or later.
+
+    The command is handled synchronously when ``asynchronous`` is ``False``
+    or when the ``command_processing`` config is ``"sync"``. Otherwise the
+    engine handles it later.
+
+    With ``command_processing`` set to ``"sync"``, Protean defers an
+    asynchronous command that a caller processes inside an active unit of
+    work. A handler, a ``@use_case`` method, a ``with UnitOfWork():`` block
+    and an explicit ``UnitOfWork.start()`` each run in a unit of work.
+    Protean stores a deferred command at once. It handles the command in a
+    unit of work of its own, after the caller's unit of work commits. When
+    the deferred command fails, the caller's commit raises
+    ``TransactionError``. A deadline that passed before the commit is one
+    such failure. When the caller rolls back, the command never runs. The
+    memory and Message DB stores write outside the unit of work, and so
+    does a SQL store on its own database. With those stores, the command
+    stays stored and unhandled. A SQL store that shares the ``default``
+    database writes inside the unit of work. The rollback then discards the
+    command too.
+
+    Args:
+        command: Instance of a ``@domain.command``-decorated class.
+        asynchronous: Whether to handle the command later. Defaults to the
+            ``command_processing`` config.
+        idempotency_key: Key for deduplicating submissions. When the
+            idempotency store already holds a success for this key, the
+            cached result is returned and the command is not stored again.
+        raise_on_duplicate: Raise ``DuplicateCommandError`` on a duplicate
+            key. When ``False``, the cached result is returned.
+        priority: Processing priority for the events this command produces.
+            Defaults to the current ``processing_priority()`` context.
+        correlation_id: Correlation ID carried by every command and event
+            in the causal chain. A new one is generated when omitted.
+        deadline: Absolute time after which the command must not run.
+            Passed on to downstream commands in the same causal chain.
+        timeout: Relative deadline, converted to ``now + timeout`` on
+            submission.
+
+    Returns:
+        The command handler's return value when the command is handled
+        synchronously. ``None`` when the command is deferred, and for a
+        repeat of a deferred command's idempotency key in the same unit of
+        work. Otherwise, the command's position in the event store, or
+        ``None`` when the store holds the command until the active unit
+        of work commits.
+
+    Raises:
+        DuplicateCommandError: If ``raise_on_duplicate`` is ``True`` and the
+            idempotency key was already processed.
+        CommandExpiredError: If the deadline has passed when a synchronous
+            handler is about to run.
+    """
+    return self._command_processor.process(
+        command,
+        asynchronous=asynchronous,
+        idempotency_key=idempotency_key,
+        raise_on_duplicate=raise_on_duplicate,
+        priority=priority,
+        correlation_id=correlation_id,
+        deadline=deadline,
+        timeout=timeout,
+    )
+```
