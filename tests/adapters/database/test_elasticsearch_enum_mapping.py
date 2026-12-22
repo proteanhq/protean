@@ -183,6 +183,19 @@ class Ranged(Aggregate):
     huge: Integer(choices=[2, 2**63])
     close: Float(choices=[16777216.0, 16777217.0])
     vast: Float(choices=[1.5, 1e300])
+    rounded: Float(choices=[16777217.0, 16777220.0])
+    tiny: Float(choices=[1e-50, 1.5])
+    precise: DateTime(
+        choices=[
+            datetime.datetime(2026, 1, 1, 9, 0, 0, 100),
+            datetime.datetime(2026, 1, 1, 9, 0, 0, 200),
+        ]
+    )
+    millis: DateTime(choices=[datetime.datetime(2026, 1, 1, 9, 0, 0, 1000)])
+    endless = FieldSpec(
+        datetime.timedelta,
+        choices=[datetime.timedelta(minutes=5), datetime.timedelta(days=200_000_000)],
+    )
 
 
 class TestChoicesRange:
@@ -193,6 +206,11 @@ class TestChoicesRange:
             ("huge", "keyword"),
             ("close", "double"),
             ("vast", "double"),
+            ("rounded", "double"),
+            ("tiny", "double"),
+            ("precise", "keyword"),
+            ("millis", "date"),
+            ("endless", "keyword"),
         ],
     )
     def test_a_choices_field_maps_to_a_type_that_holds_every_choice(

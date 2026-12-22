@@ -1,12 +1,12 @@
 """A field with ``choices`` saves, loads back equal and filters exactly on Elasticsearch."""
 
-from datetime import date, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 
 from protean import Aggregate
 from protean.adapters.database.elasticsearch import _loaded_value
-from protean.fields import Date, Float, Integer
+from protean.fields import Date, DateTime, Float, Integer
 from protean.fields.spec import FieldSpec
 from protean.utils.reflection import attributes
 from tests.shared import provider_adapter
@@ -19,6 +19,16 @@ class Shift(Aggregate):
     since = Date()
     rate = Float(choices=[16777216.0, 16777217.0])
     count = Integer(choices=[2, 2147483648])
+    level = Float(choices=[16777217.0, 16777220.0])
+    moment = DateTime(
+        choices=[
+            datetime(2026, 1, 1, 9, 0, 0, 100, tzinfo=UTC),
+            datetime(2026, 1, 1, 9, 0, 0, 200, tzinfo=UTC),
+        ]
+    )
+    span = FieldSpec(
+        timedelta, choices=[timedelta(minutes=5), timedelta(days=200_000_000)]
+    )
 
 
 @pytest.fixture
@@ -72,6 +82,28 @@ class TestChoicesRoundTrip:
         items = repo.query.filter(rate=16777217.0).all().items
 
         assert [shift.rate for shift in items] == [16777217.0]
+
+    def test_a_range_filter_on_float_choices_rounded_at_32_bits(self, repo):
+        repo.add(Shift(level=16777217.0))
+
+        items = repo.query.filter(level__gt=16777216.0).all().items
+
+        assert [shift.level for shift in items] == [16777217.0]
+
+    def test_a_filter_on_datetime_choices_finer_than_a_millisecond(self, repo):
+        first = datetime(2026, 1, 1, 9, 0, 0, 100, tzinfo=UTC)
+        repo.add(Shift(moment=first))
+        repo.add(Shift(moment=datetime(2026, 1, 1, 9, 0, 0, 200, tzinfo=UTC)))
+
+        items = repo.query.filter(moment=first).all().items
+
+        assert [shift.moment for shift in items] == [first]
+
+    def test_timedelta_choices_beyond_64_bits_load_back_equal(self, repo):
+        shift = Shift(span=timedelta(days=200_000_000))
+        repo.add(shift)
+
+        assert repo.get(shift.id).span == timedelta(days=200_000_000)
 
     def test_int_choices_beyond_32_bits_load_back_equal(self, repo):
         shift = Shift(count=2147483648)

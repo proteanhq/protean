@@ -320,8 +320,10 @@ def _choices_field_class(literal: _Any) -> type[elasticsearch_dsl.Field]:
 
     ``int`` choices take ``integer``, or ``long`` when a choice needs 64 bits,
     or ``keyword`` when one needs more. ``float`` choices take ``float``, or
-    ``double`` when two choices are equal at 32-bit precision or one is out of
-    its range.
+    ``double`` when a choice has no exact 32-bit form. ``datetime`` choices
+    take ``date``, or ``keyword`` when a choice has a part finer than a
+    millisecond. ``timedelta`` choices take ``long``, or ``keyword`` when a
+    choice holds more microseconds than 64 bits can.
     """
     value_type = literal_value_type(literal)
     if value_type is None:
@@ -331,18 +333,25 @@ def _choices_field_class(literal: _Any) -> type[elasticsearch_dsl.Field]:
         if all(v in _INT32_RANGE for v in values):
             return ESInteger
         return ESLong if all(v in _INT64_RANGE for v in values) else Keyword
-    if value_type is float and not _distinct_as_float32(values):
+    if value_type is float and not all(_exact_as_float32(v) for v in values):
         return ESDouble
+    # ``date`` indexes a datetime to the millisecond.
+    if value_type is _datetime and any(v.microsecond % 1000 for v in values):
+        return Keyword
+    if value_type is _timedelta and not all(
+        _es_stored_value(v) in _INT64_RANGE for v in values
+    ):
+        return Keyword
     return _CHOICES_VALUE_TYPE_TO_ES.get(value_type, Keyword)
 
 
-def _distinct_as_float32(values: list[float]) -> bool:
-    """Return whether each value fits a 32-bit float and no two become equal in one."""
+def _exact_as_float32(value: float) -> bool:
+    """Return whether a 32-bit float holds ``value`` unchanged."""
     try:
-        narrowed = {struct.unpack("f", struct.pack("f", v))[0] for v in values}
+        narrowed: float = struct.unpack("f", struct.pack("f", value))[0]
     except OverflowError:
         return False
-    return len(narrowed) == len(set(values))
+    return narrowed == value
 
 
 def _needs_wildcard_subfield(field_obj: _Any) -> bool:
