@@ -130,7 +130,9 @@ Out[6]: {'user_id': '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7', 'name': 'John Doe', 
 When no field sets `identifier=True`, Protean adds a field named `id` to the
 entity. Under the `uuid` strategy, the value it generates is a `str` under
 `identity_type = "string"`, an `int` under `"integer"` and a `uuid.UUID` under
-`"uuid"`. A value the caller passes keeps its type.
+`"uuid"`. Protean converts a value the caller passes: UUID text becomes a
+`uuid.UUID` under `"uuid"`, and a `uuid.UUID` becomes text under `"string"`.
+Under `"integer"` the value keeps its type.
 
 ```py
 --8<-- "guides/domain-definition/fields/simple-fields/001/domain.py:full"
