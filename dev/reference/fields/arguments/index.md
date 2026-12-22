@@ -564,7 +564,7 @@ The constructor and a repository load set `signup_channel`. A later `account.sig
 
 An aggregate, an entity, a projection and a process manager refuse the write. They refuse `del` on the field with the same `ValidationError`. On an aggregate or an entity, an in-place change to a frozen `list` or `dict` field, such as `tags.append(...)`, counts as an assignment and raises the same error. A change made in place to a frozen `set` field passes.
 
-On an event-sourced aggregate, an `@apply` handler of that aggregate sets a frozen field on the aggregate or on its child entities, on the live path and in replay. The handler can also set the field on a child it has built and not yet added. A command method that assigns the field outside a handler gets the same `ValidationError`. A handler write to a frozen field of another aggregate, a projection or a process manager raises too.
+On an event-sourced aggregate, an `@apply` handler of that aggregate sets a frozen field on the aggregate or on its child entities, on the live path and in replay. The handler can also set the field on a child it has built and not yet added. On an event-sourced aggregate, a write outside a handler raises `IncorrectUsageError` before the frozen check runs. A handler write to a frozen field of another aggregate, a projection or a process manager raises too.
 
 A save sets a frozen field that the save owns. An `auto_now_add` field gets its stamp on the first save, and an `Auto(increment=True)` field gets the value the store generates. `auto_now=True` with `frozen=True` raises `ValidationError` at class creation, because `auto_now` changes the value on every save.
 

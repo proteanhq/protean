@@ -393,9 +393,9 @@ def try_to_change_a_past_version() -> None:
 
 You can safely pass temporal aggregates to serializers, API layers, and reporting tools without defensive wrappers.
 
-Read-only at the domain level, not the Python level
+Field assignments raise too
 
-The `_is_temporal` flag prevents `raise_()` from accepting new events. It does **not** make the Python object immutable. You can still set attributes. However, those changes will never be persisted because no events are raised.
+A temporal aggregate is event-sourced, so assigning one of its fields raises `IncorrectUsageError`, as it does outside an `@apply` method on any event-sourced aggregate. With `raise_()` refusing new events, code cannot assign or delete a temporal aggregate's fields, or change a `List` or `Dict` field in place.
 
 ### Identity map bypass
 

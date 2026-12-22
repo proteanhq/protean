@@ -3792,12 +3792,13 @@ query. The <code>raise_()</code> method checks this flag before accepting new ev
 </code></pre></div>
 <p>You can safely pass temporal aggregates to serializers, API layers, and
 reporting tools without defensive wrappers.</p>
-<div class="admonition warning">
-<p class="admonition-title">Read-only at the domain level, not the Python level</p>
-<p>The <code>_is_temporal</code> flag prevents <code>raise_()</code> from accepting new events.
-It does <strong>not</strong> make the Python object immutable. You can still set
-attributes. However, those changes will never be persisted because no
-events are raised.</p>
+<div class="admonition note">
+<p class="admonition-title">Field assignments raise too</p>
+<p>A temporal aggregate is event-sourced, so assigning one of its fields
+raises <code>IncorrectUsageError</code>, as it does outside an <code>@apply</code> method on any
+event-sourced aggregate. With <code>raise_()</code> refusing new events, code cannot
+assign or delete a temporal aggregate's fields, or change a <code>List</code> or
+<code>Dict</code> field in place.</p>
 </div>
 <h3 id="identity-map-bypass">Identity map bypass</h3>
 <p>Within a Unit of Work, once <code>get()</code> loads an aggregate or <code>repo.add()</code> saves

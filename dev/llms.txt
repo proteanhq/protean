@@ -447,4 +447,5 @@ Protean is an opinionated Python framework for building event-driven application
 - [0051 · Declare an element with a class statement](https://docs.proteanhq.com/dev/adr/0051-declare-an-element-with-a-class-statement/index.md)
 - [0052 · Track in-place changes to list and dict fields](https://docs.proteanhq.com/dev/adr/0052-track-in-place-changes-to-list-and-dict-fields/index.md)
 - [0053 · Sync handlers run under their event](https://docs.proteanhq.com/dev/adr/0053-run-each-sync-event-handler-under-its-event/index.md)
+- [0054 · Refuse field changes outside @apply on event-sourced aggregates](https://docs.proteanhq.com/dev/adr/0054-refuse-field-changes-outside-apply-on-event-sourced-aggregates/index.md)
 

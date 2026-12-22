@@ -5222,6 +5222,11 @@ its full entry (rationale, fix, and configuration) in the
 <td>Event-sourced aggregate with no events registered.</td>
 </tr>
 <tr>
+<td><a href="../../reference/fitness-functions/#es-state-changed-outside-apply"><code>ES_STATE_CHANGED_OUTSIDE_APPLY</code></a></td>
+<td>error</td>
+<td>Method of an event-sourced aggregate, or of an entity inside one, that changes a field outside an <code>@apply</code> method. Protean raises <code>IncorrectUsageError</code> if the method runs outside an <code>@apply</code> method.</td>
+</tr>
+<tr>
 <td><a href="../../reference/fitness-functions/#value-object-mutable-field"><code>VALUE_OBJECT_MUTABLE_FIELD</code></a></td>
 <td>warning</td>
 <td>Value object with a <code>List</code>, <code>Set</code> or <code>Dict</code> field (breaks immutability).</td>

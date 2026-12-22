@@ -4977,6 +4977,8 @@ an identifier raises <code>InvalidOperationError</code>:</p>
 ...
 InvalidOperationError:<span class="w"> </span>Identifiers<span class="w"> </span>cannot<span class="w"> </span>be<span class="w"> </span>changed<span class="w"> </span>once<span class="w"> </span><span class="nb">set</span>
 </code></pre></div>
+<p>On an event-sourced aggregate, the reassignment raises <code>IncorrectUsageError</code>
+outside an <code>@apply</code> method, before the identifier check runs.</p>
 <h3 id="child-entity-mutations">Child Entity Mutations</h3>
 <p>When a child entity's attribute is changed, the <strong>root aggregate's</strong> invariants
 fire, not just the entity's own. As a result, Protean always enforces
@@ -5005,6 +5007,9 @@ handler to perform the state change:</p>
 </code></pre></div>
 <p>With <code>@apply</code> handlers, the aggregate runs the <strong>same code path</strong> for a live
 command and for reconstruction from stored events.</p>
+<p>A field change outside an <code>@apply</code> handler raises <code>IncorrectUsageError</code>, on
+the aggregate and on each of its entities. The repository stores only the
+events, so a load would lose a change that no event records.</p>
 <p>The <code>raise_()</code> method wraps the <code>@apply</code> call inside <code>atomic_change()</code>. As a
 result, Protean checks invariants before and after the state change and
 preserves the "always valid" guarantee.</p>

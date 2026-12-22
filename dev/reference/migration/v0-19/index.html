@@ -4393,6 +4393,8 @@
       
         
       
+        
+      
     
     
     
@@ -5951,6 +5953,34 @@
     
   
     0053 · Sync handlers run under their event
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0054-refuse-field-changes-outside-apply-on-event-sourced-aggregates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0054 · Refuse field changes outside @apply on event-sourced aggregates
   
 
     
@@ -7927,6 +7957,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td><strong id="an-empty-hasone-field-of-an-event-sourced-aggregate-reads-none">An empty <code>HasOne</code> field of an event-sourced aggregate reads <code>None</code></strong></td>
 <td>On an event-sourced aggregate or one of its entities, a <code>HasOne</code> field with no child reads <code>None</code> in place of <code>[]</code>, the same as on an aggregate that is not event-sourced. A <code>HasMany</code> field with no children still reads <code>[]</code>.</td>
 <td>Test the field with <code>is None</code> in place of a comparison with <code>[]</code> or a list method. A truth test such as <code>if order.shipment:</code> needs no change.</td>
+</tr>
+<tr>
+<td><strong id="an-event-sourced-aggregate-refuses-a-field-change-outside-apply">An event-sourced aggregate refuses a field change outside <code>@apply</code></strong></td>
+<td>Assigning or deleting a field of an event-sourced aggregate or one of its entities outside an <code>@apply</code> method raises <code>IncorrectUsageError</code>. So does an in-place change to a <code>List</code> or <code>Dict</code> field, such as <code>append()</code>, and <code>model_copy(update=...)</code>. An <code>add_&lt;field&gt;()</code> or <code>remove_&lt;field&gt;()</code> call outside an <code>@apply</code> method raises it too, and so does linking a child under a parent outside the aggregate that holds it or has removed it. 0.18 accepted the change, and the repository did not save it, because it stores only the aggregate's events. An identifier reassignment, a frozen-field write or an illegal status move outside <code>@apply</code> now raises <code>IncorrectUsageError</code> in place of <code>InvalidOperationError</code> or <code>ValidationError</code>. A method that sets a field and then raises an event whose <code>@apply</code> method sets the same field raises at the assignment. <code>protean check</code> reports the writes it can match in a method body as <code>ES_STATE_CHANGED_OUTSIDE_APPLY</code>.</td>
+<td>Delete the assignment when the event's <code>@apply</code> method sets the field. Otherwise raise an event and change the field in its <code>@apply</code> method. In a test, build the state by raising events.</td>
 </tr>
 <tr>
 <td><strong id="a-handler-with-no-method-for-a-command-or-query-raises-incorrectusageerror">A handler with no method for a command or query raises <code>IncorrectUsageError</code></strong></td>

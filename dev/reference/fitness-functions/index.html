@@ -2342,6 +2342,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#es-state-changed-outside-apply" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ES_STATE_CHANGED_OUTSIDE_APPLY
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#value-object-mutable-field" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4202,6 +4213,8 @@
       
         
       
+        
+      
     
     
     
@@ -5773,6 +5786,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0054-refuse-field-changes-outside-apply-on-event-sourced-aggregates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0054 · Refuse field changes outside @apply on event-sourced aggregates
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -6306,6 +6347,17 @@
     <span class="md-ellipsis">
       
         ES_AGGREGATE_NO_EVENTS
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#es-state-changed-outside-apply" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ES_STATE_CHANGED_OUTSIDE_APPLY
       
     </span>
   </a>
@@ -6973,6 +7025,104 @@ rebuilt from its stream.</p>
 <p><strong>Fix.</strong> Declare at least one domain event with <code>part_of=&lt;Aggregate&gt;</code> and raise
 it from the aggregate's behaviour, or drop <code>event_sourced=True</code> if the aggregate
 is not meant to be event-sourced.</p>
+<h3 id="es-state-changed-outside-apply">ES_STATE_CHANGED_OUTSIDE_APPLY</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Category</strong></td>
+<td><code>aggregate_design</code></td>
+</tr>
+<tr>
+<td><strong>Level</strong></td>
+<td><code>error</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Why.</strong> An event-sourced repository stores only the aggregate's events. It
+rebuilds the aggregate by replaying them through its <code>@apply</code> methods. A field
+change outside an <code>@apply</code> method never reaches the event store, so Protean
+raises <code>IncorrectUsageError</code> if the method runs outside an <code>@apply</code> method.
+<code>protean check</code> reports the method before it runs.</p>
+<p>The rule reads the methods of each event-sourced aggregate and of each entity
+inside one. It reports a method that changes a field of its own class through
+<code>self</code> in one of these ways:</p>
+<ul>
+<li>It assigns the field: <code>self.balance = amount</code>.</li>
+<li>It augments the field: <code>self.balance += amount</code>.</li>
+<li>It deletes the field: <code>del self.nickname</code>.</li>
+<li>It calls the <code>add_&lt;field&gt;</code> or <code>remove_&lt;field&gt;</code> helper of a <code>HasMany</code> field:
+  <code>self.add_entries(entry)</code>.</li>
+<li>It calls a method that changes a <code>List</code> or <code>Dict</code> field in place:
+  <code>self.tags.append(tag)</code> or <code>self.meta.update(values)</code>. The methods are
+  <code>append</code>, <code>extend</code>, <code>insert</code>, <code>pop</code>, <code>remove</code>, <code>clear</code>, <code>sort</code>, <code>reverse</code>,
+  <code>update</code>, <code>setdefault</code> and <code>popitem</code>.</li>
+<li>It assigns or deletes an item of a <code>List</code> or <code>Dict</code> field:
+  <code>self.tags[0] = tag</code> or <code>del self.meta[key]</code>. An item nested inside the
+  field's value counts too: <code>self.meta["history"].append(value)</code>.</li>
+</ul>
+<p>A field is a declared field or an attribute that a field stores, such as the
+<code>&lt;name&gt;_id</code> of a <code>Reference</code>. The rule reports each field once per method, at
+its first change.</p>
+<p>The rule skips abstract aggregates, <code>@apply</code> methods, dunder methods such as
+<code>__init__</code>, <code>model_post_init</code>, class methods and static methods. An <code>@apply</code>
+method is one the aggregate registers as an event handler, so <code>apply</code> imported
+under another name counts, and another decorator named <code>apply</code> does not. The
+rule also
+skips each method that an <code>@apply</code> method calls, directly or through other
+methods. Such a method can be a private helper or an entity method that the
+<code>@apply</code> method calls on a child. A call on <code>self</code> reaches the method of that
+name in the caller's own class. A call on a parameter of the <code>@apply</code> method,
+such as the event, reaches no method. So does a call on a field of <code>self</code> that
+is not an association, such as <code>self.meta.update(values)</code>. A call on any other
+object, such as a child taken from an association or a loop variable, reaches
+every entity method of that name in the aggregate's cluster. The match goes by
+name only. A call such as <code>payload.update(values)</code> on a local name in an
+<code>@apply</code> method reaches every entity method named <code>update</code>, and the rule skips
+each of them. A method that an
+<code>@apply</code> method calls is skipped even when a business method also calls it.</p>
+<p>The rule reads the methods of aggregates and entities. It reads only <code>self</code>
+writes in the method's own body. It does not report these writes:</p>
+<ul>
+<li>A write through another name, such as <code>line.quantity = 2</code> on a child in an
+  aggregate method, or through an alias bound with <code>:=</code>.</li>
+<li>A write to an attribute of a value that <code>self</code> holds, such as
+  <code>self.rows[0].label = "x"</code>.</li>
+<li>A write in a nested function or a lambda.</li>
+<li>A write through <code>setattr</code>.</li>
+<li>A write in an inherited method.</li>
+<li>A write in a property setter. The rule reads only the first method of each
+  name, which for a property is its getter.</li>
+<li>An assignment, an augmented assignment, a delete or a helper call in a
+  method whose expressions nest deeper than Python's recursion limit. The rule
+  reads no facts for such a method and reports only its in-place changes.</li>
+<li>A write in a command handler, an event handler or an application service.</li>
+<li>An in-place change to a list or dict that a call returns, such as
+  <code>self.meta.get("history").append(value)</code>.</li>
+<li>A field assignment in a <code>model_post_init</code> override, after the call to
+  <code>super().model_post_init(context)</code>.</li>
+</ul>
+<p>Protean still raises <code>IncorrectUsageError</code> at run time for each of these
+writes. The rule also leaves out an in-place change to a container that
+Protean does not track, such as <code>self.entries.sort()</code> on a <code>HasMany</code> field.</p>
+<p><strong>Fix.</strong> Raise an event that carries the new value, and change the field in
+that event's <code>@apply</code> method:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="n">balance</span> <span class="o">=</span> <span class="n">Float</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">deposit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">Deposited</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">))</span>
+
+    <span class="nd">@apply</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">deposited</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">Deposited</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">+=</span> <span class="n">event</span><span class="o">.</span><span class="n">amount</span>
+</code></pre></div>
 <h3 id="value-object-mutable-field">VALUE_OBJECT_MUTABLE_FIELD</h3>
 <table>
 <thead>
