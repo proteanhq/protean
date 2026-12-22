@@ -39,7 +39,10 @@ The `redis_pubsub` broker uses Redis Lists for simple queuing with basic consume
 
 ## Configuration
 
-Brokers are configured in your domain configuration file (`domain.toml` or `.domain.toml`):
+Brokers are configured in your domain configuration file (`.domain.toml`,
+`domain.toml`, or `pyproject.toml` under `[tool.protean]`). See
+[Configuration files](../../configuration/index.md#configuration-files) for
+how Protean finds the file.
 
 ```toml
 --8<-- "adapters/broker/index/multiple_brokers.toml"
@@ -55,8 +58,9 @@ Each broker configuration must specify:
 - `provider`: The broker adapter to use (`inline`, `redis`, `redis_pubsub`, or custom)
 - Additional provider-specific options (like `URI` for Redis brokers)
 
-!!!important
-    You must define a `default` broker in your configuration. This broker will be used unless a specific broker is requested.
+Protean uses the `default` broker unless an element names another one. When
+the file defines no `default` broker, Protean provides one that uses the
+inline provider.
 
 ## Broker Capabilities
 
@@ -130,7 +134,7 @@ Protean includes a built-in message processing engine that consumes messages fro
 protean server
 
 # With specific domain
-protean --domain path.to.domain server
+protean server --domain path.to.domain
 ```
 
 The engine automatically:

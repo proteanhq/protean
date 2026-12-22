@@ -41,7 +41,7 @@ notebooks, REPL, and frozen/PyInstaller applications.
 
 ### `name`
 
-**Type:** `str | None` &nbsp; **Default:** caller's module name
+**Type:** `str` &nbsp; **Default:** `""` (the caller's module name)
 
 The name of the domain, used in event type construction, logging, and
 stream naming.
@@ -58,11 +58,15 @@ stream naming.
 
 **Type:** `dict | None` &nbsp; **Default:** `None`
 
-An optional configuration dictionary that overrides default configuration
-and any configuration loaded from files.
+An optional configuration dictionary. With `config`, Protean reads no
+configuration file. It merges the dictionary over the default configuration
+and applies the `PROTEAN_ENV` overlay. It leaves `${VAR}` placeholders as
+literal text.
 
-If not provided, configuration is loaded from `.domain.toml`, `domain.toml`,
-or `pyproject.toml` files in the domain folder or its parent directories.
+Without `config`, Protean searches for a configuration file. The search starts
+at the domain's [`root_path`](#root_path) and covers that folder and its two
+parent folders. In each folder it takes the first of `.domain.toml`,
+`domain.toml` and `pyproject.toml` that exists.
 
 ```python
 # fragment

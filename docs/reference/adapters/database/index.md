@@ -89,8 +89,10 @@ for document store operations.
 
 ## Configuration
 
-Providers are configured in your domain configuration file (`domain.toml` or
-`.domain.toml`):
+Providers are configured in your domain configuration file (`.domain.toml`,
+`domain.toml`, or `pyproject.toml` under `[tool.protean]`). See
+[Configuration files](../../configuration/index.md#configuration-files) for
+how Protean finds the file.
 
 ```toml
 --8<-- "adapters/database/index/multiple_databases.toml"
@@ -107,9 +109,9 @@ Each database configuration must specify:
 - Additional provider-specific options (like `database_uri` for non-memory
   providers)
 
-!!!important
-    You must define a `default` database in your configuration. This database
-    will be used for all aggregates unless a specific database is requested.
+Protean uses the `default` database unless an element names another one.
+When the file defines no `default` database, Protean provides one that uses the
+memory provider.
 
 ## Database Capabilities
 

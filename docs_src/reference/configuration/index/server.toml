@@ -1,5 +1,5 @@
 [server]
-# Default subscription settings
+# Default subscription settings (example values)
 default_subscription_type = "stream"      # "stream" or "event_store"
 # The profile fills only fields the server defaults leave unset, such as circuit_breaker_threshold
 default_subscription_profile = "production"
@@ -7,14 +7,14 @@ messages_per_tick = 100                   # Messages per processing cycle
 drain_timeout = 10                        # Seconds to wait for in-flight handlers on shutdown
 reclaim_idle_seconds = 120                # Seconds a pending Redis entry waits before a new consumer claims it
 
-# StreamSubscription defaults
+# StreamSubscription settings (example values)
 [server.stream_subscription]
 blocking_timeout_ms = 5000    # Blocking read timeout
-max_retries = 3               # Retries before DLQ
+max_retries = 3               # Attempts before DLQ, the first included
 retry_delay_seconds = 1       # Delay between retries
 enable_dlq = true             # Enable dead letter queue
 
-# EventStoreSubscription defaults
+# EventStoreSubscription settings (example values)
 [server.event_store_subscription]
 position_update_interval = 10  # Messages between position writes
 max_retries = 3                # Retries before marking exhausted
@@ -23,9 +23,9 @@ enable_recovery = true         # Enable periodic recovery pass
 recovery_interval_seconds = 30 # Interval between recovery sweeps
 gap_timeout_seconds = 5        # $all subs: hold at a global_position gap this long before abandoning it
 
-# BrokerSubscription defaults
+# BrokerSubscription settings (example values)
 [server.broker_subscription]
-max_retries = 3               # Retries before DLQ
+max_retries = 3               # Attempts before DLQ, the first included
 retry_delay_seconds = 1       # Delay between retries
 enable_dlq = true             # Enable dead letter queue
 
@@ -67,7 +67,8 @@ check_interval_seconds = 60  # How often the maintenance cycle runs
 alert_callback = "myapp.alerts.notify_oncall"  # Optional dotted path, called on breach
 
 # Kubernetes-compatible health HTTP server
-# Enabled by default on port 8080; disable for tests or embedded use.
+# Enabled by default on port 8080. An engine in test mode never starts it.
+# Set enabled = false for an embedded engine.
 [server.health]
 enabled = true               # Start the built-in health server
 host = "127.0.0.1"           # Bind address (loopback; use "0.0.0.0" to expose)

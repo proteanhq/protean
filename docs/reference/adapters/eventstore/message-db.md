@@ -105,10 +105,10 @@ Inspect event store contents using the CLI:
 protean events read account-123
 
 # View aggregate event history
-protean events history --stream account-123
+protean events history --aggregate Account --id 123
 
 # Trace a causal chain by correlation ID
-protean events trace --correlation-id "corr-abc"
+protean events trace corr-abc
 
 # View stream statistics
 protean events stats
