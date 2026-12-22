@@ -190,6 +190,14 @@ inventory records that the event handler created:
 1
 ```
 
+Exit the shell, then delete the test data so Chapter 10 starts with empty
+tables:
+
+```shell
+$ protean db truncate --domain bookshelf --yes
+All table data deleted successfully.
+```
+
 ## What We Built
 
 - A proper **Python package** with separate modules for models, commands,
