@@ -25,7 +25,7 @@ from typing import Any, cast
 
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields.resolved import json_form
+from protean.fields.resolved import enum_value_type, json_form
 from protean.utils import _callable_qualname
 
 _SCALAR_ARG_TYPES = (
@@ -309,7 +309,9 @@ def _is_legal_arg(value: Any) -> bool:
     if value is None:
         return True
     if isinstance(value, Enum):
-        return _is_legal_arg(value.value)
+        # ``json_form`` writes a member as its raw value, so only the all-str
+        # or all-int Enum classes a field annotation accepts have a JSON form.
+        return enum_value_type(type(value)) is not None
     if isinstance(value, float) and not math.isfinite(value):
         return False
     if isinstance(value, decimal.Decimal) and not value.is_finite():

@@ -99,6 +99,7 @@ class Order(Aggregate):
     size_map: dict[str, Size]
     maybe_ints: dict[str, int | None]
     status: OrderStatus
+    draft_status: OrderStatus = field(choices=[OrderStatus.DRAFT])
     old_status = String(choices=OrderStatus)
     listed = String(choices=["b", "a"])
     sku: str = field(validators=[check_sku, check_prefix])
@@ -309,6 +310,10 @@ class TestEnumType:
         assert fields[name]["enum_type"] == fqn(OrderStatus)
         assert fields[name]["choices"] == ["DRAFT", "PLACED"]
 
+    def test_an_enum_field_with_a_choices_list_keeps_its_type(self, fields):
+        assert fields["draft_status"]["enum_type"] == fqn(OrderStatus)
+        assert fields["draft_status"]["choices"] == ["DRAFT"]
+
     def test_a_choices_list_has_no_enum_type(self, fields):
         assert fields["listed"]["choices"] == ["a", "b"]
         assert "enum_type" not in fields["listed"]
@@ -421,6 +426,19 @@ class TestValidatorErrors:
             _build(Bad)
         assert "Wrapping" in str(exc.value)
         assert "`check`" in str(exc.value)
+
+    @pytest.mark.parametrize("value", [Decimal("0.01"), date(1999, 12, 31)])
+    def test_an_enum_argument_whose_values_are_not_str_or_int_raises(self, value):
+        Floor = Enum("Floor", {"LOW": value})
+
+        class Bad(Aggregate):
+            code: str = field(
+                validators=[functools.partial(check_range, low=Floor.LOW)]
+            )
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            _build(Bad)
+        assert "`low`" in str(exc.value)
 
 
 @pytest.mark.no_test_domain

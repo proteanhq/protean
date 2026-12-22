@@ -1576,16 +1576,21 @@ class IRBuilder:
     @staticmethod
     def _add_choices(field: Any, spec: Any | None, entry: dict[str, Any]) -> None:
         """Add ``choices``, and ``enum_type`` when the choices or the field's type are an Enum class."""
-        if spec is not None and (choices := spec.choices) is not None:
+        choices = spec.choices if spec is not None else None
+        enum_cls = (
+            choices
+            if isinstance(choices, type) and issubclass(choices, Enum)
+            else IRBuilder._enum_class(field._python_type)
+        )
+        if spec is not None and choices is not None:
             entry["choices"] = IRBuilder._choices_list(
                 field, _choice_values(choices, spec.python_type)
             )
-            if isinstance(choices, type) and issubclass(choices, Enum):
-                entry["enum_type"] = fqn(choices)
-        elif (enum_cls := IRBuilder._enum_class(field._python_type)) is not None:
+        elif enum_cls is not None:
             entry["choices"] = IRBuilder._choices_list(
                 field, IRBuilder._enum_values(enum_cls)
             )
+        if enum_cls is not None:
             entry["enum_type"] = fqn(enum_cls)
 
     @staticmethod
