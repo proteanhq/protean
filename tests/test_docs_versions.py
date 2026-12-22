@@ -133,6 +133,13 @@ class TestPrepare:
         )
         assert on_main.group(0) in template
 
+    def test_the_banner_script_matches_the_one_on_main(self, tmp_path):
+        checkout = self.checkout(tmp_path, "site_name: Protean\n", None)
+        docs_versions.prepare(checkout)
+        script = (checkout / docs_versions.BANNER_SCRIPT).read_text()
+        assert script == (docs_versions.REPO / docs_versions.BANNER_SCRIPT).read_text()
+        assert 'new URL("{{ base_url }}",location)' in script
+
 
 class TestAssemble:
     def page(self, root: Path, version: str, path: str = "") -> None:
