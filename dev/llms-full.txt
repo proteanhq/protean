@@ -37013,10 +37013,10 @@ Use the commands below to find failed messages, inspect them, replay them after 
 
 A message is routed to the DLQ when:
 
-- A handler fails more than `max_retries` times in a row.
-- A message cannot be deserialized (StreamSubscription only; retrying a malformed message can't succeed).
+- A handler fails `max_retries` attempts in a row. The count includes the first attempt, so `max_retries = 3` runs the handler three times.
+- A message cannot be deserialized. This applies to unpartitioned stream subscriptions only, and the subscription skips the retries.
 
-The handler keeps processing subsequent messages. One poison pill does not block the stream. See [Error Handling: Subscription error flows](https://docs.proteanhq.com/dev/guides/server/error-handling/#subscription-error-flows) for the retry mechanics of each subscription type.
+The handler keeps processing the messages that follow, so one failing message does not block the stream. A partitioned stream is the exception. When the default broker is Redis Streams, a stream category with a `sequential_by` handler is split into partitions. When a message fails every attempt, the handler halts that partition and leaves the message pending for an operator. Nothing moves to the DLQ. See [Halt on poison](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-consumer-enforces-ordering). See [Error Handling: Subscription error flows](https://docs.proteanhq.com/dev/guides/server/error-handling/#subscription-error-flows) for the retry mechanics of each subscription type.
 
 DLQ support depends on the broker
 
@@ -37033,12 +37033,14 @@ $ protean dlq list --domain=my_domain
 ┏━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
 ┃ DLQ ID            ┃ Subscription ┃ Consumer Group        ┃ Failure Reason      ┃ Failed At           ┃ Retries ┃
 ┡━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
-│ 1708768400000-0   │ order        │ app.OrderHandler      │ max_retries_exceed… │ 2026-02-23 10:00:00 │       3 │
-│ 1708768500000-0   │ payment      │ app.PaymentHandler    │ max_retries_exceed… │ 2026-02-23 10:01:40 │       3 │
+│ 1708768400000-0   │ order        │ app.OrderHandler      │ unknown             │ 2026-02-23 10:00:00 │       3 │
+│ 1708768500000-0   │ payment      │ app.PaymentHandler    │ unknown             │ 2026-02-23 10:01:40 │       3 │
 └───────────────────┴──────────────┴───────────────────────┴─────────────────────┴─────────────────────┴─────────┘
 
 2 DLQ message(s) found.
 ```
+
+Stream and broker subscriptions write no failure reason, so the column shows `unknown`. For a stream subscription, the exception text is in the `engine.message_failed` error log and the `handler.failed` trace event. For a broker subscription, it is in the `broker.message_failed` error log. Match the entry by handler and failure time.
 
 Filter by stream category when you know which subscription is failing:
 
@@ -37050,13 +37052,13 @@ ______________________________________________________________________
 
 ## Inspect a failure
 
-Use the DLQ ID from `list` to pull the full record, payload, error, and retry metadata:
+Use the DLQ ID from `list` to print the entry. `inspect` prints the DLQ ID, the original message ID, the stream, the consumer group, the DLQ stream, the failure reason, the failure time, the retry count, and the payload:
 
 ```
 $ protean dlq inspect 1708768400000-0 --domain=my_domain
 ```
 
-Every DLQ entry carries a `_dlq_metadata` block that tells you where it came from and why it stopped retrying:
+Every DLQ entry carries a `_dlq_metadata` block that tells you where it came from and how many attempts ran:
 
 ```
 {
@@ -37069,7 +37071,7 @@ Every DLQ entry carries a `_dlq_metadata` block that tells you where it came fro
 }
 ```
 
-Read the payload and the error together. They usually point straight at the bug. A `KeyError: 'isbn'` on a payload with `"isbn": null` tells you the handler needs to guard against missing optional fields.
+`inspect` does not print the exception. Find it in the error log or trace events described under [Discover failed messages](#discover-failed-messages), then read it beside the payload. A `KeyError: 'isbn'` on a payload with `"isbn": null` tells you the handler needs to guard against missing optional fields.
 
 ______________________________________________________________________
 
@@ -37091,7 +37093,7 @@ $ protean dlq replay 1708768400000-0 --domain=my_domain
 
 Deploy the fix first
 
-If you replay before deploying the fix, the handler fails again and runs through its retries a second time. Protean then moves the message back to the DLQ with `retry_count=3`. Deploy first, replay second.
+If you replay before deploying the fix, the handler fails again and runs through its retries a second time. Protean then moves the message back to the DLQ with `retry_count` equal to `max_retries`. Deploy first, replay second.
 
 ______________________________________________________________________
 
@@ -37142,7 +37144,7 @@ Every CLI operation has an equivalent in the [Observatory dashboard](https://doc
 
 The tab auto-refreshes every 5 seconds, so a long-running incident shows up in near-real-time without re-running `dlq list`.
 
-For programmatic access (scripting replays from an incident runbook, for example) the same actions are exposed as REST endpoints under `/api/dlq`. See [DLQ Commands](https://docs.proteanhq.com/dev/reference/cli/data/dlq/#observatory-rest-api).
+For programmatic access (scripting replays from an incident runbook, for example) the same actions are exposed as REST endpoints under `/api/dlq`. See [Observability: DLQ endpoints](https://docs.proteanhq.com/dev/reference/server/observability/#dlq-messages-get-apidlq).
 
 ______________________________________________________________________
 
@@ -37152,8 +37154,8 @@ DLQ behavior is configured per subscription type in `domain.toml`:
 
 ```
 [server.stream_subscription]
-max_retries = 3              # Retry attempts before routing to DLQ
-retry_delay_seconds = 1      # Base delay (exponential backoff applies)
+max_retries = 3              # Attempts in total, the first included
+retry_delay_seconds = 1      # Wait before requesting redelivery
 enable_dlq = true            # Set false to discard messages instead
 
 [server.broker_subscription]
@@ -37227,12 +37229,12 @@ ______________________________________________________________________
 
 ## Common errors
 
-| Condition                  | Behavior                                                                                                                                                                                                          |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Broker doesn't support DLQ | `inspect`, `replay`, and `purge` abort with "does not support dead letter queues". Only brokers implementing the DLQ contract (Redis Streams, BrokerSubscription's Redis-backed transport) expose these commands. |
-| Subscription not found     | Aborts with "No subscription found for stream category". Check the `--subscription` value against `protean subscriptions list`.                                                                                   |
-| DLQ message not found      | `inspect` and `replay` abort with "not found", usually because the ID was already replayed or purged. Re-run `list` to get current IDs.                                                                           |
-| No DLQ messages            | `list` prints "No DLQ messages found", nothing to do.                                                                                                                                                             |
+| Condition                  | Behavior                                                                                                                                                                                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Broker doesn't support DLQ | `inspect`, `replay`, and `purge` abort with "does not support dead letter queues". Only the inline and Redis Streams brokers implement the DLQ contract. The inline broker keeps its DLQ in memory in its own process, so a separate `protean dlq` process cannot see a running worker's entries. |
+| Subscription not found     | Aborts with "No subscription found for stream category". Check the `--subscription` value against `protean subscriptions status`.                                                                                                                                                                 |
+| DLQ message not found      | `inspect` and `replay` abort with "not found", usually because the ID was already replayed or purged. Re-run `list` to get current IDs.                                                                                                                                                           |
+| No DLQ messages            | `list` prints "No DLQ messages found", nothing to do.                                                                                                                                                                                                                                             |
 
 ______________________________________________________________________
 
@@ -37256,7 +37258,7 @@ ______________________________________________________________________
 
 Protean provides **at-least-once** delivery for all subscription types. When a handler fails to process a message, the framework retries it a configurable number of times before routing it to a dead letter queue or marking it as exhausted.
 
-No message is silently dropped. Every failure is logged, traced, and either retried or preserved for manual inspection.
+Every failure is logged. A stream or event-store subscription also emits a `handler.failed` trace event, and a broker subscription logs `broker.message_failed` only. A message is dropped after its last attempt in two cases: a stream or broker subscription with `enable_dlq = false` discards it, and an event-store subscription with `enable_recovery = false` does not retry it.
 
 ______________________________________________________________________
 
@@ -37275,7 +37277,9 @@ Used with Redis Streams for event and command handlers when `default_subscriptio
 1. When retries are exhausted, the message is published to a DLQ stream (`{stream}:dlq`) with enriched metadata, then ACKed from the original stream.
 1. If priority lanes are enabled, backfill stream failures route to `{stream}:backfill:dlq`.
 
-**Deserialization errors** skip the retry pipeline, because retrying a malformed message cannot succeed. With the DLQ on, the subscription publishes the message to the DLQ and acks it. With the DLQ off, the subscription logs an error and acks the message, so the message is dropped. When the DLQ publish fails, the subscription waits `retry_delay_seconds` and nacks the message. The message then stays pending and comes back on a later read. No limit caps these attempts, so a message that the DLQ publish rejects every time stays pending until an operator removes it.
+A partitioned stream follows a different flow. When the default broker is Redis Streams, a stream category with a `sequential_by` handler is split into partitions, and every stream-subscription handler on that category reads them. After `max_retries` failed attempts the handler halts the partition and leaves the message pending for an operator. Nothing moves to the DLQ, and the other partitions keep running. See [Halt on poison](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-consumer-enforces-ordering).
+
+**Deserialization errors** skip the retry pipeline in an unpartitioned stream, because retrying a malformed message cannot succeed. A partitioned stream counts them as failed attempts and halts. With the DLQ on, the subscription publishes the message to the DLQ and acks it. With the DLQ off, the subscription logs an error and acks the message, so the message is dropped. When the DLQ publish fails, the subscription waits `retry_delay_seconds` and nacks the message. The message then stays pending and comes back on a later read. No limit caps these attempts, so a message that the DLQ publish rejects every time stays pending until an operator removes it.
 
 ```
 [server.stream_subscription]
@@ -37336,8 +37340,8 @@ ______________________________________________________________________
 
 Messages enter the DLQ when:
 
-- A handler/subscriber fails more times than `max_retries` allows.
-- A message cannot be deserialized (StreamSubscription only).
+- A handler or subscriber fails `max_retries` attempts in a row, the first attempt included.
+- A message cannot be deserialized (unpartitioned stream subscriptions only).
 
 Each DLQ message preserves the original payload and adds a `_dlq_metadata` dict:
 
@@ -37391,20 +37395,20 @@ ______________________________________________________________________
 
 You set the error-handling options under `[server]` in `domain.toml`:
 
-| Key                                                  | Default | Description                             |
-| ---------------------------------------------------- | ------- | --------------------------------------- |
-| `stream_subscription.max_retries`                    | 3       | Retry attempts before DLQ               |
-| `stream_subscription.retry_delay_seconds`            | 1       | Delay between retries                   |
-| `stream_subscription.enable_dlq`                     | true    | Route to DLQ or discard                 |
-| `event_store_subscription.max_retries`               | 3       | Retry attempts before marking exhausted |
-| `event_store_subscription.retry_delay_seconds`       | 1       | Delay between recovery retries          |
-| `event_store_subscription.enable_recovery`           | true    | Enable periodic recovery pass           |
-| `event_store_subscription.recovery_interval_seconds` | 30      | Interval between recovery sweeps        |
-| `broker_subscription.max_retries`                    | 3       | Retry attempts before DLQ               |
-| `broker_subscription.retry_delay_seconds`            | 1       | Delay between retries                   |
-| `broker_subscription.enable_dlq`                     | true    | Route to DLQ or discard                 |
+| Key                                                  | Default | Description                                           |
+| ---------------------------------------------------- | ------- | ----------------------------------------------------- |
+| `stream_subscription.max_retries`                    | 3       | Attempts in total, the first included, before the DLQ |
+| `stream_subscription.retry_delay_seconds`            | 1       | Delay between retries                                 |
+| `stream_subscription.enable_dlq`                     | true    | Route to DLQ or discard                               |
+| `event_store_subscription.max_retries`               | 3       | Retry attempts before marking exhausted               |
+| `event_store_subscription.retry_delay_seconds`       | 1       | Delay between recovery retries                        |
+| `event_store_subscription.enable_recovery`           | true    | Enable periodic recovery pass                         |
+| `event_store_subscription.recovery_interval_seconds` | 30      | Interval between recovery sweeps                      |
+| `broker_subscription.max_retries`                    | 3       | Attempts in total, the first included, before the DLQ |
+| `broker_subscription.retry_delay_seconds`            | 1       | Delay between retries                                 |
+| `broker_subscription.enable_dlq`                     | true    | Route to DLQ or discard                               |
 
-Per-handler overrides can be passed via constructor arguments when creating subscriptions programmatically.
+To override `max_retries`, `retry_delay_seconds` or `enable_dlq` for one handler on a stream subscription, set them under `[server.subscriptions.<HandlerName>]` in `domain.toml`, or in the handler's `subscription_config` option. See [Subscription Configuration](https://docs.proteanhq.com/dev/reference/server/configuration/#configuration-methods). An event-store subscription reads `max_retries`, `retry_delay_seconds` and `enable_recovery` only from `[server.event_store_subscription]`, and never reads `enable_dlq`. A broker subscription reads `max_retries`, `retry_delay_seconds` and `enable_dlq` only from `[server.broker_subscription]`.
 
 ______________________________________________________________________
 
@@ -37928,7 +37932,7 @@ alert_threshold = 100          # Warn when depth hits 100
 alert_callback = "myapp.alerts.on_dlq_alert"
 ```
 
-The alert callback runs inside the engine; keep it cheap and non-blocking (page the on-call rotation, post to Slack, open a ticket). Time-based trimming requires a Redis Streams broker.
+The alert callback runs inside the engine; keep it cheap and non-blocking (page the on-call rotation, post to Slack, open a ticket). Time-based trimming works on the inline and Redis Streams brokers.
 
 A minimal Slack webhook alert:
 
@@ -45897,12 +45901,14 @@ For each message in a batch:
 
 ### Shutdown
 
-During shutdown, subscriptions:
+During shutdown, the engine:
 
-1. Stop accepting new messages
-1. Complete processing of current batch
-1. Persist final position
-1. Clean up resources
+1. Stops the health server, so health probes fail at once.
+1. Tells each subscription to stop accepting new messages.
+1. Waits up to `drain_timeout` (10 seconds by default) for in-flight tasks and cancels the rest.
+1. Writes each event-store subscription's read position again, to record the handlers that finished during the wait.
+
+See [`server.drain_timeout`](https://docs.proteanhq.com/dev/reference/server/hardening/#serverdrain_timeout).
 
 ## Position Tracking
 
@@ -45954,11 +45960,9 @@ When a handler raises an exception:
 
 ### Subscription Errors
 
-For transient errors (network issues, etc.):
+When a read raises an exception that reaches the subscription's poll loop (a network error, for example), the subscription backs off exponentially, up to 30 seconds. Event-store and broker subscriptions raise read errors to the poll loop. A stream subscription logs a failed broker read, treats it as an empty batch, and reads again.
 
-- Exponential backoff between retries
-- Configurable maximum retries
-- Dead letter queue for persistent failures (StreamSubscription only)
+When a handler fails on a message, a stream or broker subscription retries it after a fixed `retry_delay_seconds`, up to `max_retries` attempts, and then moves it to a dead letter queue. An event-store subscription moves its read position past the message and retries it on later recovery passes, every `recovery_interval_seconds`. When those retries run out, it records the position as exhausted in the event store. With `enable_dlq = false` or `enable_recovery = false`, the subscription discards the message instead. A partitioned stream halts the partition and leaves the message pending. See [Error Handling](https://docs.proteanhq.com/dev/guides/server/error-handling/index.md).
 
 ### Fatal Errors
 
@@ -45970,9 +45974,11 @@ For unrecoverable errors:
 
 ### Dead Letter Queue Management
 
-Messages that exhaust all retries in a `StreamSubscription` are moved to a **Dead Letter Queue (DLQ)**, a separate stream named `{stream_category}:dlq`. When [priority lanes](https://docs.proteanhq.com/dev/concepts/async-processing/priority-lanes/index.md) are enabled, backfill failures go to `{stream_category}:backfill:dlq`.
+Messages that exhaust all retries in a stream or broker subscription are moved to a **Dead Letter Queue (DLQ)**, a separate stream named `{stream_category}:dlq`. When [priority lanes](https://docs.proteanhq.com/dev/concepts/async-processing/priority-lanes/index.md) are enabled, backfill failures go to `{stream_category}:{backfill_suffix}:dlq`. The suffix is `backfill` by default.
 
-DLQ messages retain the original payload along with metadata about why they failed, how many retries were attempted, and which consumer group was processing them. Protean provides two interfaces for inspecting and acting on DLQ messages:
+Event-store subscriptions, the default type, keep exhausted positions in the event store and have no DLQ stream. Use [`protean eventstore dlq`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore-dlq/index.md) to list, replay and purge them.
+
+DLQ messages retain the original payload along with metadata about the original stream, the failure time, the retry count, and the consumer group that was processing them. Protean provides two interfaces for inspecting and acting on DLQ messages:
 
 **CLI**: The [`protean dlq`](https://docs.proteanhq.com/dev/reference/cli/data/dlq/index.md) commands let you list, inspect, replay, and purge DLQ messages from the terminal:
 
@@ -53844,15 +53850,15 @@ class OrderDashboardProjector(
         repo.add(dashboard)
 ```
 
-On Tuesday, the Elasticsearch cluster is temporarily unreachable. The projector fails on an `OrderShipped` event with a connection timeout. The engine logs the exception, calls the default (no-op) `handle_error`, and moves on. The order stays stuck at "placed" in the dashboard while the write side has already moved to "shipped".
+On Tuesday, the Elasticsearch cluster is unreachable for an hour. The projector fails on an `OrderShipped` event with a connection timeout. The engine logs the exception and calls the default (no-op) `handle_error`. The subscription retries the event on its recovery passes, each one inside the outage, and then records the position as exhausted. The order stays stuck at "placed" in the dashboard while the write side has already moved to "shipped".
 
-Nobody notices. There are no alerts, no DLQ entries, no metrics spike.
+The exhausted position shows up in `protean eventstore dlq list` and in the subscription's `dlq_depth`. The team has no alert on either, so nobody looks.
 
 On Thursday, a developer deploys a new event version that adds a `currency` field to `OrderPlaced`. The projector has not been updated. Every new order fails with a schema mismatch, but the team only monitors HTTP error rates. Async handler failures are invisible.
 
 By Friday, the read model is 72 hours behind the write model. Customer support is working from wrong data.
 
-This is not exotic. It is the *default behavior* of any async pipeline that logs errors and continues. The Protean engine is resilient (it never crashes on a handler exception) but resilience without observability is silent data drift.
+This is not exotic. It is the *default behavior* of any async pipeline that parks its failures where no alert watches them. The Protean engine is resilient (it never crashes on a handler exception) but resilience without observability is silent data drift.
 
 The root causes are different in kind:
 
@@ -53914,7 +53920,7 @@ The engine processes a failure in these steps:
 1. The engine logs the exception with full traceback.
 1. The `TraceEmitter` emits a `handler.failed` trace event.
 1. `handler_cls.handle_error(exc, message)` is called inside a `try/except`: If *it* also fails, that secondary exception is logged but does not crash the engine.
-1. Processing continues with the next message.
+1. The subscription keeps the message for another attempt. A stream subscription retries it after `retry_delay_seconds`. An event-store subscription reads on past it and retries it on a later recovery pass. When the attempts run out, the message goes to the DLQ, or the event-store subscription records its position as exhausted. A partitioned stream halts the partition instead, and `enable_dlq = false` or `enable_recovery = false` discards the message.
 
 This means `handle_error` is your **classification hook**. It runs after the failure is already recorded in traces and logs. Its job is to decide what happens next: nothing (for transient errors the framework will retry), DLQ routing, or immediate alerting.
 
@@ -54302,7 +54308,7 @@ A subscriber's `handle_error` receives the raw broker payload, a `dict`, as its 
 The engine's `TraceEmitter` emits structured trace events to Redis for every handler exception. The Observatory dashboard tracks these in real time:
 
 - **`handler.failed`**: Handler name, message ID, stream, duration, error.
-- **`message.dlq`**: Emitted when `StreamSubscription` exhausts retries.
+- **`message.dlq`**: Emitted when a stream or broker subscription moves a message to the DLQ after its retries run out.
 - **`message.nacked`**: Emitted on each retry attempt.
 
 Monitor the ratio of `handler.failed` to `handler.completed`. A sudden spike indicates a systemic problem (deployment bug, infrastructure outage). A steady low rate of failures indicates data quality issues.
@@ -76813,13 +76819,16 @@ ______________________________________________________________________
 
 ```
 # Check subscription status and lag
-protean subscriptions --domain .
+protean subscriptions status --domain .
 
-# Inspect dead letter queue
+# Inspect the broker dead letter queue (stream and broker subscriptions)
 protean dlq list --domain .
 
-# View recent events for an aggregate
-protean events list --stream order-<aggregate_id> --domain .
+# List exhausted positions (event-store subscriptions, the default)
+protean eventstore dlq list --domain .
+
+# View the event history of an aggregate
+protean events history --aggregate Order --id <aggregate_id> --domain .
 
 # Launch the observatory dashboard
 protean observatory --domain .
@@ -81879,12 +81888,14 @@ protean dlq list --limit=50 --domain=my_domain
 ┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
 ┃ DLQ ID             ┃ Subscription ┃ Consumer Group          ┃ Failure Reason        ┃ Failed At           ┃ Retries ┃
 ┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
-│ 1708768400000-0    │ order        │ app.handlers.OrderHa... │ max_retries_exceeded  │ 2026-02-23 10:00:00 │       3 │
-│ 1708768500000-0    │ payment      │ app.handlers.Payment... │ max_retries_exceeded  │ 2026-02-23 10:01:40 │       3 │
+│ 1708768400000-0    │ order        │ app.handlers.OrderHa... │ unknown               │ 2026-02-23 10:00:00 │       3 │
+│ 1708768500000-0    │ payment      │ app.handlers.Payment... │ unknown               │ 2026-02-23 10:01:40 │       3 │
 └────────────────────┴──────────────┴─────────────────────────┴───────────────────────┴─────────────────────┴─────────┘
 
 2 DLQ message(s) found.
 ```
+
+Stream and broker subscriptions write no failure reason, so the column shows `unknown`. For a stream subscription, the exception text is in the `engine.message_failed` error log and the `handler.failed` trace event. For a broker subscription, it is in the `broker.message_failed` error log. Match the entry by handler and failure time.
 
 ## `protean dlq inspect`
 
@@ -81995,13 +82006,13 @@ The Observatory exposes DLQ management endpoints for programmatic access:
 
 ## How Messages Enter the DLQ
 
-Messages are moved to the DLQ when they fail processing after exhausting all retry attempts. Both **StreamSubscription** and **BrokerSubscription** track retry counts per message and route failed messages to `{stream_category}:dlq` streams after `max_retries` failures.
+Messages are moved to the DLQ when they fail processing after exhausting all retry attempts. Both **StreamSubscription** and **BrokerSubscription** track retry counts per message and route failed messages to `{stream_category}:dlq` streams after `max_retries` failed attempts. The count includes the first attempt. A partitioned stream halts the partition instead and leaves the message pending. See [Halt on poison](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-consumer-enforces-ordering).
 
 DLQ behavior is configured per subscription type in `domain.toml`:
 
 ```
 [server.stream_subscription]
-max_retries = 3        # Retry attempts before DLQ
+max_retries = 3        # Attempts in total, the first included
 enable_dlq = true      # Set false to discard instead
 
 [server.broker_subscription]
@@ -82336,7 +82347,7 @@ See [Domain Discovery](https://docs.proteanhq.com/dev/reference/cli/project/disc
 
 The `protean eventstore dlq` command group manages the event store's dead-letter queue: the positions a subscription retried up to `max_retries` and then gave up on. The subscription writes each of those positions as an `Exhausted` record in its internal `failed-*` stream. `list` enumerates the exhausted positions per subscription; `inspect` re-reads the failing event so you can see what could not be processed; `replay` re-drives one position through its handler; `purge` clears one with a terminal `Purged` marker.
 
-This is different from [`protean dlq`](https://docs.proteanhq.com/dev/reference/cli/data/dlq/index.md). `protean dlq` manages the **broker** dead-letter queue (messages a broker subscription failed and moved to `{stream_category}:dlq`). `protean eventstore dlq` covers **event-store** subscriptions (event handlers, command handlers, projectors, process managers), which do not use a broker DLQ. An event-store subscription tracks failed positions and, on exhaustion, leaves the event in place in the store.
+This is different from [`protean dlq`](https://docs.proteanhq.com/dev/reference/cli/data/dlq/index.md). `protean dlq` manages the **broker** dead-letter queue (messages a stream or broker subscription failed and moved to `{stream_category}:dlq`). `protean eventstore dlq` covers handlers on an **event-store** subscription, the default subscription type. An event-store subscription tracks failed positions and, on exhaustion, leaves the event in place in the store. A handler on a stream or broker subscription, for example under `default_subscription_type = "stream"`, uses `protean dlq`.
 
 All commands accept a `--domain` option for the domain module path (defaults to the current directory). `list` and `inspect` also accept a `--json` flag for the shared CLI result envelope; `replay` and `purge` have no JSON output.
 

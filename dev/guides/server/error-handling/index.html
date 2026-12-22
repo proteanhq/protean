@@ -5288,8 +5288,12 @@ logic, the dead letter queue, and how to recover.</p>
 When a handler fails to process a message, the framework retries it a
 configurable number of times before routing it to a dead letter queue or
 marking it as exhausted.</p>
-<p>No message is silently dropped. Every failure is logged, traced, and
-either retried or preserved for manual inspection.</p>
+<p>Every failure is logged. A stream or event-store subscription also emits a
+<code>handler.failed</code> trace event, and a broker subscription logs
+<code>broker.message_failed</code> only. A message is dropped after its last
+attempt in two cases: a stream or broker subscription with <code>enable_dlq = false</code>
+discards it, and an event-store subscription with <code>enable_recovery = false</code>
+does not retry it.</p>
 <hr />
 <h2 id="subscription-error-flows">Subscription error flows</h2>
 <p>Each subscription type handles failures differently based on its
@@ -5309,8 +5313,17 @@ underlying transport, but all share the same configuration model.</p>
 <li>If priority lanes are enabled, backfill stream failures route to
    <code>{stream}:backfill:dlq</code>.</li>
 </ol>
-<p><strong>Deserialization errors</strong> skip the retry pipeline, because retrying a
-malformed message cannot succeed. With the DLQ on, the subscription publishes
+<p>A partitioned stream follows a different flow. When the default broker is
+Redis Streams, a stream category with a <code>sequential_by</code> handler is split into
+partitions, and every stream-subscription handler on that category reads
+them. After
+<code>max_retries</code> failed attempts the handler halts the partition and leaves the
+message pending for an operator. Nothing moves to the DLQ, and the other
+partitions keep running. See <a href="../../../reference/server/sequential-by/#how-the-consumer-enforces-ordering">Halt on
+poison</a>.</p>
+<p><strong>Deserialization errors</strong> skip the retry pipeline in an unpartitioned stream,
+because retrying a malformed message cannot succeed. A partitioned stream
+counts them as failed attempts and halts. With the DLQ on, the subscription publishes
 the message to the DLQ and acks it. With the DLQ off, the subscription logs
 an error and acks the message, so the message is dropped. When the DLQ
 publish fails, the subscription waits <code>retry_delay_seconds</code> and nacks the
@@ -5373,8 +5386,9 @@ DLQ is needed, because the outbox table itself is durable.</p>
 <h3 id="how-messages-enter-the-dlq">How messages enter the DLQ</h3>
 <p>Messages enter the DLQ when:</p>
 <ul>
-<li>A handler/subscriber fails more times than <code>max_retries</code> allows.</li>
-<li>A message cannot be deserialized (StreamSubscription only).</li>
+<li>A handler or subscriber fails <code>max_retries</code> attempts in a row, the first
+  attempt included.</li>
+<li>A message cannot be deserialized (unpartitioned stream subscriptions only).</li>
 </ul>
 <p>Each DLQ message preserves the original payload and adds a
 <code>_dlq_metadata</code> dict:</p>
@@ -5429,7 +5443,7 @@ from pending) and logged as a warning.</p>
 <tr>
 <td><code>stream_subscription.max_retries</code></td>
 <td>3</td>
-<td>Retry attempts before DLQ</td>
+<td>Attempts in total, the first included, before the DLQ</td>
 </tr>
 <tr>
 <td><code>stream_subscription.retry_delay_seconds</code></td>
@@ -5464,7 +5478,7 @@ from pending) and logged as a warning.</p>
 <tr>
 <td><code>broker_subscription.max_retries</code></td>
 <td>3</td>
-<td>Retry attempts before DLQ</td>
+<td>Attempts in total, the first included, before the DLQ</td>
 </tr>
 <tr>
 <td><code>broker_subscription.retry_delay_seconds</code></td>
@@ -5478,8 +5492,15 @@ from pending) and logged as a warning.</p>
 </tr>
 </tbody>
 </table>
-<p>Per-handler overrides can be passed via constructor arguments when
-creating subscriptions programmatically.</p>
+<p>To override <code>max_retries</code>, <code>retry_delay_seconds</code> or <code>enable_dlq</code> for one
+handler on a stream subscription, set them under
+<code>[server.subscriptions.&lt;HandlerName&gt;]</code> in <code>domain.toml</code>, or in the handler's
+<code>subscription_config</code> option. See <a href="../../../reference/server/configuration/#configuration-methods">Subscription
+Configuration</a>.
+An event-store subscription reads <code>max_retries</code>, <code>retry_delay_seconds</code> and
+<code>enable_recovery</code> only from <code>[server.event_store_subscription]</code>, and never
+reads <code>enable_dlq</code>. A broker subscription reads <code>max_retries</code>,
+<code>retry_delay_seconds</code> and <code>enable_dlq</code> only from <code>[server.broker_subscription]</code>.</p>
 <hr />
 <h2 id="version-conflict-auto-retry">Version conflict auto-retry</h2>
 <p><code>ExpectedVersionError</code> is the most common transient failure in event-sourced

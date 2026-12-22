@@ -43,12 +43,14 @@ protean dlq list --limit=50 --domain=my_domain
 ┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
 ┃ DLQ ID             ┃ Subscription ┃ Consumer Group          ┃ Failure Reason        ┃ Failed At           ┃ Retries ┃
 ┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
-│ 1708768400000-0    │ order        │ app.handlers.OrderHa... │ max_retries_exceeded  │ 2026-02-23 10:00:00 │       3 │
-│ 1708768500000-0    │ payment      │ app.handlers.Payment... │ max_retries_exceeded  │ 2026-02-23 10:01:40 │       3 │
+│ 1708768400000-0    │ order        │ app.handlers.OrderHa... │ unknown               │ 2026-02-23 10:00:00 │       3 │
+│ 1708768500000-0    │ payment      │ app.handlers.Payment... │ unknown               │ 2026-02-23 10:01:40 │       3 │
 └────────────────────┴──────────────┴─────────────────────────┴───────────────────────┴─────────────────────┴─────────┘
 
 2 DLQ message(s) found.
 ```
+
+Stream and broker subscriptions write no failure reason, so the column shows `unknown`. For a stream subscription, the exception text is in the `engine.message_failed` error log and the `handler.failed` trace event. For a broker subscription, it is in the `broker.message_failed` error log. Match the entry by handler and failure time.
 
 ## `protean dlq inspect`
 
@@ -159,13 +161,13 @@ The Observatory exposes DLQ management endpoints for programmatic access:
 
 ## How Messages Enter the DLQ
 
-Messages are moved to the DLQ when they fail processing after exhausting all retry attempts. Both **StreamSubscription** and **BrokerSubscription** track retry counts per message and route failed messages to `{stream_category}:dlq` streams after `max_retries` failures.
+Messages are moved to the DLQ when they fail processing after exhausting all retry attempts. Both **StreamSubscription** and **BrokerSubscription** track retry counts per message and route failed messages to `{stream_category}:dlq` streams after `max_retries` failed attempts. The count includes the first attempt. A partitioned stream halts the partition instead and leaves the message pending. See [Halt on poison](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-consumer-enforces-ordering).
 
 DLQ behavior is configured per subscription type in `domain.toml`:
 
 ```
 [server.stream_subscription]
-max_retries = 3        # Retry attempts before DLQ
+max_retries = 3        # Attempts in total, the first included
 enable_dlq = true      # Set false to discard instead
 
 [server.broker_subscription]

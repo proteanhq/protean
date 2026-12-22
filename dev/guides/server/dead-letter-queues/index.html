@@ -5010,12 +5010,19 @@ see <a href="../error-handling/">Error Handling</a>.</p>
 <h2 id="when-messages-end-up-in-the-dlq">When messages end up in the DLQ</h2>
 <p>A message is routed to the DLQ when:</p>
 <ul>
-<li>A handler fails more than <code>max_retries</code> times in a row.</li>
-<li>A message cannot be deserialized (StreamSubscription only; retrying a
-  malformed message can't succeed).</li>
+<li>A handler fails <code>max_retries</code> attempts in a row. The count includes the
+  first attempt, so <code>max_retries = 3</code> runs the handler three times.</li>
+<li>A message cannot be deserialized. This applies to unpartitioned stream
+  subscriptions only, and the subscription skips the retries.</li>
 </ul>
-<p>The handler keeps processing subsequent messages. One poison pill does not
-block the stream. See <a href="../error-handling/#subscription-error-flows">Error Handling: Subscription error
+<p>The handler keeps processing the messages that follow, so one failing message
+does not block the stream. A partitioned stream is the exception. When the
+default broker is Redis Streams, a stream category with a <code>sequential_by</code>
+handler is split into partitions. When a message fails every attempt, the handler halts that
+partition and leaves the message pending for an operator. Nothing moves to the
+DLQ. See <a href="../../../reference/server/sequential-by/#how-the-consumer-enforces-ordering">Halt on
+poison</a>.
+See <a href="../error-handling/#subscription-error-flows">Error Handling: Subscription error
 flows</a> for the retry mechanics of
 each subscription type.</p>
 <div class="admonition note">
@@ -5035,23 +5042,29 @@ lists, replays and purges these positions.</p>
 ┏━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
 ┃<span class="w"> </span>DLQ<span class="w"> </span>ID<span class="w">            </span>┃<span class="w"> </span>Subscription<span class="w"> </span>┃<span class="w"> </span>Consumer<span class="w"> </span>Group<span class="w">        </span>┃<span class="w"> </span>Failure<span class="w"> </span>Reason<span class="w">      </span>┃<span class="w"> </span>Failed<span class="w"> </span>At<span class="w">           </span>┃<span class="w"> </span>Retries<span class="w"> </span>┃
 ┡━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
-│<span class="w"> </span><span class="m">1708768400000</span>-0<span class="w">   </span>│<span class="w"> </span>order<span class="w">        </span>│<span class="w"> </span>app.OrderHandler<span class="w">      </span>│<span class="w"> </span>max_retries_exceed…<span class="w"> </span>│<span class="w"> </span><span class="m">2026</span>-02-23<span class="w"> </span><span class="m">10</span>:00:00<span class="w"> </span>│<span class="w">       </span><span class="m">3</span><span class="w"> </span>│
-│<span class="w"> </span><span class="m">1708768500000</span>-0<span class="w">   </span>│<span class="w"> </span>payment<span class="w">      </span>│<span class="w"> </span>app.PaymentHandler<span class="w">    </span>│<span class="w"> </span>max_retries_exceed…<span class="w"> </span>│<span class="w"> </span><span class="m">2026</span>-02-23<span class="w"> </span><span class="m">10</span>:01:40<span class="w"> </span>│<span class="w">       </span><span class="m">3</span><span class="w"> </span>│
+│<span class="w"> </span><span class="m">1708768400000</span>-0<span class="w">   </span>│<span class="w"> </span>order<span class="w">        </span>│<span class="w"> </span>app.OrderHandler<span class="w">      </span>│<span class="w"> </span>unknown<span class="w">             </span>│<span class="w"> </span><span class="m">2026</span>-02-23<span class="w"> </span><span class="m">10</span>:00:00<span class="w"> </span>│<span class="w">       </span><span class="m">3</span><span class="w"> </span>│
+│<span class="w"> </span><span class="m">1708768500000</span>-0<span class="w">   </span>│<span class="w"> </span>payment<span class="w">      </span>│<span class="w"> </span>app.PaymentHandler<span class="w">    </span>│<span class="w"> </span>unknown<span class="w">             </span>│<span class="w"> </span><span class="m">2026</span>-02-23<span class="w"> </span><span class="m">10</span>:01:40<span class="w"> </span>│<span class="w">       </span><span class="m">3</span><span class="w"> </span>│
 └───────────────────┴──────────────┴───────────────────────┴─────────────────────┴─────────────────────┴─────────┘
 
 <span class="m">2</span><span class="w"> </span>DLQ<span class="w"> </span>message<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>found.
 </code></pre></div>
+<p>Stream and broker subscriptions write no failure reason, so the column shows
+<code>unknown</code>. For a stream subscription, the exception text is in the
+<code>engine.message_failed</code> error log and the <code>handler.failed</code> trace event. For a
+broker subscription, it is in the <code>broker.message_failed</code> error log. Match the
+entry by handler and failure time.</p>
 <p>Filter by stream category when you know which subscription is failing:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> </span>--subscription<span class="o">=</span>shop::order<span class="w"> </span>--domain<span class="o">=</span>my_domain
 </code></pre></div>
 <hr />
 <h2 id="inspect-a-failure">Inspect a failure</h2>
-<p>Use the DLQ ID from <code>list</code> to pull the full record, payload, error, and retry
-metadata:</p>
+<p>Use the DLQ ID from <code>list</code> to print the entry. <code>inspect</code> prints the DLQ ID,
+the original message ID, the stream, the consumer group, the DLQ stream, the
+failure reason, the failure time, the retry count, and the payload:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>inspect<span class="w"> </span><span class="m">1708768400000</span>-0<span class="w"> </span>--domain<span class="o">=</span>my_domain
 </code></pre></div>
 <p>Every DLQ entry carries a <code>_dlq_metadata</code> block that tells you where it
-came from and why it stopped retrying:</p>
+came from and how many attempts ran:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">"original_stream"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"original_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"msg-abc-123"</span><span class="p">,</span>
@@ -5061,9 +5074,10 @@ came from and why it stopped retrying:</p>
 <span class="w">  </span><span class="nt">"retry_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>Read the payload and the error together. They usually point straight at the
-bug. A <code>KeyError: 'isbn'</code> on a payload with <code>"isbn": null</code> tells you the
-handler needs to guard against missing optional fields.</p>
+<p><code>inspect</code> does not print the exception. Find it in the error log or trace
+events described under <a href="#discover-failed-messages">Discover failed messages</a>,
+then read it beside the payload. A <code>KeyError: 'isbn'</code> on a payload with <code>"isbn": null</code>
+tells you the handler needs to guard against missing optional fields.</p>
 <hr />
 <h2 id="fix-and-replay">Fix and replay</h2>
 <p>The recovery loop is always the same:</p>
@@ -5085,7 +5099,8 @@ zero.</p>
 <p class="admonition-title">Deploy the fix first</p>
 <p>If you replay before deploying the fix, the handler fails again and runs
 through its retries a second time. Protean then moves the message back to
-the DLQ with <code>retry_count=3</code>. Deploy first, replay second.</p>
+the DLQ with <code>retry_count</code> equal to <code>max_retries</code>. Deploy first, replay
+second.</p>
 </div>
 <hr />
 <h2 id="bulk-replay-after-a-transient-incident">Bulk replay after a transient incident</h2>
@@ -5130,13 +5145,13 @@ is possible.</p>
 shows up in near-real-time without re-running <code>dlq list</code>.</p>
 <p>For programmatic access (scripting replays from an incident runbook, for
 example) the same actions are exposed as REST endpoints under <code>/api/dlq</code>. See
-<a href="../../../reference/cli/data/dlq/#observatory-rest-api">DLQ Commands</a>.</p>
+<a href="../../../reference/server/observability/#dlq-messages-get-apidlq">Observability: DLQ endpoints</a>.</p>
 <hr />
 <h2 id="configure-dlq-behavior">Configure DLQ behavior</h2>
 <p>DLQ behavior is configured per subscription type in <code>domain.toml</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.stream_subscription]</span>
-<span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="w">              </span><span class="c1"># Retry attempts before routing to DLQ</span>
-<span class="n">retry_delay_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w">      </span><span class="c1"># Base delay (exponential backoff applies)</span>
+<span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="w">              </span><span class="c1"># Attempts in total, the first included</span>
+<span class="n">retry_delay_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w">      </span><span class="c1"># Wait before requesting redelivery</span>
 <span class="n">enable_dlq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">            </span><span class="c1"># Set false to discard messages instead</span>
 
 <span class="k">[server.broker_subscription]</span>
@@ -5211,11 +5226,11 @@ specific handler:</p>
 <tbody>
 <tr>
 <td>Broker doesn't support DLQ</td>
-<td><code>inspect</code>, <code>replay</code>, and <code>purge</code> abort with "does not support dead letter queues". Only brokers implementing the DLQ contract (Redis Streams, BrokerSubscription's Redis-backed transport) expose these commands.</td>
+<td><code>inspect</code>, <code>replay</code>, and <code>purge</code> abort with "does not support dead letter queues". Only the inline and Redis Streams brokers implement the DLQ contract. The inline broker keeps its DLQ in memory in its own process, so a separate <code>protean dlq</code> process cannot see a running worker's entries.</td>
 </tr>
 <tr>
 <td>Subscription not found</td>
-<td>Aborts with "No subscription found for stream category". Check the <code>--subscription</code> value against <code>protean subscriptions list</code>.</td>
+<td>Aborts with "No subscription found for stream category". Check the <code>--subscription</code> value against <code>protean subscriptions status</code>.</td>
 </tr>
 <tr>
 <td>DLQ message not found</td>

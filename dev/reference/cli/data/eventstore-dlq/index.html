@@ -6299,11 +6299,12 @@ exhausted positions per subscription; <code>inspect</code> re-reads the failing 
 you can see what could not be processed; <code>replay</code> re-drives one position
 through its handler; <code>purge</code> clears one with a terminal <code>Purged</code> marker.</p>
 <p>This is different from <a href="../dlq/"><code>protean dlq</code></a>. <code>protean dlq</code> manages the
-<strong>broker</strong> dead-letter queue (messages a broker subscription failed and moved
-to <code>{stream_category}:dlq</code>). <code>protean eventstore dlq</code> covers <strong>event-store</strong>
-subscriptions (event handlers, command handlers, projectors, process managers),
-which do not use a broker DLQ. An event-store subscription tracks failed
-positions and, on exhaustion, leaves the event in place in the store.</p>
+<strong>broker</strong> dead-letter queue (messages a stream or broker subscription failed
+and moved to <code>{stream_category}:dlq</code>). <code>protean eventstore dlq</code> covers handlers
+on an <strong>event-store</strong> subscription, the default subscription type. An
+event-store subscription tracks failed positions and, on exhaustion, leaves the
+event in place in the store. A handler on a stream or broker subscription, for
+example under <code>default_subscription_type = "stream"</code>, uses <code>protean dlq</code>.</p>
 <p>All commands accept a <code>--domain</code> option for the domain module path (defaults to
 the current directory). <code>list</code> and <code>inspect</code> also accept a <code>--json</code> flag for the
 shared CLI result envelope; <code>replay</code> and <code>purge</code> have no JSON output.</p>

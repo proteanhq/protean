@@ -95,15 +95,15 @@ class OrderDashboardProjector(
         repo.add(dashboard)
 ```
 
-On Tuesday, the Elasticsearch cluster is temporarily unreachable. The projector fails on an `OrderShipped` event with a connection timeout. The engine logs the exception, calls the default (no-op) `handle_error`, and moves on. The order stays stuck at "placed" in the dashboard while the write side has already moved to "shipped".
+On Tuesday, the Elasticsearch cluster is unreachable for an hour. The projector fails on an `OrderShipped` event with a connection timeout. The engine logs the exception and calls the default (no-op) `handle_error`. The subscription retries the event on its recovery passes, each one inside the outage, and then records the position as exhausted. The order stays stuck at "placed" in the dashboard while the write side has already moved to "shipped".
 
-Nobody notices. There are no alerts, no DLQ entries, no metrics spike.
+The exhausted position shows up in `protean eventstore dlq list` and in the subscription's `dlq_depth`. The team has no alert on either, so nobody looks.
 
 On Thursday, a developer deploys a new event version that adds a `currency` field to `OrderPlaced`. The projector has not been updated. Every new order fails with a schema mismatch, but the team only monitors HTTP error rates. Async handler failures are invisible.
 
 By Friday, the read model is 72 hours behind the write model. Customer support is working from wrong data.
 
-This is not exotic. It is the *default behavior* of any async pipeline that logs errors and continues. The Protean engine is resilient (it never crashes on a handler exception) but resilience without observability is silent data drift.
+This is not exotic. It is the *default behavior* of any async pipeline that parks its failures where no alert watches them. The Protean engine is resilient (it never crashes on a handler exception) but resilience without observability is silent data drift.
 
 The root causes are different in kind:
 
@@ -165,7 +165,7 @@ The engine processes a failure in these steps:
 1. The engine logs the exception with full traceback.
 1. The `TraceEmitter` emits a `handler.failed` trace event.
 1. `handler_cls.handle_error(exc, message)` is called inside a `try/except`: If *it* also fails, that secondary exception is logged but does not crash the engine.
-1. Processing continues with the next message.
+1. The subscription keeps the message for another attempt. A stream subscription retries it after `retry_delay_seconds`. An event-store subscription reads on past it and retries it on a later recovery pass. When the attempts run out, the message goes to the DLQ, or the event-store subscription records its position as exhausted. A partitioned stream halts the partition instead, and `enable_dlq = false` or `enable_recovery = false` discards the message.
 
 This means `handle_error` is your **classification hook**. It runs after the failure is already recorded in traces and logs. Its job is to decide what happens next: nothing (for transient errors the framework will retry), DLQ routing, or immediate alerting.
 
@@ -553,7 +553,7 @@ A subscriber's `handle_error` receives the raw broker payload, a `dict`, as its 
 The engine's `TraceEmitter` emits structured trace events to Redis for every handler exception. The Observatory dashboard tracks these in real time:
 
 - **`handler.failed`**: Handler name, message ID, stream, duration, error.
-- **`message.dlq`**: Emitted when `StreamSubscription` exhausts retries.
+- **`message.dlq`**: Emitted when a stream or broker subscription moves a message to the DLQ after its retries run out.
 - **`message.nacked`**: Emitted on each retry attempt.
 
 Monitor the ratio of `handler.failed` to `handler.completed`. A sudden spike indicates a systemic problem (deployment bug, infrastructure outage). A steady low rate of failures indicates data quality issues.

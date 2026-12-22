@@ -5043,7 +5043,8 @@ and alert when a queue grows:</p>
 </code></pre></div>
 <p>The alert callback runs inside the engine; keep it cheap and
 non-blocking (page the on-call rotation, post to Slack, open a
-ticket). Time-based trimming requires a Redis Streams broker.</p>
+ticket). Time-based trimming works on the inline and Redis Streams
+brokers.</p>
 <p>A minimal Slack webhook alert:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>

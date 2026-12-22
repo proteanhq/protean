@@ -6288,13 +6288,16 @@ guide.</p>
 <hr />
 <h2 id="common-cli-debugging-commands">Common CLI debugging commands</h2>
 <div class="highlight"><pre><span></span><code><span class="c1"># Check subscription status and lag</span>
-protean<span class="w"> </span>subscriptions<span class="w"> </span>--domain<span class="w"> </span>.
+protean<span class="w"> </span>subscriptions<span class="w"> </span>status<span class="w"> </span>--domain<span class="w"> </span>.
 
-<span class="c1"># Inspect dead letter queue</span>
+<span class="c1"># Inspect the broker dead letter queue (stream and broker subscriptions)</span>
 protean<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> </span>--domain<span class="w"> </span>.
 
-<span class="c1"># View recent events for an aggregate</span>
-protean<span class="w"> </span>events<span class="w"> </span>list<span class="w"> </span>--stream<span class="w"> </span>order-&lt;aggregate_id&gt;<span class="w"> </span>--domain<span class="w"> </span>.
+<span class="c1"># List exhausted positions (event-store subscriptions, the default)</span>
+protean<span class="w"> </span>eventstore<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> </span>--domain<span class="w"> </span>.
+
+<span class="c1"># View the event history of an aggregate</span>
+protean<span class="w"> </span>events<span class="w"> </span><span class="nb">history</span><span class="w"> </span>--aggregate<span class="w"> </span>Order<span class="w"> </span>--id<span class="w"> </span>&lt;aggregate_id&gt;<span class="w"> </span>--domain<span class="w"> </span>.
 
 <span class="c1"># Launch the observatory dashboard</span>
 protean<span class="w"> </span>observatory<span class="w"> </span>--domain<span class="w"> </span>.

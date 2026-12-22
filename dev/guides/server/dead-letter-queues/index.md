@@ -8,10 +8,10 @@ Use the commands below to find failed messages, inspect them, replay them after 
 
 A message is routed to the DLQ when:
 
-- A handler fails more than `max_retries` times in a row.
-- A message cannot be deserialized (StreamSubscription only; retrying a malformed message can't succeed).
+- A handler fails `max_retries` attempts in a row. The count includes the first attempt, so `max_retries = 3` runs the handler three times.
+- A message cannot be deserialized. This applies to unpartitioned stream subscriptions only, and the subscription skips the retries.
 
-The handler keeps processing subsequent messages. One poison pill does not block the stream. See [Error Handling: Subscription error flows](https://docs.proteanhq.com/dev/guides/server/error-handling/#subscription-error-flows) for the retry mechanics of each subscription type.
+The handler keeps processing the messages that follow, so one failing message does not block the stream. A partitioned stream is the exception. When the default broker is Redis Streams, a stream category with a `sequential_by` handler is split into partitions. When a message fails every attempt, the handler halts that partition and leaves the message pending for an operator. Nothing moves to the DLQ. See [Halt on poison](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-consumer-enforces-ordering). See [Error Handling: Subscription error flows](https://docs.proteanhq.com/dev/guides/server/error-handling/#subscription-error-flows) for the retry mechanics of each subscription type.
 
 DLQ support depends on the broker
 
@@ -28,12 +28,14 @@ $ protean dlq list --domain=my_domain
 ┏━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
 ┃ DLQ ID            ┃ Subscription ┃ Consumer Group        ┃ Failure Reason      ┃ Failed At           ┃ Retries ┃
 ┡━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
-│ 1708768400000-0   │ order        │ app.OrderHandler      │ max_retries_exceed… │ 2026-02-23 10:00:00 │       3 │
-│ 1708768500000-0   │ payment      │ app.PaymentHandler    │ max_retries_exceed… │ 2026-02-23 10:01:40 │       3 │
+│ 1708768400000-0   │ order        │ app.OrderHandler      │ unknown             │ 2026-02-23 10:00:00 │       3 │
+│ 1708768500000-0   │ payment      │ app.PaymentHandler    │ unknown             │ 2026-02-23 10:01:40 │       3 │
 └───────────────────┴──────────────┴───────────────────────┴─────────────────────┴─────────────────────┴─────────┘
 
 2 DLQ message(s) found.
 ```
+
+Stream and broker subscriptions write no failure reason, so the column shows `unknown`. For a stream subscription, the exception text is in the `engine.message_failed` error log and the `handler.failed` trace event. For a broker subscription, it is in the `broker.message_failed` error log. Match the entry by handler and failure time.
 
 Filter by stream category when you know which subscription is failing:
 
@@ -45,13 +47,13 @@ ______________________________________________________________________
 
 ## Inspect a failure
 
-Use the DLQ ID from `list` to pull the full record, payload, error, and retry metadata:
+Use the DLQ ID from `list` to print the entry. `inspect` prints the DLQ ID, the original message ID, the stream, the consumer group, the DLQ stream, the failure reason, the failure time, the retry count, and the payload:
 
 ```
 $ protean dlq inspect 1708768400000-0 --domain=my_domain
 ```
 
-Every DLQ entry carries a `_dlq_metadata` block that tells you where it came from and why it stopped retrying:
+Every DLQ entry carries a `_dlq_metadata` block that tells you where it came from and how many attempts ran:
 
 ```
 {
@@ -64,7 +66,7 @@ Every DLQ entry carries a `_dlq_metadata` block that tells you where it came fro
 }
 ```
 
-Read the payload and the error together. They usually point straight at the bug. A `KeyError: 'isbn'` on a payload with `"isbn": null` tells you the handler needs to guard against missing optional fields.
+`inspect` does not print the exception. Find it in the error log or trace events described under [Discover failed messages](#discover-failed-messages), then read it beside the payload. A `KeyError: 'isbn'` on a payload with `"isbn": null` tells you the handler needs to guard against missing optional fields.
 
 ______________________________________________________________________
 
@@ -86,7 +88,7 @@ $ protean dlq replay 1708768400000-0 --domain=my_domain
 
 Deploy the fix first
 
-If you replay before deploying the fix, the handler fails again and runs through its retries a second time. Protean then moves the message back to the DLQ with `retry_count=3`. Deploy first, replay second.
+If you replay before deploying the fix, the handler fails again and runs through its retries a second time. Protean then moves the message back to the DLQ with `retry_count` equal to `max_retries`. Deploy first, replay second.
 
 ______________________________________________________________________
 
@@ -137,7 +139,7 @@ Every CLI operation has an equivalent in the [Observatory dashboard](https://doc
 
 The tab auto-refreshes every 5 seconds, so a long-running incident shows up in near-real-time without re-running `dlq list`.
 
-For programmatic access (scripting replays from an incident runbook, for example) the same actions are exposed as REST endpoints under `/api/dlq`. See [DLQ Commands](https://docs.proteanhq.com/dev/reference/cli/data/dlq/#observatory-rest-api).
+For programmatic access (scripting replays from an incident runbook, for example) the same actions are exposed as REST endpoints under `/api/dlq`. See [Observability: DLQ endpoints](https://docs.proteanhq.com/dev/reference/server/observability/#dlq-messages-get-apidlq).
 
 ______________________________________________________________________
 
@@ -147,8 +149,8 @@ DLQ behavior is configured per subscription type in `domain.toml`:
 
 ```
 [server.stream_subscription]
-max_retries = 3              # Retry attempts before routing to DLQ
-retry_delay_seconds = 1      # Base delay (exponential backoff applies)
+max_retries = 3              # Attempts in total, the first included
+retry_delay_seconds = 1      # Wait before requesting redelivery
 enable_dlq = true            # Set false to discard messages instead
 
 [server.broker_subscription]
@@ -222,12 +224,12 @@ ______________________________________________________________________
 
 ## Common errors
 
-| Condition                  | Behavior                                                                                                                                                                                                          |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Broker doesn't support DLQ | `inspect`, `replay`, and `purge` abort with "does not support dead letter queues". Only brokers implementing the DLQ contract (Redis Streams, BrokerSubscription's Redis-backed transport) expose these commands. |
-| Subscription not found     | Aborts with "No subscription found for stream category". Check the `--subscription` value against `protean subscriptions list`.                                                                                   |
-| DLQ message not found      | `inspect` and `replay` abort with "not found", usually because the ID was already replayed or purged. Re-run `list` to get current IDs.                                                                           |
-| No DLQ messages            | `list` prints "No DLQ messages found", nothing to do.                                                                                                                                                             |
+| Condition                  | Behavior                                                                                                                                                                                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Broker doesn't support DLQ | `inspect`, `replay`, and `purge` abort with "does not support dead letter queues". Only the inline and Redis Streams brokers implement the DLQ contract. The inline broker keeps its DLQ in memory in its own process, so a separate `protean dlq` process cannot see a running worker's entries. |
+| Subscription not found     | Aborts with "No subscription found for stream category". Check the `--subscription` value against `protean subscriptions status`.                                                                                                                                                                 |
+| DLQ message not found      | `inspect` and `replay` abort with "not found", usually because the ID was already replayed or purged. Re-run `list` to get current IDs.                                                                                                                                                           |
+| No DLQ messages            | `list` prints "No DLQ messages found", nothing to do.                                                                                                                                                                                                                                             |
 
 ______________________________________________________________________
 

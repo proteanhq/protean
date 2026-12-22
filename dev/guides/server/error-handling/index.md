@@ -10,7 +10,7 @@ ______________________________________________________________________
 
 Protean provides **at-least-once** delivery for all subscription types. When a handler fails to process a message, the framework retries it a configurable number of times before routing it to a dead letter queue or marking it as exhausted.
 
-No message is silently dropped. Every failure is logged, traced, and either retried or preserved for manual inspection.
+Every failure is logged. A stream or event-store subscription also emits a `handler.failed` trace event, and a broker subscription logs `broker.message_failed` only. A message is dropped after its last attempt in two cases: a stream or broker subscription with `enable_dlq = false` discards it, and an event-store subscription with `enable_recovery = false` does not retry it.
 
 ______________________________________________________________________
 
@@ -29,7 +29,9 @@ Used with Redis Streams for event and command handlers when `default_subscriptio
 1. When retries are exhausted, the message is published to a DLQ stream (`{stream}:dlq`) with enriched metadata, then ACKed from the original stream.
 1. If priority lanes are enabled, backfill stream failures route to `{stream}:backfill:dlq`.
 
-**Deserialization errors** skip the retry pipeline, because retrying a malformed message cannot succeed. With the DLQ on, the subscription publishes the message to the DLQ and acks it. With the DLQ off, the subscription logs an error and acks the message, so the message is dropped. When the DLQ publish fails, the subscription waits `retry_delay_seconds` and nacks the message. The message then stays pending and comes back on a later read. No limit caps these attempts, so a message that the DLQ publish rejects every time stays pending until an operator removes it.
+A partitioned stream follows a different flow. When the default broker is Redis Streams, a stream category with a `sequential_by` handler is split into partitions, and every stream-subscription handler on that category reads them. After `max_retries` failed attempts the handler halts the partition and leaves the message pending for an operator. Nothing moves to the DLQ, and the other partitions keep running. See [Halt on poison](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-consumer-enforces-ordering).
+
+**Deserialization errors** skip the retry pipeline in an unpartitioned stream, because retrying a malformed message cannot succeed. A partitioned stream counts them as failed attempts and halts. With the DLQ on, the subscription publishes the message to the DLQ and acks it. With the DLQ off, the subscription logs an error and acks the message, so the message is dropped. When the DLQ publish fails, the subscription waits `retry_delay_seconds` and nacks the message. The message then stays pending and comes back on a later read. No limit caps these attempts, so a message that the DLQ publish rejects every time stays pending until an operator removes it.
 
 ```
 [server.stream_subscription]
@@ -90,8 +92,8 @@ ______________________________________________________________________
 
 Messages enter the DLQ when:
 
-- A handler/subscriber fails more times than `max_retries` allows.
-- A message cannot be deserialized (StreamSubscription only).
+- A handler or subscriber fails `max_retries` attempts in a row, the first attempt included.
+- A message cannot be deserialized (unpartitioned stream subscriptions only).
 
 Each DLQ message preserves the original payload and adds a `_dlq_metadata` dict:
 
@@ -145,20 +147,20 @@ ______________________________________________________________________
 
 You set the error-handling options under `[server]` in `domain.toml`:
 
-| Key                                                  | Default | Description                             |
-| ---------------------------------------------------- | ------- | --------------------------------------- |
-| `stream_subscription.max_retries`                    | 3       | Retry attempts before DLQ               |
-| `stream_subscription.retry_delay_seconds`            | 1       | Delay between retries                   |
-| `stream_subscription.enable_dlq`                     | true    | Route to DLQ or discard                 |
-| `event_store_subscription.max_retries`               | 3       | Retry attempts before marking exhausted |
-| `event_store_subscription.retry_delay_seconds`       | 1       | Delay between recovery retries          |
-| `event_store_subscription.enable_recovery`           | true    | Enable periodic recovery pass           |
-| `event_store_subscription.recovery_interval_seconds` | 30      | Interval between recovery sweeps        |
-| `broker_subscription.max_retries`                    | 3       | Retry attempts before DLQ               |
-| `broker_subscription.retry_delay_seconds`            | 1       | Delay between retries                   |
-| `broker_subscription.enable_dlq`                     | true    | Route to DLQ or discard                 |
+| Key                                                  | Default | Description                                           |
+| ---------------------------------------------------- | ------- | ----------------------------------------------------- |
+| `stream_subscription.max_retries`                    | 3       | Attempts in total, the first included, before the DLQ |
+| `stream_subscription.retry_delay_seconds`            | 1       | Delay between retries                                 |
+| `stream_subscription.enable_dlq`                     | true    | Route to DLQ or discard                               |
+| `event_store_subscription.max_retries`               | 3       | Retry attempts before marking exhausted               |
+| `event_store_subscription.retry_delay_seconds`       | 1       | Delay between recovery retries                        |
+| `event_store_subscription.enable_recovery`           | true    | Enable periodic recovery pass                         |
+| `event_store_subscription.recovery_interval_seconds` | 30      | Interval between recovery sweeps                      |
+| `broker_subscription.max_retries`                    | 3       | Attempts in total, the first included, before the DLQ |
+| `broker_subscription.retry_delay_seconds`            | 1       | Delay between retries                                 |
+| `broker_subscription.enable_dlq`                     | true    | Route to DLQ or discard                               |
 
-Per-handler overrides can be passed via constructor arguments when creating subscriptions programmatically.
+To override `max_retries`, `retry_delay_seconds` or `enable_dlq` for one handler on a stream subscription, set them under `[server.subscriptions.<HandlerName>]` in `domain.toml`, or in the handler's `subscription_config` option. See [Subscription Configuration](https://docs.proteanhq.com/dev/reference/server/configuration/#configuration-methods). An event-store subscription reads `max_retries`, `retry_delay_seconds` and `enable_recovery` only from `[server.event_store_subscription]`, and never reads `enable_dlq`. A broker subscription reads `max_retries`, `retry_delay_seconds` and `enable_dlq` only from `[server.broker_subscription]`.
 
 ______________________________________________________________________
 

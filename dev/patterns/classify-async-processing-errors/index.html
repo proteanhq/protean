@@ -3567,12 +3567,14 @@ projection:</p>
         <span class="n">dashboard</span><span class="o">.</span><span class="n">shipped_at</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">shipped_at</span>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">dashboard</span><span class="p">)</span>
 </code></pre></div>
-<p>On Tuesday, the Elasticsearch cluster is temporarily unreachable. The
+<p>On Tuesday, the Elasticsearch cluster is unreachable for an hour. The
 projector fails on an <code>OrderShipped</code> event with a connection timeout. The
-engine logs the exception, calls the default (no-op) <code>handle_error</code>, and
-moves on. The order stays stuck at "placed" in the dashboard while the write
-side has already moved to "shipped".</p>
-<p>Nobody notices. There are no alerts, no DLQ entries, no metrics spike.</p>
+engine logs the exception and calls the default (no-op) <code>handle_error</code>. The
+subscription retries the event on its recovery passes, each one inside the
+outage, and then records the position as exhausted. The order stays stuck at
+"placed" in the dashboard while the write side has already moved to "shipped".</p>
+<p>The exhausted position shows up in <code>protean eventstore dlq list</code> and in the
+subscription's <code>dlq_depth</code>. The team has no alert on either, so nobody looks.</p>
 <p>On Thursday, a developer deploys a new event version that adds a <code>currency</code>
 field to <code>OrderPlaced</code>. The projector has not been updated. Every new order
 fails with a schema mismatch, but the team only monitors HTTP error rates.
@@ -3580,8 +3582,9 @@ Async handler failures are invisible.</p>
 <p>By Friday, the read model is 72 hours behind the write model. Customer
 support is working from wrong data.</p>
 <p>This is not exotic. It is the <em>default behavior</em> of any async pipeline that
-logs errors and continues. The Protean engine is resilient (it never crashes on
-a handler exception) but resilience without observability is silent data drift.</p>
+parks its failures where no alert watches them. The Protean engine is
+resilient (it never crashes on a handler exception) but resilience without
+observability is silent data drift.</p>
 <p>The root causes are different in kind:</p>
 <ul>
 <li>The Elasticsearch timeout is <strong>transient</strong>. Retrying would succeed.</li>
@@ -3659,7 +3662,13 @@ engine calls whenever a handler raises an exception:</p>
 <li><code>handler_cls.handle_error(exc, message)</code> is called inside a <code>try/except</code>:
    If <em>it</em> also fails, that secondary exception is logged but does not
    crash the engine.</li>
-<li>Processing continues with the next message.</li>
+<li>The subscription keeps the message for another attempt. A stream
+   subscription retries it after <code>retry_delay_seconds</code>. An event-store
+   subscription reads on past it and retries it on a later recovery pass.
+   When the attempts run out, the message goes to the DLQ, or the event-store
+   subscription records its position as exhausted. A partitioned stream halts
+   the partition instead, and <code>enable_dlq = false</code> or <code>enable_recovery = false</code>
+   discards the message.</li>
 </ol>
 <p>This means <code>handle_error</code> is your <strong>classification hook</strong>. It runs after the
 failure is already recorded in traces and logs. Its job is to decide what
@@ -4061,7 +4070,8 @@ every handler exception. The Observatory dashboard tracks these in real
 time:</p>
 <ul>
 <li><strong><code>handler.failed</code></strong>: Handler name, message ID, stream, duration, error.</li>
-<li><strong><code>message.dlq</code></strong>: Emitted when <code>StreamSubscription</code> exhausts retries.</li>
+<li><strong><code>message.dlq</code></strong>: Emitted when a stream or broker subscription moves a
+  message to the DLQ after its retries run out.</li>
 <li><strong><code>message.nacked</code></strong>: Emitted on each retry attempt.</li>
 </ul>
 <p>Monitor the ratio of <code>handler.failed</code> to <code>handler.completed</code>. A sudden spike

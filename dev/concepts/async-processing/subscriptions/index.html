@@ -4151,13 +4151,16 @@ has already applied.</p>
 <li>On failure: Retry or move to dead letter queue</li>
 </ol>
 <h3 id="shutdown">Shutdown</h3>
-<p>During shutdown, subscriptions:</p>
+<p>During shutdown, the engine:</p>
 <ol>
-<li>Stop accepting new messages</li>
-<li>Complete processing of current batch</li>
-<li>Persist final position</li>
-<li>Clean up resources</li>
+<li>Stops the health server, so health probes fail at once.</li>
+<li>Tells each subscription to stop accepting new messages.</li>
+<li>Waits up to <code>drain_timeout</code> (10 seconds by default) for in-flight tasks and
+   cancels the rest.</li>
+<li>Writes each event-store subscription's read position again, to record the
+   handlers that finished during the wait.</li>
 </ol>
+<p>See <a href="../../../reference/server/hardening/#serverdrain_timeout"><code>server.drain_timeout</code></a>.</p>
 <h2 id="position-tracking">Position Tracking</h2>
 <p>Subscriptions track their position to ensure messages are not reprocessed after
 restarts.</p>
@@ -4204,12 +4207,20 @@ Inspect staleness with <code>protean projection status</code> or the
 <li>The subscription continues processing</li>
 </ol>
 <h3 id="subscription-errors">Subscription Errors</h3>
-<p>For transient errors (network issues, etc.):</p>
-<ul>
-<li>Exponential backoff between retries</li>
-<li>Configurable maximum retries</li>
-<li>Dead letter queue for persistent failures (StreamSubscription only)</li>
-</ul>
+<p>When a read raises an exception that reaches the subscription's poll loop (a
+network error, for example), the subscription backs off exponentially, up to 30
+seconds. Event-store and broker subscriptions raise read errors to the poll
+loop. A stream subscription logs a failed broker read, treats it as an empty
+batch, and reads again.</p>
+<p>When a handler fails on a message, a stream or broker subscription retries it
+after a fixed <code>retry_delay_seconds</code>, up to <code>max_retries</code> attempts, and then
+moves it to a dead letter queue. An event-store subscription moves its read
+position past the message and retries it on later recovery passes, every
+<code>recovery_interval_seconds</code>. When those retries run out, it records the
+position as exhausted in the event store. With <code>enable_dlq = false</code> or
+<code>enable_recovery = false</code>, the subscription discards the message instead. A
+partitioned stream halts the partition and leaves the message pending. See
+<a href="../../../guides/server/error-handling/">Error Handling</a>.</p>
 <h3 id="fatal-errors">Fatal Errors</h3>
 <p>For unrecoverable errors:</p>
 <ul>
@@ -4218,12 +4229,18 @@ Inspect staleness with <code>protean projection status</code> or the
 <li>Exit code indicates failure</li>
 </ul>
 <h3 id="dead-letter-queue-management">Dead Letter Queue Management</h3>
-<p>Messages that exhaust all retries in a <code>StreamSubscription</code> are moved to a
-<strong>Dead Letter Queue (DLQ)</strong>, a separate stream named <code>{stream_category}:dlq</code>. When <a href="../priority-lanes/">priority
-lanes</a> are enabled, backfill failures go to <code>{stream_category}:backfill:dlq</code>.</p>
-<p>DLQ messages retain the original payload along with metadata about why they
-failed, how many retries were attempted, and which consumer group was processing
-them. Protean provides two interfaces for inspecting and acting on DLQ
+<p>Messages that exhaust all retries in a stream or broker subscription are moved
+to a <strong>Dead Letter Queue (DLQ)</strong>, a separate stream named
+<code>{stream_category}:dlq</code>. When <a href="../priority-lanes/">priority lanes</a> are
+enabled, backfill failures go to <code>{stream_category}:{backfill_suffix}:dlq</code>. The
+suffix is <code>backfill</code> by default.</p>
+<p>Event-store subscriptions, the default type, keep exhausted positions in the
+event store and have no DLQ stream. Use
+<a href="../../../reference/cli/data/eventstore-dlq/"><code>protean eventstore dlq</code></a> to
+list, replay and purge them.</p>
+<p>DLQ messages retain the original payload along with metadata about the
+original stream, the failure time, the retry count, and the consumer group that
+was processing them. Protean provides two interfaces for inspecting and acting on DLQ
 messages:</p>
 <p><strong>CLI</strong>: The <a href="../../../reference/cli/data/dlq/"><code>protean dlq</code></a> commands let you list,
 inspect, replay, and purge DLQ messages from the terminal:</p>

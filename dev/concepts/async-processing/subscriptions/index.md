@@ -192,12 +192,14 @@ For each message in a batch:
 
 ### Shutdown
 
-During shutdown, subscriptions:
+During shutdown, the engine:
 
-1. Stop accepting new messages
-1. Complete processing of current batch
-1. Persist final position
-1. Clean up resources
+1. Stops the health server, so health probes fail at once.
+1. Tells each subscription to stop accepting new messages.
+1. Waits up to `drain_timeout` (10 seconds by default) for in-flight tasks and cancels the rest.
+1. Writes each event-store subscription's read position again, to record the handlers that finished during the wait.
+
+See [`server.drain_timeout`](https://docs.proteanhq.com/dev/reference/server/hardening/#serverdrain_timeout).
 
 ## Position Tracking
 
@@ -249,11 +251,9 @@ When a handler raises an exception:
 
 ### Subscription Errors
 
-For transient errors (network issues, etc.):
+When a read raises an exception that reaches the subscription's poll loop (a network error, for example), the subscription backs off exponentially, up to 30 seconds. Event-store and broker subscriptions raise read errors to the poll loop. A stream subscription logs a failed broker read, treats it as an empty batch, and reads again.
 
-- Exponential backoff between retries
-- Configurable maximum retries
-- Dead letter queue for persistent failures (StreamSubscription only)
+When a handler fails on a message, a stream or broker subscription retries it after a fixed `retry_delay_seconds`, up to `max_retries` attempts, and then moves it to a dead letter queue. An event-store subscription moves its read position past the message and retries it on later recovery passes, every `recovery_interval_seconds`. When those retries run out, it records the position as exhausted in the event store. With `enable_dlq = false` or `enable_recovery = false`, the subscription discards the message instead. A partitioned stream halts the partition and leaves the message pending. See [Error Handling](https://docs.proteanhq.com/dev/guides/server/error-handling/index.md).
 
 ### Fatal Errors
 
@@ -265,9 +265,11 @@ For unrecoverable errors:
 
 ### Dead Letter Queue Management
 
-Messages that exhaust all retries in a `StreamSubscription` are moved to a **Dead Letter Queue (DLQ)**, a separate stream named `{stream_category}:dlq`. When [priority lanes](https://docs.proteanhq.com/dev/concepts/async-processing/priority-lanes/index.md) are enabled, backfill failures go to `{stream_category}:backfill:dlq`.
+Messages that exhaust all retries in a stream or broker subscription are moved to a **Dead Letter Queue (DLQ)**, a separate stream named `{stream_category}:dlq`. When [priority lanes](https://docs.proteanhq.com/dev/concepts/async-processing/priority-lanes/index.md) are enabled, backfill failures go to `{stream_category}:{backfill_suffix}:dlq`. The suffix is `backfill` by default.
 
-DLQ messages retain the original payload along with metadata about why they failed, how many retries were attempted, and which consumer group was processing them. Protean provides two interfaces for inspecting and acting on DLQ messages:
+Event-store subscriptions, the default type, keep exhausted positions in the event store and have no DLQ stream. Use [`protean eventstore dlq`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore-dlq/index.md) to list, replay and purge them.
+
+DLQ messages retain the original payload along with metadata about the original stream, the failure time, the retry count, and the consumer group that was processing them. Protean provides two interfaces for inspecting and acting on DLQ messages:
 
 **CLI**: The [`protean dlq`](https://docs.proteanhq.com/dev/reference/cli/data/dlq/index.md) commands let you list, inspect, replay, and purge DLQ messages from the terminal:
 
