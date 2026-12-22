@@ -475,12 +475,12 @@ All possible keys (no single field has all of them):
 | `greater_than`, `less_than` | Exclusive value bounds: the bound itself fails. The builder writes them by the rule for `max_value` and `min_value`, so a `decimal.Decimal` bound on a `Decimal` field is a decimal string (added in v0.4.0) |
 | `pattern` | Regular expression that the whole string value must match, as declared on `field()` or `String()` (added in v0.4.0) |
 | `precision`, `scale` | Total digits and digits after the decimal point, on a `Decimal` field that sets them (added in v0.3.0) |
-| `choices` | Allowed values, sorted by value. A `Status` field and a field annotated with an `Enum` list the enum's values. Strings, numbers and booleans keep their type, so an `Integer` field lists integers. A `decimal.Decimal` choice is written as a decimal string, and a date or datetime choice as an ISO 8601 string. Equal values of different types, such as `True` and `1`, sort by type name. When the values cannot all be compared, such as strings mixed with numbers, they sort by type name and then by value |
+| `choices` | Allowed values, sorted by value. A `Status` field lists the values of its enum. A field annotated with an `Enum` has no `choices` key and takes its `type` from the enum's values. Strings, numbers and booleans keep their type, so an `Integer` field lists integers. A `decimal.Decimal` choice is written as a decimal string, and a date or datetime choice as an ISO 8601 string. Equal values of different types, such as `True` and `1`, sort by type name. When the values cannot all be compared, such as strings mixed with numbers, they sort by type name and then by value |
 | `sanitize` | Present only for an explicit `sanitize=True` (declared intent); absent for an unset field, even one sanitized via a domain default |
 | `increment` | Auto-increment flag |
 | `auto_now` | `true` on a `Date` or `DateTime` field that is set to the current time on every save (added in v0.3.0) |
 | `auto_now_add` | `true` on a `Date` or `DateTime` field that is set to the current time on the save that creates the record (added in v0.3.0) |
-| `content_type` | IR type of the items of a `List` or `Set` field, or of the values of a typed `Dict` field. On a value-object collection, the short name of the value object, with its FQN in `target` |
+| `content_type` | IR type of the items of a `List` or `Set` field, or of the values of a typed `Dict` field. An item or value type the IR has no type name for gives its Python name, such as `dict` or `Any`. On a value-object collection, the short name of the value object, with its FQN in `target` |
 | `transitions` | Map of each `Status` value to the values it may change to |
 | `auto_generated` | `true` for framework-injected fields |
 | `target` | FQN of the associated element (associations), or of the value object a `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` field holds |
