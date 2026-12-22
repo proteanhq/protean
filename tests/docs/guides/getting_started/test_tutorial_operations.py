@@ -192,6 +192,15 @@ class TestMessageTracing:
     def test_trace_script_and_cli_print_the_same_chain(
         self, project, monkeypatch, capsys
     ):
+        # Chapter 15 turned on fact events for Book, so the trace holds one.
+        models = project / "bookshelf" / "models.py"
+        source = models.read_text()
+        assert "class Book(Aggregate):" in source
+        models.write_text(
+            source.replace(
+                "class Book(Aggregate):", "class Book(Aggregate, fact_events=True):"
+            )
+        )
         load_example("guides/getting-started/tutorial/ch16/domain.py")
         script = project / "trace_book.py"
         shutil.copy(TUTORIAL_SRC / "ch16" / "domain.py", script)
@@ -203,6 +212,7 @@ class TestMessageTracing:
         assert lines[1:] == [
             "Bookshelf.AddBook.v1 (COMMAND)",
             "  Bookshelf.BookAdded.v1 (EVENT)",
+            "  Bookshelf.BookFactEvent.v1 (EVENT)",
         ]
         correlation_id = lines[0].removeprefix("Correlation ID: ")
 
@@ -214,8 +224,9 @@ class TestMessageTracing:
         assert result.exit_code == 0
         assert "CMD Bookshelf.AddBook.v1" in result.output
         assert "EVT Bookshelf.BookAdded.v1" in result.output
+        assert "EVT Bookshelf.BookFactEvent.v1" in result.output
         assert (
-            f"Causation tree: 2 message(s) for correlation ID '{correlation_id}'"
+            f"Causation tree: 3 message(s) for correlation ID '{correlation_id}'"
             in result.output
         )
 
