@@ -805,6 +805,27 @@ class TestOneTypeStringForTwoClasses:
 
         assert invoicing._closed is True
 
+    def test_a_fact_event_from_a_register_option_is_refused_after_close(
+        self,
+    ) -> None:
+        domain = Domain(name="Billing")
+        try:
+            domain.register(Invoice, fact_events=True)
+            domain.init(traverse=False)
+            domain.close()
+
+            with pytest.raises(IncorrectUsageError) as exc:
+                domain.register_external_event(ShippedA, "Billing.InvoiceFactEvent.v1")
+
+            assert exc.value.args[0] == _two_classes(
+                "Billing.InvoiceFactEvent.v1",
+                f"fact event of aggregate {__name__}.Invoice",
+                SHIPPED_A,
+            )
+            assert domain._closed is True
+        finally:
+            domain.close()
+
     def test_the_checks_use_the_type_string_form_of_the_domain_name(self) -> None:
         domain = Domain(name="billing service")
         try:

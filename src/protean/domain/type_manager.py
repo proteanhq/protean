@@ -7,7 +7,7 @@ import os
 import sys
 from typing import TYPE_CHECKING, cast
 
-from protean.core.aggregate import element_to_fact_event
+from protean.core.aggregate import BaseAggregate, element_to_fact_event
 from protean.core.command import BaseCommand
 from protean.core.event import BaseEvent
 from protean.core.process_manager import transition_event_name
@@ -234,7 +234,7 @@ class TypeManager:
                     add(record.cls.__name__, record.cls, f"{kind} {fqn(record.cls)}")
 
         for record in registry._elements[DomainObjects.AGGREGATE.value].values():
-            if record.cls.meta_.fact_events:
+            if self._has_fact_events(record.cls):
                 add(
                     f"{record.cls.__name__}FactEvent",
                     record.cls,
@@ -249,6 +249,14 @@ class TypeManager:
             )
 
         return classes_by_name
+
+    def _has_fact_events(self, aggregate_cls: type[BaseAggregate]) -> bool:
+        # ``close()`` gives the class back its options before registration, so
+        # an option passed to ``register()`` is read from the saved holding.
+        holding = self._domain._held.get(aggregate_cls)
+        if holding is not None and "fact_events" in holding.opts:
+            return bool(holding.opts["fact_events"])
+        return bool(aggregate_cls.meta_.fact_events)
 
     def _populate_chain(self, chain: UpcasterChain) -> None:
         """Register every upcaster as an edge on ``chain`` and build it.
@@ -338,8 +346,7 @@ class TypeManager:
                 ``type_string``, or when ``type_string`` is any version of the
                 type string of an event or command it holds, or of a fact
                 event or transition event it generates. A refused call changes
-                nothing and
-                leaves a closed domain closed.
+                nothing and leaves a closed domain closed.
         """
         if (
             not issubclass(event_cls, BaseEvent)
