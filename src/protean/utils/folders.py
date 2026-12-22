@@ -174,7 +174,7 @@ def _place_of(module: object) -> _Place | None:
     file = _file_of(module)
     if file is None:
         return None
-    if not _is_module(module):
+    if not is_module(module):
         return _resolve_place(file)
     run = _run_of(module)
     known = _places.get(module)
@@ -287,7 +287,7 @@ def reloaded_modules(domain: "Domain") -> list[ModuleType]:
     """
     reloaded = []
     for module in list(sys.modules.values()):
-        if not _is_module(module):
+        if not is_module(module):
             continue
         seen = _seen.get(module)
         if seen is None:
@@ -318,9 +318,10 @@ def is_replaced(module: ModuleType) -> bool:
     return last is not None and last.module is not weakref.ref(module)
 
 
-def _is_module(module: object) -> TypeGuard[ModuleType]:
-    # ``cffi`` enters objects that pass ``isinstance()`` as a module and take no
-    # weak reference.
+def is_module(module: object) -> TypeGuard[ModuleType]:
+    """Return whether the type of *module* is ``ModuleType`` or a subclass of it."""
+    # ``cffi`` enters objects that pass ``isinstance()`` as a module, have no
+    # ``__name__`` and take no weak reference.
     return issubclass(type(module), ModuleType)
 
 
@@ -345,7 +346,7 @@ def modules_in_folder(domain: "Domain") -> dict[str, ModuleType]:
     return {
         name: module
         for name, module in list(sys.modules.items())
-        if _is_module(module)
+        if is_module(module)
         and _may_hold(roots, _place_of(module))
         and domain_of_file(_file_of(module)) is domain
     }
