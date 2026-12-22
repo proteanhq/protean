@@ -155,7 +155,7 @@ class MyAggregate(BaseAggregate):
 2. **Warn**: If the flag is not set explicitly, emit a warning naming the version the default changes in: "The default for `strict_validation` will change to `True` in v0.N+2. Set it explicitly to suppress this warning."
 3. **Flip**: Change the default. Users who set the flag explicitly are unaffected.
 
-Each step is a separate release, so a user who sets the flag when warned is never surprised. The maintainer picks the number of releases between the steps by judging how widely users rely on the behavior. No fixed number applies.
+Each step is a separate release, so a user who sets the flag when warned is never surprised. The maintainer picks the number of releases between the steps by judging how widely users rely on the behavior. No fixed number applies. Before 1.0, a minor release may change documented behavior without this sequence, as Section 6 states.
 
 ### Tier 3: Structural Breaks
 
@@ -343,7 +343,7 @@ The changelog is the primary release artifact. It is maintained continuously (no
 
 ### Migration Guides
 
-For releases with Tier 2 or Tier 3 breaking changes, and before 1.0 for releases that change a Stable name without a deprecation period, publish a standalone migration guide in the documentation. The guide opens with a checklist of the steps to run before upgrading. It gives each change one row in a change table: what changed, the error or symptom a user sees, and the fix.
+For releases with Tier 2 or Tier 3 breaking changes, and before 1.0 for releases that change a Stable name, signature or documented behavior without a deprecation period or a behavior flag, publish a standalone migration guide in the documentation. The guide opens with a checklist of the steps to run before upgrading. It gives each change one row in a change table: what changed, the error or symptom a user sees, and the fix.
 
 A change where the user runs steps against existing state, such as a column conversion or a data migration, gets its own section in place of a row. That section should:
 
@@ -356,7 +356,7 @@ A change where the user runs steps against existing state, such as a column conv
 
 ## 6. Pre-1.0 vs. Post-1.0
 
-The policies in this ADR apply to the current pre-1.0 phase, with one exception. Before 1.0, a minor release may change a Stable name or its documented behaviour without a deprecation period, and the migration guide for that release lists each such change and its fix. Protean deprecates a name first where a shim is practical, and every deprecation keeps the two-minor window from Section 2. The contract below applies from 1.0. No release or date is set for 1.0. The goal is to build the habits and tooling now, so that the process is mature by 1.0.
+The policies in this ADR apply to the current pre-1.0 phase, with one exception. Before 1.0, a minor release may change a Stable name, signature or documented behavior without a deprecation period or a behavior flag, and the migration guide for that release lists each such change and its fix. Protean deprecates a name first where a shim is practical, and every deprecation keeps the two-minor window from Section 2. The contract below applies from 1.0. No release or date is set for 1.0. The goal is to build the habits and tooling now, so that the process is mature by 1.0.
 
 ### The post-1.0 model: deprecation-managed, not strict SemVer
 
@@ -419,7 +419,7 @@ An earlier draft of this section reserved removals for "cleanup releases" and fi
 
 The taxonomy and its three exceptions (operational defaults, silent correctness bugs, security fixes) carry over unchanged, as do the invariant that a removal is never in the same release as its deprecation and the two-minor window. Two items are already in force: the guarantees specification is part of the API, apart from the section `docs/reference/guarantees.md` marks Interim, and `docs/reference/stable-surface.md` enumerates the public surface in three tiers. Three things become stricter:
 
-- **The pre-1.0 exception ends**: A Stable name or its documented behaviour changes only through deprecation.
+- **The pre-1.0 exception ends**: A Stable name, signature or documented behavior changes only through deprecation or a behavior flag.
 - **Tier 3 migration tooling becomes mandatory** where it was optional before. A persistence or event-schema change ships with a migration or it does not ship.
 - **A deprecation may not ship without a `protean check` rule that detects it**: The warning and the detector ship in the same release, so the mechanical upgrade path exists from the moment the deprecation does.
 

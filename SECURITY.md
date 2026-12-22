@@ -20,10 +20,9 @@ patches.** Patches are shipped from the corresponding `release/0.X.x` branch
 When a new minor ships, the previous line stops receiving patches. Upgrading to
 the latest minor is the supported path for picking up fixes. Each minor follows
 the tiered breaking-change policy in
-[ADR-0004](docs/adr/0004-release-workflow-and-breaking-change-policy.md), so
-each upgrade within the supported window comes with deprecation warnings or
-migration-guide entries for what it changes. Before 1.0, a minor release may
-change a Stable API without a deprecation period.
+[ADR-0004](docs/adr/0004-release-workflow-and-breaking-change-policy.md).
+Before 1.0, a minor release may change a Stable API without a deprecation
+period, and its migration guide lists each such change and its fix.
 
 ## Verifying a release
 

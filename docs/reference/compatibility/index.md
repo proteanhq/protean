@@ -270,7 +270,9 @@ Same signature, different behavior.
 
 **Mitigation:** Introduce new behavior behind a configuration flag,
 defaulting to old behavior. Keep the old behavior available for at least **3
-minor versions**.
+minor versions**. Before 1.0, a minor release may also change a Stable behavior
+without this sequence, as the
+[versioning policy](../versioning-policy.md#the-contract) states.
 
 Transition timeline:
 
