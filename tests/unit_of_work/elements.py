@@ -1,5 +1,5 @@
-from protean import Aggregate, Repository
-from protean.fields import Integer, String
+from protean import Aggregate, Event, Repository
+from protean.fields import Identifier, Integer, String
 
 
 class Person(Aggregate):
@@ -10,3 +10,7 @@ class Person(Aggregate):
 
 class PersonRepository(Repository, part_of=Person):
     pass
+
+
+class PersonRegistered(Event):
+    person_id: Identifier(required=True)

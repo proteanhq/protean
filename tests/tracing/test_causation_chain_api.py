@@ -369,17 +369,17 @@ class TestBuildCausationTree:
         root = store.build_causation_tree(correlation_id)
 
         assert root is not None
-        # PlaceOrder -> [OrderPlaced, ConfirmOrder -> [OrderConfirmed]]
-        # This is the sync-path shape. The async engine makes OrderPlaced the
-        # message in context, so there ConfirmOrder sits under OrderPlaced.
+        # PlaceOrder -> OrderPlaced -> ConfirmOrder -> OrderConfirmed
+        # The event handler runs with OrderPlaced as the message in context, so
+        # ConfirmOrder sits under OrderPlaced, as in async processing.
         assert _shape(root) == (
             PlaceOrder.__type__,
-            sorted(
-                [
-                    (OrderPlaced.__type__, []),
-                    (ConfirmOrder.__type__, [(OrderConfirmed.__type__, [])]),
-                ]
-            ),
+            [
+                (
+                    OrderPlaced.__type__,
+                    [(ConfirmOrder.__type__, [(OrderConfirmed.__type__, [])])],
+                )
+            ],
         )
 
     @pytest.mark.eventstore

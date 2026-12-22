@@ -18,6 +18,7 @@ from protean import (
 from protean.core.projector import on
 from protean.domain.context import has_domain_context
 from protean.fields import Identifier, String
+from protean.server import Engine
 from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle, read
 
@@ -295,6 +296,87 @@ class TestCorrelationAndCausationPresent:
 
         for record in event_records:
             assert record.correlation_id == cmd_record.correlation_id
+
+
+def _placed_message(test_domain, order_id: str):
+    stream = f"{Order.meta_.stream_category}-{order_id}"
+    placed = [
+        m
+        for m in test_domain.event_store.read(stream)
+        if m.metadata.headers.type == OrderPlaced.__type__
+    ]
+    assert len(placed) == 1
+    return placed[0]
+
+
+def _placed_handler_record(caplog):
+    records = [
+        r
+        for r in _access_records(caplog)
+        if r.kind == "event" and r.handler == "OrderEventHandler.on_order_placed"
+    ]
+    assert len(records) == 1
+    return records[0]
+
+
+class TestEventHandlerRecordCarriesTheEventCausation:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        test_domain.register(Order)
+        test_domain.register(OrderPlaced)
+        test_domain.register(OrderConfirmed)
+        test_domain.register(PlaceOrder)
+        test_domain.register(PlaceOrderHandler)
+        test_domain.register(OrderEventHandler)
+        test_domain.init(traverse=False)
+
+    def test_sync_event_handler_record_has_the_event_causation_id(
+        self, test_domain, caplog
+    ):
+        test_domain.config["event_processing"] = "sync"
+        order_id = str(uuid4())
+        with caplog.at_level(logging.DEBUG, logger="protean.access"):
+            test_domain.process(
+                PlaceOrder(order_id=order_id, customer_name="Ada"),
+                asynchronous=False,
+            )
+
+        placed = _placed_message(test_domain, order_id)
+        record = _placed_handler_record(caplog)
+        assert placed.metadata.domain.causation_id
+        assert record.causation_id == placed.metadata.domain.causation_id
+        assert record.correlation_id == placed.metadata.domain.correlation_id
+
+    def test_async_event_handler_record_has_the_event_causation_id(
+        self, test_domain, caplog
+    ):
+        test_domain.config["event_processing"] = "async"
+        order_id = str(uuid4())
+        test_domain.process(
+            PlaceOrder(order_id=order_id, customer_name="Ada"), asynchronous=False
+        )
+        with caplog.at_level(logging.DEBUG, logger="protean.access"):
+            Engine(domain=test_domain, test_mode=True).run()
+
+        placed = _placed_message(test_domain, order_id)
+        record = _placed_handler_record(caplog)
+        assert placed.metadata.domain.causation_id
+        assert record.causation_id == placed.metadata.domain.causation_id
+        assert record.correlation_id == placed.metadata.domain.correlation_id
+
+    def test_sync_command_handler_record_keeps_the_command_causation_id(
+        self, test_domain, caplog
+    ):
+        test_domain.config["event_processing"] = "sync"
+        with caplog.at_level(logging.DEBUG, logger="protean.access"):
+            test_domain.process(
+                PlaceOrder(order_id=str(uuid4()), customer_name="Ada"),
+                asynchronous=False,
+            )
+
+        [cmd_record] = [r for r in _access_records(caplog) if r.kind == "command"]
+        # A top-level command has no cause.
+        assert cmd_record.causation_id == ""
 
 
 class TestAccessLogEmissionFailureSafety:

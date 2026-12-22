@@ -451,9 +451,8 @@ class OrderPlacedConfirmByReferenceHandler(EventHandler, part_of=Order):
         )
 
 
-# In the sync path, `UoW.commit()` fires the event handlers while
-# `g.message_in_context` still holds the root command, so the chained command's
-# causation ID is the root command's ID.
+# The event handler runs with `OrderPlaced` as the current message, so the
+# chained command's causation ID is the event's ID, in sync and async processing.
 class TestChainedCommandCausation:
     @pytest.fixture(autouse=True)
     def register_event_handler(self, test_domain):
@@ -468,7 +467,8 @@ class TestChainedCommandCausation:
     ):
         """`OrderConfirmed` points to the command that produced it.
 
-        That command, `ConfirmOrderByReference`, points to the root `PlaceOrder`.
+        That command, `ConfirmOrderByReference`, points to the `OrderPlaced` event
+        whose handler sent it. The event points to the root `PlaceOrder`.
         """
         test_domain.process(
             PlaceOrder(order_id=order_id, customer="Frank", amount=150.0),
@@ -482,14 +482,20 @@ class TestChainedCommandCausation:
         chained_cmds = _read_commands(test_domain, f"confirm-{order_id}")
         assert len(chained_cmds) == 1
         chained_cmd = chained_cmds[0]
-        assert chained_cmd.metadata.headers.id != root_cmd.metadata.headers.id
-        assert chained_cmd.metadata.domain.causation_id == root_cmd.metadata.headers.id
+
+        events = _read_events(test_domain, order_id)
+        placed_events = [
+            e for e in events if e.metadata.headers.type == OrderPlaced.__type__
+        ]
+        assert len(placed_events) == 1
+        placed = placed_events[0]
+        assert placed.metadata.domain.causation_id == root_cmd.metadata.headers.id
+        assert chained_cmd.metadata.domain.causation_id == placed.metadata.headers.id
         assert (
             chained_cmd.metadata.domain.correlation_id
             == root_cmd.metadata.domain.correlation_id
         )
 
-        events = _read_events(test_domain, order_id)
         confirmed_events = [
             e for e in events if e.metadata.headers.type == OrderConfirmed.__type__
         ]
@@ -609,9 +615,18 @@ class TestOtelSpanCorrelationAttributes:
             assert hs.attributes.get("protean.correlation_id") == external_corr
 
         root_cmd_id = _read_commands(test_domain, order_id)[0].metadata.headers.id
+        placed = [
+            e
+            for e in _read_events(test_domain, order_id)
+            if e.metadata.headers.type == OrderPlaced.__type__
+        ]
+        assert len(placed) == 1
+        placed_id = placed[0].metadata.headers.id
 
-        # The root PlaceOrder span has no causation ID. The span for the chained
-        # ConfirmOrder takes the root command's message ID as its causation ID.
+        # The root PlaceOrder span has no causation ID. The event handler span
+        # carries the event's causation, the root command. The span for the
+        # chained ConfirmOrder names the event as its cause. Spans finish
+        # innermost first.
         causations = [
             (
                 hs.attributes["protean.handler.name"],
@@ -620,7 +635,10 @@ class TestOtelSpanCorrelationAttributes:
             for hs in handler_spans
             if "protean.causation_id" in hs.attributes
         ]
-        assert causations == [("OrderCommandHandler", root_cmd_id)]
+        assert causations == [
+            ("OrderCommandHandler", placed_id),
+            ("OrderPlacedAutoConfirmHandler", root_cmd_id),
+        ]
 
     def test_auto_generated_correlation_id_on_spans(
         self, test_domain, span_exporter, order_id

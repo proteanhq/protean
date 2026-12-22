@@ -1,6 +1,6 @@
 # ADR-0016: Breadth-First Synchronous Event Dispatch
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-0053](0053-run-each-sync-event-handler-under-its-event.md)
 
 **Date:** July 2026
 
@@ -57,6 +57,9 @@ Make synchronous dispatch **breadth-first** using a chain-scoped FIFO queue
    enqueue time and restored around each drained `_handle`, so causation and
    correlation are identical to before. Only *when* a handler runs changes, not
    the context it runs under.
+
+   > **Superseded by ADR-0053.** Each handler now runs with its event as the
+   > current message, as in the async engine.
 
 4. **No configuration flag**: Breadth-first is the only synchronous behavior.
    The prior depth-first behavior left multi-step process managers broken and

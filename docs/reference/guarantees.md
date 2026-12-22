@@ -189,7 +189,7 @@ store.
 |---|---|---|
 | **When it runs** | Inline, after the commit | Background engine, after the event is durable |
 | **Delivery** | At-most-once, no retry | At-least-once |
-| **Ordering** | Breadth-first chain order ([ADR-0016](../adr/0016-breadth-first-synchronous-event-dispatch.md)) | Per category by `global_position`; `$all` by `global_position` |
+| **Ordering** | Breadth-first chain order ([ADR-0053](../adr/0053-run-each-sync-event-handler-under-its-event.md)) | Per category by `global_position`; `$all` by `global_position` |
 | **Consistency** | Read models updated before `domain.process()` returns | Eventual |
 | **Retry** | None | Up to `max_retries` on a recovery pass |
 | **Terminal state** | The error reaches the caller | `Exhausted`: position dropped, listed by `protean eventstore dlq` |
