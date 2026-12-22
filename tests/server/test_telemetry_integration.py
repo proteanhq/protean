@@ -289,10 +289,14 @@ class TestComplementaryAttributes:
             },
             "protean.command.enrich": {"protean.command.type"},
             "protean.handler.execute[CustomerCommandHandler]": handler_keys,
-            "protean.handler.execute[CustomerEventHandler]": handler_keys,
+            # The event handler runs with its event as the current message, and
+            # the event's causation_id names the command.
+            "protean.handler.execute[CustomerEventHandler]": handler_keys
+            | {"protean.causation_id"},
             "protean.repository.add": {"protean.aggregate.type", "protean.provider"},
             "protean.uow.commit": {
                 "protean.correlation_id",
+                "protean.causation_id",
                 "protean.uow.event_count",
                 "protean.uow.session_count",
             },
