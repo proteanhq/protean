@@ -5,7 +5,7 @@ from enum import Enum
 
 import pytest
 
-from protean import Aggregate, Domain, ValueObject
+from protean import Aggregate, Domain, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
 from protean.fields import ValueObject as VOField
 from protean.fields.basic import ValueObjectList
@@ -14,6 +14,7 @@ from protean.fields.simple import (
     DateTime,
     Decimal,
     Float,
+    Identifier,
     Integer,
     Status,
     String,
@@ -653,3 +654,35 @@ class TestChoicesFieldType:
 
     def test_empty_literal_is_a_string(self):
         assert IRBuilder._unwrap_type(typing.Literal[()]) is str
+
+
+class Location(ValueObject):
+    city = String(max_length=50)
+
+
+class StoreView(Projection):
+    store_id = Identifier(identifier=True)
+    annotated: Location | None = None
+    declared = VOField(Location)
+
+
+@pytest.mark.no_test_domain
+class TestProjectionValueObjectField:
+    @pytest.fixture(autouse=True)
+    def setup(self):
+        domain = Domain(name="ProjectionVOTest", root_path=".")
+        try:
+            domain.register(Location)
+            domain.register(StoreView)
+
+            domain.init(traverse=False)
+            self.location_fqn = f"{Location.__module__}.{Location.__qualname__}"
+            projection = next(iter(IRBuilder(domain).build()["projections"].values()))
+            self.fields = projection["projection"]["fields"]
+        finally:
+            domain.close()
+
+    @pytest.mark.parametrize("field_name", ["annotated", "declared"])
+    def test_value_object_field_targets_its_value_object(self, field_name):
+        assert self.fields[field_name]["kind"] == "value_object"
+        assert self.fields[field_name]["target"] == self.location_fqn

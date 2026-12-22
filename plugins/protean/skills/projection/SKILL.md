@@ -1,6 +1,6 @@
 ---
 name: projection
-description: Define a Protean projection (read model), a denormalized, query-optimized data structure used on the read side of CQRS. Projections are closer to the database than domain aggregates and can be stored in either a database (provider) or cache (e.g., Redis). They support basic field types (String, Integer, Float, Identifier, DateTime, etc.) and ValueObject fields (stored as flattened shadow fields), but not References or Associations. Every projection must have exactly one identifier field. Projections are populated by projectors in response to domain events. Use when you need to define a read model, create a query-optimized view, build a denormalized data structure, define a CQRS read side schema, or when the user asks to "create a projection", "define a read model", "add a query view", "build a denormalized view", "create a CQRS projection", or "define a read-optimized model".
+description: Define a Protean projection (read model), a denormalized, query-optimized data structure used on the read side of CQRS. Projections are closer to the database than domain aggregates and can be stored in either a database (provider) or cache (e.g., Redis). They support basic field types (String, Integer, Float, Identifier, DateTime, etc.) and ValueObject fields (passed as one object and stored in one column per inner field), but not References or Associations. Every projection must have exactly one identifier field. Projections are populated by projectors in response to domain events. Use when you need to define a read model, create a query-optimized view, build a denormalized data structure, define a CQRS read side schema, or when the user asks to "create a projection", "define a read model", "add a query view", "build a denormalized view", "create a CQRS projection", or "define a read-optimized model".
 license: Apache-2.0
 compatibility: Requires Python 3.12+, protean framework
 metadata:
@@ -49,7 +49,7 @@ class ProductInventory(Projection):
 ## Key rules
 
 1. **Exactly one identifier field**: Every non-abstract projection must have one field with `identifier=True`, and a second one raises `NotSupportedError`; abstract projections are exempt from this check
-2. **No Reference or Association fields**: `Reference` and Associations (`HasOne`/`HasMany`) are rejected. Basic field types and `ValueObject` fields are allowed; a `ValueObject` is stored as flattened shadow fields (e.g. `address_street`, `address_city`)
+2. **No Reference or Association fields**: `Reference` and Associations (`HasOne`/`HasMany`) are rejected. Basic field types and `ValueObject` fields are allowed; pass a `ValueObject` as one object, such as `address=Address(...)`. The database stores it in one column per inner field (e.g. `address_street`, `address_city`)
 3. **Subclass `Projection`**: The domain registers `class MyProjection(Projection)` at `init()`
 4. **Projections are denormalized**: Flatten nested/related data into basic fields
 5. **Default provider is "default"**: Uses the default database provider unless overridden
@@ -90,7 +90,7 @@ Projections support these basic field types:
 | `DateTime` | `from protean.fields import DateTime` | `created_at: DateTime()` |
 | `Date` | `from protean.fields import Date` | `birth_date: Date()` |
 
-Projections also accept `ValueObject` fields (`from protean.fields import ValueObject as ValueObjectField`, e.g. `shipping_address = ValueObjectField(Address)`). A value object is stored as flattened shadow fields (`shipping_address_street`, `shipping_address_city`, ...) and each attribute is queryable on its own.
+Projections also accept `ValueObject` fields (`from protean.fields import ValueObject as ValueObjectField`, e.g. `shipping_address = ValueObjectField(Address)`). Pass and read the value object as one object, as in `view.shipping_address.city`. The database stores it in one column per inner field (`shipping_address_street`, `shipping_address_city`, ...), and a repository filter can name one column, as in `filter(shipping_address_city="Pune")`. A column name as a keyword or an attribute raises an error.
 
 ## Quick example: Database-backed projection
 

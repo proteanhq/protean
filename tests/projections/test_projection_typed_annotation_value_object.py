@@ -52,7 +52,7 @@ class TestTypedAnnotationValueObject:
         view = view_cls(
             customer_id="c-1", address=Address(street="1 Main", city="Town")
         )
-        assert view.address_city == "Town"
+        assert view.address.city == "Town"
 
         test_domain.repository_for(view_cls).add(view)
         loaded = test_domain.repository_for(view_cls).get("c-1")

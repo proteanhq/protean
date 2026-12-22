@@ -202,28 +202,6 @@ if __name__ == "__main__":
         print(f"\nOrder Total: {order_total.currency} {order_total.amount}")
         print(f"Total Volume: {order_volume:.2f} cm³")
 
-        print("\n--- Alternative Initialization ---")
-        order2 = Order(order_number="ORD-002", customer_id="CUST-456")
-
-        order2.add_line_items(
-            LineItem(
-                product_id="PROD-003",
-                product_name="Keyboard",
-                quantity=1,
-                unit_price_currency="USD",
-                unit_price_amount=D("75.00"),
-                dimensions_length=45.0,
-                dimensions_width=15.0,
-                dimensions_height=3.0,
-                dimensions_weight=0.8,
-            )
-        )
-
-        item = order2.line_items[0]
-        print(f"Item: {item.product_name}")
-        print(f"Price: {item.unit_price.currency} {item.unit_price.amount}")
-        print(f"Volume: {item.dimensions.volume:.2f} cm³")
-
         print("\n--- Invoice Example ---")
         invoice = Invoice(invoice_number="INV-001", customer_id="CUST-123")
 

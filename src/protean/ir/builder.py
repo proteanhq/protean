@@ -863,14 +863,16 @@ class IRBuilder:
         In a command, an event or a value object, each ``ValueObject`` field
         resolves to a plain field. That field has the value object class as its
         type (``Addr`` or ``Addr | None``). A bare annotation such as ``addr:
-        Addr`` gives the same type, on these elements and on an aggregate or
-        an entity. Fields of any other element, list and dict fields, and
+        Addr`` gives the same type, on these elements and on an aggregate, an
+        entity or a projection. Fields of any other element, list and dict
+        fields, and
         unions of more than one type besides ``None`` (``Addr | str``) return
         ``None``. ``_dict_value_object`` reads a value-object ``Dict`` field.
         """
         if getattr(cls, "element_type", None) not in (
             DomainObjects.AGGREGATE,
             DomainObjects.ENTITY,
+            DomainObjects.PROJECTION,
             DomainObjects.COMMAND,
             DomainObjects.EVENT,
             DomainObjects.VALUE_OBJECT,

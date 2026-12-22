@@ -180,8 +180,9 @@ it.
 
 When several fields fail while an aggregate or an entity is constructed, the
 error lists every failing simple, `ValueObject`, `ValueObjectList` and
-`Reference` field, including a value object given through its shadow fields
-such as `address_city`. An attribute assignment raises on the field being set,
+`Reference` field. A keyword with a value object column name, such as
+`address_city`, appears in the same error with the message
+`Pass address=Address(...) instead`. An attribute assignment raises on the field being set,
 so the error holds that one field. An update through the repository's DAO
 assigns each value in turn and reports every failing field, with its codes.
 

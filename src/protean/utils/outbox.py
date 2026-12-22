@@ -142,7 +142,7 @@ class Outbox(BaseAggregate):
     # indexed on SQL Server, require blind prefix lengths on MySQL, and waste
     # storage everywhere. The outbox path needs indexes on exactly these
     # columns. ``data`` stays an unbounded JSON column. SQL providers store
-    # ``metadata_`` as a pickled blob.
+    # ``metadata_`` as a pickled blob, in one column.
     #
     # ``message_id`` holds a composite Protean message id (headers.id) such as
     # ``testdomain::order-<aggregate-id>-3``. It is longer than a bare UUID, so it
@@ -154,7 +154,7 @@ class Outbox(BaseAggregate):
     type: Annotated[str, Field(max_length=255)]
     # An event with no fields writes ``{}``.
     data: dict[str, Any] = field(min_length=0)
-    metadata_: Metadata
+    metadata_: Annotated[Metadata, Field(json_schema_extra={"_stored_whole": True})]
     # The creation timestamp takes real UTC and not the injectable clock. A
     # default_factory runs at field-definition time with no ``now`` argument and
     # no reliable domain context. The timestamp belongs to aggregate identity. No

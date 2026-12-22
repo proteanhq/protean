@@ -82,7 +82,7 @@ value object runs its own validations.
 ```shell
 ...
 In [1]: user = User(
-   ...:     email_address='john.doe@gmail.com',
+   ...:     email=Email(address='john.doe@gmail.com'),
    ...:     name='John Doe',
    ...:     timezone='America/Los_Angeles'
    ...: )
@@ -100,7 +100,7 @@ Supplying an invalid email address throws a `ValidationError`:
 
 ```shell
 In [3]: User(
-   ...:     email_address='john.doegmail.com',
+   ...:     email=Email(address='john.doegmail.com'),
    ...:     name='John Doe',
    ...:     timezone='America/Los_Angeles'
    ...: )
@@ -136,40 +136,13 @@ Out[2]:
  '_version': -1}
 ```
 
-It is also possible to initialize a Value Object by its attributes:
-
-```shell
-...
-In [1]: account = Account(
-   ...:     balance_currency="USD",
-   ...:     balance_amount=D("100.00"),
-   ...:     name="Checking"
-   ...:     )
-
-In [2]: account.to_dict()
-Out[2]:
-{'name': 'Checking',
- 'id': 'a41a0ac9-9e6d-4300-96e3-054c70201e51',
- 'balance': {'currency': 'USD', 'amount': '100.00'},
- '_version': -1}
-```
-
-The attribute names are a combination of the field name defined in `Account`
-class (`balance`) and the field names defined in the `Balance` Value Object
-(`currency` and `amount`).
-
-The `Account` object is the same in every way in either case. But you can
-assign by attributes only when you initialize an entity. You cannot update an
-attribute value directly after initialization, because Value Objects are
-immutable: they cannot be changed once initialized. Read more in
-[Immutability](#immutability) section.
+A keyword such as `balance_currency="USD"` raises a `ValidationError` that
+says to pass `balance=Balance(...)` instead. You change the balance by
+assigning a new `Balance` object, because Value Objects are immutable. Read
+more in the [Immutability](#immutability) section.
 
 Replacing the whole Value Object, rather than editing its attributes, also
 keeps every invariant satisfied at all times.
-
-!!!note
-    In your own code, create and pass Value Objects by their class. Attributes
-    are generally used by Protean during persistence and retrieval.
 
 ## Nested Value Objects
 
@@ -204,10 +177,11 @@ resolves them in the value objects that a registered element embeds by class,
 as `ValueObject(Address)`, `List(content_type=ValueObject(Address))` or
 `addresses: list[Address]`.
 
-When a value object is embedded in an aggregate, its fields are flattened
-one level for persistence. Each column name joins the aggregate's field name
-and the value object's field name with an underscore. A nested value object
-is not flattened further: it is stored whole in one column.
+When a value object is embedded in an aggregate, the database stores its
+fields flattened one level. Each column name joins the aggregate's field name
+and the value object's field name with an underscore. A value object field that
+sets `referenced_as` uses that name as its column name. A nested value object
+is stored whole in one column.
 
 | Aggregate field | VO field | Database column |
 |---|---|---|
@@ -222,13 +196,11 @@ Build a nested value object and pass it in:
 --8<-- "guides/domain-definition/value-objects/002/domain.py:nested"
 ```
 
-The aggregate also accepts the flattened names from the table, one level
-deep. A nested value object is still passed as an object. Deeper names such
-as `address_location_latitude` are rejected with a `ValidationError`:
-
-```python
---8<-- "guides/domain-definition/value-objects/002/domain.py:flattened"
-```
+The aggregate takes a value object or a dict of its fields, and has no
+attribute for a column name. A keyword or an
+assignment such as `address_city="Springfield"` raises a `ValidationError` that
+says to pass `address=Address(...)` instead. Repository filters still use the
+column names, as in `filter(address_city="Springfield")`.
 
 ## Dict-Based Initialization
 

@@ -56,7 +56,7 @@ def test_vo_with_incorrect_email_address():
 def test_embedded_vo_with_correct_email_address(test_domain):
     test_domain.register(User)
     user = User(
-        email_address="john.doe@gmail.com",
+        email=Email(address="john.doe@gmail.com"),
         name="John Doe",
         timezone="America/Los_Angeles",
     )
@@ -67,7 +67,7 @@ def test_embedded_vo_with_incorrect_email_address(test_domain):
     test_domain.register(User)
     with pytest.raises(ValidationError) as exc:
         User(
-            email_address="john.doegmail.com",
+            email=Email(address="john.doegmail.com"),
             name="John Doe",
             timezone="America/Los_Angeles",
         )

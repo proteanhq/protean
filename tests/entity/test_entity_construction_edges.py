@@ -45,7 +45,6 @@ class TestModelConstruct:
 
         assert shop.name == "Corner"
         assert shop.address is None
-        assert shop.address_street is None
         assert shop._initialized is True
         assert len(getattr(_init_context, "stack", [])) == depth
 
@@ -123,7 +122,7 @@ class TestSubclassMethodsDoNotReplaceHelpers:
         assert {
             "_split_init_values",
             "_apply_hierarchy",
-            "_rebuild_value_objects",
+            "_pop_flattened_value_object_keys",
             "_write_shadow_values",
             "_set_descriptor_field",
             "_precheck_model_field",
@@ -136,14 +135,16 @@ class TestSubclassMethodsDoNotReplaceHelpers:
         test_domain.init(traverse=False)
 
         order = ShadowingOrder(
-            name="First", address_street="Main", lines=[ShadowingLine(sku="A1")]
+            name="First",
+            address=Address(street="Main"),
+            lines=[ShadowingLine(sku="A1")],
         )
         order.name = "Second"
         order.address = Address(street="High")
         order.add_lines(ShadowingLine(sku="B2"))
 
         assert order.name == "Second"
-        assert order.address_street == "High"
+        assert order.address == Address(street="High")
         assert [line.sku for line in order.lines] == ["A1", "B2"]
         assert order.lines[0]._root is order
 
@@ -151,6 +152,6 @@ class TestSubclassMethodsDoNotReplaceHelpers:
         test_domain.register(ShadowingView)
         test_domain.init(traverse=False)
 
-        view = ShadowingView(view_id="1", address_street="Main")
+        view = ShadowingView(view_id="1", address=Address(street="Main"))
 
         assert view.address == Address(street="Main")

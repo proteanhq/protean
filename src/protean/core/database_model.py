@@ -1,13 +1,14 @@
 """The database model base class and the factory that registers a database model."""
 
 from abc import abstractmethod
-from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
+from collections.abc import Callable, Mapping
+from functools import partial
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, get_args, override
 
 from protean.core.index import validate_model_indexes
 from protean.core.queryset import Record
 from protean.exceptions import IncorrectUsageError, NotSupportedError
-from protean.fields.embedded import _ShadowField
+from protean.fields.embedded import ValueObject, _ShadowField, stored_columns
 from protean.fields.resolved import identity_value, serialize_custom_value
 from protean.utils import (
     DomainObjects,
@@ -15,7 +16,12 @@ from protean.utils import (
     _derive_element_class,
 )
 from protean.utils.container import Element, OptionsMixin
-from protean.utils.reflection import attributes, declared_fields, id_field
+from protean.utils.reflection import (
+    attributes,
+    declared_fields,
+    id_field,
+    value_object_fields,
+)
 
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
@@ -104,6 +110,10 @@ class BaseDatabaseModel(Element, OptionsMixin):
         """Return the entity's attribute values keyed by storage name.
 
         A subclass's ``from_entity()`` can call it and post-process the dict.
+
+        Raises:
+            IncorrectUsageError: When a value object adds fields that have no
+                column.
         """
         return _entity_to_dict(cls, entity)
 
@@ -132,9 +142,10 @@ class BaseDatabaseModel(Element, OptionsMixin):
         """
         item_dict: dict[str, Any] = {}
         for attr_name, attr_obj in attributes(cls.meta_.part_of).items():
+            if isinstance(attr_obj, _ShadowField):
+                continue
             referenced_as = attr_obj.referenced_as
-            # The entity takes a value object's shadow field by attribute name.
-            if referenced_as and not isinstance(attr_obj, _ShadowField):
+            if referenced_as:
                 # ``Field.__set_name__`` sets ``field_name`` on every field
                 # ``attributes()`` returns. The ``or attr_name`` fallback only
                 # satisfies the ``str | None`` type.
@@ -142,6 +153,10 @@ class BaseDatabaseModel(Element, OptionsMixin):
                 item_dict[field_name] = cls._get_value(item, referenced_as)
             else:
                 item_dict[attr_name] = cls._get_value(item, attr_name)
+        for field_name, field_obj in value_object_fields(cls.meta_.part_of).items():
+            item_dict[field_name] = value_object_from_columns(
+                field_obj, partial(cls._get_value, item)
+            )
         return cast(
             "BaseEntity | BaseProjection",
             cls.meta_.part_of._rebuild_from_values(**item_dict),
@@ -193,42 +208,109 @@ def _entity_to_dict(
     """Return the entity's attribute values keyed by storage name.
 
     A field with ``referenced_as`` is keyed by that name. An embedded value
-    object adds its flattened shadow fields. Every adapter's ``from_entity()``
+    object adds one key per stored column. Every adapter's ``from_entity()``
     uses it.
+
+    Raises:
+        IncorrectUsageError: When a value object is a subclass of its field's
+            declared class and adds fields that have no column.
     """
+    part_of = model_cls.meta_.part_of
     item_dict: dict[str, Any] = {}
-    for attr_obj in attributes(model_cls.meta_.part_of).values():
+    for attr_obj in attributes(part_of).values():
+        if isinstance(attr_obj, _ShadowField):
+            continue
         # ``Field.__set_name__`` sets both names on every field ``attributes()``
         # returns. The asserts fail loudly instead of writing a ``""`` key if
         # that ever breaks.
         assert attr_obj.field_name is not None
         assert attr_obj.attribute_name is not None
-        field_name = attr_obj.field_name
-        attribute_name = attr_obj.attribute_name
-        referenced_as = attr_obj.referenced_as
-        # A value object's shadow field holds its value under the attribute
-        # name, so only a plain field with ``referenced_as`` reads by field name.
-        if referenced_as and not isinstance(attr_obj, _ShadowField):
-            value = getattr(entity, field_name, None)
-            key = referenced_as
-        else:
-            # ``_set_embedded_values`` removes the shadow fields of a None
-            # value object from ``__dict__``. They are not Pydantic model
-            # fields, so a bare ``getattr`` would raise ``AttributeError``
-            # through Pydantic's ``__getattr__``.
-            value = getattr(entity, attribute_name, None)
-            key = attribute_name
-
         # A ``Custom`` field holds an instance of an application-defined type,
         # and an Enum or ``uuid.UUID`` field holds a member or a ``UUID``. A
         # SQL driver rejects a custom instance or an Enum member on write.
         # Every adapter's ``from_entity`` calls this function. Converting the
         # value here hands every adapter the same plain value. ``to_entity``
-        # hands that value back to the field's parser. The shadow attribute of
-        # an embedded value object carries the real field, so this covers a
-        # field inside one too. An identifier keeps the object the entity holds.
+        # hands that value back to the field's parser. An identifier keeps the
+        # object the entity holds.
+        if attr_obj.referenced_as:
+            value = getattr(entity, attr_obj.field_name, None)
+            key = attr_obj.referenced_as
+        else:
+            value = getattr(entity, attr_obj.attribute_name, None)
+            key = attr_obj.attribute_name
         item_dict[key] = serialize_custom_value(attr_obj, value)
+    for field_name, field_obj in value_object_fields(part_of).items():
+        item_dict.update(
+            value_object_to_columns(field_obj, getattr(entity, field_name, None))
+        )
     return item_dict
+
+
+def value_object_to_columns(field_obj: Any, value: Any) -> dict[str, Any]:
+    """Return the stored column values of ``value``, keyed by column name.
+
+    ``field_obj`` is a field that embeds a value object. Every column is
+    ``None`` when ``value`` is ``None``. Each value passes through
+    ``serialize_custom_value`` with the inner field.
+
+    Raises:
+        IncorrectUsageError: ``value`` is a subclass instance with a field that
+            has no column.
+    """
+    embedded = stored_columns(field_obj)
+    if value is not None:
+        unstored = sorted(set(declared_fields(value)) - set(embedded))
+        if unstored:
+            raise IncorrectUsageError(
+                f"`{field_obj.field_name}` stores the fields of its declared value "
+                f"object, and `{type(value).__name__}` adds "
+                f"{', '.join(f'`{name}`' for name in unstored)}, which have no "
+                f"column. Assign the declared class or declare the field with "
+                f"`{type(value).__name__}`."
+            )
+    columns: dict[str, Any] = {}
+    for inner_name, column in embedded.items():
+        # ``_build_columns`` names every column.
+        assert column.attribute_name is not None
+        inner_value = None if value is None else getattr(value, inner_name, None)
+        columns[column.attribute_name] = serialize_custom_value(column, inner_value)
+    return columns
+
+
+def value_object_from_columns(
+    field_obj: Any, read: Callable[[str], Any]
+) -> dict[str, Any] | None:
+    """Return the value object's field values read from its stored columns.
+
+    ``read`` returns the stored value of one column name. The result is keyed
+    by the value object's field names, and holds every column as stored,
+    ``None`` included, so a stored ``None`` does not take the field's default.
+    It is ``None`` when every column is ``None`` and
+    :func:`loads_empty_as_none` holds for the field.
+    """
+    values = {
+        inner_name: read(column.attribute_name)
+        for inner_name, column in stored_columns(field_obj).items()
+        if column.attribute_name is not None
+    }
+    if loads_empty_as_none(field_obj) and all(
+        value is None for value in values.values()
+    ):
+        return None
+    return values
+
+
+def loads_empty_as_none(field_obj: Any) -> bool:
+    """Return whether a value object whose columns are all ``None`` loads as ``None``.
+
+    A ``ValueObject`` field and an annotation whose type accepts ``None``, such
+    as ``phone: Phone | None``, load as ``None``. An annotation whose type
+    refuses ``None``, such as ``phone: Phone`` with or without a default, loads
+    a value object whose fields are ``None``.
+    """
+    if isinstance(field_obj, ValueObject):
+        return True
+    return type(None) in get_args(field_obj._python_type)
 
 
 def check_target_takes_database_model(

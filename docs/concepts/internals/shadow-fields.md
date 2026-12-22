@@ -1,10 +1,13 @@
 # Shadow fields
 
 When a domain element contains a `ValueObject` or `Reference` field, Protean
-creates *shadow fields*, internal attributes that store the flattened data
-needed for database persistence. Shadow fields bridge the gap between the
-domain model (where you work with rich objects) and the database layer (where
-data is stored in flat columns).
+records *shadow fields*: the flat column names that the database stores for
+that field.
+
+A `Reference` keeps its link value on the instance, and you can read and write it. A value object
+field keeps only the value object on the instance. Its column names appear in
+`attributes()`, in repository filters and in the stored record, and the instance
+holds no attribute under a column name.
 
 ---
 
@@ -12,8 +15,8 @@ data is stored in flat columns).
 
 ### ValueObject fields
 
-Each field inside an embedded Value Object produces one shadow field on the
-parent entity:
+Each field inside an embedded value object produces one shadow field, which
+names a column of the parent entity's table:
 
 ```python
 --8<-- "concepts/internals/shadow-fields/001/domain.py:value_object"
@@ -85,82 +88,54 @@ the shadow fields become `addr_street` and `addr_city`.
 
 ## Where shadow fields live
 
-Shadow fields are stored in the Python instance's `__dict__`, **not** as Pydantic
-model fields. This means:
+Shadow fields are not Pydantic model fields. `model_fields`, `model_dump()`
+and `model_json_schema()` leave them out. `to_dict()` serializes a value
+object as a nested dict.
 
-- `model_fields` does not include them.
-- `model_dump()` does not serialize them (use `to_dict()` instead).
-- `model_json_schema()` does not list them.
-- `to_dict()` serializes the parent VO/Reference, not the shadow fields
-  directly.
+### Value object columns
 
-This is by design. Shadow fields are a persistence concern, not a domain
-model concern. In the domain model, you access `customer.billing_address` (an
-`Address` instance). The database stores `billing_address_street`,
-`billing_address_city`, and `billing_address_zip_code` as separate columns.
-
----
-
-## Lifecycle
-
-### Initialization
-
-When you create an entity, Protean sets its shadow fields in three stages:
-
-**1. Extraction.** Protean detects the shadow field names from the class
-metadata. Any matching keyword arguments are extracted from `kwargs` before
-Pydantic validation:
+A value object field takes a value object or a dict of its fields. The
+element has no attribute for a column name:
 
 ```python
 # fragment
---8<-- "concepts/internals/shadow-fields/001/domain.py:extraction"
+--8<-- "concepts/internals/shadow-fields/001/domain.py:object_only"
 ```
 
-**2. Preservation.** Protean pushes the extracted values onto a thread-local
-stack (`_init_context`) because Pydantic's `__init__` clears `__dict__` during
-validation.
-
-**3. Restoration.** In `model_post_init()`, Protean writes the shadow values
-back to `__dict__`. If a ValueObject field was not explicitly provided, Protean
-reconstructs it from the shadow values:
-
-```python
-# fragment
---8<-- "concepts/internals/shadow-fields/001/domain.py:equivalent"
-```
-
-### Assignment
-
-When you assign to a ValueObject or Reference field, the descriptor
-automatically updates the shadow fields:
+You change the value by assigning a new value object:
 
 ```python
 # fragment
 --8<-- "concepts/internals/shadow-fields/001/domain.py:assignment"
 ```
 
-Setting a field to `None` clears the shadow fields.
+Setting the field to `None` clears it. `Domain.init()` raises an
+`IncorrectUsageError` when another field of the element stores a column with
+the same name as a value object column.
 
-### Direct access
+### Reference links
 
-Shadow fields can be read and written directly:
+A `Reference` keeps its link value in the instance's `__dict__`. You can pass
+it as a keyword, read it, and assign it:
 
 ```python
 # fragment
---8<-- "concepts/internals/shadow-fields/001/domain.py:direct_access"
+--8<-- "concepts/internals/shadow-fields/001/domain.py:reference_access"
 ```
+
+Assigning a `Reference` to an aggregate also updates its link value.
 
 ---
 
 ## Shadow fields and persistence
 
-Shadow fields are the mechanism that lets database adapters store
-Value Objects and References as flat columns.
+Shadow fields let database adapters store value objects and references as flat
+columns.
 
 ### Schema generation
 
-The `attributes()` reflection function (used by database adapters) returns
-shadow fields instead of the parent VO/Reference:
+The `attributes()` reflection function returns shadow fields in place of the
+value object or `Reference` field:
 
 ```python
 --8<-- "concepts/internals/shadow-fields/001/domain.py:attributes"
@@ -171,7 +146,8 @@ shadow field becomes a separate database column.
 
 ### Entity-to-model conversion
 
-When persisting, the adapter reads shadow field values from `__dict__`:
+When it persists an entity, the database model splits each value object into
+its columns. It reads each `Reference` link from the instance:
 
 ```
 Customer instance → {billing_address_street: "123 Main", ...} → INSERT INTO customers
@@ -179,14 +155,20 @@ Customer instance → {billing_address_street: "123 Main", ...} → INSERT INTO 
 
 ### Model-to-entity conversion
 
-When loading, the adapter passes shadow field values as keyword arguments:
+When it loads an entity, the database model reads each value object's fields
+from its columns. It passes them to the entity as a dict:
 
 ```
-SELECT * FROM customers → {billing_address_street: "123 Main", ...} → Customer(billing_address_street="123 Main", ...)
+SELECT * FROM customers → {billing_address_street: "123 Main", ...} → Customer(billing_address={"street": "123 Main", ...})
 ```
 
-The entity's `model_post_init()` reconstructs the ValueObject from the
-shadow values.
+When every column is empty, a `ValueObject` field loads as `None`. An
+annotation whose type accepts `None`, such as `phone: Phone | None`, also loads
+as `None`. An annotation whose type refuses `None`, such as `phone: Phone`,
+loads a `Phone` whose fields are `None`, with or without a default.
+
+Repository filters use the column names, as in
+`filter(billing_address_city="NYC")`.
 
 ---
 
@@ -194,10 +176,7 @@ shadow values.
 
 | Method | Shadow fields in output? | What appears instead |
 |---|---|---|
-| `to_dict()` | No | VO serialized as nested dict: `{"billing_address": {"street": "...", ...}}` |
+| `to_dict()` | No | Value object serialized as a nested dict: `{"billing_address": {"street": "...", ...}}` |
 | `model_dump()` | No | Only Pydantic model fields (avoid, use `to_dict()`) |
-| Direct access | Yes | `customer.billing_address_street` returns the value |
+| Attribute access | `Reference` links only | `line_item.order_id` returns the link value |
 | Database | Yes | Stored as individual columns |
-
-If you need shadow field values in serialized output, access them directly
-from the instance.

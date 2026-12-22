@@ -266,7 +266,7 @@ class Order(Aggregate):
 
 ### Initialization Patterns
 
-Set a value object field to the value object itself, or set each of its attributes by a flattened name (`{field_name}_{vo_field_name}`). Both produce identical results.
+Set a value object field to the value object itself. A flattened keyword (`{field_name}_{vo_field_name}`) raises `ValidationError`.
 
 A value object is immutable. Changing one of its fields in place raises `IncorrectUsageError`:
 
@@ -288,13 +288,6 @@ with domain.domain_context():
     order = Order(
         customer_id="C123",
         total=Money(amount=D("100.00"), currency="USD")
-    )
-
-    # Initialize by flattened attributes
-    other_order = Order(
-        customer_id="C456",
-        total_amount=D("100.00"),
-        total_currency="USD"
     )
 
     # Access the value object

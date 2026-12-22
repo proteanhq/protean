@@ -480,17 +480,27 @@ class TestOmittedValueObjectArgument:
         with activated(module.domain):
             yield module
 
+    # Protean 0.19 removes the flattened arguments this 0.18 entry shows, so
+    # the tests check the value object's defaults through the object form.
     def test_an_omitted_argument_gets_the_default(self, example):
-        event = example.Event(venue_street="1 Main St")
+        event = example.Event(venue=example.Venue(street="1 Main St"))
 
         assert event.venue.street == "1 Main St"
         assert event.venue.city == "Unknown"
 
     def test_passing_none_keeps_none(self, example):
-        event = example.event_without_a_city()
+        event = example.Event(venue=example.Venue(street="1 Main St", city=None))
 
-        assert event.venue.street == "1 Main St"
         assert event.venue.city is None
+
+    def test_the_flattened_arguments_now_raise(self, example):
+        with pytest.raises(ValidationError) as exc:
+            example.event_without_a_city()
+
+        assert exc.value.messages == {
+            "venue_street": ["Pass venue=Venue(...) instead"],
+            "venue_city": ["Pass venue=Venue(...) instead"],
+        }
 
 
 class TestNonDictPositionalArgument:

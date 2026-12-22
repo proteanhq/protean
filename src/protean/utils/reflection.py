@@ -80,13 +80,17 @@ def attributes(class_or_instance: type[Element] | Element) -> dict[str, Field]:
 def _field_attributes(field_obj: Field) -> dict[str, Field]:
     """Return the attributes that *field_obj* stores, keyed by attribute name."""
     from protean.fields.association import Association, Reference  # noqa: PLC0415
-    from protean.fields.embedded import ValueObject  # noqa: PLC0415
+    from protean.fields.embedded import (  # noqa: PLC0415
+        ValueObject,
+        embedded_value_object_cls,
+        stored_columns,
+    )
 
-    if isinstance(field_obj, ValueObject):
+    if isinstance(field_obj, ValueObject) or embedded_value_object_cls(field_obj):
         return {
-            shadow_field.attribute_name: shadow_field
-            for _, shadow_field in field_obj.get_shadow_fields()
-            if shadow_field.attribute_name is not None
+            column.attribute_name: column
+            for column in stored_columns(field_obj).values()
+            if column.attribute_name is not None
         }
     if isinstance(field_obj, Reference):
         return {
@@ -162,11 +166,19 @@ def reference_fields(
 def value_object_fields(
     class_or_instance: type[Element] | Element,
 ) -> dict[str, Field]:
-    """Return the ``ValueObject`` fields of the element, keyed by name."""
-    from protean.fields.embedded import ValueObject  # noqa: PLC0415
+    """Return the fields that embed one value object, keyed by name.
+
+    Both a ``ValueObject`` field and a field annotated with a value object
+    class, alone or with ``| None``, are returned.
+    """
+    from protean.fields.embedded import (  # noqa: PLC0415
+        ValueObject,
+        embedded_value_object_cls,
+    )
 
     return {
         field_name: field_obj
         for field_name, field_obj in declared_fields(class_or_instance).items()
         if isinstance(field_obj, ValueObject)
+        or embedded_value_object_cls(field_obj) is not None
     }

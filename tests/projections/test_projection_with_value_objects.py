@@ -1,6 +1,7 @@
 import pytest
 
 from protean import Projection, ValueObject
+from protean.exceptions import ValidationError
 from protean.fields import Identifier, String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import (
@@ -102,70 +103,50 @@ class TestVOInitialization:
         assert view.billing_address.city == "Springfield"
         assert view.billing_address.zip_code == "62704"
 
-    def test_init_with_shadow_kwargs(self):
-        view = CustomerView(
-            customer_id="C1",
-            name="Alice",
-            billing_address_street="123 Main St",
-            billing_address_city="Springfield",
-            billing_address_zip_code="62704",
-        )
-        assert view.billing_address is not None
-        assert view.billing_address.street == "123 Main St"
-        assert view.billing_address.city == "Springfield"
+    def test_init_with_flattened_keywords_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            CustomerView(
+                customer_id="C1",
+                name="Alice",
+                billing_address_street="123 Main St",
+                billing_address_city="Springfield",
+            )
 
-    def test_partial_shadow_kwargs_use_vo_defaults(self):
-        view = CustomerView(
-            customer_id="c1", name="Alice", billing_address_street="123 Main St"
-        )
-
-        assert view.billing_address == Address(street="123 Main St")
-
-    def test_shadow_kwargs_and_instance_are_equivalent(self):
-        addr = Address(street="123 Main St", city="Springfield", zip_code="62704")
-        via_instance = CustomerView(
-            customer_id="C1", name="Alice", billing_address=addr
-        )
-        via_flat = CustomerView(
-            customer_id="C1",
-            name="Alice",
-            billing_address_street="123 Main St",
-            billing_address_city="Springfield",
-            billing_address_zip_code="62704",
-        )
-        assert via_instance.billing_address == via_flat.billing_address
+        message = ["Pass billing_address=Address(...) instead"]
+        assert exc.value.messages == {
+            "billing_address_street": message,
+            "billing_address_city": message,
+        }
 
     def test_none_vo_by_default(self):
         view = CustomerView(customer_id="C1", name="Bob")
         assert view.billing_address is None
 
-    def test_shadow_fields_populated_when_vo_set(self):
+    def test_flattened_names_are_not_attributes(self):
         addr = Address(street="123 Main St", city="Springfield", zip_code="62704")
         view = CustomerView(customer_id="C1", name="Alice", billing_address=addr)
-        assert view.__dict__["billing_address_street"] == "123 Main St"
-        assert view.__dict__["billing_address_city"] == "Springfield"
-        assert view.__dict__["billing_address_zip_code"] == "62704"
 
-    def test_shadow_fields_none_when_vo_not_set(self):
-        view = CustomerView(customer_id="C1", name="Bob")
-        assert view.__dict__.get("billing_address_street") is None
-        assert view.__dict__.get("billing_address_city") is None
-        assert view.__dict__.get("billing_address_zip_code") is None
+        assert "billing_address_street" not in view.__dict__
+        with pytest.raises(AttributeError):
+            view.billing_address_street
+
+    def test_assigning_a_flattened_name_raises(self):
+        addr = Address(street="123 Main St", city="Springfield", zip_code="62704")
+        view = CustomerView(customer_id="C1", name="Alice", billing_address=addr)
+        view._state.mark_saved()
+
+        with pytest.raises(ValidationError) as exc:
+            view.billing_address_city = "Shelbyville"
+
+        assert exc.value.messages == {
+            "billing_address_city": ["Pass billing_address=Address(...) instead"]
+        }
+        assert view.billing_address == addr
+        assert not view._state.is_changed
 
     def test_keywords_with_vo_instance(self):
         addr = Address(street="123 Main St", city="Springfield", zip_code="62704")
         view = CustomerView(customer_id="C1", name="Alice", billing_address=addr)
-        assert view.billing_address is not None
-        assert view.billing_address.street == "123 Main St"
-
-    def test_keywords_with_shadow_kwargs(self):
-        view = CustomerView(
-            customer_id="C1",
-            name="Alice",
-            billing_address_street="123 Main St",
-            billing_address_city="Springfield",
-            billing_address_zip_code="62704",
-        )
         assert view.billing_address is not None
         assert view.billing_address.street == "123 Main St"
 
@@ -176,16 +157,15 @@ class TestVOInitialization:
         )
         assert view.shipping_address.street == "456 Elm Ave"
 
-    def test_annotation_style_init_with_shadow_kwargs(self):
-        view = CustomerViewAnnotation(
-            customer_id="C1",
-            name="Alice",
-            shipping_address_street="456 Elm Ave",
-            shipping_address_city="Shelbyville",
-            shipping_address_zip_code="62705",
-        )
-        assert view.shipping_address is not None
-        assert view.shipping_address.street == "456 Elm Ave"
+    def test_annotation_style_init_with_flattened_keyword_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            CustomerViewAnnotation(
+                customer_id="C1", name="Alice", shipping_address_street="456 Elm Ave"
+            )
+
+        assert exc.value.messages == {
+            "shipping_address_street": ["Pass shipping_address=Address(...) instead"]
+        }
 
 
 class TestVOMutation:
@@ -196,8 +176,6 @@ class TestVOMutation:
         addr2 = Address(street="456 Elm Ave", city="Shelbyville", zip_code="62705")
         view.billing_address = addr2
         assert view.billing_address == addr2
-        assert view.__dict__["billing_address_street"] == "456 Elm Ave"
-        assert view.__dict__["billing_address_city"] == "Shelbyville"
 
     def test_set_vo_to_none(self):
         addr = Address(street="123 Main St", city="Springfield", zip_code="62704")
@@ -251,13 +229,10 @@ class TestVOSerialization:
 
 
 class TestProjectionBuiltWithModelConstruct:
-    def test_model_construct_leaves_the_vo_and_its_shadow_fields_unset(self):
+    def test_model_construct_leaves_the_vo_unset(self):
         """``model_construct`` skips ``__init__``."""
         view = CustomerView.model_construct(customer_id="C1", name="Alice")
         assert view.billing_address is None
-        assert view.billing_address_street is None
-        assert view.billing_address_city is None
-        assert view.billing_address_zip_code is None
 
 
 class TestIdentifierReassignment:

@@ -49,7 +49,7 @@ from elasticsearch.dsl import (
 from elasticsearch.dsl._sync.document import IndexMeta
 from elasticsearch.exceptions import ConflictError, NotFoundError
 
-from protean.core.database_model import BaseDatabaseModel
+from protean.core.database_model import BaseDatabaseModel, value_object_from_columns
 from protean.core.queryset import Record, ResultSet
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import (
@@ -61,7 +61,11 @@ from protean.exceptions import (
 )
 from protean.fields.association import _ReferenceField
 from protean.fields.basic import ValueObjectList
-from protean.fields.embedded import _ShadowField
+from protean.fields.embedded import (
+    ValueObject,
+    _ShadowField,
+    embedded_value_object_cls,
+)
 from protean.fields.resolved import (
     ResolvedField,
     _without_optional,
@@ -89,7 +93,7 @@ from protean.utils.class_form import (
 from protean.utils.container import Options
 from protean.utils.globals import current_uow
 from protean.utils.query import F, Q, RegisterLookupMixin, split_lookup_key
-from protean.utils.reflection import attributes, id_field
+from protean.utils.reflection import attributes, id_field, value_object_fields
 
 if typing.TYPE_CHECKING:
     from protean.core.entity import BaseEntity
@@ -338,7 +342,12 @@ def _es_field_mapping_for(field_obj: _Any) -> "elasticsearch_dsl.Field | None":
     dynamically.
     """
     if isinstance(field_obj, _ShadowField):
-        return _es_field_mapping_for(field_obj.field_obj)
+        inner = field_obj.field_obj
+        # A value object nested in a stored column is an object, which
+        # Elasticsearch maps dynamically.
+        if isinstance(inner, ValueObject) or embedded_value_object_cls(inner):
+            return None
+        return _es_field_mapping_for(inner)
 
     if isinstance(field_obj, ResolvedField):
         return _es_resolved_field_mapping(field_obj)
@@ -436,7 +445,7 @@ class ElasticsearchModel(
         item_dict = cls._entity_to_dict(entity)
         for attr_obj in attributes(cls.meta_.part_of).values():
             # ``_entity_to_dict`` keys a field by its ``referenced_as`` name, and
-            # a value object's shadow field by its attribute name.
+            # a value object's stored column by its column name.
             key = attr_obj.attribute_name
             if attr_obj.referenced_as and not isinstance(attr_obj, _ShadowField):
                 key = attr_obj.referenced_as
@@ -471,11 +480,13 @@ class ElasticsearchModel(
         # The default ``skip_empty=True`` drops an empty list, which a list or
         # set field refuses as a missing value.
         values = item.to_dict(skip_empty=False)
-        for attr_name, attr_obj in attributes(cls.meta_.part_of).items():
+        attrs = attributes(cls.meta_.part_of)
+        for attr_name, attr_obj in attrs.items():
+            if isinstance(attr_obj, _ShadowField):
+                continue
             # ``from_entity`` writes a field under its ``referenced_as`` name,
-            # and the entity takes the field name. A value object's shadow
-            # field is the exception: the entity takes it by attribute name.
-            if attr_obj.referenced_as and not isinstance(attr_obj, _ShadowField):
+            # and the entity takes the field name.
+            if attr_obj.referenced_as:
                 field_name = attr_obj.field_name or attr_name
                 item_dict[field_name] = _loaded_value(
                     attr_obj, values.get(attr_obj.referenced_as, None)
@@ -484,6 +495,11 @@ class ElasticsearchModel(
                 item_dict[attr_name] = _loaded_value(
                     attr_obj, values.get(attr_name, None)
                 )
+        for field_name, field_obj in value_object_fields(cls.meta_.part_of).items():
+            item_dict[field_name] = value_object_from_columns(
+                field_obj,
+                lambda column: _loaded_value(attrs[column], values.get(column)),
+            )
 
         assert item.meta is not None
         identifier = cls._identity_from_meta(item.meta.id)

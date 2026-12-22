@@ -94,35 +94,38 @@ class TestVOFieldsBridge:
         assert "billing_address_zip_code" in attr
 
 
-# An entity or aggregate with a value object field accepts flattened shadow
-# attributes. Each one maps a value object field to a database column. Value
-# objects use ``extra="forbid"``, so a value object rejects flattened attributes
-# for a value object nested in it.
+# An entity or aggregate takes a value object only as an object. A flattened
+# keyword such as ``billing_address_street`` raises with a message that names
+# the value object field. A value object itself rejects flattened keywords for
+# a value object nested in it, because it uses ``extra="forbid"``.
 class TestVOFlattenedInit:
-    def test_entity_flattened_vo_init(self):
-        customer = Customer(
-            name="Alice",
-            billing_address_street="123 Main St",
-            billing_address_city="Springfield",
-            billing_address_zip_code="62704",
-        )
+    def test_entity_flattened_vo_init_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            Customer(
+                name="Alice",
+                billing_address_street="123 Main St",
+                billing_address_city="Springfield",
+                billing_address_zip_code="62704",
+            )
 
-        assert customer.billing_address is not None
-        assert customer.billing_address.street == "123 Main St"
-        assert customer.billing_address.city == "Springfield"
-        assert customer.billing_address.zip_code == "62704"
+        message = ["Pass billing_address=Address(...) instead"]
+        assert exc.value.messages == {
+            "billing_address_street": message,
+            "billing_address_city": message,
+            "billing_address_zip_code": message,
+        }
 
-    def test_entity_flattened_and_instance_are_equivalent(self):
-        addr = Address(street="123 Main St", city="Springfield", zip_code="62704")
-        via_instance = Customer(name="Alice", billing_address=addr)
-        via_flat = Customer(
-            name="Alice",
-            billing_address_street="123 Main St",
-            billing_address_city="Springfield",
-            billing_address_zip_code="62704",
-        )
+    def test_flattened_keyword_beside_the_value_object_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            Customer(
+                name="Alice",
+                billing_address=Address(street="123 Main St"),
+                billing_address_city="Springfield",
+            )
 
-        assert via_instance.billing_address == via_flat.billing_address
+        assert exc.value.messages == {
+            "billing_address_city": ["Pass billing_address=Address(...) instead"]
+        }
 
     def test_vo_to_vo_flattened_init_not_supported(self):
         with pytest.raises(ValidationError) as exc:
@@ -138,38 +141,23 @@ class TestVOFlattenedInit:
 
 
 class TestNestedVOFlattenedInit:
-    def test_one_level_flattened_argument_sets_the_field(self):
-        store = Store(name="Corner", shipping_address_street="1 Main St")
+    @pytest.mark.parametrize(
+        "flattened",
+        [
+            {"shipping_address_street": "1 Main St"},
+            {"shipping_address_location": Location(latitude=12.5, longitude=77.6)},
+            {"shipping_address_location": {"latitude": 12.5, "longitude": 77.6}},
+            {"shipping_address_location_latitude": 12.5},
+        ],
+    )
+    def test_flattened_argument_raises(self, flattened):
+        with pytest.raises(ValidationError) as exc:
+            Store(name="Corner", **flattened)
 
-        assert store.shipping_address.street == "1 Main St"
-        assert store.shipping_address.city == ""
-        assert store.shipping_address.location is None
-
-    def test_one_level_flattened_argument_on_billing_address(self):
-        customer = Customer(name="Alice", billing_address_street="123 Main St")
-
-        assert customer.billing_address == Address(street="123 Main St")
-
-    def test_nested_vo_passed_as_flattened_argument(self):
-        store = Store(
-            name="Corner",
-            shipping_address_location=Location(latitude=12.5, longitude=77.6),
-        )
-
-        assert store.shipping_address.street == ""
-        assert store.shipping_address.location == Location(
-            latitude=12.5, longitude=77.6
-        )
-
-    def test_nested_vo_passed_as_dict_in_flattened_argument(self):
-        store = Store(
-            name="Corner",
-            shipping_address_location={"latitude": 12.5, "longitude": 77.6},
-        )
-
-        assert store.shipping_address.location == Location(
-            latitude=12.5, longitude=77.6
-        )
+        (key,) = flattened
+        assert exc.value.messages == {
+            key: ["Pass shipping_address=ShippingAddress(...) instead"]
+        }
 
     def test_nested_vo_passed_as_object(self):
         store = Store(
@@ -185,21 +173,13 @@ class TestNestedVOFlattenedInit:
             latitude=12.5, longitude=77.6
         )
 
-    def test_two_level_flattened_argument_is_rejected(self):
-        with pytest.raises(ValidationError) as exc:
-            Store(name="Corner", shipping_address_location_latitude=12.5)
-
-        assert exc.value.messages["shipping_address_location_latitude"] == [
-            "Extra inputs are not permitted"
-        ]
-
     def test_omitted_nullable_member_gets_its_default(self, test_domain):
         test_domain.register(Venue)
         test_domain.register(Event)
         test_domain.init(traverse=False)
 
-        assert Event(venue_street="1 Main St").venue.city == "Unknown"
-        assert Event(venue_street="1 Main St", venue_city=None).venue.city is None
+        assert Event(venue=Venue(street="1 Main St")).venue.city == "Unknown"
+        assert Event(venue=Venue(street="1 Main St", city=None)).venue.city is None
 
 
 class TestVOAssignment:
@@ -210,13 +190,13 @@ class TestVOAssignment:
         assert customer.billing_address == addr
         assert customer.billing_address.street == "123 Main St"
 
-    def test_shadow_fields_populated(self):
+    def test_flattened_names_are_not_attributes(self):
         addr = Address(street="123 Main St", city="Springfield", zip_code="62704")
         customer = Customer(name="Alice", billing_address=addr)
 
-        assert customer.__dict__["billing_address_street"] == "123 Main St"
-        assert customer.__dict__["billing_address_city"] == "Springfield"
-        assert customer.__dict__["billing_address_zip_code"] == "62704"
+        with pytest.raises(AttributeError):
+            customer.billing_address_street
+        assert "billing_address_street" not in customer.__dict__
 
     def test_none_vo_by_default(self):
         customer = Customer(name="Bob")
@@ -230,7 +210,6 @@ class TestVOAssignment:
         customer.billing_address = addr2
 
         assert customer.billing_address == addr2
-        assert customer.__dict__["billing_address_street"] == "456 Elm Ave"
 
     def test_set_vo_to_none(self):
         addr = Address(street="123 Main St", city="Springfield", zip_code="62704")

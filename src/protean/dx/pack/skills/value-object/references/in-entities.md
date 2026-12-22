@@ -188,7 +188,7 @@ class Inventory(Aggregate):
 
 ## Initialization Patterns
 
-Creating an entity or aggregate needs an initialized domain and an active domain context. Build a `LineItem` with a complete value object, or with flattened attributes one level deep: both forms appear in the [example at the end of this page](#a-runnable-example), together with adding the entity to its aggregate.
+Creating an entity or aggregate needs an initialized domain and an active domain context. Build a `LineItem` with a complete value object, as the [example at the end of this page](#a-runnable-example) shows, together with adding the entity to its aggregate. A flattened keyword such as `unit_price_amount` raises `ValidationError` instead.
 
 ## Replacing Value Objects in Entities
 
@@ -234,20 +234,12 @@ Initialize the domain. Then run every domain context example on this page, in on
 domain.init()
 
 with domain.domain_context():
-    # Initialize entity with value object: complete, then by flattened attributes
+    # Initialize entity with a complete value object
     line_item = LineItem(
         product_id="PROD-001",
         product_name="Laptop",
         quantity=2,
         unit_price=Money(currency="USD", amount=D("1200.00"))
-    )
-
-    line_item = LineItem(
-        product_id="PROD-001",
-        product_name="Laptop",
-        quantity=2,
-        unit_price_currency="USD",
-        unit_price_amount=D("1200.00")
     )
 
     # Add entity to aggregate

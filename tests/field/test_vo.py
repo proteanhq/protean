@@ -104,48 +104,6 @@ class TestShadowField:
         with pytest.raises(NotImplementedError):
             shadow_field.as_dict("test_value")
 
-    def test_shadow_field_delete_resets_values(self, test_domain):
-        test_domain.register(Address)
-
-        test_domain.register(User)
-
-        user = User(email="test@example.com")
-        user.address = Address(street="123 Main St")
-
-        shadow_field = fields(User)["address"].embedded_fields["street"]
-        shadow_field.__delete__(user)
-
-        # The test passes when no exception is raised.
-        assert True
-
-    def test_shadow_field_reset_values_pops_field_name(self, test_domain):
-        test_domain.register(Address)
-
-        test_domain.register(User)
-
-        user = User(email="test@example.com")
-        user.address = Address(street="123 Main St")
-
-        shadow_field = fields(User)["address"].embedded_fields["street"]
-        shadow_field._reset_values(user)
-
-        # The test passes when no exception is raised.
-        assert True
-
-    def test_shadow_field_set_method_does_nothing(self, test_domain):
-        test_domain.register(Address)
-
-        test_domain.register(User)
-
-        user = User(email="test@example.com")
-        user.address = Address(street="123 Main St")
-
-        shadow_field = fields(User)["address"].embedded_fields["street"]
-        shadow_field.__set__(user, "test_value")
-
-        # The test passes when no exception is raised.
-        assert True
-
     def test_shadow_field_cast_to_type_returns_value_as_is(self):
         shadow_field = _ShadowField(
             owner=None, field_name="test_field", field_obj=String()

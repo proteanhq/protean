@@ -195,19 +195,3 @@ if __name__ == "__main__":
             print("Should have failed!")
         except ValueError as e:
             print(f"Business rule enforced: {e}")
-
-        print("\n--- Alternative initialization ---")
-        order2 = Order(
-            order_number="ORD-2024-002",
-            customer_id="CUST-456",
-            shipping_address_street="789 Elm Street",
-            shipping_address_city="Boston",
-            shipping_address_state="MA",
-            shipping_address_postal_code="02101",
-            shipping_address_country="USA",
-            total_amount_currency="USD",
-            total_amount_amount=D("500.00"),
-        )
-        print(f"Order 2: {order2.order_number}")
-        print(f"Shipping to: {order2.shipping_address.full_address}")
-        print(f"Total: {order2.total_amount.currency} {order2.total_amount.amount}")

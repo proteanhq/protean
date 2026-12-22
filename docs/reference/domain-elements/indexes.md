@@ -38,8 +38,10 @@ Index(*fields, name=None, unique=False, desc=(), where=None, include=())
 | `where` | [`Q`](../../concepts/internals/query-system.md) <code>&#124; None</code> | `None` | Partial-index predicate. Honored on PostgreSQL and SQLite; ignored with a warning elsewhere. |
 | `include` | `tuple[str, ...]` | `()` | Covering (non-key) columns. Honored on PostgreSQL and SQL Server; ignored with a warning elsewhere. |
 
-`Index` is a frozen value object. Field names are validated against the
-element's declared fields during `Domain.init()`.
+`Index` is a frozen value object. `Domain.init()` checks each name against the
+element's declared fields and stored column names. A value object field has no
+column of its own, so an index names its columns, such as
+`Index("window_opens_at", "city")`.
 
 ### Naming
 
@@ -158,8 +160,10 @@ Registering an aggregate, entity or projection raises `IncorrectUsageError`
 on a `RawIndex` in its `indexes`. `Domain.init()` checks the portable
 declarations after reference resolution, and raises `IncorrectUsageError` on:
 
-- a field that is not declared on the element (in `fields`, `desc`, or
-  `include`);
+- a name in `fields` or `include` that is neither a declared field nor a
+  stored column of the element;
+- a value object field in `fields` or `include`, with a message that lists the
+  field's columns;
 - a `desc` entry not present in `fields`;
 - a list entry that is not an `Index`;
 - an `Index` with `unique=True` on an event-sourced aggregate or on an entity

@@ -279,7 +279,7 @@ class TestChildEntityAssignmentRollsBack:
 
 
 class TestValueObjectAssignmentRollsBack:
-    def test_value_object_and_shadow_attributes_keep_old_values(self, account):
+    def test_value_object_keeps_its_old_value(self, account):
         old_limit = Money(amount=100.0, currency="USD")
         account.limit = old_limit
         account.state_.mark_saved()
@@ -289,20 +289,17 @@ class TestValueObjectAssignmentRollsBack:
 
         assert exc.value.messages == {"limit": ["Limit cannot be negative"]}
         assert account.limit is old_limit
-        assert account.limit_amount == 100.0
-        assert account.limit_currency == "USD"
         assert account.state_.is_changed is False
         assert account.to_dict()["limit"] == {"amount": 100.0, "currency": "USD"}
 
     def test_never_set_value_object_returns_to_unset(self, account):
-        keys = ("limit", "limit_amount", "limit_currency")
-        before = {key: account.__dict__.get(key, "<absent>") for key in keys}
+        before = account.__dict__.get("limit", "<absent>")
 
         with pytest.raises(ValidationError):
             account.limit = Money(amount=-1.0, currency="EUR")
 
         assert account.limit is None
-        assert {key: account.__dict__.get(key, "<absent>") for key in keys} == before
+        assert account.__dict__.get("limit", "<absent>") == before
         assert account.state_.is_changed is False
 
 
@@ -357,7 +354,6 @@ class TestValueObjectSetToNoneRollsBack:
             credit.limit = None
 
         assert credit.limit is old_limit
-        assert credit.limit_amount == 50.0
         assert credit.state_.is_changed is False
 
 
@@ -503,7 +499,6 @@ class TestValueObjectOnChildEntityRollsBack:
 
         assert exc.value.messages == {"_entity": ["Price cannot be negative"]}
         assert line.price is old_price
-        assert line.price_amount == 5.0
         assert line.state_.is_changed is False
 
 

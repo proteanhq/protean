@@ -32,9 +32,6 @@ def test_assigning_an_all_default_vo_is_preserved(test_domain):
 
     assert item.levels is not None
     assert item.levels == StockLevels(on_hand=0, reserved=0, available=0)
-    assert item.levels_on_hand == 0
-    assert item.levels_reserved == 0
-    assert item.levels_available == 0
 
 
 def test_all_default_vo_serializes_in_to_dict(test_domain):
@@ -54,23 +51,19 @@ def test_never_set_vo_stays_none(test_domain):
 
     assert item.levels is None
     assert "levels" not in item.to_dict()
-    assert item.levels_on_hand is None
 
 
-def test_all_default_vo_reconstructs_from_shadow_columns(test_domain):
+def test_all_default_vo_stores_its_columns(test_domain):
     test_domain.register(InventoryItem)
-    original = InventoryItem(sku="SKU-1", levels=StockLevels(on_hand=0, reserved=0))
+    test_domain.init(traverse=False)
+    item = InventoryItem(sku="SKU-1", levels=StockLevels(on_hand=0, reserved=0))
 
-    # On retrieval a repository's DAO returns the flattened columns.
-    reconstructed = InventoryItem(
-        sku=original.sku,
-        levels_on_hand=original.levels_on_hand,
-        levels_reserved=original.levels_reserved,
-        levels_available=original.levels_available,
-    )
+    model_cls = test_domain.repository_for(InventoryItem)._dao.database_model_cls
+    row = model_cls._entity_to_dict(item)
 
-    assert reconstructed.levels is not None
-    assert reconstructed.levels == original.levels
+    assert row["levels_on_hand"] == 0
+    assert row["levels_reserved"] == 0
+    assert row["levels_available"] == 0
 
 
 # This round trip goes through a repository that is not event-sourced, so the

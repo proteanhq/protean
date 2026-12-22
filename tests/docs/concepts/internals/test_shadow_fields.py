@@ -55,17 +55,26 @@ def test_referenced_as_renames_the_shadow_fields():
             supplier_fields
         )
 
-        supplier = example.Supplier(name="Acme", addr_street="1 Dock", addr_city="Oslo")
-        assert supplier.billing_address == example.SupplierAddress(
-            street="1 Dock", city="Oslo"
+        supplier = example.Supplier(
+            name="Acme",
+            billing_address=example.SupplierAddress(street="1 Dock", city="Oslo"),
         )
+        assert supplier.billing_address.city == "Oslo"
 
-        # The default names are gone, so passing them is an error.
+        # A renamed column name raises with the value object message. The
+        # default name is no column, so it raises as an unknown field.
+        with pytest.raises(ValidationError) as exc:
+            example.Supplier(name="Acme", addr_street="1 Dock")
+        assert exc.value.messages == {
+            "addr_street": ["Pass billing_address=SupplierAddress(...) instead"]
+        }
+
         with pytest.raises(ValidationError) as exc:
             example.Supplier(name="Acme", billing_address_street="1 Dock")
-        assert exc.value.messages == {
-            "billing_address_street": ["Extra inputs are not permitted"]
-        }
+        assert list(exc.value.messages) == ["billing_address_street"]
+        assert exc.value.messages["billing_address_street"] != [
+            "Pass billing_address=SupplierAddress(...) instead"
+        ]
 
 
 def test_shadow_fields_are_not_pydantic_fields():
@@ -91,63 +100,38 @@ def test_shadow_fields_are_not_pydantic_fields():
             "zip_code": "10001",
         }
 
-        assert customer.billing_address_street == "123 Main"
+        with pytest.raises(AttributeError):
+            customer.billing_address_street
 
 
-def test_shadow_kwargs_rebuild_the_value_object():
+def test_value_object_column_keyword_raises():
     example = load_example("concepts/internals/shadow-fields/001/domain.py")
     with _context(example):
-        from_object = example.Customer(
-            name="Alice",
-            billing_address=example.Address(
-                street="123 Main", city="NYC", zip_code="10001"
-            ),
-        )
-        from_shadows = example.Customer(
-            name="Alice",
-            billing_address_street="123 Main",
-            billing_address_city="NYC",
-            billing_address_zip_code="10001",
-        )
+        with pytest.raises(ValidationError) as exc:
+            example.Customer(name="Alice", billing_address_city="NYC")
 
-        assert from_shadows.billing_address == from_object.billing_address
-        for name in _BILLING_SHADOWS:
-            assert from_shadows.__dict__[name] == from_object.__dict__[name]
+    assert exc.value.messages == {
+        "billing_address_city": ["Pass billing_address=Address(...) instead"]
+    }
 
 
-def test_assigning_the_value_object_updates_the_shadow_fields():
+def test_reference_link_is_read_and_written_directly():
     example = load_example("concepts/internals/shadow-fields/001/domain.py")
     with _context(example):
-        customer = example.Customer(name="Alice")
+        line_item = example.LineItem(description="Pens", order_id="ord-1")
+        line_item.state_.mark_saved()
 
-        customer.billing_address = example.Address(
-            street="456 Oak", city="LA", zip_code="90001"
-        )
-        assert customer.__dict__["billing_address_street"] == "456 Oak"
-        assert customer.__dict__["billing_address_city"] == "LA"
-        assert customer.__dict__["billing_address_zip_code"] == "90001"
+        line_item.order_id = "ord-2"
 
-        customer.billing_address = None
-        assert all(customer.__dict__.get(name) is None for name in _BILLING_SHADOWS)
+        assert line_item.order_id == "ord-2"
+        assert line_item.state_.is_changed
 
 
-def test_writing_a_shadow_field_marks_the_entity_changed():
-    example = load_example("concepts/internals/shadow-fields/001/domain.py")
-    with _context(example):
-        customer = example.Customer(name="Alice", billing_address_street="456 Oak")
-        customer.state_.mark_saved()
-        assert not customer.state_.is_changed
-
-        customer.billing_address_street = "789 Pine"
-
-        assert customer.billing_address_street == "789 Pine"
-        assert customer.state_.is_changed
-
-
-def test_page_walkthrough_ends_with_the_direct_write():
+def test_page_walkthrough_ends_with_the_assigned_value_object():
     # The lifecycle sections run in page order on one customer.
     example = load_example("concepts/internals/shadow-fields/001/domain.py")
 
-    assert example.customer.billing_address_street == "789 Pine"
-    assert example.customer.billing_address_city == "LA"
-    assert example.customer.billing_address_zip_code == "90001"
+    assert example.customer.billing_address == example.Address(
+        street="456 Oak", city="LA", zip_code="90001"
+    )
+    assert example.line_item.order_id == "ord-2"

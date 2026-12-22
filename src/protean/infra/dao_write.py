@@ -52,16 +52,28 @@ from protean.core.aggregate import (
     _pre_persist_change,
     _reject_save_inside_atomic_change,
 )
+from protean.core.database_model import (
+    loads_empty_as_none,
+    value_object_to_columns,
+)
 from protean.core.entity import filling_on_save
 from protean.core.index import Index
+from protean.core.value_object import BaseValueObject
 from protean.exceptions import ObjectNotFoundError, ValidationError
+from protean.fields.resolved import json_form
 from protean.fields.spec import time_role_fields
 from protean.port.dao import InsertIfAbsentPort
 from protean.port.database import DatabaseCapabilities, DatabaseModelPort
 from protean.utils import DomainObjects, _callable_qualname
 from protean.utils.globals import _domain_now, current_domain, current_uow
 from protean.utils.query import Q
-from protean.utils.reflection import declared_fields, fields, id_field, unique_fields
+from protean.utils.reflection import (
+    declared_fields,
+    fields,
+    id_field,
+    unique_fields,
+    value_object_fields,
+)
 
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
@@ -443,11 +455,17 @@ def _write_update(
     """Write ``entity_obj``'s values to its stored row.
 
     Raises:
+        ValidationError: Another row holds the value of a unique value object
+            field.
         ExpectedVersionError: The stored version differs from
             ``expected_version``.
         _UniqueKeyTaken: With ``if_absent``, another row holds a unique
             key of the entity.
     """
+    # The database holds no constraint across a value object's columns, so the
+    # check runs on every update, unlike the check of a plain unique field.
+    _validate_unique_value_objects(dao, entity_obj, _own_identifier(dao, entity_obj))
+
     model_obj = dao.database_model_cls.from_entity(entity_obj)
     with dao._write_scope() as session:
         if not if_absent:
@@ -629,7 +647,8 @@ def _validate_unique(dao: DAO, entity_obj: Any, create: bool = True) -> None:
 
     Skips a field that is ``None`` or empty. With ``create`` set to ``False``,
     the identifier fields are not checked, and rows with the entity's own
-    identifier are left out of the check.
+    identifier are left out of the check. A unique value object field matches
+    a row only when every one of its stored columns matches.
 
     Raises:
         ValidationError: A stored row holds the value of a unique field.
@@ -663,6 +682,73 @@ def _validate_unique(dao: DAO, entity_obj: Any, create: bool = True) -> None:
                 field_name=filter_key,
                 value=lookup_value,
             )
+
+    _validate_unique_value_objects(dao, entity_obj, excludes)
+
+
+def _validate_unique_value_objects(
+    dao: DAO, entity_obj: Any, excludes: dict[str, Any]
+) -> None:
+    """Check that no stored row holds the value of a unique value object field.
+
+    ``excludes`` names the rows left out of the check. A value object whose
+    columns are all ``None`` is not checked when it loads as ``None``.
+
+    Raises:
+        ValidationError: Keyed by the value object field's name.
+    """
+    for field_name, field_obj in value_object_fields(dao.entity_cls).items():
+        value = getattr(entity_obj, field_name, None)
+        if not field_obj.unique or value is None:
+            continue
+        columns = value_object_to_columns(field_obj, value)
+        if loads_empty_as_none(field_obj) and all(
+            column_value is None for column_value in columns.values()
+        ):
+            continue
+        if _value_object_is_stored(dao, field_name, value, columns, excludes):
+            field_obj.fail(
+                "unique",
+                entity_name=dao.entity_cls.__name__,
+                field_name=field_name,
+                value=value,
+            )
+
+
+# The forms of a column value that a database cannot compare as a plain value.
+_STRUCTURED = (dict, list, tuple, set, frozenset, BaseValueObject)
+
+
+def _value_object_is_stored(
+    dao: DAO,
+    field_name: str,
+    value: Any,
+    columns: dict[str, Any],
+    excludes: dict[str, Any],
+) -> bool:
+    """Return whether a row outside ``excludes`` loads ``value`` under ``field_name``."""
+    # A database compares a column that holds a dict, a list or a nested value
+    # object by its stored bytes or refuses to compare it, and a JSON ``null``
+    # is not SQL ``NULL``. Only plain values filter in the database, and the
+    # loaded value object's JSON form decides the match. Value object equality
+    # would reject a subclass of the declared class, which loads as that class.
+    filters = {
+        column: column_value
+        for column, column_value in columns.items()
+        if column_value is not None and not isinstance(column_value, _STRUCTURED)
+    }
+    if len(filters) == len(columns):
+        return dao.exists(excludes, **filters)
+    candidates = dao.query.filter(**filters).exclude(**excludes).limit(None).all()
+    expected = json_form(value)
+    return any(json_form(getattr(row, field_name)) == expected for row in candidates)
+
+
+def _own_identifier(dao: DAO, entity_obj: Any) -> dict[str, Any]:
+    """Return a filter that matches the row stored under ``entity_obj``'s identifier."""
+    id_f = id_field(dao.entity_cls)
+    assert id_f is not None and id_f.field_name is not None
+    return {id_f.field_name: getattr(entity_obj, id_f.field_name)}
 
 
 def delete(dao: DAO, entity_obj: Any) -> Any:

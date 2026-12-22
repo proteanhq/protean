@@ -15,13 +15,12 @@ from protean.core.entity import (
     _add_missing_required_errors,
     _assign_descriptor_values,
     _EntityState,
-    _init_value_object_shadows,
+    _merge_validation_error,
+    _pop_flattened_value_object_keys,
     _pop_init_context,
     _raise_descriptor_failures,
-    _rebuild_value_objects,
+    _refuse_flattened_value_object_name,
     _split_init_values,
-    _value_object_shadow_names,
-    _write_shadow_values,
     check_status_assignment,
     refuse_frozen_assignment,
 )
@@ -33,6 +32,7 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.fields import HasMany, HasOne, Reference, ValueObject
+from protean.fields.embedded import stored_columns
 from protean.fields.legal_types import (
     check_annotations_beside,
     refuse_association_field,
@@ -73,6 +73,7 @@ from protean.utils.reflection import (
     attributes,
     fields,
     id_field,
+    value_object_fields,
 )
 
 if TYPE_CHECKING:
@@ -86,19 +87,6 @@ logger = logging.getLogger(__name__)
 # between the two and clears ``__dict__``. The instance therefore cannot hold
 # the context.
 _projection_init_context: threading.local = threading.local()
-
-
-def _vo_shadow_field_names(projection_cls: type[Any]) -> set[str]:
-    """Return the shadow field names of the projection's ``ValueObject`` fields.
-
-    ``__init__`` takes only these names out of its values. An unknown keyword
-    still reaches Pydantic, which rejects it.
-    """
-    names: set[str] = set()
-    for fobj in getattr(projection_cls, _FIELDS, {}).values():
-        if isinstance(fobj, ValueObject):
-            names |= _value_object_shadow_names(fobj)
-    return names
 
 
 class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetaclass):
@@ -325,13 +313,14 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             # field existed leaves the field unset.
             fill_time_roles(type(self), kwargs)
 
-        # Protean generates shadow fields such as ``address_street``. They and
-        # the ``ValueObject`` values must not reach Pydantic's ``__init__``,
+        # A flattened value object key such as ``address_street`` and the
+        # ``ValueObject`` values must not reach Pydantic's ``__init__``,
         # because ``extra="forbid"`` rejects them.
         projection_cls = type(self)
+        flattened = _pop_flattened_value_object_keys(projection_cls, kwargs)
         values = _split_init_values(
             kwargs,
-            _vo_shadow_field_names(projection_cls),
+            set(),
             lambda name: self._is_vo_descriptor(projection_cls, name),
         )
 
@@ -341,6 +330,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             {
                 "descriptor_kwargs": values.descriptor_kwargs,
                 "shadow_kwargs": values.shadow_kwargs,
+                "failures": flattened,
             }
         )
         _projection_init_context.stack = stack
@@ -354,6 +344,8 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             super().__init__(**values.kwargs)
         except PydanticValidationError as e:
             collected_errors, collected_codes = pydantic_errors_and_codes(e, type(self))
+            for name, err in flattened:
+                _merge_validation_error(collected_errors, collected_codes, name, err)
         finally:
             # ``model_post_init`` pops this call's entry on a successful init.
             # When Pydantic validation raises before it runs, the entry is left
@@ -411,13 +403,9 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         descriptor_kwargs: dict[str, Any] = ctx["descriptor_kwargs"]
         shadow_kwargs: dict[str, Any] = ctx["shadow_kwargs"]
 
-        _write_shadow_values(self, shadow_kwargs)
-        failures: list[tuple[str, ValidationError]] = []
-        _rebuild_value_objects(self, descriptor_kwargs, shadow_kwargs, failures)
+        failures: list[tuple[str, ValidationError]] = list(ctx.get("failures", ()))
         _assign_descriptor_values(self, descriptor_kwargs, failures)
         _raise_descriptor_failures(self, failures, descriptor_kwargs, shadow_kwargs)
-
-        _init_value_object_shadows(self)
 
         self._initialized = True
 
@@ -449,6 +437,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             object.__setattr__(self, name, value)
             self._state.mark_changed()
         else:
+            _refuse_flattened_value_object_name(self, name)
             super().__setattr__(name, value)
 
     @override
@@ -636,14 +625,14 @@ def _check_sort_field(projection_cls: type[BaseProjection], entry: str) -> None:
     projection_fields = fields(projection_cls)
     projection_attributes = attributes(projection_cls)
 
-    value_object_field = projection_fields.get(key)
-    if isinstance(value_object_field, ValueObject):
-        # A value object field stores one attribute per value object field, and
-        # no attribute under its own name.
+    value_object_field = value_object_fields(projection_cls).get(key)
+    if value_object_field is not None:
+        # A value object field stores one column per value object field, and
+        # no column under its own name.
         shadow_names = sorted(
-            shadow.attribute_name
-            for _, shadow in value_object_field.get_shadow_fields()
-            if shadow.attribute_name is not None
+            column.attribute_name
+            for column in stored_columns(value_object_field).values()
+            if column.attribute_name is not None
         )
         raise IncorrectUsageError(
             f"`order_by` on projection '{name}' names '{entry}', a value object "

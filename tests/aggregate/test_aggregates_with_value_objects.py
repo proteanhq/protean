@@ -29,26 +29,25 @@ class TestAggregatesWithValueObjects:
         assert resource2.associated_file is not None
         assert resource1.associated_file != resource2.associated_file
         assert resource1.associated_file.url == "/server/1.pdf"
-        assert resource1.associated_file_url == "/server/1.pdf"
         assert resource2.associated_file.url == "/server/2.pdf"
-        assert resource2.associated_file_url == "/server/2.pdf"
 
-    def test_that_attributes_from_embedded_objects_are_attached(self):
-        resource1 = Resource(
+    def test_that_embedded_object_columns_are_stored(self, test_domain):
+        resource = Resource(
             title="Resource 1", associated_file=File(url="/server/1.pdf", type="PDF")
         )
-        assert all(
-            key in resource1.__dict__
-            for key in [
-                "title",
-                "associated_file",
-                "associated_file_url",
-                "associated_file_type",
-            ]
-        )
+        model_cls = test_domain.repository_for(Resource)._dao.database_model_cls
 
-        resource2 = Resource(title="Resource 2")
-        assert all(
-            key in resource2.__dict__
-            for key in ["title", "associated_file_url", "associated_file_type"]
-        )
+        row = model_cls._entity_to_dict(resource)
+
+        assert row["associated_file_url"] == "/server/1.pdf"
+        assert row["associated_file_type"] == "PDF"
+        assert "associated_file_url" not in resource.__dict__
+
+    def test_that_an_unset_embedded_object_stores_empty_columns(self, test_domain):
+        resource = Resource(title="Resource 2")
+        model_cls = test_domain.repository_for(Resource)._dao.database_model_cls
+
+        row = model_cls._entity_to_dict(resource)
+
+        assert row["associated_file_url"] is None
+        assert row["associated_file_type"] is None

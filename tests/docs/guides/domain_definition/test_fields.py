@@ -159,18 +159,19 @@ def test_post_owns_its_comments():
     assert post.comments[0].post_id == post.id
 
 
-def test_account_accepts_a_money_instance_or_the_flattened_attributes():
+def test_account_takes_a_money_instance_and_rejects_a_column_name():
     example = load_example("guides/domain-definition/fields/009/domain.py")
 
     with example.domain.domain_context():
         money = example.Money(currency="USD", amount=10.0)
-        from_instance = example.Account(owner="Jane", balance=money)
-        from_attributes = example.Account(
-            owner="Jane", balance_currency="USD", balance_amount=10.0
-        )
+        account = example.Account(owner="Jane", balance=money)
+        with pytest.raises(ValidationError) as exc:
+            example.Account(owner="Jane", balance_currency="USD")
 
-    assert from_instance.balance == money
-    assert from_attributes.balance == money
+    assert account.balance == money
+    assert exc.value.messages == {
+        "balance_currency": ["Pass balance=Money(...) instead"]
+    }
 
 
 def test_money_rejects_a_negative_amount():

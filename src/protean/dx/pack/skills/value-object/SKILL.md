@@ -217,9 +217,9 @@ class Order(Aggregate):
 
 ## Initialization patterns
 
-Building an aggregate needs an initialized domain and an active domain context. The [example at the end of this page](#a-runnable-example) builds the same `Account` two ways: with a complete `Balance` object, and with flattened attributes (`balance_currency`, `balance_amount`).
+Building an aggregate needs an initialized domain and an active domain context. Pass a value object field as a whole `Balance` object, or as a dict of its fields: `Account(balance=Balance(currency="USD", amount=D("100.00")), account_number="ACC-12345")`.
 
-Both approaches produce identical results. Attribute initialization works one level deep, on the aggregate or entity that holds the value object, and only when you create it. It does not work for updating a value object later: `account.balance_amount = D("5")` raises no error, but it sets a stray attribute and leaves `account.balance` unchanged. A value object's own constructor does not accept flattened attributes either.
+A keyword named after a column, such as `balance_currency` or `balance_amount`, raises `ValidationError` instead. This holds for an aggregate, an entity, and a value object's own constructor alike. Read and change a value object only as an object: `account.balance.amount` to read, `account.balance = Balance(...)` to change, as the [example at the end of this page](#a-runnable-example) shows.
 
 ## Nested value objects
 
@@ -311,7 +311,7 @@ This is fundamentally different from entities, where identity matters:
 
 ## A runnable example
 
-Every class on this page is declared above. Initialize the domain. Build the same `Account` two ways. Then replace its `balance`:
+Every class on this page is declared above. Initialize the domain. Build an `Account` with a complete `Balance` object, then replace `balance`:
 
 ```python
 domain.init()
@@ -319,13 +319,6 @@ domain.init()
 with domain.domain_context():
     account = Account(
         balance=Balance(currency="USD", amount=D("100.00")),
-        account_number="ACC-12345"
-    )
-
-    # Attribute names: {field_name}_{vo_field_name}
-    account = Account(
-        balance_currency="USD",
-        balance_amount=D("100.00"),
         account_number="ACC-12345"
     )
 

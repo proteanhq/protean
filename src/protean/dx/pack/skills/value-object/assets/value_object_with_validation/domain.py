@@ -68,9 +68,6 @@ if __name__ == "__main__":
         )
         print(f"User: {user.name}, Email: {user.email.address}")
 
-        user2 = User(email_address="bob.jones@test.org", name="Bob Jones")
-        print(f"User 2: {user2.name}, Email: {user2.email.address}")
-
         invalid_emails = [
             "john.doe",  # Missing @
             "@example.com",  # Starts with @

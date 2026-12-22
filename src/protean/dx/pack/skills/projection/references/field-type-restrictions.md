@@ -2,7 +2,7 @@
 
 ## Why no References or Associations?
 
-A projection is read without joins and must not depend on other domain elements at query time. It is rebuilt from events, so it needs no relational integrity. Basic types and value objects (stored as flattened shadow columns) map directly to database columns and cache entries.
+A projection is read without joins and must not depend on other domain elements at query time. It is rebuilt from events, so it needs no relational integrity. Basic types and value objects (stored in one column per inner field) map directly to database columns and cache entries.
 
 ## Allowed field types
 

@@ -62,7 +62,7 @@ from protean.fields.child import (
     frozen_text,
     same_target,
 )
-from protean.fields.embedded import _ShadowField
+from protean.fields.embedded import embedded_value_object_cls, is_flattened_name
 from protean.fields.legal_types import check_annotations_beside
 from protean.fields.resolved import (
     ResolvedField,
@@ -121,6 +121,7 @@ from protean.utils.reflection import (
     _ID_FIELD_NAME,
     association_fields,
     declared_fields,
+    fields,
     reference_fields,
     value_object_fields,
 )
@@ -225,7 +226,6 @@ _DESCRIPTOR_TYPES = (
     ValueObject,
     ValueObjectList,
     _ReferenceField,
-    _ShadowField,
 )
 
 
@@ -774,12 +774,16 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         # ``model_post_init`` sets it after init.
         _version_value = kwargs.pop("_version", None)
 
-        # Pydantic's ``__init__`` rejects shadow fields (``order_id``,
-        # ``billing_address_street``) under ``extra="forbid"``. Domain
-        # resolution sets them. ``_split_init_values`` takes them out of
-        # ``kwargs`` before Pydantic init, with the association and value
-        # object descriptor values.
         entity_cls = type(self)
+        # Pydantic would report a flattened value object key such as
+        # ``billing_address_street`` as an extra input. The key is taken out
+        # here and reported with a message that names the value object field.
+        flattened = _pop_flattened_value_object_keys(entity_cls, kwargs)
+
+        # Pydantic's ``__init__`` rejects ``Reference`` link fields
+        # (``order_id``) under ``extra="forbid"``. ``_write_shadow_values`` sets them.
+        # ``_split_init_values`` takes them out of ``kwargs`` before Pydantic
+        # init, with the association and value object descriptor values.
         values = _split_init_values(
             kwargs,
             _shadow_field_names(entity_cls),
@@ -799,6 +803,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             {
                 "descriptor_kwargs": descriptor_kwargs,
                 "shadow_kwargs": shadow_kwargs,
+                "failures": flattened,
                 "owner": owner,
                 "root": root,
                 "_version": _version_value,
@@ -814,12 +819,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             # never validated. Validate them here so every failing field
             # reports at once.
             _collect_descriptor_errors(
-                entity_cls,
-                descriptor_kwargs,
-                shadow_kwargs,
-                collected_errors,
-                collected_codes,
+                entity_cls, descriptor_kwargs, collected_errors, collected_codes
             )
+            for name, err in flattened:
+                _merge_validation_error(collected_errors, collected_codes, name, err)
         finally:
             # ``model_post_init`` pops this call's entry when init succeeds.
             # Init can raise before ``model_post_init`` runs: Pydantic field
@@ -889,8 +892,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         _apply_hierarchy(self, ctx)
 
         _write_shadow_values(self, shadow_kwargs)
-        failures: list[tuple[str, ValidationError]] = []
-        _rebuild_value_objects(self, descriptor_kwargs, shadow_kwargs, failures)
+        failures: list[tuple[str, ValidationError]] = list(ctx.get("failures", ()))
         field_values, association_values = _split_association_values(
             type(self), descriptor_kwargs
         )
@@ -904,7 +906,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         self._discover_invariants()
 
-        _init_value_object_shadows(self)
         _init_reference_shadows(self)
         _attach_association_methods(self)
         _raise_post_init_invariants(self)
@@ -1202,6 +1203,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         elif _is_shadow_field_write(self, name):
             _set_shadow_field(self, name, value)
         else:
+            _refuse_flattened_value_object_name(self, name)
             super().__setattr__(name, value)
 
     @override
@@ -1542,16 +1544,8 @@ class _InitValues(NamedTuple):
     shadow_kwargs: dict[str, Any]
 
 
-def _value_object_shadow_names(field_obj: ValueObject) -> set[str]:
-    return {
-        sf.attribute_name
-        for sf in field_obj.embedded_fields.values()
-        if sf.attribute_name is not None
-    }
-
-
 def _shadow_field_names(entity_cls: type[BaseEntity]) -> set[str]:
-    """Return the shadow field names of the ``Reference`` and ``ValueObject`` fields.
+    """Return the link field names of the ``Reference`` fields, such as ``post_id``.
 
     Only these names are taken out of the ``__init__`` values. An unknown
     keyword still reaches Pydantic, which rejects it.
@@ -1563,9 +1557,75 @@ def _shadow_field_names(entity_cls: type[BaseEntity]) -> set[str]:
             if attr_name:
                 names.add(attr_name)
             names |= set(fobj.extra_links)
-        elif isinstance(fobj, ValueObject):
-            names |= _value_object_shadow_names(fobj)
     return names
+
+
+def _flattened_value_object_field(element_cls: type[Any], name: str) -> str | None:
+    """Return the value object field that ``name`` flattens, or ``None``.
+
+    ``name`` flattens a field when it is one of the field's stored column
+    names, or a deeper name of a nested value object such as
+    ``address_location_latitude``. A declared field, a ``Reference`` link name
+    and a class attribute flatten no field.
+    """
+    if name.startswith("_") or name in getattr(element_cls, _FIELDS, {}):
+        return None
+    if name in _shadow_field_names(element_cls) or any(
+        name in vars(klass) for klass in element_cls.__mro__
+    ):
+        return None
+    for field_name, field_obj in value_object_fields(element_cls).items():
+        if is_flattened_name(field_obj, name):
+            return field_name
+    return None
+
+
+def _flattened_value_object_error(
+    element_cls: type[Any], name: str, field_name: str
+) -> ValidationError:
+    """Return the ``ValidationError`` for ``name``, which flattens ``field_name``.
+
+    The error is keyed by ``name`` and tells the caller to pass the value object.
+    """
+    field_obj = fields(element_cls)[field_name]
+    # A ``ValueObject`` field whose class is still a name holds the name.
+    target = (
+        field_obj.value_object_cls
+        if isinstance(field_obj, ValueObject)
+        else embedded_value_object_cls(field_obj)
+    )
+    class_name = target if isinstance(target, str) else getattr(target, "__name__")
+    return ValidationError({name: [f"Pass {field_name}={class_name}(...) instead"]})
+
+
+def _pop_flattened_value_object_keys(
+    element_cls: type[Any], kwargs: dict[str, Any]
+) -> list[tuple[str, ValidationError]]:
+    """Remove each flattened value object key from ``kwargs`` and return its error.
+
+    Each entry is ``(key, error)``.
+    """
+    failures: list[tuple[str, ValidationError]] = []
+    for name in list(kwargs):
+        field_name = _flattened_value_object_field(element_cls, name)
+        if field_name is not None:
+            del kwargs[name]
+            failures.append(
+                (name, _flattened_value_object_error(element_cls, name, field_name))
+            )
+    return failures
+
+
+def _refuse_flattened_value_object_name(element: Any, name: str) -> None:
+    """Raise when ``name`` flattens a value object field of ``element``.
+
+    Raises:
+        ValidationError: Keyed by ``name``, telling the caller to assign the
+            value object.
+    """
+    field_name = _flattened_value_object_field(type(element), name)
+    if field_name is not None:
+        raise _flattened_value_object_error(type(element), name, field_name)
 
 
 def _separate_init_kwargs(
@@ -1617,15 +1677,10 @@ def _split_init_values(
 
 
 def _has_shadow_value(field_obj: Any, shadow_kwargs: dict[str, Any]) -> bool:
-    """Return ``True`` when a shadow field of ``field_obj`` was given.
+    """Return ``True`` when the link field of ``field_obj`` was given.
 
     For example ``region_id`` for a ``region`` Reference.
     """
-    if isinstance(field_obj, ValueObject):
-        return any(
-            sf.attribute_name in shadow_kwargs
-            for sf in field_obj.embedded_fields.values()
-        )
     return field_obj.get_attribute_name() in shadow_kwargs
 
 
@@ -1638,8 +1693,8 @@ def _add_missing_required_errors(
     """Add an ``is required`` error for each required descriptor field not given.
 
     ``element_cls`` is an entity, aggregate or projection class. Covers
-    ``ValueObject`` and ``Reference`` fields. A field counts as given when its
-    own name or one of its shadow fields was passed.
+    ``ValueObject`` and ``Reference`` fields. A ``Reference`` also counts as
+    given when its link field was passed.
     """
     for field_name, field_obj in getattr(element_cls, _FIELDS, {}).items():
         if (
@@ -1697,27 +1752,16 @@ def _split_association_values(
 def _collect_descriptor_errors(
     entity_cls: type[BaseEntity],
     descriptor_kwargs: dict[str, Any],
-    shadow_kwargs: dict[str, Any],
     collected_errors: dict[str, list[str]],
     collected_codes: list[str],
 ) -> None:
     """Add the errors and codes of each descriptor value that fails to load.
 
     Covers the descriptor fields that run field validators (``ValueObject``,
-    ``ValueObjectList``, ``Reference``), and the value objects given through
-    their shadow fields. Each value is loaded and validated and never
-    assigned, so the entity is left untouched.
+    ``ValueObjectList``, ``Reference``). Each value is loaded and validated and
+    never assigned, so the entity is left untouched.
     """
-    values = dict(descriptor_kwargs)
-    for name, vo_cls, vo_kwargs in _shadow_value_object_kwargs(
-        entity_cls, descriptor_kwargs, shadow_kwargs
-    ):
-        try:
-            values[name] = vo_cls(**vo_kwargs)
-        except ValidationError as err:
-            _merge_validation_error(collected_errors, collected_codes, name, err)
-
-    for name, value in values.items():
+    for name, value in descriptor_kwargs.items():
         descriptor = BaseEntity._get_class_descriptor(entity_cls, name)
         if not isinstance(descriptor, Field):
             continue
@@ -1809,101 +1853,6 @@ def _write_shadow_values(instance: BaseModel, shadow_kwargs: dict[str, Any]) -> 
     """Write shadow field values straight into ``__dict__``, bypassing Pydantic."""
     for name, value in shadow_kwargs.items():
         instance.__dict__[name] = value  # pyright: ignore[reportIndexIssue]
-
-
-def _value_object_kwargs_from_shadows(
-    field_obj: ValueObject, shadow_kwargs: dict[str, Any]
-) -> dict[str, Any]:
-    """Return the value object's field values found in ``shadow_kwargs``.
-
-    Only the keys the caller gave are returned, so the value object's own
-    defaults fill the rest. Filling them with ``None`` fails on any field that
-    does not accept it.
-    """
-    vo_kwargs: dict[str, Any] = {}
-    for embedded_field in field_obj.embedded_fields.values():
-        # ``embedded_fields`` yields bound fields, so both names are set. The
-        # asserts narrow the types.
-        assert embedded_field.attribute_name is not None
-        assert embedded_field.field_name is not None
-        if embedded_field.attribute_name in shadow_kwargs:
-            vo_kwargs[embedded_field.field_name] = shadow_kwargs[
-                embedded_field.attribute_name
-            ]
-    return vo_kwargs
-
-
-def _rebuild_value_objects(
-    instance: Element,
-    descriptor_kwargs: dict[str, Any],
-    shadow_kwargs: dict[str, Any],
-    failures: list[tuple[str, ValidationError]] | None = None,
-) -> None:
-    """Add to ``descriptor_kwargs`` each value object rebuilt from shadow kwargs.
-
-    A value object is rebuilt only when it was not passed itself, is not
-    already set (for example during repository retrieval), and at least one of
-    its shadow values is not ``None``.
-
-    When ``failures`` is given, a value object that fails to build adds
-    ``(field name, error)`` to it. Otherwise its ``ValidationError``
-    propagates.
-    """
-    for field_name, vo_cls, vo_kwargs in _shadow_value_object_kwargs(
-        instance, descriptor_kwargs, shadow_kwargs
-    ):
-        # A value object already set with all defaults is falsy, so the check
-        # compares with ``None``. A shadow rebuild must not replace it.
-        if getattr(instance, field_name, None) is not None:
-            continue
-        try:
-            descriptor_kwargs[field_name] = vo_cls(**vo_kwargs)
-        except ValidationError as err:
-            if failures is None:
-                raise
-            failures.append((field_name, err))
-
-
-def _shadow_value_object_kwargs(
-    class_or_instance: type[Element] | Element,
-    descriptor_kwargs: dict[str, Any],
-    shadow_kwargs: dict[str, Any],
-) -> list[tuple[str, type[Any], dict[str, Any]]]:
-    """List the value objects that can be rebuilt from ``shadow_kwargs``.
-
-    Each entry is ``(field name, value object class, kwargs)``. A value object
-    is listed only when it was not passed itself and at least one of its
-    shadow values is not ``None``.
-    """
-    rebuilds: list[tuple[str, type[Any], dict[str, Any]]] = []
-    for field_name, base_field_obj in value_object_fields(class_or_instance).items():
-        # ``value_object_fields`` filters on ``isinstance(_, ValueObject)``, so
-        # every entry is a ``ValueObject`` at run time. The cast narrows the
-        # base-typed return so the value-object-only attributes resolve.
-        field_obj = cast(ValueObject, base_field_obj)
-        if field_name in descriptor_kwargs:
-            continue
-        vo_kwargs = _value_object_kwargs_from_shadows(field_obj, shadow_kwargs)
-        if any(v is not None for v in vo_kwargs.values()):
-            # ``value_object_cls`` is a resolved class here. The property in
-            # ``fields/embedded.py`` widens it to ``type[BaseValueObject] |
-            # str``, so the assert narrows it.
-            vo_cls = field_obj.value_object_cls
-            assert not isinstance(vo_cls, str)
-            rebuilds.append((field_name, vo_cls, vo_kwargs))
-    return rebuilds
-
-
-def _init_value_object_shadows(instance: Element) -> None:
-    """Set each value object shadow field not yet in ``__dict__`` to ``None``."""
-    for base_field_obj in value_object_fields(instance).values():
-        field_obj = cast(ValueObject, base_field_obj)
-        for _, shadow_field in field_obj.get_shadow_fields():
-            attr_name = shadow_field.attribute_name
-            if attr_name is not None and attr_name not in instance.__dict__:
-                # pyright models pydantic ``__dict__`` as a read-only
-                # MappingProxyType; writing to it is valid at runtime.
-                instance.__dict__[attr_name] = None  # pyright: ignore[reportIndexIssue]
 
 
 def _init_reference_shadows(entity: BaseEntity) -> None:

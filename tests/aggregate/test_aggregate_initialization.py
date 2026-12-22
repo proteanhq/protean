@@ -387,10 +387,11 @@ class TestAggregateFromDict:
 
         assert order.items[0] is item
 
-    def test_passes_shadow_field_keys_to_the_constructor(self):
-        order = Order.from_dict({"name": "a", "addr_city": "Pune"})
+    def test_rejects_a_value_object_column_name_as_the_constructor_does(self):
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict({"name": "a", "addr_city": "Pune"})
 
-        assert order.addr.city == "Pune"
+        assert exc.value.messages == {"addr_city": ["Pass addr=Addr(...) instead"]}
 
     def test_fills_auto_identifier_when_absent(self):
         order = Order.from_dict({"name": "a"})
@@ -511,7 +512,6 @@ class TestAggregateFromDict:
         data = {
             "name": "a",
             "addr": {"city": "Pune"},
-            "addr_city": "Pune",
             "items": [{"qty": 1}],
             "note": {"text": "t"},
         }

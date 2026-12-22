@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from protean.exceptions import IncorrectUsageError
-from protean.utils.reflection import attributes, fields
+from protean.fields.embedded import stored_columns
+from protean.utils.reflection import attributes, fields, value_object_fields
 
 if TYPE_CHECKING:
     from protean.utils.query import Q
@@ -228,6 +229,8 @@ def validate_indexes(element_cls: type) -> None:
             - ``indexes`` is not a list or tuple of :class:`Index` entries.
             - An :class:`Index` names a field in ``fields``, ``desc`` or
               ``include`` that the element does not declare.
+            - An :class:`Index` names a value object field in ``fields`` or
+              ``include``. The field has no column of its own.
             - A ``desc`` entry is not also in ``fields``.
     """
     meta = getattr(element_cls, "meta_", None)
@@ -324,6 +327,19 @@ def _validate_raw_index(model_cls: type, index: RawIndex) -> None:
 
 
 def _validate_index_fields(element_cls: type, index: Index, known: set[str]) -> None:
+    embedded = value_object_fields(element_cls)
+    for name in (*index.fields, *index.include):
+        if name in embedded:
+            columns = sorted(
+                column.attribute_name or ""
+                for column in stored_columns(embedded[name]).values()
+            )
+            raise IncorrectUsageError(
+                f"Index on '{element_cls.__name__}' names '{name}', a value "
+                f"object field, which has no column of its own. Name its "
+                f"columns instead: {columns}."
+            )
+
     unknown = [f for f in index.fields if f not in known]
     if unknown:
         raise IncorrectUsageError(

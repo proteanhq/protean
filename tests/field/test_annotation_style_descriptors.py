@@ -142,7 +142,7 @@ class TestAnnotationStyleValueObjectOnAggregate:
         df = declared_fields(Customer)
         assert "email" in df
 
-    def test_annotation_style_vo_shadow_fields(self, test_domain):
+    def test_annotation_style_vo_stores_flattened_columns(self, test_domain):
         test_domain.register(Customer)
         test_domain.register(EmailAddress)
         test_domain.init(traverse=False)
@@ -150,8 +150,11 @@ class TestAnnotationStyleValueObjectOnAggregate:
         email = EmailAddress(address="test@example.com")
         customer = Customer(name="Test", email=email)
 
-        # ``email_address`` is the shadow field for the value object's ``address``.
-        assert customer.__dict__.get("email_address") == "test@example.com"
+        model_cls = test_domain.repository_for(Customer)._dao.database_model_cls
+        assert model_cls._entity_to_dict(customer)["email_address"] == (
+            "test@example.com"
+        )
+        assert "email_address" not in customer.__dict__
 
     def test_annotation_style_vo_to_dict(self, test_domain):
         test_domain.register(Customer)

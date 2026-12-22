@@ -61,13 +61,6 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
 
 
-def _shadow_names(projection_cls, field_name):
-    field_obj = projection_cls.__dict__[field_name]
-    names = [sf.attribute_name for sf in field_obj.embedded_fields.values()]
-    assert names
-    return names
-
-
 def _stack_depth():
     return len(getattr(_projection_init_context, "stack", []))
 
@@ -90,36 +83,29 @@ class TestRequiredValueObject:
 
         assert price.price == Money(amount=1.0)
 
-    def test_one_shadow_field_counts_as_given(self):
-        shadow_names = _shadow_names(Price, "price")
-        assert shadow_names == ["price_amount"]
+    def test_flattened_keyword_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            Price(pid="p", price_amount=1.0)
 
-        price = Price(pid="p", price_amount=1.0)
+        assert exc.value.messages == {
+            "price_amount": ["Pass price=Money(...) instead"],
+            "price": ["is required"],
+        }
 
-        assert price.price.amount == 1.0
+    def test_flattened_keyword_and_a_missing_field_raise_together(self):
+        with pytest.raises(ValidationError) as exc:
+            NamedPrice(pid="p", price=Money(amount=1.0), price_amount=1.0)
 
-    def test_one_of_two_shadow_fields_counts_as_given(self):
-        shadow_names = _shadow_names(CostedItem, "cost")
-        assert sorted(shadow_names) == ["cost_amount", "cost_currency"]
+        assert exc.value.messages == {
+            "name": ["is required"],
+            "price_amount": ["Pass price=Money(...) instead"],
+        }
 
-        item = CostedItem(pid="p", cost_amount=1.0)
+    def test_flattened_keyword_beside_the_value_object_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            CostedItem(pid="p", cost=Cost(amount=1.0), cost_currency="INR")
 
-        assert item.cost.amount == 1.0
-        assert item.cost.currency is None
-
-    def test_one_of_two_shadow_keys_present_with_none_counts_as_given(self):
-        item = CostedItem(pid="p", cost_amount=None)
-
-        assert item.pid == "p"
-        assert item.cost is None
-
-    def test_shadow_keys_present_with_none_count_as_given(self):
-        # A field counts as given by key presence, which is how a stored
-        # record with empty shadow columns loads back.
-        price = Price(pid="p", **dict.fromkeys(_shadow_names(Price, "price")))
-
-        assert price.pid == "p"
-        assert price.price is None
+        assert exc.value.messages == {"cost_currency": ["Pass cost=Cost(...) instead"]}
 
     def test_optional_value_object_can_be_omitted(self):
         price = OptionalPrice(pid="p")
@@ -145,11 +131,8 @@ class TestPersistenceRoundTrip:
 
         assert loaded.price == Money(amount=2.5)
 
-    def test_required_value_object_stored_with_none_shadow_keys_loads(
-        self, test_domain
-    ):
-        # A record whose shadow columns are all empty loads back, because the
-        # loader passes every shadow key, ``None`` included.
+    def test_required_value_object_stored_with_empty_columns_loads(self, test_domain):
+        # A record whose columns are all empty loads, with the field ``None``.
         repo = test_domain.repository_for(Price)
         repo.add(Price(pid="r1", price=Money(amount=1.0)))
         record = provider_adapter(test_domain)._databases[Price.meta_.schema_name]["r1"]
@@ -158,6 +141,20 @@ class TestPersistenceRoundTrip:
         loaded = repo.get("r1")
 
         assert loaded.pid == "r1"
+        assert loaded.price is None
+
+    def test_optional_value_object_stored_with_empty_columns_loads_as_none(
+        self, test_domain
+    ):
+        repo = test_domain.repository_for(OptionalPrice)
+        repo.add(OptionalPrice(pid="r2", price=Money(amount=1.0)))
+        record = provider_adapter(test_domain)._databases[
+            OptionalPrice.meta_.schema_name
+        ]["r2"]
+        record["price_amount"] = None
+
+        loaded = repo.get("r2")
+
         assert loaded.price is None
 
     def test_optional_value_object_stored_as_none_round_trip(self, test_domain):

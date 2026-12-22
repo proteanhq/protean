@@ -41,43 +41,28 @@ class LineItem(Entity, part_of="Order"):
 
 domain.init()
 
-# --8<-- [start:extraction]
+# --8<-- [start:object_only]
 with domain.domain_context():
     customer = Customer(
         name="Alice",
-        billing_address_street="123 Main",  # Extracted as shadow kwarg
-        billing_address_city="NYC",  # Extracted as shadow kwarg
-        billing_address_zip_code="10001",  # Extracted as shadow kwarg
-    )
-# --8<-- [end:extraction]
-
-# --8<-- [start:equivalent]
-# These two are equivalent:
-with domain.domain_context():
-    Customer(
-        name="Alice",
         billing_address=Address(street="123 Main", city="NYC", zip_code="10001"),
     )
-    Customer(
-        name="Alice",
-        billing_address_street="123 Main",
-        billing_address_city="NYC",
-        billing_address_zip_code="10001",
-    )
-# --8<-- [end:equivalent]
+customer.billing_address.city  # "NYC"
+# Customer(name="Alice", billing_address_city="NYC") raises a ValidationError:
+#   {"billing_address_city": ["Pass billing_address=Address(...) instead"]}
+# customer.billing_address_city raises an AttributeError.
+# --8<-- [end:object_only]
 
 # --8<-- [start:assignment]
 customer.billing_address = Address(street="456 Oak", city="LA", zip_code="90001")
-# Automatically sets:
-#   customer.__dict__["billing_address_street"] = "456 Oak"
-#   customer.__dict__["billing_address_city"] = "LA"
-#   customer.__dict__["billing_address_zip_code"] = "90001"
 # --8<-- [end:assignment]
 
-# --8<-- [start:direct_access]
-customer.billing_address_street  # "456 Oak"
-customer.billing_address_street = "789 Pine"  # Updates shadow, marks entity as changed
-# --8<-- [end:direct_access]
+# --8<-- [start:reference_access]
+with domain.domain_context():
+    line_item = LineItem(description="Pens", order_id="ord-1")
+line_item.order_id  # "ord-1"
+line_item.order_id = "ord-2"  # Updates the link, marks the entity as changed
+# --8<-- [end:reference_access]
 
 # --8<-- [start:attributes]
 from protean.utils.reflection import attributes
