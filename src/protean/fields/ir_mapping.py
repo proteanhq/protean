@@ -124,7 +124,9 @@ def value_type_name(python_type: type | None) -> str:
     no name for gives ``String``.
     """
     if isinstance(python_type, type) and issubclass(python_type, Enum):
-        python_type = literal_type(tuple(member.value for member in python_type))
+        # Iterating a ``Flag`` skips its zero-valued and composite members.
+        values = tuple(member.value for member in python_type.__members__.values())
+        python_type = literal_type(values)
     return resolve_type_name(python_type, "standard")
 
 

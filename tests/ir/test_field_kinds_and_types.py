@@ -7,7 +7,7 @@ element kind.
 
 import datetime
 import uuid
-from enum import Enum
+from enum import Enum, IntFlag
 
 import jsonschema
 import pytest
@@ -39,6 +39,10 @@ class Size(Enum):
 class Pri(Enum):
     LOW = 1
     HIGH = 2
+
+
+class OnlyZero(IntFlag):
+    NONE = 0
 
 
 class OrderStatus(Enum):
@@ -127,6 +131,7 @@ class Order(Aggregate):
     uuids: list[uuid.UUID]
     size: Size
     pri: Pri
+    zero: OnlyZero
     sizes: list[Size]
     pris: dict[str, Pri]
     maybe: str | None
@@ -292,6 +297,7 @@ class TestTypes:
             ("b", "Bytes"),
             ("size", "String"),
             ("pri", "Integer"),
+            ("zero", "Integer"),
         ],
     )
     def test_scalar_type(self, fields, name, ir_type):
