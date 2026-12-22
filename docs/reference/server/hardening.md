@@ -588,7 +588,8 @@ missing count as `0`.
 
 1. Stop the health HTTP server (probes start failing immediately).
 2. Signal every subscription, broker subscription, outbox processor,
-   and DLQ maintenance task to stop.
+   and DLQ maintenance task to stop. Each subscription runs its backend's
+   cleanup, and an event-store subscription writes its read position.
 3. Wait up to the drain window for in-flight handler tasks to complete;
    cancel any that remain. A batch that started before the shutdown keeps
    handling its messages inside the window. When the window ends, the batch is
@@ -598,9 +599,13 @@ missing count as `0`.
    A partitioned stream subscription (`sequential_by`) is the exception: it
    cancels its partition workers in step 2, and the partition's next owner
    claims their pending messages through the lease handover.
-4. Close the domain's event store, brokers, caches, and providers in reverse
+4. Write each event-store subscription's read position again. A handler that
+   completed during the drain moved the position in memory only, and without
+   this write a restart handles those messages again. A failed write is logged
+   and does not stop the shutdown.
+5. Close the domain's event store, brokers, caches, and providers in reverse
    initialisation order. The domain stays live and keeps its classes.
-5. Remove signal handlers and stop the event loop.
+6. Remove signal handlers and stop the event loop.
 
 `Domain.close()` is callable from application code for tests and
 tooling that create and tear down domains on demand. It closes the same
