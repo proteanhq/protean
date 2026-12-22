@@ -149,13 +149,23 @@ class TestGoingAsync:
 
 
 class TestSubscribers:
-    def test_stock_replenished_webhook_restocks_by_book_id(self):
-        ch14 = load_example("guides/getting-started/tutorial/ch14/domain.py")
+    @pytest.fixture
+    def ch14(self, tmp_path):
+        """Load a copy of Chapter 14 from its own folder.
+
+        ``test_tutorial.py`` loads the chapter at import and holds its folder
+        until its last test, so a second load from that folder fails.
+        """
+        copy = tmp_path / "ch14" / "domain.py"
+        copy.parent.mkdir()
+        shutil.copy(TUTORIAL_SRC / "ch14" / "domain.py", copy)
+        return load_example("ch14/domain.py", root=tmp_path)
+
+    def test_stock_replenished_webhook_restocks_by_book_id(self, ch14):
         with ch14.domain.domain_context():
             ch14.test_stock_replenished_webhook()
 
-    def test_restock_finds_the_inventory_of_an_added_book(self):
-        ch14 = load_example("guides/getting-started/tutorial/ch14/domain.py")
+    def test_restock_finds_the_inventory_of_an_added_book(self, ch14):
         with ch14.domain.domain_context():
             ch14.domain.process(
                 ch14.AddBook(title="Dune", author="Frank Herbert", price_amount=15.99)
