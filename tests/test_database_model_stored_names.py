@@ -1,0 +1,428 @@
+"""`stored_names()` on a database model, and the checks registration runs on its renames."""
+
+from collections.abc import Iterator
+
+import pytest
+import sqlalchemy as sa
+from elasticsearch.dsl import Text as ESText
+
+from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
+from protean.adapters.database.elasticsearch import ElasticsearchModel
+from protean.adapters.database.memory import MemoryModel
+from protean.adapters.database.sqlalchemy import SqlalchemyModel
+from protean.exceptions import ConfigurationError, IncorrectUsageError
+from protean.fields import HasMany, HasOne, Reference, String
+from protean.fields import ValueObject as ValueObjectField
+from protean.infra.registry import databases
+
+
+class Customer(Aggregate):
+    name = String(max_length=50)
+
+
+class Address(ValueObject):
+    city = String(max_length=50)
+
+
+class Order(Aggregate):
+    shipping_address = ValueObjectField(Address)
+    items = HasMany("OrderItem", via="order_id")
+    invoice = HasOne("Invoice", via="order_id")
+
+
+class OrderItem(Entity):
+    sku = String(max_length=20)
+    order = Reference(Order)
+
+
+class Invoice(Entity):
+    number = String(max_length=20)
+    order = Reference(Order)
+
+
+class Street(ValueObject):
+    line = String(max_length=50, referenced_as="strt")
+
+
+class Shop(Aggregate):
+    address = ValueObjectField(Street)
+
+
+class Parcel(Aggregate):
+    lines = HasMany("ParcelLine", via="parent_order_id")
+
+
+class ParcelLine(Entity):
+    sku = String(max_length=20)
+    order = Reference(Parcel, referenced_as="parent_order_id")
+
+
+class Member(Aggregate):
+    name = String(max_length=50, referenced_as="full_name")
+
+
+class Contact(Aggregate):
+    name = String(max_length=50)
+    email = String(max_length=100)
+
+
+class Account(Aggregate):
+    shipping_address = ValueObjectField(Address)
+    billing_city = String(max_length=50)
+
+
+def _register_order(domain: Domain) -> None:
+    domain.register(Order)
+    domain.register(OrderItem, part_of=Order)
+    domain.register(Invoice, part_of=Order)
+
+
+class TestTheDefaultMap:
+    def test_a_field_stores_under_its_name(self, test_domain):
+        class CustomerModel(DatabaseModel, part_of=Customer):
+            pass
+
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
+
+        assert CustomerModel.stored_names() == {"id": "id", "name": "name"}
+
+    def test_a_value_object_attribute_is_keyed_with_two_underscores(self, test_domain):
+        class OrderModel(DatabaseModel, part_of=Order):
+            pass
+
+        _register_order(test_domain)
+        test_domain.register(OrderModel)
+
+        names = OrderModel.stored_names()
+        assert names["shipping_address__city"] == "shipping_address_city"
+
+    def test_has_many_has_one_and_version_have_no_entry(self, test_domain):
+        class OrderModel(DatabaseModel, part_of=Order):
+            pass
+
+        _register_order(test_domain)
+        test_domain.register(OrderModel)
+        test_domain.init(traverse=False)
+
+        assert OrderModel.stored_names() == {
+            "id": "id",
+            "shipping_address__city": "shipping_address_city",
+        }
+
+    def test_a_link_stores_under_its_attribute(self, test_domain):
+        class OrderItemModel(DatabaseModel, part_of=OrderItem):
+            pass
+
+        _register_order(test_domain)
+        test_domain.register(OrderItemModel)
+
+        assert OrderItemModel.stored_names() == {
+            "id": "id",
+            "sku": "sku",
+            "order_id": "order_id",
+        }
+
+    def test_a_field_with_referenced_as_stores_under_that_name(self, test_domain):
+        class MemberModel(DatabaseModel, part_of=Member):
+            pass
+
+        test_domain.register(Member)
+        test_domain.register(MemberModel)
+
+        assert MemberModel.stored_names() == {"id": "id", "name": "full_name"}
+
+    def test_a_value_object_attribute_with_referenced_as_stores_under_that_name(
+        self, test_domain
+    ):
+        class ShopModel(DatabaseModel, part_of=Shop):
+            pass
+
+        test_domain.register(Shop)
+        test_domain.register(ShopModel)
+
+        assert ShopModel.stored_names() == {"id": "id", "address__line": "strt"}
+
+    def test_a_reference_with_referenced_as_is_keyed_by_its_link(self, test_domain):
+        class ParcelLineModel(DatabaseModel, part_of=ParcelLine):
+            pass
+
+        test_domain.register(Parcel)
+        test_domain.register(ParcelLine, part_of=Parcel)
+        test_domain.register(ParcelLineModel)
+
+        names = ParcelLineModel.stored_names()
+        assert names["order_id"] == "parent_order_id"
+        assert "parent_order_id" not in names
+
+
+class TestRenameForms:
+    def test_a_memory_model_renames_with_a_string(self, test_domain):
+        class CustomerModel(DatabaseModel, part_of=Customer, database_type="memory"):
+            name = "full_name"
+
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
+
+        assert CustomerModel.stored_names() == {"id": "id", "name": "full_name"}
+
+    def test_registration_removes_the_rename_string(self, test_domain):
+        class CustomerModel(DatabaseModel, part_of=Customer, database_type="memory"):
+            name = "full_name"
+
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
+
+        assert "name" not in vars(CustomerModel)
+
+    def test_an_elasticsearch_model_renames_with_a_string(self, test_domain):
+        class CustomerModel(
+            DatabaseModel, part_of=Customer, database_type="elasticsearch"
+        ):
+            name = "full_name"
+
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
+
+        assert CustomerModel.stored_names() == {"id": "id", "name": "full_name"}
+
+    def test_a_sqlalchemy_model_renames_with_a_named_column(self, test_domain):
+        class CustomerModel(DatabaseModel, part_of=Customer, database_type="sqlite"):
+            name = sa.Column("full_name")
+
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
+
+        assert CustomerModel.stored_names() == {"id": "id", "name": "full_name"}
+
+    # A test id that holds ``elasticsearch`` would need a running server.
+    @pytest.mark.parametrize(
+        "database_type", ["memory", "elasticsearch"], ids=["memory", "search"]
+    )
+    def test_a_string_renames_a_value_object_attribute_and_a_link(
+        self, test_domain, database_type
+    ):
+        class OrderModel(DatabaseModel, part_of=Order, database_type=database_type):
+            shipping_address_city = "town"
+
+        class OrderItemModel(
+            DatabaseModel, part_of=OrderItem, database_type=database_type
+        ):
+            order_id = "order_ref"
+
+        _register_order(test_domain)
+        test_domain.register(OrderModel)
+        test_domain.register(OrderItemModel)
+
+        assert OrderModel.stored_names()["shipping_address__city"] == "town"
+        assert OrderItemModel.stored_names()["order_id"] == "order_ref"
+
+    def test_a_column_renames_a_value_object_attribute_and_a_link(self, test_domain):
+        class OrderModel(DatabaseModel, part_of=Order, database_type="sqlite"):
+            shipping_address_city = sa.Column("town")
+
+        class OrderItemModel(DatabaseModel, part_of=OrderItem, database_type="sqlite"):
+            order_id = sa.Column("order_ref")
+
+        _register_order(test_domain)
+        test_domain.register(OrderModel)
+        test_domain.register(OrderItemModel)
+
+        assert OrderModel.stored_names()["shipping_address__city"] == "town"
+        assert OrderItemModel.stored_names()["order_id"] == "order_ref"
+
+    def test_each_adapter_model_reads_only_its_own_form(self):
+        class CustomerModel(DatabaseModel, part_of=Customer):
+            name = sa.Column("full_name")
+            about = "about_text"
+
+        assert SqlalchemyModel._declared_renames(CustomerModel) == {"name": "full_name"}
+        assert MemoryModel._declared_renames(CustomerModel) == {"about": "about_text"}
+        assert ElasticsearchModel._declared_renames(CustomerModel) == {
+            "about": "about_text"
+        }
+
+
+@pytest.fixture
+def fresh_domain() -> Iterator[Domain]:
+    """Yield a domain that is never initialized, and close it afterwards."""
+    domain = Domain(name="Uninitialized")
+    yield domain
+    domain.close()
+
+
+@pytest.mark.no_test_domain
+class TestBeforeInit:
+    def test_the_map_is_read_with_no_database_connected(self, fresh_domain):
+        fresh_domain.config["databases"]["default"] = {
+            "provider": "postgresql",
+            "database_uri": "postgresql://nobody@unreachable.invalid:1/none",
+        }
+
+        class CustomerModel(DatabaseModel, part_of=Customer, database_type="sqlite"):
+            name = sa.Column("full_name")
+
+        fresh_domain.register(Customer)
+        fresh_domain.register(CustomerModel)
+
+        assert CustomerModel.stored_names() == {"id": "id", "name": "full_name"}
+        assert fresh_domain.databases._databases is None
+
+    def test_a_string_part_of_raises_until_init(self, fresh_domain):
+        class CustomerModel(DatabaseModel, part_of="Customer"):
+            pass
+
+        fresh_domain.register(CustomerModel)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            CustomerModel.stored_names()
+        assert "`CustomerModel`" in str(exc.value)
+        assert "`Customer`" in str(exc.value)
+
+    def test_a_string_part_of_model_is_registered_at_init(self, fresh_domain):
+        class CustomerModel(DatabaseModel, part_of="Customer", database_type="memory"):
+            name = "full_name"
+
+        fresh_domain.register(Customer)
+        fresh_domain.register(CustomerModel)
+        fresh_domain.init(traverse=False)
+
+        assert CustomerModel.stored_names() == {"id": "id", "name": "full_name"}
+        assert "name" not in vars(CustomerModel)
+
+
+class TestTheFieldRule:
+    def test_a_name_attributes_does_not_return_is_refused(self, test_domain):
+        class CustomerModel(DatabaseModel, part_of=Customer, database_type="memory"):
+            nickname = "nick"
+
+        test_domain.register(Customer)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(CustomerModel)
+        assert "nickname" in str(exc.value)
+
+
+class TestRenameWithoutDatabaseType:
+    def test_a_named_column_is_refused(self, test_domain):
+        class CustomerModel(DatabaseModel, part_of=Customer):
+            name = sa.Column("full_name")
+
+        test_domain.register(Customer)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(CustomerModel)
+        message = str(exc.value)
+        assert "`CustomerModel`" in message
+        assert "`name`" in message
+        assert "`database_type`" in message
+
+    def test_a_string_is_refused(self, test_domain):
+        class CustomerModel(DatabaseModel, part_of=Customer):
+            name = "full_name"
+
+        test_domain.register(Customer)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(CustomerModel)
+        message = str(exc.value)
+        assert "`CustomerModel`" in message
+        assert "`name`" in message
+        assert "`database_type`" in message
+
+    def test_a_type_only_column_is_accepted(self, test_domain):
+        class CustomerModel(DatabaseModel, part_of=Customer):
+            name = sa.Column(sa.Text)
+
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
+
+        assert CustomerModel.stored_names() == {"id": "id", "name": "name"}
+
+    def test_an_elasticsearch_field_is_accepted(self, test_domain):
+        class CustomerModel(DatabaseModel, part_of=Customer):
+            name = ESText()
+
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
+
+        assert CustomerModel.stored_names() == {"id": "id", "name": "name"}
+
+
+class TestRenameConflicts:
+    def test_a_rename_of_a_referenced_as_field_is_refused(self, test_domain):
+        class MemberModel(DatabaseModel, part_of=Member, database_type="sqlite"):
+            name = sa.Column("display_name")
+
+        test_domain.register(Member)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(MemberModel)
+        assert "`full_name`" in str(exc.value)
+        assert "`display_name`" in str(exc.value)
+
+    def test_a_rename_to_another_fields_name_is_refused(self, test_domain):
+        class ContactModel(DatabaseModel, part_of=Contact, database_type="sqlite"):
+            name = sa.Column("email")
+
+        test_domain.register(Contact)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(ContactModel)
+        assert str(exc.value) == (
+            "Database Model `ContactModel` stores `name` and `email` under the "
+            "same name `email`. Give each attribute its own stored name."
+        )
+
+    def test_two_renames_to_one_name_are_refused(self, test_domain):
+        class AccountModel(DatabaseModel, part_of=Account, database_type="memory"):
+            shipping_address_city = "town"
+            billing_city = "town"
+
+        test_domain.register(Account)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(AccountModel)
+        message = str(exc.value)
+        assert "`billing_city`" in message
+        assert "`shipping_address__city`" in message
+        assert "`town`" in message
+
+
+@pytest.fixture
+def uninstalled_adapter() -> Iterator[None]:
+    """Register an adapter whose class path fails to import."""
+    databases._discover_plugins()
+    databases.register("uninstalled", "tests.no_such_module.UninstalledDatabase")
+    yield
+    del databases._paths["uninstalled"]
+
+
+@pytest.mark.usefixtures("uninstalled_adapter")
+class TestAnAdapterThatFailsToLoad:
+    def test_a_model_with_a_declared_attribute_raises(self, test_domain):
+        class CustomerModel(
+            DatabaseModel, part_of=Customer, database_type="uninstalled"
+        ):
+            name = "full_name"
+
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
+
+        with pytest.raises(ConfigurationError) as exc:
+            CustomerModel.stored_names()
+        message = str(exc.value)
+        assert "`CustomerModel`" in message
+        assert "`uninstalled`" in message
+        assert "No module named 'tests.no_such_module'" in message
+
+    def test_a_model_with_no_declared_attribute_gives_the_defaults(self, test_domain):
+        class CustomerModel(
+            DatabaseModel, part_of=Customer, database_type="uninstalled"
+        ):
+            pass
+
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
+
+        assert CustomerModel.stored_names() == {"id": "id", "name": "name"}

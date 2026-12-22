@@ -54,6 +54,12 @@ repository or a database model names a `database_type` that no registered
 adapter has. An entry point in the `protean.databases` group that registered
 no class also counts, under its entry-point name.
 
+The provider class also sets `database_model_class` to the base class of its
+database models, such as `MemoryModel`. The class is a `DatabaseModel`
+subclass. Protean asks it which attributes a user's database model renames,
+with no connection open. The database registry raises `ConfigurationError`
+for a provider class that leaves `database_model_class` unset.
+
 The constructor takes `(name, domain, config)`, where `name` is the
 database's name in the domain configuration and `config` is its
 `[databases.<name>]` table. The Protocol's constructor does not store them,
@@ -83,7 +89,9 @@ the entity. When `model_cls` is `None`, it builds a model from the entity's
 fields. Otherwise it adds the adapter's internals to the user's model. It
 caches the class for each entity. The model class subclasses the
 `DatabaseModel` base, importable from `protean`, and implements
-`from_entity`. The base implements `to_entity` and `to_records`. Its
+`from_entity`. The base implements `to_entity`, `to_records` and
+`stored_names`. `stored_names` returns the stored name of each attribute,
+keyed by domain name. Its
 `_entity_to_dict()` helper converts an entity to a flat dictionary for
 `from_entity`. The dictionary holds each value object's shadow fields and
 each `Reference` as its id. It leaves out `HasOne` and `HasMany`

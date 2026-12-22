@@ -11,7 +11,7 @@ from threading import RLock
 from typing import TYPE_CHECKING, cast, override
 from uuid import UUID
 
-from protean.core.database_model import BaseDatabaseModel
+from protean.core.database_model import BaseDatabaseModel, string_renames
 from protean.core.index import Index
 from protean.core.queryset import ResultSet
 from protean.exceptions import (
@@ -113,6 +113,15 @@ class MemoryModel(BaseDatabaseModel, DatabaseModelPort):
     @override
     def from_entity(cls, entity: typing.Any) -> dict[str, typing.Any]:
         return cls._entity_to_dict(entity)
+
+    @classmethod
+    @override
+    def _declared_renames(cls, model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
+        """Read ``name = "full_name"`` as a rename of ``name``.
+
+        The memory store keeps each record under its attribute names.
+        """
+        return string_renames(model_cls)
 
 
 def _model_metaclass(database_model_cls: type[typing.Any]) -> type[typing.Any]:
@@ -613,6 +622,7 @@ class MemoryDatabase(RegisterLookupMixin, RawQueryDatabasePort):
     """Database adapter that keeps data in memory, in Python dicts."""
 
     database_type = "memory"
+    database_model_class = MemoryModel
 
     @property
     @override

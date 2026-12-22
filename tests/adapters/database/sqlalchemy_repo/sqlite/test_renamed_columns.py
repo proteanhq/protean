@@ -1,0 +1,181 @@
+"""A SQLAlchemy database model that renames a column with ``sa.Column("<stored name>")``."""
+
+import pytest
+import sqlalchemy as sa
+
+from protean import Aggregate, DatabaseModel, Entity, ValueObject
+from protean.fields import HasMany, Reference, String
+from protean.fields import ValueObject as ValueObjectField
+from tests.shared import provider_adapter
+
+
+class Customer(Aggregate):
+    name = String(max_length=50, required=True, unique=True)
+
+
+class Note(Aggregate):
+    name = String(max_length=50, required=True)
+
+
+class Address(ValueObject):
+    city = String(max_length=50)
+
+
+class Order(Aggregate):
+    shipping_address = ValueObjectField(Address)
+    items = HasMany("OrderItem", via="order_id")
+
+
+class OrderItem(Entity):
+    sku = String(max_length=20)
+    order = Reference(Order)
+
+
+def _create_tables(domain, *aggregates):
+    domain.init(traverse=False)
+    provider = provider_adapter(domain, "default")
+    tables = [
+        domain.repository_for(cls)._dao.database_model_cls.__table__
+        for cls in aggregates
+    ]
+    # The tables live in a file database. A table left by an earlier run
+    # keeps that run's columns, so the tables are rebuilt here.
+    provider._metadata.drop_all(provider._engine, tables=tables)
+    provider._metadata.create_all(provider._engine, tables=tables)
+    return sa.inspect(provider._engine)
+
+
+def _columns(inspector, table_name):
+    return {column["name"]: column for column in inspector.get_columns(table_name)}
+
+
+@pytest.mark.sqlite
+class TestARenamedField:
+    def test_the_table_holds_the_stored_name(self, test_domain):
+        class CustomerModel(
+            DatabaseModel,
+            part_of=Customer,
+            database_type="sqlite",
+            schema_name="renamed_customers",
+        ):
+            name = sa.Column("full_name")
+
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
+        inspector = _create_tables(test_domain, Customer)
+
+        columns = _columns(inspector, "renamed_customers")
+        assert "full_name" in columns
+        assert "name" not in columns
+
+    def test_a_saved_aggregate_loads_by_its_identity(self, test_domain):
+        class CustomerModel(
+            DatabaseModel,
+            part_of=Customer,
+            database_type="sqlite",
+            schema_name="renamed_customers",
+        ):
+            name = sa.Column("full_name")
+
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
+        _create_tables(test_domain, Customer)
+
+        customer = Customer(name="Jane")
+        test_domain.repository_for(Customer).add(customer)
+        loaded = test_domain.repository_for(Customer).get(customer.id)
+
+        assert loaded.name == "Jane"
+
+    def test_the_column_takes_the_traits_of_the_field(self, test_domain):
+        class CustomerModel(
+            DatabaseModel,
+            part_of=Customer,
+            database_type="sqlite",
+            schema_name="renamed_customers",
+        ):
+            name = sa.Column("full_name")
+
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
+        inspector = _create_tables(test_domain, Customer)
+
+        column = _columns(inspector, "renamed_customers")["full_name"]
+        assert str(column["type"]) == "VARCHAR(50)"
+        assert column["nullable"] is False
+        unique_columns = [
+            constraint["column_names"]
+            for constraint in inspector.get_unique_constraints("renamed_customers")
+        ]
+        assert ["full_name"] in unique_columns
+
+    def test_a_trait_the_column_states_wins(self, test_domain):
+        class NoteModel(
+            DatabaseModel,
+            part_of=Note,
+            database_type="sqlite",
+            schema_name="renamed_notes",
+        ):
+            name = sa.Column("full_name", sa.Text, nullable=True)
+
+        test_domain.register(Note)
+        test_domain.register(NoteModel)
+        inspector = _create_tables(test_domain, Note)
+
+        column = _columns(inspector, "renamed_notes")["full_name"]
+        assert str(column["type"]) == "TEXT"
+        assert column["nullable"] is True
+
+
+@pytest.mark.sqlite
+class TestARenamedValueObjectAttributeAndLink:
+    @pytest.fixture
+    def order_domain(self, test_domain):
+        class OrderModel(
+            DatabaseModel,
+            part_of=Order,
+            database_type="sqlite",
+            schema_name="renamed_orders",
+        ):
+            shipping_address_city = sa.Column("town")
+
+        class OrderItemModel(
+            DatabaseModel,
+            part_of=OrderItem,
+            database_type="sqlite",
+            schema_name="renamed_order_items",
+        ):
+            order_id = sa.Column("order_ref")
+
+        test_domain.register(Order)
+        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderModel)
+        test_domain.register(OrderItemModel)
+        inspector = _create_tables(test_domain, Order, OrderItem)
+        return test_domain, inspector
+
+    def test_the_tables_hold_the_stored_names(self, order_domain):
+        _, inspector = order_domain
+
+        order_columns = _columns(inspector, "renamed_orders")
+        assert "town" in order_columns
+        assert "shipping_address_city" not in order_columns
+        item_columns = _columns(inspector, "renamed_order_items")
+        assert "order_ref" in item_columns
+        assert "order_id" not in item_columns
+
+    def test_a_saved_aggregate_loads_with_its_value_object_and_items(
+        self, order_domain
+    ):
+        domain, _ = order_domain
+
+        order = Order(
+            shipping_address=Address(city="Pune"),
+            items=[OrderItem(sku="A1")],
+        )
+        domain.repository_for(Order).add(order)
+        loaded = domain.repository_for(Order).get(order.id)
+
+        assert loaded.shipping_address == Address(city="Pune")
+        assert [item.sku for item in loaded.items] == ["A1"]
+        assert loaded.items[0].order_id == order.id

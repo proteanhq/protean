@@ -30,6 +30,7 @@ from protean.core.command_handler import derive_command_stream_category
 from protean.core.database_model import (
     check_database_model_fields,
     check_target_takes_database_model,
+    register_stored_names,
 )
 from protean.core.event_sourced_repository import check_event_sourced_part_of
 from protean.core.process_manager import BaseProcessManager
@@ -674,8 +675,8 @@ class ElementResolver:
         - An event-sourced repository checks that the aggregate is event
           sourced.
         - A database model's fields are checked against its target, an
-          aggregate, an entity or a projection, and the model is filed under
-          that target.
+          aggregate, an entity or a projection, its renames are read, and the
+          model is filed under that target.
         """
         element_type = cls.element_type
         if element_type == DomainObjects.COMMAND_HANDLER:
@@ -690,6 +691,7 @@ class ElementResolver:
         elif element_type == DomainObjects.DATABASE_MODEL:
             check_target_takes_database_model(cls, location="Domain.init")
             check_database_model_fields(cls)
+            register_stored_names(cls)
             self._domain._file_database_model(cls)
 
     def assign_aggregate_clusters(self) -> None:

@@ -61,9 +61,10 @@ from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.pool import QueuePool
 from sqlalchemy.schema import CreateIndex
 from sqlalchemy.sql.elements import Grouping
+from sqlalchemy.sql.schema import NULL_UNSPECIFIED
 from sqlalchemy.types import CHAR, TypeDecorator
 
-from protean.core.database_model import BaseDatabaseModel
+from protean.core.database_model import BaseDatabaseModel, declared_attribute_names
 from protean.core.index import RENDERED_INDEX_DIALECTS, RawIndex
 from protean.core.index import Index as ProteanIndex
 from protean.core.queryset import ResultSet
@@ -2710,30 +2711,55 @@ def _map_entity_columns(model_cls: typing.Any) -> None:
     """Set a ``Column`` on ``model_cls`` for every field of its entity.
 
     A field whose attribute ``model_cls`` already declares keeps that
-    declaration.
+    declaration. A declared ``Column`` that renames its attribute takes each
+    trait it leaves out from the column the field would get.
     """
     entity_cls = model_cls.__dict__["meta_"].part_of
+    dialect_name = model_cls.__dict__["engine"].dialect.name
     for field_obj in attributes(entity_cls).values():
         # ``attribute_name`` is ``None`` only on an unbound Field, and
         # ``attributes()`` returns only bound fields.
         attribute_name = field_obj.attribute_name or field_obj.field_name
         assert attribute_name is not None
 
-        if attribute_name not in model_cls.__dict__:
-            required = field_obj.required
-            if isinstance(field_obj, _ShadowField):
-                required = field_obj.stored_required
-                field_obj = field_obj.field_obj
+        declared = model_cls.__dict__.get(attribute_name)
+        if declared is not None and not _is_renaming_column(declared, attribute_name):
+            continue
 
-            dialect_name = model_cls.__dict__["engine"].dialect.name
-            column = _build_column(
-                field_obj,
-                attribute_name,
-                entity_cls,
-                dialect_name,
-                required,
-            )
+        required = field_obj.required
+        if isinstance(field_obj, _ShadowField):
+            required = field_obj.stored_required
+            field_obj = field_obj.field_obj
+        column = _build_column(
+            field_obj, attribute_name, entity_cls, dialect_name, required
+        )
+        if declared is None:
             setattr(model_cls, attribute_name, column)
+        else:
+            _fill_unstated_traits(declared, column)
+
+
+def _is_renaming_column(value: typing.Any, attribute_name: str) -> bool:
+    """Return whether ``value`` is a ``Column`` whose name differs from ``attribute_name``."""
+    return isinstance(value, Column) and value.name not in (None, attribute_name)
+
+
+def _fill_unstated_traits(
+    declared: Column[typing.Any], derived: Column[typing.Any]
+) -> None:
+    """Copy onto ``declared`` each trait of ``derived`` that ``declared`` leaves out.
+
+    The traits are the type, NOT NULL, UNIQUE and the primary key.
+    """
+    if isinstance(declared.type, sa_types.NullType):
+        declared.type = derived.type
+    if declared._user_defined_nullable is NULL_UNSPECIFIED:
+        declared.nullable = derived.nullable
+    if declared.unique is None:
+        declared.unique = derived.unique
+    if derived.primary_key and not declared.primary_key:
+        declared.primary_key = True
+        declared.autoincrement = derived.autoincrement
 
 
 class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
@@ -2817,6 +2843,20 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
     @override
     def __tablename__(cls) -> str:
         return cls.derive_schema_name()
+
+    @classmethod
+    @override
+    def _declared_renames(cls, model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
+        """Read ``name = sa.Column("full_name")`` as a rename of ``name``.
+
+        A ``Column`` with no name, such as ``sa.Column(sa.Text)``, declares a
+        type and reports no rename.
+        """
+        return {
+            name: value.name
+            for name in declared_attribute_names(model_cls)
+            if _is_renaming_column(value := vars(model_cls)[name], name)
+        }
 
     @classmethod
     @override
@@ -3730,6 +3770,8 @@ class SADatabase(
     _database_model_classes: dict[str, type]
     _table_sources: list[Callable[[], Iterable[Table]]]
     _table_copy_lock: threading.Lock
+
+    database_model_class = SqlalchemyModel
 
     @property
     @override

@@ -52,6 +52,39 @@ mapping for each field the model leaves out:
 --8<-- "guides/change-state/database-models/003/domain.py:partial"
 ```
 
+### Renaming a stored column
+
+A model stores an attribute under another name when it declares the rename in
+the form its adapter reads. The model sets `database_type` to that adapter's
+database type:
+
+| Adapter | Rename form |
+| --- | --- |
+| SQLAlchemy (PostgreSQL, SQLite, SQL Server, MySQL) | `name = sa.Column("full_name")` |
+| Memory, Elasticsearch | `name = "full_name"` |
+
+```python
+--8<-- "guides/change-state/database-models/005/domain.py:rename"
+```
+
+A model declares a rename under a field name, a link attribute such as
+`order_id`, or the attribute of a value object field, such as
+`shipping_address_city`.
+
+A SQLAlchemy column takes its type, length, `nullable`, `unique` and primary
+key from the field when the declaration leaves them out. A trait the column
+states wins. `sa.Column("full_name", sa.Text, nullable=True)` stores `TEXT` and
+accepts NULL. A column with no name, such as `sa.Column(sa.Text)`, changes only
+the type and renames nothing.
+
+`stored_names()` returns the stored name of each attribute, keyed by domain
+name. It reads no database. For the model above it returns
+`{"id": "id", "name": "full_name", "email": "email"}`. A value object
+attribute takes the key `<field>__<attribute>`, such as
+`shipping_address__city`. A `HasMany` or `HasOne` field and `_version` have
+no entry. A model whose `part_of` is a class name answers after
+`domain.init()`.
+
 ---
 
 ## Class keywords
@@ -84,10 +117,14 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
 
 ## Validation rules
 
-- Model fields **must be a subset** of the aggregate's fields. Defining
-  a field that doesn't exist on the aggregate raises `IncorrectUsageError`.
+- Each name a model declares must be a field of the aggregate or a stored
+  attribute, such as `shipping_address_city` or `order_id`. Any other name
+  raises `IncorrectUsageError`.
 - A model can have fewer fields than the aggregate (partial mapping).
-- A model cannot add fields not present on the aggregate.
+- Registration raises `IncorrectUsageError` when a model renames an attribute
+  and leaves `database_type` unset.
+- Registration raises `IncorrectUsageError` when a model renames a field that
+  sets `referenced_as`, or gives two attributes one stored name.
 - A projection stored in a cache takes no database model. A model for
   one raises `IncorrectUsageError`. Registration raises when the model
   names the projection as a class and the projection already has its
