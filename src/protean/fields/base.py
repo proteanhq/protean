@@ -125,7 +125,9 @@ class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):
         self.unique = True if self.identifier else unique
         self.required = True if self.identifier else required
         self.choices = choices
-        self._validators = validators
+        # The field runs its validators on every value, so it keeps a list: a
+        # caller's iterator yields them once.
+        self._validators = list(validators)
 
         messages: dict[str, str] = {}
         for cls in reversed(self.__class__.__mro__):

@@ -251,8 +251,15 @@ def _object_args(validator: Any, owner: str) -> dict[str, Any]:
     if cls.__init__ is object.__init__:
         return {}
     name = _callable_qualname(validator)
+    # ``inspect.signature`` of a class can describe its ``__new__`` or its
+    # metaclass's ``__call__``. The class still answers for an ``__init__``
+    # written in C, and for a class that declares ``__signature__``, as a
+    # Pydantic model does.
+    declares = hasattr(cls, "__signature__")
+    built_in = isinstance(cls.__init__, types.WrapperDescriptorType)
+    constructor = cls if declares or built_in else validator.__init__
     try:
-        parameters = inspect.signature(cls).parameters
+        parameters = inspect.signature(constructor).parameters
     except (TypeError, ValueError):
         return {}
     args: dict[str, Any] = {}

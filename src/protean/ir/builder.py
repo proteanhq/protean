@@ -1292,7 +1292,7 @@ class IRBuilder:
         min_length = _child_list_floor(field_obj)
         if rules is not None and rules.min_length is not None:
             min_length = rules.min_length
-        if min_length:
+        if min_length is not None:
             entry["min_length"] = min_length
         if rules is not None and rules.max_length is not None:
             entry["max_length"] = rules.max_length

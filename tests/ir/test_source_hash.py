@@ -12,6 +12,7 @@ from decimal import Decimal
 from enum import Enum
 
 import pytest
+from pydantic import BaseModel
 
 from protean.exceptions import IncorrectUsageError
 from protean.fields.resolved import json_form
@@ -314,6 +315,45 @@ class TestValidatorEntry:
 
         entry = validator_entry(Bounded(3, strict=True), "field `Order.code`")
         assert entry["args"] == {"limit": 3}
+
+    def test_arguments_are_named_by_init_when_the_class_defines_new(self):
+        class Limited:
+            def __new__(cls, *args, **kwargs):
+                return super().__new__(cls)
+
+            def __init__(self, limit):
+                self.limit = limit
+
+            def __call__(self, value):
+                return value
+
+        entry = validator_entry(Limited(5), "field `Order.code`")
+        assert entry["args"] == {"limit": 5}
+
+    def test_arguments_are_named_by_init_when_a_metaclass_defines_call(self):
+        class Tracked(type):
+            def __call__(cls, *args, **kwargs):
+                return super().__call__(*args, **kwargs)
+
+        class Limited(metaclass=Tracked):
+            def __init__(self, limit):
+                self.limit = limit
+
+            def __call__(self, value):
+                return value
+
+        entry = validator_entry(Limited(5), "field `Order.code`")
+        assert entry["args"] == {"limit": 5}
+
+    def test_a_class_that_declares_its_signature_names_its_arguments(self):
+        class Limited(BaseModel):
+            limit: int
+
+            def __call__(self, value):
+                return value
+
+        entry = validator_entry(Limited(limit=5), "field `Order.code`")
+        assert entry["args"] == {"limit": 5}
 
     def test_an_object_whose_class_has_no_signature_records_no_args(self):
         class Lookup(dict):

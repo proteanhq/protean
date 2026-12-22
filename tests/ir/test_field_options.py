@@ -24,6 +24,7 @@ from protean.fields.validators import (
 from protean.ir import load_schema
 from protean.ir.source_hash import source_hash
 from protean.utils import fqn
+from protean.utils.reflection import declared_fields
 from tests.ir.support.source_hash import domain as hashed
 from tests.ir.support.source_hash import edited, plain
 
@@ -151,6 +152,19 @@ class Shelf(Aggregate):
     )
 
 
+class Slot(Entity):
+    sku: str
+
+
+class Tray(Entity):
+    sku: str
+
+
+class Rack(Aggregate):
+    zero_floor: list[Slot] = field(min_length=0)
+    defaulted: list[Tray] = field(default_factory=list)
+
+
 def _build(*aggregates, entities=()):
     domain = Domain(name="Field Options")
     try:
@@ -222,6 +236,12 @@ class TestOptionKeys:
             }
         ]
 
+    def test_a_child_list_records_a_declared_min_length_of_zero(self):
+        ir = _build(Rack, entities=[(Slot, Rack), (Tray, Rack)])
+        rack_fields = _aggregate(ir, Rack)["fields"]
+        assert rack_fields["zero_floor"]["min_length"] == 0
+        assert "min_length" not in rack_fields["defaulted"]
+
     def test_value_object_field_records_its_validators(self, fields):
         assert fields["address"]["validators"] == [
             {
@@ -256,6 +276,18 @@ class TestOptionKeys:
         assert fields["checked_old"]["validators"] == [
             {"name": f"{__name__}.check_sku", "hash": source_hash(check_sku)}
         ]
+
+    def test_a_descriptor_given_an_iterator_records_and_keeps_its_validators(self):
+        class Parcel(Aggregate):
+            sender = ValueObjectField(
+                Address, validators=(check for check in [check_address])
+            )
+
+        ir = _build(Parcel)
+        assert _aggregate(ir, Parcel)["fields"]["sender"]["validators"] == [
+            {"name": f"{__name__}.check_address", "hash": source_hash(check_address)}
+        ]
+        assert declared_fields(Parcel)["sender"].validators == [check_address]
 
     @pytest.mark.parametrize("name", ["placed_at", "old_status", "billing"])
     def test_an_old_form_descriptor_has_no_init_key(self, fields, name):
