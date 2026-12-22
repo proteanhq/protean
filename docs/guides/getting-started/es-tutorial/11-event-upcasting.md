@@ -101,12 +101,16 @@ If any validation fails, `domain.init()` raises an error immediately.
 - **Lazy migration**: Events are never rewritten, only transformed at
   read time.
 
-In event sourcing, upcasting takes the place of database migrations. No
-downtime, no data rewriting, no migration scripts.
+For a schema change like this one, upcasting takes the place of rewriting
+the stored events. The events stay as they were written, and the system keeps
+running. When an upcaster chain grows long enough that keeping it costs more
+than it saves, rewriting the stored events becomes the better choice.
+[ADR-0040](../../../adr/0040-schema-evolution-ladder.md) describes each
+option and when it applies.
 
 ## Full Source
 
-??? example "ch11.py, 288 lines"
+??? example "fidelis.py after chapter 11"
 
     ```python
     --8<-- "guides/getting-started/es-tutorial/ch11/domain.py:full"

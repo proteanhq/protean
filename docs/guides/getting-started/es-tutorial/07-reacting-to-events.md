@@ -60,35 +60,27 @@ the event.
 
 ```shell
 $ python fidelis.py
-[NOTIFICATION] Welcome Alice Johnson! Account ACC-001 is ready.
-Account opened: acc-001-uuid...
-[COMPLIANCE ALERT] Large deposit: $15,000.00 to account acc-001-uuid
-[NOTIFICATION] Large withdrawal alert: $6,000.00
-Final balance: $10,000.00
+=== Opening Account ===
+  [NOTIFICATION] Welcome, Alice Johnson! Your account ACC-001 is now active.
+
+=== Large Deposit ===
+  [COMPLIANCE] Large deposit alert: $15000.00 into account e748831b-ff18-4517-a247-3b2a8e4cc1f5
+
+=== Large Withdrawal ===
+  [NOTIFICATION] Large withdrawal alert: $6000.00 from account e748831b-ff18-4517-a247-3b2a8e4cc1f5
+
+Final balance: $9500.00
+
+All checks passed!
 ```
 
 ## Issuing Commands from Handlers
 
-Event handlers can also issue commands to trigger work in other
-aggregates. For example, a compliance handler could create an
-investigation:
-
-```python
-# fragment
-@handle(DepositMade)
-def on_large_deposit(self, event: DepositMade):
-    if event.amount >= 10_000:
-        current_domain.process(
-            CreateComplianceInvestigation(
-                account_id=event.account_id,
-                amount=event.amount,
-            )
-        )
-```
-
-This is how **cross-aggregate coordination** works without coupling. The
-Account aggregate knows nothing about the Compliance aggregate. The event
-handler bridges them.
+A handler can also send a command with `current_domain.process()` to start
+work in another aggregate. The handler connects the two aggregates, and the
+aggregate that raised the event knows nothing about the other one. In
+[Chapter 9](09-transferring-funds.md), a process manager uses this to move
+money between accounts.
 
 ## What We Built
 
@@ -96,8 +88,6 @@ handler bridges them.
 - **NotificationHandler**: Sends welcome messages and withdrawal alerts.
 - Event handlers that are **stateless** and **decoupled** from the
   aggregate.
-- The pattern for **issuing commands from handlers** for cross-aggregate
-  coordination.
 
 Our system now reacts to events. But everything still runs synchronously, a
 slow compliance check blocks the deposit response. In the next chapter, we will
@@ -105,7 +95,7 @@ switch to asynchronous processing with Redis and the Protean server.
 
 ## Full Source
 
-??? example "ch07.py, 270 lines"
+??? example "fidelis.py after chapter 7"
 
     ```python
     --8<-- "guides/getting-started/es-tutorial/ch07/domain.py:full"

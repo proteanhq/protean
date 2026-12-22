@@ -5,6 +5,7 @@ This file contains the domain elements and tests for the Fidelis
 banking ledger, demonstrating Protean's event-sourced testing DSL.
 """
 
+# --8<-- [start:imports]
 import pytest
 
 from protean import (
@@ -20,12 +21,10 @@ from protean import (
 from protean.exceptions import ValidationError
 from protean.fields import Float, Identifier, String
 from protean.integrations.pytest import DomainFixture
-
-# --8<-- [start:given_import]
 from protean.testing import given
-
-# --8<-- [end:given_import]
 from protean.utils.globals import current_domain
+
+# --8<-- [end:imports]
 
 domain = Domain(name="fidelis")
 
@@ -184,9 +183,6 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 
 # --8<-- [end:domain_elements]
 # --8<-- [start:conftest]
-# conftest.py
-
-
 @pytest.fixture(scope="session")
 def fidelis_fixture():
     fixture = DomainFixture(domain)

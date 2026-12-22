@@ -153,7 +153,7 @@ aggregate.
 
 ## Full Source
 
-??? example "ch01.py, 81 lines"
+??? example "fidelis.py after chapter 1"
 
     ```python
     --8<-- "guides/getting-started/es-tutorial/ch01/domain.py:full"

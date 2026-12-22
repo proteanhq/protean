@@ -1,23 +1,23 @@
 # Chapter 4: Business Rules That Never Break
 
-A tester discovers a problem: withdraw $200 from an account with $100
-and the withdrawal succeeds, because the validation in `withdraw()` checks the balance
-*before* the `@apply` handler runs. What if the validation and the state mutation
-disagree?
+Chapter 2's `withdraw()` rejects a $200 withdrawal from an account with
+$100, because it checks the balance before it raises the event. That check
+lives in one method. The next method that lowers the balance, such as a fee
+or an account closure, has to repeat it, and a method that leaves it out lets
+the account go negative.
 
 Now we add **invariants**, rules that are checked *after* every state mutation,
-guaranteeing the aggregate is **always valid** regardless of how it got there.
+so the aggregate stays valid whichever method changed it.
 
 ## The Problem with Method-Level Validation
 
-In Chapter 2, our `withdraw()` method checked `if amount > self.balance`.
-This works for the simple case, but it has a subtle issue: the check
-happens before `raise_()` calls the `@apply` handler. If any future
-code path changes the balance between the check and the event, the
-validation could be bypassed.
+In Chapter 2, our `withdraw()` method checked `if amount > self.balance`
+before it called `raise_()`. The check protects `withdraw()` only. Every
+other method that changes the balance needs its own copy of the check.
 
-Invariants solve this by validating the aggregate's state **after**
-the `@apply` handler has already mutated it.
+Invariants check the aggregate's state **after** the `@apply` handler has
+changed it, whichever method raised the event. In this chapter,
+`withdraw()` drops its balance check, and an invariant takes its place.
 
 ## Post-Invariants
 
@@ -81,7 +81,7 @@ Run it:
 
 ```shell
 $ python fidelis.py
-Account opened: acc-001-uuid...
+Account opened: fb1e571b-165e-43de-bec8-c1fb5d9961eb
 Overdraft rejected: {'balance': ['Insufficient funds: balance cannot be negative']}
 Close rejected: {'status': ['Cannot close account with non-zero balance']}
 
@@ -90,6 +90,9 @@ Balance: $0.00
 
 All checks passed!
 ```
+
+Protean also logs each rejected command to standard error, as a warning and
+an error with a traceback. The block above shows only what the script prints.
 
 The overdraft attempt was caught by `balance_must_not_be_negative`, the `@apply` handler reduced the balance to
 -$100, the invariant detected the violation, and Protean rejected the event.
@@ -107,8 +110,11 @@ Invariants have important advantages over method-level checks:
 | Run before the event | Run after the `@apply` handler |
 | Check preconditions | Validate postconditions |
 | Can be bypassed by new code paths | Always enforced, every time |
-| Do not run during replay | Also enforced during replay |
 | Must be duplicated across methods | Defined once, applied everywhere |
+
+Neither kind of check runs during replay. When Protean rebuilds an aggregate
+from its stored events, it runs only the `@apply` handlers and skips
+invariants, because each stored event passed them when it was raised.
 
 !!! tip "Always Valid"
     Post-invariants guarantee that the aggregate is in a valid state
@@ -132,7 +138,7 @@ testing DSL.
 
 ## Full Source
 
-??? example "ch04.py, 246 lines"
+??? example "fidelis.py after chapter 4"
 
     ```python
     --8<-- "guides/getting-started/es-tutorial/ch04/domain.py:full"
