@@ -68,4 +68,4 @@ pathway page is a curated reading list for the architecture you choose.
 | Process Managers     |     |  ✓   |  ✓             |
 | `@apply` decorator   |     |      |  ✓             |
 
-✓ = the path uses this element. An empty cell means the path does not use it.
+✓ = the pathway's reading order covers this element. An empty cell means that pathway does not cover it, and you can still add the element to a domain on that path.

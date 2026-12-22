@@ -87,13 +87,18 @@ aggregate. These elements are specific to event sourcing:
 | Event Sourced Aggregates | Aggregates with `event_sourced=True` that derive state from events |
 | `@apply` decorator | Methods that define how each event type mutates aggregate state, called automatically by `raise_()` and during replay |
 | Event Sourced Repository | Persists events and reconstructs aggregates from event streams |
-| Fact Events | Auto-generated snapshot events capturing full aggregate state |
-| [Event Store adapter](../../reference/adapters/eventstore/index.md) | Infrastructure for storing and retrieving events (e.g., Message DB) |
+
+An event-sourced aggregate stores its events through an [Event Store
+adapter](../../reference/adapters/eventstore/index.md), such as Message DB.
+The event store also carries commands and events on every path, and fact
+events, which capture the full aggregate state after each change, are
+available on state-stored aggregates too.
 
 ## Guided Reading Order
 
-Read steps 1 to 6 of the [CQRS pathway](./cqrs.md) first if you have not,
-then these guides:
+Read steps 1 to 3 of the [CQRS pathway](./cqrs.md), which cover the domain
+model, first if you have not. Steps 4 and 5 there cover commands and command
+handlers, if requests reach your aggregates that way. Then read these guides:
 
 ### Understand the foundations
 
