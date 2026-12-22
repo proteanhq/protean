@@ -364,8 +364,9 @@ entries list only portable indexes.
 A database model whose stored names differ from the defaults carries a
 `stored_names` map. Each key is a domain name, such as `name` or
 `address__street`, and each value is the stored name. The map holds only the
-entries that a rename or a `referenced_as` changes, sorted by key, such as
-`{"name": "full_name"}`. The key is absent when no stored name differs.
+entries that a rename, a `referenced_as` or a `via` changes, sorted by key,
+such as `{"name": "full_name"}`. The key is absent when no stored name
+differs.
 
 ### Method Edges
 

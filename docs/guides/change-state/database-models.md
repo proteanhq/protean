@@ -137,9 +137,10 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
   stores no attribute of its own name: a `HasMany`, `HasOne` or `Reference`
   field, or a value object field. Rename the attribute the field stores, such
   as `order_id` or `shipping_address_city`.
-- Registration raises `IncorrectUsageError` when a rename takes the name the
-  adapter stores `_version` under: `_version` on SQLAlchemy and memory,
-  `entity_version` on Elasticsearch.
+- Registration raises `IncorrectUsageError` when a model for an aggregate
+  renames an attribute to the name the adapter stores `_version` under:
+  `_version` on SQLAlchemy and memory, `entity_version` on Elasticsearch. An
+  entity or a projection stores no `_version`, so the check skips its model.
 - Registration raises `IncorrectUsageError` when a SQLAlchemy model declares a
   string, such as `name = "full_name"`. Use `sa.Column("full_name")`.
 - Registration raises `IncorrectUsageError` when a model inherits a rename

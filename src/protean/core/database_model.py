@@ -133,10 +133,12 @@ class BaseDatabaseModel(Element, OptionsMixin):
     def stored_names(cls) -> dict[str, str]:
         """Return the stored name of each attribute the model stores, keyed by domain name.
 
-        A field is keyed by its name, a link by its link attribute, such as
-        ``order_id``, and a value object's attribute by
-        ``<field>__<attribute>``. A ``Reference`` with ``referenced_as`` is
-        keyed by ``<field>_<linked attribute>``. ``_version`` has no entry.
+        A field is keyed by its name, a ``Reference`` link by
+        ``<field>_<linked attribute>``, such as ``order_id``, and a value
+        object's attribute by ``<field>__<attribute>``. A link keeps that key
+        when ``referenced_as``, or ``via`` on the parent's field, names it
+        otherwise. A second link to the same parent, which another field of
+        the parent reads, is keyed by its own name. ``_version`` has no entry.
         Each value is the rename the model declares in its adapter's form,
         else the field's ``referenced_as``, else the attribute name. The
         method opens no connection.
