@@ -454,14 +454,21 @@ def _pages() -> list[Path]:
     return pages
 
 
+TOP_LEVEL_KEYS = {"snapshot_threshold", "event_processing", "command_processing"}
+
+
+def _tables(config: dict) -> Iterator[dict]:
+    for value in config.values():
+        if isinstance(value, dict):
+            yield value
+            yield from _tables(value)
+
+
 @pytest.mark.parametrize("page", _pages(), ids=lambda page: page.stem)
 def test_toml_blocks_parse_and_keep_top_level_keys_at_the_top(page):
     for block in _toml_blocks(page):
-        config = tomllib.loads(block)
-        for table in config.values():
-            if isinstance(table, dict):
-                assert "snapshot_threshold" not in table
-                assert "event_processing" not in table
+        for table in _tables(tomllib.loads(block)):
+            assert not TOP_LEVEL_KEYS & table.keys()
 
 
 def test_production_configuration_sets_each_key_where_protean_reads_it():
