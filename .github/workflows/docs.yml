@@ -237,7 +237,8 @@ jobs:
           python3 scripts/docs_versions.py replaced "$RUNNER_TEMP/jobs.json" >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/report-ci-failure
-        if: steps.replaced.outputs.replaced != 'true'
+        # `!cancelled()` keeps the report when the check above fails.
+        if: ${{ !cancelled() && steps.replaced.outputs.replaced != 'true' }}
         with:
           run-name: Docs on ${{ github.ref_name }}
           sha: ${{ needs.publish.outputs.sha }}
