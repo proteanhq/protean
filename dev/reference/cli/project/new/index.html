@@ -6860,7 +6860,30 @@ event ItemCreated:
     field item_id: string
     field name: string(max_length=100)
     field quantity: integer
+
+projection ItemSummary:
+    field item_id: string(key)
+    field name: string(max_length=100)
+
+projector ItemSummaryProjector:
+    for ItemSummary
+    consumes ItemCreated
 </code></pre></div>
+<p>Each <code>field</code> line takes one of six types: <code>string</code>, <code>integer</code>, <code>float</code>,
+<code>boolean</code>, <code>date</code> and <code>datetime</code>. Two constraints go in parentheses after the
+type:</p>
+<ul>
+<li><strong><code>max_length=N</code>:</strong> bounds a <code>string</code> field at <code>N</code> characters.</li>
+<li><strong><code>key</code>:</strong> marks the projection's identity field. It is valid only on a
+  <code>string</code> field of a projection.</li>
+</ul>
+<p>A field can carry both constraints, as in <code>string(key, max_length=36)</code>.</p>
+<p>The event carries the aggregate's id in a <code>string</code> field named after the
+aggregate, here <code>item_id</code>. The projection's <code>key</code> field has the same name. A
+<code>max_length</code> on the event's <code>item_id</code> or on the projection's key must be 36 or
+more, because the id is a UUID string.
+The <code>projection</code> and <code>projector</code> blocks are optional, and a model has both or
+neither.</p>
 <p>Then point <code>protean new</code> at it:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>new<span class="w"> </span>inventory<span class="w"> </span>--from-model<span class="w"> </span>model.txt
 </code></pre></div>
@@ -6881,7 +6904,9 @@ a different name.</p>
 (<code>uv sync</code>, git init, pre-commit). It composes create, generate, apply, and
 verify only. See
 <a href="../../../../adr/0041-textual-event-model-grammar-over-ir/">ADR-0041</a> for the
-model grammar.</p>
+design of the model grammar, and
+<a href="../../../../adr/0050-annotation-states-the-type-field-states-the-rules/">ADR-0050</a>
+for the removal of the <code>text</code> and <code>identifier</code> types.</p>
 
 
 

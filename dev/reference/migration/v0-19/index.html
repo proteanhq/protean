@@ -7848,6 +7848,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td><code>protean upgrade &lt;path&gt;</code> rewrites a field function in a class body as an annotation, with <code>field()</code> where needed, and reports <code>OLD_FIELD_FUNCTION</code> for each.</td>
 <td>Review the <code>FIELD_LENGTH_LIMIT_DROPPED</code>, <code>FIELD_REFUSES_EMPTY</code> and <code>FIELD_HOLDS_ENUM_MEMBER</code> findings after a rewrite. Add <code>field(max_length=...)</code> to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.</td>
 </tr>
+<tr>
+<td><strong id="protean-new-from-model-drops-the-text-and-identifier-types"><code>protean new --from-model</code> drops the <code>text</code> and <code>identifier</code> types</strong></td>
+<td>A model file that declares a field as <code>text</code> or <code>identifier</code> makes <code>protean new --from-model</code> fail with an error that names the replacement. In <code>protean.scaffold</code>, <code>emit_model</code> raises <code>ModelEmitError</code> on an IR field of kind <code>text</code> or <code>identifier</code>, and <code>generate_slice_plan</code> raises <code>SliceGeneratorError</code> on a field of type <code>Text</code> or <code>Identifier</code>.</td>
+<td>Write <code>string</code> in place of <code>text</code> and <code>identifier</code>. Write <code>string(key)</code> for the key field of a projection (<a href="../../cli/project/new/#building-from-a-model">Building from a model</a>).</td>
+</tr>
 </tbody>
 </table>
 <h3 id="domain-model">Domain model</h3>
