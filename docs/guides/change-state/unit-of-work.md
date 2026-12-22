@@ -300,12 +300,16 @@ When an exception is raised inside a UoW block:
   that were gathered but not yet committed are discarded. The identity map
   and message queue are cleared.
 
-- **Saved objects**: After a rollback, the saved aggregate and its child
-  entities return to their state before the save, so the same object can be
-  added again. The save's fact event is removed from the aggregate. This holds
-  on a provider with transactions or simulated transactions. On a provider
-  without them, the write has already landed, and the objects keep the state
-  the save gave them.
+- **Saved objects**: On a provider with transactions or simulated
+  transactions, a rollback puts back what each save in the block changed on
+  the aggregate and its child entities. Their new, changed and destroyed flags
+  and their pending child changes go back to the values from before the first
+  save. The aggregate loses the save's fact event. A `repo.add()` of the same
+  object then writes every change again. Field values the save wrote stay on
+  the objects: the `auto_now`, `auto_now_add` and `timestamp(on="save")`
+  stamps, the enricher writes and an `Auto(increment=True)` key the store
+  generated. On a provider without transactions, the write is already stored,
+  and the objects keep the state the save gave them.
 
 ```python
 --8<-- "guides/change-state/unit-of-work/002/domain.py:rollback"

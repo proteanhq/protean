@@ -73,23 +73,38 @@ def _merge_has_many(older: HasManyChanges, newer: HasManyChanges) -> HasManyChan
     """Return one tracker that holds the changes of ``older`` and then ``newer``.
 
     Each child entity must carry the flags it had before ``older`` was saved.
-    A child that ``older`` added and ``newer`` removed is then new again, so
-    the result neither adds nor deletes it.
+    The result keys each child by its identity now, because a tracker keys a
+    new ``Auto(increment=True)`` child by ``None`` and the save fills its key.
+    A child that ``older`` added and ``newer`` removed leaves ``added``, unless
+    ``newer`` added it again. It leaves ``removed`` unless it is persisted,
+    such as a stored child moved from another field.
     """
+    older_added, newer_added = _by_identity(older.added), _by_identity(newer.added)
+    newer_removed = _by_identity(newer.removed)
+
     merged = HasManyChanges()
-    merged.added = {**older.added, **newer.added}
-    merged.removed = {**older.removed, **newer.removed}
+    merged.added = {**older_added, **newer_added}
+    merged.removed = {**_by_identity(older.removed), **newer_removed}
+    # An added or removed child is written from ``added`` or ``removed``, so
+    # an update of it would write the row twice or update a deleted row.
     merged.updated = {
         identity: item
-        for identity, item in {**older.updated, **newer.updated}.items()
-        if identity not in newer.removed and identity not in merged.added
+        for identity, item in {
+            **_by_identity(older.updated),
+            **_by_identity(newer.updated),
+        }.items()
+        if identity not in newer_removed and identity not in merged.added
     }
-    for identity in newer.removed.keys() & older.added.keys():
-        if identity not in newer.added:
+    for identity in newer_removed.keys() & older_added.keys():
+        if identity not in newer_added:
             del merged.added[identity]
         if not merged.removed[identity].state_.is_persisted:
             del merged.removed[identity]
     return merged
+
+
+def _by_identity(children: dict[Any, Any]) -> dict[Any, Any]:
+    return {_identity(child): child for child in children.values()}
 
 
 def _merge_has_one(
@@ -98,8 +113,9 @@ def _merge_has_one(
     """Return one tracker that holds the change of ``older`` and then ``newer``.
 
     ``value`` is the child the field holds now. Each child must carry the
-    flags it had before ``older`` was saved, so the stored child is the first
-    old value that is still persisted.
+    flags it had before ``older`` was saved. The stored child is the first
+    replaced child, of ``older`` and then ``newer``, that is persisted. An
+    update in place records no replaced child.
     """
     if newer.change is None:
         return older.copy()

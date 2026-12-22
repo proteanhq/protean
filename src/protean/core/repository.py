@@ -435,9 +435,10 @@ def _save_root(repo: BaseRepository, item: Any) -> bool:
         and (item.state_.is_changed or repo._has_changed_child(item))
     ):
         repo._dao.save(item)
-        if _raise_fact_event(item):
+        fact_event = _raise_fact_event(item)
+        if fact_event is not None:
             current_uow._state_undo.record_fact_event(
-                repo._provider.name, item, item._events[-1]
+                repo._provider.name, item, fact_event
             )
         return True
 
@@ -452,13 +453,13 @@ def _save_root(repo: BaseRepository, item: Any) -> bool:
     return False
 
 
-def _raise_fact_event(item: Any) -> bool:
+def _raise_fact_event(item: Any) -> Any:
     """Raise the fact event of ``item`` when it is an aggregate that signed up for one.
 
-    Returns whether it raised one.
+    Returns the event raised, or ``None``.
     """
     if not (item.element_type == DomainObjects.AGGREGATE and item.meta_.fact_events):
-        return False
+        return None
 
     payload = item.to_dict()
 
@@ -467,7 +468,8 @@ def _raise_fact_event(item: Any) -> bool:
 
     fact_event = item._fact_event_cls._rebuild_from_values(**payload)
     item.raise_(fact_event)
-    return True
+    # ``raise_`` stores an enriched copy of the event.
+    return item._events[-1]
 
 
 def _direct_children(entity: Any) -> Iterator[Any]:

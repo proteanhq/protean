@@ -16,9 +16,9 @@ The write operations keep these guarantees:
   While a Unit of Work is active, a saved or created aggregate enters its
   identity map as saved, unless the write runs through that standalone `DAO`.
   A pending ``Auto(increment=True)`` key is flushed and copied back onto the
-  entity before the save returns. A rollback puts back the new, changed and
-  destroyed flags that a ``save`` or ``delete`` set, when the provider undoes
-  the write.
+  entity before the save returns. When the provider undoes the write, a
+  rollback puts back the new, changed and destroyed flags the write set. The
+  copied key stays on the entity.
 - Pre-persist hooks. The save stamps ``auto_now``, ``auto_now_add`` and
   ``timestamp(on="save")`` fields first, then runs the domain's aggregate
   enrichers. The enrichers skip the framework's internal aggregates.
@@ -273,6 +273,7 @@ def create(dao: DAO, /, *args: Any, **kwargs: Any) -> BaseEntity:
     try:
         entity_obj = dao.entity_cls(*args, **kwargs)
 
+        _record_state(dao, entity_obj)
         _write_insert(dao, entity_obj, if_absent=False)
 
         entity_obj.state_.mark_saved()
@@ -348,7 +349,6 @@ def apply_pre_persist_hooks(dao: DAO, entity_obj: Any) -> None:
 
 def save(dao: DAO, entity_obj: Any, *, apply_hooks: bool = True) -> Any:
     """Persist ``entity_obj`` as `DAO.save` states."""
-    _record_state(dao, entity_obj)
     return _save(dao, entity_obj, apply_hooks=apply_hooks, if_absent=False)
 
 
@@ -373,6 +373,7 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
     # Reject before the version advances and before any hook writes.
     _reject_save_inside_atomic_change(entity_obj)
     logger.debug(f"Saving `{dao.entity_cls.__name__}` object")
+    _record_state(dao, entity_obj)
 
     expected_version: int | None = None
     if entity_obj.element_type == DomainObjects.AGGREGATE:
@@ -568,6 +569,7 @@ def _insert_all(dao: DAO, aggregates: Sequence[Any]) -> bool:
     # gets back the version it had before the call.
     versions = [aggregate._version for aggregate in aggregates]
     for aggregate in aggregates:
+        _record_state(dao, aggregate)
         _validate_and_update_version(aggregate)
     try:
         models = _write_all(dao, aggregates)

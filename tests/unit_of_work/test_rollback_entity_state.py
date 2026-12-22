@@ -7,7 +7,8 @@ import pytest
 from protean import Aggregate, Entity
 from protean.adapters.database.memory import MemorySession
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import HasMany, HasOne, String
+from protean.exceptions import TransactionError
+from protean.fields import Auto, HasMany, HasOne, String
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import current_domain
 
@@ -37,6 +38,23 @@ class Ticket(Aggregate, fact_events=True):
     title: String(default="t")
 
 
+class Cart(Aggregate):
+    items = HasMany(f"{_MODULE}.Item")
+
+
+class Item(Entity, part_of=Cart):
+    no = Auto(increment=True, identifier=True)
+    name: String(default="i")
+
+
+class Tally(Aggregate):
+    name: String(default="t")
+
+
+class Counter(Aggregate, database="secondary"):
+    name: String(default="c")
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
@@ -44,6 +62,9 @@ def register_elements(test_domain):
     test_domain.register(Part)
     test_domain.register(Note)
     test_domain.register(Ticket)
+    test_domain.register(Cart)
+    test_domain.register(Item)
+    test_domain.register(Tally)
     test_domain.init(traverse=False)
 
 
@@ -284,19 +305,113 @@ class TestRetryAfterRollback:
 
     def test_second_save_keeps_the_flags_from_before_the_first(self):
         order = _stored_order()
-        line_b = _line(order, "b")
-        line_b.name = "b2"
-        assert _flags(line_b) == (False, True, False)
+        line_c = Line(name="c")
 
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            order.add_lines(line_c)
             _add(order)
-            line_b.name = "b3"
+            line_c.name = "c2"
             _add(order)
             raise RuntimeError("abort")
 
-        assert _flags(line_b) == (False, True, False)
+        assert _flags(line_c) == (True, False, False)
         _add(order)
-        assert _stored_names(Line) == {"a", "b3"}
+        assert _stored_names(Line) == {"a", "b", "c2"}
+
+    def test_stored_line_updated_then_removed_is_deleted(self):
+        order = _stored_order()
+        line_b = _line(order, "b")
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            line_b.name = "b2"
+            order.add_lines(line_b)
+            _add(order)
+            order.remove_lines(line_b)
+            raise RuntimeError("abort")
+
+        _add(order)
+
+        assert _stored_names(Line) == {"a"}
+
+    def test_added_line_updated_after_the_save_is_stored_once(self):
+        order = _stored_order()
+        line_c = Line(name="c")
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            order.add_lines(line_c)
+            _add(order)
+            line_c.name = "c2"
+            order.add_lines(line_c)
+            assert line_c.id in order._temp_cache["lines"].updated
+            raise RuntimeError("abort")
+
+        _add(order)
+
+        assert sorted(line.name for line in _stored(Line)) == ["a", "b", "c2"]
+
+
+class TestAutoIncrementChild:
+    """A tracker keys a new ``Auto(increment=True)`` child by ``None``, and the save fills its key."""
+
+    def _stored_cart(self):
+        cart = Cart()
+        current_domain.repository_for(Cart).add(cart)
+        return current_domain.repository_for(Cart).get(cart.id)
+
+    def test_item_added_and_removed_between_two_saves_is_never_stored(self):
+        cart = self._stored_cart()
+        item = Item(name="i1")
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            cart.add_items(item)
+            _add(cart)
+            cart.remove_items(item)
+            _add(cart)
+            raise RuntimeError("abort")
+
+        _add(cart)
+
+        assert _stored(Item) == []
+
+    def test_item_updated_by_a_second_save_is_stored_once(self):
+        cart = self._stored_cart()
+        item = Item(name="i1")
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            cart.add_items(item)
+            _add(cart)
+            item.name = "i2"
+            cart.add_items(item)
+            _add(cart)
+            raise RuntimeError("abort")
+
+        _add(cart)
+
+        assert [stored.name for stored in _stored(Item)] == ["i2"]
+
+
+class TestOtherWrites:
+    def test_created_object_is_new_again_and_stored_on_retry(self):
+        dao = current_domain.repository_for(Tally)._dao
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            tally = dao.create(name="created")
+            raise RuntimeError("abort")
+
+        assert tally.state_.is_new
+        _add(tally)
+        assert [stored.name for stored in _stored(Tally)] == ["created"]
+
+    def test_object_saved_if_absent_is_new_again_and_stored_on_retry(self):
+        tally = Tally(name="claimed")
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            assert current_domain.repository_for(Tally)._dao.save_if_absent(tally)
+            raise RuntimeError("abort")
+
+        assert tally.state_.is_new
+        _add(tally)
+        assert [stored.name for stored in _stored(Tally)] == ["claimed"]
 
 
 class TestNoteMerge:
@@ -468,6 +583,36 @@ class TestNoRestore:
         assert len(ticket._events) == 1
         assert ticket.state_.is_persisted
 
+    def test_provider_that_committed_before_a_later_failure_keeps_the_saved_state(
+        self, test_domain
+    ):
+        test_domain.config["databases"]["secondary"] = {"provider": "memory"}
+        test_domain._initialize()
+        test_domain.register(Counter)
+        test_domain.init(traverse=False)
+        tally, counter = Tally(), Counter()
+        original_commit = MemorySession.commit
+
+        def fail_on_secondary(session):
+            if session._provider.name == "secondary":
+                raise RuntimeError("secondary down")
+            original_commit(session)
+
+        with (
+            patch.object(MemorySession, "commit", autospec=True) as commit,
+            pytest.raises(TransactionError, match="secondary down"),
+            UnitOfWork(),
+        ):
+            commit.side_effect = fail_on_secondary
+            _add(tally)
+            test_domain.repository_for(Counter).add(counter)
+
+        # The default provider committed before the secondary failed.
+        assert tally.state_.is_persisted
+        assert counter.state_.is_new
+        _add(tally)
+        assert len(_stored(Tally)) == 1
+
     def test_nested_rollback_leaves_the_restore_to_the_outermost(self):
         order = _stored_order()
         _remove_line_a(order)
@@ -517,3 +662,15 @@ class TestRetryAfterRollbackOnDatabase:
 
         assert [stored.name for stored in _stored(Order)] == ["fresh"]
         assert _stored_names(Line) == {"a", "b"}
+
+    def test_objects_saved_in_one_batch_are_new_again_and_stored_on_retry(self):
+        tallies = [Tally(name="t1"), Tally(name="t2")]
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            current_domain.repository_for(Tally)._dao._save_all_if_absent(tallies)
+            raise RuntimeError("abort")
+
+        assert [tally.state_.is_new for tally in tallies] == [True, True]
+        for tally in tallies:
+            _add(tally)
+        assert _stored_names(Tally) == {"t1", "t2"}

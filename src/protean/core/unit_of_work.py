@@ -125,7 +125,7 @@ class _StateUndo:
         self._fact_events.append((provider_name, aggregate, event))
 
     def drop(self, provider_name: str) -> None:
-        """Forget the records of ``provider_name``, whose writes are now durable."""
+        """Forget the records of ``provider_name``, whose writes are committed."""
         self._flags = {
             key: record
             for key, record in self._flags.items()
@@ -145,11 +145,10 @@ class _StateUndo:
 
         The flags go back first, because merging a tracker reads them.
         """
-        for provider_name, entity, (new, changed, destroyed) in self._flags.values():
+        for provider_name, entity, flags in self._flags.values():
             if undone(provider_name):
-                entity.state_._new = new
-                entity.state_._changed = changed
-                entity.state_._destroyed = destroyed
+                state = entity.state_
+                state._new, state._changed, state._destroyed = flags
 
         for (_, field_name), (provider_name, entity, copies) in self._trackers.items():
             if undone(provider_name):
@@ -303,8 +302,8 @@ class UnitOfWork:
         self._dropped_rows: set[tuple[str, Any]] = set()
 
         # The entity flags, change trackers and fact events that the saves in
-        # this transaction changed. A rollback puts them back, so the same
-        # objects can be saved again.
+        # this transaction changed. On a provider that undoes the writes, a
+        # rollback puts them back, so the same objects can be saved again.
         self._state_undo = _StateUndo()
 
     @property
