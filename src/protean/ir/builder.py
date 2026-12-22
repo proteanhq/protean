@@ -651,22 +651,26 @@ def _holds_container(field_obj: ResolvedField) -> bool:
     return (typing.get_origin(base) or base) in (list, dict)
 
 
-def _state_change(
-    fact: AttributeFact | CallFact,
-    receiver: str,
-    stored: set[str],
-    helpers: dict[str, str],
-) -> tuple[str, str] | None:
-    """Return ``(field, action)`` when ``fact`` changes a field on ``receiver``."""
-    if isinstance(fact, AttributeFact):
+def _field_writes(
+    facts: tuple[AttributeFact, ...], receiver: str, stored: set[str]
+) -> Iterator[tuple[int, int, str, str]]:
+    """Yield ``(line, col, field, action)`` for each write or ``del`` of ``receiver.<field>`` for a field in ``stored``."""
+    for fact in facts:
         if fact.is_write and fact.receiver == receiver and fact.name in stored:
             verb = "deletes" if fact.is_delete else "changes"
-            return fact.name, f"{verb} field `{fact.name}`"
-        return None
-    name = helpers.get(fact.method or "")
-    if name is None or fact.receiver != receiver:
-        return None
-    return name, f"calls `{fact.method}`, which changes field `{name}`"
+            action = f"{verb} field `{fact.name}`"
+            yield fact.location.line, fact.location.col, fact.name, action
+
+
+def _helper_calls(
+    facts: tuple[CallFact, ...], receiver: str, helpers: dict[str, str]
+) -> Iterator[tuple[int, int, str, str]]:
+    """Yield ``(line, col, field, action)`` for each call of ``receiver.<helper>`` for a helper in ``helpers``."""
+    for fact in facts:
+        name = helpers.get(fact.method or "")
+        if name is not None and fact.receiver == receiver:
+            action = f"calls `{fact.method}`, which changes field `{name}`"
+            yield fact.location.line, fact.location.col, name, action
 
 
 def _in_place_changes(
@@ -684,9 +688,10 @@ def _in_place_changes(
         change = _in_place_change(child)
         if change is None:
             continue
-        name = _container_field(change[0], receiver, containers)
+        value, line, col, action = change
+        name = _container_field(value, receiver, containers)
         if name is not None:
-            yield change[1], change[2], name, f"{change[3]} `{name}`"
+            yield line, col, name, f"{action} `{name}`"
 
 
 def _in_place_change(node: ast.AST) -> tuple[ast.expr, int, int, str] | None:
@@ -740,14 +745,13 @@ def _state_changes(
     """
     if receiver in _rebound_names(node):
         return {}
-    found: list[tuple[int, int, str, str]] = []
-    written: list[AttributeFact | CallFact] = [*facts.attributes, *facts.calls]
-    for fact in written:
-        change = _state_change(fact, receiver, names.stored, names.helpers)
-        if change is not None:
-            found.append((fact.location.line, fact.location.col, *change))
-    found.extend(_in_place_changes(node, receiver, names.containers))
-    found.sort()
+    found = sorted(
+        [
+            *_field_writes(facts.attributes, receiver, names.stored),
+            *_helper_calls(facts.calls, receiver, names.helpers),
+            *_in_place_changes(node, receiver, names.containers),
+        ]
+    )
     changes: dict[str, tuple[str, int]] = {}
     for line, _col, field_name, action in found:
         changes.setdefault(field_name, (action, line))

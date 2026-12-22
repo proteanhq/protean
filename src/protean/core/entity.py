@@ -148,9 +148,10 @@ _init_context: threading.local = threading.local()
 # The aggregate whose ``@apply`` handler is running, and ``None`` outside every
 # handler. ``BaseAggregate._apply_handler`` sets it on the live path and in
 # replay. While it is set, ``refuse_frozen_assignment`` and
-# ``refuse_event_sourced_assignment`` let a write through on that aggregate and on the entities attached to it. It also lets one through on
-# an unattached entity of the aggregate's cluster, which covers a child the
-# handler has built and not yet added.
+# ``refuse_event_sourced_assignment`` let a write through on that aggregate and
+# on the entities attached to it. They also let one through on an unattached
+# entity of the aggregate's cluster, which covers a child the handler has built
+# and not yet added.
 applying_aggregate: ContextVar[Any | None] = ContextVar(
     "applying_aggregate", default=None
 )
@@ -1224,14 +1225,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
     @override
     def __delattr__(self, name: str) -> None:
-        if getattr(self, "_initialized", False):
+        if getattr(self, "_initialized", False) and _is_field_name(self, name):
+            refuse_event_sourced_assignment(self, name)
             if name in type(self).model_fields:
-                refuse_event_sourced_assignment(self, name)
                 refuse_frozen_assignment(self, name)
-            elif self._get_class_descriptor(
-                type(self), name
-            ) is not None or _is_shadow_field_write(self, name):
-                refuse_event_sourced_assignment(self, name)
         super().__delattr__(name)
 
     def _set_root_and_owner(self, root: Any, owner: Any) -> None:
@@ -1442,11 +1439,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         # Pydantic writes ``update`` into the copy's ``__dict__``, past
         # ``__setattr__`` and its checks.
         for name in update or ():
-            if (
-                name in type(self).model_fields
-                or self._get_class_descriptor(type(self), name) is not None
-                or _is_shadow_field_write(self, name)
-            ):
+            if _is_field_name(self, name):
                 refuse_event_sourced_assignment(self, name)
         copied = super().model_copy(update=update, deep=deep)
         bind_fields(copied)
@@ -2099,6 +2092,15 @@ def _set_descriptor_field(
     entity._state.mark_changed()
 
 
+def _is_field_name(entity: BaseEntity, name: str) -> bool:
+    """Return whether ``name`` is a model field, a descriptor field or a shadow field of ``entity``."""
+    return (
+        name in type(entity).model_fields
+        or entity._get_class_descriptor(type(entity), name) is not None
+        or _is_shadow_field_write(entity, name)
+    )
+
+
 def _is_shadow_field_write(entity: BaseEntity, name: str) -> bool:
     """Return ``True`` when ``name`` is a shadow field set in ``model_post_init``.
 
@@ -2329,8 +2331,9 @@ def refuse_event_sourced_assignment(element: BaseEntity, field_name: str) -> Non
 
     The rule covers an event-sourced aggregate and its entities. A write passes
     inside an ``@apply`` handler of the aggregate that holds the element, and
-    when an association writes the field as the element's link to its parent. Callers pass a built element and run it before any other
-    check, so the field keeps its value.
+    when an association writes the field as the element's link to its parent.
+    Callers pass a built element and run it before any other check, so the
+    field keeps its value.
     """
     if is_linking_child(element, field_name):
         return
