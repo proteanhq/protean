@@ -139,12 +139,21 @@ def _checked_jitter(value: Any) -> bool:
     return value
 
 
+def _is_finite(value: float) -> bool:
+    # ``math.isfinite`` converts an int to a float and raises
+    # ``OverflowError`` for an int too large for a float.
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def _checked_retry_number(key: str, value: Any) -> float:
     low, high = _RETRY_NUMBER_RANGES[key]
     if (
         isinstance(value, bool)
         or not isinstance(value, (int, float))
-        or not math.isfinite(value)
+        or not _is_finite(value)
         or not low <= value <= high
     ):
         limits = f"of at least {low}" if high == math.inf else f"from {low} to {high}"

@@ -221,7 +221,9 @@ class TestFromConfig:
             "jitter_factor",
         ],
     )
-    @pytest.mark.parametrize("value", ["60", -1, True, None, math.nan, math.inf])
+    @pytest.mark.parametrize(
+        "value", ["60", -1, True, None, math.nan, math.inf, 10**1000]
+    )
     def test_rejects_a_number_key_with_a_bad_value(self, key, value):
         with pytest.raises(ConfigurationError, match=f"outbox.retry.{key} must"):
             RetryPolicy.from_config({key: value})
