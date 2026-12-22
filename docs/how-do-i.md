@@ -8,10 +8,12 @@ need by what you're trying to accomplish.
 | I want to...                                    | Guide |
 |-------------------------------------------------|-------|
 | Decide whether Protean is a good fit for my system | [Applicability Charter](./reference/applicability.md) |
+| Install Protean and its extras                  | [Installation](./guides/getting-started/installation.md) |
 | Compare Protean with FastAPI, `eventsourcing`, Axon or Marten | [Comparisons](./concepts/comparisons.md) |
 | See Protean working in under 20 lines           | [Hello, Protean!](./guides/getting-started/hello.md) |
 | Build a full domain in 5 minutes                | [Quickstart](./guides/getting-started/quickstart.md) |
 | Follow a guided tutorial from scratch           | [Tutorial](./guides/getting-started/tutorial/index.md) |
+| Build an event-sourced application step by step | [Fidelis tutorial](./guides/getting-started/es-tutorial/index.md) |
 
 ## Model My Domain
 

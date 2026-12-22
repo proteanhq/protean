@@ -13,8 +13,9 @@ description: "Protean is an opinionated Python framework for building event-driv
 Protean is an opinionated Python framework for building event-driven
 applications with Domain-Driven Design. You declare aggregates, commands,
 events and handlers as Python classes. Protean checks your business rules on
-every change. The same code runs on in-memory adapters or on PostgreSQL,
-Redis, Elasticsearch and MessageDB.
+every change. The same code runs on in-memory adapters or on the
+[production adapters](./reference/adapters/index.md) for databases, brokers,
+caches and event stores.
 
 Each aggregate can use CQRS or event sourcing on its own, so you add them
 where you need them.
@@ -62,11 +63,10 @@ adds an event handler and a read-optimized projection, and runs it in memory.
 
     ---
 
-    [Install Protean](./guides/getting-started/installation.md) first. Then
-    work through the [quickstart](./guides/getting-started/quickstart.md) and
-    the [Bookshelf tutorial](./guides/getting-started/tutorial/index.md).
-    Start with an aggregate, then add commands and handlers. The quickstart
-    and the tutorial both follow that order.
+    1. [Install Protean](./guides/getting-started/installation.md).
+    2. Save and load a first aggregate in [Hello, Protean!](./guides/getting-started/hello.md).
+    3. Build a domain with commands and handlers in the [quickstart](./guides/getting-started/quickstart.md).
+    4. Work through the [Bookshelf tutorial](./guides/getting-started/tutorial/index.md).
 
 -   __:material-swap-horizontal: Coming from another framework__
 

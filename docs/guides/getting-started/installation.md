@@ -70,7 +70,9 @@ Install the extra for what you use:
 
 Adapters are extras too, for example `pip install "protean[postgresql]"` or
 `pip install "protean[redis]"`. You can combine extras:
-`pip install "protean[server,postgresql]"`.
+`pip install "protean[server,postgresql]"`. The
+[adapter reference](../../reference/adapters/index.md) lists every adapter, and
+each adapter's page gives its installation steps.
 
 If you run a command without its extra, Protean tells you which one to install
 rather than failing with a raw import error.
@@ -81,7 +83,7 @@ Use the ``protean`` CLI to verify the installation:
 
 ```shell
 $ protean --version
-Protean 0.18.0
+Protean 0.x.y
 ```
 
 To verify that Protean can be seen by your current installation of Python,
@@ -91,7 +93,7 @@ try importing Protean from a ``python`` shell:
 $ python
 >>> import protean
 >>> protean.get_version()
-'0.18.0'
+'0.x.y'
 ```
 
 ## Upgrading an existing project?
@@ -110,6 +112,6 @@ The upgrade check inspects your domain, and your live schema when it can reach
 the database. It reports what needs attention, with the SQL to apply. It is
 read-only: nothing is changed for you.
 
--------------------
+## Next step
 
-That is all you need. The tutorial is a good next step.
+Define, save and load a first aggregate in [Hello, Protean!](hello.md).
