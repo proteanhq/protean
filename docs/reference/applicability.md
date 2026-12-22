@@ -75,10 +75,10 @@ Protean fits a single application that you can grow and later divide. Its
 promises are stated for stores you run, and they do not cover a managed
 global service.
 
-Protean ships database adapters for PostgreSQL, SQLite, MySQL and MariaDB,
-Microsoft SQL Server, and Elasticsearch. Redis backs the broker and cache, and
-MessageDB backs the event store. There are in-memory versions of all of them
-for development and tests. See [Adapters](adapters/index.md) for the details.
+Protean has adapters for four ports: the database, the broker, the event store
+and the cache. Each port has an in-memory adapter for development and tests.
+[Adapters](adapters/index.md) lists the adapters for each port and the package
+extra each one needs.
 
 ---
 
@@ -92,7 +92,7 @@ the mismatch, the cheaper it is to act on.
 | **Simple create/read/update/delete apps with little logic** | The parts that protect complex rules are pure overhead when there are no complex rules to protect. | A standard web framework or a plain database toolkit. |
 | **Systems whose main challenge is speed or data volume** (ad bidding, high-frequency trading, packet processing) | Protean checks every change and processes work one object at a time on the Python runtime. That favours correctness over the lowest possible latency. | A purpose-built low-latency service, often written in another language. |
 | **Analytics, reporting, or data-processing pipelines** | Protean handles transactions one business action at a time. It is not an engine for computing over huge datasets in batches or streams. | A stream processor or a data warehouse. |
-| **Systems modeled around database tables first** | In Protean the rules live in the code, and each object has one simple identity. Uniqueness is the exception: you can declare unique fields and unique or partial indexes, and the database enforces them. If the table schema is your real model, you will be working against the framework. | A database toolkit or ORM with a schema-and-migrations workflow. |
+| **Systems whose database schema is designed first** and then mapped onto objects | Protean derives the tables from the model and [generates the migrations](cli/data/database.md#protean-db-migrate) from it. The rules live in the code, and each object has one simple identity. Uniqueness is the exception: you can declare unique fields and unique or partial indexes, and the database enforces them. If a schema you design by hand is your real model, you will be working against the framework. | A database toolkit or ORM that maps objects onto an existing schema. |
 | **Adding Protean on top of an existing app** by wrapping its current database models | Protean manages persistence for the objects it owns, through its own layer. It does not adopt or wrap the models an existing app already has. | Introduce Protean for a new, separate part of the system instead of retrofitting it onto current models. |
 | **Real-time collaborative editing** where concurrent edits are merged automatically | When two changes collide, Protean detects the conflict and rejects one. It does not merge them. | A library built for automatic conflict resolution. |
 | **Active-active across regions with strong consistency everywhere** | Its promises are stated for a single deployment against stores you run, not for one global, always-consistent system. | A globally distributed database with its own consistency model. |
@@ -107,12 +107,15 @@ When you pick the wrong framework, the cost is not the first week. It is the
 years afterwards spent unable to move off it. So here is what Protean does and
 does not take over.
 
-- **Your model is plain Python that you own**: There are no framework base classes
-  to inherit and no generated code you cannot read. A newcomer can read a class
-  and understand what it does.
+- **Your model is plain Python that you own**: Each element subclasses a
+  Protean base class, such as `Aggregate`, and its methods are plain Python.
+  Protean generates no code you cannot read. A newcomer can read a class and
+  understand what it does.
 - **Infrastructure is configuration**: You choose the database, broker, or
   cache with a setting. When you swap one for another, or swap in-memory for a
-  real one, your business logic does not change.
+  real one, your domain code does not change. The consistency guarantees
+  change with the store: Elasticsearch, for example, has no transactions. See
+  the [guarantees](guarantees.md) for each store.
 - **There are escape hatches**: When the defaults do not fit, you can supply your
   own database models, write raw queries, or use a specific database's features
   directly.
@@ -168,6 +171,18 @@ applies to your system.
 
 ---
 
+## Running in production
+
+- [Production deployment](../guides/server/production-deployment.md): Run the server under systemd, Docker or Kubernetes, and scale it.
+- [Health checks](server/hardening.md#health-checks): The probe endpoints and the `[server.health]` settings.
+- [OpenTelemetry](../guides/server/opentelemetry.md): Export traces and metrics.
+- [Monitoring](../guides/server/monitoring.md): Watch message processing in the Observatory dashboard.
+- [Dead-letter queues](../guides/server/dead-letter-queues.md): Inspect, replay and purge failed messages.
+- [Server hardening reference](server/hardening.md): Every hardening option and its default.
+- [`protean db`](cli/data/database.md): Create the schema and generate, apply and revert migrations.
+
+---
+
 ## Before you commit
 
 Work through these:
@@ -186,6 +201,10 @@ Work through these:
 - **Is your team ready to learn the modeling approach?** Protean is built around
   Domain-Driven Design. Those are standard, widely documented patterns, so the
   skills transfer, but expect a learning curve if they are new to your team.
+- **Do you call the event store or a broker directly?**
+  `domain.event_store.append(...)` and `domain.brokers["default"].publish(...)`
+  are [Provisional](stable-surface.md#what-is-provisional): a minor release can
+  change them with a changelog notice and no deprecation period.
 - **Is a pre-1.0 framework acceptable for your commitment?** Protean's public
   surface changes only under a written [versioning policy](versioning-policy.md).
   Before 1.0, that policy lets a minor release change a Stable API without a
@@ -201,6 +220,8 @@ Protean itself.
 ## Related reading
 
 - [Hello, Protean!](../guides/getting-started/hello.md): Build and run a real slice in a few minutes.
+- [Why Protean?](../why-protean.md): The four capabilities Protean is built around.
+- [Comparisons](../concepts/comparisons.md): How Protean compares with FastAPI and SQLAlchemy, the `eventsourcing` library, Axon Framework and Marten.
 - [Consistency & delivery guarantees](guarantees.md): The exact promises per store.
 - [Versioning policy](versioning-policy.md): What a version number promises, so you can plan upgrades.
 - [Stable surface](stable-surface.md): Which parts of Protean the compatibility contract covers.

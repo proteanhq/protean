@@ -1,0 +1,2 @@
+[server.health]
+host = "0.0.0.0"   # the default, 127.0.0.1, accepts probes from this host only

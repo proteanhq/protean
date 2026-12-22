@@ -1,7 +1,8 @@
 # Adapters
 
 Protean provides adapters for four infrastructure ports. Each port ships with
-an in-memory adapter that is active by default.
+an in-memory adapter that is active by default. Every other adapter needs a
+package extra, installed with `pip install "protean[<extra>]"`.
 
 For an understanding of the ports and adapters architecture and how it fits
 into Protean's design, see
@@ -20,11 +21,11 @@ enabling capability-gated methods and automatic test selection.
 Current implementations:
 
 - [Memory](./database/memory.md): The default in-memory provider, with no external dependencies.
-- [SQLite](./database/sqlite.md): A file-based relational provider.
-- [PostgreSQL](./database/postgresql.md): A full-capability relational provider.
-- [MySQL](./database/mysql.md): MySQL and MariaDB, over SQLAlchemy and PyMySQL.
-- [MSSQL](./database/mssql.md): Microsoft SQL Server, over SQLAlchemy and pyodbc.
-- [Elasticsearch](./database/elasticsearch.md): A document store for search and analytics.
+- [SQLite](./database/sqlite.md): A file-based relational provider. Extra: `sqlite`.
+- [PostgreSQL](./database/postgresql.md): A full-capability relational provider. Extra: `postgresql`, or `postgresql-psycopg2` for the psycopg2 driver.
+- [MySQL](./database/mysql.md): MySQL and MariaDB, over SQLAlchemy and PyMySQL. Extra: `mysql`.
+- [MSSQL](./database/mssql.md): Microsoft SQL Server, over SQLAlchemy and pyodbc. Extra: `mssql`.
+- [Elasticsearch](./database/elasticsearch.md): A document store for search and analytics. Extra: `elasticsearch`.
 
 Learn more:
 
@@ -46,9 +47,9 @@ decoupled from each other.
 
 Current Implementations:
 
-- [Inline](./broker/inline.md): In-memory broker for development and testing
-- [Redis Streams](./broker/redis.md): Durable message streaming with consumer groups
-- [Redis PubSub](./broker/redis-pubsub.md): Simple queuing with Redis Lists
+- [Inline](./broker/inline.md): In-memory broker for development and testing.
+- [Redis Streams](./broker/redis.md): Durable message streaming with consumer groups. Extra: `redis`.
+- [Redis PubSub](./broker/redis-pubsub.md): Queuing on Redis Lists, with [at-most-once delivery](../guarantees.md#broker-exceptions). A crash loses every unprocessed message in the batch a consumer read. Extra: `redis`.
 
 Learn more:
 
@@ -64,8 +65,8 @@ improves its performance.
 
 Current Implementations:
 
-- Memory - Default in-memory cache (no external dependencies)
-- [Redis](./cache/redis.md): Persistent distributed cache with TTL support
+- Memory: Default in-memory cache, with no external dependencies.
+- [Redis](./cache/redis.md): Persistent distributed cache with TTL support. Extra: `redis`.
 
 ## Event Store
 
@@ -78,9 +79,9 @@ event replay and temporal queries.
 
 Current Implementations:
 
-- Memory - Default in-memory event store (no external dependencies)
-- [Message DB](./eventstore/message-db.md): PostgreSQL-based production event store
-- [SQL](./eventstore/sql.md): Production event store on a SQLite file or PostgreSQL, with no database extension
+- Memory: Default in-memory event store, with no external dependencies.
+- [Message DB](./eventstore/message-db.md): An event store on PostgreSQL with the Message DB extension. Extra: `message-db`.
+- [SQL](./eventstore/sql.md): An event store on a SQLite file or PostgreSQL, with no database extension. Extra: `sqlite` or `postgresql`. Its design record, [ADR-0048](../../adr/0048-sql-event-store.md), has the status Proposed.
 
 ---
 
