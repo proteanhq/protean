@@ -30,7 +30,7 @@ event with the full state.
 
 ## Enabling Fact Events
 
-Add `fact_events=True` to the Book aggregate:
+Add `fact_events=True` to the `Book` class in `bookshelf/models.py`:
 
 ```python
 --8<-- "guides/getting-started/tutorial/ch15/domain.py:aggregate"
@@ -42,7 +42,7 @@ whenever a Book is persisted.
 ## Building a Report Projection
 
 The marketing dashboard needs a `BookReport` projection populated from
-fact events:
+fact events. Add it to `bookshelf/projections.py`:
 
 ```python
 --8<-- "guides/getting-started/tutorial/ch15/domain.py:projection"
@@ -50,9 +50,12 @@ fact events:
 
 ## Consuming Fact Events
 
-Fact events flow through a separate stream, `<domain>::book-fact` instead of `<domain>::book`. An event
-handler subscribed to the aggregate will receive both delta and fact events.
-When running the async server (`protean server`), the handler is invoked automatically:
+Protean writes each fact event to its own event store stream,
+`bookshelf::book-fact-<id>`, beside the book's delta events in
+`bookshelf::book-<id>`. The server delivers both kinds on the `bookshelf::book`
+stream category, so an event handler that is part of `Book` receives delta
+events and fact events. The handler below skips the delta events. Add it to
+`bookshelf/handlers.py`:
 
 ```python
 --8<-- "guides/getting-started/tutorial/ch15/domain.py:handler"
@@ -62,6 +65,8 @@ The handler receives the complete state and can overwrite the projection. It
 does not need to track deltas.
 
 ## Verifying
+
+The Full Source runs this check when you run it as a script:
 
 ```python
 --8<-- "guides/getting-started/tutorial/ch15/domain.py:usage"
@@ -85,7 +90,7 @@ production operations, starting with message tracing.
 
 ## Full Source
 
-??? example "ch15.py, 159 lines"
+??? example "bookshelf.py after chapter 15"
 
     ```python
     --8<-- "guides/getting-started/tutorial/ch15/domain.py:full"

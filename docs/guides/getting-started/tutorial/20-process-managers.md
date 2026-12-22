@@ -22,7 +22,10 @@ compensation logic.
 
 ## The Shipping Aggregate
 
-First, we need a Shipping aggregate to represent shipments:
+First, we need a `Shipment` aggregate to represent shipments. Add it to
+`bookshelf/models.py`, its `ShipmentCreated` and `ShipmentFailed` events to
+`bookshelf/events.py`, and the `CreateShipment` command to
+`bookshelf/commands.py`. The Full Source below has the events and commands:
 
 ```python
 # fragment
@@ -49,7 +52,8 @@ manager a title is reserved. Inventory's command handler also skips an order in
 `released_order_ids`, so a reservation that arrives after compensation has
 released the order takes no stock.
 
-The `OrderFulfillmentPM` coordinates the fulfillment workflow:
+The `OrderFulfillmentPM` coordinates the fulfillment workflow. Create a new
+module, `bookshelf/process_managers.py`, for it:
 
 ```python
 # fragment
@@ -141,6 +145,8 @@ or cancelling the order.
 
 ## Testing the Process Manager
 
+Add the test to a new file, `tests/test_process_managers.py`:
+
 ```python
 # fragment
 --8<-- "guides/getting-started/tutorial/ch20/domain.py:tests"
@@ -168,7 +174,7 @@ building a rich storefront.
 
 ## Full Source
 
-??? example "ch20.py, 352 lines"
+??? example "bookshelf.py after chapter 20"
 
     ```python
     --8<-- "guides/getting-started/tutorial/ch20/domain.py:full"

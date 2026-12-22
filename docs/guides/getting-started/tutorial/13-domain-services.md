@@ -37,6 +37,8 @@ own transaction, through an event and a command.
 
 ## The Fulfillment Service
 
+Create a new module, `bookshelf/services.py`, for the domain service:
+
 ```python
 # fragment
 --8<-- "guides/getting-started/tutorial/ch13/domain.py:service"
@@ -69,7 +71,7 @@ Let's break down how this works:
 ## Updating the Command Handler
 
 The `ConfirmOrder` handler now loads inventory records and delegates to
-the domain service:
+the domain service. Replace `OrderCommandHandler` in `bookshelf/handlers.py`:
 
 ```python
 # fragment
@@ -100,12 +102,17 @@ below fails with `TooManyObjectsError` after the order is saved.
 
 `OrderConfirmed` lists each title once, with its total quantity. An event
 handler in Order's cluster reacts to it and sends one `ReserveInventory`
-command per title. Inventory's command handler does the reservation:
+command per title. Inventory's command handler does the reservation. Both
+handlers go in `bookshelf/handlers.py`:
 
 ```python
 # fragment
 --8<-- "guides/getting-started/tutorial/ch13/domain.py:reservation"
 ```
+
+The `ReserveInventory` command goes in `bookshelf/commands.py`, the
+`OrderConfirmed` event in `bookshelf/events.py`, and the `reserve()` method on
+`Inventory` in `bookshelf/models.py`. The Full Source below has all three.
 
 The event handler is part of Order's cluster because Order owns
 `OrderConfirmed`. It does not change Inventory itself. It hands the change to
@@ -144,7 +151,8 @@ asynchronous processing, the reservation runs shortly after, in the server.
 
 ## Testing the Domain Service
 
-Test both the happy path and the out-of-stock scenario:
+Test both the happy path and the out-of-stock scenario in a new file,
+`tests/test_domain_services.py`:
 
 ```python
 # fragment
@@ -175,7 +183,7 @@ using a subscriber.
 
 ## Full Source
 
-??? example "ch13.py, 253 lines"
+??? example "bookshelf.py after chapter 13"
 
     ```python
     --8<-- "guides/getting-started/tutorial/ch13/domain.py:full"

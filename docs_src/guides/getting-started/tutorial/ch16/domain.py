@@ -1,12 +1,13 @@
-# --8<-- [start:uuid_import]
+# --8<-- [start:full]
 import uuid
 
-# --8<-- [end:uuid_import]
 from bookshelf import domain
 from bookshelf.commands import AddBook
 
+from protean.infra import CausationNode
+from protean.utils.globals import current_domain
 
-# --8<-- [start:correlation]
+
 def add_traced_book() -> str:
     trace_id = str(uuid.uuid4())
     domain.process(
@@ -14,12 +15,6 @@ def add_traced_book() -> str:
         correlation_id=trace_id,
     )
     return trace_id
-
-
-# --8<-- [end:correlation]
-# --8<-- [start:programmatic]
-from protean.infra import CausationNode
-from protean.utils.globals import current_domain
 
 
 def print_trace(correlation_id: str) -> CausationNode | None:
@@ -37,4 +32,10 @@ def print_trace(correlation_id: str) -> CausationNode | None:
     return tree
 
 
-# --8<-- [end:programmatic]
+if __name__ == "__main__":
+    domain.init()
+    with domain.domain_context():
+        trace_id = add_traced_book()
+        print(f"Correlation ID: {trace_id}")
+        print_trace(trace_id)
+# --8<-- [end:full]

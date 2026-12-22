@@ -11,7 +11,8 @@ alongside book information. Now we explore the full range of
 you a `ReadOnlyQuerySet`. The examples below query the `StorefrontView`
 projection that we build later in this chapter. Each one is a small function.
 The first one gets the view with `domain.view_for(StorefrontView)`, and the
-rest take that view as `catalog`. The `ReadOnlyQuerySet` supports:
+rest take that view as `catalog`. To try them, put them in a new module,
+`bookshelf/queries.py`. The `ReadOnlyQuerySet` supports:
 
 ### Filtering
 
@@ -70,12 +71,16 @@ levels*, data from two aggregates (Book and Inventory).
 
 ### The StorefrontView Projection
 
+Add the projection to `bookshelf/projections.py`:
+
 ```python
 # fragment
 --8<-- "guides/getting-started/tutorial/ch21/domain.py:projection"
 ```
 
 ### The StorefrontProjector
+
+The projector goes in `bookshelf/projections.py` too:
 
 ```python
 # fragment
@@ -88,7 +93,9 @@ can query directly.
 
 ## Enhanced API Endpoints
 
-Update the API with rich query support:
+Add a storefront endpoint to `bookshelf/api.py`. The snippet leaves the
+`@app.get("/storefront")` decorator commented out so the tests can call the
+function directly. Remove the `#` in your module:
 
 ```python
 # fragment
@@ -121,7 +128,7 @@ architecture.
 
 ## Full Source
 
-??? example "ch21.py, 223 lines"
+??? example "bookshelf.py after chapter 21"
 
     ```python
     --8<-- "guides/getting-started/tutorial/ch21/domain.py:full"
