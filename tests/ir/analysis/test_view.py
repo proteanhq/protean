@@ -427,6 +427,35 @@ class TestRepositoryWritePairs:
 
         assert find_write_pairs(method, {calls[0]: 0, calls[1]: 1}) == ((0, 1),)
 
+    @pytest.mark.parametrize(
+        ("statement", "expected"),
+        [("del cache", ((0, 1),)), ("cache = 1", ())],
+        ids=["deleted-name", "assigned-name"],
+    )
+    def test_a_deleted_name_can_raise_and_an_assigned_name_cannot(
+        self, statement, expected
+    ):
+        method = ast.parse(
+            "def handle():\n"
+            "    add(customer)\n"
+            "    try:\n"
+            f"        {statement}\n"
+            "    except UnboundLocalError:\n"
+            "        add(account)\n"
+        ).body[0]
+        first = method.body[0].value
+        second = method.body[1].handlers[0].body[0].value
+
+        assert find_write_pairs(method, {first: 0, second: 1}) == expected
+
+    def test_the_run_continues_after_a_deleted_name(self):
+        method = ast.parse(
+            "def handle():\n    add(customer)\n    del cache\n    add(account)\n"
+        ).body[0]
+        first, second = method.body[0].value, method.body[2].value
+
+        assert find_write_pairs(method, {first: 0, second: 1}) == ((0, 1),)
+
     def test_nested_finally_blocks_reuse_the_block_summary(self):
         depth = 12
         body = "add(customer)"

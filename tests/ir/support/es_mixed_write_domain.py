@@ -492,6 +492,20 @@ class NonCallExceptionMixHandler(EventHandler, part_of=Account):
             current_domain.repository_for(Account).add(Account(name=event.name))
 
 
+class DeletedNameMixHandler(EventHandler, part_of=Account):
+    """Positive: deleting an unbound name raises after the database write."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        if event.name:
+            cache = event.name
+        current_domain.repository_for(Customer).add(Customer(name=event.name))
+        try:
+            del cache
+        except UnboundLocalError:
+            current_domain.repository_for(Account).add(Account(name=event.name))
+
+
 class ExceptStarReraiseMixHandler(EventHandler, part_of=Account):
     """Positive: a raising ``except*`` handler still reaches later handlers."""
 
