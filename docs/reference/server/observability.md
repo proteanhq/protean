@@ -52,9 +52,9 @@ the message processing pipeline. Each trace event captures:
 | `event` | Stage identifier (see table below) |
 | `domain` | Domain name |
 | `stream` | Stream category (e.g. `identity::customer`) |
-| `message_id` | Domain event or command UUID |
+| `message_id` | The message's `headers.id`. A recovery `handler.failed` from EventStoreSubscription carries `pos-<position>`, and a circuit-breaker event carries the subscription ID |
 | `message_type` | Class name (e.g. `CustomerRegistered`) |
-| `status` | `ok`, `error`, or `retry` |
+| `status` | `ok`, `error` or `retry`. `handler.skipped` carries `expired`, a recovery `handler.failed` carries `exhausted`, and a circuit-breaker event carries `opened`, `closed` or `half_open` |
 | `handler` | Handler class name (when applicable) |
 | `duration_ms` | Processing time in milliseconds (handler stages) |
 | `error` | Error message (failure stages) |
@@ -68,14 +68,21 @@ the message processing pipeline. Each trace event captures:
 
 | Event | Emitted by | When |
 |-------|-----------|------|
-| `handler.started` | Engine | Before a handler processes a message |
-| `handler.completed` | Engine | After successful handler execution |
-| `handler.failed` | Engine | When a handler raises an exception |
+| `handler.started` | Engine, `domain.process()` | Before a handler processes a message. `domain.process()` emits it for a command it handles in process |
+| `handler.completed` | Engine, `domain.process()` | After successful handler execution |
+| `handler.failed` | Engine, `domain.process()`, EventStoreSubscription | When a handler raises an exception. EventStoreSubscription emits it when recovery gives up on a failed position |
+| `handler.skipped` | Engine | When the engine skips a command whose deadline has passed |
+| `pm.transition` | Engine | After a process manager handles a message |
 | `message.acked` | StreamSubscription | After a message is acknowledged |
-| `message.nacked` | StreamSubscription | When a message is returned to pending |
-| `message.dlq` | StreamSubscription | When a message is moved to the dead letter queue |
+| `message.nacked` | StreamSubscription, BrokerSubscription | When a message is returned for a retry |
+| `message.dlq` | StreamSubscription, BrokerSubscription | When a message is moved to the dead letter queue |
 | `outbox.published` | OutboxProcessor | After a message is published to the broker |
 | `outbox.failed` | OutboxProcessor | When outbox publishing fails |
+| `outbox.external_published` | OutboxProcessor (external) | After a message is published to an external broker |
+| `outbox.external_failed` | OutboxProcessor (external) | When publishing to an external broker fails |
+| `subscription.circuit_breaker.opened` | StreamSubscription | When the circuit breaker opens |
+| `subscription.circuit_breaker.half_open` | StreamSubscription | When an open breaker allows a single probe read |
+| `subscription.circuit_breaker.closed` | StreamSubscription | When the breaker closes again |
 
 In the Observatory dashboard, you can group and filter trace events by business
 operation with the `correlation_id` and `causation_id` fields. For a complete
@@ -167,9 +174,10 @@ For deployment with uvicorn directly:
 An embedded HTML dashboard that connects to the SSE stream and displays
 real-time message flow. Open `http://localhost:9000` in your browser.
 
-The dashboard includes a **DLQ tab** alongside Messages, Events, and Errors.
-The DLQ tab provides a filterable list of failed messages, with buttons to
-inspect, replay, or purge entries. These are the same operations available
+The sidebar holds these pages: Overview, Handlers, Processes, Event Store,
+Timeline, Messages, Infrastructure and Domain. The Messages page has a
+**Failed** tab and a **DLQ** tab. The DLQ tab lists dead-lettered messages, with
+a filter and buttons to inspect, replay, or purge entries. These are the same operations available
 through the [`protean dlq`](../cli/data/dlq.md) CLI commands and the
 `/api/dlq/*` REST endpoints documented below.
 
@@ -572,10 +580,11 @@ between the engine and the Observatory. When you use the `InlineBroker` (the
 default for development), the TraceEmitter does nothing. It raises no errors
 and adds no overhead.
 
-The Observatory server requires the `fastapi` and `uvicorn` packages:
+The Observatory server requires the `server` extra, which installs `fastapi`,
+`uvicorn` and `jinja2`:
 
 ```bash
-pip install fastapi uvicorn
+pip install "protean[server]"
 ```
 
 ## OpenTelemetry integration

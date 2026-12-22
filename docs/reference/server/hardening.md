@@ -421,16 +421,20 @@ per-profile value dictionaries (`messages_per_tick`, `blocking_timeout_ms`,
 `max_retries`, `enable_dlq`, etc.), see [Subscription Configuration → Profile
 Defaults](./configuration.md#profile-defaults).
 
-`SubscriptionConfig` fields resolvable at every precedence level:
+`SubscriptionConfig` fields resolvable at every precedence level. Each default
+is the value a handler gets in a domain with no `[server]` settings and no
+profile, as in [Subscription Configuration → Configuration Options
+Reference](./configuration.md#configuration-options-reference). Such a domain
+resolves to `EVENT_STORE`, and the engine turns `enable_dlq` off for that type:
 
 | Field | Type | Default | Applies to |
 |-------|------|---------|------------|
-| `subscription_type` | `SubscriptionType` | `STREAM` | — |
-| `messages_per_tick` | `int` | `10` | Both |
+| `subscription_type` | `SubscriptionType` | `EVENT_STORE` | — |
+| `messages_per_tick` | `int` | `100` | Both |
 | `tick_interval` | `int` | `0` | Both |
-| `blocking_timeout_ms` | `int` | `5000` | `STREAM` |
+| `blocking_timeout_ms` | `int` | `100` | `STREAM` |
 | `max_retries` | `int` | `3` | `STREAM` |
-| `retry_delay_seconds` | `float` | `1.0` | `STREAM` |
+| `retry_delay_seconds` | `float` | `1` | `STREAM` |
 | `enable_dlq` | `bool` | `true` | `STREAM` |
 | `position_update_interval` | `int` | `10` | `EVENT_STORE` |
 | `origin_stream` | <code>str &#124; None</code> | `None` | Both |
@@ -488,10 +492,31 @@ emits a trace event: `subscription.circuit_breaker.opened`,
 
 ## OpenTelemetry metrics
 
-Every metric below is registered on `DomainMetrics` and emitted as a
-no-op when `opentelemetry-api` is not installed. For the exporter and
+The counters and histograms below are registered on `DomainMetrics`. The
+engine and the Observatory register the gauges. Every instrument is a no-op
+when `opentelemetry-api` is not installed. For the exporter and
 propagation setup, see
 [OpenTelemetry Integration](../../guides/server/opentelemetry.md).
+
+### Command, handler, unit of work and outbox instruments
+
+Emitted by the command processor, the handler wrapper, the unit of work and the
+outbox processor. The engine also records `protean.command.expired` when it
+skips a command whose deadline has passed.
+
+| Metric | Type | Unit | Attributes |
+|--------|------|------|------------|
+| `protean.command.processed` | Counter | `{command}` | `command_type`, `status` (`ok`/`error`/`enqueued`) |
+| `protean.command.expired` | Counter | `{command}` | `command_type` |
+| `protean.command.duration` | Histogram | `s` | `command_type`, `status` |
+| `protean.handler.invocations` | Counter | `{invocation}` | `handler_name`, `handler_type`, `status` (`ok`/`error`) |
+| `protean.handler.retried` | Counter | `{retry}` | `handler_name`, `handler_type`, `exception` |
+| `protean.handler.duration` | Histogram | `s` | `handler_name`, `handler_type`, `status` |
+| `protean.uow.commits` | Counter | `{commit}` | None |
+| `protean.uow.events_per_commit` | Histogram | `{event}` | None |
+| `protean.outbox.published` | Counter | `{message}` | None |
+| `protean.outbox.failed` | Counter | `{message}` | None |
+| `protean.outbox.latency` | Histogram | `s` | None |
 
 ### Per-subscription counters and histograms
 
@@ -511,7 +536,7 @@ Emitted directly by the engine.
 
 | Metric | Type | Unit | Meaning |
 |--------|------|------|---------|
-| `protean.engine.up` | Observable gauge | `1` | `1` while running, `0` during shutdown |
+| `protean.engine.up` | Observable gauge | None | `1` while running, `0` during shutdown |
 | `protean.engine.uptime_seconds` | Observable gauge | `s` | Seconds since the engine started |
 | `protean.engine.active_subscriptions` | Observable gauge | `{subscription}` | Current count of live subscriptions |
 
@@ -529,23 +554,31 @@ Emitted by `DLQMaintenanceTask`.
 Lazily registered on the first scrape of the Observatory's Prometheus
 endpoint. See [Observability](./observability.md).
 
-| Metric | Type | Attributes |
-|--------|------|------------|
-| `protean.db.pool_size` | Observable gauge | `provider_name`, `database_type` |
-| `protean.db.pool_checked_out` | Observable gauge | `provider_name`, `database_type` |
-| `protean.db.pool_overflow` | Observable gauge | `provider_name`, `database_type` |
-| `protean.db.pool_checked_in` | Observable gauge | `provider_name`, `database_type` |
-| `protean.broker.pool_active_connections` | Observable gauge | `broker_name` |
-| `protean.subscription.consumer_lag` | Observable gauge | `domain`, `handler`, `stream`, `type` |
-| `protean.subscription.pending_messages` | Observable gauge | `domain`, `handler`, `stream`, `type` |
-| `protean.outbox.pending_count` | Observable gauge | `domain` |
+| Metric | Type | Unit | Attributes |
+|--------|------|------|------------|
+| `protean.db.pool_size` | Observable gauge | `{connection}` | `provider_name`, `database_type` |
+| `protean.db.pool_checked_out` | Observable gauge | `{connection}` | `provider_name`, `database_type` |
+| `protean.db.pool_overflow` | Observable gauge | `{connection}` | `provider_name`, `database_type` |
+| `protean.db.pool_checked_in` | Observable gauge | `{connection}` | `provider_name`, `database_type` |
+| `protean.broker.pool_active_connections` | Observable gauge | `{connection}` | `broker_name` |
+| `protean_broker_up` | Observable gauge | None | None |
+| `protean_broker_memory_bytes` | Observable gauge | `By` | None |
+| `protean_broker_connected_clients` | Observable gauge | None | None |
+| `protean_broker_ops_per_sec` | Observable gauge | `{operation}/s` | None |
+| `protean.subscription.consumer_lag` | Observable gauge | None | `domain`, `handler`, `stream`, `type` |
+| `protean.subscription.pending_messages` | Observable gauge | None | `domain`, `handler`, `stream`, `type` |
+| `protean_subscription_dlq_depth` | Observable gauge | None | `domain`, `handler`, `stream`, `type` |
+| `protean_subscription_status` | Observable gauge | None | `domain`, `handler`, `stream`, `type` |
+| `protean.subscription.lag_seconds` | Observable gauge | `s` | `domain`, `handler`, `stream`, `type` |
+| `protean.outbox.pending_count` | Observable gauge | None | `domain` |
+| `protean.projection.staleness_seconds` | Observable gauge | `s` | `domain`, `projection` |
 
-The gauges read `provider.health().pool`, which holds `{size, checked_out,
+The four `protean.db.*` gauges read `provider.health().pool`, which holds `{size, checked_out,
 overflow, checked_in}`. SQLAlchemy providers return live counts from the
 engine's `QueuePool`. An in-memory SQLite database uses a pool that keeps no
 counts, so its provider returns `None`. The memory provider keeps no connection
 pool, and the Elasticsearch client reports no pool counts, so both return `None`.
-The gauges skip every provider that returns `None` or an empty dict, and read a
+These gauges skip every provider that returns `None` or an empty dict, and read a
 missing count as `0`.
 
 ## Shutdown sequence
