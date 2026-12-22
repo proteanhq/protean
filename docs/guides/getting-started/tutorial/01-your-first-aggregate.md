@@ -89,7 +89,8 @@ instance gets a unique identity the moment it is created.
 ## Persisting and Retrieving
 
 Creating a `Book` object gives you an in-memory instance, but it is not
-persisted yet. To save and retrieve books, use a **repository**:
+persisted yet. To save and retrieve books, use a **repository**. Replace the
+`__main__` block at the bottom of `bookshelf.py` with this final version:
 
 ```python
 # fragment
@@ -104,9 +105,12 @@ persisted yet. To save and retrieve books, use a **repository**:
   this would insert a row.
 - **`repo.get(book.id)`** retrieves the book by its identifier.
 
-The output should look like:
+Run it again:
 
-```
+```shell
+$ python bookshelf.py
+Created: The Great Gatsby by F. Scott Fitzgerald
+ID: 5eb04301-f191-4bca-9e49-8e5a948f07f6
 Retrieved: The Great Gatsby ($12.99)
 All checks passed!
 ```
@@ -149,7 +153,10 @@ we will add richer fields and create value objects for price and address.
 
 ## Full Source
 
-??? example "ch01.py, 57 lines"
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it
+before you run the chapter.
+
+??? example "bookshelf.py after chapter 1"
 
     ```python
     --8<-- "guides/getting-started/tutorial/ch01/domain.py:full"

@@ -9,18 +9,22 @@ Chapter 9 splits the code into a ``bookshelf`` package next to the chapter
 files. Chapter 10 adds ``bookshelf/api.py`` to the package.
 """
 
+import functools
 import os
 import shutil
 import subprocess
 import sys
+import tomllib
 import types
 
 import pytest
 from fastapi.testclient import TestClient
 
+from protean.domain.config import Config2
 from protean.exceptions import NotSupportedError, ValidationError
 from protean.utils.processing import Priority
 from tests.docs.support import (
+    DOCS,
     DOCS_SRC,
     EXAMPLE_TESTS_TIMEOUT,
     _text,
@@ -31,6 +35,7 @@ from tests.docs.support import (
     run_example_tests,
 )
 from tests.shared import provider_adapter
+from tests.support.snippets import extract_toml_blocks
 
 # Chapter 9's ``bookshelf`` package is in the tutorial folder. The module adds
 # that folder to ``sys.path`` so the package imports by its name.
@@ -164,7 +169,7 @@ class TestTutorialCh01(_TutorialBase):
             assert saved.author == "F. Scott Fitzgerald"
             assert saved.price == 12.99
 
-    def test_script_prints_the_created_book(self):
+    def test_script_prints_the_created_and_retrieved_book(self):
         # A fresh process runs the script: in this one, the module's ``ch01``
         # domain has already initialised the chapter's folder.
         result = subprocess.run(
@@ -180,6 +185,10 @@ class TestTutorialCh01(_TutorialBase):
         lines = result.stdout.splitlines()
         assert lines[0] == "Created: The Great Gatsby by F. Scott Fitzgerald"
         assert lines[1].startswith("ID: ")
+        assert lines[2:] == [
+            "Retrieved: The Great Gatsby ($12.99)",
+            "All checks passed!",
+        ]
 
 
 @pytest.mark.no_test_domain
@@ -426,30 +435,86 @@ class TestTutorialCh07(_TutorialBase):
             assert updated.title == "The Great Gatsby"
 
 
+def _indexes(aggregate_cls) -> dict[tuple[str, ...], bool]:
+    """Map each index's fields to whether the index is unique."""
+    return {index.fields: index.unique for index in aggregate_cls.meta_.indexes}
+
+
 @pytest.mark.no_test_domain
 class TestTutorialCh08(_TutorialBase):
     _chapter_mod = ch08
 
     def test_book_declares_its_indexes(self):
-        indexes = {index.fields: index.unique for index in ch08.Book.meta_.indexes}
-        assert indexes == {("isbn",): True, ("category",): False}
+        assert _indexes(ch08.Book) == {("author",): False, ("isbn",): True}
 
     def test_second_book_with_the_same_isbn_is_rejected(self):
         domain = ch08.domain
         with domain.domain_context():
             repo = domain.repository_for(ch08.Book)
-            repo.add(ch08.Book(isbn="9780441013593", title="Dune", category="sf"))
+            repo.add(
+                ch08.Book(isbn="9780441013593", title="Dune", author="Frank Herbert")
+            )
 
             with pytest.raises(ValidationError) as exc:
                 repo.add(
-                    ch08.Book(isbn="9780441013593", title="Dune again", category="sf")
+                    ch08.Book(
+                        isbn="9780441013593", title="Dune again", author="Herbert"
+                    )
                 )
             assert "isbn" in exc.value.messages
+
+
+@functools.cache
+def _domain_toml(page: str) -> str:
+    """Return the source of the one TOML block on a tutorial page."""
+    text = (DOCS / "guides" / "getting-started" / "tutorial" / page).read_text(
+        encoding="utf-8"
+    )
+    [block] = extract_toml_blocks(text)
+    return block.source
+
+
+@pytest.mark.no_test_domain
+class TestTutorialDomainToml:
+    def test_chapter_9_test_section_sets_sync_processing_and_memory(self):
+        test_section = tomllib.loads(_domain_toml("09-project-structure.md"))["test"]
+
+        assert test_section == {
+            "event_processing": "sync",
+            "command_processing": "sync",
+            "databases": {"default": {"provider": "memory"}},
+        }
+
+    @pytest.mark.parametrize("page", ["08-persistence.md", "09-project-structure.md"])
+    def test_config_has_no_debug_key(self, page):
+        assert "debug" not in tomllib.loads(_domain_toml(page))
+
+    @pytest.mark.parametrize(
+        ("env", "provider"), [("test", "memory"), (None, "postgresql")]
+    )
+    def test_chapter_9_database_depends_on_protean_env(
+        self, monkeypatch, env, provider
+    ):
+        if env is None:
+            monkeypatch.delenv("PROTEAN_ENV", raising=False)
+        else:
+            monkeypatch.setenv("PROTEAN_ENV", env)
+
+        config = Config2.load_from_dict(
+            tomllib.loads(_domain_toml("09-project-structure.md"))
+        )
+
+        assert config["databases"]["default"]["provider"] == provider
+        assert config["event_processing"] == "sync"
+        assert config["command_processing"] == "sync"
 
 
 @pytest.mark.no_test_domain
 class TestTutorialCh09(_TutorialBase):
     _chapter_mod = bookshelf
+
+    def test_book_declares_the_chapter_8_indexes(self):
+        assert _indexes(bookshelf.models.Book) == {("author",): False, ("isbn",): True}
 
     def test_package_registers_every_module(self):
         assert {
@@ -501,6 +566,9 @@ class TestTutorialCh09(_TutorialBase):
             assert entry.price == 9.99
 
 
+_DUNE = {"title": "Dune", "author": "Frank Herbert", "price_amount": 9.99}
+
+
 @pytest.mark.no_test_domain
 class TestTutorialCh10(_TutorialBase):
     _chapter_mod = bookshelf.api
@@ -513,7 +581,7 @@ class TestTutorialCh10(_TutorialBase):
 
         response = client.post(
             "/books",
-            json={"title": "Dune", "author": "Frank Herbert", "price_amount": 9.99},
+            json=_DUNE,
         )
         assert response.status_code == 200
         book_id = response.json()["book_id"]
@@ -522,6 +590,31 @@ class TestTutorialCh10(_TutorialBase):
         assert entry.status_code == 200
         assert entry.json()["title"] == "Dune"
         assert entry.json()["price"] == 9.99
+
+    def test_returned_book_id_loads_the_book(self):
+        client = TestClient(bookshelf.api.app)
+
+        response = client.post(
+            "/books",
+            json=_DUNE,
+        )
+
+        with bookshelf.domain.domain_context():
+            repo = bookshelf.domain.repository_for(bookshelf.models.Book)
+            assert repo.get(response.json()["book_id"]).title == "Dune"
+
+    def test_async_add_book_returns_the_id_of_the_book_it_creates(self, monkeypatch):
+        domain = bookshelf.domain
+        monkeypatch.setitem(domain.config, "command_processing", "async")
+        client = TestClient(bookshelf.api.app)
+
+        response = client.post("/books", json=_DUNE)
+        book_id = response.json()["book_id"]
+
+        with domain.domain_context():
+            category = f"{bookshelf.models.Book.meta_.stream_category}:command"
+            [stored] = domain.event_store.read(category)
+            assert stored.data["book_id"] == book_id
 
     def test_order_is_placed_confirmed_and_shipped(self):
         client = TestClient(bookshelf.api.app)
@@ -568,7 +661,8 @@ def _run_in_fresh_project(tmp_path, pyproject: str) -> subprocess.CompletedProce
     """Run the tutorial's tests in a new project folder at ``tmp_path``.
 
     Copies the tutorial's ``bookshelf`` package and ``tests`` folder into
-    ``tmp_path``, writes ``pyproject`` as its ``pyproject.toml``, and runs
+    ``tmp_path``, writes ``pyproject`` as its ``pyproject.toml`` and the
+    chapter 9 configuration as its ``domain.toml``, and runs
     ``python -P -m pytest -p no:cacheprovider -p no:randomly`` there. With
     ``-P`` the working folder stays off ``sys.path``, as it does for the
     bare ``pytest`` command the chapter tells the reader to run. Returns
@@ -586,11 +680,15 @@ def _run_in_fresh_project(tmp_path, pyproject: str) -> subprocess.CompletedProce
             ignore=shutil.ignore_patterns("__pycache__"),
         )
     (tmp_path / "pyproject.toml").write_text(pyproject, encoding="utf-8")
+    (tmp_path / "domain.toml").write_text(
+        _domain_toml("09-project-structure.md"), encoding="utf-8"
+    )
 
     child_env = {
         name: value
         for name, value in os.environ.items()
-        if not name.startswith("PYTEST_") and name not in ("PYTHONPATH", "PROTEAN_ENV")
+        if not name.startswith("PYTEST_")
+        and name not in ("PYTHONPATH", "PROTEAN_ENV", "DATABASE_URL")
     }
     child_env["PYTHONDONTWRITEBYTECODE"] = "1"
     # ``python -m`` puts the working folder on ``sys.path``, which would let

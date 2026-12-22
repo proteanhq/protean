@@ -50,7 +50,8 @@ To dispatch a command, use `domain.process()`:
 We set `command_processing = "sync"` so commands are processed
 immediately and `domain.process()` returns the handler's result.
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run
+it:
 
 ```shell
 $ python bookshelf.py
@@ -82,7 +83,10 @@ system can react automatically when things happen.
 
 ## Full Source
 
-??? example "ch05.py, 104 lines"
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it
+before you run the chapter.
+
+??? example "bookshelf.py after chapter 5"
 
     ```python
     --8<-- "guides/getting-started/tutorial/ch05/domain.py:full"

@@ -1,12 +1,15 @@
 # --8<-- [start:full]
 import pytest
-from bookshelf import domain
 
 from protean.integrations.pytest import DomainFixture
 
 
 @pytest.fixture(scope="session")
 def app_fixture():
+    # pytest loads this file before the Protean plugin sets PROTEAN_ENV, so the
+    # domain is imported here, after the plugin has run.
+    from bookshelf import domain  # noqa: PLC0415
+
     domain.config["event_processing"] = "sync"
     domain.config["command_processing"] = "sync"
 
