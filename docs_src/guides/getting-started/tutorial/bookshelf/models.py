@@ -8,7 +8,7 @@ from bookshelf.events import (
     OrderConfirmed,
     OrderShipped,
 )
-from protean import Aggregate, Entity, ValueObject, invariant
+from protean import Aggregate, Entity, Index, ValueObject, invariant
 from protean.exceptions import ValidationError
 from protean.fields import Float, HasMany, Identifier, Integer, String, Text
 from protean.fields import ValueObject as ValueObjectField
@@ -39,7 +39,13 @@ class OrderStatus(Enum):
     SHIPPED = "SHIPPED"
 
 
-class Book(Aggregate):
+class Book(
+    Aggregate,
+    indexes=[
+        Index("author"),
+        Index("isbn", unique=True),
+    ],
+):
     title: String(max_length=200, required=True)
     author: String(max_length=150, required=True)
     isbn: String(max_length=13)

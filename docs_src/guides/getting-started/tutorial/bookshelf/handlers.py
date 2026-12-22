@@ -12,6 +12,7 @@ class BookCommandHandler(CommandHandler, part_of=Book):
     @handle(AddBook)
     def add_book(self, command: AddBook) -> Identifier:
         book = Book(
+            id=command.book_id,
             title=command.title,
             author=command.author,
             isbn=command.isbn,
@@ -30,6 +31,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder) -> Identifier:
         order = Order(
+            id=command.order_id,
             customer_name=command.customer_name,
             items=[
                 OrderItem(

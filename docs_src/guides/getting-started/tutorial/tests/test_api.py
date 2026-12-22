@@ -1,6 +1,9 @@
 # --8<-- [start:full]
 from bookshelf.api import app
+from bookshelf.models import Book
 from fastapi.testclient import TestClient
+
+from protean.utils.globals import current_domain
 
 client = TestClient(app)
 
@@ -15,7 +18,9 @@ def test_add_book_endpoint():
         },
     )
     assert response.status_code == 200
-    assert "book_id" in response.json()
+
+    book = current_domain.repository_for(Book).get(response.json()["book_id"])
+    assert book.title == "The Great Gatsby"
 
 
 def test_browse_catalog():

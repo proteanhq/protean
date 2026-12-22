@@ -25,6 +25,20 @@ ValidationError: {'_entity': ['An order must contain at least one item']}
 Notice that the invariant runs automatically. We don't call it ourselves.
 Protean guarantees that the aggregate is always in a valid state.
 
+## Aggregate Methods
+
+Rather than mutating aggregate fields directly, we encapsulate behavior
+in methods:
+
+```python
+# fragment
+--8<-- "guides/getting-started/tutorial/ch04/domain.py:behaviour_methods"
+```
+
+Methods become the **public API** of the aggregate. External code calls
+`order.confirm()` rather than `order.status = "CONFIRMED"`. This keeps
+business logic inside the aggregate where invariants can enforce it.
+
 ## Pre-Invariants: Guarding Transitions
 
 A **pre-invariant** is checked *before* state changes are applied. We
@@ -44,20 +58,6 @@ shipped:
 ValidationError: {'_entity': ['Cannot modify an order that has been shipped']}
 ```
 
-## Aggregate Methods
-
-Rather than mutating aggregate fields directly, we encapsulate behavior
-in methods:
-
-```python
-# fragment
---8<-- "guides/getting-started/tutorial/ch04/domain.py:behaviour_methods"
-```
-
-Methods become the **public API** of the aggregate. External code calls
-`order.confirm()` rather than `order.status = "CONFIRMED"`. This keeps
-business logic inside the aggregate where invariants can enforce it.
-
 ## Putting It Together
 
 ```python
@@ -65,7 +65,8 @@ business logic inside the aggregate where invariants can enforce it.
 --8<-- "guides/getting-started/tutorial/ch04/domain.py:usage"
 ```
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run
+it:
 
 ```shell
 $ python bookshelf.py
@@ -118,7 +119,10 @@ and business rules.
 
 ## Full Source
 
-??? example "ch04.py, 151 lines"
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it
+before you run the chapter.
+
+??? example "bookshelf.py after chapter 4"
 
     ```python
     --8<-- "guides/getting-started/tutorial/ch04/domain.py:full"

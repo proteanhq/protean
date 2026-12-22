@@ -11,6 +11,12 @@ commands, events, invariants, projections, and API endpoints.
 
 ## Setting Up Tests
 
+Install pytest, and httpx, which FastAPI's `TestClient` needs:
+
+```shell
+pip install pytest httpx
+```
+
 Protean ships with a pytest plugin and `DomainFixture` that handles
 initialization, context management, and cleanup. Create a `conftest.py`:
 
@@ -99,8 +105,10 @@ Then run the tests from the project folder:
 $ pytest -v
 ```
 
-All tests use in-memory adapters by default, no Docker, no database setup, no
-manual cleanup. For testing against real infrastructure, see the [Testing
+The pytest plugin sets `PROTEAN_ENV` to `test`, so Protean applies the
+`[test]` section of the `domain.toml` from Chapter 9. The tests use the
+in-memory database, and PostgreSQL does not need to run. For testing against
+real infrastructure, see the [Testing
 guide](../../testing/index.md) and the [Dual-Mode
 Testing](../../../patterns/dual-mode-testing.md) pattern.
 

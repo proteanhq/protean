@@ -1,5 +1,7 @@
 # --8<-- [start:full]
 # --8<-- [start:app_setup]
+from uuid import uuid4
+
 from fastapi import FastAPI
 from pydantic import BaseModel
 
@@ -43,8 +45,10 @@ class PlaceOrderRequest(BaseModel):
 
 @app.post("/books")
 def add_book(request: AddBookRequest):
-    book_id = domain.process(
+    book_id = str(uuid4())
+    domain.process(
         AddBook(
+            book_id=book_id,
             title=request.title,
             author=request.author,
             isbn=request.isbn,
@@ -52,20 +56,22 @@ def add_book(request: AddBookRequest):
             description=request.description,
         )
     )
-    return {"book_id": str(book_id)}
+    return {"book_id": book_id}
 
 
 @app.post("/orders")
 def place_order(request: PlaceOrderRequest):
-    order_id = domain.process(
+    order_id = str(uuid4())
+    domain.process(
         PlaceOrder(
+            order_id=order_id,
             customer_name=request.customer_name,
             book_title=request.book_title,
             quantity=request.quantity,
             unit_price_amount=request.unit_price_amount,
         )
     )
-    return {"order_id": str(order_id)}
+    return {"order_id": order_id}
 
 
 @app.post("/orders/{order_id}/confirm")

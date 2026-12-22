@@ -15,6 +15,25 @@ Our aggregates enforce business rules, but for listing books in a catalog we
 want flat, fast data with no nested value objects and no business logic.
 Projections give us that.
 
+## Recording Price Changes
+
+The projection needs an event for each change to a book. The chapter's
+`BookAdded` event carries the catalog fields, and a new `BookPriceUpdated`
+event records a price change:
+
+```python
+# fragment
+--8<-- "guides/getting-started/tutorial/ch07/domain.py:events"
+```
+
+Add an `update_price` method to `Book` that changes the price and raises the
+event:
+
+```python
+# fragment
+--8<-- "guides/getting-started/tutorial/ch07/domain.py:update_price"
+```
+
 ## Defining a Projection
 
 A projection is a flat data structure optimized for queries:
@@ -64,7 +83,8 @@ criteria-based lookup, `count()`, and `exists()`. All mutation
 operations are blocked. This enforces the CQRS principle: projections are
 read-only.
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run
+it:
 
 ```shell
 $ python bookshelf.py
@@ -101,7 +121,10 @@ PostgreSQL database.
 
 ## Full Source
 
-??? example "ch07.py, 164 lines"
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it
+before you run the chapter.
+
+??? example "bookshelf.py after chapter 7"
 
     ```python
     --8<-- "guides/getting-started/tutorial/ch07/domain.py:full"

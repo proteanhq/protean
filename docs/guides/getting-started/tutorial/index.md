@@ -25,26 +25,25 @@ tooling, and tests.
 - **Async processing** with the Protean server and Redis
 - **Domain services** for cross-aggregate business logic
 - **External integrations** via subscribers
-- **Production operations**: Monitoring, tracing, dead-letter queues,
-  and bulk imports
+- **Production operations**: Message tracing, dead-letter queues,
+  monitoring, and priority lanes
 
 ## The five parts
 
-The tutorial is divided into five parts. Each chapter builds on the
-previous one, growing the Bookshelf application step by step.
+The tutorial has five parts. Read the chapters in order, because each chapter
+uses the concepts of the chapters before it.
 
 | Part | Chapters | What We Build |
 |------|----------|---------------|
 | **I. Building the Domain** | 1–4 | Aggregates, fields, value objects, entities, and business rules |
 | **II. Making It Real** | 5–11 | Commands, events, projections, a real database, project structure, API endpoints, and tests |
 | **III. Growing the System** | 12–15 | Async processing, domain services, external integrations, and fact events |
-| **IV. Production Operations** | 16–19 | Message tracing, dead-letter queues, monitoring, and bulk imports |
+| **IV. Production Operations** | 16–19 | Message tracing, dead-letter queues, monitoring, and priority lanes |
 | **V. System Mastery** | 20–22 | Process managers, advanced queries, and the complete architecture |
 
-!!! tip "Cumulative Codebase"
-    Each chapter builds on the previous one. The code you write in Chapter 1
-    grows throughout the tutorial into a complete application. Follow along
-    in order for the best experience.
+!!! tip "Full Source"
+    In Chapters 1 to 7, each chapter's Full Source is a complete file. Replace
+    `bookshelf.py` with it before you run the chapter.
 
 !!! info "Which pathway does this tutorial follow?"
     Chapters 1–4 build the **domain model**, which every pathway shares.
@@ -58,12 +57,14 @@ previous one, growing the Bookshelf application step by step.
 ## Prerequisites
 
 - **Python 3.12+**
-- **Protean installed**: See [Installation](../installation.md)
-- **Familiarity with [Hello, Protean!](../hello.md)**: The tutorial
-  assumes you've seen a basic Protean domain (the
-  [Quickstart](../quickstart.md) is also recommended)
 - **Docker** (from Chapter 8 onward), for PostgreSQL, Redis, and other
   services
+
+Finish these pages first, in this order:
+
+1. [Installation](../installation.md)
+2. [Hello, Protean!](../hello.md)
+3. [Quickstart](../quickstart.md)
 
 ## Start here
 
