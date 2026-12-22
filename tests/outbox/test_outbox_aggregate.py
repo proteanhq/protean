@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
-from protean.utils.outbox import Outbox, OutboxStatus, ProcessingResult
+from protean.utils.outbox import Outbox, OutboxStatus, ProcessingResult, RetryPolicy
 from tests.shared import FrozenClock
 
 
@@ -315,7 +315,9 @@ class TestMarkFailed:
         error = ValueError("Test error")
 
         before_fail = datetime.now(UTC)
-        sample_outbox.mark_failed(error, base_delay_seconds=30)
+        sample_outbox.mark_failed(
+            error, retry_policy=RetryPolicy(base_delay_seconds=30)
+        )
         after_fail = datetime.now(UTC)
 
         assert sample_outbox.status == OutboxStatus.FAILED.value
@@ -348,14 +350,18 @@ class TestMarkFailed:
         assert sample_outbox.max_retries == 5
 
     def test_mark_failed_exponential_backoff(self, sample_outbox):
-        base_delay = 60
-        sample_outbox.retry_count = 0
+        sample_outbox.retry_count = 1
         error = ValueError("Test error")
 
         before_fail = datetime.now(UTC)
-        sample_outbox.mark_failed(error, base_delay_seconds=base_delay)
+        sample_outbox.mark_failed(
+            error,
+            retry_policy=RetryPolicy(
+                base_delay_seconds=60, max_backoff_seconds=3600, jitter=False
+            ),
+        )
 
-        # Expected delay = base_delay * 2**retry_count = 60 * 2**1 = 120 seconds.
+        # The second failure waits base_delay * 2 = 120 seconds.
         expected_retry_time = before_fail + timedelta(seconds=120)
         time_diff = abs(
             (sample_outbox.next_retry_at - expected_retry_time).total_seconds()
@@ -432,12 +438,15 @@ class TestMarkMethodsRecordInjectedClock:
     ):
         sample_outbox.retry_count = 0
 
-        sample_outbox.mark_failed(ValueError("boom"), base_delay_seconds=30)
+        sample_outbox.mark_failed(
+            ValueError("boom"),
+            retry_policy=RetryPolicy(base_delay_seconds=30, jitter=False),
+        )
 
         assert sample_outbox.last_processed_at == self.FIXED
         assert sample_outbox.last_error["failed_at"] == self.FIXED.isoformat()
-        # Backoff is measured from the frozen instant: 30 * 2**1 = 60 seconds.
-        assert sample_outbox.next_retry_at == self.FIXED + timedelta(seconds=60)
+        # The first failure waits the base delay, from the frozen instant.
+        assert sample_outbox.next_retry_at == self.FIXED + timedelta(seconds=30)
 
     def test_mark_abandoned_records_frozen_instant(self, sample_outbox, frozen):
         sample_outbox.mark_abandoned("done")
@@ -793,37 +802,39 @@ class TestPrivateHelperMethods:
         """The injected clock pins the exact next-retry instant, with no wall-clock tolerance window."""
         instant = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
         test_domain.clock = FrozenClock(instant)
-        base_delay = 30
-        sample_outbox.retry_count = 2
+        sample_outbox.retry_count = 3
 
-        sample_outbox._calculate_next_retry(base_delay)
+        sample_outbox._calculate_next_retry(
+            RetryPolicy(base_delay_seconds=30, max_backoff_seconds=3600, jitter=False)
+        )
 
-        # Expected delay = 30 * 2**2 = 120 seconds, measured from the clock.
+        # The third failure waits 30 * 2**2 = 120 seconds, measured from the clock.
         assert sample_outbox.next_retry_at == instant + timedelta(seconds=120)
 
     def test_calculate_next_retry_with_max_backoff(self, sample_outbox, test_domain):
         instant = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
         test_domain.clock = FrozenClock(instant)
-        base_delay = 30
-        max_backoff = 300
         sample_outbox.retry_count = 10
 
-        sample_outbox._calculate_next_retry(base_delay, max_backoff_seconds=max_backoff)
+        sample_outbox._calculate_next_retry(
+            RetryPolicy(base_delay_seconds=30, max_backoff_seconds=300, jitter=False)
+        )
 
-        assert sample_outbox.next_retry_at == instant + timedelta(seconds=max_backoff)
+        assert sample_outbox.next_retry_at == instant + timedelta(seconds=300)
 
     def test_calculate_next_retry_with_default_max_backoff(
         self, sample_outbox, test_domain
     ):
         instant = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
         test_domain.clock = FrozenClock(instant)
-        base_delay = 30
         sample_outbox.retry_count = 10
 
-        sample_outbox._calculate_next_retry(base_delay)
+        sample_outbox._calculate_next_retry(
+            RetryPolicy(base_delay_seconds=30, jitter=False)
+        )
 
-        # The default max backoff is 3600 seconds.
-        assert sample_outbox.next_retry_at == instant + timedelta(seconds=3600)
+        # The default max backoff is 60 seconds.
+        assert sample_outbox.next_retry_at == instant + timedelta(seconds=60)
 
 
 class TestBoundaryClockConditions:

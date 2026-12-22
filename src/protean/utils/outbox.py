@@ -1,10 +1,15 @@
 """Model, query and repair the outbox that holds messages for broker delivery."""
 
 import logging
+import math
+import random
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from datetime import UTC, datetime, timedelta
 from enum import Enum
+from functools import partial
 from typing import TYPE_CHECKING, Annotated, Any, cast
 
 from pydantic import BeforeValidator, Field
@@ -106,6 +111,123 @@ def _coerce_target_broker(value: Any) -> Any:
     new rows.
     """
     return DEFAULT_TARGET_BROKER if value is None else value
+
+
+# Each numeric ``[outbox.retry]`` key, with its lowest and highest value.
+_RETRY_NUMBER_RANGES: dict[str, tuple[float, float]] = {
+    "base_delay_seconds": (0, math.inf),
+    "max_backoff_seconds": (0, math.inf),
+    "backoff_multiplier": (1, math.inf),
+    "jitter_factor": (0, 1),
+}
+
+
+def _checked_max_attempts(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ConfigurationError(
+            f"outbox.retry.max_attempts must be a whole number of at least 1, "
+            f"got {value!r}"
+        )
+    return value
+
+
+def _checked_jitter(value: Any) -> bool:
+    if not isinstance(value, bool):
+        raise ConfigurationError(
+            f"outbox.retry.jitter must be true or false, got {value!r}"
+        )
+    return value
+
+
+def _checked_retry_number(key: str, value: Any) -> float:
+    low, high = _RETRY_NUMBER_RANGES[key]
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or not low <= value <= high
+    ):
+        limits = f"of at least {low}" if high == math.inf else f"from {low} to {high}"
+        raise ConfigurationError(
+            f"outbox.retry.{key} must be a finite number {limits}, got {value!r}"
+        )
+    return value
+
+
+_RETRY_CHECKS: dict[str, Callable[[Any], Any]] = {
+    "max_attempts": _checked_max_attempts,
+    "jitter": _checked_jitter,
+    **{key: partial(_checked_retry_number, key) for key in _RETRY_NUMBER_RANGES},
+}
+
+# The jitter source of a policy built without its own ``rng``.
+_JITTER_RNG = random.Random()
+
+
+@dataclass(frozen=True)
+class RetryPolicy:
+    """The retry settings for a failed publish, from ``[outbox.retry]``.
+
+    The defaults match the domain config defaults. ``rng`` supplies the
+    jitter. Pass a seeded ``random.Random`` for a repeatable schedule.
+    """
+
+    max_attempts: int = 3
+    base_delay_seconds: float = 1
+    max_backoff_seconds: float = 60
+    backoff_multiplier: float = 2
+    jitter: bool = True
+    jitter_factor: float = 0.25
+    rng: random.Random = dataclass_field(default=_JITTER_RNG, compare=False, repr=False)
+
+    @classmethod
+    def from_config(cls, retry_config: dict[str, Any]) -> "RetryPolicy":
+        """Build a policy from an ``[outbox.retry]`` table.
+
+        A missing key takes the class default.
+
+        Raises:
+            ConfigurationError: A key is not a retry setting, or holds a value
+                of the wrong type or out of its range: ``max_attempts`` must be
+                a whole number of at least 1, ``backoff_multiplier`` a number
+                of at least 1, ``jitter_factor`` a number from 0 to 1, each
+                delay a finite number of at least 0, and ``jitter`` a boolean.
+        """
+        unknown = sorted(set(retry_config) - set(_RETRY_CHECKS))
+        if unknown:
+            raise ConfigurationError(
+                f"outbox.retry has unknown keys {unknown}. "
+                f"Known keys: {sorted(_RETRY_CHECKS)}"
+            )
+        return cls(**{key: _RETRY_CHECKS[key](v) for key, v in retry_config.items()})
+
+    def delay_seconds(self, failure_count: int) -> float:
+        """Return the wait before the retry that follows failure ``failure_count``.
+
+        The first failure waits ``base_delay_seconds``. Each later failure
+        multiplies the wait by ``backoff_multiplier``, up to
+        ``max_backoff_seconds``. With ``jitter`` on, the wait is scaled by a
+        random factor between ``1 - jitter_factor`` and ``1 + jitter_factor``.
+        The result never exceeds ``max_backoff_seconds``.
+        """
+        exponent = max(failure_count - 1, 0)
+        try:
+            # A float power keeps a large exponent cheap, where an int power
+            # would build a huge integer only for ``min`` to drop it.
+            delay = self.base_delay_seconds * float(self.backoff_multiplier) ** exponent
+        except OverflowError:
+            # The power is past the float range, so its true value is past
+            # the cap.
+            delay = self.max_backoff_seconds
+        delay = min(delay, self.max_backoff_seconds)
+        if self.jitter:
+            delay *= 1 + self.rng.uniform(-self.jitter_factor, self.jitter_factor)
+            if delay > self.max_backoff_seconds:
+                # Clamping would put every upward draw at the cap, so the
+                # retries of capped rows would land together. Reflecting the
+                # excess below the cap keeps them spread.
+                delay = 2 * self.max_backoff_seconds - delay
+        return delay
 
 
 class OutboxStatus(Enum):
@@ -331,7 +453,7 @@ class Outbox(BaseAggregate):
     def mark_failed(
         self,
         error: Exception,
-        base_delay_seconds: int = 60,
+        retry_policy: RetryPolicy | None = None,
         max_retries: int | None = None,
         now: datetime | None = None,
     ) -> None:
@@ -339,7 +461,8 @@ class Outbox(BaseAggregate):
 
         Args:
             error: The error that occurred during processing
-            base_delay_seconds: Base delay for exponential backoff
+            retry_policy: The backoff schedule for the next retry. Defaults to
+                ``RetryPolicy()``.
             max_retries: Override max retries (uses self.max_retries if None)
             now: Reference time for the failure timestamp and the retry-backoff
                 schedule. Defaults to the active domain's clock.
@@ -368,7 +491,7 @@ class Outbox(BaseAggregate):
 
         if self.retry_count < effective_max_retries:
             self.status = OutboxStatus.FAILED.value
-            self._calculate_next_retry(base_delay_seconds, now=now)
+            self._calculate_next_retry(retry_policy or RetryPolicy(), now=now)
         else:
             self.status = OutboxStatus.ABANDONED.value
             self.last_error["reason"] = "Max retries exceeded"
@@ -516,13 +639,10 @@ class Outbox(BaseAggregate):
         self.locked_by = None
 
     def _calculate_next_retry(
-        self,
-        base_delay_seconds: int = 60,
-        max_backoff_seconds: int = 3600,
-        now: datetime | None = None,
+        self, retry_policy: RetryPolicy, now: datetime | None = None
     ) -> None:
         now = _domain_now(now)
-        delay = min(base_delay_seconds * (2**self.retry_count), max_backoff_seconds)
+        delay = retry_policy.delay_seconds(self.retry_count)
         self.next_retry_at = now + timedelta(seconds=delay)
 
 

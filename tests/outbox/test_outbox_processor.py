@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock, patch
 
@@ -7,6 +8,7 @@ import pytest
 from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
+from protean.exceptions import ConfigurationError
 from protean.fields import Integer, String
 from protean.server import Engine
 from protean.server.outbox_processor import OutboxProcessor
@@ -18,7 +20,9 @@ from protean.utils.eventing import (
     TraceParent,
 )
 from protean.utils.globals import _uow_context_stack
-from protean.utils.outbox import Outbox, OutboxStatus
+from protean.utils.outbox import Outbox, OutboxStatus, RetryPolicy
+from tests.outbox.test_retry_policy import FixedUniform, new_message
+from tests.shared import FrozenClock
 
 
 class MockEngine:
@@ -1347,12 +1351,7 @@ class TestAtomicTransactionProcessing:
 
 @pytest.mark.database
 class TestRetryConfiguration:
-    """Check only that the processor loads ``retry_config`` from the domain config.
-
-    The processor passes ``base_delay_seconds`` and ``max_attempts`` from
-    ``retry_config`` to ``message.mark_failed()``, which computes the retries
-    and backoff.
-    """
+    """The processor builds its retry schedule from ``[outbox.retry]``."""
 
     def test_default_retry_configuration_loading(self):
         domain = Domain(name="TestDefaultRetryConfig")
@@ -1362,12 +1361,7 @@ class TestRetryConfiguration:
             engine = MockEngine(domain)
             processor = OutboxProcessor(engine, "default", "default")
 
-            assert processor.retry_config["max_attempts"] == 3
-            assert processor.retry_config["base_delay_seconds"] == 1
-            assert processor.retry_config["max_backoff_seconds"] == 60
-            assert processor.retry_config["backoff_multiplier"] == 2
-            assert processor.retry_config["jitter"] is True
-            assert processor.retry_config["jitter_factor"] == 0.25
+            assert processor.retry_policy == RetryPolicy()
 
     def test_custom_retry_configuration(self):
         custom_config = {
@@ -1393,12 +1387,9 @@ class TestRetryConfiguration:
             engine = MockEngine(domain)
             processor = OutboxProcessor(engine, "default", "default")
 
-            assert processor.retry_config["max_attempts"] == 5
-            assert processor.retry_config["base_delay_seconds"] == 30
-            assert processor.retry_config["max_backoff_seconds"] == 1800
-            assert processor.retry_config["backoff_multiplier"] == 3
-            assert processor.retry_config["jitter"] is False
-            assert processor.retry_config["jitter_factor"] == 0.1
+            assert processor.retry_policy == RetryPolicy.from_config(
+                custom_config["outbox"]["retry"]
+            )
 
     def test_partial_retry_configuration_override(self):
         partial_config = {
@@ -1419,12 +1410,74 @@ class TestRetryConfiguration:
             engine = MockEngine(domain)
             processor = OutboxProcessor(engine, "default", "default")
 
-            assert processor.retry_config["max_attempts"] == 7
-            assert processor.retry_config["base_delay_seconds"] == 120
-            assert processor.retry_config["max_backoff_seconds"] == 60
-            assert processor.retry_config["backoff_multiplier"] == 2
-            assert processor.retry_config["jitter"] is True
-            assert processor.retry_config["jitter_factor"] == 0.25
+            assert processor.retry_policy == RetryPolicy(
+                max_attempts=7, base_delay_seconds=120
+            )
+
+    @pytest.mark.parametrize("retry", [{"jitter_factor": "0.25"}, {"max_attempts": 0}])
+    def test_invalid_retry_setting_fails_at_startup(self, retry):
+        domain = Domain(
+            name="TestInvalidRetryConfig", config={"outbox": {"retry": retry}}
+        )
+        domain.init(traverse=False)
+
+        with domain.domain_context():
+            with pytest.raises(ConfigurationError, match=next(iter(retry))):
+                OutboxProcessor(MockEngine(domain), "default", "default")
+
+
+class TestFailedPublishFollowsRetrySettings:
+    """A failed publish schedules its retry from every ``[outbox.retry]`` key."""
+
+    INSTANT = datetime(2030, 1, 1, 12, 0, 0, tzinfo=UTC)
+
+    def _processor(self, test_domain, retry):
+        test_domain.config["outbox"]["retry"] = retry
+        test_domain.register(Outbox)
+        test_domain.init(traverse=False)
+        test_domain.clock = FrozenClock(self.INSTANT)
+        processor = OutboxProcessor(MockEngine(test_domain), "default", "default")
+        processor.retry_policy = dataclasses.replace(
+            processor.retry_policy, rng=FixedUniform(upper=True)
+        )
+        return processor
+
+    @pytest.mark.parametrize(
+        "jitter, expected",
+        # Failure 3 reaches the cap of 50. Upward jitter there reflects the
+        # excess below the cap: 50 * 1.5 = 75 becomes 25.
+        [(False, [1, 10, 50]), (True, [1.5, 15, 25])],
+    )
+    def test_waits_follow_every_retry_key(self, test_domain, jitter, expected):
+        processor = self._processor(
+            test_domain,
+            {
+                "max_attempts": 10,
+                "base_delay_seconds": 1,
+                "backoff_multiplier": 10,
+                "max_backoff_seconds": 50,
+                "jitter": jitter,
+                "jitter_factor": 0.5,
+            },
+        )
+        message = new_message()
+
+        waits = []
+        for _ in range(3):
+            processor._mark_message_failed(message, RuntimeError("broker down"))
+            waits.append((message.next_retry_at - self.INSTANT).total_seconds())
+
+        assert waits == pytest.approx(expected)
+
+    def test_max_attempts_abandons_the_row(self, test_domain):
+        processor = self._processor(test_domain, {"max_attempts": 2})
+        message = new_message()
+
+        processor._mark_message_failed(message, RuntimeError("broker down"))
+        assert message.status == OutboxStatus.FAILED.value
+
+        processor._mark_message_failed(message, RuntimeError("broker down"))
+        assert message.status == OutboxStatus.ABANDONED.value
 
 
 @pytest.mark.database
