@@ -25,7 +25,7 @@ raising, so one unreadable module never aborts a diagnostics pass.
 | `SourceProvider` | Parse a module to an `ast.Module`, once, cached. |
 | `ElementIndex` | Which classes and methods exist, and each method's role. |
 | `SymbolResolver` | What fully-qualified name does a name or attribute chain resolve to? |
-| `FactCatalog` | What does one method body do; its calls, attribute reads/writes, and constructions? |
+| `FactCatalog` | What does one method body do; its calls, attribute reads/writes, constructions, and comparisons? |
 | `DataflowAnalyzer` | How do names and blocks flow inside one body, def-use, ordering, `with`/loop coverage? |
 
 ## The view
