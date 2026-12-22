@@ -6472,6 +6472,11 @@ aggregate. Each Protean field type is mapped to an appropriate
 <td>Holds the member's value</td>
 </tr>
 <tr>
+<td>A field with <code>choices</code></td>
+<td>The type its values share</td>
+<td><code>int</code> choices map to <code>integer</code>, or to <code>long</code> when a choice needs 64 bits and to <code>keyword</code> when one needs more. <code>float</code> choices map to <code>float</code>, or to <code>double</code> when a choice has no exact 32-bit form. <code>bool</code> choices map to <code>boolean</code> and date choices to <code>date</code>. Datetime choices map to <code>date</code>, or to <code>keyword</code> when a choice has a part finer than a millisecond. <code>timedelta</code> choices map to <code>long</code>, or to <code>keyword</code> when a choice holds more microseconds than 64 bits can. Choices of any other type, such as <code>str</code>, <code>time</code> or <code>Decimal</code>, and choices of mixed types map to <code>keyword</code></td>
+</tr>
+<tr>
 <td><code>uuid.UUID</code></td>
 <td><code>keyword</code></td>
 <td>Holds the lowercase hyphenated text</td>
@@ -6543,7 +6548,8 @@ that always fits in UTF-8.</p>
 <code>wildcard</code> sub-field holds a value of any length. Every lookup on the field
 reads the sub-field, except <code>isnull</code>. An <code>order_by</code> on the field sorts by the
 sub-field, in code point order, as <code>keyword</code> does. Identifier fields always map to <code>keyword</code>. A string field with <code>choices</code>,
-such as <code>Status</code> or <code>Text(choices=...)</code>, also maps to <code>keyword</code>.</p>
+such as <code>Text(choices=...)</code> or a <code>Status</code> over an Enum with <code>str</code> values, also
+maps to <code>keyword</code>.</p>
 <div class="admonition warning">
 <p class="admonition-title">Existing indexes</p>
 <p>An index that already maps such a field as <code>keyword</code> keeps that mapping.

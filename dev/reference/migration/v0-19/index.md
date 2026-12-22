@@ -32,6 +32,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [The processed-message marker stores unsent messages](#the-processed-message-marker-stores-unsent-messages)
    - [SQL Server stores `DateTime` as `DATETIME2`](#sql-server-stores-datetime-as-datetime2)
    - [Elasticsearch maps long string fields to `text`](#elasticsearch-maps-long-string-fields-to-text)
+   - [Elasticsearch maps a field with `choices` by its values' type](#elasticsearch-maps-a-field-with-choices-by-its-values-type)
    - [A database model's `schema_name` names its table](#a-database-models-schema_name-names-its-table)
    - [A declared identifier gets a column of its own type](#a-declared-identifier-gets-a-column-of-its-own-type)
    - [A free-form list is a `JSON` column on PostgreSQL](#a-free-form-list-is-a-json-column-on-postgresql)
@@ -819,6 +820,40 @@ sub-field.
 
 A custom model that subclasses `ElasticsearchModel` reads each field itself,
 as before.
+
+See [Field Mapping](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#field-mapping).
+
+---
+
+## Elasticsearch maps a field with `choices` by its values' type
+
+The Elasticsearch adapter used to map every field with `choices` to `keyword`.
+It now maps the field by the type its values share:
+
+| Choices | Mapping |
+| --- | --- |
+| `int` values, or an Enum whose values are all `int` | `integer`, or `long` when a value needs 64 bits |
+| `int` values, one of which needs more than 64 bits | `keyword` |
+| `float` values | `float`, or `double` when a value has no exact 32-bit form |
+| `bool` values | `boolean` |
+| `date` values | `date` |
+| `datetime` values | `date`, or `keyword` when a value has a part finer than a millisecond |
+| `timedelta` values | `long`, or `keyword` when a value holds more microseconds than 64 bits can |
+| `str` values, `time` values, `Decimal` values, values of any other type, or values of mixed types | `keyword` |
+
+This covers `Integer(choices=[1, 2])`, `Integer(choices=Priority)` and
+`Status(Priority)` with an `int`-valued Enum `Priority`. A `str` field with
+`choices` keeps `keyword`, whatever its `max_length`.
+
+### Who is affected
+
+New indexes need nothing.
+
+- **An Elasticsearch index with an `int`, `float`, `bool`, `date`,
+  `datetime` or `timedelta` field that has `choices`**: The index keeps the `keyword`
+  mapping it was created with. Elasticsearch cannot change a field's type in
+  place. Drop and recreate the index, then reindex the data, to get the new
+  mapping.
 
 See [Field Mapping](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#field-mapping).
 
