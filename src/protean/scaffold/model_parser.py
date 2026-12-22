@@ -43,13 +43,21 @@ class ModelEmitError(Exception):
 # Maps each grammar type token to its IR field ``kind`` and ``type``.
 _TYPE_TABLE: dict[str, tuple[str, str]] = {
     "string": ("standard", "String"),
-    "text": ("text", "Text"),
     "integer": ("standard", "Integer"),
     "float": ("standard", "Float"),
     "boolean": ("standard", "Boolean"),
     "date": ("standard", "Date"),
     "datetime": ("standard", "DateTime"),
-    "identifier": ("identifier", "Identifier"),
+}
+
+# Type tokens that left the grammar (ADR-0050), with the message that names the
+# replacement. The generic unknown-type error lists only the current tokens.
+_REMOVED_TYPES: dict[str, str] = {
+    "text": "field type 'text' left the grammar; write 'string' instead",
+    "identifier": (
+        "field type 'identifier' left the grammar; write 'string', or "
+        "'string(key)' for a projection key"
+    ),
 }
 
 # Values from an IR field entry arrive as ``Any``. The emitter looks this table
@@ -414,6 +422,8 @@ def _parse_field_line(block: _Block, stripped: str, lineno: int) -> None:
             f"declares it, so the field would collide with it",
             lineno,
         )
+    if ftype in _REMOVED_TYPES:
+        raise ModelParseError(_REMOVED_TYPES[ftype], lineno)
     if ftype not in _TYPE_TABLE:
         allowed = ", ".join(_TYPE_TABLE)
         raise ModelParseError(
@@ -473,9 +483,7 @@ def _check_key_constraint(
     if "key" in seen:
         raise ModelParseError("duplicate 'key' constraint", lineno)
     seen.add("key")
-    # ``identifier(key)`` stays legal until the grammar drops the ``identifier``
-    # type, and the message names only the form that replaces it.
-    if ftype not in ("string", "identifier") or keyword != "projection":
+    if ftype != "string" or keyword != "projection":
         raise ModelParseError(
             "'key' is valid only on a string field of a projection",
             lineno,
@@ -507,10 +515,8 @@ def _parse_max_length(token: str, seen: set[str], ftype: str, lineno: int) -> in
         ) from exc
     if length <= 0:
         raise ModelParseError("max_length must be a positive integer", lineno)
-    if ftype not in ("string", "text"):
-        raise ModelParseError(
-            "max_length is valid only on string and text fields", lineno
-        )
+    if ftype != "string":
+        raise ModelParseError("max_length is valid only on string fields", lineno)
     return length
 
 
@@ -597,10 +603,10 @@ def _finalize(blocks: list[_Block], last_line: int) -> dict[str, Any]:
     return fragment
 
 
-# IR field shapes the aggregate's surfaced id may take on the event. Version 1 of
-# the grammar (ADR-0041) allows a ``string`` or an ``identifier``, because an
-# integer or a date cannot hold the aggregate's id.
-_SURFACED_ID_SHAPES = (("standard", "String"), ("identifier", "Identifier"))
+# IR field shape the aggregate's surfaced id takes on the event. The grammar
+# allows only a ``string``, because an integer or a date cannot hold the
+# aggregate's id.
+_SURFACED_ID_SHAPE = ("standard", "String")
 
 
 def _validate_surfaced_id(aggregate: _Block, event: _Block) -> str:
@@ -618,8 +624,7 @@ def _validate_surfaced_id(aggregate: _Block, event: _Block) -> str:
     the composition root. Promotion checks the length instead.
 
     Raises:
-        ModelParseError: The event lacks the field, or the field is not a string
-            or an identifier.
+        ModelParseError: The event lacks the field, or the field is not a string.
     """
     expected = f"{_slug(aggregate.name)}_id"
     if expected not in event.fields:
@@ -629,10 +634,10 @@ def _validate_surfaced_id(aggregate: _Block, event: _Block) -> str:
             event.header_line,
         )
     entry = event.fields[expected]
-    if (entry.get("kind"), entry.get("type")) not in _SURFACED_ID_SHAPES:
+    if (entry.get("kind"), entry.get("type")) != _SURFACED_ID_SHAPE:
+        declared = _REVERSE_TYPE_TABLE.get((entry.get("kind"), entry.get("type")))
         raise ModelParseError(
-            f"the surfaced id {expected!r} must be a string or an identifier, "
-            f"not a {entry.get('type')}",
+            f"the surfaced id {expected!r} must be a string, not {declared}",
             event.field_lines[expected],
         )
     return expected
@@ -1018,7 +1023,7 @@ def _check_identity(cluster_fqn: str, domain: dict[str, Any]) -> None:
 
     Version 1 of the grammar (ADR-0041) covers the default identity, a UUID stored
     as a string. That identity makes the surfaced ``<slug>_id`` an unconstrained
-    string or identifier. The text has no syntax for another identity type or
+    string. The text has no syntax for another identity type or
     strategy. Promotion would restore the default and change how the aggregate's
     id is generated and stored. A setting that the metadata leaves out
     counts as the default.
@@ -1180,9 +1185,7 @@ def _emit_field(name: str, entry: dict[str, Any], in_projection: bool) -> str:
     # bound too. ``min_length=0`` on a required field accepts the empty string,
     # and the parsed field would forbid it. Every field at this line carries the
     # implicit bound of 1. A required field carries it, and so does an identity
-    # key. The IR never records ``required`` on an ``identifier`` entry.
-    # ``Identifier(required=True)`` and ``Identifier(min_length=1)`` produce the
-    # same entry. The check above has refused every optional non-identifier field.
+    # key. The check above has refused every optional field that is not a key.
     # The emitter drops a bound of exactly 1, and promotion re-derives it. It
     # refuses any other value as authored.
     min_length = entry.get("min_length")
@@ -1195,13 +1198,13 @@ def _emit_field(name: str, entry: dict[str, Any], in_projection: bool) -> str:
     constraints: list[str] = []
     max_length = entry.get("max_length")
     if max_length is not None:
-        if grammar_type not in ("string", "text"):
+        if grammar_type != "string":
             raise ModelEmitError(
                 f"field {name!r} has max_length on a {grammar_type} field"
             )
         constraints.append(f"max_length={max_length}")
     if entry.get("identifier"):
-        if not in_projection or grammar_type not in ("string", "identifier"):
+        if not in_projection or grammar_type != "string":
             raise ModelEmitError(
                 f"field {name!r} is flagged as a key outside a projection string field"
             )

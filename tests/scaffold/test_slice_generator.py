@@ -124,14 +124,11 @@ def test_rich_fragment_is_reflected_in_every_file(tmp_path):
     """The fragment covers every supported primitive type and both constraints."""
     fields = {
         "title": IRField(kind="standard", type="String", required=True, max_length=200),
-        "body": IRField(kind="text", type="Text", required=True),
-        "note": IRField(kind="text", type="Text", required=True, max_length=500),
         "views": IRField(kind="standard", type="Integer", required=True),
         "rating": IRField(kind="standard", type="Float", required=True),
         "published": IRField(kind="standard", type="Boolean", required=True),
         "published_on": IRField(kind="standard", type="Date", required=True),
         "created_at": IRField(kind="standard", type="DateTime", required=True),
-        "author_ref": IRField(kind="identifier", type="Identifier", required=True),
     }
     event_fields = {"article_id": _STR_PLAIN, **fields}
     fragment = SliceFragment(
@@ -144,18 +141,15 @@ def test_rich_fragment_is_reflected_in_every_file(tmp_path):
 
     base = _content_for(plan, "aggregate_base.py")
     assert "title: str = String(max_length=200, required=True)" in base
-    assert "body: Text(required=True)" in base
-    assert "note: Text(required=True, max_length=500)" in base
     assert "views: int" in base
     assert "rating: float" in base
     assert "published: bool" in base
     assert "published_on: date" in base
     assert "created_at: datetime" in base
-    assert "author_ref: Identifier(required=True)" in base
     assert "from datetime import date, datetime" in base
     assert "from typing import Self" in base
     assert "from pydantic import Field" not in base
-    assert "from protean.fields import Identifier, String, Text" in base
+    assert "from protean.fields import String" in base
 
     # The create factory parameter reads ``title: str``. The field declaration
     # itself uses ``String``.
@@ -213,9 +207,7 @@ def test_explicit_read_side_is_honored(tmp_path):
         projection=SliceElement(
             "OrderView",
             {
-                "order_id": IRField(
-                    kind="identifier", type="Identifier", identifier=True
-                ),
+                "order_id": IRField(kind="standard", type="String", identifier=True),
                 "name": _STR_100,
             },
         ),
@@ -540,26 +532,10 @@ def test_event_id_that_cannot_hold_the_aggregate_id_raises(id_field):
     with pytest.raises(SliceGeneratorError) as exc_info:
         generate_slice_plan(fragment, "myproj")
 
-    assert "order_id" in str(exc_info.value)
-
-
-def test_event_id_as_identifier_is_accepted():
-    """Under the event model grammar (ADR-0041), the surfaced reference may be an ``identifier`` or an unconstrained ``string``."""
-    fragment = _fragment_with(
-        event=SliceElement(
-            "OrderCreated",
-            {
-                "order_id": IRField(
-                    kind="identifier", type="Identifier", required=True
-                ),
-                "name": _STR_100,
-            },
-        ),
+    assert (
+        "Declare 'order_id' as a string with no max_length or a max_length of 36 "
+        "or more." in str(exc_info.value)
     )
-
-    plan = generate_slice_plan(fragment, "myproj")
-
-    assert "order_id: Identifier(required=True)" in _content_for(plan, "events.py")
 
 
 def test_event_id_as_a_string_long_enough_for_the_id_is_accepted():
@@ -616,16 +592,14 @@ def test_bounded_event_id_with_an_authored_aggregate_id_raises():
         (
             {
                 "order_id": _STR_PLAIN,
-                "name": IRField(kind="identifier", type="Identifier", identifier=True),
+                "name": IRField(kind="standard", type="String", identifier=True),
             },
             "the key on the wrong field",
         ),
         (
             {
-                "order_id": IRField(
-                    kind="identifier", type="Identifier", identifier=True
-                ),
-                "name": IRField(kind="identifier", type="Identifier", identifier=True),
+                "order_id": IRField(kind="standard", type="String", identifier=True),
+                "name": IRField(kind="standard", type="String", identifier=True),
             },
             "two keys",
         ),
@@ -670,12 +644,8 @@ def _fragment_keyed_on(key: IRField) -> SliceFragment:
             IRField(kind="standard", type="String", identifier=True, max_length=36),
             "order_id: Identifier(identifier=True, max_length=36)",
         ),
-        (
-            IRField(kind="identifier", type="Identifier", identifier=True),
-            "order_id: Identifier(identifier=True)",
-        ),
     ],
-    ids=["string-unbounded", "string-bound-36", "identifier-kind"],
+    ids=["string-unbounded", "string-bound-36"],
 )
 def test_projection_key_that_holds_the_aggregate_id_is_accepted(key, declaration):
     """A flagged ``String`` key that fits a UUID renders as the projection's identifier."""
@@ -690,7 +660,12 @@ def test_projection_key_too_short_for_the_aggregate_id_raises():
     with pytest.raises(SliceGeneratorError) as exc_info:
         generate_slice_plan(_fragment_keyed_on(key), "myproj")
 
-    assert "cannot hold the aggregate's id" in str(exc_info.value)
+    message = str(exc_info.value)
+    assert "cannot hold the aggregate's id" in message
+    assert (
+        "Declare 'order_id' as string(key) with no max_length or a max_length of 36 "
+        "or more." in message
+    )
 
 
 def test_projection_key_without_the_flag_raises():
@@ -843,7 +818,7 @@ def test_element_named_for_its_own_base_class_raises(role, clashing_name):
                 clashing_name,
                 {
                     "order_id": IRField(
-                        kind="identifier", type="Identifier", identifier=True
+                        kind="standard", type="String", identifier=True
                     ),
                     "name": _STR_100,
                 },
@@ -974,9 +949,7 @@ def test_projection_named_for_the_projector_local_raises():
         projection=SliceElement(
             "summary",
             {
-                "order_id": IRField(
-                    kind="identifier", type="Identifier", identifier=True
-                ),
+                "order_id": IRField(kind="standard", type="String", identifier=True),
                 "name": _STR_100,
             },
         ),
@@ -1000,7 +973,7 @@ def _explicit_read_side(projection_fields) -> SliceFragment:
     )
 
 
-_PROJECTION_KEY = IRField(kind="identifier", type="Identifier", identifier=True)
+_PROJECTION_KEY = IRField(kind="standard", type="String", identifier=True)
 
 
 def test_projection_field_the_event_does_not_carry_raises():
@@ -1081,9 +1054,7 @@ def test_projection_named_for_a_projector_local_raises(projection_name):
         projection=SliceElement(
             projection_name,
             {
-                "order_id": IRField(
-                    kind="identifier", type="Identifier", identifier=True
-                ),
+                "order_id": IRField(kind="standard", type="String", identifier=True),
                 "name": _STR_100,
             },
         ),
@@ -1178,20 +1149,7 @@ def test_element_named_for_a_field_annotation_raises(clashing_name, field_type):
     assert clashing_name in str(exc_info.value)
 
 
-_IDENTIFIER = IRField(kind="identifier", type="Identifier", required=True)
-_TEXT = IRField(kind="text", type="Text", required=True)
-
-
-def _factory_backed_fragment() -> SliceFragment:
-    """Return a fragment whose fields all render through ``Identifier(...)`` or ``Text(...)``.
-
-    No generated module then declares a field with a plain ``str`` annotation.
-    """
-    return SliceFragment(
-        aggregate=SliceElement("Order", {"body": _TEXT}),
-        command=SliceElement("CreateOrder", {"body": _TEXT}),
-        event=SliceElement("OrderCreated", {"order_id": _IDENTIFIER, "body": _TEXT}),
-    )
+_QTY = IRField(kind="standard", type="Integer", required=True)
 
 
 def test_command_named_str_raises():
@@ -1199,11 +1157,10 @@ def test_command_named_str_raises():
 
     A command named ``str`` then takes over the handler's return annotation.
     """
-    fragment = _factory_backed_fragment()
     fragment = SliceFragment(
-        aggregate=fragment.aggregate,
-        command=SliceElement("str", {"body": _TEXT}),
-        event=fragment.event,
+        aggregate=SliceElement("Order", {"qty": _QTY}),
+        command=SliceElement("str", {"qty": _QTY}),
+        event=SliceElement("OrderCreated", {"order_id": _STR_PLAIN, "qty": _QTY}),
     )
 
     with pytest.raises(SliceGeneratorError) as exc_info:
@@ -1214,46 +1171,23 @@ def test_command_named_str_raises():
     assert "command_handlers.py" in message
 
 
-def test_element_named_str_is_allowed_where_no_module_writes_str():
-    """``aggregate_base.py`` carries the event beside ``qty: int`` create parameters.
+def test_identity_key_leaves_str_free_in_its_own_module():
+    """The identity key renders through ``Identifier(...)``, with no plain annotation.
 
-    ``command_handlers.py`` does not import the event.
-    """
-    qty = IRField(kind="standard", type="Integer", required=True)
-    fragment = SliceFragment(
-        aggregate=SliceElement("Order", {"qty": qty}),
-        command=SliceElement("CreateOrder", {"qty": qty}),
-        event=SliceElement("str", {"order_id": _IDENTIFIER, "qty": qty}),
-    )
-
-    plan = generate_slice_plan(fragment, "myproj")
-
-    assert 'class str(Event, part_of="Order"):' in _content_for(plan, "events.py")
-    assert "from .events import str" in _content_for(plan, "aggregate_base.py")
-    for op in plan.operations:
-        assert isinstance(op, CreateFileOperation)
-        compile(op.content, op.path, "exec")
-
-
-def test_identifier_and_text_fields_leave_str_free_in_their_own_module():
-    """``Identifier`` and ``Text`` fields render through a field factory, with no plain annotation.
-
-    ``projection.py`` here declares only those two forms and carries no other ``str``,
-    so a projection named ``str`` renders. Only the modules that write the name reject
-    a class of that name: the aggregate base's create parameters and the handler's
-    return annotation. Neither module carries the projection.
+    ``projection.py`` here declares the key and an ``int`` and carries no other
+    ``str``, so a projection named ``str`` renders. Only the modules that write the
+    name reject a class of that name: the aggregate base's create parameters and the
+    handler's return annotation. Neither module carries the projection.
     """
     fragment = SliceFragment(
-        aggregate=SliceElement("Order", {"body": _TEXT}),
-        command=SliceElement("CreateOrder", {"body": _TEXT}),
-        event=SliceElement("OrderCreated", {"order_id": _IDENTIFIER, "body": _TEXT}),
+        aggregate=SliceElement("Order", {"qty": _QTY}),
+        command=SliceElement("CreateOrder", {"qty": _QTY}),
+        event=SliceElement("OrderCreated", {"order_id": _STR_PLAIN, "qty": _QTY}),
         projection=SliceElement(
             "str",
             {
-                "order_id": IRField(
-                    kind="identifier", type="Identifier", identifier=True
-                ),
-                "body": _TEXT,
+                "order_id": IRField(kind="standard", type="String", identifier=True),
+                "qty": _QTY,
             },
         ),
         projector=SliceProjector(
@@ -1293,7 +1227,6 @@ def test_aggregate_declaring_the_surfaced_id_raises():
         IRField(kind="standard", type="DateTime", required=True),
         IRField(kind="standard", type="Float", required=True),
         IRField(kind="standard", type="Boolean", required=True),
-        IRField(kind="text", type="Text", required=True),
     ],
 )
 def test_aggregate_id_the_framework_identity_cannot_hold_raises(ir_field):
@@ -1302,8 +1235,7 @@ def test_aggregate_id_the_framework_identity_cannot_hold_raises(ir_field):
     The registered subclass replaces the generated base's ``id`` declaration with an
     identity field. That field holds a string, an integer or a UUID. A ``Date`` id
     renders a create factory with a date ``id`` parameter. The aggregate rejects that
-    value when it is built. A ``Text`` id renders a declaration the identity field
-    drops.
+    value when it is built.
     """
     fragment = _aligned_fragment({"id": ir_field, "name": _STR_100})
 
@@ -1318,9 +1250,8 @@ def test_aggregate_id_declared_as_an_integer_raises():
     """The create factory passes the id into the event's ``order_id``, which holds a string.
 
     The framework identity holds an integer. Under the event model grammar
-    (ADR-0041), the surfaced ``order_id`` is a String or an Identifier. An
-    ``id: Integer`` renders a factory that asks for an ``int``. A String reference
-    rejects that value. An Identifier reference coerces it.
+    (ADR-0041), the surfaced ``order_id`` is a String. An ``id: Integer`` renders a
+    factory that asks for an ``int``, and a String reference rejects that value.
     """
     integer_id = IRField(kind="standard", type="Integer", required=True)
     fragment = _aligned_fragment({"id": integer_id, "name": _STR_100})
@@ -1349,18 +1280,13 @@ def test_aggregate_id_with_a_bound_raises():
     ("ir_field", "declaration"),
     [
         (_STR_PLAIN, "    id: String(identifier=True)"),
-        (
-            IRField(kind="identifier", type="Identifier", required=True),
-            "    id: Identifier(identifier=True)",
-        ),
     ],
 )
 def test_aggregate_id_in_an_identity_shape_is_accepted(ir_field, declaration):
-    """Both shapes render as the identifier and reach the event's surfaced reference.
+    """The String shape renders as the identifier and reaches the event's surfaced reference.
 
     An authored ``id`` lets a caller supply the identity in place of the generated
-    one. ``test_slice_whose_fields_take_framework_names_runs`` and
-    ``test_slice_with_an_identifier_id_runs`` drive both shapes end to end.
+    one. ``test_slice_whose_fields_take_framework_names_runs`` drives it end to end.
     """
     fragment = _aligned_fragment({"id": ir_field, "name": _STR_100})
 
@@ -1376,9 +1302,7 @@ def test_identity_key_marked_outside_a_projection_raises(role):
     If an event marks its identifier reference ``user_id`` as a key, the derived
     projection gets a second identity key.
     """
-    marked = IRField(
-        kind="identifier", type="Identifier", required=True, identifier=True
-    )
+    marked = IRField(kind="standard", type="String", required=True, identifier=True)
     element = {
         "aggregate": SliceElement("Order", {"name": _STR_100, "user_id": marked}),
         "command": SliceElement("CreateOrder", {"name": _STR_100, "user_id": marked}),
@@ -1397,10 +1321,10 @@ def test_identity_key_marked_outside_a_projection_raises(role):
 def test_optional_authored_field_raises(role):
     """Under the event model grammar (ADR-0041), every authored field is required.
 
-    The generator renders ``Text`` as ``Text(required=True)`` for any fragment. The
-    slice would silently make an optional field required.
+    The generator renders a bounded ``String`` as ``String(..., required=True)`` for
+    any fragment. The slice would silently make an optional field required.
     """
-    optional = IRField(kind="text", type="Text", required=False)
+    optional = IRField(kind="standard", type="String", required=False, max_length=50)
     element = {
         "aggregate": SliceElement("Order", {"name": _STR_100, "note": optional}),
         "command": SliceElement("CreateOrder", {"name": _STR_100, "note": optional}),
@@ -1425,7 +1349,7 @@ def test_projection_key_marked_required_raises():
     fragment = _explicit_read_side(
         {
             "order_id": IRField(
-                kind="identifier", type="Identifier", required=True, identifier=True
+                kind="standard", type="String", required=True, identifier=True
             ),
             "name": _STR_100,
         }
@@ -1440,22 +1364,24 @@ def test_projection_key_marked_required_raises():
 def test_field_named_for_an_imported_field_factory_is_accepted():
     """A bare annotation does not bind its field name in the class body.
 
-    ``Text`` and ``Identifier`` are imported factories. The generator reserves neither
-    name, because a field named ``Text`` next to another ``Text`` field declares and
-    constructs without error.
+    ``String`` is an imported factory. The generator does not reserve the name,
+    because a plain field named ``String`` next to a bounded ``String`` field declares
+    and constructs without error.
     """
     fragment = _aligned_fragment(
         {
-            "Text": IRField(kind="text", type="Text", required=True),
-            "note": IRField(kind="text", type="Text", required=True),
+            "String": _STR_PLAIN,
+            "note": IRField(
+                kind="standard", type="String", required=True, max_length=50
+            ),
         }
     )
 
     plan = generate_slice_plan(fragment, "myproj")
 
     events = _content_for(plan, "events.py")
-    assert "Text: Text(required=True)" in events
-    assert "note: Text(required=True)" in events
+    assert "String: str" in events
+    assert "note: str = String(max_length=50, required=True)" in events
 
 
 def test_element_clashing_with_the_generated_handler_name_raises():
@@ -1473,38 +1399,60 @@ def test_element_clashing_with_the_generated_handler_name_raises():
 @pytest.mark.parametrize(
     "ir_field",
     [
-        IRField(kind="standard", type="Identifier", required=True),
         IRField(kind="identifier", type="String", required=True),
-        IRField(kind="standard", type="Text", required=True),
         IRField(kind="text", type="String", required=True),
+        IRField(kind="text", type="Integer", required=True),
     ],
 )
 def test_mismatched_kind_and_type_raises(ir_field):
     """Under the event model grammar (ADR-0041), each type pairs with one kind.
 
-    The generator reads both. A mismatched pair renders a field the fragment does not
-    describe. ``standard`` over ``Identifier`` renders a plain ``str``.
-    ``identifier`` over ``String`` renders an ``Identifier``.
+    Every supported type pairs with ``standard``, so the generator refuses any other
+    kind.
     """
     fragment = _fragment_with(aggregate=SliceElement("Order", {"ref": ir_field}))
 
     with pytest.raises(SliceGeneratorError) as exc_info:
         generate_slice_plan(fragment, "myproj")
 
-    assert "ref" in str(exc_info.value)
+    assert f"pairs kind {ir_field.kind!r} with type {ir_field.type!r}" in str(
+        exc_info.value
+    )
 
 
-@pytest.mark.parametrize("field_type", ["Integer", "Date", "Identifier"])
+@pytest.mark.parametrize(
+    ("kind", "type_name"), [("text", "Text"), ("identifier", "Identifier")]
+)
+def test_removed_types_from_a_mapping_are_unsupported(kind, type_name):
+    """``Text`` and ``Identifier`` left the field vocabulary, so the generator refuses them."""
+    mapping = parse_model(_PARSED_MODEL)
+    mapping["aggregate"]["fields"]["note"] = {
+        "kind": kind,
+        "type": type_name,
+        "required": True,
+    }
+    fragment = SliceFragment.from_mapping(mapping)
+
+    with pytest.raises(SliceGeneratorError) as exc_info:
+        generate_slice_plan(fragment, "myproj")
+
+    assert f"has unsupported type {type_name!r}" in str(exc_info.value)
+
+
+@pytest.mark.parametrize("field_type", ["Integer", "Date", "Boolean"])
 def test_max_length_on_a_type_that_takes_no_bound_raises(field_type):
     """``max_length`` applies only to strings, and the renderers drop it on other types.
 
     The slice would then silently drop part of the fragment.
     """
-    kind = "identifier" if field_type == "Identifier" else "standard"
     fragment = _fragment_with(
         aggregate=SliceElement(
             "Order",
-            {"ref": IRField(kind=kind, type=field_type, required=True, max_length=10)},
+            {
+                "ref": IRField(
+                    kind="standard", type=field_type, required=True, max_length=10
+                )
+            },
         ),
     )
 
@@ -1907,7 +1855,6 @@ def test_required_strings_keep_the_plain_annotation_form():
         {
             "name": _STR_100,
             "code": _STR_PLAIN,
-            "body": IRField(kind="text", type="Text", required=True),
         }
     )
 
@@ -1915,7 +1862,6 @@ def test_required_strings_keep_the_plain_annotation_form():
 
     assert "code: str" in base
     assert "name: str = String(max_length=100, required=True)" in base
-    assert "body: Text(required=True)" in base
 
 
 def test_fragment_slug_overrides_the_name_derived_one():
@@ -1947,11 +1893,7 @@ def test_half_present_read_side_raises(tmp_path):
         event=SliceElement("OrderCreated", {"order_id": _STR_PLAIN, "name": _STR_100}),
         projection=SliceElement(
             "OrderSummary",
-            {
-                "order_id": IRField(
-                    kind="identifier", type="Identifier", identifier=True
-                )
-            },
+            {"order_id": IRField(kind="standard", type="String", identifier=True)},
         ),
     )
 
@@ -1985,11 +1927,7 @@ def test_projector_wired_to_the_wrong_participant_raises(tmp_path):
         event=SliceElement("OrderCreated", {"order_id": _STR_PLAIN, "name": _STR_100}),
         projection=SliceElement(
             "OrderSummary",
-            {
-                "order_id": IRField(
-                    kind="identifier", type="Identifier", identifier=True
-                )
-            },
+            {"order_id": IRField(kind="standard", type="String", identifier=True)},
         ),
         projector=SliceProjector(
             name="OrderProjector", for_="WrongName", consumes="OrderCreated"
@@ -2009,11 +1947,7 @@ def test_projector_consuming_the_wrong_event_raises(tmp_path):
         event=SliceElement("OrderCreated", {"order_id": _STR_PLAIN, "name": _STR_100}),
         projection=SliceElement(
             "OrderSummary",
-            {
-                "order_id": IRField(
-                    kind="identifier", type="Identifier", identifier=True
-                )
-            },
+            {"order_id": IRField(kind="standard", type="String", identifier=True)},
         ),
         projector=SliceProjector(
             name="OrderProjector", for_="OrderSummary", consumes="OrderUpdated"
@@ -2044,6 +1978,30 @@ projector OrderProjector:
     for OrderSummary
     consumes OrderCreated
 """
+
+
+def _parsed_with_key(key: str) -> SliceFragment:
+    model = _PARSED_MODEL.replace(
+        "field order_id: string(key)", f"field order_id: {key}"
+    )
+    return SliceFragment.from_mapping(parse_model(model))
+
+
+def test_parsed_key_bounded_below_the_id_raises():
+    with pytest.raises(SliceGeneratorError) as exc_info:
+        generate_slice_plan(_parsed_with_key("string(key, max_length=20)"), "myproj")
+
+    message = str(exc_info.value)
+    assert "cannot hold the aggregate's id" in message
+    assert "string(key)" in message
+
+
+def test_parsed_key_bounded_at_the_id_length_renders_the_bound():
+    plan = generate_slice_plan(_parsed_with_key("string(key, max_length=36)"), "myproj")
+
+    assert "order_id: Identifier(identifier=True, max_length=36)" in _content_for(
+        plan, "projection.py"
+    )
 
 
 def test_parsed_model_promotes_to_a_plan():
@@ -2288,7 +2246,7 @@ def test_field_entry_keyed_by_something_that_is_not_a_string_raises():
 
     The non-string key prints as a field name. It would replace the mapping's entry
     under that name. The fragment says that field is a ``String``, and the generator would
-    render a ``Text``.
+    render an ``Integer``.
     """
 
     class PrintsAsType:
@@ -2302,7 +2260,7 @@ def test_field_entry_keyed_by_something_that_is_not_a_string_raises():
                 "name": {
                     "kind": "standard",
                     "type": "String",
-                    PrintsAsType(): "Text",
+                    PrintsAsType(): "Integer",
                 }
             },
         },
@@ -2348,12 +2306,13 @@ def test_fragment_driven_slice_verifies_green(tmp_path):
     """
     project = _generate_project(tmp_path)
 
-    # Text and Date fields join String and Integer. A pass then shows that those
-    # declarations register and validate in a real domain, beyond compiling.
+    # Bounded String, Integer and Date fields join a plain String. A pass then shows
+    # that those declarations register and validate in a real domain, beyond
+    # compiling.
     fields = {
         "name": _STR_100,
         "quantity": IRField(kind="standard", type="Integer", required=True),
-        "note": IRField(kind="text", type="Text", required=True, max_length=500),
+        "note": IRField(kind="standard", type="String", required=True, max_length=500),
         "available_on": IRField(kind="standard", type="Date", required=True),
     }
     fragment = SliceFragment(
@@ -2411,7 +2370,7 @@ def test_parsed_model_slice_verifies_green(tmp_path):
             field quantity: integer
 
         projection ItemSummary:
-            field item_id: identifier(key)
+            field item_id: string(key)
             field name: string(max_length=100)
 
         projector ItemProjector:
@@ -2452,21 +2411,20 @@ def test_parsed_model_slice_verifies_green(tmp_path):
 
 
 def test_slice_whose_fields_take_framework_names_runs(tmp_path):
-    """The generator leaves the field names ``id``, ``Text`` and ``Identifier`` unreserved.
+    """The generator leaves the field names ``id`` and ``String`` unreserved.
 
-    An ``id`` field on the generated base renders as the identifier. ``Text`` and ``Identifier`` are imported field factories. A field
-    declaration is a bare annotation with no ``=``. It does not bind the name in the
-    class body, so the next declaration still reads the factory.
+    An ``id`` field on the generated base renders as the identifier. ``String`` is an
+    imported field factory. A plain field declaration is a bare annotation with no
+    ``=``. It does not bind the name in the class body, so the next declaration still
+    reads the factory.
     """
     project = _generate_project(tmp_path)
 
     fields = {
         "id": _STR_PLAIN,
         "name": _STR_100,
-        "Text": IRField(kind="text", type="Text", required=True),
-        "note": IRField(kind="text", type="Text", required=True),
-        "Identifier": IRField(kind="identifier", type="Identifier", required=True),
-        "ref": IRField(kind="identifier", type="Identifier", required=True),
+        "String": _STR_PLAIN,
+        "note": IRField(kind="standard", type="String", required=True, max_length=50),
     }
     fragment = SliceFragment(
         aggregate=SliceElement("Thing", dict(fields)),
@@ -2481,8 +2439,8 @@ def test_slice_whose_fields_take_framework_names_runs(tmp_path):
 
     base = (project / "src/scaffolded/thing/aggregate_base.py").read_text()
     assert "    id: String(identifier=True)" in base
-    assert "Text: Text(required=True)" in base
-    assert "Identifier: Identifier(required=True)" in base
+    assert "String: str" in base
+    assert "note: str = String(max_length=50, required=True)" in base
 
     completed = subprocess.run(
         [
@@ -2511,39 +2469,6 @@ def test_slice_whose_fields_take_framework_names_runs(tmp_path):
     # aggregate tracks its authored identity.
     driven = run_tests_in(
         project, [_CHECKS / "test_framework_named_fields.py"], "tests/scaffolded"
-    )
-
-    assert driven.returncode == 0, driven.stdout + driven.stderr
-    assert passed_count(driven) == 2, driven.stdout
-
-
-def test_slice_with_an_identifier_id_runs(tmp_path):
-    """An authored ``id`` may also be an ``Identifier``, which renders through the field factory.
-
-    A ``String`` id renders as ``String(identifier=True)``. Both shapes hold the string
-    the create factory passes into the event's surfaced ``order_id``. ``Integer`` is the shape the
-    generator rejects: the event reference is a string, and an ``int`` id would not
-    reach it. The tests above cover ``protean verify``. This test drives the command,
-    so the id goes through the aggregate, into the raised event and back out of the
-    repository.
-    """
-    project = _generate_project(tmp_path)
-
-    identifier_id = IRField(kind="identifier", type="Identifier", required=True)
-    fields = {"id": identifier_id, "name": _STR_100}
-    fragment = SliceFragment(
-        aggregate=SliceElement("Order", dict(fields)),
-        command=SliceElement("CreateOrder", dict(fields)),
-        event=SliceElement("OrderCreated", {"order_id": _STR_PLAIN, "name": _STR_100}),
-    )
-    _materialize(project, generate_slice_plan(fragment, _VERIFY_PACKAGE))
-
-    base = (project / "src/scaffolded/order/aggregate_base.py").read_text()
-    assert "    id: Identifier(identifier=True)" in base
-    assert "order_id=order.id," in base
-
-    driven = run_tests_in(
-        project, [_CHECKS / "test_identifier_id.py"], "tests/scaffolded"
     )
 
     assert driven.returncode == 0, driven.stdout + driven.stderr
