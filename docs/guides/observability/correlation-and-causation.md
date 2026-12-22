@@ -267,8 +267,9 @@ Protean maintains two distinct tracing layers that complement each other:
 | **Domain tracing** | `DomainMeta.correlation_id` + `causation_id` | Business operation tracking | Flexible strings |
 | **Distributed tracing** | `MessageHeaders.traceparent` | Infrastructure span tracking (Jaeger, Datadog) | W3C 32-hex / 16-hex |
 
-Both layers carry the `correlation_id`. It identifies the same business
-operation whether you're looking at domain metadata or a Jaeger trace.
+The domain metadata carries `correlation_id`. The `traceparent` header holds a
+trace ID, a parent span ID and a sampled flag, and does not carry
+`correlation_id`.
 
 When OTel is enabled, Protean sets `protean.correlation_id` on all major
 spans, and `protean.causation_id` wherever a single parent message is
@@ -319,19 +320,8 @@ available. Handler and outbox events always carry these fields; acknowledgment
 and dead-letter events may have `null` values when correlation context is
 not available at the point of emission.
 
-| Trace event | Description |
-|-------------|-------------|
-| `handler.started` | Handler began processing a message |
-| `handler.completed` | Handler finished successfully |
-| `handler.failed` | Handler raised an exception |
-| `pm.transition` | Process manager state transition |
-| `outbox.published` | Message published from outbox |
-| `outbox.failed` | Outbox publish failure |
-| `message.acked` | Message acknowledged |
-| `message.dlq` | Message moved to dead letter queue |
-
-For details on the Observatory, see the
-[Observability reference](../../reference/server/observability.md).
+The Observability reference lists the trace
+[event types](../../reference/server/observability.md#event-types).
 
 ---
 
