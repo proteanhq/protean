@@ -1,56 +1,102 @@
 name: Docs
 
-# Publishes the docs to GitHub Pages on every push to main. On failure the
-# `report-failure` job opens or updates the `ci-failure` issue it shares with
-# ci.yml and nightly.yml.
+# Publishes one copy of the docs per release with `mike`, which keeps every
+# version on the `gh-pages` branch, then deploys that branch to GitHub Pages.
+#
+# - A push to main publishes `dev`.
+# - A release tag publishes its minor (`0.19`). A final release of the newest
+#   minor also moves the `latest` alias to it.
+# - A manual run with `ref` and `version` publishes that ref as that version,
+#   which is how older releases were added. A manual run with no inputs
+#   publishes `dev` and redeploys the site.
+#
+# On failure the `report-failure` job opens or updates the `ci-failure` issue it
+# shares with ci.yml and nightly.yml.
 on:
   push:
     branches: [main]
-
-# One deployment runs at a time and none is cancelled mid-publish. The group
-# holds one waiting run, and a newer push or a re-run replaces it. Each run
-# builds the tip of main when it starts, so a re-run of an old run still
-# publishes the newest docs. This sits outside ci.yml so a replaced run never
-# marks a CI run as cancelled.
-concurrency:
-  group: pages
-  cancel-in-progress: false
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Tag or branch to publish. Leave empty to publish main as dev.
+        required: false
+      version:
+        description: Docs version to publish it as, such as 0.18
+        required: false
+      latest:
+        description: Also point the latest alias at this version
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  # Publishes the docs via the GitHub Actions Pages pipeline (build the site,
-  # then deploy the artifact) instead of `mkdocs gh-deploy` to the gh-pages
-  # branch. The legacy branch-based Pages builder proved unreliable (builds
-  # intermittently stuck/errored), freezing the live site on a stale snapshot;
-  # the Actions deployment removes that GitHub-side build step entirely.
-  #
-  # Not gated on `test`: the rendered docs don't depend on the DB integration
-  # matrix, and gating publication on a 30-min (occasionally flaky) suite means
-  # a single flake strands the docs.
-  docs-deploy:
+  # Writes one version to the gh-pages branch. Runs for the same ref queue one
+  # behind the other, and a newer push to main replaces a waiting one. Runs for
+  # different refs can overlap, so the push retries on a rejected update, and a
+  # tag run skips publishing when a newer release of its minor is tagged.
+  publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    concurrency:
+      group: docs-publish-${{ github.ref }}-${{ inputs.ref }}
+      cancel-in-progress: false
     permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      contents: write  # Push the gh-pages branch
+      actions: write   # Start the deploy run on main after a tag
     outputs:
       sha: ${{ steps.head.outputs.sha }}
     steps:
+      # The tools checkout supplies the script, the banner template and the docs
+      # dependencies, which older releases predate or declare with Poetry. The
+      # build reads the source checkout, the ref being published: mkdocstrings
+      # reads `src/` from it without importing the package.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          path: tools
+          fetch-depth: 0  # The tag step reads every release tag
 
-      - name: Record the deployed commit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          path: src
+          fetch-depth: 0  # mike commits to gh-pages on top of the fetched branch
+
+      - name: Record the published commit
         id: head
+        working-directory: src
         run: |
           sha="$(git rev-parse HEAD)"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "Deploying docs from main at $sha" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Publishing docs from ${{ inputs.ref || github.ref_name }} at $sha" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Choose the version
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG_PUSH: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+          TAG: ${{ github.ref_name }}
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_LATEST: ${{ inputs.latest }}
+        run: |
+          if [ "$TAG_PUSH" = true ]; then
+            python3 tools/scripts/docs_versions.py tag "$TAG" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = workflow_dispatch ] && [ -n "$INPUT_REF" ]; then
+            if [ -z "$INPUT_VERSION" ]; then
+              echo "::error::A manual run with a ref needs a version"
+              exit 1
+            fi
+            printf 'version=%s\nchannel=release\nlatest=%s\n' "$INPUT_VERSION" "$INPUT_LATEST" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REF" = refs/heads/main ]; then
+            printf 'version=dev\nchannel=dev\nlatest=false\n' >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Only main publishes dev. Give a ref and a version to publish $GITHUB_REF_NAME."
+            exit 1
+          fi
 
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -64,15 +110,94 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           key: mkdocs-material-${{ env.cache_id }}
-          path: .cache
+          path: src/.cache
           restore-keys: |
             mkdocs-material-
 
       - name: Install dependencies
+        working-directory: tools
         run: uv sync --group docs --no-dev
 
-      - name: Build site
-        run: uv run mkdocs build
+      - name: Publish the version to gh-pages
+        working-directory: src
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          LATEST: ${{ steps.version.outputs.latest }}
+          PROTEAN_DOCS_CHANNEL: ${{ steps.version.outputs.channel }}
+          TAG_PUSH: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          config="$(python3 ../tools/scripts/docs_versions.py prepare .)"
+          for attempt in 1 2 3; do
+            # A tag push decides again on each attempt from the current tags. A
+            # newer release tagged meanwhile may own this minor or `latest`.
+            # The tags are fetched before gh-pages, so a push that a newer
+            # release beat is rejected and decided again here. A manual run
+            # keeps the version and `latest` its inputs give.
+            if [ "$TAG_PUSH" = true ]; then
+              git -C ../tools fetch --quiet --force --tags origin
+              release="$(python3 ../tools/scripts/docs_versions.py tag "$TAG")"
+              if grep -qx publish=false <<< "$release"; then
+                echo "::notice::A newer release of $VERSION is tagged, so $TAG leaves the docs as published"
+                exit 0
+              fi
+              LATEST="$(sed -n 's/^latest=//p' <<< "$release")"
+            fi
+            aliases=()
+            if [ "$LATEST" = true ]; then aliases=(latest); fi
+            git fetch origin gh-pages:gh-pages --force || true
+            if uv run --project ../tools --no-sync mike deploy \
+                --config-file "$config" --update-aliases --push \
+                "$VERSION" "${aliases[@]}"; then
+              exit 0
+            fi
+            echo "Push to gh-pages was rejected, retrying (attempt $attempt)"
+            sleep $((attempt * 10))
+          done
+          exit 1
+
+      # The github-pages environment accepts deployments from main only, so a
+      # run on a tag or another branch hands the deployment to a run on main.
+      - name: Start the deployment on main
+        if: github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run docs.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+  # Deploys the gh-pages branch through the GitHub Actions Pages pipeline. One
+  # deployment runs at a time and none is cancelled mid-publish. The group holds
+  # one waiting run, and a newer one replaces it, which is safe because each run
+  # deploys the tip of gh-pages when it starts.
+  deploy:
+    needs: [publish]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read  # Check out main and gh-pages
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: tools
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: gh-pages
+          path: gh-pages
+
+      - name: Assemble the site
+        run: python3 tools/scripts/docs_versions.py assemble gh-pages site
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
@@ -85,11 +210,10 @@ jobs:
 
   # A job that hits its timeout ends as `cancelled`, not `failure`, so that
   # counts as red too. A run replaced by a newer push never starts its jobs.
-  # The report names the commit the job checked out, which is newer than the
-  # pushed one when the run waited in the queue or was re-run. A checkout that
+  # The report names the commit the publish job checked out. A checkout that
   # failed leaves no commit, and the report falls back to the pushed one.
   report-failure:
-    needs: [docs-deploy]
+    needs: [publish, deploy]
     if: ${{ !cancelled() && (failure() || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -104,8 +228,8 @@ jobs:
 
       - uses: ./.github/actions/report-ci-failure
         with:
-          run-name: Docs on main
-          sha: ${{ needs.docs-deploy.outputs.sha }}
+          run-name: Docs on ${{ github.ref_name }}
+          sha: ${{ needs.publish.outputs.sha }}
           details: >-
-            The docs deployment for a push to main failed or ran out of time,
-            so the live docs site may be behind main.
+            The docs publish or deployment for ${{ github.ref_name }} failed or
+            ran out of time, so the live docs site may be behind.

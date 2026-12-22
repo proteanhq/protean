@@ -238,13 +238,18 @@ missing pre-commit hook, a `--no-verify`, or a web edit:
 5. **Security scanning**: CodeQL (SAST) and a dependency-review check on any
    changed dependencies.
 
-Documentation is deployed on merge to `main`.
+Each merge to `main` and each release tag publishes the documentation.
 
 ### Documentation
 
 Documentation is built with [MkDocs Material](https://squidfunk.github.io/mkdocs-material/)
-and automatically deployed to [docs.proteanhq.com](https://docs.proteanhq.com)
-on every merge to `main`.
+and deployed to [docs.proteanhq.com](https://docs.proteanhq.com), which keeps
+one copy of the docs per minor release. `/latest/` serves the newest release,
+`/dev/` serves `main`, and the version selector in the header lists every
+published version. Each merge to `main` publishes `/dev/`. Each release
+publishes the docs for its minor version, such as `/0.19/`. A release candidate
+publishes its minor version's docs only until that minor version has a final
+release.
 
 ---
 

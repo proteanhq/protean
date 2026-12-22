@@ -61,6 +61,15 @@ theme:
     - search.suggest
     - toc.follow
 
+extra:
+  # `mike` publishes one copy of the docs per release. The docs workflow sets
+  # PROTEAN_DOCS_CHANNEL to pick the banner text in docs/overrides/main.html.
+  version:
+    provider: mike
+    default: latest
+    alias: true
+  docs_channel: !ENV [PROTEAN_DOCS_CHANNEL, release]
+
 extra_css:
   - stylesheets/extra.css
 
