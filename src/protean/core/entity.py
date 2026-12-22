@@ -47,7 +47,11 @@ from protean.fields import (
     Reference,
     ValueObject,
 )
-from protean.fields.association import Association, _ReferenceField
+from protean.fields.association import (
+    Association,
+    _ReferenceField,
+    is_linking_child,
+)
 from protean.fields.base import (
     Field,
     flatten_field_messages,
@@ -143,8 +147,8 @@ _init_context: threading.local = threading.local()
 
 # The aggregate whose ``@apply`` handler is running, and ``None`` outside every
 # handler. ``BaseAggregate._apply_handler`` sets it on the live path and in
-# replay. While it is set, ``refuse_frozen_assignment`` lets a write through on
-# that aggregate and on the entities attached to it. It also lets one through on
+# replay. While it is set, ``refuse_frozen_assignment`` and
+# ``refuse_event_sourced_assignment`` let a write through on that aggregate and on the entities attached to it. It also lets one through on
 # an unattached entity of the aggregate's cluster, which covers a child the
 # handler has built and not yet added.
 applying_aggregate: ContextVar[Any | None] = ContextVar(
@@ -1145,6 +1149,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         When one of them fails, the field's children and pending changes go
         back to what they were before the call.
         """
+        refuse_event_sourced_assignment(self, name)
         refuse_frozen_child_change(self, name)
         target = self._root if self._root is not None else self
         snapshots = self._snapshot_association_change(
@@ -1168,7 +1173,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             return
 
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
-            refuse_time_role_assignment(self, name)
+            refuse_event_sourced_assignment(self, name)
             refuse_frozen_assignment(self, name)
             if (
                 is_tracked(value)
@@ -1202,6 +1207,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         elif getattr(self, "_initialized", False) and (
             (descriptor := self._get_class_descriptor(type(self), name)) is not None
         ):
+            refuse_event_sourced_assignment(self, name)
             _set_descriptor_field(self, name, descriptor, value)
             # A child added below this one changes its own times only.
             if not isinstance(descriptor, Association):
@@ -1210,6 +1216,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             # ``model_post_init`` sets the association helper methods here.
             object.__setattr__(self, name, value)
         elif _is_shadow_field_write(self, name):
+            refuse_event_sourced_assignment(self, name)
             _set_shadow_field(self, name, value)
         else:
             _refuse_flattened_value_object_name(self, name)
@@ -1217,8 +1224,14 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
     @override
     def __delattr__(self, name: str) -> None:
-        if name in type(self).model_fields and getattr(self, "_initialized", False):
-            refuse_frozen_assignment(self, name)
+        if getattr(self, "_initialized", False):
+            if name in type(self).model_fields:
+                refuse_event_sourced_assignment(self, name)
+                refuse_frozen_assignment(self, name)
+            elif self._get_class_descriptor(
+                type(self), name
+            ) is not None or _is_shadow_field_write(self, name):
+                refuse_event_sourced_assignment(self, name)
         super().__delattr__(name)
 
     def _set_root_and_owner(self, root: Any, owner: Any) -> None:
@@ -1426,6 +1439,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     def model_copy(
         self, *, update: Mapping[str, Any] | None = None, deep: bool = False
     ) -> Self:
+        # Pydantic writes ``update`` into the copy's ``__dict__``, past
+        # ``__setattr__`` and its checks.
+        for name in update or ():
+            refuse_event_sourced_assignment(self, name)
         copied = super().model_copy(update=update, deep=deep)
         bind_fields(copied)
         return copied
@@ -2285,7 +2302,8 @@ def refuse_frozen_assignment(element: Any, field_name: str) -> None:
     A write passes inside an ``@apply`` handler of the aggregate that holds the
     element, and inside a ``filling_on_save`` block for this element and field.
     The caller runs it on a model field write or delete after the element is
-    built, before any other check, so the field keeps its value.
+    built, and after ``refuse_event_sourced_assignment``, so the field keeps its
+    value.
     """
     field_obj = getattr(type(element), _FIELDS, {}).get(field_name)
     if not (isinstance(field_obj, ResolvedField) and field_obj.frozen):
@@ -2301,20 +2319,31 @@ def refuse_frozen_assignment(element: Any, field_name: str) -> None:
     raise ValidationError({field_name: [text]})
 
 
-def refuse_time_role_assignment(element: Any, field_name: str) -> None:
-    """Raise ``IncorrectUsageError`` when ``field_name`` is a time role set outside an ``@apply`` handler.
+def refuse_event_sourced_assignment(element: BaseEntity, field_name: str) -> None:
+    """Raise ``IncorrectUsageError`` when a field of a built event-sourced element changes outside an ``@apply`` handler.
 
-    The rule covers an event-sourced aggregate and its entities. The caller
-    runs it before ``refuse_frozen_assignment``, so the field keeps its value.
+    The rule covers an event-sourced aggregate and its entities. A write passes
+    inside an ``@apply`` handler of the aggregate that holds the element, and
+    when an association writes the field as the element's link to its parent. Callers pass a built element and run it before any other
+    check, so the field keeps its value.
     """
-    spec = getattr(type(element), "__protean_field_meta__", {}).get(field_name)
-    if spec is None or spec.time_role is None:
+    if is_linking_child(element, field_name):
         return
-    if not _in_event_sourced_cluster(type(element)) or _applying_to(element):
+    if _applying_to(element) or not _in_event_sourced_cluster(type(element)):
         return
+    element_cls = type(element)
+    spec = getattr(element_cls, "__protean_field_meta__", {}).get(field_name)
+    kind = "a time field" if spec is not None and spec.time_role else "a field"
+    aggregate = getattr(element_cls.meta_, "aggregate_cluster", None)
+    owner = (
+        "an event-sourced aggregate"
+        if aggregate in (None, element_cls)
+        else f"an entity of the event-sourced aggregate `{aggregate.__name__}`"
+    )
     raise IncorrectUsageError(
-        f"`{type(element).__name__}.{field_name}` is a time field of an "
-        f"event-sourced aggregate, so only an `@apply` method may assign it."
+        f"`{element_cls.__name__}.{field_name}` is {kind} of {owner}, so only "
+        f"an `@apply` method may change it. Raise an event and change the field "
+        f"in the event's `@apply` method."
     )
 
 
@@ -2325,7 +2354,7 @@ def _stamp_save_roles(element: Any, run: _ApplyRun, keep: str | None = None) -> 
     run.stamped[id(element)] = element
     if run.time is None:
         return
-    # A direct write skips the time-role refusal. The ``atomic_change`` block
+    # A direct ``__dict__`` write skips the write checks. The ``atomic_change`` block
     # around the handler restores ``__dict__`` when a check fails.
     for name in time_role_fields(type(element), "save"):
         if name != keep:
@@ -2367,6 +2396,26 @@ def unset_time_roles(entity_cls: type, values: Mapping[str, Any]) -> list[str]:
                     f"{name}.{path}" for path in unset_time_roles(child_cls, child)
                 )
     return list(dict.fromkeys(unset))
+
+
+def refuse_moving_child(child: BaseEntity, root: Any) -> None:
+    """Raise ``IncorrectUsageError`` when ``child`` belongs to another event-sourced aggregate.
+
+    A child with no root, or already under ``root``, passes. So does a move
+    inside an ``@apply`` handler of the aggregate that holds the child. A child
+    removed from its aggregate still counts as held by it.
+    """
+    owner = child._root
+    if owner is None or owner is root or _applying_to(child):
+        return
+    if not _in_event_sourced_cluster(type(child)):
+        return
+    name = type(child).__name__
+    raise IncorrectUsageError(
+        f"This `{name}` belongs to another `{type(owner).__name__}`, and an "
+        f"event-sourced aggregate cannot take a child from another aggregate. "
+        f"Build a new `{name}` from the event's data in the `@apply` method."
+    )
 
 
 def _applying_to(element: Any) -> bool:

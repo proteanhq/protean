@@ -1,0 +1,1 @@
+`protean check` reports `ES_STATE_CHANGED_OUTSIDE_APPLY`, an error, for a method of an event-sourced aggregate or entity that changes a field through `self` outside an `@apply` method. An in-place change to a `List` or `Dict` field counts.

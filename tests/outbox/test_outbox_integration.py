@@ -48,7 +48,6 @@ class ESOrder(Aggregate, event_sourced=True):
         return order
 
     def confirm(self):
-        self.status = "confirmed"
         self.raise_(ESOrderConfirmed(order_id=str(self.id)))
 
     @apply

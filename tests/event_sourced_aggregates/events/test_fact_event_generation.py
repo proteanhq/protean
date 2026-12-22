@@ -73,7 +73,6 @@ def test_generation_of_subsequent_fact_events_after_fetch(test_domain):
 
     refreshed_user = test_domain.repository_for(User).get(user.id)
 
-    refreshed_user.name = "Jane Doe"
     refreshed_user.raise_(Renamed(id=refreshed_user.id, name="Jane Doe"))
 
     test_domain.repository_for(User).add(refreshed_user)

@@ -42,7 +42,6 @@ class User(Aggregate, event_sourced=True):
         self.status = "INACTIVE"
 
     def activate(self):
-        self.status = "ACTIVE"
         self.raise_(UserActivated(user_id=self.user_id))
 
     @apply
@@ -50,7 +49,6 @@ class User(Aggregate, event_sourced=True):
         self.status = "ACTIVE"
 
     def change_name(self, name):
-        self.name = name
         self.raise_(UserRenamed(user_id=self.user_id, name=name))
 
     @apply

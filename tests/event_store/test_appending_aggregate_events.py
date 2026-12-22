@@ -39,7 +39,6 @@ class User(Aggregate, event_sourced=True):
         self.raise_(Activated(id=self.id))
 
     def rename(self, name):
-        self.name = name
         self.raise_(Renamed(id=self.id, name=name))
 
     @apply

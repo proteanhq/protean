@@ -61,7 +61,6 @@ class University(Aggregate, event_sourced=True):
         self.raise_(UniversityCreated(**self.to_dict()))
 
     def change_name(self, name):
-        self.name = name
         self.raise_(NameChanged(id=self.id, name=name))
 
     @apply

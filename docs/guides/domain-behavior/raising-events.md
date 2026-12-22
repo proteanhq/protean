@@ -142,8 +142,11 @@ processing live commands or being reconstructed from stored events.
 
 Key points for ES aggregates:
 
-- Business methods **only raise events**. They never mutate state directly.
-  The `@apply` handler does the mutation.
+- Business methods **only raise events**, and the `@apply` handler changes
+  the state. Assigning or deleting a field outside an `@apply` handler raises
+  `IncorrectUsageError`, on the aggregate and on each of its entities. So does
+  an in-place change to a `List` or `Dict` field, such as `append()`. An
+  `add_<field>()` or `remove_<field>()` call outside a handler raises it too.
 - `raise_()` wraps the `@apply` call inside `atomic_change()`, so
   **invariants are checked** before and after the state change.
 - Every event raised **must** have a corresponding `@apply` handler.

@@ -525,8 +525,8 @@ A change made in place to a frozen `set` field passes.
 On an event-sourced aggregate, an `@apply` handler of that aggregate sets a
 frozen field on the aggregate or on its child entities, on the live path and
 in replay. The handler can also set the field on a child it has built and not
-yet added. A command method that assigns the field outside a handler gets the
-same `ValidationError`. A handler write to a frozen field of another
+yet added. On an event-sourced aggregate, a write outside a handler raises
+`IncorrectUsageError` before the frozen check runs. A handler write to a frozen field of another
 aggregate, a projection or a process manager raises too.
 
 A save sets a frozen field that the save owns. An `auto_now_add` field gets

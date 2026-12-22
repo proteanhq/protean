@@ -52,6 +52,11 @@ class NestedItemAdded(Event, part_of="Cart"):
     name: String(required=True)
 
 
+class LiveItemAdded(Event, part_of="LiveCart"):
+    cart_id: Identifier(required=True)
+    name: String(required=True)
+
+
 class CartItem(Entity, part_of="LiveCart"):
     name: String(max_length=50)
 
@@ -111,6 +116,11 @@ class LiveCart(Aggregate, event_sourced=True):
     cart_id: Identifier(identifier=True)
     items = HasMany(CartItem)
 
+    @apply
+    def item_added(self, event: LiveItemAdded):
+        self.cart_id = event.cart_id
+        self.add_items(CartItem(name=event.name))
+
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
@@ -127,6 +137,7 @@ def register_elements(test_domain):
     ):
         test_domain.register(event_cls)
     test_domain.register(LiveCart)
+    test_domain.register(LiveItemAdded)
     test_domain.register(CartItem)
     test_domain.init(traverse=False)
     helper_results.clear()
@@ -266,13 +277,7 @@ def test_replaying_flag_is_reset_when_a_helper_raises_mid_apply():
 def test_live_association_helpers_are_untouched_during_replay():
     # A real ``HasMany`` binds its helpers on the instance. Normal attribute
     # lookup finds them before the reserved-name handling runs.
-    cart = LiveCart(cart_id=str(uuid4()))
-
-    cart._replaying = True
-    try:
-        cart.add_items(CartItem(name="pen"))
-    finally:
-        cart._replaying = False
+    cart = LiveCart.from_events([LiveItemAdded(cart_id=str(uuid4()), name="pen")])
 
     assert [item.name for item in cart.items] == ["pen"]
 
