@@ -415,7 +415,10 @@ class TestESTutorialCh08(_ESTutorialBase):
 CH08_TOML = "guides/getting-started/es-tutorial/ch08/project/domain.toml"
 
 
-def test_ch08_domain_toml_configures_the_async_stack(tmp_path):
+@pytest.mark.no_test_domain
+def test_ch08_domain_toml_configures_the_async_stack(tmp_path, monkeypatch):
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    monkeypatch.delenv("MESSAGE_DB_URL", raising=False)
     raw = tomllib.loads((DOCS_SRC / CH08_TOML).read_text(encoding="utf-8"))
     assert raw["event_processing"] == "async"
     assert raw["command_processing"] == "async"
