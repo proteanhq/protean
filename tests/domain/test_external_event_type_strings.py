@@ -826,6 +826,28 @@ class TestOneTypeStringForTwoClasses:
         finally:
             domain.close()
 
+    def test_a_retained_fact_event_keeps_its_string_after_fact_events_turns_off(
+        self,
+    ) -> None:
+        domain = Domain(name="Billing")
+        try:
+            domain.register(Invoice, fact_events=True)
+            domain.init(traverse=False)
+            domain.close()
+            domain.register(Invoice, fact_events=False)
+
+            with pytest.raises(IncorrectUsageError) as exc:
+                domain.register_external_event(ShippedA, "Billing.InvoiceFactEvent.v1")
+
+            assert exc.value.args[0] == _two_classes(
+                "Billing.InvoiceFactEvent.v1",
+                f"fact event of aggregate {__name__}.Invoice",
+                SHIPPED_A,
+            )
+            assert ShippedA not in domain._mapped_external
+        finally:
+            domain.close()
+
     def test_the_checks_use_the_type_string_form_of_the_domain_name(self) -> None:
         domain = Domain(name="billing service")
         try:
