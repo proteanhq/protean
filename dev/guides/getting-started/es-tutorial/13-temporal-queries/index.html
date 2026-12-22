@@ -2957,8 +2957,6 @@ query.</p>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
 
 
-<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
@@ -2993,6 +2991,9 @@ query.</p>
 
 
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="c1"># The demo runs its handlers inline, so it needs no server.</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
     <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
         <span class="c1"># Build up a transaction history</span>
         <span class="c1"># Event 0: AccountOpened  -&gt; balance $1000</span>

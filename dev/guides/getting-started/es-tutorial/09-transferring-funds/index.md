@@ -297,7 +297,7 @@ MakeDeposit (command to dest)
 
 ## Running It
 
-Chapter 9's `fidelis.py` sets `event_processing` and `command_processing` to `sync`. Each `domain.process()` call then runs the whole flow, process manager included, before it returns. The script needs no server, and it can read the result at once.
+When it runs as a script, chapter 9's `fidelis.py` sets `event_processing` and `command_processing` to `sync`. Each `domain.process()` call then runs the whole flow, process manager included, before it returns. The script needs no server, and it can read the result at once.
 
 Move chapter 8's `domain.toml` out of the folder first. Protean reads it from the script's folder, and its event store setting needs Message DB running:
 
@@ -308,6 +308,9 @@ mv domain.toml domain.toml.ch08
 ```
 # fragment
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         alice_id = domain.process(
             OpenAccount(
@@ -823,13 +826,14 @@ class FundsTransferPM(
         self.status = "failed"
 
 
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
 
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         alice_id = domain.process(
             OpenAccount(

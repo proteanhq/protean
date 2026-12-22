@@ -357,8 +357,6 @@ class ComplianceAlertHandler(EventHandler, part_of=Account):
             )
 
 
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
@@ -392,6 +390,9 @@ def trace(
 
 
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         account_id = domain.process(
             OpenAccount(

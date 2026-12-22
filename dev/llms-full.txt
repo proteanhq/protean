@@ -23234,7 +23234,7 @@ MakeDeposit (command to dest)
 
 ## Running It
 
-Chapter 9's `fidelis.py` sets `event_processing` and `command_processing` to `sync`. Each `domain.process()` call then runs the whole flow, process manager included, before it returns. The script needs no server, and it can read the result at once.
+When it runs as a script, chapter 9's `fidelis.py` sets `event_processing` and `command_processing` to `sync`. Each `domain.process()` call then runs the whole flow, process manager included, before it returns. The script needs no server, and it can read the result at once.
 
 Move chapter 8's `domain.toml` out of the folder first. Protean reads it from the script's folder, and its event store setting needs Message DB running:
 
@@ -23245,6 +23245,9 @@ mv domain.toml domain.toml.ch08
 ```
 # fragment
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         alice_id = domain.process(
             OpenAccount(
@@ -23760,13 +23763,14 @@ class FundsTransferPM(
         self.status = "failed"
 
 
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
 
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         alice_id = domain.process(
             OpenAccount(
@@ -24154,13 +24158,14 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         repo.add(account)
 
 
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
 
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         # Open an account
         account_id = domain.process(
@@ -24578,11 +24583,12 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         repo.add(account)
 
 
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         # Open an account and make deposits with the new v2 schema
         account_id = domain.process(
@@ -24962,8 +24968,6 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 #     domain.create_snapshot(Account, account_id)     # Single aggregate
 #     domain.create_snapshots(Account)                 # All instances
 #     domain.create_all_snapshots()                    # All aggregates
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
@@ -24985,6 +24989,9 @@ def snapshot_accounts(account_id: str) -> tuple[bool, int]:
 
 
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         # Open an account
         account_id = domain.process(
@@ -25384,8 +25391,6 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         repo.add(account)
 
 
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
@@ -25420,6 +25425,9 @@ def try_to_change(account: Account) -> str:
 
 
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         # Build up a transaction history
         # Event 0: AccountOpened  -> balance $1000
@@ -25906,13 +25914,14 @@ class DepositAuditHandler(EventHandler, part_of=Account):
         print(f"[Audit] Deposit for tenant {tenant_id}")
 
 
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
 
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         # First, open an account so we have something to deposit into
         account_id = domain.process(
@@ -26297,13 +26306,14 @@ class AccountReportHandler(
         repo.add(report)
 
 
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
 
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         # Open an account with $1000
         account_id = domain.process(
@@ -26723,8 +26733,6 @@ class ComplianceAlertHandler(EventHandler, part_of=Account):
             )
 
 
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
@@ -26758,6 +26766,9 @@ def trace(
 
 
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         account_id = domain.process(
             OpenAccount(
@@ -28466,8 +28477,6 @@ class AccountSummaryProjector(
         repo.add(summary)
 
 
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
@@ -28484,6 +28493,9 @@ def rebuild_account_summaries() -> RebuildResult:
 
 
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         # Build up some history
         account_id = domain.process(

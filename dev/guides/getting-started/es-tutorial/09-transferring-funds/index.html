@@ -2983,16 +2983,19 @@ the Transfer and Account streams and coordinates the flow:</p>
 is <code>reversing</code>. Each handler changes one aggregate, so the failed transfer and
 the returned deposit commit in separate Units of Work.</p>
 <h2 id="running-it">Running It</h2>
-<p>Chapter 9's <code>fidelis.py</code> sets <code>event_processing</code> and <code>command_processing</code> to
-<code>sync</code>. Each <code>domain.process()</code> call then runs the whole flow, process
-manager included, before it returns. The script needs no server, and it can
-read the result at once.</p>
+<p>When it runs as a script, chapter 9's <code>fidelis.py</code> sets <code>event_processing</code> and
+<code>command_processing</code> to <code>sync</code>. Each <code>domain.process()</code> call then runs the
+whole flow, process manager included, before it returns. The script needs no
+server, and it can read the result at once.</p>
 <p>Move chapter 8's <code>domain.toml</code> out of the folder first. Protean reads it from
 the script's folder, and its event store setting needs Message DB running:</p>
 <div class="highlight"><pre><span></span><code>mv<span class="w"> </span>domain.toml<span class="w"> </span>domain.toml.ch08
 </code></pre></div>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="c1"># The demo runs its handlers inline, so it needs no server.</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
     <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
         <span class="n">alice_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
             <span class="n">OpenAccount</span><span class="p">(</span>
@@ -3507,13 +3510,14 @@ locks.</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"failed"</span>
 
 
-<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
-<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="c1"># The demo runs its handlers inline, so it needs no server.</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
     <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
         <span class="n">alice_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
             <span class="n">OpenAccount</span><span class="p">(</span>

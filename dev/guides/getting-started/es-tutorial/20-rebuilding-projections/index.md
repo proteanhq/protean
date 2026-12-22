@@ -332,8 +332,6 @@ class AccountSummaryProjector(
         repo.add(summary)
 
 
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
@@ -350,6 +348,9 @@ def rebuild_account_summaries() -> RebuildResult:
 
 
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         # Build up some history
         account_id = domain.process(
