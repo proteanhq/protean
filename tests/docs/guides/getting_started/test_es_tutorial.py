@@ -5,12 +5,14 @@ the test suite uses. Each test loads a chapter from ``docs_src`` and runs the
 same logic as the chapter's ``if __name__ == "__main__"`` block.
 """
 
+import os
 import shutil
 import subprocess
 import sys
 import tomllib
 import types
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
@@ -439,6 +441,73 @@ def test_ch08_domain_toml_configures_the_async_stack(tmp_path, monkeypatch):
     assert domain.has_outbox
 
 
+CHAPTERS = DOCS_SRC / "guides/getting-started/es-tutorial"
+
+# The chapters whose demo block sets the processing modes that ``domain.toml``
+# sets to async from chapter 8 on.
+_SYNC_DEMO_CHAPTERS = [
+    "ch09",
+    "ch10",
+    "ch11",
+    "ch12",
+    "ch13",
+    "ch14",
+    "ch15",
+    "ch16",
+    "ch20",
+]
+
+
+def _run_script(chapter: str, folder: Path) -> subprocess.CompletedProcess[str]:
+    """Run the chapter's Full Source as ``python fidelis.py`` in ``folder``."""
+    shutil.copy(CHAPTERS / chapter / "domain.py", folder / "fidelis.py")
+    # A loaded test machine can push a handler past the slow-handler
+    # threshold, and the warning it logs would land in stderr.
+    (folder / "domain.toml").write_text(
+        'event_processing = "async"\ncommand_processing = "async"\n'
+        "[logging]\nslow_handler_threshold_ms = 0\n"
+    )
+    # Both variables override the logging configuration of the script.
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in {"PROTEAN_ENV", "PROTEAN_LOG_LEVEL"}
+    }
+    return subprocess.run(
+        [sys.executable, "fidelis.py"],
+        check=False,
+        cwd=folder,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+@pytest.mark.no_test_domain
+@pytest.mark.parametrize("chapter", _SYNC_DEMO_CHAPTERS)
+def test_import_keeps_the_processing_modes_from_domain_toml(chapter, tmp_path):
+    shutil.copy(CHAPTERS / chapter / "domain.py", tmp_path / "fidelis.py")
+    (tmp_path / "domain.toml").write_text(
+        'event_processing = "async"\ncommand_processing = "async"\n'
+    )
+
+    fidelis = load_example("fidelis.py", root=tmp_path)
+
+    assert fidelis.domain.config["event_processing"] == "async"
+    assert fidelis.domain.config["command_processing"] == "async"
+
+
+@pytest.mark.no_test_domain
+@pytest.mark.parametrize("chapter", _SYNC_DEMO_CHAPTERS)
+def test_script_runs_its_demo_without_a_server(chapter, tmp_path):
+    run = _run_script(chapter, tmp_path)
+
+    assert run.returncode == 0, run.stderr
+    assert run.stderr == ""
+    assert run.stdout.splitlines()[-1] == "All checks passed!"
+
+
 @pytest.mark.no_test_domain
 class TestESTutorialCh09(_ESTutorialBase):
     _chapter_mod = ch09
@@ -524,23 +593,7 @@ class TestESTutorialCh09(_ESTutorialBase):
                 self._transfer(domain, alice_id, bob_id, 0.00)
 
     def test_script_prints_the_page_output(self, tmp_path):
-        script = tmp_path / "fidelis.py"
-        shutil.copy(
-            DOCS_SRC / "guides/getting-started/es-tutorial/ch09/domain.py", script
-        )
-        # A loaded test machine can push a handler past the slow-handler
-        # threshold, and the warning it logs would land in stderr.
-        (tmp_path / "domain.toml").write_text(
-            "[logging]\nslow_handler_threshold_ms = 0\n"
-        )
-        run = subprocess.run(
-            [sys.executable, str(script)],
-            check=False,
-            cwd=tmp_path,
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
+        run = _run_script("ch09", tmp_path)
         assert run.returncode == 0, run.stderr
         assert run.stderr == ""
 

@@ -282,14 +282,15 @@ class DepositAuditHandler(EventHandler, part_of=Account):
         print(f"[Audit] Deposit for tenant {tenant_id}")
 
 
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
 
 # --8<-- [start:usage]
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         # First, open an account so we have something to deposit into
         account_id = domain.process(
