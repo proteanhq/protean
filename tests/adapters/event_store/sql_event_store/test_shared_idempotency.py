@@ -156,7 +156,7 @@ class TestTheMemoryStore:
         with UnitOfWork():
             position = send(key)
             assert domain.idempotency_store.check(key) == {
-                "status": "success",
+                "status": "accepted",
                 "result": position,
             }
 

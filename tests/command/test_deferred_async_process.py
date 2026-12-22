@@ -731,6 +731,10 @@ class _DictIdempotencyStore:
     def check(self, idempotency_key: str) -> dict | None:
         return self.entries.get(idempotency_key)
 
+    def record_accepted(self, idempotency_key: str, result: object) -> None:
+        if self.entries.get(idempotency_key, {}).get("status") != "success":
+            self.entries[idempotency_key] = {"status": "accepted", "result": result}
+
     def record_success(self, idempotency_key: str, result: object) -> None:
         self.entries[idempotency_key] = {"status": "success", "result": result}
 
@@ -808,6 +812,23 @@ class TestIdempotency:
             "status": "success",
             "result": "recorded-SENT",
         }
+
+    def test_key_accepted_before_the_deferred_command_runs_skips_it(
+        self, test_domain, idempotency_store
+    ):
+        notification_id = _create_notification(test_domain)
+
+        with UnitOfWork():
+            test_domain.process(
+                RecordResult(notification_id=notification_id, status="SENT"),
+                asynchronous=True,
+                idempotency_key="k",
+            )
+            # Another process stores the same key for a worker first
+            idempotency_store.entries["k"] = {"status": "accepted", "result": 0}
+
+        assert Probe.attempts == 0
+        assert _status(test_domain, notification_id) == "PENDING"
 
     def test_key_that_succeeds_before_the_deferred_command_runs_skips_it(
         self, test_domain

@@ -1408,7 +1408,7 @@ class _StubIdempotencyStore:
     """
 
     def __init__(self) -> None:
-        self.recorded: list[tuple[str, bool]] = []
+        self.recorded: list[tuple[str, object]] = []
 
     @property
     def is_active(self) -> bool:
@@ -1417,7 +1417,7 @@ class _StubIdempotencyStore:
     def check(self, idempotency_key: str) -> dict | None:
         return None
 
-    def record_success(self, idempotency_key: str, value: bool) -> None:
+    def record_handled(self, idempotency_key: str, value: object) -> None:
         self.recorded.append((idempotency_key, value))
 
 
@@ -1436,7 +1436,8 @@ class TestIdempotencyRecording:
 
         assert result == 1
         assert sub.current_position == 7
-        assert stub.recorded == [("idem-7", True)]
+        # The stream position is the result for a key with no ``accepted`` entry
+        assert stub.recorded == [("idem-7", msg.metadata.event_store.position)]
 
     @pytest.mark.asyncio
     async def test_failure_does_not_record_idempotency(self, test_domain, monkeypatch):
