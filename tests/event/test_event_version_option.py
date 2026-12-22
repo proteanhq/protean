@@ -229,6 +229,7 @@ class TestVersionOptionWithoutRegistration:
 
         assert PaymentReceivedBase.__version__ == 3
 
+    @pytest.mark.no_test_domain
     def test_class_statement_class_registers_again_after_close(self):
         """A second domain registers the class after the first closes, and keeps 2."""
 

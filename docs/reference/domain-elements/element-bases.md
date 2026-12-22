@@ -131,7 +131,8 @@ subclass gets a domain. One exception: the class statement of a concrete
 event or command declared with `version=` sets `__version__`, so a subclass
 inherits that version, and its type string ends in the same `.v<N>`. The
 class statement of an abstract class leaves `version=` unapplied and
-unchecked, so a subclass of it gets version 1.
+unchecked, so a subclass inherits the `__version__` the abstract class
+declares or inherits, which is 1 by default.
 
 ---
 
@@ -162,10 +163,10 @@ A class statement raises `IncorrectUsageError` when:
 - it declares a concrete class that gets no domain from `domain=`, a base
   class or a class it names, and it runs in the domain's folder after
   `domain.init()`.
-- a concrete event or command has a `version` keyword that is not a
-  positive integer.
-- a concrete event or command has a `version` keyword and declares a
-  `__version__` class attribute.
+- a concrete event or command has a `version` keyword other than `None`
+  that is not a positive integer.
+- a concrete event or command has a `version` keyword other than `None`
+  and declares a `__version__` class attribute.
 
 A class that gets a domain raises `IncorrectUsageError` when it lacks the
 link its kind needs, such as `part_of` on an `Entity` or a `CommandHandler`,
