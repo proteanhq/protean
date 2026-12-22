@@ -158,7 +158,7 @@ Protean is an opinionated Python framework for building event-driven application
 - [Concepts](https://docs.proteanhq.com/dev/concepts/index.md)
 - [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md)
 - [Architecture Patterns](https://docs.proteanhq.com/dev/concepts/architecture/index.md)
-- [Choosing Between Patterns](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/index.md)
+- [Choosing an Aggregate's Storage](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/index.md)
 - [CQRS](https://docs.proteanhq.com/dev/concepts/architecture/cqrs/index.md)
 - [DDD](https://docs.proteanhq.com/dev/concepts/architecture/ddd/index.md)
 - [Event Sourcing](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/index.md)

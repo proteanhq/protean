@@ -26,7 +26,7 @@
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
-  <title>Choosing Between Patterns - Protean</title>
+  <title>Choosing an Aggregate&#39;s Storage - Protean</title>
 
     
       <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
@@ -67,11 +67,11 @@
     
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Protean">
-    <meta property="og:title" content="Choosing Between Patterns - Protean">
+    <meta property="og:title" content="Choosing an Aggregate&#39;s Storage - Protean">
     <meta property="og:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
     <meta property="og:url" content="https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/">
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="Choosing Between Patterns - Protean">
+    <meta name="twitter:title" content="Choosing an Aggregate&#39;s Storage - Protean">
     <meta name="twitter:description" content="Protean is a Python framework for domain-driven design, CQRS and event sourcing.">
   
 
@@ -94,7 +94,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#choosing-between-patterns" class="md-skip">
+        <a href="#choosing-an-aggregates-storage" class="md-skip">
           Skip to content
         </a>
       
@@ -195,7 +195,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Choosing Between Patterns
+              Choosing an Aggregate's Storage
             
           </span>
         </div>
@@ -1584,7 +1584,7 @@
   <span class="md-ellipsis">
     
   
-    Choosing Between Patterns
+    Choosing an Aggregate's Storage
   
 
     
@@ -1602,7 +1602,7 @@
   <span class="md-ellipsis">
     
   
-    Choosing Between Patterns
+    Choosing an Aggregate's Storage
   
 
     
@@ -1640,10 +1640,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#pattern-selection-criteria" class="md-nav__link">
+  <a href="#storage-selection-criteria" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Pattern Selection Criteria
+        Storage Selection Criteria
       
     </span>
   </a>
@@ -3415,10 +3415,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#pattern-selection-criteria" class="md-nav__link">
+  <a href="#storage-selection-criteria" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Pattern Selection Criteria
+        Storage Selection Criteria
       
     </span>
   </a>
@@ -3549,27 +3549,29 @@
   
 
 
-<h1 id="choosing-between-patterns">Choosing Between Patterns</h1>
-<p>Protean supports both CQRS and Event Sourcing architectural patterns.</p>
-<p>From a purist architectural standpoint, having a single, consistent pattern
-across a domain makes perfect sense - it maintains conceptual integrity and
-reduces cognitive load. But in practice, different aggregates within the
-same domain often have vastly different characteristics and requirements.</p>
-<p>While it is preferable to have a single pattern for the entire domain,
-forcing inappropriate patterns onto aggregates creates its own cognitive
-burden. So choosing the right pattern for each aggregate is one of the
-most important decisions you'll make for your domain model.</p>
+<h1 id="choosing-an-aggregates-storage">Choosing an Aggregate's Storage</h1>
+<p>Each aggregate in a Protean domain stores its state in one of two ways. A
+state-stored aggregate saves its current state. An event-sourced aggregate
+saves the events that produced its state and rebuilds the state by replaying
+them. Requests reach either kind through application services or commands,
+and projections can serve reads for either kind.</p>
+<p>One storage choice across a domain keeps the model consistent and easier to
+reason about. In practice, different aggregates within the same domain often
+have different characteristics and requirements, and forcing one choice onto
+every aggregate creates its own burden. Choosing the storage for each
+aggregate is one of the most important decisions you'll make for your domain
+model.</p>
 <p>For each aggregate, weigh its technical requirements against practical
 constraints with the criteria below.</p>
 <h2 id="decision-framework">Decision Framework</h2>
-<h3 id="pattern-selection-criteria">Pattern Selection Criteria</h3>
+<h3 id="storage-selection-criteria">Storage Selection Criteria</h3>
 <p>Use this rubric to evaluate each aggregate in your domain:</p>
 <table>
 <thead>
 <tr>
 <th>Criterion</th>
-<th>CQRS</th>
-<th>Event Sourcing</th>
+<th>State-stored</th>
+<th>Event-sourced</th>
 </tr>
 </thead>
 <tbody>
@@ -3619,7 +3621,7 @@ constraints with the criteria below.</p>
 <li><strong>Team readiness</strong>: Development team understands event modeling and
    operations team can support event stores</li>
 </ol>
-<p>Choose <strong>CQRS</strong> when:</p>
+<p>Keep the aggregate <strong>state-stored</strong> when:</p>
 <ul>
 <li>Fewer than 2 Event Sourcing criteria are met</li>
 <li>Aggregate has simple state management needs</li>
@@ -3627,14 +3629,14 @@ constraints with the criteria below.</p>
 <li>Performance requirements favor direct state access</li>
 </ul>
 <h3 id="migration-strategies">Migration Strategies</h3>
-<p><strong>From CQRS to Event Sourcing</strong>:</p>
+<p><strong>From state-stored to event-sourced</strong>:</p>
 <ol>
 <li>Pause writes temporarily</li>
 <li>Export current state as synthetic "Imported" event</li>
 <li>Resume with normal event capturing</li>
 <li>Update projections to handle synthetic events</li>
 </ol>
-<p><strong>From Event Sourcing to CQRS</strong>:</p>
+<p><strong>From event-sourced to state-stored</strong>:</p>
 <ol>
 <li>Create snapshot from current projection</li>
 <li>Switch to state-based storage</li>
@@ -3643,10 +3645,10 @@ constraints with the criteria below.</p>
 </ol>
 <h2 id="common-pitfalls">Common Pitfalls</h2>
 <h3 id="anti-patterns-to-avoid">Anti-Patterns to Avoid</h3>
-<p><strong>Never mix patterns within a single aggregate</strong>: Choose one pattern per
+<p><strong>Never mix storage within a single aggregate</strong>: Choose one storage per
 aggregate and apply it consistently throughout that aggregate's lifecycle.</p>
 <p><strong>Avoid architectural drift</strong>: Hold regular architecture reviews to check that
-pattern choices still fit evolving business needs.</p>
+storage choices still fit evolving business needs.</p>
 
 
 

@@ -286,7 +286,7 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | Use DDD with application services           | [DDD Pathway](https://docs.proteanhq.com/dev/guides/pathways/ddd/index.md)                                   |
 | Separate reads and writes with CQRS         | [CQRS Pathway](https://docs.proteanhq.com/dev/guides/pathways/cqrs/index.md)                                 |
 | Use event sourcing for full audit trails    | [Event Sourcing Pathway](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md)             |
-| Decide between CQRS and Event Sourcing      | [Architecture Decision](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/index.md) |
+| Decide whether to event-source an aggregate | [Architecture Decision](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/index.md) |
 
 ## Test My Code
 
