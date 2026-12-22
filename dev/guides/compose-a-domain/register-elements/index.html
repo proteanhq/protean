@@ -4987,12 +4987,19 @@ module in the folder was not reloaded and still refers to an old class:</p>
 <div class="highlight"><pre><span></span><code>`ProductModel` refers to `Product` from an earlier load of `shop.product`.
 Reload `shop.model` too, or restart the process.
 </code></pre></div>
-<p>It raises too when such a module holds the old domain object, or when the domain
-that calls <code>init()</code> holds an old class.</p>
+<p>It raises too when such a module holds the old domain object and that domain is
+closed. It also raises when such a module holds a module from the earlier load
+that holds an old class or the closed old domain. That module can be the module
+of the file that creates the domain, a module that imports the domain, or their
+package. <code>init()</code> follows such a module into each module from the earlier load
+that it holds. It also raises when the domain that calls <code>init()</code> holds an old
+class.</p>
 <p><code>init()</code> does not detect one file that two module names load at the same time,
 such as <code>shop.product</code> and <code>product</code>. The classes of both loads register. It
-also does not detect a function that uses an old class when its module was
-reloaded before the module it imports.</p>
+also does not detect a function that uses an old class or the old domain when
+its module was reloaded before the module it imports. <code>init()</code> reads only the
+top-level names of a module, so it does not detect an old object that a module
+keeps in a dictionary or a list.</p>
 <h2 id="explicit-registration">Explicit registration</h2>
 <p>A class statement with <code>domain=</code> registers the class when Python runs it. Use
 <code>domain=</code> for a class outside the domain's folder:</p>

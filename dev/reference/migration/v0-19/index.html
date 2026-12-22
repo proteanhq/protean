@@ -7945,7 +7945,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="init-leaves-out-the-classes-of-an-earlier-load-of-a-file"><code>init()</code> leaves out the classes of an earlier load of a file</strong></td>
-<td>After a module of a domain is reloaded in one process, <code>init()</code> leaves out the earlier classes and emits a <code>RuntimeWarning</code>. It raises <code>IncorrectUsageError</code> when the domain or a module that was not reloaded still refers to an earlier class.</td>
+<td>After a module of a domain is reloaded in one process, <code>init()</code> leaves out the earlier classes and emits a <code>RuntimeWarning</code>. It raises <code>IncorrectUsageError</code> when the domain or a module that was not reloaded still refers to an earlier class. It also raises when a module in the domain's folder that was not reloaded holds the closed earlier domain. It raises when such a module holds a module from the earlier load that holds an earlier class or the closed earlier domain.</td>
 <td>Close the domain, then reload each of its modules, the module that creates the domain included, or restart the process. See the <a href="../../../guides/compose-a-domain/register-elements/#reloading-a-domains-modules">registration guide</a>.</td>
 </tr>
 <tr>
