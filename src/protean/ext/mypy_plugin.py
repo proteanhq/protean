@@ -585,8 +585,8 @@ def _maybe_inject_auto_id(
     """Declare ``id`` on an aggregate, entity or projection that declares neither ``id`` nor an identifier.
 
     ``_prepare_pydantic_namespace()`` adds the field at runtime. A decorator
-    call that passes ``abstract=True`` or ``auto_add_id_field=False`` gets no
-    ``id``.
+    call that passes ``auto_add_id_field=False``, or a projection decorator
+    call that passes ``abstract=True``, gets no ``id``.
     """
     if decorator_name not in _AUTO_ID_DECORATORS:
         return
@@ -644,16 +644,25 @@ def _body_declares_identifier(ctx: ClassDefContext) -> bool:
 
 
 def _decorator_skips_auto_id(ctx: ClassDefContext) -> bool:
-    """Tell whether a Protean decorator call passes ``abstract=True`` or ``auto_add_id_field=False``."""
-    return any(
-        isinstance(decorator, CallExpr)
-        and _extract_decorator_name_from_expr(decorator) is not None
-        and (
-            _get_call_kwarg_bool(decorator, "abstract", default=False)
-            or not _get_call_kwarg_bool(decorator, "auto_add_id_field", default=True)
-        )
-        for decorator in ctx.cls.decorators
-    )
+    """Tell whether a Protean decorator call turns off the added ``id``.
+
+    ``auto_add_id_field=False`` turns it off on any decorator. ``abstract=True``
+    turns it off only on ``@domain.projection``: an abstract aggregate or
+    entity registered with a decorator still gets ``id`` at runtime.
+    """
+    for decorator in ctx.cls.decorators:
+        if not isinstance(decorator, CallExpr):
+            continue
+        name = _extract_decorator_name_from_expr(decorator)
+        if name is None:
+            continue
+        if not _get_call_kwarg_bool(decorator, "auto_add_id_field", default=True):
+            return True
+        if name == "projection" and _get_call_kwarg_bool(
+            decorator, "abstract", default=False
+        ):
+            return True
+    return False
 
 
 def _make_symbol_table_node(var: Var) -> SymbolTableNode:

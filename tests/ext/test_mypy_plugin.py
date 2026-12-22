@@ -312,6 +312,7 @@ class TestDecoratorAggregate:
             "str",  # customer.id (auto-injected)
             "str",  # customer.name
             "def () -> dict[str, Any]",  # customer.to_dict
+            "str",  # Named.id (abstract, still added)
         ]
 
     def test_no_attribute_errors(self) -> None:
@@ -330,6 +331,7 @@ class TestDecoratorEntity:
         assert types == [
             "str",  # addr.id (auto-injected)
             "def () -> dict[str, Any]",  # addr.to_dict
+            "str",  # Located.id (abstract, still added)
         ]
 
     def test_no_attribute_errors(self) -> None:
