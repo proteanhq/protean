@@ -194,13 +194,13 @@ class TestMessageTracing:
     ):
         # Chapter 15 turned on fact events for Book, so the trace holds one.
         models = project / "bookshelf" / "models.py"
-        source = models.read_text()
-        assert "class Book(Aggregate):" in source
-        models.write_text(
-            source.replace(
-                "class Book(Aggregate):", "class Book(Aggregate, fact_events=True):"
-            )
+        source, edits = re.subn(
+            r"class Book\(\s*Aggregate\b",
+            r"\g<0>, fact_events=True",
+            models.read_text(),
         )
+        assert edits == 1, "models.py has no Book aggregate declaration to change"
+        models.write_text(source)
         load_example("guides/getting-started/tutorial/ch16/domain.py")
         script = project / "trace_book.py"
         shutil.copy(TUTORIAL_SRC / "ch16" / "domain.py", script)
