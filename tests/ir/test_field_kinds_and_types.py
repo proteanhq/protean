@@ -58,6 +58,22 @@ class Badge(ValueObject):
     name: str
 
 
+class Stop(ValueObject):
+    code: str
+
+
+class Pin(ValueObject):
+    label: str
+
+
+class Gem(ValueObject):
+    cut: str
+
+
+class Route(ValueObject):
+    pins: set[Pin]
+
+
 class Line(Entity):
     sku: str
 
@@ -91,13 +107,17 @@ class Order(Aggregate):
     o_vol = ValueObjectList(ValueObjectField(Addr))
     o_vol_req = ValueObjectList(ValueObjectField(Addr), required=True)
     o_vol_float = ValueObjectList(content_type=float)
+    o_vol_float_req = ValueObjectList(content_type=float, required=True)
     o_vod = Dict(value_type=ValueObjectField(Addr))
     o_one = HasOne(Box)
     o_many = HasMany(Crate)
     text = Text()
     ident = Identifier()
     status = Status(OrderStatus, transitions={OrderStatus.DRAFT: [OrderStatus.PLACED]})
-    pri_status = Status(Pri)
+    pri_status = Status(Pri, transitions={Pri.LOW: [Pri.HIGH]})
+    route: Route | None = None
+    gems: list[Gem | None] | None = None
+    maybe_strs: list[str | None]
     custom_int = Custom(int)
     u: uuid.UUID
     t: datetime.time
@@ -118,6 +138,7 @@ class Placed(Event, part_of=Order):
     a_vol: list[Addr]
     a_vod: dict[str, Addr]
     badges: set[Badge]
+    stops: list[Stop]
 
 
 class Place(Command, part_of=Order):
@@ -129,7 +150,7 @@ class Place(Command, part_of=Order):
 def ir():
     domain = Domain(name="Field Kinds")
     try:
-        for cls in (Addr, Tag, Badge, Order, Placed, Place):
+        for cls in (Addr, Tag, Badge, Stop, Pin, Gem, Route, Order, Placed, Place):
             domain.register(cls)
         for cls in (Line, Parcel, Shipment, Box, Crate):
             domain.register(cls, part_of=Order)
@@ -189,6 +210,31 @@ class TestKinds:
         assert fields[name]["content_type"] == expected
         assert "type" not in fields[name]
 
+    def test_a_required_scalar_value_object_list_is_a_required_list(self, fields):
+        assert fields["o_vol_float_req"] == {
+            "kind": "standard",
+            "type": "List",
+            "content_type": "Float",
+            "required": True,
+        }
+
+    def test_a_required_value_object_list_has_no_required_key(self, fields):
+        assert "required" not in fields["o_vol_req"]
+
+    def test_a_list_of_optional_value_objects_holds_the_value_object(
+        self, fields, cluster
+    ):
+        assert fields["gems"] == {
+            "kind": "value_object_list",
+            "content_type": "Gem",
+            "target": fqn(Gem),
+            "nullable": True,
+        }
+        assert fqn(Gem) in cluster["value_objects"]
+
+    def test_a_list_of_optional_scalars_names_the_scalar(self, fields):
+        assert fields["maybe_strs"]["content_type"] == "String"
+
     def test_scalar_value_object_list_is_a_standard_list(self, fields):
         assert fields["o_vol_float"] == {
             "kind": "standard",
@@ -226,6 +272,10 @@ class TestOldFieldFunctions:
     def test_status_keeps_choices_and_transitions(self, fields):
         assert fields["status"]["choices"] == ["DRAFT", "PLACED"]
         assert fields["status"]["transitions"] == {"DRAFT": ["PLACED"]}
+
+    def test_an_integer_status_keeps_integer_choices_and_transitions(self, fields):
+        assert fields["pri_status"]["choices"] == [1, 2]
+        assert fields["pri_status"]["transitions"] == {1: [2]}
 
     def test_non_identity_identifier_has_no_identifier_key(self, fields):
         assert "identifier" not in fields["ident"]
@@ -299,6 +349,12 @@ class TestCluster:
     def test_list_and_set_items_join_the_cluster(self, ir, cluster):
         assert {fqn(Addr), fqn(Tag), fqn(Badge)} <= set(cluster["value_objects"])
         assert "value_objects" not in ir
+
+    def test_a_value_object_held_only_by_an_event_list_joins_the_cluster(self, cluster):
+        assert fqn(Stop) in cluster["value_objects"]
+
+    def test_a_value_object_held_only_by_a_nested_set_joins_the_cluster(self, cluster):
+        assert fqn(Pin) in cluster["value_objects"]
 
 
 @pytest.mark.no_test_domain

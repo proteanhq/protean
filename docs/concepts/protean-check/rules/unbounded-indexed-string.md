@@ -12,17 +12,22 @@ An aggregate field that is **both** included in a declared index **and** an
 unbounded string. `protean check` reports one finding per flagged field per
 index occurrence.
 
-A string field is *unbounded* when its IR type is `String` and it carries no
+The rule flags a field whose IR type is `String` or `Bytes` and that carries no
 `max_length`. These declarations give such a field:
 
+- `name: str`, `name: str | None` and other plain `str` annotations
+- a field annotated with an enum that has string values
 - `Text()`
 - `Identifier()` with no `max_length`
 - `Status` over an enum with string values
+- `Custom(str)`
 - `String(max_length=None)`
+- `payload: bytes`, which the SQLAlchemy adapter stores as an unbounded string
+  column
 
-A normal `String()` defaults to `max_length=255` and is therefore bounded. It
-is never flagged. Non-string fields (`Integer`, `Date`, and so on) are never
-flagged.
+`String()` defaults to `max_length=255`, so the rule never flags it. The rule
+never flags a field of any other type, such as `Integer`, `Date`, or a `Status`
+over an enum with integer values.
 
 ## Scope and limits
 

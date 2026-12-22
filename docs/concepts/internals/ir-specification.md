@@ -440,10 +440,10 @@ rules govern field representation:
 
 | `kind` | Source | Description |
 |--------|--------|-------------|
-| `"standard"` | A field that holds a plain value or a collection of plain values: `String`, `Text`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Identifier`, `List`, `Dict`, `Status`, `Custom`, or an annotation such as `str`, `uuid.UUID` or `set[str]` | Data field. `type` names the value type |
+| `"standard"` | A field that holds a plain value or a collection of plain values: `String`, `Text`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Identifier`, `List` and `Dict` over plain values, `Status`, `Custom`, or an annotation such as `str`, `uuid.UUID` or `set[str]` | Data field. `type` names the value type |
 | `"auto"` | `Auto` | Auto-generated identity |
 | `"value_object"` | `ValueObject(SomeVO)`, or a `SomeVO` annotation | Embedded value object |
-| `"value_object_list"` | `ValueObjectList(ValueObject(SomeVO))`, or a `list[SomeVO]` annotation | List of embedded value objects |
+| `"value_object_list"` | `List(content_type=ValueObject(SomeVO))`, or a `list[SomeVO]` annotation. The framework-internal `ValueObjectList` gives the same kind | List of embedded value objects |
 | `"value_object_set"` | A `set[SomeVO]` annotation | Set of embedded value objects |
 | `"value_object_dict"` | `Dict(value_type=ValueObject(SomeVO))`, or a `dict[str, SomeVO]` annotation | Map of keys to embedded value objects |
 | `"has_one"` | `HasOne(SomeEntity)`, or a `SomeEntity` annotation | 1:1 child association |
@@ -451,9 +451,8 @@ rules govern field representation:
 | `"reference"` | `Reference(SomeAggregate)` | Back-reference to parent |
 
 The builder derives the kind from what the field holds, so the annotation form
-and the field function give the same entry. A `ValueObjectList` over a plain
-type, such as `ValueObjectList(content_type=float)`, is a `standard` field of
-type `List`. Before v0.5.0, the IR also had the kinds `text`, `identifier`,
+and the field function give the same kind. A list over a plain type, such as
+`List(content_type=float)`, is a `standard` field of type `List`. Before v0.5.0, the IR also had the kinds `text`, `identifier`,
 `list`, `dict`, `status` and `custom`.
 
 ### Field Attributes
@@ -465,7 +464,7 @@ All possible keys (no single field has all of them):
 | `kind` | Field kind discriminator (always present) |
 | `type` | IR type name (present on `standard` and `auto` fields, omitted on associations and value-object fields) |
 | `required` | Must have a value after construction |
-| `nullable` | `true` on a field that accepts `None`. A field that rejects `None` leaves the key out, and the schema rejects `false` (added in v0.5.0) |
+| `nullable` | `true` on a field that accepts `None`. A field that rejects `None` leaves the key out, and the schema rejects `false`. A `has_many` or `reference` entry never carries the key, although a reference holds `None` until its child is attached (added in v0.5.0) |
 | `identifier` | Marks the identity field |
 | `unique` | Uniqueness constraint |
 | `default` | Default value (see serialization rules below) |

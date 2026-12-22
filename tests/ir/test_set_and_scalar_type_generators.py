@@ -27,11 +27,17 @@ class Kit(Aggregate):
     b: bytes
     labels: set[str] = field(max_length=2)
     wheels: set[Wheel]
+    spares: list[Wheel]
+    catalog: dict[str, Wheel]
 
 
 class Packed(Event, part_of=Kit):
     tags: set[str]
     book: dict[str, Wheel]
+    u: uuid.UUID
+    t: datetime.time
+    d: datetime.timedelta
+    b: bytes
 
 
 @pytest.fixture(scope="module")
@@ -105,29 +111,33 @@ class TestJsonSchema:
     def test_an_event_set_and_value_object_dict(self, json_schemas):
         properties = json_schemas[fqn(Packed)]["properties"]
         assert properties["tags"]["uniqueItems"] is True
+        assert properties["tags"]["items"] == {"type": "string"}
         assert properties["book"]["type"] == "object"
         assert properties["book"]["additionalProperties"] == {
             "$ref": f"#/$defs/{fqn(Wheel)}"
         }
 
-    def test_to_dict_validates_with_format_assertion(self, domain, json_schemas):
-        schema = json_schemas[fqn(Kit)]
+    def test_an_event_to_dict_validates_with_format_assertion(
+        self, domain, json_schemas
+    ):
+        schema = json_schemas[fqn(Packed)]
         validator = jsonschema.Draft202012Validator(
             schema, format_checker=jsonschema.Draft202012Validator.FORMAT_CHECKER
         )
         with domain.domain_context():
-            kit = Kit(
+            packed = Packed(
+                tags={"x", "y"},
+                book={"front": Wheel(name="front")},
                 u=uuid.uuid4(),
                 t=datetime.time(9, 30),
                 d=datetime.timedelta(seconds=5),
                 b=b"ab",
-                labels={"x", "y"},
-                wheels={Wheel(name="front")},
             )
-            payload = kit.to_dict()
-        payload.pop("_version")
+            payload = packed.to_dict()
+        payload.pop("_metadata", None)
 
         validator.validate(payload)
+        assert payload["b"] == "YWI="
 
     def test_format_assertion_rejects_a_bad_uuid(self, json_schemas):
         validator = jsonschema.Draft202012Validator(
@@ -154,10 +164,10 @@ class TestAvro:
         assert avro_fields["kit"][name] == expected
 
     def test_a_value_object_set_is_an_array_of_the_record(self, avro_fields):
-        wheels = avro_fields["kit"]["wheels"]
-        assert wheels["type"] == "array"
-        assert wheels["items"]["type"] == "record"
-        assert wheels["items"]["name"] == "Wheel"
+        # Avro defines a record once. The ``catalog`` field sorts first and
+        # defines ``Wheel``, so the set names it.
+        assert avro_fields["kit"]["catalog"]["values"]["name"] == "Wheel"
+        assert avro_fields["kit"]["wheels"] == {"type": "array", "items": fqn(Wheel)}
 
     def test_an_event_set_and_value_object_dict(self, avro_fields):
         assert avro_fields["packed"]["tags"] == {"type": "array", "items": "string"}
@@ -193,8 +203,10 @@ class TestProtobuf:
 
 @pytest.mark.no_test_domain
 class TestClusterDiagram:
-    def test_a_value_object_set_draws_a_composition_edge(self, ir):
+    @pytest.mark.parametrize("name", ["wheels", "spares", "catalog"])
+    def test_a_value_object_collection_draws_a_composition_edge(self, ir, name):
         diagram = generate_cluster_diagram(ir)
         assert any(
-            "*--" in line and line.endswith(": wheels") for line in diagram.splitlines()
+            "*--" in line and line.endswith(f": {name}")
+            for line in diagram.splitlines()
         )

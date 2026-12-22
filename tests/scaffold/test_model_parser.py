@@ -8,6 +8,7 @@ from protean.scaffold.model_parser import (
     _RESERVED_FIELD_NAMES,
     ModelEmitError,
     ModelParseError,
+    _emit_field,
     emit_model,
     parse_model,
 )
@@ -944,6 +945,23 @@ class TestEmitter:
         ir = order_slice_ir()
         with pytest.raises(ModelEmitError):
             emit_model(ir, "nope.Missing")
+
+    @pytest.mark.parametrize(
+        ("entry", "in_projection"),
+        [
+            ({"kind": "standard", "type": "String", "identifier": True}, False),
+            ({"kind": "standard", "type": "Integer", "identifier": True}, True),
+        ],
+        ids=["string-outside-projection", "integer-in-projection"],
+    )
+    def test_a_key_flag_outside_a_projection_string_raises(self, entry, in_projection):
+        with pytest.raises(ModelEmitError) as exc:
+            _emit_field("ref", entry, in_projection)
+        assert "flagged as a key outside a projection string field" in str(exc.value)
+
+    def test_a_key_flag_on_a_projection_string_emits_key(self):
+        entry = {"kind": "standard", "type": "String", "identifier": True}
+        assert _emit_field("ref", entry, True) == "    field ref: string(key)"
 
     def test_value_object_field_raises(self):
         ir = value_object_field_ir()

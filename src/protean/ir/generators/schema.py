@@ -124,7 +124,7 @@ def _ref_schema(
 
 
 def _item_schema(content_type: str | None) -> dict[str, Any] | None:
-    """Return the schema of a List or Set item, or a Dict value, of ``content_type``."""
+    """Return the schema of a List or Set item of ``content_type``, or ``None`` for a type with no JSON form."""
     if content_type not in _TYPE_MAP:
         return None
     return dict(sorted(_TYPE_MAP[content_type].items()))

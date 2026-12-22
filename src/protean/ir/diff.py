@@ -2179,12 +2179,20 @@ _VALUE_OBJECT_COLLECTION_TYPES = {
     "value_object_dict": "Dict",
 }
 
+# Kinds whose entries carry no ``type``. The kind names the shape instead.
+_UNTYPED_KINDS = frozenset({"value_object", "has_one", "has_many", "reference"})
+
 
 def _shape_type(field: dict[str, Any]) -> Any:
-    """Return the field's IR ``type``, or the collection type of a value-object kind."""
+    """Return the field's IR ``type``, the collection type of a value-object kind, or the kind of an untyped entry."""
+    kind = field.get("kind", "")
     # A dict that gains a value-object value moves from ``standard``/``Dict`` to
     # ``value_object_dict``. Both store a dict, so only the value type changed.
-    return _VALUE_OBJECT_COLLECTION_TYPES.get(field.get("kind", ""), field.get("type"))
+    if kind in _VALUE_OBJECT_COLLECTION_TYPES:
+        return _VALUE_OBJECT_COLLECTION_TYPES[kind]
+    if kind in _UNTYPED_KINDS:
+        return kind
+    return field.get("type")
 
 
 def _is_breaking_addition(field: dict[str, Any]) -> bool:

@@ -823,7 +823,8 @@ class IRBuilder:
         """Return the IR entry of a ``ValueObject`` or ``ValueObjectList`` field.
 
         A ``ValueObjectList`` over a type other than a value object gives a
-        ``standard`` list entry. Either field holds ``None`` until it is set, so
+        ``standard`` list entry, which carries ``required`` as any other
+        ``standard`` entry does. Either field holds ``None`` until it is set, so
         the entry of one that is not required is nullable.
         """
         held = self._held_value_object(cls, field_obj)
@@ -833,7 +834,7 @@ class IRBuilder:
             # Only a ``ValueObjectList`` over a non-value-object type holds none.
             content_type = typing.cast(ValueObjectList, field_obj).content_type
             entry = self._standard_collection_entry(list, content_type)
-        if field_obj.required and isinstance(field_obj, ValueObject):
+        if field_obj.required and (isinstance(field_obj, ValueObject) or held is None):
             entry["required"] = True
         if not field_obj.required:
             entry["nullable"] = True
@@ -930,9 +931,13 @@ class IRBuilder:
         if single is not None:
             return "value_object", single
         origin = self._collection_origin(field_obj._python_type)
-        item = field_obj.content_type
-        if origin is not None and _is_value_object_class(item):
-            return _VALUE_OBJECT_COLLECTION_KINDS[origin], typing.cast(type, item)
+        if origin is None:
+            return None
+        # ``list[Addr | None]`` holds ``Addr``, so the item's ``None`` arm is
+        # stripped as for a single field.
+        item = self._single_value_object(field_obj.content_type)
+        if item is not None:
+            return _VALUE_OBJECT_COLLECTION_KINDS[origin], item
         return None
 
     def _field_value_object(self, cls: Any, field: ResolvedField) -> type | None:
@@ -3417,8 +3422,10 @@ class IRBuilder:
             if field is None:
                 continue
 
+            # A ``Bytes`` field is stored as an unbounded string column, so its
+            # index has the same DDL problem.
             field_type = field.get("type")
-            if field_type != "String" or "max_length" in field:
+            if field_type not in ("String", "Bytes") or "max_length" in field:
                 continue
 
             self._diagnostics.append(

@@ -131,9 +131,11 @@ def value_type_name(python_type: type | None) -> str:
 def content_type_name(python_type: Any) -> str:
     """Return the IR ``content_type`` of a list or set item or a dict value.
 
-    A type the IR has a name for, or an Enum, gives that IR type name. Any
-    other class gives its own name.
+    The item type is unwrapped first, so ``str | None`` gives ``String``. A
+    ``dict`` item gives ``dict``. A scalar type the IR has a name for, or an
+    Enum, gives that IR type name. Any other class gives its own name.
     """
+    python_type = unwrap_type(python_type)
     if python_type is None:
         return "String"
     if python_type is dict:

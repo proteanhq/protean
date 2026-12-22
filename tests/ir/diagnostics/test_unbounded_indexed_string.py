@@ -24,6 +24,10 @@ class Voucher(Aggregate, indexes=[Index("external_ref")]):
     external_ref = Identifier()
 
 
+class Blob(Aggregate, indexes=[Index("payload")]):
+    payload: bytes
+
+
 class Article(Aggregate, indexes=[Index("slug", "body")]):
     slug = String(max_length=120)
     body = Text()
@@ -151,6 +155,21 @@ class TestUnboundedIndexedString:
             assert len(findings) == 1, findings
             assert findings[0]["field"] == "external_ref"
             assert "`String`" in findings[0]["message"]
+        finally:
+            domain.close()
+
+    def test_indexed_bytes_field_flagged(self):
+        domain = Domain(name="UnboundedBytes", root_path=".")
+        try:
+            domain.register(Blob)
+
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+
+            findings = _unbounded_findings(ir)
+            assert len(findings) == 1, findings
+            assert findings[0]["field"] == "payload"
+            assert "`Bytes`" in findings[0]["message"]
         finally:
             domain.close()
 
