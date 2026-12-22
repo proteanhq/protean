@@ -15,6 +15,7 @@ from protean.utils.outbox import (
     Outbox,
     OutboxLanes,
     OutboxRepository,
+    RetryPolicy,
     commit_order_key,
     invalid_partition_key_reason,
 )
@@ -151,14 +152,7 @@ class OutboxProcessor(BaseSubscription):
         self.worker_id = worker_id or self.subscription_id
 
         retry_config = engine.domain.config.get("outbox", {}).get("retry", {})
-        self.retry_config = {
-            "max_attempts": retry_config.get("max_attempts", 3),
-            "base_delay_seconds": retry_config.get("base_delay_seconds", 60),
-            "max_backoff_seconds": retry_config.get("max_backoff_seconds", 3600),
-            "backoff_multiplier": retry_config.get("backoff_multiplier", 2),
-            "jitter": retry_config.get("jitter", True),
-            "jitter_factor": retry_config.get("jitter_factor", 0.25),
-        }
+        self.retry_policy = RetryPolicy.from_config(retry_config)
 
         cleanup_config = engine.domain.config.get("outbox", {}).get("cleanup", {})
         self.cleanup_config = {
@@ -647,8 +641,8 @@ class OutboxProcessor(BaseSubscription):
             error = Exception("Unknown publish error")
         message.mark_failed(
             error,
-            base_delay_seconds=self.retry_config["base_delay_seconds"],
-            max_retries=self.retry_config["max_attempts"],
+            retry_policy=self.retry_policy,
+            max_retries=self.retry_policy.max_attempts,
             now=self.engine.domain.clock.now(),
         )
 

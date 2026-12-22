@@ -23,6 +23,7 @@ from protean.utils.consume_idempotency import (
     ProcessedMessage,
     cleanup_processed_messages,
 )
+from protean.utils.outbox import RetryPolicy
 from protean.utils.telemetry import init_telemetry, shutdown_telemetry
 from tests.docs.support import DOCS_SRC, REPO_ROOT, load_example
 
@@ -496,7 +497,7 @@ def test_outbox_values(load_toml):
         assert processor.messages_per_tick == 10
         assert processor.tick_interval == 1
         assert processor.max_tick_interval == 30
-        assert processor.retry_config == outbox["retry"]
+        assert processor.retry_policy == RetryPolicy.from_config(outbox["retry"])
         assert processor.cleanup_config["published_retention_hours"] == 168
         assert processor.cleanup_config["abandoned_retention_hours"] == 720
         assert processor.cleanup_config["batch_size"] == 5000
