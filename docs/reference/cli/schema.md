@@ -1,8 +1,9 @@
 # `protean schema`
 
-The `protean schema` command group generates and inspects JSON Schema
-(Draft 2020-12) documents for data-carrying domain elements: aggregates,
-entities, value objects, commands, events, and projections.
+The `protean schema` command group generates and inspects schemas for
+data-carrying domain elements: aggregates, entities, value objects, commands,
+events, and projections. `protean schema generate` writes JSON Schema (Draft
+2020-12) by default, and Avro or Protobuf with `--format`.
 
 All commands accept either `--domain` (live domain module) or `--ir`
 (serialized IR file) as input.
@@ -11,7 +12,7 @@ All commands accept either `--domain` (live domain module) or `--ir`
 
 | Command | Description |
 |---------|-------------|
-| `protean schema generate` | Generate JSON Schema files for all data-carrying elements |
+| `protean schema generate` | Generate JSON Schema, Avro or Protobuf files for all data-carrying elements |
 | `protean schema show` | Display the JSON Schema for a specific element |
 | `protean schema render` | Render index DDL artifacts (with `--indexes`) |
 
