@@ -64,7 +64,11 @@ from sqlalchemy.sql.elements import Grouping
 from sqlalchemy.sql.schema import NULL_UNSPECIFIED
 from sqlalchemy.types import CHAR, TypeDecorator
 
-from protean.core.database_model import BaseDatabaseModel, declared_attribute_names
+from protean.core.database_model import (
+    BaseDatabaseModel,
+    declared_attribute_names,
+    string_renames,
+)
 from protean.core.index import RENDERED_INDEX_DIALECTS, RawIndex
 from protean.core.index import Index as ProteanIndex
 from protean.core.queryset import ResultSet
@@ -2736,12 +2740,18 @@ def _map_entity_columns(model_cls: typing.Any) -> None:
         if declared is None:
             setattr(model_cls, attribute_name, column)
         else:
-            _fill_unstated_traits(declared, column)
+            _fill_unstated_traits(_declared_column(declared), column)
+
+
+def _declared_column(value: typing.Any) -> typing.Any:
+    """Return the ``Column`` an ``orm.mapped_column()`` wraps, or ``value`` itself."""
+    return value.column if isinstance(value, orm.MappedColumn) else value
 
 
 def _is_renaming_column(value: typing.Any, attribute_name: str) -> bool:
-    """Return whether ``value`` is a ``Column`` whose name differs from ``attribute_name``."""
-    return isinstance(value, Column) and value.name not in (None, attribute_name)
+    """Return whether ``value`` is a ``Column`` or ``orm.mapped_column()`` whose name differs from ``attribute_name``."""
+    column = _declared_column(value)
+    return isinstance(column, Column) and column.name not in (None, attribute_name)
 
 
 def _fill_unstated_traits(
@@ -2749,7 +2759,8 @@ def _fill_unstated_traits(
 ) -> None:
     """Copy onto ``declared`` each trait of ``derived`` that ``declared`` leaves out.
 
-    The traits are the type, NOT NULL, UNIQUE and the primary key.
+    The traits are the type, with its length, NOT NULL and UNIQUE. A primary
+    key on ``derived`` always makes ``declared`` a primary key.
     """
     if isinstance(declared.type, sa_types.NullType):
         declared.type = derived.type
@@ -2847,16 +2858,34 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
     @classmethod
     @override
     def _declared_renames(cls, model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
-        """Read ``name = sa.Column("full_name")`` as a rename of ``name``.
+        """Read ``name = sa.Column("full_name")`` or ``orm.mapped_column("full_name")`` as a rename of ``name``.
 
         A ``Column`` with no name, such as ``sa.Column(sa.Text)``, declares a
         type and reports no rename.
         """
         return {
-            name: value.name
+            name: _declared_column(value).name
             for name in declared_attribute_names(model_cls)
             if _is_renaming_column(value := vars(model_cls)[name], name)
         }
+
+    @classmethod
+    @override
+    def _check_declarations(cls, model_cls: type[BaseDatabaseModel]) -> None:
+        """Refuse a string attribute, the rename form of the memory and Elasticsearch models.
+
+        Raises:
+            IncorrectUsageError: ``model_cls`` declares a string. The table
+                would have no column for that attribute.
+        """
+        strings = string_renames(model_cls)
+        if strings:
+            name, stored = next(iter(sorted(strings.items())))
+            raise IncorrectUsageError(
+                f"Database Model `{model_cls.__name__}` declares "
+                f'`{name} = "{stored}"`, which a SQLAlchemy model cannot '
+                f'store. Rename the column with `{name} = sa.Column("{stored}")`.'
+            )
 
     @classmethod
     @override

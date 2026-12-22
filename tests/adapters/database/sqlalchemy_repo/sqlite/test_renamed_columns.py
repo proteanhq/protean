@@ -2,6 +2,7 @@
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy import orm
 
 from protean import Aggregate, DatabaseModel, Entity, ValueObject
 from protean.fields import HasMany, Reference, String
@@ -179,3 +180,59 @@ class TestARenamedValueObjectAttributeAndLink:
         assert loaded.shipping_address == Address(city="Pune")
         assert [item.sku for item in loaded.items] == ["A1"]
         assert loaded.items[0].order_id == order.id
+
+
+@pytest.mark.sqlite
+class TestARenamedIdentifier:
+    @pytest.fixture
+    def inspector(self, test_domain):
+        class CustomerModel(
+            DatabaseModel,
+            part_of=Customer,
+            database_type="sqlite",
+            schema_name="renamed_customer_ids",
+        ):
+            id = sa.Column("cust_id")
+
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
+        return _create_tables(test_domain, Customer)
+
+    def test_the_stored_name_is_the_primary_key(self, inspector):
+        primary_key = inspector.get_pk_constraint("renamed_customer_ids")
+
+        assert primary_key["constrained_columns"] == ["cust_id"]
+        assert "id" not in _columns(inspector, "renamed_customer_ids")
+
+    def test_a_saved_aggregate_loads_by_its_identity(self, test_domain, inspector):
+        customer = Customer(name="Jane")
+        test_domain.repository_for(Customer).add(customer)
+        loaded = test_domain.repository_for(Customer).get(customer.id)
+
+        assert loaded.id == customer.id
+        assert loaded.name == "Jane"
+
+
+@pytest.mark.sqlite
+class TestAMappedColumn:
+    def test_a_mapped_column_renames_and_loads(self, test_domain):
+        class NoteModel(
+            DatabaseModel,
+            part_of=Note,
+            database_type="sqlite",
+            schema_name="mapped_notes",
+        ):
+            name = orm.mapped_column("full_name", sa.String(50))
+
+        test_domain.register(Note)
+        test_domain.register(NoteModel)
+        inspector = _create_tables(test_domain, Note)
+
+        columns = _columns(inspector, "mapped_notes")
+        assert "full_name" in columns
+        assert "name" not in columns
+        assert columns["full_name"]["nullable"] is False
+
+        note = Note(name="Kit")
+        test_domain.repository_for(Note).add(note)
+        assert test_domain.repository_for(Note).get(note.id).name == "Kit"

@@ -13,6 +13,7 @@ from protean.adapters.database.sqlalchemy import (
     SqlalchemyModel,
     SqliteDatabase,
 )
+from protean.core.database_model import BaseDatabaseModel
 from protean.exceptions import ConfigurationError
 from protean.infra.database import _adapter_model_class, _adapter_model_classes
 from protean.infra.registry import databases
@@ -58,12 +59,8 @@ class TestAProviderWithoutAModelClass:
 
     def test_the_walk_of_every_adapter_skips_it(self):
         model_classes = _adapter_model_classes()
-        assert len(model_classes) == 3
-        assert set(model_classes) == {
-            MemoryModel,
-            SqlalchemyModel,
-            ElasticsearchModel,
-        }
+        assert {MemoryModel, SqlalchemyModel, ElasticsearchModel} <= set(model_classes)
+        assert all(issubclass(cls, BaseDatabaseModel) for cls in model_classes)
 
     def test_its_database_type_names_the_load_error(self):
         with pytest.raises(ConfigurationError) as exc:

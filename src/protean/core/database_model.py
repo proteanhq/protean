@@ -142,10 +142,11 @@ class BaseDatabaseModel(Element, OptionsMixin):
         method opens no connection.
 
         Raises:
-            IncorrectUsageError: ``part_of`` is still a name, which
-                ``domain.init()`` resolves.
+            IncorrectUsageError: ``part_of``, or the value object of one of
+                its fields, is still a name, which ``domain.init()`` resolves.
             ConfigurationError: The model declares an attribute, and the
-                adapter of its ``database_type`` fails to load.
+                adapter of its ``database_type`` fails to load or no
+                registered adapter provides that ``database_type``.
         """
         part_of = cls.meta_.part_of
         if isinstance(part_of, str):
@@ -153,6 +154,15 @@ class BaseDatabaseModel(Element, OptionsMixin):
                 f"Database Model `{cls.__name__}` has `part_of` `{part_of}`, "
                 f"which `domain.init()` resolves. Call `stored_names()` after "
                 f"`domain.init()`."
+            )
+        unresolved = unresolved_value_objects(part_of)
+        if unresolved:
+            field_name, value_object_name = next(iter(sorted(unresolved.items())))
+            raise IncorrectUsageError(
+                f"Database Model `{cls.__name__}` stores "
+                f"`{part_of.__name__}.{field_name}`, whose value object "
+                f"`{value_object_name}` `domain.init()` resolves. Call "
+                f"`stored_names()` after `domain.init()`."
             )
         renames = _model_renames(cls)
         return {
@@ -168,6 +178,18 @@ class BaseDatabaseModel(Element, OptionsMixin):
         The base reads no form and returns an empty dict.
         """
         return {}
+
+    @classmethod
+    def _check_declarations(cls, model_cls: type["BaseDatabaseModel"]) -> None:
+        """Refuse a declaration on ``model_cls`` that the adapter cannot store.
+
+        An adapter's model class overrides it. The base refuses nothing.
+        """
+
+    @classmethod
+    def _version_stored_name(cls) -> str:
+        """Return the name the adapter stores ``_version`` under."""
+        return "_version"
 
     @classmethod
     def _get_value(cls, item: Any, key: str) -> Any:
@@ -431,6 +453,22 @@ class _StoredName:
     default: str
     """The stored name with no ``referenced_as``."""
 
+    field: str
+    """The name of the field of ``part_of`` that holds the attribute."""
+
+
+def unresolved_value_objects(part_of: Any) -> dict[str, str]:
+    """Return the value object name of each ``ValueObject`` field of ``part_of`` that holds a name.
+
+    ``domain.init()`` resolves each name to its class.
+    """
+    return {
+        field_name: field_obj.value_object_cls
+        for field_name, field_obj in declared_fields(part_of).items()
+        if isinstance(field_obj, ValueObject)
+        and isinstance(field_obj.value_object_cls, str)
+    }
+
 
 def _stored_name_entries(part_of: Any) -> dict[str, _StoredName]:
     """Return the names of each attribute ``part_of`` stores, keyed by domain name.
@@ -438,7 +476,11 @@ def _stored_name_entries(part_of: Any) -> dict[str, _StoredName]:
     ``_version`` has no entry.
     """
     columns = {
-        column.attribute_name: (f"{field_name}__{inner}", f"{field_name}_{inner}")
+        column.attribute_name: (
+            f"{field_name}__{inner}",
+            f"{field_name}_{inner}",
+            field_name,
+        )
         for field_name, field_obj in value_object_fields(part_of).items()
         for inner, column in stored_columns(field_obj).items()
         if column.attribute_name is not None
@@ -447,16 +489,21 @@ def _stored_name_entries(part_of: Any) -> dict[str, _StoredName]:
     for attr_name, attr_obj in attributes(part_of).items():
         if attr_name == "_version":
             continue
+        field = attr_obj.field_name or attr_name
         if attr_name in columns:
-            key, default = columns[attr_name]
-        elif isinstance(attr_obj, _ReferenceField) and not attr_obj.is_extra_link:
+            key, default, field = columns[attr_name]
+        elif isinstance(attr_obj, _ReferenceField):
             reference = attr_obj.reference
-            key = default = f"{reference.field_name}_{reference.linked_attribute}"
-        elif attr_obj.referenced_as and attr_obj.field_name is not None:
-            key = default = attr_obj.field_name
+            field = reference.field_name or attr_name
+            if attr_obj.is_extra_link:
+                key = default = attr_name
+            else:
+                key = default = f"{field}_{reference.linked_attribute}"
+        elif attr_obj.referenced_as:
+            key = default = field
         else:
             key = default = attr_name
-        entries[key] = _StoredName(attribute=attr_name, default=default)
+        entries[key] = _StoredName(attribute=attr_name, default=default, field=field)
     return entries
 
 
@@ -488,12 +535,44 @@ def string_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
 
     The memory and Elasticsearch models read a declared string as the stored
     name of the attribute it is assigned to.
+
+    Raises:
+        IncorrectUsageError: ``model_cls`` inherits a string from a database
+            model it subclasses.
     """
+    _refuse_inherited_renames(model_cls)
     return {
         name: value
         for name in declared_attribute_names(model_cls)
         if isinstance(value := vars(model_cls)[name], str)
     }
+
+
+def _refuse_inherited_renames(model_cls: type[BaseDatabaseModel]) -> None:
+    """Refuse a ``str`` attribute that ``model_cls`` inherits from a database model.
+
+    Raises:
+        IncorrectUsageError: A database model that ``model_cls`` subclasses
+            declares a ``str`` attribute.
+    """
+    for base in model_cls.__mro__[1:]:
+        if (
+            not issubclass(base, BaseDatabaseModel)
+            or base is BaseDatabaseModel
+            or vars(base).get(FRAMEWORK_BUILT)
+        ):
+            continue
+        inherited = sorted(
+            name
+            for name in declared_attribute_names(base)
+            if isinstance(vars(base)[name], str)
+        )
+        if inherited:
+            raise IncorrectUsageError(
+                f"Database Model `{model_cls.__name__}` inherits the rename "
+                f"`{inherited[0]}` from `{base.__name__}`. Declare the rename "
+                f"on `{model_cls.__name__}`, the class the domain registers."
+            )
 
 
 def _renames_by_key(
@@ -502,16 +581,34 @@ def _renames_by_key(
     """Return ``declared``, a map keyed by declared attribute name, keyed by domain name.
 
     A model declares a rename under the default name of an attribute or the
-    name ``attributes()`` returns. A declared name that matches neither is
-    left out.
+    name ``attributes()`` returns.
+
+    Raises:
+        IncorrectUsageError: A declared name matches neither, such as the name
+            of a ``HasMany``, ``ValueObject`` or ``Reference`` field.
     """
+    entries = _stored_name_entries(model_cls.meta_.part_of)
     aliases: dict[str, str] = {}
-    for key, entry in _stored_name_entries(model_cls.meta_.part_of).items():
+    for key, entry in entries.items():
         aliases[entry.default] = key
         aliases[entry.attribute] = key
-    return {
-        aliases[name]: stored for name, stored in declared.items() if name in aliases
-    }
+    unknown = sorted(set(declared) - aliases.keys())
+    if unknown:
+        name = unknown[0]
+        stored = sorted(
+            f"`{entry.attribute}`" for entry in entries.values() if entry.field == name
+        )
+        hint = (
+            f"Rename the attribute it stores instead: {', '.join(stored)}."
+            if stored
+            else "Rename an attribute that the model stores."
+        )
+        raise IncorrectUsageError(
+            f"Database Model `{model_cls.__name__}` renames `{name}` to "
+            f"`{declared[name]}`, and `{name}` has no stored attribute of that "
+            f"name. {hint}"
+        )
+    return {aliases[name]: stored for name, stored in declared.items()}
 
 
 def _model_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
@@ -561,16 +658,23 @@ def _adapter_model_or_error(
 def register_stored_names(model_cls: type[BaseDatabaseModel]) -> None:
     """Read the renames ``model_cls`` declares and keep them on the class.
 
-    A rename string leaves the class, so it never masks a stored value. When
-    the adapter of ``database_type`` fails to load, the class keeps its
-    declarations and nothing is checked. ``meta_.part_of`` must already be a
-    class.
+    A rename string leaves the class, so it never masks a stored value. A
+    class that already holds its renames keeps them. When the adapter of
+    ``database_type`` fails to load, the class keeps its declarations and
+    nothing is checked. ``meta_.part_of`` must already be a class.
 
     Raises:
         IncorrectUsageError: The model renames an attribute and leaves
-            ``database_type`` unset, renames a field that sets
-            ``referenced_as``, or gives two attributes one stored name.
+            ``database_type`` unset, declares a form its adapter cannot store,
+            renames a name that stores no attribute, renames a field that
+            sets ``referenced_as``, stores two attributes under one name, or
+            inherits a ``str`` attribute from a database model it subclasses.
     """
+    # A second registration finds no rename string, because the first one
+    # removed them, and would replace the map with an empty one.
+    if STORED_NAME_RENAMES in vars(model_cls):
+        return
+    _refuse_inherited_renames(model_cls)
     if not declared_attribute_names(model_cls):
         setattr(model_cls, STORED_NAME_RENAMES, {})
         return
@@ -585,9 +689,10 @@ def register_stored_names(model_cls: type[BaseDatabaseModel]) -> None:
         adapter_model = _adapter_model_or_error(model_cls, database_type)
     except ConfigurationError:
         return
+    adapter_model._check_declarations(model_cls)
     declared = adapter_model._declared_renames(model_cls)
     renames = _renames_by_key(model_cls, declared)
-    _check_rename_conflicts(model_cls, renames)
+    _check_rename_conflicts(model_cls, renames, adapter_model._version_stored_name())
     for name in declared:
         if isinstance(vars(model_cls)[name], str):
             delattr(model_cls, name)
@@ -616,17 +721,27 @@ def _refuse_renames_without_database_type(model_cls: type[BaseDatabaseModel]) ->
 
 
 def _check_rename_conflicts(
-    model_cls: type[BaseDatabaseModel], renames: Mapping[str, str]
+    model_cls: type[BaseDatabaseModel], renames: Mapping[str, str], version_name: str
 ) -> None:
     """Refuse a rename of a ``referenced_as`` field and a stored name used twice.
 
+    ``version_name`` is the name the adapter stores ``_version`` under.
+
     Raises:
-        IncorrectUsageError: A renamed attribute sets ``referenced_as``, or
-            two attributes share a stored name.
+        IncorrectUsageError: A renamed attribute sets ``referenced_as``, or a
+            stored name holds a second attribute or the version.
     """
-    entries = _stored_name_entries(model_cls.meta_.part_of)
+    part_of = model_cls.meta_.part_of
+    entries = _stored_name_entries(part_of)
+    stores_version = "_version" in attributes(part_of)
     for key, stored in sorted(renames.items()):
         entry = entries[key]
+        if stores_version and stored == version_name:
+            raise IncorrectUsageError(
+                f"Database Model `{model_cls.__name__}` stores `{key}` under "
+                f"`{stored}`, and the adapter stores `_version` under that "
+                f"name. Give `{key}` another stored name."
+            )
         if entry.attribute != entry.default:
             raise IncorrectUsageError(
                 f"Database Model `{model_cls.__name__}` renames `{key}` to "
@@ -669,7 +784,26 @@ def database_model_factory[T](
     # check once the target class is known.
     if not isinstance(model_cls.meta_.part_of, str):
         check_target_takes_database_model(model_cls, location="Domain.database_model")
-        check_database_model_fields(model_cls)
-        register_stored_names(model_cls)
+        check_fields_and_register_stored_names(model_cls)
 
     return element_cls
+
+
+def check_fields_and_register_stored_names(model_cls: type[BaseDatabaseModel]) -> None:
+    """Check the attributes ``model_cls`` declares against its target, and read its renames.
+
+    A model whose renames are already read is left as it is. While the target
+    names a value object by a string, the value object's attributes are
+    unknown, so both steps wait for ``domain.init()`` to call this again.
+    ``meta_.part_of`` must already be a class.
+
+    Raises:
+        IncorrectUsageError: ``check_database_model_fields`` or
+            ``register_stored_names`` refuses the model.
+    """
+    if STORED_NAME_RENAMES in vars(model_cls) or unresolved_value_objects(
+        model_cls.meta_.part_of
+    ):
+        return
+    check_database_model_fields(model_cls)
+    register_stored_names(model_cls)

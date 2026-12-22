@@ -60,11 +60,13 @@ database type:
 
 | Adapter | Rename form |
 | --- | --- |
-| SQLAlchemy (PostgreSQL, SQLite, SQL Server, MySQL) | `name = sa.Column("full_name")` |
+| SQLAlchemy (PostgreSQL, SQLite, SQL Server, MySQL) | `name = sa.Column("full_name")` or `name = orm.mapped_column("full_name")` |
 | Memory, Elasticsearch | `name = "full_name"` |
 
 The memory adapter keeps each record under its attribute names. A rename on a
-memory model changes only what `stored_names()` returns.
+memory model changes only what `stored_names()` returns. An Elasticsearch
+filter or sort on a renamed field still names the attribute, so it matches no
+stored document field.
 
 ```python
 --8<-- "guides/change-state/database-models/005/domain.py:rename"
@@ -74,10 +76,12 @@ A model declares a rename under a field name, a link attribute such as
 `order_id`, or the attribute of a value object field, such as
 `shipping_address_city`.
 
-A SQLAlchemy column takes its type, length, `nullable`, `unique` and primary
-key from the field when the declaration leaves them out. A trait the column
-states wins. `sa.Column("full_name", sa.Text, nullable=True)` stores `TEXT` and
-accepts NULL. A column with no name, such as `sa.Column(sa.Text)`, renames
+A SQLAlchemy column that states no type takes the type and length of the
+field. A column takes `nullable` and `unique` from the field when the
+declaration leaves them out. A trait the column states wins.
+`sa.Column("full_name", sa.Text, nullable=True)` stores `TEXT` and accepts
+NULL. The column of an identifier field is always the primary key, even when
+it states `primary_key=False`. A column with no name, such as `sa.Column(sa.Text)`, renames
 nothing and takes no trait from the field. It keeps the SQLAlchemy defaults, so
 it accepts NULL unless it states `nullable=False`.
 
@@ -129,6 +133,18 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
   and leaves `database_type` unset.
 - Registration raises `IncorrectUsageError` when a model renames a field that
   sets `referenced_as`, or gives two attributes one stored name.
+- Registration raises `IncorrectUsageError` when a model renames a field that
+  stores no attribute of its own name: a `HasMany`, `HasOne` or `Reference`
+  field, or a value object field. Rename the attribute the field stores, such
+  as `order_id` or `shipping_address_city`.
+- Registration raises `IncorrectUsageError` when a rename takes the name the
+  adapter stores `_version` under: `_version` on SQLAlchemy and memory,
+  `entity_version` on Elasticsearch.
+- Registration raises `IncorrectUsageError` when a SQLAlchemy model declares a
+  string, such as `name = "full_name"`. Use `sa.Column("full_name")`.
+- Registration raises `IncorrectUsageError` when a model inherits a rename
+  string from a database model it subclasses. Declare the rename on the class
+  the domain registers.
 - A projection stored in a cache takes no database model. A model for
   one raises `IncorrectUsageError`. Registration raises when the model
   names the projection as a class and the projection already has its

@@ -564,6 +564,11 @@ class ElasticsearchModel(
 
     @classmethod
     @override
+    def _version_stored_name(cls) -> str:
+        return _document_field("_version")
+
+    @classmethod
+    @override
     def from_entity(cls, entity: _Any) -> "ElasticsearchModel":
         item_dict = cls._entity_to_dict(entity)
         for attr_obj in attributes(cls.meta_.part_of).values():
@@ -1060,8 +1065,10 @@ class ElasticsearchDAO(DAOPort, BoundedDeletePort):
         script_lines = []
         params = {}
         attrs = attributes(self.entity_cls)
+        # ``from_entity`` writes each attribute under its stored name.
+        stored = stored_names_by_attribute(self.database_model_cls)
         for attribute_name, field_value in values.items():
-            field_name = _document_field(attribute_name)
+            field_name = stored.get(attribute_name, _document_field(attribute_name))
             param_name = f"new_{field_name}"
             script_lines.append(f"ctx._source.{field_name} = params.{param_name}")
             params[param_name] = _es_stored_field_value(

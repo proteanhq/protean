@@ -41,6 +41,7 @@ from protean.core.command import BaseCommand, command_factory
 from protean.core.command_handler import BaseCommandHandler, command_handler_factory
 from protean.core.database_model import (
     BaseDatabaseModel,
+    check_fields_and_register_stored_names,
     check_target_takes_database_model,
     database_model_factory,
 )
@@ -635,6 +636,10 @@ class Domain:
         # A model filed before its projection registered with a cache passed
         # the check at registration.
         self._check_database_models_target_databases()
+
+        # A model whose target names a value object by a string waited for
+        # the value object to resolve above.
+        self._register_deferred_stored_names()
 
         self._assign_aggregate_clusters()
 
@@ -1551,6 +1556,12 @@ class Domain:
         for models in self._database_models.values():
             for model_cls in models.values():
                 check_target_takes_database_model(model_cls, location="Domain.init")
+
+    def _register_deferred_stored_names(self) -> None:
+        """Check the fields and read the renames of each model that registration deferred."""
+        for models in self._database_models.values():
+            for model_cls in models.values():
+                check_fields_and_register_stored_names(model_cls)
 
     def _check_repositories_are_state_based(self) -> None:
         """Raise ``IncorrectUsageError`` for a repository on an event-sourced aggregate."""
