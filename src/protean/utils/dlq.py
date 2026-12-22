@@ -26,10 +26,21 @@ class SubscriptionInfo:
     stream_category: str
     dlq_stream: str
     backfill_dlq_stream: str | None
+    # The config name of the broker that holds the DLQ streams. Only a subscriber can
+    # name a broker other than ``default``.
+    broker_name: str
     is_broker: bool = False
     is_command_handler: bool = False
     is_projector: bool = False
     is_process_manager: bool = False
+
+    @property
+    def dlq_streams(self) -> list[str]:
+        """The DLQ stream, then the backfill DLQ stream when there is one."""
+        streams = [self.dlq_stream]
+        if self.backfill_dlq_stream:
+            streams.append(self.backfill_dlq_stream)
+        return streams
 
     @property
     def subscription_fqn(self) -> str:
@@ -251,6 +262,7 @@ def _event_store_subscription_info(
         stream_category=stream_cat,
         dlq_stream=f"{stream_cat}:dlq",
         backfill_dlq_stream=backfill_dlq,
+        broker_name="default",
         **flags,
     )
 
@@ -258,31 +270,42 @@ def _event_store_subscription_info(
 def _broker_subscription_infos(domain: Domain) -> list[SubscriptionInfo]:
     """Return a ``SubscriptionInfo`` for each subscriber with an external stream."""
     infos: list[SubscriptionInfo] = []
-    for handler_cls in _registered_classes(domain, DomainObjects.SUBSCRIBER):
-        meta = getattr(handler_cls, "meta_", None)
-        stream = getattr(meta, "stream", None) if meta else None
-        if stream:
-            infos.append(
-                SubscriptionInfo(
-                    handler_name=handler_cls.__name__,
-                    handler_fqn=fqn(handler_cls),
-                    stream_category=stream,
-                    dlq_stream=f"{stream}:dlq",
-                    backfill_dlq_stream=None,  # Broker subscriptions have no lanes.
-                    is_broker=True,
-                )
+    for record in domain.registry.subscribers.values():
+        meta = record.cls.meta_
+        infos.append(
+            SubscriptionInfo(
+                handler_name=record.cls.__name__,
+                handler_fqn=fqn(record.cls),
+                stream_category=meta.stream,
+                dlq_stream=f"{meta.stream}:dlq",
+                backfill_dlq_stream=None,  # Broker subscriptions have no lanes.
+                broker_name=meta.broker,
+                is_broker=True,
             )
+        )
     return infos
 
 
 def collect_dlq_streams(domain: Domain) -> list[str]:
     """Return every DLQ stream name of the domain, each once, in discovery order."""
-    streams: list[str] = []
-    for info in discover_subscriptions(domain):
-        streams.append(info.dlq_stream)
-        if info.backfill_dlq_stream:
-            streams.append(info.backfill_dlq_stream)
-    return list(dict.fromkeys(streams))
+    return list(
+        dict.fromkeys(stream for stream, _ in collect_dlq_stream_brokers(domain))
+    )
+
+
+def collect_dlq_stream_brokers(domain: Domain) -> list[tuple[str, str]]:
+    """Return each DLQ stream paired with the name of the broker that holds it.
+
+    Each pair appears once, in discovery order. A stream name appears once per broker
+    that holds it.
+    """
+    return list(
+        dict.fromkeys(
+            (stream, info.broker_name)
+            for info in discover_subscriptions(domain)
+            for stream in info.dlq_streams
+        )
+    )
 
 
 def collect_failed_streams(domain: Domain) -> list[tuple[SubscriptionInfo, str]]:

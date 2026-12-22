@@ -10,14 +10,13 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from protean.port.broker import BrokerCapabilities
-from protean.utils.dlq import discover_subscriptions
+from protean.utils.dlq import collect_dlq_stream_brokers
 from protean.utils.telemetry import get_domain_metrics
 
 if TYPE_CHECKING:
     from protean.domain import Domain
     from protean.infra.broker import Broker
     from protean.server.engine import Engine
-    from protean.utils.dlq import SubscriptionInfo
 
 logger = logging.getLogger(__name__)
 
@@ -69,12 +68,13 @@ def _retention_cutoff(hours: float) -> datetime:
 class DLQMaintenanceTask:
     """Async engine task that maintains every dead-letter queue (DLQ) of the domain.
 
-    Each cycle deletes the entries older than the retention period through the
-    broker's ``dlq_trim()``. When a DLQ holds at least the alert threshold, the
-    cycle logs a warning and calls the alert callback. The ``[server.dlq]``
-    config section sets the defaults. A subscription's ``dlq_retention_hours``
-    and ``dlq_alert_threshold`` override the defaults for its ``dlq_stream``.
-    Its backfill DLQ uses the defaults.
+    Each cycle works on the broker that holds each DLQ. It deletes the entries
+    older than the retention period through the broker's ``dlq_trim()``. A DLQ on a
+    broker without the ``DEAD_LETTER_QUEUE`` capability is skipped. When a DLQ holds
+    at least the alert threshold, the cycle logs a warning and calls the alert
+    callback. The ``[server.dlq]`` config section sets the defaults. A subscription's
+    ``dlq_retention_hours`` and ``dlq_alert_threshold`` override the defaults for its
+    ``dlq_stream``. Its backfill DLQ uses the defaults.
 
     Args:
         engine: The engine that runs the task and holds the subscriptions.
@@ -91,12 +91,12 @@ class DLQMaintenanceTask:
         self.alert_callback = _resolve_callback(dlq_config.get("alert_callback"))
         self.check_interval: int = int(dlq_config.get("check_interval_seconds", 60))
 
-        # Several handlers can share a stream category. Each DLQ stream is
-        # listed once, so a cycle trims and checks it once.
-        self._dlq_streams_unique: list[str] = self._collect_unique_dlq_streams()
+        self._dlq_stream_brokers: list[tuple[str, str]] = collect_dlq_stream_brokers(
+            self.domain
+        )
 
-        self._per_sub_retention: dict[str, int] = {}
-        self._per_sub_threshold: dict[str, int] = {}
+        self._per_sub_retention: dict[tuple[str, str], int] = {}
+        self._per_sub_threshold: dict[tuple[str, str], int] = {}
         self._build_per_subscription_overrides()
 
     @property
@@ -104,15 +104,8 @@ class DLQMaintenanceTask:
         """Name that identifies the task."""
         return "dlq-maintenance"
 
-    def _collect_unique_dlq_streams(self) -> list[str]:
-        seen: dict[str, None] = {}
-        for sub_info in discover_subscriptions(self.domain):
-            for stream in self._dlq_streams(sub_info):
-                seen.setdefault(stream, None)
-        return list(seen)
-
     def _build_per_subscription_overrides(self) -> None:
-        """Index each subscription's DLQ overrides by DLQ stream name, once at init."""
+        """Index each subscription's DLQ overrides by DLQ stream and broker name."""
         for subscription in self.engine._subscriptions.values():
             config = getattr(subscription, "config", None)
             if config is None:
@@ -120,10 +113,13 @@ class DLQMaintenanceTask:
             dlq_stream = getattr(subscription, "dlq_stream", None)
             if dlq_stream is None:
                 continue
+            # Subscribers, which can name another broker, are in
+            # ``engine._broker_subscriptions``.
+            key = (dlq_stream, "default")
             if config.dlq_retention_hours is not None:
-                self._per_sub_retention[dlq_stream] = config.dlq_retention_hours
+                self._per_sub_retention[key] = config.dlq_retention_hours
             if config.dlq_alert_threshold is not None:
-                self._per_sub_threshold[dlq_stream] = config.dlq_alert_threshold
+                self._per_sub_threshold[key] = config.dlq_alert_threshold
 
     async def start(self) -> None:
         """Start the maintenance loop as a task on the engine's event loop."""
@@ -145,20 +141,17 @@ class DLQMaintenanceTask:
                 logger.exception("dlq_maintenance.cycle_failed")
 
     async def _maintenance_cycle(self) -> None:
-        broker = self._get_broker()
-        if broker is None:
-            return
-
         metrics = get_domain_metrics(self.domain)
 
-        for dlq_stream in self._dlq_streams_unique:
+        for key in self._dlq_stream_brokers:
+            dlq_stream, broker_name = key
             try:
-                retention = self._per_sub_retention.get(
-                    dlq_stream, self.retention_hours
-                )
-                threshold = self._per_sub_threshold.get(
-                    dlq_stream, self.alert_threshold
-                )
+                broker = self.domain.brokers[broker_name]
+                if BrokerCapabilities.DEAD_LETTER_QUEUE not in broker.capabilities:
+                    continue
+
+                retention = self._per_sub_retention.get(key, self.retention_hours)
+                threshold = self._per_sub_threshold.get(key, self.alert_threshold)
 
                 # The trim and the depth query share one worker thread call to cut overhead.
                 older_than = _retention_cutoff(retention)
@@ -192,19 +185,6 @@ class DLQMaintenanceTask:
         trimmed = broker.dlq_trim(dlq_stream, older_than)
         depth = broker.dlq_depth(dlq_stream)
         return trimmed, depth
-
-    def _get_broker(self) -> Broker | None:
-        for broker in self.domain.brokers.values():
-            if BrokerCapabilities.DEAD_LETTER_QUEUE in broker.capabilities:
-                return broker
-        return None
-
-    @staticmethod
-    def _dlq_streams(sub_info: SubscriptionInfo) -> list[str]:
-        streams = [sub_info.dlq_stream]
-        if sub_info.backfill_dlq_stream:
-            streams.append(sub_info.backfill_dlq_stream)
-        return streams
 
     def _invoke_callback(self, dlq_stream: str, depth: int, threshold: int) -> None:
         if self.alert_callback is None:

@@ -19,7 +19,7 @@ from protean.server.subscription.profiles import (
     SubscriptionConfig,
     SubscriptionProfile,
 )
-from protean.utils.dlq import SubscriptionInfo, discover_subscriptions
+from protean.utils.dlq import discover_subscriptions
 from protean.utils.telemetry import get_domain_metrics
 
 _LOGGER = "protean.server.dlq_maintenance"
@@ -42,6 +42,18 @@ class DLQMaintOtherHandler(EventHandler, part_of=DLQMaintAggregate):
 
 
 class DLQMaintFeed(Subscriber, stream="partner-feed", broker="default"):
+    def __call__(self, data: dict) -> None:
+        pass
+
+
+class DLQMaintPartnerFeed(Subscriber, stream="partner-feed", broker="external"):
+    def __call__(self, data: dict) -> None:
+        pass
+
+
+class DLQMaintSameNameFeed(
+    Subscriber, stream="dlqtwobrokers::dlq_maint_aggregate", broker="external"
+):
     def __call__(self, data: dict) -> None:
         pass
 
@@ -208,8 +220,8 @@ class TestDLQMaintenanceTaskInit:
 
                 task = DLQMaintenanceTask(engine)
 
-                assert task._per_sub_retention["order:dlq"] == 24
-                assert task._per_sub_threshold["order:dlq"] == 10
+                assert task._per_sub_retention[("order:dlq", "default")] == 24
+                assert task._per_sub_threshold[("order:dlq", "default")] == 10
         finally:
             domain.close()
 
@@ -399,7 +411,9 @@ class TestDLQMaintenanceCollectStreams:
 
                 task = DLQMaintenanceTask(Engine(domain, test_mode=True))
 
-                assert task._dlq_streams_unique == [_get_dlq_stream(domain)]
+                assert task._dlq_stream_brokers == [
+                    (_get_dlq_stream(domain), "default")
+                ]
         finally:
             domain.close()
 
@@ -446,21 +460,17 @@ class TestDLQMaintenanceStartAndRun:
                 _register_handler(domain)
 
                 engine = Engine(domain, test_mode=True)
-                checks = 0
+                cycles = 0
 
-                class _DroppingBroker(FakeBroker):
-                    @property
-                    def capabilities(self) -> BrokerCapabilities:
-                        nonlocal checks
-                        checks += 1
-                        if checks == 1:
+                class _FirstCycleFails(DLQMaintenanceTask):
+                    async def _maintenance_cycle(self) -> None:
+                        nonlocal cycles
+                        cycles += 1
+                        if cycles == 1:
                             raise ConnectionError("connection dropped")
                         engine.shutting_down = True
-                        return super().capabilities
 
-                domain.brokers._brokers = {"default": _DroppingBroker()}
-
-                task = DLQMaintenanceTask(engine)
+                task = _FirstCycleFails(engine)
                 task.check_interval = 0
 
                 with caplog.at_level(logging.ERROR, logger=_LOGGER):
@@ -468,7 +478,7 @@ class TestDLQMaintenanceStartAndRun:
         finally:
             domain.close()
 
-        assert checks == 2
+        assert cycles == 2
         assert len(_messages(caplog, "dlq_maintenance.cycle_failed")) == 1
 
 
@@ -505,6 +515,188 @@ class TestTheInlineBrokerTrimsByRetention:
                 assert entry.payload["name"] == "kept"
         finally:
             domain.close()
+
+
+@pytest.fixture
+def two_broker_domain(request):
+    """Yield a domain with an event handler, and a subscriber on the ``external`` broker.
+
+    The parameter gives the order of the brokers in the config.
+    """
+    order = getattr(request, "param", ("default", "external"))
+    domain = Domain(name="DLQTwoBrokers")
+    domain.config["brokers"] = {name: {"provider": "inline"} for name in order}
+    domain.config["server"]["dlq"] = _dlq_config(alert_threshold=1)
+    with domain.domain_context():
+        domain.register(DLQMaintPartnerFeed)
+        _register_handler(domain)
+        yield domain
+    domain.close()
+
+
+def _publish_failed(broker, dlq_stream: str, hours_ago: int) -> None:
+    failed_at = datetime.now(UTC) - timedelta(hours=hours_ago)
+    broker.publish(dlq_stream, {"_dlq_metadata": {"failed_at": failed_at.isoformat()}})
+
+
+def _task_with_recorded_alerts(
+    domain, subscription: FakeSubscription | None = None
+) -> tuple[DLQMaintenanceTask, list[dict]]:
+    engine = Engine(domain, test_mode=True)
+    if subscription is not None:
+        engine._subscriptions["fake"] = subscription
+    alerts: list[dict] = []
+    task = DLQMaintenanceTask(engine)
+    task.alert_callback = lambda **kwargs: alerts.append(kwargs)
+    return task, alerts
+
+
+async def _run_cycle_with_external_first(
+    domain, external: FakeBroker, monkeypatch, caplog
+) -> FakeBroker:
+    """Run a cycle that reaches the ``external`` stream first.
+
+    Returns the fake ``default`` broker, which shows whether the cycle went on.
+    """
+    default = FakeBroker()
+    task, _ = _task_with_recorded_alerts(domain)
+    task._dlq_stream_brokers.sort(key=lambda pair: pair[1] == "default")
+    monkeypatch.setattr(
+        domain.brokers, "_brokers", {"default": default, "external": external}
+    )
+    with caplog.at_level(logging.ERROR, logger=_LOGGER):
+        await task._maintenance_cycle()
+    return default
+
+
+@pytest.mark.no_test_domain
+class TestEachDLQStreamIsMaintainedOnItsBroker:
+    @pytest.mark.parametrize(
+        "two_broker_domain",
+        [("default", "external"), ("external", "default")],
+        ids=["default_first", "external_first"],
+        indirect=True,
+    )
+    @pytest.mark.asyncio
+    async def test_a_cycle_trims_the_streams_of_both_brokers(self, two_broker_domain):
+        default = two_broker_domain.brokers["default"]
+        external = two_broker_domain.brokers["external"]
+        handler_dlq = _get_dlq_stream(two_broker_domain)
+        _publish_failed(default, handler_dlq, hours_ago=200)
+        _publish_failed(external, "partner-feed:dlq", hours_ago=200)
+        assert default.dlq_depth(handler_dlq) == 1
+        assert external.dlq_depth("partner-feed:dlq") == 1
+
+        task, _ = _task_with_recorded_alerts(two_broker_domain)
+        await task._maintenance_cycle()
+
+        assert default.dlq_list([handler_dlq]) == []
+        assert external.dlq_list(["partner-feed:dlq"]) == []
+
+    @pytest.mark.asyncio
+    async def test_a_named_broker_stream_raises_a_depth_alert(self, two_broker_domain):
+        external = two_broker_domain.brokers["external"]
+        _publish_failed(external, "partner-feed:dlq", hours_ago=1)
+
+        task, alerts = _task_with_recorded_alerts(two_broker_domain)
+        await task._maintenance_cycle()
+
+        assert alerts == [
+            {"dlq_stream": "partner-feed:dlq", "depth": 1, "threshold": 1}
+        ]
+
+    @pytest.mark.asyncio
+    async def test_a_same_named_stream_the_domain_does_not_write_is_kept(
+        self, two_broker_domain
+    ):
+        default = two_broker_domain.brokers["default"]
+        _publish_failed(default, "partner-feed:dlq", hours_ago=200)
+
+        task, alerts = _task_with_recorded_alerts(two_broker_domain)
+        await task._maintenance_cycle()
+
+        assert len(default.dlq_list(["partner-feed:dlq"])) == 1
+        assert alerts == []
+
+    @pytest.mark.asyncio
+    async def test_a_backfill_dlq_is_trimmed_on_the_default_broker(
+        self, two_broker_domain
+    ):
+        two_broker_domain.config["server"]["priority_lanes"]["enabled"] = True
+        [info] = [
+            info
+            for info in discover_subscriptions(two_broker_domain)
+            if info.backfill_dlq_stream
+        ]
+        default = two_broker_domain.brokers["default"]
+        _publish_failed(default, info.backfill_dlq_stream, hours_ago=200)
+        assert default.dlq_depth(info.backfill_dlq_stream) == 1
+
+        task, _ = _task_with_recorded_alerts(two_broker_domain)
+        await task._maintenance_cycle()
+
+        assert default.dlq_list([info.backfill_dlq_stream]) == []
+
+    @pytest.mark.asyncio
+    async def test_an_override_leaves_a_same_named_stream_on_another_broker_alone(
+        self, two_broker_domain
+    ):
+        two_broker_domain.register(DLQMaintSameNameFeed)
+        default = two_broker_domain.brokers["default"]
+        external = two_broker_domain.brokers["external"]
+        dlq_stream = _get_dlq_stream(two_broker_domain)
+        assert dlq_stream == f"{DLQMaintSameNameFeed.meta_.stream}:dlq"
+        _publish_failed(default, dlq_stream, hours_ago=48)
+        _publish_failed(default, dlq_stream, hours_ago=1)
+        _publish_failed(external, dlq_stream, hours_ago=48)
+
+        task, alerts = _task_with_recorded_alerts(
+            two_broker_domain,
+            FakeSubscription(
+                dlq_stream, dlq_retention_hours=24, dlq_alert_threshold=10
+            ),
+        )
+        await task._maintenance_cycle()
+
+        assert len(default.dlq_list([dlq_stream])) == 1
+        assert len(external.dlq_list([dlq_stream])) == 1
+        # The one alert is for ``external``, on the domain's own threshold.
+        assert alerts == [{"dlq_stream": dlq_stream, "depth": 1, "threshold": 1}]
+
+    @pytest.mark.asyncio
+    async def test_a_broker_without_dlq_support_is_skipped(
+        self, two_broker_domain, monkeypatch, caplog
+    ):
+        external = FakeBroker(BrokerCapabilities.RELIABLE_MESSAGING)
+
+        default = await _run_cycle_with_external_first(
+            two_broker_domain, external, monkeypatch, caplog
+        )
+
+        assert external._trim_calls == []
+        assert [stream for stream, _ in default._trim_calls] == [
+            _get_dlq_stream(two_broker_domain)
+        ]
+        assert caplog.records == []
+
+    @pytest.mark.asyncio
+    async def test_a_failing_broker_does_not_stop_the_others(
+        self, two_broker_domain, monkeypatch, caplog
+    ):
+        class DownBroker(FakeBroker):
+            @property
+            def capabilities(self) -> BrokerCapabilities:
+                raise ConnectionError("broker down")
+
+        default = await _run_cycle_with_external_first(
+            two_broker_domain, DownBroker(), monkeypatch, caplog
+        )
+
+        assert [stream for stream, _ in default._trim_calls] == [
+            _get_dlq_stream(two_broker_domain)
+        ]
+        [failure] = _messages(caplog, "dlq_maintenance.stream_maintenance_failed")
+        assert failure.dlq_stream == "partner-feed:dlq"
 
 
 class TestSubscriptionConfigDLQOverrides:
@@ -650,7 +842,10 @@ class TestDLQMaintenancePerStreamException:
 
                 task = DLQMaintenanceTask(engine)
                 dlq_stream = _get_dlq_stream(domain)
-                task._dlq_streams_unique = ["fail:dlq", dlq_stream]
+                task._dlq_stream_brokers = [
+                    ("fail:dlq", "default"),
+                    (dlq_stream, "default"),
+                ]
 
                 with caplog.at_level(logging.ERROR, logger=_LOGGER):
                     await task._maintenance_cycle()
@@ -659,23 +854,3 @@ class TestDLQMaintenancePerStreamException:
 
         assert [call[0] for call in fake_broker._trim_calls] == [dlq_stream]
         assert len(_messages(caplog, "dlq_maintenance.stream_maintenance_failed")) == 1
-
-
-class TestDLQStreamsStaticMethod:
-    @pytest.mark.parametrize(
-        "backfill, expected",
-        [
-            ("orders:backfill:dlq", ["orders:dlq", "orders:backfill:dlq"]),
-            (None, ["orders:dlq"]),
-        ],
-        ids=["backfill_present", "backfill_none"],
-    )
-    def test_lists_the_backfill_stream_only_when_present(self, backfill, expected):
-        info = SubscriptionInfo(
-            handler_name="TestHandler",
-            handler_fqn="test.TestHandler",
-            stream_category="orders",
-            dlq_stream="orders:dlq",
-            backfill_dlq_stream=backfill,
-        )
-        assert DLQMaintenanceTask._dlq_streams(info) == expected
