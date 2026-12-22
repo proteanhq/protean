@@ -46,14 +46,15 @@ Either `--domain` or `--ir` is required; they are mutually exclusive.
 
 **Formats.** `--format avro` emits Avro `{name}.v{version}.avsc` records (null-first
 unions for optionals, so optional fields default to `null`;
-`date`/`timestamp-millis` logical types, `Identifier` fields as a plain
-`string`, and the `decimal` logical type for a `Decimal` field that sets a
+`date`/`timestamp-millis` logical types, `String` identity fields as a plain
+`string`, the `uuid` logical type for a `uuid.UUID` field, and the `decimal` logical type for a `Decimal` field that sets a
 positive `precision` no smaller than its `scale`; a value object or entity is
 named by fullname, so a reader loads its file first, except inside a cycle of
 elements that refer to each other, where each file nests every record of the
 cycle). `--format protobuf` emits proto3
 `{name}.v{version}.proto` messages with `optional`/`repeated` labels,
-`.google.protobuf.Timestamp` for dates, and `string` for a `Decimal` field.
+`.google.protobuf.Timestamp` for dates, `string` for a `Decimal` field, and
+`bytes` for a `bytes` field.
 Protean assigns field numbers deterministically in sorted field-name order, so
 re-generating an *unchanged* schema is byte-identical. Adding or removing a
 field can move the numbers of the fields that sort after it. Renaming a field
