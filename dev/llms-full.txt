@@ -13346,7 +13346,7 @@ def enricher(command: Command) -> dict[str, Any]:
 
 ## Aggregate Pre-Persist Enrichers
 
-Event and command enrichers write to `metadata.extensions`. When you instead need to stamp fields **on the aggregate itself** (audit columns like `updated_by`, or lifecycle timestamps) register an **aggregate enricher**. An aggregate enricher runs in the persistence path just before an aggregate is saved (on both create and update). Unlike event and command enrichers, it **mutates the aggregate in place** and does not return a dict:
+Event and command enrichers write to `metadata.extensions`. When you instead need to stamp fields **on the aggregate itself** (audit columns like `updated_by`, or lifecycle timestamps) register an **aggregate enricher**. An aggregate enricher runs in the repository save path, immediately before an aggregate is created or updated. Unlike event and command enrichers, it **mutates the aggregate in place** and does not return a dict:
 
 ```
 from protean.utils.globals import g
@@ -13371,6 +13371,12 @@ def save_as_alice(order):
 ```
 
 Aggregate enrichers run in registration order and fire only for aggregates (not child entities). If one raises, the save is aborted.
+
+An aggregate enricher also runs for each row that `QuerySet.update()` saves. It does not run for:
+
+- event-sourced aggregates
+- any save or update that passes `apply_hooks=False`
+- the framework's internal records: outbox rows and processed-message records
 
 The aggregate's `@invariant.pre` checks do not run on an enricher's writes, because stamping an audit field is not a business change. So a closed aggregate whose pre-invariant rejects changes can still be saved. The `@invariant.post` checks run once after each enricher, and the status-transition rules still apply to a status field it changes. When one of these checks fails, Protean undoes the enricher's writes and aborts the save with a `ValidationError`. The error's `location` names the enricher, for example `aggregate enricher myapp.audit.stamp_audit on Account`. `auto_now` and `auto_now_add` stamping and the `timestamp(on="save")` refresh work the same way, and their `location` names the fields, for example `auto_now stamping of updated_at and timestamp refresh of changed_at on Account`. An enricher that raises has its writes undone too, and its own exception reaches the caller.
 
@@ -13549,7 +13555,7 @@ Protean maintains two distinct tracing layers:
 | **Domain tracing**      | `DomainMeta.correlation_id` + `causation_id` | Protean-internal causation chain           | Flexible strings |
 | **Distributed tracing** | `MessageHeaders.traceparent`                 | External tool integration (Jaeger, Zipkin) | W3C hex format   |
 
-Both layers carry the `correlation_id`. It identifies the same business operation whether you're looking at Protean's domain metadata or a W3C trace. `causation_id` stays in the domain layer. It holds a Protean message ID, such as the event ID `"myapp::order-abc123-0.1"` or a command's 36-character UUID4. Neither format fits W3C's 16-hex-char `parent_id`.
+The domain metadata carries `correlation_id` and `causation_id`. When OpenTelemetry is enabled, Protean's command, handler, Unit of Work and outbox spans record `correlation_id` as the attribute `protean.correlation_id`. Handler, Unit of Work and outbox spans also record `causation_id` as `protean.causation_id`. A span leaves an attribute out when it has no ID to record, such as when no message is in context or an outbox batch mixes IDs. The `traceparent` header holds a trace ID, a parent span ID and a sampled flag, and carries neither ID. `causation_id` holds a Protean message ID, such as the event ID `"myapp::order-abc123-0.1"` or a command's 36-character UUID4. Neither format fits W3C's 16-hex-char `parent_id`.
 
 ## Using Trace IDs in the Test DSL
 
@@ -35833,7 +35839,7 @@ Protean maintains two distinct tracing layers that complement each other:
 | **Domain tracing**      | `DomainMeta.correlation_id` + `causation_id` | Business operation tracking                    | Flexible strings    |
 | **Distributed tracing** | `MessageHeaders.traceparent`                 | Infrastructure span tracking (Jaeger, Datadog) | W3C 32-hex / 16-hex |
 
-Both layers carry the `correlation_id`. It identifies the same business operation whether you're looking at domain metadata or a Jaeger trace.
+The domain metadata carries `correlation_id`. The `traceparent` header holds a trace ID, a parent span ID and a sampled flag, and does not carry `correlation_id`.
 
 When OTel is enabled, Protean sets `protean.correlation_id` on all major spans, and `protean.causation_id` wherever a single parent message is well-defined. This lets you filter and group spans by business operation in your APM dashboard.
 
@@ -35873,18 +35879,7 @@ This opens the correlation chain sub-view, showing a vertical causation tree of 
 
 Most trace event types include `correlation_id` and `causation_id` when available. Handler and outbox events always carry these fields; acknowledgment and dead-letter events may have `null` values when correlation context is not available at the point of emission.
 
-| Trace event         | Description                        |
-| ------------------- | ---------------------------------- |
-| `handler.started`   | Handler began processing a message |
-| `handler.completed` | Handler finished successfully      |
-| `handler.failed`    | Handler raised an exception        |
-| `pm.transition`     | Process manager state transition   |
-| `outbox.published`  | Message published from outbox      |
-| `outbox.failed`     | Outbox publish failure             |
-| `message.acked`     | Message acknowledged               |
-| `message.dlq`       | Message moved to dead letter queue |
-
-For details on the Observatory, see the [Observability reference](https://docs.proteanhq.com/dev/reference/server/observability/index.md).
+The Observability reference lists the trace [event types](https://docs.proteanhq.com/dev/reference/server/observability/#event-types).
 
 ______________________________________________________________________
 
@@ -35974,7 +35969,7 @@ Start the Observatory and open it in a browser:
 
 ```
 protean observatory --domain=myapp
-# Visit http://localhost:8080
+# Visit http://localhost:9000
 ```
 
 ______________________________________________________________________
@@ -36004,7 +35999,7 @@ The **Traces** tab searches recent correlation chains by aggregate ID, event typ
 
 Find a request from its correlation ID
 
-Every HTTP response carries an `X-Correlation-ID` header. Paste that value into the Traces search (or `?correlation=<id>`) to jump straight to the full causal chain for that request.
+When Protean's FastAPI middleware resolves a domain for a request, the response carries an `X-Correlation-ID` header. Open `/timeline?correlation=<id>` with that value to see the full causal chain for that request.
 
 ______________________________________________________________________
 
@@ -38454,16 +38449,16 @@ if __name__ == "__main__":
 
 The Observatory exposes:
 
-| Endpoint                 | Description                                |
-| ------------------------ | ------------------------------------------ |
-| `GET /`                  | Live HTML dashboard                        |
-| `GET /stream`            | SSE real-time trace events (filterable)    |
-| `GET /api/health`        | Broker health, version, memory, ops/sec    |
-| `GET /api/outbox`        | Outbox message counts per domain           |
-| `GET /api/streams`       | Stream lengths and consumer groups         |
-| `GET /api/stats`         | Combined throughput statistics             |
-| `GET /api/subscriptions` | Subscription lag, pending, DLQ per handler |
-| `GET /metrics`           | Prometheus text exposition format          |
+| Endpoint                 | Description                                           |
+| ------------------------ | ----------------------------------------------------- |
+| `GET /`                  | Live HTML dashboard                                   |
+| `GET /stream`            | SSE real-time trace events (filterable)               |
+| `GET /api/health`        | Broker health, version, memory, ops/sec               |
+| `GET /api/outbox`        | Outbox message counts per domain                      |
+| `GET /api/streams`       | Stream lengths and consumer groups                    |
+| `GET /api/stats`         | Outbox status, stream message counts and stream names |
+| `GET /api/subscriptions` | Subscription lag, pending, DLQ per handler            |
+| `GET /metrics`           | Prometheus text exposition format                     |
 
 ## Key metrics
 
@@ -38773,18 +38768,21 @@ ______________________________________________________________________
 
 When telemetry is enabled, Protean records domain-operation metrics through OTel counters and histograms. These are created lazily per domain via the `DomainMetrics` class.
 
-### Metrics catalog
+### Command, handler, Unit of Work and outbox metrics
+
+The subscription, engine, dead-letter queue and infrastructure metrics are in the [hardening reference](https://docs.proteanhq.com/dev/reference/server/hardening/#opentelemetry-metrics).
 
 #### Counters
 
-| Metric name                   | Unit           | Description                       |
-| ----------------------------- | -------------- | --------------------------------- |
-| `protean.command.processed`   | `{command}`    | Commands processed                |
-| `protean.handler.invocations` | `{invocation}` | Handler invocations               |
-| `protean.handler.retried`     | `{retry}`      | Handler transient-failure retries |
-| `protean.uow.commits`         | `{commit}`     | UoW commits                       |
-| `protean.outbox.published`    | `{message}`    | Outbox messages published         |
-| `protean.outbox.failed`       | `{message}`    | Outbox publish failures           |
+| Metric name                   | Unit           | Description                                         |
+| ----------------------------- | -------------- | --------------------------------------------------- |
+| `protean.command.processed`   | `{command}`    | Commands processed                                  |
+| `protean.command.expired`     | `{command}`    | Commands rejected because their deadline had passed |
+| `protean.handler.invocations` | `{invocation}` | Handler invocations                                 |
+| `protean.handler.retried`     | `{retry}`      | Handler transient-failure retries                   |
+| `protean.uow.commits`         | `{commit}`     | UoW commits                                         |
+| `protean.outbox.published`    | `{message}`    | Outbox messages published                           |
+| `protean.outbox.failed`       | `{message}`    | Outbox publish failures                             |
 
 #### Histograms
 
@@ -38802,6 +38800,7 @@ Different metrics carry different label sets:
 | Metric                          | Labels                                                   |
 | ------------------------------- | -------------------------------------------------------- |
 | `protean.command.processed`     | `command_type`, `status` (`ok`, `error`, `enqueued`)     |
+| `protean.command.expired`       | `command_type`                                           |
 | `protean.command.duration`      | `command_type`, `status`                                 |
 | `protean.handler.invocations`   | `handler_name`, `handler_type`, `status` (`ok`, `error`) |
 | `protean.handler.retried`       | `handler_name`, `handler_type`, `exception`              |
@@ -38846,7 +38845,7 @@ The key functions are in `protean.utils.telemetry`:
 
 Domain-level correlation vs. distributed tracing
 
-`TraceParent` provides *infrastructure* span lineage (parent-child spans in Jaeger/Datadog). Protean's `correlation_id` and `causation_id` provide *business* operation lineage (which command caused which event). The two kinds of lineage complement each other. Both layers carry the `correlation_id`, which OTEL spans hold as an attribute. See [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/#relationship-to-opentelemetry) for the full picture.
+`TraceParent` provides *infrastructure* span lineage (parent-child spans in Jaeger/Datadog). Protean's `correlation_id` and `causation_id` provide *business* operation lineage (which command caused which event). The two kinds of lineage complement each other. OTel spans record `correlation_id` as the attribute `protean.correlation_id`, and handler, Unit of Work and outbox spans record `causation_id` as `protean.causation_id`. A span leaves an attribute out when it has no ID to record. The `traceparent` header carries neither ID. See [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/#relationship-to-opentelemetry) for the full picture.
 
 ______________________________________________________________________
 
@@ -38909,18 +38908,18 @@ ______________________________________________________________________
 
 Protean offers two complementary observability paths:
 
-|                    | Observatory                                       | OpenTelemetry                                    |
-| ------------------ | ------------------------------------------------- | ------------------------------------------------ |
-| **Audience**       | Developer running `protean server` locally        | Ops team shipping telemetry to Grafana/Datadog   |
-| **Infrastructure** | Zero-config (Redis already present)               | Requires collector + backend + visualization     |
-| **Data model**     | Flat `MessageTrace` events in time-ordered stream | Parent-child span trees with context propagation |
-| **Query patterns** | XRANGE by handler/stream/time window              | TraceQL/PromQL in external tool                  |
-| **Real-time**      | SSE via Redis Pub/Sub                             | Not applicable (batch export)                    |
-| **Install**        | Built-in (needs Redis broker)                     | `pip install "protean[telemetry]"`               |
+|                    | Observatory                                                               | OpenTelemetry                                    |
+| ------------------ | ------------------------------------------------------------------------- | ------------------------------------------------ |
+| **Audience**       | Developer running `protean server` locally                                | Ops team shipping telemetry to Grafana/Datadog   |
+| **Infrastructure** | Zero-config (Redis already present)                                       | Requires collector + backend + visualization     |
+| **Data model**     | Flat `MessageTrace` events in time-ordered stream                         | Parent-child span trees with context propagation |
+| **Query patterns** | XRANGE by handler/stream/time window                                      | TraceQL/PromQL in external tool                  |
+| **Real-time**      | SSE via Redis Pub/Sub                                                     | Not applicable (batch export)                    |
+| **Install**        | `pip install "protean[server,redis]"` (needs Redis as the default broker) | `pip install "protean[telemetry]"`               |
 
 ### When to use which
 
-- **Observatory**: Local development and debugging. Real-time SSE dashboard, REST API for trace history, zero configuration beyond having Redis.
+- **Observatory**: Local development and debugging. Real-time SSE dashboard, REST API for trace history, zero configuration beyond a Redis default broker. The Observatory has no authentication, so it binds to `127.0.0.1` by default. See [Security](https://docs.proteanhq.com/dev/reference/cli/runtime/observatory/#security) before exposing it on a network.
 - **OpenTelemetry**: Production monitoring. Vendor-agnostic spans and metrics exported to your APM platform. Distributed tracing across service boundaries.
 
 They share instrumentation callsites but have independent emission paths. Both can run simultaneously without interference. The Observatory's trace emitter and OTel spans are emitted from the same code points in the Engine and handlers.
@@ -50769,12 +50768,14 @@ ______________________________________________________________________
 
 Every resolved setting comes from one of four places. The precedence, from highest to lowest:
 
-1. **Explicit keyword arguments** to `Domain.configure_logging()` or `configure_logging()`. Keyword arguments from the caller override every other source.
-1. **Environment variables** (`PROTEAN_LOG_LEVEL`, `PROTEAN_ENV`). Useful for container orchestration.
+1. **Explicit keyword arguments** to `Domain.configure_logging()`. Keyword arguments from the caller override every other source.
+1. **The `PROTEAN_LOG_LEVEL` environment variable**, for the level only. Useful for container orchestration.
 1. **`domain.toml [logging]` section**: The declarative settings that operators tune during deployment.
-1. **Environment-based defaults**: `PROTEAN_ENV=production` picks INFO + JSON; `development` picks DEBUG + console; `test` picks WARNING + console. With no environment variable set, or any other value, Protean picks INFO + console.
+1. **Environment-based defaults**: `PROTEAN_ENV` (falling back to `ENV`, then `ENVIRONMENT`) chooses the defaults. `production` and `staging` pick INFO + JSON, `development` picks DEBUG + console, and `test` picks WARNING + console. With no environment variable set, or any other value, Protean picks INFO + console.
 
-This precedence matches every other resolvable setting in Protean (`server`, `telemetry`, `databases`) so operators don't need to memorize a per-subsystem rule. It also means the right answer to "what will my deployment see?" is always: check the kwargs, then the env vars, then `domain.toml`, then the environment.
+`protean.utils.logging.configure_logging()`, called directly, does not read `domain.toml`. A `dict_config=` argument skips the level and format resolution and applies the dict as given.
+
+Precedence table: [logging reference](https://docs.proteanhq.com/dev/reference/logging/#precedence).
 
 ______________________________________________________________________
 
@@ -64162,7 +64163,7 @@ Protean supports W3C `TraceParent` in `MessageHeaders.traceparent` for integrati
 | **Format**   | Flexible strings                             | W3C 32-hex / 16-hex          |
 | **Required** | Always present                               | Optional integration         |
 
-Both layers carry the `correlation_id`. It identifies the same operation. But you cannot store `causation_id` in `TraceParent.parent_id`. A Protean message ID is a stream-based string or a 36-character UUID4, and `TraceParent.parent_id` takes a 16-hex-char span ID.
+The domain metadata carries `correlation_id` and `causation_id`. When OpenTelemetry is enabled, Protean's command, handler, Unit of Work and outbox spans record `correlation_id` as the attribute `protean.correlation_id`. Handler, Unit of Work and outbox spans also record `causation_id` as `protean.causation_id`. A span leaves an attribute out when it has no ID to record, such as when no message is in context or an outbox batch mixes IDs. The `traceparent` header holds a trace ID, a parent span ID and a sampled flag, and carries neither ID. You cannot store `causation_id` in `TraceParent.parent_id`. A Protean message ID is a stream-based string or a 36-character UUID4, and `TraceParent.parent_id` takes a 16-hex-char span ID.
 
 ## Protean's Implementation
 
@@ -75879,24 +75880,25 @@ ______________________________________________________________________
 
 Engine lifecycle events. DEBUG-level events appear only when the root logger is set to DEBUG. The other events are visible when the root logger is at INFO.
 
-| Event                                 | Level       | Fields         |
-| ------------------------------------- | ----------- | -------------- |
-| `engine.starting`                     | DEBUG       |                |
-| `engine.subscription_started`         | INFO        | `subscription` |
-| `engine.broker_subscription_started`  | INFO        | `subscription` |
-| `engine.outbox_processor_started`     | INFO        | `processor`    |
-| `engine.dlq_maintenance_started`      | INFO        |                |
-| `engine.draining_tasks`               | DEBUG       | `count`        |
-| `engine.shutting_down`                | INFO        |                |
-| `engine.subscriptions_stopped`        | INFO        |                |
-| `engine.stopped`                      | INFO        |                |
-| `engine.no_subscriptions`             | WARNING     |                |
-| `engine.outbox_disabled`              | DEBUG       |                |
-| `engine.outbox_initializing`          | DEBUG       |                |
-| `engine.creating_outbox_processor`    | DEBUG       | `processor`    |
-| `engine.dlq_maintenance_init_skipped` | DEBUG (exc) |                |
-| `engine.error_handler_failed`         | ERROR (exc) |                |
-| `engine.cleanup_failed`               | ERROR (exc) |                |
+| Event                                       | Level       | Fields         |
+| ------------------------------------------- | ----------- | -------------- |
+| `engine.starting`                           | DEBUG       |                |
+| `engine.subscription_started`               | INFO        | `subscription` |
+| `engine.broker_subscription_started`        | INFO        | `subscription` |
+| `engine.outbox_processor_started`           | INFO        | `processor`    |
+| `engine.dlq_maintenance_started`            | INFO        |                |
+| `engine.draining_tasks`                     | DEBUG       | `count`        |
+| `engine.shutting_down`                      | INFO        |                |
+| `engine.subscriptions_stopped`              | INFO        |                |
+| `engine.stopped`                            | INFO        |                |
+| `engine.no_subscriptions`                   | WARNING     |                |
+| `engine.outbox_disabled`                    | DEBUG       |                |
+| `engine.outbox_initializing`                | DEBUG       |                |
+| `engine.creating_outbox_processor`          | DEBUG       | `processor`    |
+| `engine.creating_external_outbox_processor` | DEBUG       | `processor`    |
+| `engine.dlq_maintenance_init_skipped`       | DEBUG (exc) |                |
+| `engine.error_handler_failed`               | ERROR (exc) |                |
+| `engine.cleanup_failed`                     | ERROR (exc) |                |
 
 ______________________________________________________________________
 
@@ -75917,7 +75919,7 @@ ______________________________________________________________________
 
 ### `protean.server.outbox_processor`
 
-Outbox lifecycle and batch publishing. Per-message publish outcomes are emitted as trace events via the engine emitter, not as log records. They do not appear on this logger.
+Outbox lifecycle, batch publishing and the outcome of each message. The engine also emits each publish outcome as a trace event (`outbox.published`, `outbox.failed`, and their `outbox.external_*` forms).
 
 | Event                            | Level       | Fields                                         |
 | -------------------------------- | ----------- | ---------------------------------------------- |
@@ -75928,7 +75930,7 @@ Outbox lifecycle and batch publishing. Per-message publish outcomes are emitted 
 | `outbox.batch_fetched`           | DEBUG       | `count`                                        |
 | `outbox.batch_completed`         | INFO        | `total`, `successful`, `failed`, `released`    |
 | `outbox.message_already_claimed` | WARNING     | `message_id`                                   |
-| `outbox.message_published`       | DEBUG       | `message_id`, `broker`                         |
+| `outbox.message_published`       | DEBUG       | `stream`, `message_id` (first 8 characters)    |
 | `outbox.publish_failed`          | WARNING     | `message_id`, `error_type`, `error`            |
 | `outbox.processing_error`        | ERROR (exc) | `message_id`                                   |
 | `outbox.status_save_failed`      | ERROR (exc) | `message_id`                                   |

@@ -3992,23 +3992,22 @@ Django and FastAPI leave them to the operator.</p>
 <p>Every resolved setting comes from one of four places. The precedence,
 from highest to lowest:</p>
 <ol>
-<li><strong>Explicit keyword arguments</strong> to <code>Domain.configure_logging()</code> or
-   <code>configure_logging()</code>. Keyword arguments from the caller override every
-   other source.</li>
-<li><strong>Environment variables</strong> (<code>PROTEAN_LOG_LEVEL</code>, <code>PROTEAN_ENV</code>). Useful
-   for container orchestration.</li>
+<li><strong>Explicit keyword arguments</strong> to <code>Domain.configure_logging()</code>. Keyword
+   arguments from the caller override every other source.</li>
+<li><strong>The <code>PROTEAN_LOG_LEVEL</code> environment variable</strong>, for the level only.
+   Useful for container orchestration.</li>
 <li><strong><code>domain.toml [logging]</code> section</strong>: The declarative settings that operators
    tune during deployment.</li>
-<li><strong>Environment-based defaults</strong>: <code>PROTEAN_ENV=production</code> picks INFO +
-   JSON; <code>development</code> picks DEBUG + console; <code>test</code> picks WARNING +
-   console. With no environment variable set, or any other value,
-   Protean picks INFO + console.</li>
+<li><strong>Environment-based defaults</strong>: <code>PROTEAN_ENV</code> (falling back to <code>ENV</code>, then
+   <code>ENVIRONMENT</code>) chooses the defaults. <code>production</code> and <code>staging</code> pick INFO +
+   JSON, <code>development</code> picks DEBUG + console, and <code>test</code> picks WARNING +
+   console. With no environment variable set, or any other value, Protean
+   picks INFO + console.</li>
 </ol>
-<p>This precedence matches every other resolvable setting in Protean
-(<code>server</code>, <code>telemetry</code>, <code>databases</code>) so operators don't need to memorize
-a per-subsystem rule. It also means the right answer to "what will my
-deployment see?" is always: check the kwargs, then the env vars, then
-<code>domain.toml</code>, then the environment.</p>
+<p><code>protean.utils.logging.configure_logging()</code>, called directly, does not read
+<code>domain.toml</code>. A <code>dict_config=</code> argument skips the level and format resolution
+and applies the dict as given.</p>
+<p>Precedence table: <a href="../../../reference/logging/#precedence">logging reference</a>.</p>
 <hr />
 <h2 id="how-correlation-propagates-to-logs">How correlation propagates to logs</h2>
 <p>The <code>ProteanCorrelationFilter</code> (stdlib) and <code>protean_correlation_processor</code>

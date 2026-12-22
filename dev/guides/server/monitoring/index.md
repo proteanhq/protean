@@ -22,16 +22,16 @@ if __name__ == "__main__":
 
 The Observatory exposes:
 
-| Endpoint                 | Description                                |
-| ------------------------ | ------------------------------------------ |
-| `GET /`                  | Live HTML dashboard                        |
-| `GET /stream`            | SSE real-time trace events (filterable)    |
-| `GET /api/health`        | Broker health, version, memory, ops/sec    |
-| `GET /api/outbox`        | Outbox message counts per domain           |
-| `GET /api/streams`       | Stream lengths and consumer groups         |
-| `GET /api/stats`         | Combined throughput statistics             |
-| `GET /api/subscriptions` | Subscription lag, pending, DLQ per handler |
-| `GET /metrics`           | Prometheus text exposition format          |
+| Endpoint                 | Description                                           |
+| ------------------------ | ----------------------------------------------------- |
+| `GET /`                  | Live HTML dashboard                                   |
+| `GET /stream`            | SSE real-time trace events (filterable)               |
+| `GET /api/health`        | Broker health, version, memory, ops/sec               |
+| `GET /api/outbox`        | Outbox message counts per domain                      |
+| `GET /api/streams`       | Stream lengths and consumer groups                    |
+| `GET /api/stats`         | Outbox status, stream message counts and stream names |
+| `GET /api/subscriptions` | Subscription lag, pending, DLQ per handler            |
+| `GET /metrics`           | Prometheus text exposition format                     |
 
 ## Key metrics
 

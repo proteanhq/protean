@@ -5158,10 +5158,16 @@ cause.</p>
 </tr>
 </tbody>
 </table>
-<p>Both layers carry the <code>correlation_id</code>. It identifies the same business
-operation whether you're looking at Protean's domain metadata or a W3C trace.
-<code>causation_id</code> stays in the domain layer. It holds a Protean message ID, such
-as the event ID <code>"myapp::order-abc123-0.1"</code> or a command's 36-character UUID4.
+<p>The domain metadata carries <code>correlation_id</code> and <code>causation_id</code>. When
+OpenTelemetry is enabled, Protean's command, handler, Unit of Work and outbox
+spans record <code>correlation_id</code> as the attribute <code>protean.correlation_id</code>.
+Handler, Unit of Work and outbox spans also record <code>causation_id</code> as
+<code>protean.causation_id</code>. A span leaves an attribute out when it has no ID to
+record, such as when no message is in context or an outbox batch mixes IDs.
+The <code>traceparent</code> header holds a trace ID, a parent span ID and a sampled flag,
+and carries neither ID.
+<code>causation_id</code> holds a Protean message ID, such as the event ID
+<code>"myapp::order-abc123-0.1"</code> or a command's 36-character UUID4.
 Neither format fits W3C's 16-hex-char <code>parent_id</code>.</p>
 <h2 id="using-trace-ids-in-the-test-dsl">Using Trace IDs in the Test DSL</h2>
 <p>The <a href="../../testing/event-sourcing-tests/">test DSL</a> supports correlation IDs for

@@ -503,24 +503,25 @@ ______________________________________________________________________
 
 Engine lifecycle events. DEBUG-level events appear only when the root logger is set to DEBUG. The other events are visible when the root logger is at INFO.
 
-| Event                                 | Level       | Fields         |
-| ------------------------------------- | ----------- | -------------- |
-| `engine.starting`                     | DEBUG       |                |
-| `engine.subscription_started`         | INFO        | `subscription` |
-| `engine.broker_subscription_started`  | INFO        | `subscription` |
-| `engine.outbox_processor_started`     | INFO        | `processor`    |
-| `engine.dlq_maintenance_started`      | INFO        |                |
-| `engine.draining_tasks`               | DEBUG       | `count`        |
-| `engine.shutting_down`                | INFO        |                |
-| `engine.subscriptions_stopped`        | INFO        |                |
-| `engine.stopped`                      | INFO        |                |
-| `engine.no_subscriptions`             | WARNING     |                |
-| `engine.outbox_disabled`              | DEBUG       |                |
-| `engine.outbox_initializing`          | DEBUG       |                |
-| `engine.creating_outbox_processor`    | DEBUG       | `processor`    |
-| `engine.dlq_maintenance_init_skipped` | DEBUG (exc) |                |
-| `engine.error_handler_failed`         | ERROR (exc) |                |
-| `engine.cleanup_failed`               | ERROR (exc) |                |
+| Event                                       | Level       | Fields         |
+| ------------------------------------------- | ----------- | -------------- |
+| `engine.starting`                           | DEBUG       |                |
+| `engine.subscription_started`               | INFO        | `subscription` |
+| `engine.broker_subscription_started`        | INFO        | `subscription` |
+| `engine.outbox_processor_started`           | INFO        | `processor`    |
+| `engine.dlq_maintenance_started`            | INFO        |                |
+| `engine.draining_tasks`                     | DEBUG       | `count`        |
+| `engine.shutting_down`                      | INFO        |                |
+| `engine.subscriptions_stopped`              | INFO        |                |
+| `engine.stopped`                            | INFO        |                |
+| `engine.no_subscriptions`                   | WARNING     |                |
+| `engine.outbox_disabled`                    | DEBUG       |                |
+| `engine.outbox_initializing`                | DEBUG       |                |
+| `engine.creating_outbox_processor`          | DEBUG       | `processor`    |
+| `engine.creating_external_outbox_processor` | DEBUG       | `processor`    |
+| `engine.dlq_maintenance_init_skipped`       | DEBUG (exc) |                |
+| `engine.error_handler_failed`               | ERROR (exc) |                |
+| `engine.cleanup_failed`                     | ERROR (exc) |                |
 
 ______________________________________________________________________
 
@@ -541,7 +542,7 @@ ______________________________________________________________________
 
 ### `protean.server.outbox_processor`
 
-Outbox lifecycle and batch publishing. Per-message publish outcomes are emitted as trace events via the engine emitter, not as log records. They do not appear on this logger.
+Outbox lifecycle, batch publishing and the outcome of each message. The engine also emits each publish outcome as a trace event (`outbox.published`, `outbox.failed`, and their `outbox.external_*` forms).
 
 | Event                            | Level       | Fields                                         |
 | -------------------------------- | ----------- | ---------------------------------------------- |
@@ -552,7 +553,7 @@ Outbox lifecycle and batch publishing. Per-message publish outcomes are emitted 
 | `outbox.batch_fetched`           | DEBUG       | `count`                                        |
 | `outbox.batch_completed`         | INFO        | `total`, `successful`, `failed`, `released`    |
 | `outbox.message_already_claimed` | WARNING     | `message_id`                                   |
-| `outbox.message_published`       | DEBUG       | `message_id`, `broker`                         |
+| `outbox.message_published`       | DEBUG       | `stream`, `message_id` (first 8 characters)    |
 | `outbox.publish_failed`          | WARNING     | `message_id`, `error_type`, `error`            |
 | `outbox.processing_error`        | ERROR (exc) | `message_id`                                   |
 | `outbox.status_save_failed`      | ERROR (exc) | `message_id`                                   |

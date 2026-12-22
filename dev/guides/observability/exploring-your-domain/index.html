@@ -4776,7 +4776,7 @@ for the tracing data behind the views see
 <a href="../correlation-and-causation/">Correlation and causation IDs</a>.</p>
 <p>Start the Observatory and open it in a browser:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>observatory<span class="w"> </span>--domain<span class="o">=</span>myapp
-<span class="c1"># Visit http://localhost:8080</span>
+<span class="c1"># Visit http://localhost:9000</span>
 </code></pre></div>
 <hr />
 <h2 id="visualize-the-domain-topology">Visualize the domain topology</h2>
@@ -4824,9 +4824,10 @@ correlation graph update live over SSE: new events animate in and the summary
 stat cards refresh without a reload.</p>
 <div class="admonition tip">
 <p class="admonition-title">Find a request from its correlation ID</p>
-<p>Every HTTP response carries an <code>X-Correlation-ID</code> header. Paste that value
-into the Traces search (or <code>?correlation=&lt;id&gt;</code>) to jump straight to the
-full causal chain for that request.</p>
+<p>When Protean's FastAPI middleware resolves a domain for a request, the
+response carries an <code>X-Correlation-ID</code> header. Open
+<code>/timeline?correlation=&lt;id&gt;</code> with that value to see the full causal chain
+for that request.</p>
 </div>
 <hr />
 <h2 id="see-also">See also</h2>

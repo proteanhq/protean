@@ -5098,8 +5098,8 @@ receive only the command (no aggregate):</p>
 <p>Event and command enrichers write to <code>metadata.extensions</code>. When you instead
 need to stamp fields <strong>on the aggregate itself</strong> (audit columns like
 <code>updated_by</code>, or lifecycle timestamps) register an <strong>aggregate enricher</strong>. An
-aggregate enricher runs in the persistence path just before an aggregate is
-saved (on both create and update). Unlike event and command enrichers, it
+aggregate enricher runs in the repository save path, immediately before an
+aggregate is created or updated. Unlike event and command enrichers, it
 <strong>mutates the aggregate in place</strong> and does not return a dict:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">g</span>
 
@@ -5120,6 +5120,13 @@ saved (on both create and update). Unlike event and command enrichers, it
 </code></pre></div>
 <p>Aggregate enrichers run in registration order and fire only for aggregates (not
 child entities). If one raises, the save is aborted.</p>
+<p>An aggregate enricher also runs for each row that <code>QuerySet.update()</code> saves. It
+does not run for:</p>
+<ul>
+<li>event-sourced aggregates</li>
+<li>any save or update that passes <code>apply_hooks=False</code></li>
+<li>the framework's internal records: outbox rows and processed-message records</li>
+</ul>
 <p>The aggregate's <code>@invariant.pre</code> checks do not run on an enricher's writes,
 because stamping an audit field is not a business change. So a closed aggregate
 whose pre-invariant rejects changes can still be saved. The <code>@invariant.post</code>

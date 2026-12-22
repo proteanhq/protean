@@ -5672,8 +5672,9 @@ chain:</p>
 </tr>
 </tbody>
 </table>
-<p>Both layers carry the <code>correlation_id</code>. It identifies the same business
-operation whether you're looking at domain metadata or a Jaeger trace.</p>
+<p>The domain metadata carries <code>correlation_id</code>. The <code>traceparent</code> header holds a
+trace ID, a parent span ID and a sampled flag, and does not carry
+<code>correlation_id</code>.</p>
 <p>When OTel is enabled, Protean sets <code>protean.correlation_id</code> on all major
 spans, and <code>protean.causation_id</code> wherever a single parent message is
 well-defined. This lets you filter and group spans by business operation in
@@ -5736,50 +5737,8 @@ of all messages in the chain.</p>
 available. Handler and outbox events always carry these fields; acknowledgment
 and dead-letter events may have <code>null</code> values when correlation context is
 not available at the point of emission.</p>
-<table>
-<thead>
-<tr>
-<th>Trace event</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>handler.started</code></td>
-<td>Handler began processing a message</td>
-</tr>
-<tr>
-<td><code>handler.completed</code></td>
-<td>Handler finished successfully</td>
-</tr>
-<tr>
-<td><code>handler.failed</code></td>
-<td>Handler raised an exception</td>
-</tr>
-<tr>
-<td><code>pm.transition</code></td>
-<td>Process manager state transition</td>
-</tr>
-<tr>
-<td><code>outbox.published</code></td>
-<td>Message published from outbox</td>
-</tr>
-<tr>
-<td><code>outbox.failed</code></td>
-<td>Outbox publish failure</td>
-</tr>
-<tr>
-<td><code>message.acked</code></td>
-<td>Message acknowledged</td>
-</tr>
-<tr>
-<td><code>message.dlq</code></td>
-<td>Message moved to dead letter queue</td>
-</tr>
-</tbody>
-</table>
-<p>For details on the Observatory, see the
-<a href="../../../reference/server/observability/">Observability reference</a>.</p>
+<p>The Observability reference lists the trace
+<a href="../../../reference/server/observability/#event-types">event types</a>.</p>
 <hr />
 <h2 id="structured-logging-setup">Structured logging setup</h2>
 <p><code>Domain.init()</code> auto-configures logging and installs the correlation

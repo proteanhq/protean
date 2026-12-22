@@ -3562,15 +3562,15 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#metrics-catalog" class="md-nav__link">
+  <a href="#command-handler-unit-of-work-and-outbox-metrics" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Metrics catalog
+        Command, handler, Unit of Work and outbox metrics
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Metrics catalog">
+    <nav class="md-nav" aria-label="Command, handler, Unit of Work and outbox metrics">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -5293,15 +5293,15 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#metrics-catalog" class="md-nav__link">
+  <a href="#command-handler-unit-of-work-and-outbox-metrics" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Metrics catalog
+        Command, handler, Unit of Work and outbox metrics
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Metrics catalog">
+    <nav class="md-nav" aria-label="Command, handler, Unit of Work and outbox metrics">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -6183,7 +6183,9 @@ context using <code>set_span_error()</code>. Lightweight spans like <code>comman
 <p>When telemetry is enabled, Protean records domain-operation metrics through
 OTel counters and histograms. These are created lazily per domain via the
 <code>DomainMetrics</code> class.</p>
-<h3 id="metrics-catalog">Metrics catalog</h3>
+<h3 id="command-handler-unit-of-work-and-outbox-metrics">Command, handler, Unit of Work and outbox metrics</h3>
+<p>The subscription, engine, dead-letter queue and infrastructure metrics are in
+the <a href="../../../reference/server/hardening/#opentelemetry-metrics">hardening reference</a>.</p>
 <h4 id="counters">Counters</h4>
 <table>
 <thead>
@@ -6198,6 +6200,11 @@ OTel counters and histograms. These are created lazily per domain via the
 <td><code>protean.command.processed</code></td>
 <td><code>{command}</code></td>
 <td>Commands processed</td>
+</tr>
+<tr>
+<td><code>protean.command.expired</code></td>
+<td><code>{command}</code></td>
+<td>Commands rejected because their deadline had passed</td>
 </tr>
 <tr>
 <td><code>protean.handler.invocations</code></td>
@@ -6271,6 +6278,10 @@ OTel counters and histograms. These are created lazily per domain via the
 <tr>
 <td><code>protean.command.processed</code></td>
 <td><code>command_type</code>, <code>status</code> (<code>ok</code>, <code>error</code>, <code>enqueued</code>)</td>
+</tr>
+<tr>
+<td><code>protean.command.expired</code></td>
+<td><code>command_type</code></td>
 </tr>
 <tr>
 <td><code>protean.command.duration</code></td>
@@ -6356,8 +6367,11 @@ protean.engine.handle_message          (Server, links to same trace)
 <p><code>TraceParent</code> provides <em>infrastructure</em> span lineage (parent-child spans
 in Jaeger/Datadog). Protean's <code>correlation_id</code> and <code>causation_id</code> provide
 <em>business</em> operation lineage (which command caused which event). The two
-kinds of lineage complement each other. Both layers carry the
-<code>correlation_id</code>, which OTEL spans hold as an attribute. See <a href="../../observability/correlation-and-causation/#relationship-to-opentelemetry">Correlation
+kinds of lineage complement each other. OTel spans record <code>correlation_id</code>
+as the attribute <code>protean.correlation_id</code>, and handler, Unit of Work and
+outbox spans record <code>causation_id</code> as <code>protean.causation_id</code>. A span leaves
+an attribute out when it has no ID to record. The <code>traceparent</code> header
+carries neither ID. See <a href="../../observability/correlation-and-causation/#relationship-to-opentelemetry">Correlation
 and Causation IDs</a>
 for the full picture.</p>
 </div>
@@ -6463,7 +6477,7 @@ implementations automatically.</p>
 </tr>
 <tr>
 <td><strong>Install</strong></td>
-<td>Built-in (needs Redis broker)</td>
+<td><code>pip install "protean[server,redis]"</code> (needs Redis as the default broker)</td>
 <td><code>pip install "protean[telemetry]"</code></td>
 </tr>
 </tbody>
@@ -6471,7 +6485,10 @@ implementations automatically.</p>
 <h3 id="when-to-use-which">When to use which</h3>
 <ul>
 <li><strong>Observatory</strong>: Local development and debugging. Real-time SSE dashboard,
-  REST API for trace history, zero configuration beyond having Redis.</li>
+  REST API for trace history, zero configuration beyond a Redis default broker. The
+  Observatory has no authentication, so it binds to <code>127.0.0.1</code> by default.
+  See <a href="../../../reference/cli/runtime/observatory/#security">Security</a> before
+  exposing it on a network.</li>
 <li><strong>OpenTelemetry</strong>: Production monitoring. Vendor-agnostic spans and metrics
   exported to your APM platform. Distributed tracing across service boundaries.</li>
 </ul>

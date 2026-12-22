@@ -130,12 +130,14 @@ ______________________________________________________________________
 
 Every resolved setting comes from one of four places. The precedence, from highest to lowest:
 
-1. **Explicit keyword arguments** to `Domain.configure_logging()` or `configure_logging()`. Keyword arguments from the caller override every other source.
-1. **Environment variables** (`PROTEAN_LOG_LEVEL`, `PROTEAN_ENV`). Useful for container orchestration.
+1. **Explicit keyword arguments** to `Domain.configure_logging()`. Keyword arguments from the caller override every other source.
+1. **The `PROTEAN_LOG_LEVEL` environment variable**, for the level only. Useful for container orchestration.
 1. **`domain.toml [logging]` section**: The declarative settings that operators tune during deployment.
-1. **Environment-based defaults**: `PROTEAN_ENV=production` picks INFO + JSON; `development` picks DEBUG + console; `test` picks WARNING + console. With no environment variable set, or any other value, Protean picks INFO + console.
+1. **Environment-based defaults**: `PROTEAN_ENV` (falling back to `ENV`, then `ENVIRONMENT`) chooses the defaults. `production` and `staging` pick INFO + JSON, `development` picks DEBUG + console, and `test` picks WARNING + console. With no environment variable set, or any other value, Protean picks INFO + console.
 
-This precedence matches every other resolvable setting in Protean (`server`, `telemetry`, `databases`) so operators don't need to memorize a per-subsystem rule. It also means the right answer to "what will my deployment see?" is always: check the kwargs, then the env vars, then `domain.toml`, then the environment.
+`protean.utils.logging.configure_logging()`, called directly, does not read `domain.toml`. A `dict_config=` argument skips the level and format resolution and applies the dict as given.
+
+Precedence table: [logging reference](https://docs.proteanhq.com/dev/reference/logging/#precedence).
 
 ______________________________________________________________________
 

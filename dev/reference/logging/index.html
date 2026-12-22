@@ -7968,6 +7968,11 @@ set to DEBUG. The other events are visible when the root logger is at INFO.</p>
 <td><code>processor</code></td>
 </tr>
 <tr>
+<td><code>engine.creating_external_outbox_processor</code></td>
+<td>DEBUG</td>
+<td><code>processor</code></td>
+</tr>
+<tr>
 <td><code>engine.dlq_maintenance_init_skipped</code></td>
 <td>DEBUG (exc)</td>
 <td></td>
@@ -8022,9 +8027,9 @@ set to DEBUG. The other events are visible when the root logger is at INFO.</p>
 logger (see above). They do not appear on this logger.</p>
 <hr />
 <h3 id="proteanserveroutbox_processor"><code>protean.server.outbox_processor</code></h3>
-<p>Outbox lifecycle and batch publishing. Per-message publish outcomes are emitted
-as trace events via the engine emitter, not as log records. They do not appear
-on this logger.</p>
+<p>Outbox lifecycle, batch publishing and the outcome of each message. The engine
+also emits each publish outcome as a trace event (<code>outbox.published</code>,
+<code>outbox.failed</code>, and their <code>outbox.external_*</code> forms).</p>
 <table>
 <thead>
 <tr>
@@ -8072,7 +8077,7 @@ on this logger.</p>
 <tr>
 <td><code>outbox.message_published</code></td>
 <td>DEBUG</td>
-<td><code>message_id</code>, <code>broker</code></td>
+<td><code>stream</code>, <code>message_id</code> (first 8 characters)</td>
 </tr>
 <tr>
 <td><code>outbox.publish_failed</code></td>

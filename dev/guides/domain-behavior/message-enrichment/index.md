@@ -99,7 +99,7 @@ def enricher(command: Command) -> dict[str, Any]:
 
 ## Aggregate Pre-Persist Enrichers
 
-Event and command enrichers write to `metadata.extensions`. When you instead need to stamp fields **on the aggregate itself** (audit columns like `updated_by`, or lifecycle timestamps) register an **aggregate enricher**. An aggregate enricher runs in the persistence path just before an aggregate is saved (on both create and update). Unlike event and command enrichers, it **mutates the aggregate in place** and does not return a dict:
+Event and command enrichers write to `metadata.extensions`. When you instead need to stamp fields **on the aggregate itself** (audit columns like `updated_by`, or lifecycle timestamps) register an **aggregate enricher**. An aggregate enricher runs in the repository save path, immediately before an aggregate is created or updated. Unlike event and command enrichers, it **mutates the aggregate in place** and does not return a dict:
 
 ```
 from protean.utils.globals import g
@@ -124,6 +124,12 @@ def save_as_alice(order):
 ```
 
 Aggregate enrichers run in registration order and fire only for aggregates (not child entities). If one raises, the save is aborted.
+
+An aggregate enricher also runs for each row that `QuerySet.update()` saves. It does not run for:
+
+- event-sourced aggregates
+- any save or update that passes `apply_hooks=False`
+- the framework's internal records: outbox rows and processed-message records
 
 The aggregate's `@invariant.pre` checks do not run on an enricher's writes, because stamping an audit field is not a business change. So a closed aggregate whose pre-invariant rejects changes can still be saved. The `@invariant.post` checks run once after each enricher, and the status-transition rules still apply to a status field it changes. When one of these checks fails, Protean undoes the enricher's writes and aborts the save with a `ValidationError`. The error's `location` names the enricher, for example `aggregate enricher myapp.audit.stamp_audit on Account`. `auto_now` and `auto_now_add` stamping and the `timestamp(on="save")` refresh work the same way, and their `location` names the fields, for example `auto_now stamping of updated_at and timestamp refresh of changed_at on Account`. An enricher that raises has its writes undone too, and its own exception reaches the caller.
 

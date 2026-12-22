@@ -216,18 +216,21 @@ ______________________________________________________________________
 
 When telemetry is enabled, Protean records domain-operation metrics through OTel counters and histograms. These are created lazily per domain via the `DomainMetrics` class.
 
-### Metrics catalog
+### Command, handler, Unit of Work and outbox metrics
+
+The subscription, engine, dead-letter queue and infrastructure metrics are in the [hardening reference](https://docs.proteanhq.com/dev/reference/server/hardening/#opentelemetry-metrics).
 
 #### Counters
 
-| Metric name                   | Unit           | Description                       |
-| ----------------------------- | -------------- | --------------------------------- |
-| `protean.command.processed`   | `{command}`    | Commands processed                |
-| `protean.handler.invocations` | `{invocation}` | Handler invocations               |
-| `protean.handler.retried`     | `{retry}`      | Handler transient-failure retries |
-| `protean.uow.commits`         | `{commit}`     | UoW commits                       |
-| `protean.outbox.published`    | `{message}`    | Outbox messages published         |
-| `protean.outbox.failed`       | `{message}`    | Outbox publish failures           |
+| Metric name                   | Unit           | Description                                         |
+| ----------------------------- | -------------- | --------------------------------------------------- |
+| `protean.command.processed`   | `{command}`    | Commands processed                                  |
+| `protean.command.expired`     | `{command}`    | Commands rejected because their deadline had passed |
+| `protean.handler.invocations` | `{invocation}` | Handler invocations                                 |
+| `protean.handler.retried`     | `{retry}`      | Handler transient-failure retries                   |
+| `protean.uow.commits`         | `{commit}`     | UoW commits                                         |
+| `protean.outbox.published`    | `{message}`    | Outbox messages published                           |
+| `protean.outbox.failed`       | `{message}`    | Outbox publish failures                             |
 
 #### Histograms
 
@@ -245,6 +248,7 @@ Different metrics carry different label sets:
 | Metric                          | Labels                                                   |
 | ------------------------------- | -------------------------------------------------------- |
 | `protean.command.processed`     | `command_type`, `status` (`ok`, `error`, `enqueued`)     |
+| `protean.command.expired`       | `command_type`                                           |
 | `protean.command.duration`      | `command_type`, `status`                                 |
 | `protean.handler.invocations`   | `handler_name`, `handler_type`, `status` (`ok`, `error`) |
 | `protean.handler.retried`       | `handler_name`, `handler_type`, `exception`              |
@@ -289,7 +293,7 @@ The key functions are in `protean.utils.telemetry`:
 
 Domain-level correlation vs. distributed tracing
 
-`TraceParent` provides *infrastructure* span lineage (parent-child spans in Jaeger/Datadog). Protean's `correlation_id` and `causation_id` provide *business* operation lineage (which command caused which event). The two kinds of lineage complement each other. Both layers carry the `correlation_id`, which OTEL spans hold as an attribute. See [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/#relationship-to-opentelemetry) for the full picture.
+`TraceParent` provides *infrastructure* span lineage (parent-child spans in Jaeger/Datadog). Protean's `correlation_id` and `causation_id` provide *business* operation lineage (which command caused which event). The two kinds of lineage complement each other. OTel spans record `correlation_id` as the attribute `protean.correlation_id`, and handler, Unit of Work and outbox spans record `causation_id` as `protean.causation_id`. A span leaves an attribute out when it has no ID to record. The `traceparent` header carries neither ID. See [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/#relationship-to-opentelemetry) for the full picture.
 
 ______________________________________________________________________
 
@@ -352,18 +356,18 @@ ______________________________________________________________________
 
 Protean offers two complementary observability paths:
 
-|                    | Observatory                                       | OpenTelemetry                                    |
-| ------------------ | ------------------------------------------------- | ------------------------------------------------ |
-| **Audience**       | Developer running `protean server` locally        | Ops team shipping telemetry to Grafana/Datadog   |
-| **Infrastructure** | Zero-config (Redis already present)               | Requires collector + backend + visualization     |
-| **Data model**     | Flat `MessageTrace` events in time-ordered stream | Parent-child span trees with context propagation |
-| **Query patterns** | XRANGE by handler/stream/time window              | TraceQL/PromQL in external tool                  |
-| **Real-time**      | SSE via Redis Pub/Sub                             | Not applicable (batch export)                    |
-| **Install**        | Built-in (needs Redis broker)                     | `pip install "protean[telemetry]"`               |
+|                    | Observatory                                                               | OpenTelemetry                                    |
+| ------------------ | ------------------------------------------------------------------------- | ------------------------------------------------ |
+| **Audience**       | Developer running `protean server` locally                                | Ops team shipping telemetry to Grafana/Datadog   |
+| **Infrastructure** | Zero-config (Redis already present)                                       | Requires collector + backend + visualization     |
+| **Data model**     | Flat `MessageTrace` events in time-ordered stream                         | Parent-child span trees with context propagation |
+| **Query patterns** | XRANGE by handler/stream/time window                                      | TraceQL/PromQL in external tool                  |
+| **Real-time**      | SSE via Redis Pub/Sub                                                     | Not applicable (batch export)                    |
+| **Install**        | `pip install "protean[server,redis]"` (needs Redis as the default broker) | `pip install "protean[telemetry]"`               |
 
 ### When to use which
 
-- **Observatory**: Local development and debugging. Real-time SSE dashboard, REST API for trace history, zero configuration beyond having Redis.
+- **Observatory**: Local development and debugging. Real-time SSE dashboard, REST API for trace history, zero configuration beyond a Redis default broker. The Observatory has no authentication, so it binds to `127.0.0.1` by default. See [Security](https://docs.proteanhq.com/dev/reference/cli/runtime/observatory/#security) before exposing it on a network.
 - **OpenTelemetry**: Production monitoring. Vendor-agnostic spans and metrics exported to your APM platform. Distributed tracing across service boundaries.
 
 They share instrumentation callsites but have independent emission paths. Both can run simultaneously without interference. The Observatory's trace emitter and OTel spans are emitted from the same code points in the Engine and handlers.

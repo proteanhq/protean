@@ -3601,8 +3601,15 @@ domain-level <code>correlation_id</code> and <code>causation_id</code> serve a d
 </tr>
 </tbody>
 </table>
-<p>Both layers carry the <code>correlation_id</code>. It identifies the same operation. But
-you cannot store <code>causation_id</code> in <code>TraceParent.parent_id</code>. A Protean message
+<p>The domain metadata carries <code>correlation_id</code> and <code>causation_id</code>. When
+OpenTelemetry is enabled, Protean's command, handler, Unit of Work and outbox
+spans record <code>correlation_id</code> as the attribute <code>protean.correlation_id</code>.
+Handler, Unit of Work and outbox spans also record <code>causation_id</code> as
+<code>protean.causation_id</code>. A span leaves an attribute out when it has no ID to
+record, such as when no message is in context or an outbox batch mixes IDs.
+The <code>traceparent</code> header holds a trace ID, a parent span ID and a sampled flag,
+and carries neither ID.
+You cannot store <code>causation_id</code> in <code>TraceParent.parent_id</code>. A Protean message
 ID is a stream-based string or a 36-character UUID4, and
 <code>TraceParent.parent_id</code> takes a 16-hex-char span ID.</p>
 <h2 id="proteans-implementation">Protean's Implementation</h2>

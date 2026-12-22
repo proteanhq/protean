@@ -8,7 +8,7 @@ Start the Observatory and open it in a browser:
 
 ```
 protean observatory --domain=myapp
-# Visit http://localhost:8080
+# Visit http://localhost:9000
 ```
 
 ______________________________________________________________________
@@ -38,7 +38,7 @@ The **Traces** tab searches recent correlation chains by aggregate ID, event typ
 
 Find a request from its correlation ID
 
-Every HTTP response carries an `X-Correlation-ID` header. Paste that value into the Traces search (or `?correlation=<id>`) to jump straight to the full causal chain for that request.
+When Protean's FastAPI middleware resolves a domain for a request, the response carries an `X-Correlation-ID` header. Open `/timeline?correlation=<id>` with that value to see the full causal chain for that request.
 
 ______________________________________________________________________
 
