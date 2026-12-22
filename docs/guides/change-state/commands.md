@@ -307,7 +307,8 @@ deadline instead:
 ```
 
 An event carries no deadline. A command that an event handler dispatches
-starts with no deadline, in sync and in async processing.
+inherits none, in sync and in async processing. A default deadline still
+applies to that command.
 
 ### Default deadlines
 
