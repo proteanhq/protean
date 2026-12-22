@@ -589,9 +589,10 @@ def enum_value_type(python_type: Any) -> type | None:
 def literal_value_type(literal: Any) -> type | None:
     """Return the one type every value of a ``Literal`` has, or ``None``.
 
-    An Enum member counts as its value's type, because the data store holds the
-    value. ``bool`` and ``int`` count as two types, so ``Literal[True, 1]`` gives
-    ``None``. Each adapter checks the result against the types it maps.
+    A member of an Enum whose values are all ``str`` or all ``int`` counts as
+    its value's type, because the data store holds the value. A member of any
+    other Enum counts as its Enum class. ``bool`` and ``int`` count as two
+    types, so ``Literal[True, 1]`` gives ``None``. Each adapter checks the result against the types it maps.
     """
     # Exact type() matching keeps bool apart from int and datetime apart from date.
     value_types = {

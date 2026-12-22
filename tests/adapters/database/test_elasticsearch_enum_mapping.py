@@ -14,7 +14,16 @@ from pydantic.fields import FieldInfo
 
 from protean import Aggregate, ValueObject
 from protean.adapters.database.elasticsearch import _es_field_mapping_for
-from protean.fields import Boolean, Date, DateTime, Float, Integer, String, field
+from protean.fields import (
+    Boolean,
+    Date,
+    DateTime,
+    FieldSpec,
+    Float,
+    Integer,
+    String,
+    field,
+)
 from protean.fields import Decimal as ProteanDecimal
 from protean.fields import Status as StatusField
 from protean.fields import ValueObject as ValueObjectField
@@ -120,6 +129,11 @@ class Graded(Aggregate):
     grade: Integer(choices=Grade)
     stage: StatusField(Grade)
     named_stage: StatusField(Status, max_length=10)
+    opens = FieldSpec(datetime.time, choices=[datetime.time(9), datetime.time(17)])
+    wait = FieldSpec(
+        datetime.timedelta,
+        choices=[datetime.timedelta(minutes=5), datetime.timedelta(minutes=10)],
+    )
 
 
 class TestChoicesMapping:
@@ -139,6 +153,8 @@ class TestChoicesMapping:
             ("flag", "boolean"),
             ("day", "date"),
             ("moment", "date"),
+            ("wait", "long"),
+            ("opens", "keyword"),
             ("price", "keyword"),
             ("status", "keyword"),
             ("required_status", "keyword"),

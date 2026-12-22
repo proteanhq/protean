@@ -141,12 +141,13 @@ def _es_stored_value(value: _Any) -> _Any:
     return value
 
 
-def _held_time_type(field_obj: _Any) -> type | None:
-    """Return ``time`` or ``timedelta`` when ``field_obj`` holds one, else ``None``.
+def _held_value_type(field_obj: _Any) -> _Any:
+    """Return the type of the values ``field_obj`` holds, or ``None``.
 
-    The field holds one alone, as the item of a list or set, or as the value of
-    a dict, each of which can be Optional. A shadow field answers for the field
-    it stands for.
+    The field holds a value alone, as the item of a list or set, or as the
+    value of a dict, each of which can be Optional. A field with ``choices``
+    holds the one type its choices share, or ``None`` when they share none. A
+    shadow field answers for the field it stands for.
     """
     if isinstance(field_obj, _ShadowField):
         field_obj = field_obj.field_obj
@@ -155,6 +156,16 @@ def _held_time_type(field_obj: _Any) -> type | None:
     python_type = _resolve_python_type(field_obj)
     if python_type in (list, set, dict):
         python_type = _without_optional(field_obj.content_type)
+    elif python_type is typing.Literal:
+        python_type = _core_annotation(field_obj)
+    if typing.get_origin(python_type) is typing.Literal:
+        return literal_value_type(python_type)
+    return python_type
+
+
+def _held_time_type(field_obj: _Any) -> type | None:
+    """Return ``time`` or ``timedelta`` when ``field_obj`` holds one, else ``None``."""
+    python_type = _held_value_type(field_obj)
     return python_type if python_type in (_time, _timedelta) else None
 
 
@@ -194,6 +205,22 @@ def _loaded_scalar(time_type: type, value: _Any) -> _Any:
         return _timedelta(microseconds=value)
     if time_type is _time and isinstance(value, str):
         return _time.fromisoformat(value)
+    if time_type is _date:
+        return _loaded_date(value)
+    return value
+
+
+def _loaded_date(value: _Any) -> _Any:
+    """Return stored ISO 8601 text as a ``date``, or ``value`` unchanged when it holds none.
+
+    A ``Literal`` of dates accepts no text, which a ``date`` field takes.
+    """
+    if isinstance(value, str):
+        try:
+            return _date.fromisoformat(value)
+        except ValueError:
+            # Text that holds no plain date reaches the field's own validation.
+            return value
     return value
 
 
@@ -203,10 +230,11 @@ def _loaded_value(field_obj: _Any, value: _Any) -> _Any:
     A field that holds a ``timedelta`` gets each stored number of microseconds
     back as a ``timedelta``, because the field reads a bare number as seconds.
     A field that holds a ``time`` gets each ISO 8601 text back as a ``time``.
+    A field that holds a ``date`` gets each ISO 8601 text back as a ``date``.
     Items of a list and values of a dict are converted the same way.
     """
-    time_type = _held_time_type(field_obj)
-    if time_type is None:
+    time_type = _held_value_type(field_obj)
+    if time_type not in (_time, _timedelta, _date):
         return value
     if isinstance(value, list):
         return [_loaded_scalar(time_type, item) for item in value]
@@ -255,15 +283,14 @@ def _resolve_python_type(field_obj: ResolvedField) -> _Any:
     return python_type if origin is None else origin
 
 
-# The value types of a ``choices`` field that map to a type of their own. The
-# document holds a time or a timedelta of a ``choices`` field unconverted, so
-# those fields stay ``keyword``.
+# The value types of a ``choices`` field that map to a type of their own.
 _CHOICES_VALUE_TYPE_TO_ES: dict[type, type[elasticsearch_dsl.Field]] = {
     int: ESInteger,
     float: ESFloat,
     bool: ESBoolean,
     _date: ESDate,
     _datetime: ESDate,
+    _timedelta: ESLong,
 }
 
 
@@ -292,13 +319,13 @@ def _holds_text_items(field_obj: _Any) -> bool:
 
     Such a field has no explicit mapping, so Elasticsearch maps a string item
     as ``text`` with a ``keyword`` sub-field. A ``str``, ``uuid.UUID`` or
-    ``str`` Enum item is stored as a string.
+    ``str`` Enum item, or an item with ``str`` choices, is stored as a string.
     """
     if isinstance(field_obj, _ShadowField):
         field_obj = field_obj.field_obj
     if not is_list_or_set_field(field_obj):
         return False
-    item_type = _without_optional(field_obj.content_type)
+    item_type = _held_value_type(field_obj)
     return item_type in (str, UUID) or enum_value_type(item_type) is str
 
 
