@@ -1,8 +1,9 @@
 """Method bodies for the ENUM_COMPARED_WITH_RAW_VALUE tests.
 
 Each method of ``Order`` holds one comparison, and a test finds the finding for
-a method by the method name in its message. The other elements hold the cases
-that give no finding.
+a method by the method name in its message. ``SpecialOrder``, ``LineItem`` and
+``Address`` each hold one comparison that gives a finding. The other elements
+hold the cases that give no finding.
 """
 
 from enum import Enum, IntEnum, StrEnum

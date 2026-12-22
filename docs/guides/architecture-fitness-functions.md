@@ -71,6 +71,7 @@ its full entry (rationale, fix, and configuration) in the
 | [`ES_STATE_CHANGED_OUTSIDE_APPLY`](../reference/fitness-functions.md#es-state-changed-outside-apply) | error | Method of an event-sourced aggregate, or of an entity inside one, that changes a field outside an `@apply` method. Protean raises `IncorrectUsageError` if the method runs outside an `@apply` method. |
 | [`VALUE_OBJECT_MUTABLE_FIELD`](../reference/fitness-functions.md#value-object-mutable-field) | warning | Value object with a `List`, `Set` or `Dict` field (breaks immutability). |
 | [`POST_INIT_NEVER_CALLED`](../reference/fitness-functions.md#post-init-never-called) | warning | Aggregate, entity, value object, command, event, query, projection or process manager that defines or inherits `__post_init__`, which Protean never calls. |
+| [`ENUM_COMPARED_WITH_RAW_VALUE`](../reference/fitness-functions.md#enum-compared-with-raw-value) | warning | Method that compares an Enum field with a raw value, such as `self.status == "shipped"`. |
 | [`AGGREGATE_TOO_LARGE`](../reference/fitness-functions.md#aggregate-too-large) | info | Aggregate exceeding `[lint].aggregate_size_limit` entities. |
 | [`HANDLER_TOO_BROAD`](../reference/fitness-functions.md#handler-too-broad) | info | Handler exceeding `[lint].handler_breadth_limit` message types. |
 | [`EVENT_WITHOUT_DATA`](../reference/fitness-functions.md#event-without-data) | info | Event with no fields. |
