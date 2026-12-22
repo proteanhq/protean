@@ -2,7 +2,7 @@
 # full-matrix run (nightly.yml). It is a composite action rather than a reusable
 # `workflow_call` on purpose: a called workflow prefixes its status-check name
 # with the caller job (`caller / job (matrix)`), which would break the exact
-# branch-protection contexts (`Python 3.14 Tests`, `Python 3.14 Full`). A
+# branch-protection contexts (`Python 3.12 Tests`, `Python 3.14 Tests`). A
 # composite action keeps the job in the caller, so the caller owns the name.
 #
 # The caller must `actions/checkout` before invoking this action.
@@ -11,8 +11,9 @@ description: "Install and run the Protean test suite (CORE, FULL or a PR-lane le
 
 inputs:
   python-version:
-    description: "Python version to test against."
-    required: true
+    description: "Python version to test against, as major.minor. Leave it empty to use the exact version in .python-version."
+    required: false
+    default: ""
   full:
     description: "'true' runs the FULL adapter suite (`-c FULL`) against Docker service containers; 'false' runs the fast in-memory CORE suite."
     required: false
@@ -244,13 +245,21 @@ runs:
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ inputs.python-version }}
-        # Only the prerelease line needs this, so "3.15" resolves to its newest
-        # rc/beta. setup-python already keeps a GA line like "3.14" on its stable
-        # release (it considers prereleases only when no GA version matches), so
-        # scoping this to 3.15 changes nothing for the stable legs and keeps
-        # prerelease resolution off them entirely. Widen when a newer prerelease
-        # becomes the target.
-        allow-prereleases: ${{ inputs.python-version == '3.15' }}
+        python-version-file: ${{ inputs.python-version == '' && '.python-version' || '' }}
+
+    # uv prefers the committed .python-version over the Python that setup-python
+    # puts on the path, so without this every leg would run on the file's
+    # version. Writing the variable to $GITHUB_ENV pins every later uv command
+    # in this job, including the caller's steps after this action.
+    - name: Pin uv to the leg's Python
+      shell: bash
+      env:
+        VERSION: ${{ inputs.python-version }}
+      run: |
+        if [ -z "$VERSION" ]; then
+          VERSION="$(head -n 1 .python-version | tr -d '[:space:]')"
+        fi
+        echo "UV_PYTHON=$VERSION" >> "$GITHUB_ENV"
 
     - name: Install Microsoft ODBC Driver 18 and tools
       if: contains(steps.services.outputs.list, 'mssql')
@@ -272,20 +281,6 @@ runs:
         sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 mssql-tools18 unixodbc-dev
         echo "/opt/mssql-tools18/bin" >> $GITHUB_PATH
 
-    - name: Install unixODBC headers (prerelease CORE leg)
-      # The mssql extra pulls pyodbc, which has no cp315 wheel yet, so the 3.15
-      # CORE sync builds it from source and that build needs the unixODBC headers
-      # (sql.h). A leg that starts MSSQL already gets them from the driver step
-      # above, and the stable Pythons pull a prebuilt pyodbc wheel and never
-      # compile it, so this is only needed on a 3.15 leg without MSSQL. Widen the
-      # version check when a newer prerelease lands, or drop it once pyodbc ships
-      # a cp315 wheel.
-      if: "!contains(steps.services.outputs.list, 'mssql') && inputs.python-version == '3.15'"
-      shell: bash
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y unixodbc-dev
-
     # `uv run` syncs the environment before it runs, and it resolves at
     # `highest` unless told otherwise. A `--resolution` flag on the install step
     # alone would let the later `uv run protean test` and `uv run coverage
@@ -299,19 +294,33 @@ runs:
 
     - name: Install dependencies
       # A lowest-direct leg re-resolves declared deps to their floor (installing
-      # all extras so a floor without a wheel for the newest Python fails here),
+      # all extras so a floor without a wheel for the leg's Python fails here),
       # through the UV_RESOLUTION variable the step above sets. Every other leg
       # uses the locked latest-compatible resolution.
       #
-      # The `mutation` group is excluded on purpose: it pulls `mutmut` and its
-      # `libcst` (a PyO3 extension whose pinned pyo3 caps at 3.14 and won't build
-      # on a newer prerelease like 3.15). Nothing in the test suite imports it;
-      # `make mutation` builds its own env. Keeping it here would break the newest
-      # leg and only slow the others down.
+      # The `mutation` group is left out: mutmut runs only in the separate
+      # Python 3.12 environment that `make mutation` builds, and nothing in the
+      # test suite imports it.
       shell: bash
       env:
         PYO3_USE_ABI3_FORWARD_COMPATIBILITY: ${{ (inputs.python-version == '3.13' || inputs.python-version == '3.14') && '1' || '' }}
       run: uv sync --all-extras --all-groups --no-group mutation
+
+    # `uv run --no-sync` reports the project environment's own interpreter, even
+    # when it does not match UV_PYTHON. A `3.X` leg matches on major.minor, and a
+    # leg that follows .python-version matches the exact version.
+    - name: Check the environment's Python version
+      shell: bash
+      run: |
+        actual="$(uv run --no-sync python -c 'import platform; print(platform.python_version())')"
+        echo "Expected Python $UV_PYTHON, the environment has Python $actual"
+        case "$actual" in
+          "$UV_PYTHON" | "$UV_PYTHON".*) ;;
+          *)
+            echo "::error::The environment has Python $actual, expected $UV_PYTHON"
+            exit 1
+            ;;
+        esac
 
     - name: Tests
       # FULL runs the adapter suite against the service containers. CORE and

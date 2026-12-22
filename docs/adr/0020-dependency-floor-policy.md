@@ -67,6 +67,20 @@ newest version available.** Concretely:
   the floor-proving leg fails CI, so the broken floor does not go unnoticed.
   (The normal legs resolve to latest via `uv.lock` and never exercise the
   floors, so the floors could drift without any test failing.)
+
+  *Amended (December 2026): The floor-proving leg runs on the newest Python
+  whose wheels the existing floors cover, which can be older than the newest
+  supported Python. With Python 3.15 supported, the leg stays on 3.14. The
+  floors of `cffi` (2.0.0), `greenlet` (3.2.3), `psycopg2-binary` (2.9.11) and
+  `pyodbc` (5.3.0) have no `cp315` wheel for Linux x86_64. Raising them to
+  versions that do would force newer dependencies on every application,
+  including those on older Pythons, and Protean's own code needs none of them.
+  The leg moves to a newer Python once the existing floors have wheels for it.
+  The amendment narrows three statements in this ADR. Rule (a) asks for a
+  distribution on every supported Python up to the floor-proving leg's Python.
+  "The newest Python" in this rule and under Consequences means the
+  floor-proving leg's Python. The C-extension floors rise when the leg moves to
+  a new Python, which can happen after Protean adds support for that Python.*
 - **Dependabot uses `versioning-strategy: increase-if-necessary`,** which
   leaves a floor alone while the newest release still satisfies the existing
   `>=X,<major` range. It proposes a change only when a new major release falls

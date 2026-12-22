@@ -14,3 +14,9 @@ def test_no_classifier_names_python_3_11():
 
     assert "Programming Language :: Python :: 3.12" in classifiers
     assert not [c for c in classifiers if "Python :: 3.11" in c]
+
+
+def test_classifiers_name_python_3_15():
+    classifiers = metadata("protean").get_all("Classifier")
+
+    assert "Programming Language :: Python :: 3.15" in classifiers

@@ -152,7 +152,7 @@ for the full contract.
 
 ## Quality
 
-Every pull request runs the in-memory core suite on Python 3.12, 3.13 and 3.14. It also runs the PostgreSQL and Redis adapters and each adapter it changes, on the newest stable Python. A push to `main` runs every [CI backing service](https://docs.proteanhq.com/community/quality/#at-a-glance), and the nightly run covers them on those versions and the 3.15 prerelease.
+Every pull request runs the in-memory core suite on Python 3.12, 3.13, 3.14 and 3.15. It also runs the PostgreSQL and Redis adapters and each adapter it changes, on Python 3.15. A push to `main` runs every [CI backing service](https://docs.proteanhq.com/community/quality/#at-a-glance) on Python 3.15, and the nightly run covers them on every version.
 
 | Metric | Value |
 |---|---|
@@ -160,7 +160,7 @@ Every pull request runs the in-memory core suite on Python 3.12, 3.13 and 3.14. 
 | Linting | Zero violations (Ruff) |
 | Complexity | Avg 3.38 cyclomatic (A grade) |
 | Maintainability | A rank (95% of files) |
-| CI Matrix | Python 3.12-3.14 + 3.15 prerelease; PostgreSQL and Redis on every PR, changed adapters per PR, full matrix nightly |
+| CI Matrix | Python 3.12-3.15; PostgreSQL and Redis on every PR, changed adapters per PR, full matrix nightly |
 
 See the full [Quality Report](https://docs.proteanhq.com/community/quality/) for details.
 

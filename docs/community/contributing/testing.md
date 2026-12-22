@@ -88,17 +88,20 @@ protean test --workers 0
 
 ## Multi-Version Testing with Nox
 
-Protean supports Python 3.12, 3.13, and 3.14, and tests against the 3.15 prerelease. To run tests across all supported versions locally, Protean uses [Nox](https://nox.thea.codes/) with a `noxfile.py` at the repository root.
+Protean supports Python 3.12, 3.13, 3.14, and 3.15. Development uses Python 3.15.3, and `.python-version` at the repository root sets it. To run tests across all supported versions locally, Protean uses [Nox](https://nox.thea.codes/) with a `noxfile.py` at the repository root.
 
 ### Prerequisites
 
-Install the stable Python versions with [pyenv](https://github.com/pyenv/pyenv). List them in `.python-version`, so that `python3.12`, `python3.13`, and `python3.14` are available on `$PATH`:
+Install each supported Python with [pyenv](https://github.com/pyenv/pyenv), and select all four in the shell that runs Nox, so that `python3.12`, `python3.13`, `python3.14`, and `python3.15` are on `$PATH`:
 
 ```shell
-pyenv install 3.12 3.13 3.14
+pyenv install 3.12 3.13 3.14 3.15
+pyenv shell 3.15 3.14 3.13 3.12
 ```
 
-Nox also has a `3.15` session. It runs only if a `python3.15` is on your `$PATH`, and Nox skips it otherwise. To exercise it locally, install the current 3.15 prerelease as well (for example `pyenv install 3.15.0rc1`).
+`pyenv shell` sets the versions for the current shell session. It takes precedence over the repository's `.python-version`, which names only Python 3.15.3. `pyenv global` does not, so inside the repository it leaves the other versions off `$PATH`.
+
+Nox skips a session whose interpreter is not on `$PATH`.
 
 ### Running
 
@@ -797,9 +800,9 @@ run keeps the usual order too, because `tests/conftest.py` sets
 
 Protean's CI runs in three lanes, so a pull request's cost follows the size of the change rather than the number of adapters:
 
-- **Pull request.** Lint, mypy, and the DX pack. The in-memory core suite on 3.12, 3.13, and 3.14 (the 3.14 leg at the lowest supported dependency versions). The `Adapters` check: PostgreSQL and Redis on every pull request, plus each adapter whose files the pull request changes. `tests/adapters.toml` lists every adapter, its paths, and the services it needs; a test fails if an adapter module is missing from it. The `Coverage` job combines the core and adapter coverage into one upload, and Codecov's `codecov/patch` check requires 96% of the changed lines to be covered.
-- **Push to `main`.** Lint, mypy, the DX pack and the core suite, plus the tests that need a service, for every adapter on 3.14 (`protean test -c FULL --no-core`). The `Coverage` job combines their coverage with the 3.14 core leg's, uploads it as `main`'s coverage and enforces the 94% project floor. A red run opens or updates a `ci-failure` issue.
-- **Nightly.** The full suite (`protean test -c FULL`) on every Python version, including the 3.15 prerelease (non-blocking). A red run opens or updates the same `ci-failure` issue.
+- **Pull request.** Lint, mypy, and the DX pack. The in-memory core suite on 3.12, 3.13, 3.14, and 3.15. The 3.14 leg runs at the lowest supported dependency versions, and the 3.15 leg follows `.python-version`. The `Adapters` check: PostgreSQL and Redis on every pull request, plus each adapter whose files the pull request changes. `tests/adapters.toml` lists every adapter, its paths, and the services it needs; a test fails if an adapter module is missing from it. The `Coverage` job combines the core and adapter coverage into one upload, and Codecov's `codecov/patch` check requires 96% of the changed lines to be covered.
+- **Push to `main`.** Lint, mypy, the DX pack and the core suite, plus the tests that need a service, for every adapter on 3.15 (`protean test -c FULL --no-core`). The `Coverage` job combines their coverage with the 3.15 core leg's, uploads it as `main`'s coverage and enforces the 94% project floor. A red run opens or updates a `ci-failure` issue.
+- **Nightly.** The full suite (`protean test -c FULL`) on every Python version, and at the lowest supported dependency versions on 3.14. A red run opens or updates the same `ci-failure` issue.
 
 Pull requests cannot be merged until the required checks pass. The checks run the tests on every supported Python version, catch regressions, and keep code coverage high.
 
