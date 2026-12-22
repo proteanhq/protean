@@ -235,6 +235,7 @@ paths = [
     "tests/ir/diagnostics/test_es_append_mixed_with_database_write.py",
     "tests/aggregate/test_container_tracking_persistence.py",
     "tests/value_object/test_vo_annotation_embedding.py",
+    "tests/docs/guides/getting_started/test_es_tutorial_operations.py",
 ]
 markers = ["sqlite"]
 conformance = ["event_store:sql", "database:sqlite"]
@@ -323,7 +324,7 @@ conformance = ["database:elasticsearch"]
 # postgresql or sqlite, so it enables both and starts postgres.
 [adapters.message-db]
 lane = "touched"
-services = ["message-db", "postgres"]
+services = ["message-db", "postgres", "redis"]
 paths = [
     "src/protean/infra/registry.py",
     "src/protean/adapters/event_store/__init__.py",
@@ -345,8 +346,10 @@ paths = [
     "tests/docs/reference/adapters/eventstore/test_index.py",
     "docs_src/adapters/eventstore/message-db/",
     "tests/docs/reference/adapters/eventstore/test_message_db.py",
+    "docs_src/guides/getting-started/es-tutorial/",
+    "tests/docs/guides/getting_started/test_es_tutorial_operations.py",
 ]
 markers = ["message_db"]
-enables = ["postgresql", "sqlite"]
+enables = ["postgresql", "sqlite", "redis"]
 stores = ["MESSAGE_DB"]
 conformance = ["event_store:message_db"]

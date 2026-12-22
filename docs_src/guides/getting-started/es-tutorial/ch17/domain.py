@@ -1,18 +1,15 @@
 # --8<-- [start:full]
 """Chapter 17: Dead Letter Queues
 
-Demonstrates the domain setup for dead letter queue management.  When an event
-handler or projector fails repeatedly, the failing message is moved to a dead
-letter queue (DLQ).  Protean provides CLI commands to inspect, replay, and
-purge these messages:
+``ComplianceAlertHandler`` fails on a deposit that has no reference. When the
+server runs it, the stream subscription retries the deposit and then moves it
+to the dead letter queue (DLQ). The ``protean dlq`` commands list, inspect,
+replay and purge the messages in the DLQ:
 
-    protean dlq list --domain fidelis.domain
-    protean dlq inspect <message-id> --domain fidelis.domain
-    protean dlq replay <message-id> --domain fidelis.domain
-    protean dlq purge --domain fidelis.domain
-
-This chapter is primarily about CLI workflows; the Python source only needs to
-set up the domain so the CLI can operate on it.
+    protean dlq list --domain=fidelis
+    protean dlq inspect <dlq-id> --domain=fidelis
+    protean dlq replay <dlq-id> --domain=fidelis
+    protean dlq purge --subscription=fidelis::account --domain=fidelis
 """
 
 from protean import (
@@ -21,6 +18,7 @@ from protean import (
     CommandHandler,
     Domain,
     Event,
+    EventHandler,
     apply,
     handle,
     invariant,
@@ -162,6 +160,40 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 
 
 # --8<-- [end:domain_setup]
-# --8<-- [end:full]
+# --8<-- [start:compliance_handler]
+class ComplianceAlertHandler(EventHandler, part_of=Account):
+    @handle(DepositMade)
+    def on_large_deposit(self, event: DepositMade):
+        # The bug: ``reference`` is None on a deposit made without one.
+        if event.reference.startswith("WIRE-") and event.amount >= 10000:
+            print(f"  [COMPLIANCE] Large wire: ${event.amount:.2f}")
 
+
+# --8<-- [end:compliance_handler]
 domain.init()
+
+
+# --8<-- [start:usage]
+if __name__ == "__main__":
+    with domain.domain_context():
+        # Handle the commands now, so the account exists before the deposit.
+        # The server handles the events.
+        account_id = domain.process(
+            OpenAccount(
+                account_number="ACC-7742",
+                holder_name="Alice Johnson",
+                opening_deposit=1000.00,
+            ),
+            asynchronous=False,
+        )
+        print(f"Account opened: {account_id}")
+
+        # Neither deposit carries a reference
+        for amount in (12000.00, 15000.00):
+            domain.process(
+                MakeDeposit(account_id=account_id, amount=amount),
+                asynchronous=False,
+            )
+            print(f"Deposit of ${amount:.2f} made")
+# --8<-- [end:usage]
+# --8<-- [end:full]

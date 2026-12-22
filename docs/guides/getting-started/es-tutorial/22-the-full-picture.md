@@ -36,6 +36,9 @@ pip install "protean[shell,postgresql,redis,message-db,server]"
 
 ```toml
 # domain.toml (production)
+event_processing = "async"
+command_processing = "async"
+snapshot_threshold = 100
 
 [databases.default]
 provider = "postgresql"
@@ -43,16 +46,11 @@ database_uri = "${DATABASE_URL}"
 
 [brokers.default]
 provider = "redis"
-url = "${REDIS_URL}"
+URI = "${REDIS_URL}"
 
 [event_store]
 provider = "message_db"
 database_uri = "${MESSAGE_DB_URL}"
-
-event_processing = "async"
-command_processing = "async"
-enable_outbox = true
-snapshot_threshold = 100
 
 [server]
 default_subscription_type = "stream"
@@ -193,7 +191,6 @@ This configuration uses:
 ## Continue Learning
 
 - **[Guides](../../compose-a-domain/index.md)**: Each concept in detail
-  concept
 - **[Architecture](../../../concepts/architecture/event-sourcing.md)**:
   event sourcing theory and internals
 - **[Patterns](../../../patterns/index.md)**: Aggregate design,
@@ -207,7 +204,7 @@ This configuration uses:
 
 ## Full Source
 
-??? example "ch22.py, 666 lines"
+??? example "fidelis.py after chapter 22"
 
     ```python
     --8<-- "guides/getting-started/es-tutorial/ch22/domain.py:full"

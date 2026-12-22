@@ -1,16 +1,11 @@
 # --8<-- [start:full]
 """Chapter 21: Event Store as a Database
 
-Demonstrates the domain setup for using the event store as the primary source
-of truth.  Protean provides CLI commands to inspect, query, and manage event
-store data directly:
+The script opens two accounts. Then inspect the event store with:
 
-    protean events list --domain fidelis.domain --stream <stream-name>
-    protean events read --domain fidelis.domain --stream <stream-name>
-    protean events stats --domain fidelis.domain
-
-This chapter is entirely about CLI workflows for inspecting the event store;
-the Python source only needs to set up the domain so the CLI can operate on it.
+    protean events read "fidelis::account-<account-id>" --domain=fidelis
+    protean events stats --domain=fidelis
+    protean events search --type=DepositMade --domain=fidelis
 """
 
 from protean import (
@@ -160,6 +155,29 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 
 
 # --8<-- [end:domain_setup]
-# --8<-- [end:full]
-
 domain.init()
+
+
+# --8<-- [start:usage]
+if __name__ == "__main__":
+    with domain.domain_context():
+        for number, holder in (("ACC-001", "Alice Johnson"), ("ACC-002", "Bob Smith")):
+            account_id = domain.process(
+                OpenAccount(
+                    account_number=number,
+                    holder_name=holder,
+                    opening_deposit=1000.00,
+                ),
+                asynchronous=False,
+            )
+            domain.process(
+                MakeDeposit(account_id=account_id, amount=500.00, reference="paycheck"),
+                asynchronous=False,
+            )
+            domain.process(
+                MakeWithdrawal(account_id=account_id, amount=200.00, reference="rent"),
+                asynchronous=False,
+            )
+            print(f"Account {number} opened: {account_id}")
+# --8<-- [end:usage]
+# --8<-- [end:full]

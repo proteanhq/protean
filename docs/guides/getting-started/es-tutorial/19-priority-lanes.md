@@ -1,9 +1,9 @@
 # Chapter 19: The Great Migration, Run on Priority Lanes
 
 Fidelis acquires another bank and must migrate 2 million historical
-accounts. Running all 2 million `OpenAccount` commands through the normal
-pipeline would starve real-time production traffic: deposits and withdrawals
-from existing customers would queue behind millions of migration events.
+accounts. Running the migration through the normal pipeline would starve
+real-time production traffic: the events from existing customers' deposits and
+withdrawals would queue behind millions of migration events.
 
 **Priority lanes** solve this by separating production traffic from bulk
 operations.
@@ -17,8 +17,7 @@ Redis Stream (fidelis::account):
   [migration] [migration] [migration] [deposit] [migration] [migration] ...
 ```
 
-A customer trying to deposit money waits behind thousands of migration
-commands. Response times spike. The support team gets angry calls.
+A customer's deposit waits behind thousands of migration events. Response times spike. The support team gets angry calls.
 
 ## Configuring Priority Lanes
 
@@ -39,6 +38,37 @@ With this configuration, Protean creates **two streams** per category:
 The `StreamSubscription` always drains the primary stream first. Backfill
 events are processed only when the primary is empty.
 
+Priority lanes route events that a stream subscription reads. The outbox
+records each event's priority and publishes the event to the matching stream.
+Commands do not go through the outbox, so they have no lane. The chapter's code
+processes commands synchronously and leaves events asynchronous, with these lines
+after `domain.init()`:
+
+```python
+# fragment
+--8<-- "guides/getting-started/es-tutorial/ch19/domain.py:sync_commands"
+```
+
+The outbox lives in the default database. The in-memory database loses the
+outbox when `python fidelis.py` exits. The server then rebuilds the missing
+rows from the event store with the default priority, and every event lands on
+the primary stream. Give the outbox a database the server can read. Add this
+table to `domain.toml`:
+
+```toml
+[databases.default]
+provider = "sqlite"
+database_uri = "sqlite:///fidelis.db"
+```
+
+Install the SQLite adapter and create the tables:
+
+```shell
+$ pip install "protean[sqlite]"
+$ protean db setup --domain=fidelis
+Database tables created successfully.
+```
+
 ## The Priority Enum
 
 ```python
@@ -58,9 +88,10 @@ Wrap bulk operations in the `processing_priority()` context manager:
 --8<-- "guides/getting-started/es-tutorial/ch19/domain.py:migrate_legacy_accounts"
 ```
 
-All commands within the `processing_priority(Priority.BULK)` context
-are routed to the backfill stream. Production traffic continues flowing
-through the primary stream at full speed.
+Every event raised by a command within the `processing_priority(Priority.BULK)`
+context carries the `BULK` priority, and the outbox publishes it to the
+backfill stream. The server reads production messages from the primary stream
+first.
 
 ## Nested Priorities
 
@@ -82,19 +113,69 @@ You can also set priority on individual commands:
 
 ## Monitoring the Migration
 
-Track backfill progress with the CLI:
+Save the Full Source below as `fidelis.py` and run it. It opens an account,
+makes one production deposit and three migration deposits:
+
+```shell
+$ python fidelis.py
+[NORMAL] Account opened: 6ac53a94-8297-4338-bbd8-ccebff4239be
+[NORMAL] Deposit of $1,000.00 made
+[BULK] Deposit of $100.00 made
+[BULK] Deposit of $200.00 made
+[BULK] Deposit of $150.00 made
+
+Final balance: $6450.00
+
+All checks passed!
+```
+
+Start the server with `protean server --domain=fidelis`. The
+`NotificationHandler` prints each deposit it receives:
+
+```
+  [NOTIFY] Deposit of $1000.00 (paycheck)
+  [NOTIFY] Deposit of $100.00 (migration-batch-001)
+  [NOTIFY] Deposit of $200.00 (migration-batch-002)
+  [NOTIFY] Deposit of $150.00 (migration-batch-003)
+```
+
+`protean subscriptions status` reports the primary streams:
 
 ```shell
 $ protean subscriptions status --domain=fidelis
- Handler                     Type    Stream                Lag     Pending  DLQ  Status
- AccountCommandHandler       stream  fidelis::account:cmd      0        0    -  ok
- AccountCommandHandler       stream  fidelis::...:backfill   450K       10    -  ok
- AccountSummaryProjector     stream  fidelis::account          0        0    -  ok
- AccountSummaryProjector     stream  fidelis::...:backfill   450K        0    -  ok
+                                              Subscriptions: fidelis
+┏━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━┓
+┃ Handler               ┃ Type   ┃ Stream                   ┃ Lag ┃ Lag (s) ┃ Pending ┃ DLQ ┃ Consumers ┃ Status ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━┩
+│ NotificationHandler   │ stream │ fidelis::account         │   0 │       - │       0 │   - │         1 │ ok     │
+│ AccountCommandHandler │ stream │ fidelis::account:command │   0 │       - │       0 │   - │         1 │ ok     │
+│ OutboxProcessor       │ outbox │ default → default        │   0 │       - │       0 │   - │         - │ ok     │
+└───────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴────────┘
+
+3 subscription(s), 3 ok
 ```
 
-The backfill lag decreases over hours as the server processes migration
-events during quiet periods.
+Track the backfill stream with Redis. The `lag` field counts the migration
+events the handler has not yet received:
+
+```shell
+$ docker exec fidelis-redis redis-cli XINFO GROUPS fidelis::account:backfill
+name
+fidelis.NotificationHandler
+consumers
+1
+pending
+0
+last-delivered-id
+1797911281857-0
+entries-read
+3
+lag
+0
+```
+
+During a real migration the backfill lag falls over hours, as the server
+processes migration events whenever the primary stream is empty.
 
 ## How the Engine Processes
 
@@ -125,7 +206,7 @@ In Part V, we learn to operate the complete system.
 
 ## Full Source
 
-??? example "ch19.py, 278 lines"
+??? example "fidelis.py after chapter 19"
 
     ```python
     --8<-- "guides/getting-started/es-tutorial/ch19/domain.py:full"

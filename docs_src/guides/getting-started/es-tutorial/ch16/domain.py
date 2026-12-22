@@ -221,18 +221,16 @@ def trace(
 # --8<-- [start:usage]
 if __name__ == "__main__":
     with domain.domain_context():
-        # Open an account with an explicit correlation_id for tracing
         account_id = domain.process(
             OpenAccount(
                 account_number="ACC-001",
                 holder_name="Alice Johnson",
                 opening_deposit=5000.00,
-            ),
-            correlation_id="audit-trail-dep-9921",
+            )
         )
         print(f"Account opened: {account_id}")
 
-        # Make a large deposit using the same correlation_id
+        # The deposit carries the correlation ID the auditor traces
         make_large_deposit(account_id)
         print("Deposit of $15,000.00 made")
 
@@ -253,7 +251,7 @@ if __name__ == "__main__":
 
             print_children(tree)
 
-            # Walk up and down from the opening command
+            # Walk up and down from the deposit command
             chain, effects, _ = trace(tree.message_id)
             print(f"\nChain to root: {[m.metadata.headers.type for m in chain]}")
             print(f"Effects: {[m.metadata.headers.type for m in effects]}")

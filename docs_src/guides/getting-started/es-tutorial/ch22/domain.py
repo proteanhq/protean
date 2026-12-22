@@ -558,31 +558,6 @@ domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
 
 
-# --8<-- [start:production_config]
-PRODUCTION_DOMAIN_TOML = """\
-# domain.toml — Fidelis production configuration
-# Place this file alongside your domain module.
-
-[event_store]
-provider = "message_db"
-database_uri = "postgresql://message_store@localhost:5433/message_store"
-
-[broker]
-provider = "redis"
-redis_url = "redis://localhost:6379/0"
-
-[databases.default]
-provider = "postgresql"
-database_uri = "postgresql://postgres:postgres@localhost:5432/fidelis"
-
-[server]
-workers = 4
-
-[server.priority_lanes]
-enabled = true
-threshold = 0
-"""
-# --8<-- [end:production_config]
 if __name__ == "__main__":
     with domain.domain_context():
         # Open two accounts
