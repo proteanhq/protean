@@ -4596,10 +4596,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#application-services-ddd" class="md-nav__link">
+  <a href="#application-services-ddd-cqrs-es" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Application Services DDD
+        Application Services DDD CQRS ES
       
     </span>
   </a>
@@ -4809,11 +4809,11 @@
 
 <h1 id="change-state">Change State</h1>
 <p><span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></p>
-<p>Protean provides two paths for changing state: directly through Application Services (in the DDD approach) or through Commands and Command Handlers (in CQRS and Event Sourcing). Both paths ultimately load an aggregate, invoke domain methods, and persist the result.</p>
+<p>Protean provides two ways to change state: directly through Application Services, or through Commands and Command Handlers. A domain can use both. Each way loads an aggregate, invokes domain methods, and persists the result.</p>
 <h2 id="process-requests">Process Requests</h2>
 <p>The request processing pipeline receives requests to change state, whether from API endpoints, CLI commands, or background jobs.</p>
-<h3 id="application-services-ddd">Application Services <span class="pathway-tag pathway-tag-ddd">DDD</span></h3>
-<p>Application services coordinate use cases by orchestrating aggregates and domain services. They receive requests from outside the domain and call the domain model to carry them out. Use these when following the <strong>DDD</strong> pathway.</p>
+<h3 id="application-services-ddd-cqrs-es">Application Services <span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></h3>
+<p>Application services coordinate use cases by orchestrating aggregates and domain services. They receive requests from outside the domain and call the domain model to carry them out. The <strong>DDD</strong> pathway uses them for every request, and the other pathways can use them beside commands.</p>
 <p><a href="application-services/">Learn more about application services →</a></p>
 <h3 id="commands-cqrs-es">Commands <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span></h3>
 <p>Commands are immutable data transfer objects expressing an intent to change state. They carry the data needed for a specific operation without containing any logic. Use these when following the <strong>CQRS</strong> or <strong>Event Sourcing</strong> pathway.</p>

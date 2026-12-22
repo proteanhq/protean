@@ -1043,10 +1043,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#when-to-evolve-to-cqrs" class="md-nav__link">
+  <a href="#when-to-add-commands-or-projections" class="md-nav__link">
     <span class="md-ellipsis">
       
-        When to Evolve to CQRS
+        When to add commands or projections
       
     </span>
   </a>
@@ -4852,10 +4852,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#when-to-evolve-to-cqrs" class="md-nav__link">
+  <a href="#when-to-add-commands-or-projections" class="md-nav__link">
     <span class="md-ellipsis">
       
-        When to Evolve to CQRS
+        When to add commands or projections
       
     </span>
   </a>
@@ -4942,7 +4942,7 @@ with an aggregate, then commands and handlers, in the order the
 <a href="../cqrs/">CQRS path</a> covers commands and handlers.</p>
 </div>
 <h2 id="overview">Overview</h2>
-<p>In the pure DDD approach, you model your domain with aggregates, entities,
+<p>On the DDD path, you model your domain with aggregates, entities,
 and value objects, then use <strong>application services</strong> to orchestrate use cases.
 Repositories handle persistence, and domain events propagate side effects
 to event handlers.</p>
@@ -5193,16 +5193,20 @@ state:</p>
 </tr>
 </tbody>
 </table>
-<h2 id="when-to-evolve-to-cqrs">When to Evolve to CQRS</h2>
-<p>Consider moving to <a href="../cqrs/">CQRS</a> when:</p>
+<h2 id="when-to-add-commands-or-projections">When to add commands or projections</h2>
+<p>Add <a href="../cqrs/">commands and command handlers</a> when:</p>
 <ul>
-<li>Your read and write models have diverging requirements</li>
-<li>You need read-optimized views (projections) independent of your aggregates</li>
-<li>You want explicit, auditable commands representing user intent</li>
+<li>You want explicit, auditable commands that record user intent</li>
 <li>You need asynchronous command processing</li>
-<li>Your application would benefit from separating the write path from the
-  read path</li>
 </ul>
+<p>Add <a href="../../consume-state/projections/">projections</a> when your read and write
+models have diverging requirements, or when a query needs a view that the
+aggregate does not provide.</p>
+<p>The application services you already have keep working beside command
+handlers and projections. An aggregate on this path can also be
+<a href="../event-sourcing/">event-sourced</a>: an application service loads and saves
+it with the repository's <code>get()</code> and <code>add()</code>, as for any other aggregate.
+Queries other than by identifier then need a projection.</p>
 <p>See the <a href="../../../concepts/architecture/architecture-decision/">Architecture Decision</a>
 guide for a systematic decision framework.</p>
 

@@ -2,7 +2,7 @@
 
 Application services coordinate use-cases. They take requests from the external world (API controllers, CLI commands, background jobs) and pass the work to the domain model. An application service receives a request, orchestrates the necessary [aggregates](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/index.md) and [domain services](https://docs.proteanhq.com/dev/concepts/building-blocks/domain-services/index.md), and returns a result.
 
-Application services are the entry point for the DDD architectural style. In a pure DDD application (before introducing CQRS), application services are how external callers trigger domain operations.
+Application services are one of two ways for external callers to trigger domain operations. The other is a [command](https://docs.proteanhq.com/dev/concepts/building-blocks/commands/index.md) processed by a [command handler](https://docs.proteanhq.com/dev/concepts/building-blocks/command-handlers/index.md). A domain can use both.
 
 ## Facts
 
@@ -30,9 +30,9 @@ The typical flow inside an application service method is: load the aggregate thr
 
 Service and method names should reflect what the business operation achieves (`place_order`, `register_customer`, `cancel_subscription`) not the technical mechanism. This keeps the application layer aligned with the ubiquitous language.
 
-### Application services are replaced by Command Handlers in CQRS.
+### Application services and command handlers can run side by side.
 
-When you evolve to a CQRS architecture, the role of application services is taken over by [commands](https://docs.proteanhq.com/dev/concepts/building-blocks/commands/index.md) and [command handlers](https://docs.proteanhq.com/dev/concepts/building-blocks/command-handlers/index.md). The command handler receives a command DTO, performs the same orchestration an application service would, and can additionally be invoked asynchronously. Application services remain the right choice for simpler DDD architectures that do not need the command/query separation.
+A [command handler](https://docs.proteanhq.com/dev/concepts/building-blocks/command-handlers/index.md) receives a [command](https://docs.proteanhq.com/dev/concepts/building-blocks/commands/index.md) DTO and performs the same orchestration an application service would. It can also be invoked asynchronously. A domain can send some requests through commands and call application services for others, and both work with state-stored and event-sourced aggregates.
 
 ## Best Practices
 

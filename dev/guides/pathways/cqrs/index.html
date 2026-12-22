@@ -988,17 +988,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#what-cqrs-adds-to-ddd" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        What CQRS Adds to DDD
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#elements-youll-use" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1082,10 +1071,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#when-to-evolve-to-event-sourcing" class="md-nav__link">
+  <a href="#when-to-event-source-an-aggregate" class="md-nav__link">
     <span class="md-ellipsis">
       
-        When to Evolve to Event Sourcing
+        When to event-source an aggregate
       
     </span>
   </a>
@@ -4780,17 +4769,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#what-cqrs-adds-to-ddd" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        What CQRS Adds to DDD
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#elements-youll-use" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4874,10 +4852,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#when-to-evolve-to-event-sourcing" class="md-nav__link">
+  <a href="#when-to-event-source-an-aggregate" class="md-nav__link">
     <span class="md-ellipsis">
       
-        When to Evolve to Event Sourcing
+        When to event-source an aggregate
       
     </span>
   </a>
@@ -4955,9 +4933,9 @@
 
 <h1 id="cqrs-with-protean">CQRS with Protean</h1>
 <div class="admonition info">
-<p class="admonition-title">Builds on the domain model</p>
+<p class="admonition-title">Uses the shared domain model</p>
 <p>This path adds commands, command handlers and projections to the
-aggregates, entities and value objects of the <a href="../ddd/">DDD path</a>. The
+aggregates, entities and value objects that every path shares. The
 <a href="../../getting-started/quickstart/">quickstart</a> and the
 <a href="../../getting-started/tutorial/">tutorial</a> follow this path: they
 start with an aggregate, then add commands and handlers.</p>
@@ -4968,10 +4946,11 @@ into a <strong>write side</strong> and a <strong>read side</strong>. On the writ
 Commands capture user intent and Command Handlers orchestrate aggregate
 changes. On the read side, Projections provide query-optimized views built
 from domain events.</p>
-<p>This replaces Application Services with a more structured pattern: instead
-of calling methods directly, the API layer submits Commands via
-<code>domain.process()</code>, and Command Handlers execute the business logic. Events
-flow to Projectors that maintain read models optimized for each query need.</p>
+<p>The API layer submits Commands via <code>domain.process()</code>, and Command Handlers
+execute the business logic. Events flow to Projectors that maintain read
+models optimized for each query need. <a href="../../change-state/application-services/">Application
+Services</a> can run beside the command
+handlers in the same domain, for a use case that you want to call directly.</p>
 <h2 id="request-flow">Request Flow</h2>
 <p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/25305bb34aed3695-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/25305bb34aed3695-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
 
@@ -4985,39 +4964,10 @@ flow to Projectors that maintain read models optimized for each query need.</p>
 <li>Events flow to <strong>Event Handlers</strong> for side effects and to <strong>Projectors</strong>
    that update read-optimized <strong>Projections</strong></li>
 </ol>
-<h2 id="what-cqrs-adds-to-ddd">What CQRS Adds to DDD</h2>
-<table>
-<thead>
-<tr>
-<th>DDD Element</th>
-<th>CQRS Replacement/Addition</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Application Services</td>
-<td><strong>Commands</strong> + <strong>Command Handlers</strong> replace direct method calls</td>
-</tr>
-<tr>
-<td>—</td>
-<td><strong>Projections</strong> provide dedicated read models</td>
-</tr>
-<tr>
-<td>—</td>
-<td><strong>Projectors</strong> build projections from events</td>
-</tr>
-<tr>
-<td>Events + Event Handlers</td>
-<td>Same as DDD, but now also feed projectors</td>
-</tr>
-<tr>
-<td>Repositories</td>
-<td>Same as DDD</td>
-</tr>
-</tbody>
-</table>
 <h2 id="elements-youll-use">Elements You'll Use</h2>
-<p>Everything from the <a href="../ddd/">DDD pathway</a>, <strong>plus</strong>:</p>
+<p>Every element of the <a href="../ddd/">DDD pathway</a> works on this path the same way,
+application services included. On this path, events also feed projectors.
+This path adds:</p>
 <table>
 <thead>
 <tr>
@@ -5039,12 +4989,16 @@ flow to Projectors that maintain read models optimized for each query need.</p>
 <td>Read-optimized views stored in database or cache</td>
 </tr>
 <tr>
+<td><a href="../../consume-state/projections/">Projectors</a></td>
+<td>Build projections from events</td>
+</tr>
+<tr>
 <td><a href="../../consume-state/query-handlers/">Query Handlers</a></td>
 <td>Process named read intents and return projection data</td>
 </tr>
 <tr>
-<td><a href="../../consume-state/subscribers/">Subscribers</a></td>
-<td>Consume messages from external message brokers</td>
+<td><a href="../../consume-state/process-managers/">Process Managers</a></td>
+<td>Coordinate multi-step processes across aggregates</td>
 </tr>
 <tr>
 <td><a href="../../../concepts/async-processing/">Server</a></td>
@@ -5083,7 +5037,7 @@ Otherwise, start from the beginning:</p>
 </tbody>
 </table>
 <h3 id="add-the-command-side">Add the command side</h3>
-<p>With the domain model in place, replace direct method calls with explicit
+<p>With the domain model in place, send requests to the aggregates as explicit
 commands that capture user intent:</p>
 <table>
 <thead>
@@ -5175,8 +5129,8 @@ infrastructure:</p>
 </tbody>
 </table>
 <h2 id="relevant-patterns">Relevant Patterns</h2>
-<p>These patterns complement the CQRS approach. The first group applies to any
-DDD project; the second group addresses concerns specific to CQRS:</p>
+<p>These patterns complement the CQRS approach. The first group applies on
+every path. The second group addresses concerns specific to CQRS:</p>
 <table>
 <thead>
 <tr>
@@ -5235,9 +5189,9 @@ DDD project; the second group addresses concerns specific to CQRS:</p>
 </tr>
 </tbody>
 </table>
-<h2 id="when-to-evolve-to-event-sourcing">When to Evolve to Event Sourcing</h2>
-<p>Consider moving to <a href="../event-sourcing/">Event Sourcing</a> when an aggregate
-meets <strong>two or more</strong> of these criteria:</p>
+<h2 id="when-to-event-source-an-aggregate">When to event-source an aggregate</h2>
+<p>Consider <a href="../event-sourcing/">event-sourcing</a> an aggregate when it meets
+<strong>two or more</strong> of these criteria:</p>
 <ul>
 <li><strong>Strong auditability required</strong>: Regulatory compliance or financial
   transactions requiring complete traceability</li>
@@ -5250,9 +5204,10 @@ meets <strong>two or more</strong> of these criteria:</p>
 </ul>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>You don't have to move your entire domain to Event Sourcing. Protean
-supports mixing CQRS and Event Sourcing <strong>at the aggregate level</strong>
-within the same domain. See the
+<p>Each aggregate chooses its own storage. In one domain, some aggregates
+can store their current state while others are event-sourced. Commands,
+command handlers and projections are written the same way for both kinds
+of aggregate. See the
 <a href="../../../concepts/architecture/architecture-decision/">Architecture Decision</a>
 guide for the full decision framework.</p>
 </div>

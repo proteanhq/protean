@@ -35,7 +35,7 @@ Each chapter builds on the previous one. The code you write in Chapter 1 grows t
 
 Which pathway does this tutorial follow?
 
-This tutorial covers **DDD foundations** (Chapters 1–4) that apply regardless of your chosen architecture, then introduces **CQRS patterns** (Chapters 5–7) with Commands, Command Handlers, and Projections. The domain modeling chapters (1–4) still apply directly if you use the pure **DDD** approach with Application Services instead. For that reading order, see the [DDD Pathway](https://docs.proteanhq.com/dev/guides/pathways/ddd/index.md).
+Chapters 1–4 build the **domain model**, which every pathway shares. Chapters 5–7 add **commands and command handlers, events and event handlers, and projections**, which the [CQRS Pathway](https://docs.proteanhq.com/dev/guides/pathways/cqrs/index.md) covers. The events and event handlers in Chapter 6 apply on every pathway. To call the aggregates from Application Services instead, read Chapters 1–4 and then follow the [DDD Pathway](https://docs.proteanhq.com/dev/guides/pathways/ddd/index.md).
 
 ## Prerequisites
 

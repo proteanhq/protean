@@ -168,9 +168,9 @@ Store events as the source of truth instead of snapshots. The **[Event Sourcing 
 - **[Patterns](https://docs.proteanhq.com/dev/patterns/index.md)**: Aggregate sizing, idempotent handlers, validation layering
 - **[CLI Reference](https://docs.proteanhq.com/dev/reference/cli/index.md)**: All command-line tools
 
-### Application Services (The DDD Alternative)
+### Application Services
 
-This tutorial used **Commands and Command Handlers** (the CQRS approach). In the **pure DDD** approach, **Application Services** fill the same role. They receive requests directly and coordinate the domain logic, without the explicit command objects. To build with application services in place of commands, read [Application Services](https://docs.proteanhq.com/dev/guides/change-state/application-services/index.md) and then the [DDD Pathway](https://docs.proteanhq.com/dev/guides/pathways/ddd/index.md).
+This tutorial used **Commands and Command Handlers** to reach the aggregates. **Application Services** are another way. They receive requests directly and coordinate the domain logic, without explicit command objects, and a domain can use both. To build with application services, read [Application Services](https://docs.proteanhq.com/dev/guides/change-state/application-services/index.md) and then the [DDD Pathway](https://docs.proteanhq.com/dev/guides/pathways/ddd/index.md).
 
 ______________________________________________________________________
 

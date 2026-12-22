@@ -1022,15 +1022,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#ddd-to-cqrs" class="md-nav__link">
+  <a href="#add-commands-to-a-domain-that-uses-application-services" class="md-nav__link">
     <span class="md-ellipsis">
       
-        DDD to CQRS
+        Add commands to a domain that uses application services
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="DDD to CQRS">
+    <nav class="md-nav" aria-label="Add commands to a domain that uses application services">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1094,15 +1094,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#cqrs-to-event-sourcing" class="md-nav__link">
+  <a href="#event-source-an-aggregate" class="md-nav__link">
     <span class="md-ellipsis">
       
-        CQRS to Event Sourcing
+        Event-source an aggregate
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="CQRS to Event Sourcing">
+    <nav class="md-nav" aria-label="Event-source an aggregate">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -4797,15 +4797,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#ddd-to-cqrs" class="md-nav__link">
+  <a href="#add-commands-to-a-domain-that-uses-application-services" class="md-nav__link">
     <span class="md-ellipsis">
       
-        DDD to CQRS
+        Add commands to a domain that uses application services
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="DDD to CQRS">
+    <nav class="md-nav" aria-label="Add commands to a domain that uses application services">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -4869,15 +4869,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#cqrs-to-event-sourcing" class="md-nav__link">
+  <a href="#event-source-an-aggregate" class="md-nav__link">
     <span class="md-ellipsis">
       
-        CQRS to Event Sourcing
+        Event-source an aggregate
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="CQRS to Event Sourcing">
+    <nav class="md-nav" aria-label="Event-source an aggregate">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -5032,18 +5032,17 @@
 
 
 <h1 id="migrating-between-architectures">Migrating Between Architectures</h1>
-<p>Protean is designed so you can start simple and evolve your architecture
-incrementally. This guide shows the concrete code transformations for each
-migration step: <strong>DDD to CQRS</strong> and <strong>CQRS to Event Sourcing</strong>.</p>
-<p>Each migration is additive. You add new capabilities to the code that already
-works, without rewriting from scratch.</p>
+<p>You can <strong>add commands to a domain that uses application services</strong>, and you
+can <strong>event-source an aggregate that stores its current state</strong>, one aggregate
+at a time.</p>
+<p>Each change keeps the rest of the domain working. Adding commands adds code.
+Event-sourcing an aggregate rewrites its methods and its repository.</p>
 <hr />
-<h2 id="ddd-to-cqrs">DDD to CQRS</h2>
-<p>The main change is to replace direct application service calls with explicit
-commands routed through <code>domain.process()</code>. You also add read-optimized
-projections.</p>
+<h2 id="add-commands-to-a-domain-that-uses-application-services">Add commands to a domain that uses application services</h2>
+<p>The main change is to send a state change as a command through
+<code>domain.process()</code>. You also add read-optimized projections.</p>
 <h3 id="step-1-extract-commands-from-application-service-methods">Step 1: Extract commands from application service methods</h3>
-<p><strong>Before (DDD):</strong> Application services receive raw data and orchestrate
+<p><strong>Before (application service):</strong> Application services receive raw data and orchestrate
 directly.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastAPI</span>
 
@@ -5085,7 +5084,7 @@ directly.</p>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">order</span>
 </code></pre></div>
-<p><strong>After (CQRS):</strong> Define an explicit command and move the logic to a command
+<p><strong>After (command and handler):</strong> Define an explicit command and move the logic to a command
 handler.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># 1. Define the command</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
@@ -5131,9 +5130,12 @@ handler.</p>
 </code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Command handlers do not return values. If you need a synchronous
-response (e.g. the created ID), keep an application service for that
-specific endpoint and use command handlers for async flows.</p>
+<p>When the command is handled synchronously (<code>asynchronous=False</code>, or
+<code>command_processing = "sync"</code> in the domain config), <code>process()</code> returns
+the command handler's return value, so an endpoint can return the created
+ID. When the engine handles the command later, the return value does not
+reach the caller. See <a href="../../change-state/command-handlers/">Command
+Handlers</a> for both modes.</p>
 </div>
 <h3 id="step-3-add-events-for-side-effects">Step 3: Add events for side effects</h3>
 <p>Move cross-aggregate coordination from service methods to domain events.
@@ -5203,11 +5205,11 @@ The command handler in Step 1 calls <code>order.place()</code>, which raises
 <li>[ ] Update endpoints to use <code>domain.process()</code></li>
 <li>[ ] Move cross-aggregate side effects to event handlers</li>
 <li>[ ] Add projections for read-heavy queries</li>
-<li>[ ] Remove application services that are now redundant</li>
+<li>[ ] Remove application service methods that no endpoint calls any more</li>
 <li>[ ] Run tests at each step to verify behavior is preserved</li>
 </ul>
 <hr />
-<h2 id="cqrs-to-event-sourcing">CQRS to Event Sourcing</h2>
+<h2 id="event-source-an-aggregate">Event-source an aggregate</h2>
 <p>The core shift: instead of persisting aggregate state directly, persist the
 events that produce that state. The aggregate reconstructs itself by
 replaying events.</p>
@@ -5298,9 +5300,9 @@ events.</p>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://message_store@localhost:5433/message_store"</span>
 </code></pre></div>
 <h3 id="step-5-mix-patterns-per-aggregate">Step 5: Mix patterns per aggregate</h3>
-<p>You don't have to migrate everything at once. Protean supports mixing CQRS and
-Event Sourcing within the same domain. Each aggregate chooses its own
-persistence strategy.</p>
+<p>You don't have to migrate everything at once. In one domain, some aggregates
+can store their current state while others are event-sourced. Each aggregate
+chooses how it stores its state.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># This aggregate uses event sourcing (full audit trail needed)</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span> <span class="o">...</span>
 
@@ -5325,16 +5327,16 @@ guide for criteria on which aggregates benefit from event sourcing.</p>
 <hr />
 <h2 id="general-advice">General advice</h2>
 <p><strong>Migrate one aggregate at a time.</strong> Don't try to move your entire domain in
-one step. Pick the aggregate that benefits most from the next architecture
-level and migrate it. The rest can follow later, or stay where they are.</p>
+one step. Pick the aggregate that benefits most from the change and migrate
+it. The rest can follow later, or stay where they are.</p>
 <p><strong>Keep tests green at every step.</strong> Each transformation above is small enough
 to verify independently. Run your tests after each step, not just at the
 end.</p>
 <p><strong>The tutorials build complete applications.</strong> If you want to see each
-architecture in a complete application context:</p>
+approach in a complete application context:</p>
 <ul>
 <li><a href="../../getting-started/tutorial/">CQRS Tutorial</a>: 22 chapters
-  building a bookshelf app from DDD through CQRS</li>
+  building a bookshelf app with commands, command handlers and projections</li>
 <li><a href="../../getting-started/es-tutorial/">Event Sourcing Tutorial</a>: 22
   chapters building a banking app with full event sourcing</li>
 </ul>

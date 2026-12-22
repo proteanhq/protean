@@ -1,6 +1,6 @@
 # Application Services
 
-DDD
+DDD CQRS ES
 
 Application services connect the external API layer to the domain model. They orchestrate business logic and use cases without exposing the underlying domain complexity. They encapsulate and coordinate operations, making them reusable and easier to manage, ensuring that all interactions with the domain are consistent and controlled.
 

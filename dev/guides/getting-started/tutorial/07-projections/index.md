@@ -4,7 +4,7 @@ We create a `BookCatalog` projection, a read-optimized view that stays in sync w
 
 CQRS Concept
 
-Projections are a **CQRS-specific** pattern. They separate your read model from your write model. In the pure DDD approach, you query aggregates directly through repositories. Projections become valuable when your read and write needs diverge.
+Projections are a **CQRS** pattern. They separate your read model from your write model. Without projections, you query aggregates directly through repositories. Projections become valuable when your read and write needs diverge.
 
 ## Why Projections?
 

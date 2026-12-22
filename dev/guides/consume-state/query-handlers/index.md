@@ -1,6 +1,6 @@
 # Query Handlers
 
-CQRS
+CQRS ES
 
 Queries carry read intent, and query handlers process them. They receive a query, access the right projection through a ReadView, and return the result. Query handlers do on the read side what command handlers do on the write side, and they complete the CQRS pipeline.
 

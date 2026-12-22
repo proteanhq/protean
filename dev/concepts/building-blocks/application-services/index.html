@@ -2100,10 +2100,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#application-services-are-replaced-by-command-handlers-in-cqrs" class="md-nav__link">
+  <a href="#application-services-and-command-handlers-can-run-side-by-side" class="md-nav__link">
     <span class="md-ellipsis">
       
-        CQRS Transition
+        Beside Command Handlers
       
     </span>
   </a>
@@ -3558,10 +3558,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#application-services-are-replaced-by-command-handlers-in-cqrs" class="md-nav__link">
+  <a href="#application-services-and-command-handlers-can-run-side-by-side" class="md-nav__link">
     <span class="md-ellipsis">
       
-        CQRS Transition
+        Beside Command Handlers
       
     </span>
   </a>
@@ -3710,9 +3710,9 @@ domain model. An application service receives a request, orchestrates the
 necessary <a href="../aggregates/">aggregates</a> and
 <a href="../domain-services/">domain services</a>, and
 returns a result.</p>
-<p>Application services are the entry point for the DDD architectural style.
-In a pure DDD application (before introducing CQRS), application services
-are how external callers trigger domain operations.</p>
+<p>Application services are one of two ways for external callers to trigger
+domain operations. The other is a <a href="../commands/">command</a> processed by a
+<a href="../command-handlers/">command handler</a>. A domain can use both.</p>
 <h2 id="facts">Facts</h2>
 <h3 id="application-services-are-always-associated-with-an-aggregate">Application services are always associated with an aggregate.</h3>
 <p>Every application service declares the aggregate it operates on. This
@@ -3743,14 +3743,12 @@ the result. The application service coordinates; the domain model acts.</p>
 (<code>place_order</code>, <code>register_customer</code>, <code>cancel_subscription</code>) not the technical
 mechanism. This keeps the application layer aligned with the ubiquitous
 language.</p>
-<h3 id="application-services-are-replaced-by-command-handlers-in-cqrs">Application services are replaced by Command Handlers in CQRS.</h3>
-<p>When you evolve to a CQRS architecture, the role of application services is
-taken over by <a href="../commands/">commands</a> and
-<a href="../command-handlers/">command handlers</a>. The command handler receives a
-command DTO, performs the same orchestration an application service would, and
-can additionally be invoked asynchronously. Application services remain the
-right choice for simpler DDD architectures that do not need the command/query
-separation.</p>
+<h3 id="application-services-and-command-handlers-can-run-side-by-side">Application services and command handlers can run side by side.</h3>
+<p>A <a href="../command-handlers/">command handler</a> receives a
+<a href="../commands/">command</a> DTO and performs the same orchestration an
+application service would. It can also be invoked asynchronously. A domain can
+send some requests through commands and call application services for others,
+and both work with state-stored and event-sourced aggregates.</p>
 <h2 id="best-practices">Best Practices</h2>
 <h3 id="keep-application-services-thin">Keep application services thin.</h3>
 <p>If an application service method grows beyond loading, calling, and

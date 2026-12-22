@@ -1,8 +1,8 @@
 # Event Sourcing with Protean
 
-Builds on CQRS
+Uses projections for reads
 
-Event Sourcing extends the [CQRS pathway](https://docs.proteanhq.com/dev/guides/pathways/cqrs/index.md) with event replay, temporal queries, and full audit trails. If you haven't read the CQRS pathway yet, start there, because Event Sourcing builds on those concepts.
+Event Sourcing changes how an aggregate stores its state. An event-sourced aggregate loads only by its identifier, so queries that filter or list aggregates go through a projection, which the [CQRS pathway](https://docs.proteanhq.com/dev/guides/pathways/cqrs/index.md) covers. Requests reach the aggregate through commands or application services, as on the other paths.
 
 Hands-On Tutorial
 
@@ -24,31 +24,31 @@ In Protean, you enable Event Sourcing on a per-aggregate basis by marking it wit
 1. The repository **appends** the new events to the Event Store
 1. Events flow to **Projectors** that update read-optimized **Projections**
 
-## What Event Sourcing Adds to CQRS
+## What changes for an event-sourced aggregate
 
-| CQRS Element                      | Event Sourcing Change                                                                              |
-| --------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `class X(Aggregate):`             | Add `event_sourced=True` class keyword                                                             |
-| Aggregate methods                 | Use `@apply` decorator for event application                                                       |
-| `class X(Repository, part_of=Y):` | Replace with a subclass of `EventSourcedRepository`, with `part_of=<Aggregate>` as a class keyword |
-| Persistence Store                 | Replace with **Event Store** (e.g., Message DB)                                                    |
-| Everything else                   | Commands, Command Handlers, Projections, Projectors, unchanged                                     |
+| Element                                                         | Change for an event-sourced aggregate                                                                          |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `class X(Aggregate):`                                           | Add `event_sourced=True` class keyword                                                                         |
+| Aggregate methods                                               | Use `@apply` decorator for event application                                                                   |
+| `class X(Repository, part_of=Y):`                               | Replace with a subclass of `EventSourcedRepository`, with `part_of=<Aggregate>` as a class keyword             |
+| Persistence Store                                               | Replace with **Event Store** (e.g., Message DB)                                                                |
+| Application Services, Command Handlers, Projections, Projectors | Keep their code when they load the aggregate by identifier and change its state only through aggregate methods |
 
 ## Elements You'll Use
 
-Everything from the [CQRS pathway](https://docs.proteanhq.com/dev/guides/pathways/cqrs/index.md), **with these changes**:
+Every element of the [CQRS pathway](https://docs.proteanhq.com/dev/guides/pathways/cqrs/index.md) works with an event-sourced aggregate. These elements are specific to event sourcing:
 
-| Element                                                                                      | Purpose                                                                                                               |
-| -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Event Sourced Aggregates                                                                     | Aggregates with `event_sourced=True` that derive state from events                                                    |
-| `@apply` decorator                                                                           | Methods that define how each event type mutates aggregate state, called automatically by `raise_()` and during replay |
-| Event Sourced Repository                                                                     | Persists events and reconstructs aggregates from event streams                                                        |
-| Fact Events                                                                                  | Auto-generated snapshot events capturing full aggregate state                                                         |
-| [Event Store adapter](https://docs.proteanhq.com/dev/reference/adapters/eventstore/index.md) | Infrastructure for storing and retrieving events (e.g., Message DB)                                                   |
+| Element                  | Purpose                                                                                                               |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| Event Sourced Aggregates | Aggregates with `event_sourced=True` that derive state from events                                                    |
+| `@apply` decorator       | Methods that define how each event type mutates aggregate state, called automatically by `raise_()` and during replay |
+| Event Sourced Repository | Persists events and reconstructs aggregates from event streams                                                        |
+
+An event-sourced aggregate stores its events through an [Event Store adapter](https://docs.proteanhq.com/dev/reference/adapters/eventstore/index.md), such as Message DB. The event store also carries commands and events on every path, and fact events, which capture the full aggregate state after each change, are available on state-stored aggregates too.
 
 ## Guided Reading Order
 
-If you've already worked through the CQRS pathway, pick up from step 1 below. These guides cover the Event Sourcing-specific concepts:
+Read steps 1 to 3 of the [CQRS pathway](https://docs.proteanhq.com/dev/guides/pathways/cqrs/index.md), which cover the domain model, first if you have not. Steps 4 and 5 there cover commands and command handlers, if requests reach your aggregates that way. Then read these guides:
 
 ### Understand the foundations
 
@@ -84,7 +84,7 @@ To manage cross-aggregate workflows, evolve event schemas over time, and verify 
 | Step | Guide                                                                                                        | What You'll Learn                                 |
 | ---- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
 | 9    | [Process Managers](https://docs.proteanhq.com/dev/guides/consume-state/process-managers/index.md)            | Coordinate multi-step processes across aggregates |
-| 10   | [Architecture Decision](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/index.md) | When to use ES vs. CQRS per aggregate             |
+| 10   | [Architecture Decision](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/index.md) | When to event-source an aggregate                 |
 | 11   | [Event Upcasting](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md)              | Transform old event schemas during replay         |
 | 12   | [Testing](https://docs.proteanhq.com/dev/guides/testing/index.md)                                            | Test event-sourced aggregates and projections     |
 
@@ -156,7 +156,7 @@ When `fact_events=True` is set on an aggregate, Protean auto-generates a snapsho
 
 ### Mixing Patterns Per Aggregate
 
-Protean allows mixing CQRS and Event Sourcing **at the aggregate level** within the same domain. Some aggregates can use standard repositories while others use event sourcing. The decision is explicit and per-aggregate:
+Each aggregate in a domain chooses its own storage. Some aggregates can use standard repositories while others use event sourcing. The decision is explicit and per-aggregate:
 
 ```
 from protean import Aggregate, Domain

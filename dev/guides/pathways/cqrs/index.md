@@ -1,14 +1,14 @@
 # CQRS with Protean
 
-Builds on the domain model
+Uses the shared domain model
 
-This path adds commands, command handlers and projections to the aggregates, entities and value objects of the [DDD path](https://docs.proteanhq.com/dev/guides/pathways/ddd/index.md). The [quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md) and the [tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md) follow this path: they start with an aggregate, then add commands and handlers.
+This path adds commands, command handlers and projections to the aggregates, entities and value objects that every path shares. The [quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md) and the [tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md) follow this path: they start with an aggregate, then add commands and handlers.
 
 ## Overview
 
 CQRS (Command Query Responsibility Segregation) separates your application into a **write side** and a **read side**. On the write side, explicit Commands capture user intent and Command Handlers orchestrate aggregate changes. On the read side, Projections provide query-optimized views built from domain events.
 
-This replaces Application Services with a more structured pattern: instead of calling methods directly, the API layer submits Commands via `domain.process()`, and Command Handlers execute the business logic. Events flow to Projectors that maintain read models optimized for each query need.
+The API layer submits Commands via `domain.process()`, and Command Handlers execute the business logic. Events flow to Projectors that maintain read models optimized for each query need. [Application Services](https://docs.proteanhq.com/dev/guides/change-state/application-services/index.md) can run beside the command handlers in the same domain, for a use case that you want to call directly.
 
 ## Request Flow
 
@@ -20,28 +20,19 @@ This replaces Application Services with a more structured pattern: instead of ca
 1. The handler **persists** the aggregate
 1. Events flow to **Event Handlers** for side effects and to **Projectors** that update read-optimized **Projections**
 
-## What CQRS Adds to DDD
-
-| DDD Element             | CQRS Replacement/Addition                                       |
-| ----------------------- | --------------------------------------------------------------- |
-| Application Services    | **Commands** + **Command Handlers** replace direct method calls |
-| —                       | **Projections** provide dedicated read models                   |
-| —                       | **Projectors** build projections from events                    |
-| Events + Event Handlers | Same as DDD, but now also feed projectors                       |
-| Repositories            | Same as DDD                                                     |
-
 ## Elements You'll Use
 
-Everything from the [DDD pathway](https://docs.proteanhq.com/dev/guides/pathways/ddd/index.md), **plus**:
+Every element of the [DDD pathway](https://docs.proteanhq.com/dev/guides/pathways/ddd/index.md) works on this path the same way, application services included. On this path, events also feed projectors. This path adds:
 
-| Element                                                                                          | Purpose                                               |
-| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
-| [Commands](https://docs.proteanhq.com/dev/guides/change-state/commands/index.md)                 | Immutable DTOs representing intent to change state    |
-| [Command Handlers](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/index.md) | Process commands and orchestrate aggregate changes    |
-| [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md)          | Read-optimized views stored in database or cache      |
-| [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md)    | Process named read intents and return projection data |
-| [Subscribers](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/index.md)          | Consume messages from external message brokers        |
-| [Server](https://docs.proteanhq.com/dev/concepts/async-processing/index.md)                      | Async processing engine for events and commands       |
+| Element                                                                                           | Purpose                                               |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| [Commands](https://docs.proteanhq.com/dev/guides/change-state/commands/index.md)                  | Immutable DTOs representing intent to change state    |
+| [Command Handlers](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/index.md)  | Process commands and orchestrate aggregate changes    |
+| [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md)           | Read-optimized views stored in database or cache      |
+| [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md)            | Build projections from events                         |
+| [Query Handlers](https://docs.proteanhq.com/dev/guides/consume-state/query-handlers/index.md)     | Process named read intents and return projection data |
+| [Process Managers](https://docs.proteanhq.com/dev/guides/consume-state/process-managers/index.md) | Coordinate multi-step processes across aggregates     |
+| [Server](https://docs.proteanhq.com/dev/concepts/async-processing/index.md)                       | Async processing engine for events and commands       |
 
 ## Guided Reading Order
 
@@ -57,7 +48,7 @@ If you've already worked through the DDD pathway, pick up from step 4. Otherwise
 
 ### Add the command side
 
-With the domain model in place, replace direct method calls with explicit commands that capture user intent:
+With the domain model in place, send requests to the aggregates as explicit commands that capture user intent:
 
 | Step | Guide                                                                                                | What You'll Learn                          |
 | ---- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -88,7 +79,7 @@ To manage multi-step workflows, run asynchronous processing, and configure infra
 
 ## Relevant Patterns
 
-These patterns complement the CQRS approach. The first group applies to any DDD project; the second group addresses concerns specific to CQRS:
+These patterns complement the CQRS approach. The first group applies on every path. The second group addresses concerns specific to CQRS:
 
 | Pattern                                                                                                                         | What It Covers                                       |
 | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
@@ -105,9 +96,9 @@ These patterns complement the CQRS approach. The first group applies to any DDD 
 | [Idempotent Event Handlers](https://docs.proteanhq.com/dev/patterns/idempotent-event-handlers/index.md)                         | Handle duplicate events gracefully                   |
 | [Coordinating Long-Running Processes](https://docs.proteanhq.com/dev/patterns/coordinating-long-running-processes/index.md)     | Manage multi-step workflows with process managers    |
 
-## When to Evolve to Event Sourcing
+## When to event-source an aggregate
 
-Consider moving to [Event Sourcing](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md) when an aggregate meets **two or more** of these criteria:
+Consider [event-sourcing](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md) an aggregate when it meets **two or more** of these criteria:
 
 - **Strong auditability required**: Regulatory compliance or financial transactions requiring complete traceability
 - **Temporal analysis needed**: Historical reporting or state reconstruction at any point in time
@@ -116,4 +107,4 @@ Consider moving to [Event Sourcing](https://docs.proteanhq.com/dev/guides/pathwa
 
 Note
 
-You don't have to move your entire domain to Event Sourcing. Protean supports mixing CQRS and Event Sourcing **at the aggregate level** within the same domain. See the [Architecture Decision](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/index.md) guide for the full decision framework.
+Each aggregate chooses its own storage. In one domain, some aggregates can store their current state while others are event-sourced. Commands, command handlers and projections are written the same way for both kinds of aggregate. See the [Architecture Decision](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/index.md) guide for the full decision framework.

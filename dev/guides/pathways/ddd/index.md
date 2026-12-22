@@ -6,7 +6,7 @@ This path suits an application that needs no commands: application services call
 
 ## Overview
 
-In the pure DDD approach, you model your domain with aggregates, entities, and value objects, then use **application services** to orchestrate use cases. Repositories handle persistence, and domain events propagate side effects to event handlers.
+On the DDD path, you model your domain with aggregates, entities, and value objects, then use **application services** to orchestrate use cases. Repositories handle persistence, and domain events propagate side effects to event handlers.
 
 This approach follows the patterns from Eric Evans' *Domain-Driven Design* (the "Blue Book"). There are no commands or command handlers: application services receive requests directly and coordinate the domain logic.
 
@@ -96,14 +96,15 @@ These patterns complement the DDD approach:
 | [Organize by Domain Concept](https://docs.proteanhq.com/dev/patterns/organize-by-domain-concept/index.md)                       | Structure your project around business concepts      |
 | [Creating Identities Early](https://docs.proteanhq.com/dev/patterns/creating-identities-early/index.md)                         | Generate aggregate IDs before persistence            |
 
-## When to Evolve to CQRS
+## When to add commands or projections
 
-Consider moving to [CQRS](https://docs.proteanhq.com/dev/guides/pathways/cqrs/index.md) when:
+Add [commands and command handlers](https://docs.proteanhq.com/dev/guides/pathways/cqrs/index.md) when:
 
-- Your read and write models have diverging requirements
-- You need read-optimized views (projections) independent of your aggregates
-- You want explicit, auditable commands representing user intent
+- You want explicit, auditable commands that record user intent
 - You need asynchronous command processing
-- Your application would benefit from separating the write path from the read path
+
+Add [projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md) when your read and write models have diverging requirements, or when a query needs a view that the aggregate does not provide.
+
+The application services you already have keep working beside command handlers and projections. An aggregate on this path can also be [event-sourced](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md): an application service loads and saves it with the repository's `get()` and `add()`, as for any other aggregate. Queries other than by identifier then need a projection.
 
 See the [Architecture Decision](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/index.md) guide for a systematic decision framework.

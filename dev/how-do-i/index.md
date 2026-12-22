@@ -283,7 +283,7 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 | I want to...                                | Guide                                                                                                        |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Understand the three architectural pathways | [Choose a Path](https://docs.proteanhq.com/dev/guides/pathways/index.md)                                     |
-| Use pure DDD with application services      | [DDD Pathway](https://docs.proteanhq.com/dev/guides/pathways/ddd/index.md)                                   |
+| Use DDD with application services           | [DDD Pathway](https://docs.proteanhq.com/dev/guides/pathways/ddd/index.md)                                   |
 | Separate reads and writes with CQRS         | [CQRS Pathway](https://docs.proteanhq.com/dev/guides/pathways/cqrs/index.md)                                 |
 | Use event sourcing for full audit trails    | [Event Sourcing Pathway](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md)             |
 | Decide between CQRS and Event Sourcing      | [Architecture Decision](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/index.md) |

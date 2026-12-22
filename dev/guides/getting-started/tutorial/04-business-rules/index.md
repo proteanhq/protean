@@ -216,9 +216,9 @@ DDD Milestone
 
 You have built a complete **DDD domain model**, aggregates, entities, value objects, and invariants. These concepts are the foundation for every Protean application, regardless of architecture.
 
-If you are following the **pure DDD** approach, read [Application Services](https://docs.proteanhq.com/dev/guides/change-state/application-services/index.md) next. That guide shows you how to wire use cases. See the [DDD Pathway](https://docs.proteanhq.com/dev/guides/pathways/ddd/index.md) for the full reading order.
+If you are following the **DDD** pathway, read [Application Services](https://docs.proteanhq.com/dev/guides/change-state/application-services/index.md) next. That guide shows you how to wire use cases. See the [DDD Pathway](https://docs.proteanhq.com/dev/guides/pathways/ddd/index.md) for the full reading order.
 
-The remaining chapters add **CQRS patterns** (Commands, Projections, and separated read/write models) on top of this foundation.
+The remaining chapters send requests through Commands and add Projections for separate read models.
 
 ## Full Source
 

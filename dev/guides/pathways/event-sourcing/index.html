@@ -1016,10 +1016,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#what-event-sourcing-adds-to-cqrs" class="md-nav__link">
+  <a href="#what-changes-for-an-event-sourced-aggregate" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What Event Sourcing Adds to CQRS
+        What changes for an event-sourced aggregate
       
     </span>
   </a>
@@ -4819,10 +4819,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#what-event-sourcing-adds-to-cqrs" class="md-nav__link">
+  <a href="#what-changes-for-an-event-sourced-aggregate" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What Event Sourcing Adds to CQRS
+        What changes for an event-sourced aggregate
       
     </span>
   </a>
@@ -5033,10 +5033,13 @@
 
 <h1 id="event-sourcing-with-protean">Event Sourcing with Protean</h1>
 <div class="admonition info">
-<p class="admonition-title">Builds on CQRS</p>
-<p>Event Sourcing extends the <a href="../cqrs/">CQRS pathway</a> with event replay,
-temporal queries, and full audit trails. If you haven't read the CQRS
-pathway yet, start there, because Event Sourcing builds on those concepts.</p>
+<p class="admonition-title">Uses projections for reads</p>
+<p>Event Sourcing changes how an aggregate stores its state. An
+event-sourced aggregate loads only by its identifier, so queries that
+filter or list aggregates go through a projection, which the <a href="../cqrs/">CQRS
+pathway</a> covers.
+Requests reach the aggregate through commands or application services, as
+on the other paths.</p>
 </div>
 <div class="admonition tip">
 <p class="admonition-title">Hands-On Tutorial</p>
@@ -5071,12 +5074,12 @@ handles persistence to the event store.</p>
 <li>The repository <strong>appends</strong> the new events to the Event Store</li>
 <li>Events flow to <strong>Projectors</strong> that update read-optimized <strong>Projections</strong></li>
 </ol>
-<h2 id="what-event-sourcing-adds-to-cqrs">What Event Sourcing Adds to CQRS</h2>
+<h2 id="what-changes-for-an-event-sourced-aggregate">What changes for an event-sourced aggregate</h2>
 <table>
 <thead>
 <tr>
-<th>CQRS Element</th>
-<th>Event Sourcing Change</th>
+<th>Element</th>
+<th>Change for an event-sourced aggregate</th>
 </tr>
 </thead>
 <tbody>
@@ -5097,13 +5100,14 @@ handles persistence to the event store.</p>
 <td>Replace with <strong>Event Store</strong> (e.g., Message DB)</td>
 </tr>
 <tr>
-<td>Everything else</td>
-<td>Commands, Command Handlers, Projections, Projectors, unchanged</td>
+<td>Application Services, Command Handlers, Projections, Projectors</td>
+<td>Keep their code when they load the aggregate by identifier and change its state only through aggregate methods</td>
 </tr>
 </tbody>
 </table>
 <h2 id="elements-youll-use">Elements You'll Use</h2>
-<p>Everything from the <a href="../cqrs/">CQRS pathway</a>, <strong>with these changes</strong>:</p>
+<p>Every element of the <a href="../cqrs/">CQRS pathway</a> works with an event-sourced
+aggregate. These elements are specific to event sourcing:</p>
 <table>
 <thead>
 <tr>
@@ -5124,19 +5128,17 @@ handles persistence to the event store.</p>
 <td>Event Sourced Repository</td>
 <td>Persists events and reconstructs aggregates from event streams</td>
 </tr>
-<tr>
-<td>Fact Events</td>
-<td>Auto-generated snapshot events capturing full aggregate state</td>
-</tr>
-<tr>
-<td><a href="../../../reference/adapters/eventstore/">Event Store adapter</a></td>
-<td>Infrastructure for storing and retrieving events (e.g., Message DB)</td>
-</tr>
 </tbody>
 </table>
+<p>An event-sourced aggregate stores its events through an <a href="../../../reference/adapters/eventstore/">Event Store
+adapter</a>, such as Message DB.
+The event store also carries commands and events on every path, and fact
+events, which capture the full aggregate state after each change, are
+available on state-stored aggregates too.</p>
 <h2 id="guided-reading-order">Guided Reading Order</h2>
-<p>If you've already worked through the CQRS pathway, pick up from step 1
-below. These guides cover the Event Sourcing-specific concepts:</p>
+<p>Read steps 1 to 3 of the <a href="../cqrs/">CQRS pathway</a>, which cover the domain
+model, first if you have not. Steps 4 and 5 there cover commands and command
+handlers, if requests reach your aggregates that way. Then read these guides:</p>
 <h3 id="understand-the-foundations">Understand the foundations</h3>
 <table>
 <thead>
@@ -5237,7 +5239,7 @@ verify everything works:</p>
 <tr>
 <td>10</td>
 <td><a href="../../../concepts/architecture/architecture-decision/">Architecture Decision</a></td>
-<td>When to use ES vs. CQRS per aggregate</td>
+<td>When to event-source an aggregate</td>
 </tr>
 <tr>
 <td>11</td>
@@ -5367,9 +5369,9 @@ snapshot event after every state change. This captures the complete current
 state of the aggregate, making it easy for downstream consumers to build
 projections without replaying the full event history.</p>
 <h3 id="mixing-patterns-per-aggregate">Mixing Patterns Per Aggregate</h3>
-<p>Protean allows mixing CQRS and Event Sourcing <strong>at the aggregate level</strong> within
-the same domain. Some aggregates can use standard repositories while others use
-event sourcing. The decision is explicit and per-aggregate:</p>
+<p>Each aggregate in a domain chooses its own storage. Some aggregates can use
+standard repositories while others use event sourcing. The decision is
+explicit and per-aggregate:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Shop"</span><span class="p">)</span>

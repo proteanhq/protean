@@ -107,11 +107,11 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 
 ### Choose a Path
 
-- [Architectural Pathways](https://docs.proteanhq.com/dev/guides/pathways/index.md): Three approaches that build on each other.
+- [Architectural Pathways](https://docs.proteanhq.com/dev/guides/pathways/index.md): Three approaches that share one domain model and differ in how requests reach an aggregate and how it stores its state.
 - [DDD Pathway](https://docs.proteanhq.com/dev/guides/pathways/ddd/index.md): Aggregates, application services, and repositories.
 - [CQRS Pathway](https://docs.proteanhq.com/dev/guides/pathways/cqrs/index.md): Separate reads from writes with commands and projections.
 - [Event Sourcing Pathway](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md): Derive state from event replay.
-- [Migrating Between Architectures](https://docs.proteanhq.com/dev/guides/pathways/migrating-between-architectures/index.md): Code changes for each step from DDD to CQRS and from CQRS to Event Sourcing.
+- [Migrating Between Architectures](https://docs.proteanhq.com/dev/guides/pathways/migrating-between-architectures/index.md): Code changes to add commands to a domain that uses application services, and to event-source an aggregate.
 
 ### Set Up the Domain
 

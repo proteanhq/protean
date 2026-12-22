@@ -4676,27 +4676,28 @@
 
 <h1 id="choose-a-path">Choose a Path</h1>
 <p>Protean supports three architectural approaches to building applications.
-Protean does not force a single pattern: you pick the right level of
-sophistication for your domain. You can change that level over time as your
-needs change.</p>
-<p>Each approach <strong>builds on the one before it</strong>, so the concepts you learn at
-one level carry forward to the next:</p>
-<ol>
-<li>
-<p><strong><a href="ddd/">Domain-Driven Design</a></strong>: Model your domain with aggregates,
-   application services, and repositories. Events propagate side effects.</p>
-</li>
-<li>
-<p><strong><a href="cqrs/">CQRS</a></strong>: Separate reads from writes with explicit commands,
-   command handlers, and read-optimized projections. Builds on everything in
-   DDD.</p>
-</li>
-<li>
-<p><strong><a href="event-sourcing/">Event Sourcing</a></strong>: Derive state from event
-   replay instead of storing snapshots. Adds full audit trails and temporal
-   queries. Builds on everything in CQRS.</p>
-</li>
-</ol>
+Every approach uses the same building blocks: aggregates, entities, value
+objects and domain events. The approaches differ in three choices:</p>
+<ul>
+<li>How a request reaches an aggregate: through an application service, or as a
+  command that a command handler processes.</li>
+<li>Where reads come from: the aggregates through their repositories, or
+  projections built from events.</li>
+<li>How each aggregate stores its state: as its current state, or as the events
+  that produced it.</li>
+</ul>
+<p>You can combine the choices in one domain. Application services and command
+handlers can run side by side, and each aggregate chooses its own storage.</p>
+<ul>
+<li><strong><a href="ddd/">Domain-Driven Design</a></strong>: Application services call the
+  aggregates directly. Events propagate side effects.</li>
+<li><strong><a href="cqrs/">CQRS</a></strong>: Commands carry requests to command handlers, and
+  projections serve reads from a model built for them.</li>
+<li><strong><a href="event-sourcing/">Event Sourcing</a></strong>: An aggregate derives its state
+  by replaying its events, which gives a full audit trail and temporal
+  queries. An event-sourced aggregate loads only by its identifier, so
+  queries that filter or list aggregates go through a projection.</li>
+</ul>
 <div class="admonition tip">
 <p class="admonition-title">New to Protean</p>
 <p>Start with an aggregate, then add commands and command handlers. The
@@ -4720,8 +4721,6 @@ you choose a path for each aggregate.</p>
 the approach and then link you to the detailed guides for each concept. Each
 pathway page is a curated reading list for the architecture you choose.</p>
 <h2 id="what-elements-do-i-need">What Elements Do I Need?</h2>
-<p>This matrix shows which Protean domain elements are used in each
-architectural approach:</p>
 <table>
 <thead>
 <tr>
@@ -4765,8 +4764,8 @@ architectural approach:</p>
 <tr>
 <td>Application Services</td>
 <td style="text-align: center;">✓</td>
-<td style="text-align: center;"></td>
-<td style="text-align: center;"></td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
 </tr>
 <tr>
 <td>Commands</td>
@@ -4811,6 +4810,24 @@ architectural approach:</p>
 <td style="text-align: center;">✓</td>
 </tr>
 <tr>
+<td>Queries</td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td>Query Handlers</td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td>Process Managers</td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;">✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
 <td><code>@apply</code> decorator</td>
 <td style="text-align: center;"></td>
 <td style="text-align: center;"></td>
@@ -4818,7 +4835,7 @@ architectural approach:</p>
 </tr>
 </tbody>
 </table>
-<p>✓ = core to this path. An empty cell means the path does not use the element.</p>
+<p>✓ = the pathway's reading order covers this element. An empty cell means that pathway does not cover it, and you can still add the element to a domain on that path.</p>
 
 
 

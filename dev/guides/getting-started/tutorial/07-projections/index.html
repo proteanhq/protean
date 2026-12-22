@@ -2681,10 +2681,10 @@
 with our Book aggregate through events.</p>
 <div class="admonition note">
 <p class="admonition-title">CQRS Concept</p>
-<p>Projections are a <strong>CQRS-specific</strong> pattern. They separate your read model
-from your write model. In the pure DDD approach, you query aggregates
-directly through repositories. Projections become valuable when your read
-and write needs diverge.</p>
+<p>Projections are a <strong>CQRS</strong> pattern. They separate your read model from
+your write model. Without projections, you query aggregates directly
+through repositories. Projections become valuable when your read and
+write needs diverge.</p>
 </div>
 <h2 id="why-projections">Why Projections?</h2>
 <p>Our aggregates enforce business rules, but for listing books in a catalog we

@@ -1,12 +1,16 @@
 # Choose a Path
 
-Protean supports three architectural approaches to building applications. Protean does not force a single pattern: you pick the right level of sophistication for your domain. You can change that level over time as your needs change.
+Protean supports three architectural approaches to building applications. Every approach uses the same building blocks: aggregates, entities, value objects and domain events. The approaches differ in three choices:
 
-Each approach **builds on the one before it**, so the concepts you learn at one level carry forward to the next:
+- How a request reaches an aggregate: through an application service, or as a command that a command handler processes.
+- Where reads come from: the aggregates through their repositories, or projections built from events.
+- How each aggregate stores its state: as its current state, or as the events that produced it.
 
-1. **[Domain-Driven Design](https://docs.proteanhq.com/dev/guides/pathways/ddd/index.md)**: Model your domain with aggregates, application services, and repositories. Events propagate side effects.
-1. **[CQRS](https://docs.proteanhq.com/dev/guides/pathways/cqrs/index.md)**: Separate reads from writes with explicit commands, command handlers, and read-optimized projections. Builds on everything in DDD.
-1. **[Event Sourcing](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md)**: Derive state from event replay instead of storing snapshots. Adds full audit trails and temporal queries. Builds on everything in CQRS.
+You can combine the choices in one domain. Application services and command handlers can run side by side, and each aggregate chooses its own storage.
+
+- **[Domain-Driven Design](https://docs.proteanhq.com/dev/guides/pathways/ddd/index.md)**: Application services call the aggregates directly. Events propagate side effects.
+- **[CQRS](https://docs.proteanhq.com/dev/guides/pathways/cqrs/index.md)**: Commands carry requests to command handlers, and projections serve reads from a model built for them.
+- **[Event Sourcing](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md)**: An aggregate derives its state by replaying its events, which gives a full audit trail and temporal queries. An event-sourced aggregate loads only by its identifier, so queries that filter or list aggregates go through a projection.
 
 New to Protean
 
@@ -25,8 +29,6 @@ The pathway pages are not standalone tutorials. They give you an overview of the
 
 ## What Elements Do I Need?
 
-This matrix shows which Protean domain elements are used in each architectural approach:
-
 | Element              | DDD | CQRS | Event Sourcing |
 | -------------------- | --- | ---- | -------------- |
 | Aggregates           | ✓   | ✓    | ✓              |
@@ -34,7 +36,7 @@ This matrix shows which Protean domain elements are used in each architectural a
 | Value Objects        | ✓   | ✓    | ✓              |
 | Domain Services      | ✓   | ✓    | ✓              |
 | Repositories         | ✓   | ✓    | ✓              |
-| Application Services | ✓   |      |                |
+| Application Services | ✓   | ✓    | ✓              |
 | Commands             |     | ✓    | ✓              |
 | Command Handlers     |     | ✓    | ✓              |
 | Events               | ✓   | ✓    | ✓              |
@@ -42,6 +44,9 @@ This matrix shows which Protean domain elements are used in each architectural a
 | Subscribers          | ✓   | ✓    | ✓              |
 | Projections          |     | ✓    | ✓              |
 | Projectors           |     | ✓    | ✓              |
+| Queries              |     | ✓    | ✓              |
+| Query Handlers       |     | ✓    | ✓              |
+| Process Managers     |     | ✓    | ✓              |
 | `@apply` decorator   |     |      | ✓              |
 
-✓ = core to this path. An empty cell means the path does not use the element.
+✓ = the pathway's reading order covers this element. An empty cell means that pathway does not cover it, and you can still add the element to a domain on that path.

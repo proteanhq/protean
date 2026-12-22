@@ -4,7 +4,7 @@ We define domain events, raise them from aggregates, and build event handlers th
 
 Events in DDD and CQRS
 
-Domain events and event handlers are a core DDD concept, so they are used in **both** the DDD and CQRS approaches. The difference is in how events get triggered: in CQRS, commands flow through handlers that invoke aggregate methods; in pure DDD, Application Services do the same job directly.
+Domain events and event handlers are a core DDD concept, so they are used in **both** the DDD and CQRS approaches. The difference is in how events get triggered. In CQRS, commands flow through handlers that invoke aggregate methods. On the DDD pathway, Application Services do the same job directly.
 
 ## Defining Events
 
