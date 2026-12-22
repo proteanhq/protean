@@ -197,14 +197,14 @@ During replay, invariant checks are disabled entirely (`_disable_invariant_check
 
 ## Association Handling for ES Aggregates
 
-Event-sourced aggregates don't have traditional database tables for child entities. When a `HasMany` field's cache misses during a `__get__` call on an ES aggregate, the framework returns an empty list instead of attempting a database query:
+Event-sourced aggregates don't have traditional database tables for child entities. When an association field's cache misses during a `__get__` call on an ES aggregate, the framework skips the database query. An empty `HasMany` reads as an empty list, and an empty `HasOne` reads as `None`:
 
 ```
 # fragment
 # In Association.__get__:
 root = getattr(instance, "_root", None) or instance
 if getattr(getattr(root, "meta_", None), "is_event_sourced", False):
-    reference_obj = []
+    reference_obj = [] if isinstance(self, HasMany) else None
     self.set_cached_value(instance, reference_obj)
 ```
 
@@ -220,7 +220,7 @@ See [Event Upcasting Internals](https://docs.proteanhq.com/dev/concepts/internal
 
 ### Automatic Snapshots
 
-During `load_aggregate()`, Protean checks whether the number of events since the last snapshot (or total events if no snapshot exists) exceeds the `snapshot_threshold` configuration (default: 10). If so, a new snapshot is written to the snapshot stream (`{category}:snapshot-{identifier}`).
+During `load_aggregate()`, Protean checks whether the number of events since the last snapshot (or total events if no snapshot exists) reaches the `snapshot_threshold` configuration (default: 10). If so, a new snapshot is written to the snapshot stream (`{category}:snapshot-{identifier}`).
 
 Snapshots contain the aggregate's full state via `to_dict()` and are stored with type `"SNAPSHOT"`. When loading an aggregate, the event store first checks for a snapshot, initializes the aggregate from it, then replays only events that occurred after the snapshot.
 

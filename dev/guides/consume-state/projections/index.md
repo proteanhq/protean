@@ -196,7 +196,7 @@ Note
 
 ### Cache-backed projections
 
-When a projection is stored in a cache (Redis, in-memory), `view.get()`, `view.count()`, and `view.exists()` work as expected. However, `view.query` and `view.find_by()` raise `NotSupportedError` because cache backends are key-value stores and do not support field-based filtering.
+When a projection is stored in a cache (Redis, in-memory), `view.get()` and `view.exists()` work as expected. `view.count()` works when the cache declares the `CacheCapabilities.PATTERN_MATCH` [capability](https://docs.proteanhq.com/dev/reference/adapters/cache/#methods-that-need-a-capability), and raises `NotSupportedError` otherwise. `view.query` and `view.find_by()` raise `NotSupportedError` because cache backends are key-value stores and do not support field-based filtering.
 
 ### Three levels of read access
 

@@ -250,19 +250,18 @@ class PaymentSubscriber(Subscriber, stream="payment_gateway"):
 
 ### Error Handler Failures
 
-If an exception occurs within the `handle_error` method itself, the Protean Engine will catch and log that exception as well, so the message processing pipeline continues to function. This provides an additional layer of resilience:
+The engine wraps each call to `handle_error`. When `handle_error` raises, the engine logs the exception as `broker.error_handler_failed`. The failed message then takes the same path as when `handle_error` returns, and the engine keeps running. `handle_error` needs no `try`/`except` of its own:
 
 ```
 # fragment
-@classmethod
-def handle_error(cls, exc: Exception, message: dict) -> None:
-    try:
-        # Error handling logic that might itself fail
+class PaymentSubscriber(Subscriber, stream="payment_gateway"):
+    def __call__(self, payload: dict) -> None:
         ...
-    except Exception as error_exc:
-        # The engine will catch and log this secondary exception
-        logger.error(f"Error handler failed: {error_exc}")
-        # Processing continues regardless
+
+    @classmethod
+    def handle_error(cls, exc: Exception, message: dict) -> None:
+        # Recovery logic that might itself raise
+        ...
 ```
 
 ### Best Practices

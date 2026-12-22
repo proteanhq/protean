@@ -11,11 +11,11 @@ Protean can run multiple Engine worker processes from a single CLI invocation us
 | CPU-bound handlers              | Multiple workers to utilize multiple cores                    |
 | High availability               | Multiple workers so surviving workers continue if one crashes |
 
-Multiple workers are most effective with **StreamSubscription**, where Redis consumer groups distribute messages across consumers automatically. Each message is processed by exactly one worker.
+Multiple workers are most effective with **StreamSubscription**, where Redis consumer groups distribute messages across consumers automatically. Each message goes to one worker in the group at a time. A crash before the acknowledgement redelivers it, so a handler can see a message twice.
 
 Prerequisite: Stream subscriptions
 
-Multi-worker mode requires `default_subscription_type = "stream"` in your domain configuration. This enables the [transactional outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md) and Redis Stream-based consumer groups that distribute messages across workers.
+Multi-worker mode requires every event handler, command handler, projector and process manager to resolve to a stream subscription, through `default_subscription_type = "stream"` in your domain configuration or a per-handler setting. Stream subscriptions use the [transactional outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md) and Redis Stream-based consumer groups that distribute messages across workers.
 
 ```
 # domain.toml
@@ -27,7 +27,7 @@ See [Subscription Types](https://docs.proteanhq.com/dev/reference/server/subscri
 
 Note
 
-**EventStoreSubscription** does not distribute messages across workers. Multiple workers will each process the same messages independently, which is safe for idempotent projections but wasteful for side-effecting handlers.
+**EventStoreSubscription** does not distribute messages across workers. With `--workers` above 1, the Supervisor refuses to start when any handler resolves to an event-store subscription, and names those handlers. The `--allow-event-store-multiworker` flag overrides the refusal, and every worker then processes the same events. See [`protean server`](https://docs.proteanhq.com/dev/reference/cli/runtime/server/#multiple-workers-and-the-event-store-single-writer-boundary).
 
 ## Starting Multiple Workers
 
@@ -49,7 +49,7 @@ The multi-worker architecture follows the **prefork model**:
 1. The **Supervisor** spawns N worker processes using Python's `multiprocessing` module with the `spawn` start method (safe on all platforms, avoids fork-related issues with asyncio event loops and database connections).
 1. Each **worker** independently derives the domain from the domain path, initializes it, creates its own Engine, and runs the event loop.
 1. Workers coordinate through infrastructure:
-1. **Redis consumer groups** distribute stream messages so each message is processed by exactly one worker.
+1. **Redis consumer groups** distribute stream messages so each message goes to one worker at a time. A crash before the acknowledgement redelivers it.
 1. **Database-level locking** in the OutboxProcessor prevents duplicate publishing when multiple workers poll the outbox table.
 1. The Supervisor monitors workers and handles shutdown signals.
 

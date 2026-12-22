@@ -12,6 +12,10 @@ Event Sourcing is a pattern where the state of a system is derived by replaying 
 | Aggregates          | Domain         | A cluster of domain entities that are treated as a single unit, ensuring consistency and encapsulating business logic.                                                 |
 | Events              | Domain         | A record of a significant change in state or behavior within the domain, which can trigger subsequent processing.                                                      |
 | Event Handlers      | Domain         | A component that listens for specific events and executes business logic in response to those events.                                                                  |
+| Projections         | Reactive       | A read model built for queries and kept up to date from domain events.                                                                                                 |
+| Projectors          | Reactive       | A component that handles domain events and updates the projection it maintains.                                                                                        |
+| Queries             | Reactive       | Messages that request data from a projection without changing state.                                                                                                   |
+| Query Handlers      | Reactive       | Components that receive a query, read the projection and return the result.                                                                                            |
 | Repository          | Application    | A data access layer that provides an abstraction for retrieving and persisting domain objects, ensuring that domain logic remains isolated from data storage concerns. |
 | Event Store         | Infrastructure | A specialized storage system that captures and persists all domain events, allowing the reconstruction of aggregate states and enabling event sourcing patterns.       |
 
@@ -27,5 +31,5 @@ This workflow emphasizes the Event Sourcing pattern, where each state change is 
 1. **Output**: The business method calls `raise_()` to generate an Event that describes the change. `raise_()` automatically invokes the corresponding `@apply` handler to mutate the aggregate's state, the same one that runs during event replay. Because both paths run the same handler, the live path and the replay path always produce identical results.
 1. **Repository**: The generated Event is passed back to the Repository, which is responsible for persisting the Event.
 1. **Event Store**: The Repository saves the Event in the Event Store, ensuring that all changes in the domain are captured as a series of events.
-1. **Event Handler**: The Event is then processed by an Event Handler, which reacts to the event by performing additional business logic or updating projections.
-1. **Read Models**: The Event Handler updates the Read Store with new or modified Read Models that are optimized for query operations. Future read requests can then retrieve the latest state quickly.
+1. **Projector**: A Projector handles the Event and updates the Projection it maintains in the Read Store. An Event Handler can react to the same Event with side effects or a command to another Aggregate.
+1. **Query Handler**: A read request arrives as a Query. The Query Handler reads the Projection and returns the result.

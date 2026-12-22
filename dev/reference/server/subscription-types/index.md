@@ -39,7 +39,7 @@ Stream: orders
 │   └── Consumer: order-handler-host3-12347-ghi789
 ```
 
-Each message is delivered to exactly one consumer in the group, enabling horizontal scaling.
+Each message goes to one consumer in the group at a time, so the group scales horizontally. A crash before the acknowledgement redelivers the message.
 
 #### Blocking Reads
 
@@ -128,7 +128,7 @@ class OrderEventHandler(
 | --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `messages_per_tick`   | 100     | Messages to read per batch                                                                                                                                                                                                                                                                                                                             |
 | `blocking_timeout_ms` | 100     | Longest wait of an idle blocking read, in milliseconds. Must be positive. The Redis broker waits at most 1000 ms per read. A read returns as soon as a message arrives, so the value does not affect latency. With priority lanes on, the Redis broker waits on the primary and the backfill stream at once, and a message on either one ends the wait |
-| `max_retries`         | 3       | Retry attempts before moving to DLQ                                                                                                                                                                                                                                                                                                                    |
+| `max_retries`         | 3       | Attempts before moving to DLQ, the first included                                                                                                                                                                                                                                                                                                      |
 | `retry_delay_seconds` | 1       | Delay between retries                                                                                                                                                                                                                                                                                                                                  |
 | `enable_dlq`          | true    | Whether to use dead letter queue                                                                                                                                                                                                                                                                                                                       |
 

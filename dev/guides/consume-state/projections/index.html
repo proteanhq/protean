@@ -5167,10 +5167,13 @@ use <a href="../../change-state/retrieve-aggregates/">repositories</a> with cust
 query methods.</p>
 </div>
 <h3 id="cache-backed-projections">Cache-backed projections</h3>
-<p>When a projection is stored in a cache (Redis, in-memory), <code>view.get()</code>,
-<code>view.count()</code>, and <code>view.exists()</code> work as expected. However, <code>view.query</code>
-and <code>view.find_by()</code> raise <code>NotSupportedError</code> because cache backends are
-key-value stores and do not support field-based filtering.</p>
+<p>When a projection is stored in a cache (Redis, in-memory), <code>view.get()</code> and
+<code>view.exists()</code> work as expected. <code>view.count()</code> works when the cache
+declares the <code>CacheCapabilities.PATTERN_MATCH</code>
+<a href="../../../reference/adapters/cache/#methods-that-need-a-capability">capability</a>, and
+raises <code>NotSupportedError</code> otherwise. <code>view.query</code> and <code>view.find_by()</code> raise
+<code>NotSupportedError</code> because cache backends are key-value stores and do not
+support field-based filtering.</p>
 <h3 id="three-levels-of-read-access">Three levels of read access</h3>
 <p>Protean provides three levels of read access to projections:</p>
 <table>

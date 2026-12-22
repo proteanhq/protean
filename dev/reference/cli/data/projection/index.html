@@ -6510,7 +6510,9 @@ behind each projection is.</p>
 <p class="admonition-title">Warning</p>
 <p>Stop the Protean server before rebuilding projections. Concurrent event
 processing during a rebuild can cause data inconsistencies because the
-rebuild truncates projection data before replaying events.</p>
+rebuild truncates projection data before replaying events. To rebuild
+without downtime, follow
+<a href="../../../../patterns/projection-rebuilds-as-deployment/#blue-green-deployment-for-zero-downtime-rebuilds">Blue-green deployment for zero-downtime rebuilds</a>.</p>
 </div>
 <h2 id="commands">Commands</h2>
 <table>
@@ -6592,10 +6594,17 @@ Rebuilt projection 'Balances': 40 events processed through 1 projector(s) across
   UserDirectory: 18 events processed
 Rebuilt 2 projection(s), 60 total events processed.
 </code></pre></div>
-<p>The rebuild marks an event as "skipped" when it cannot resolve the event to a
-domain object. Such an event is typically of a deprecated type that was removed
-from the codebase without an upcaster chain. Skipped events are logged as
-warnings but do not cause the rebuild to fail.</p>
+<p>The rebuild marks an event as "skipped" in two cases:</p>
+<ul>
+<li><strong>Unresolvable event</strong>: The rebuild cannot resolve the event to a domain
+  object. Such an event is typically of a deprecated type that was removed
+  from the codebase without an upcaster chain. The rebuild logs it as a
+  warning.</li>
+<li><strong>Handler exception</strong>: The projector's handler raises while processing the
+  event. The rebuild logs the exception at ERROR level with its traceback.</li>
+</ul>
+<p>A skipped event does not cause the rebuild to fail. A skipped handler failure
+leaves the projection incomplete, without the changes from that event.</p>
 <h2 id="error-handling">Error handling</h2>
 <table>
 <thead>
@@ -6624,6 +6633,10 @@ warnings but do not cause the rebuild to fail.</p>
 <tr>
 <td>Unresolvable event type</td>
 <td>Logs warning, skips event, continues</td>
+</tr>
+<tr>
+<td>Projector handler raises</td>
+<td>Logs error with traceback, skips event, continues</td>
 </tr>
 </tbody>
 </table>

@@ -6,9 +6,9 @@ Protean provides a flexible configuration system for subscriptions that allows y
 
 Configuration is resolved using this priority order (highest to lowest):
 
-1. **Handler Meta `subscription_config`**: Explicit configuration dict on handler
-1. **Handler Meta `subscription_type`**: Type specified on handler
-1. **Handler Meta `subscription_profile`**: Profile specified on handler
+1. **Handler class keyword `subscription_config`**: Explicit configuration dict on handler
+1. **Handler class keyword `subscription_type`**: Type specified on handler
+1. **Handler class keyword `subscription_profile`**: Profile specified on handler
 1. **Server config handler-specific**: `server.subscriptions.HandlerName`
 1. **Server config defaults**: `server.default_subscription_*`
 1. **Profile defaults**: Defaults from the resolved profile
@@ -122,7 +122,7 @@ Optimized for building read models:
 
 ### Custom Profiles
 
-When the built-in profiles don't match your workload, define your own named profiles under `[server.profiles.<name>]` in `domain.toml`. A custom profile is a set of subscription config overrides. Once defined, its name is usable anywhere a built-in name is: `default_subscription_profile`, a per-handler `profile`, or a handler's Meta `subscription_profile`.
+When the built-in profiles don't match your workload, define your own named profiles under `[server.profiles.<name>]` in `domain.toml`. A custom profile is a set of subscription config overrides. Once defined, its name is usable anywhere a built-in name is: `default_subscription_profile`, a per-handler `profile`, or a handler's `subscription_profile` class keyword.
 
 ```
 [server.profiles.myfast]
@@ -147,7 +147,7 @@ profile = "myfast"
 
 **Precedence is unchanged.** A custom profile name takes the priority of the level that names it in the [priority hierarchy](#configuration-priority-hierarchy), exactly like a built-in. When you set a field explicitly at the same level as the profile, your value still overrides the profile's default.
 
-**Caveat for `default_subscription_profile`.** A profile named there resolves at priority 6, which is *below* the server-level defaults at priority 5 (`default_subscription_type`, `messages_per_tick`, `tick_interval`, and the `[server.stream_subscription]` / `[server.event_store_subscription]` blocks). When a server-level default sets a field, it overwrites the profile's value. Protean's built-in configuration sets most of these fields even when `domain.toml` does not. As a result, `default_subscription_profile` sets only the fields the server-level defaults leave unset, such as `circuit_breaker_threshold`. Every built-in profile has the same values as the hardcoded defaults for those fields, so a built-in profile named there changes nothing. To apply a whole profile, name it at a higher level: a per-handler `profile` (priority 4) or a handler's Meta `subscription_profile` (priority 3). Built-in and custom profiles behave the same way here.
+**Caveat for `default_subscription_profile`.** A profile named there resolves at priority 6, which is *below* the server-level defaults at priority 5 (`default_subscription_type`, `messages_per_tick`, `tick_interval`, and the `[server.stream_subscription]` / `[server.event_store_subscription]` blocks). When a server-level default sets a field, it overwrites the profile's value. Protean's built-in configuration sets most of these fields even when `domain.toml` does not. As a result, `default_subscription_profile` sets only the fields the server-level defaults leave unset, such as `circuit_breaker_threshold`. Every built-in profile has the same values as the hardcoded defaults for those fields, so a built-in profile named there changes nothing. To apply a whole profile, name it at a higher level: a per-handler `profile` (priority 4) or a handler's `subscription_profile` class keyword (priority 3). Built-in and custom profiles behave the same way here.
 
 ## Configuration Options Reference
 
@@ -166,8 +166,8 @@ Each default below is the value a handler gets in a domain with no `[server]` se
 | Option                          | Type  | Default | Description                                                                                                                                                                                                                                                                                                                                            |
 | ------------------------------- | ----- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `blocking_timeout_ms`           | int   | 100     | Longest wait of an idle blocking read, in milliseconds. Must be positive. The Redis broker waits at most 1000 ms per read. A read returns as soon as a message arrives, so the value does not affect latency. With priority lanes on, the Redis broker waits on the primary and the backfill stream at once, and a message on either one ends the wait |
-| `max_retries`                   | int   | 3       | Retry attempts before moving to DLQ                                                                                                                                                                                                                                                                                                                    |
-| `retry_delay_seconds`           | int   | 1       | Delay between retries                                                                                                                                                                                                                                                                                                                                  |
+| `max_retries`                   | int   | 3       | Attempts before moving to DLQ, the first included                                                                                                                                                                                                                                                                                                      |
+| `retry_delay_seconds`           | float | 1       | Delay between retries                                                                                                                                                                                                                                                                                                                                  |
 | `enable_dlq`                    | bool  | true    | Enable dead letter queue. Always off for an `event_store` subscription                                                                                                                                                                                                                                                                                 |
 | `dlq_retention_hours`           | int   | None    | inherit                                                                                                                                                                                                                                                                                                                                                |
 | `dlq_alert_threshold`           | int   | None    | inherit                                                                                                                                                                                                                                                                                                                                                |
@@ -259,7 +259,7 @@ default_subscription_type = "stream"
 default_subscription_profile = "production"
 messages_per_tick = 100
 
-# StreamSubscription defaults
+# StreamSubscription example values
 [server.stream_subscription]
 blocking_timeout_ms = 5000
 max_retries = 3
@@ -268,7 +268,7 @@ enable_dlq = true
 circuit_breaker_threshold = 10
 circuit_breaker_reset_seconds = 60
 
-# EventStoreSubscription defaults
+# EventStoreSubscription example values
 [server.event_store_subscription]
 position_update_interval = 10
 max_retries = 3
@@ -278,7 +278,7 @@ recovery_interval_seconds = 30
 gap_timeout_seconds = 5  # $all subscriptions: hold at a global_position gap this long before abandoning it
 max_tick_interval = 1  # longest idle wait between reads; 0 turns the idle backoff off
 
-# BrokerSubscription defaults
+# BrokerSubscription example values
 [server.broker_subscription]
 max_retries = 3
 retry_delay_seconds = 1

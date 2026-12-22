@@ -5501,20 +5501,19 @@ exceptions:</p>
    the broker.</li>
 </ol>
 <h3 id="error-handler-failures">Error Handler Failures</h3>
-<p>If an exception occurs within the <code>handle_error</code> method itself, the Protean
-Engine will catch and log that exception as well, so the message processing
-pipeline continues to function. This provides an additional layer
-of resilience:</p>
+<p>The engine wraps each call to <code>handle_error</code>. When <code>handle_error</code> raises, the
+engine logs the exception as <code>broker.error_handler_failed</code>. The failed message
+then takes the same path as when <code>handle_error</code> returns, and the engine keeps
+running. <code>handle_error</code> needs no <code>try</code>/<code>except</code> of its own:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="nd">@classmethod</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">handle_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="c1"># Error handling logic that might itself fail</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">PaymentSubscriber</span><span class="p">(</span><span class="n">Subscriber</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="s2">"payment_gateway"</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">payload</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="o">...</span>
-    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error_exc</span><span class="p">:</span>
-        <span class="c1"># The engine will catch and log this secondary exception</span>
-        <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Error handler failed: </span><span class="si">{</span><span class="n">error_exc</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="c1"># Processing continues regardless</span>
+
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">handle_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># Recovery logic that might itself raise</span>
+        <span class="o">...</span>
 </code></pre></div>
 <h3 id="best-practices">Best Practices</h3>
 <ol>

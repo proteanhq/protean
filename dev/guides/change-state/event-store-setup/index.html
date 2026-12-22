@@ -5056,7 +5056,7 @@ PostgreSQL.</p>
 <p>Use environment variable substitution for production:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[production.event_store]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"message_db"</span>
-<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${MESSAGEDB_URL}"</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${MESSAGE_DB_URL}"</span>
 </code></pre></div>
 <h3 id="sql-sqlite-or-postgresql">SQL (SQLite or PostgreSQL)</h3>
 <p>The <code>sql</code> event store needs the <code>sqlite</code> or <code>postgresql</code> extra. It runs in one

@@ -2,7 +2,7 @@
 
 The `protean snapshot` command group creates snapshots for event-sourced aggregates. A snapshot captures aggregate state at a point in time to make hydration faster. Instead of replaying the entire event history, Protean loads the aggregate from the latest snapshot and replays only the events that follow it.
 
-Protean auto-creates snapshots when the event count exceeds the `snapshot_threshold` (default 10). You can also create snapshots by hand for:
+Protean auto-creates snapshots when the event count reaches the `snapshot_threshold` (default 10). You can also create snapshots by hand for:
 
 - **Admin maintenance**: Force snapshot creation after data migrations or bulk event imports
 - **Performance tuning**: Pre-warm snapshots for hot aggregates before they are loaded

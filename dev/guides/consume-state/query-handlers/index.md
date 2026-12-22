@@ -243,12 +243,12 @@ with domain.domain_context():
 
 Both decorators route messages to handler methods, but they serve different sides of CQRS:
 
-| Aspect       | `@handle`                                         | `@read`                       |
-| ------------ | ------------------------------------------------- | ----------------------------- |
-| Used in      | Command handlers, event handlers                  | Query handlers only           |
-| UoW wrapping | Yes, rolls back on error                          | No, read-only, no transaction |
-| Side effects | Expected (persist aggregates, raise events)       | None, reads only              |
-| Parameters   | `start`, `correlate`, `end` for lifecycle control | None beyond the query class   |
+| Aspect       | `@handle`                                                                      | `@read`                       |
+| ------------ | ------------------------------------------------------------------------------ | ----------------------------- |
+| Used in      | Command handlers, event handlers, process managers                             | Query handlers only           |
+| UoW wrapping | Yes, rolls back on error                                                       | No, read-only, no transaction |
+| Side effects | Expected (persist aggregates, raise events)                                    | None, reads only              |
+| Parameters   | `start`, `correlate`, `end` in process managers only, to control the lifecycle | None beyond the query class   |
 
 Using `@handle` on a query-handler method is **not permitted**, `domain.init()` raises `IncorrectUsageError` (naming `@read`), because a query handler must be a stateless read with no UnitOfWork. Use `@read` for every query-handler method.
 

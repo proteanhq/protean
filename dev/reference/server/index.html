@@ -5750,8 +5750,9 @@
 <a href="../../concepts/async-processing/">Async Processing</a>.
 For running the server, see <a href="../../guides/server/">Running the Server</a>.</p>
 <ul>
-<li><a href="subscription-types/"><strong>Subscription Types</strong></a>: EventStore, Broker, and Stream subscription details.</li>
-<li><a href="configuration/"><strong>Configuration</strong></a>: Server configuration options in <code>domain.toml</code>.</li>
+<li><a href="subscription-types/"><strong>Subscription Types</strong></a>: How StreamSubscription and EventStoreSubscription read messages, their options, and when to use each.</li>
+<li><a href="sequential-by/"><strong>Sequential by Partition Key</strong></a>: The <code>sequential_by</code> option, which processes events that share a partition key one at a time and in order.</li>
+<li><a href="configuration/"><strong>Configuration</strong></a>: Subscription configuration: the priority hierarchy, built-in and custom profiles, the options reference, and how to set options on a handler, in <code>domain.toml</code> and per environment.</li>
 <li><a href="supervisor/"><strong>Supervisor</strong></a>: Multi-worker deployment with the supervisor process.</li>
 <li><a href="observability/"><strong>Observability</strong></a>: Observatory dashboard, traces, and Prometheus metrics.</li>
 <li><a href="hardening/"><strong>Hardening</strong></a>: Connection pools, health probes, DLQ policy, subscription profiles, OpenTelemetry metrics, shutdown, optimistic locking, hot reload.</li>

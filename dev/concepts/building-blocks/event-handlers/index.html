@@ -2006,10 +2006,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#event-handlers-are-always-associated-with-an-aggregate" class="md-nav__link">
+  <a href="#event-handlers-declare-an-aggregate-or-a-stream-category" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Linked to Aggregate
+        Aggregate or Stream
       
     </span>
   </a>
@@ -2017,7 +2017,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#event-handlers-process-events-asynchronously" class="md-nav__link">
+  <a href="#event-handlers-process-events-asynchronously-by-default" class="md-nav__link">
     <span class="md-ellipsis">
       
         Asynchronous
@@ -2050,7 +2050,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#event-handlers-can-listen-across-aggregate-boundaries" class="md-nav__link">
+  <a href="#event-handlers-change-other-aggregates-through-commands" class="md-nav__link">
     <span class="md-ellipsis">
       
         Cross-Aggregate
@@ -3514,10 +3514,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#event-handlers-are-always-associated-with-an-aggregate" class="md-nav__link">
+  <a href="#event-handlers-declare-an-aggregate-or-a-stream-category" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Linked to Aggregate
+        Aggregate or Stream
       
     </span>
   </a>
@@ -3525,7 +3525,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#event-handlers-process-events-asynchronously" class="md-nav__link">
+  <a href="#event-handlers-process-events-asynchronously-by-default" class="md-nav__link">
     <span class="md-ellipsis">
       
         Asynchronous
@@ -3558,7 +3558,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#event-handlers-can-listen-across-aggregate-boundaries" class="md-nav__link">
+  <a href="#event-handlers-change-other-aggregates-through-commands" class="md-nav__link">
     <span class="md-ellipsis">
       
         Cross-Aggregate
@@ -3749,49 +3749,60 @@
 
 <h1 id="event-handlers">Event Handlers</h1>
 <p>Event handlers react to <a href="../events/">domain events</a> with work that runs
-<em>after</em> a state change. That work includes orchestrating side effects, syncing
-state across <a href="../aggregates/">aggregates</a>, sending notifications, and
-triggering downstream processes.</p>
+<em>after</em> a state change. That work includes orchestrating side effects,
+issuing commands to other <a href="../aggregates/">aggregates</a>, sending
+notifications, and triggering downstream processes.</p>
 <p>Event handlers follow a fire-and-forget pattern. They consume events
-asynchronously, they do not return values, and the code that raised the
-original event has no knowledge of which handlers will respond. This
-decoupling is what makes event-driven architectures flexible and evolvable.</p>
+asynchronously by default, they do not return values, and the code that
+raised the original event has no knowledge of which handlers will respond.</p>
 <h2 id="facts">Facts</h2>
-<h3 id="event-handlers-are-always-associated-with-an-aggregate">Event handlers are always associated with an aggregate.</h3>
-<p>Every event handler declares the aggregate it belongs to. Protean uses this
-aggregate to pick the stream of events the handler subscribes to by default.
-The handler is also part of that aggregate's boundary.</p>
-<h3 id="event-handlers-process-events-asynchronously">Event handlers process events asynchronously.</h3>
-<p>Event handlers are designed for asynchronous processing. The aggregate that
-raised the event does not wait for the handler to finish. It commits its own
-transaction and moves on. The handler picks up the event later, typically
-through the server engine's subscription mechanism.</p>
+<h3 id="event-handlers-declare-an-aggregate-or-a-stream-category">Event handlers declare an aggregate or a stream category.</h3>
+<p>An event handler declares <code>part_of</code> or <code>stream_category</code>, or registration
+fails. <code>part_of</code> names the aggregate the handler belongs to, and that
+aggregate's stream category becomes the handler's default stream category.
+The handler is then part of that aggregate's boundary. <code>stream_category</code> sets
+the category directly. With an <code>event_store</code> subscription, the default,
+<code>$all</code> subscribes the handler to every stream. A <code>stream</code> subscription reads
+<code>$all</code> as a literal Redis stream name and receives no events. See
+<a href="../../../reference/server/subscription-types/">subscription types</a>.</p>
+<h3 id="event-handlers-process-events-asynchronously-by-default">Event handlers process events asynchronously by default.</h3>
+<p>With the default <code>event_processing = "async"</code>, the aggregate that raised the
+event does not wait for the handler to finish. It commits its own transaction
+and moves on. The server engine delivers the event to the handler later,
+through a subscription.</p>
+<p>With <code>event_processing = "sync"</code>, the Unit of Work runs the handlers in the
+same process right after it commits. See
+<a href="../../../reference/configuration/#event_processing"><code>event_processing</code></a>.</p>
 <h3 id="event-handlers-do-not-return-values">Event handlers do not return values.</h3>
-<p>Because handlers run asynchronously and an event can have multiple handlers,
-there is no caller waiting for a result. Handlers perform their work and
-either succeed silently or raise errors for the infrastructure to manage.</p>
+<p>An event can have several handlers, and in the default async mode no caller
+waits for them. Handlers perform their work and either succeed silently or
+raise errors for the infrastructure to manage.</p>
 <h3 id="each-handler-method-processes-one-event-type">Each handler method processes one event type.</h3>
 <p>A handler class can contain multiple methods, but each method is bound to
 exactly one event type through a decorator. This keeps each piece of reaction
 logic focused and independently testable.</p>
-<h3 id="event-handlers-can-listen-across-aggregate-boundaries">Event handlers can listen across aggregate boundaries.</h3>
-<p>While an event handler is associated with one aggregate, it can subscribe to
-events from <em>other</em> aggregates by specifying a source stream or stream
-category. This is the primary mechanism for eventual consistency. One aggregate
-reacts to changes in another without direct coupling.</p>
+<h3 id="event-handlers-change-other-aggregates-through-commands">Event handlers change other aggregates through commands.</h3>
+<p>Protean expects an event handler to react to the events of its own
+aggregate. When another aggregate must change, the handler issues a command, and that aggregate's
+command handler does the write. A handler that reacts to another aggregate
+cluster's event couples the two aggregates, and <code>protean check</code> reports it
+as <code>EVENT_HANDLER_FOREIGN_EVENT</code>, a warning. The
+<a href="../../../guides/consume-state/event-handlers/#stream-category">Stream category</a>
+section of the guide shows the setup. For a flow of several steps across
+aggregates, use a <a href="../process-managers/">process manager</a>.</p>
 <h3 id="event-handlers-run-within-a-unit-of-work">Event handlers run within a Unit of Work.</h3>
 <p>Each handler method executes inside its own Unit of Work. If the handler
 modifies an aggregate and persists it through a <a href="../repositories/">repository</a>,
 all changes are committed atomically. If an error occurs, the transaction
 is rolled back.</p>
 <h3 id="event-handlers-enable-eventual-consistency">Event handlers enable eventual consistency.</h3>
-<p>When a business process spans multiple aggregates, event handlers are the
-mechanism that propagates changes from one aggregate to another. Instead of
-a single transaction that locks multiple aggregates, each aggregate commits
-independently and event handlers bridge the gap asynchronously.</p>
+<p>When a business process spans multiple aggregates, each aggregate commits in
+its own transaction. An event handler reacts to one aggregate's event and
+issues a command, and the next aggregate changes in a later transaction. No
+single transaction locks several aggregates.</p>
 <h3 id="event-handlers-coordinate-side-effects">Event handlers coordinate side effects.</h3>
-<p>Beyond cross-aggregate state synchronization, event handlers run the work that
-follows a domain event. That work includes sending emails, updating caches,
+<p>Event handlers also run the work that follows a domain event outside the
+domain model. That work includes sending emails, updating caches,
 calling external APIs, writing audit logs, and publishing messages to
 downstream systems.</p>
 <p>A single handler method either persists or talks to an external system, never
@@ -3814,7 +3825,7 @@ Handlers</a>.</p>
 <tbody>
 <tr>
 <td><strong>Purpose</strong></td>
-<td>Side effects, cross-aggregate sync</td>
+<td>Side effects, commands to other aggregates</td>
 <td>Maintain read models</td>
 <td>Anti-corruption layer for external messages</td>
 <td>Structured read access</td>
@@ -3868,8 +3879,8 @@ retried, or routed to a dead-letter mechanism so operators can investigate.</p>
 <h3 id="avoid-mixing-aggregate-responsibilities">Avoid mixing aggregate responsibilities.</h3>
 <p>A single handler method should concern itself with one aggregate's state. If
 you find a handler method loading and modifying two different aggregates,
-split the work into separate handlers or let the second aggregate react to
-its own event.</p>
+issue a command to the second aggregate and let its command handler do the
+write.</p>
 <hr />
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining and using event handlers in Protean, see the guide:</p>

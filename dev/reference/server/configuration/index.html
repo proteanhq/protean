@@ -6748,16 +6748,16 @@ hierarchy, with more specific settings overriding general ones.</p>
 <h2 id="configuration-priority-hierarchy">Configuration Priority Hierarchy</h2>
 <p>Configuration is resolved using this priority order (highest to lowest):</p>
 <ol>
-<li><strong>Handler Meta <code>subscription_config</code></strong>: Explicit configuration dict on
+<li><strong>Handler class keyword <code>subscription_config</code></strong>: Explicit configuration dict on
    handler</li>
-<li><strong>Handler Meta <code>subscription_type</code></strong>: Type specified on handler</li>
-<li><strong>Handler Meta <code>subscription_profile</code></strong>: Profile specified on handler</li>
+<li><strong>Handler class keyword <code>subscription_type</code></strong>: Type specified on handler</li>
+<li><strong>Handler class keyword <code>subscription_profile</code></strong>: Profile specified on handler</li>
 <li><strong>Server config handler-specific</strong>: <code>server.subscriptions.HandlerName</code></li>
 <li><strong>Server config defaults</strong>: <code>server.default_subscription_*</code></li>
 <li><strong>Profile defaults</strong>: Defaults from the resolved profile</li>
 <li><strong>Hardcoded defaults</strong>: Built-in fallback values</li>
 </ol>
-<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/ef1b2f8e5a708c98-light.svg" alt="Flowchart" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/ef1b2f8e5a708c98-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/5739403bf3698b6c-light.svg" alt="Flowchart" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/5739403bf3698b6c-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
 
 <h2 id="configuration-profiles">Configuration Profiles</h2>
 <p>Profiles provide pre-configured settings optimized for common scenarios. Using
@@ -6875,7 +6875,7 @@ profiles simplifies configuration while still allowing overrides.</p>
 profiles under <code>[server.profiles.&lt;name&gt;]</code> in <code>domain.toml</code>. A custom profile is a
 set of subscription config overrides. Once defined, its name is usable anywhere a
 built-in name is: <code>default_subscription_profile</code>, a per-handler <code>profile</code>, or a
-handler's Meta <code>subscription_profile</code>.</p>
+handler's <code>subscription_profile</code> class keyword.</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.profiles.myfast]</span>
 <span class="n">inherits</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"fast"</span><span class="w">        </span><span class="c1"># optional: base on a built-in profile</span>
 <span class="n">messages_per_tick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">25</span><span class="w">   </span><span class="c1"># override one (or more) of the inherited fields</span>
@@ -6917,7 +6917,7 @@ the fields the server-level defaults leave unset, such as
 hardcoded defaults for those fields, so a built-in profile named there changes
 nothing.
 To apply a whole profile, name it at a higher level: a per-handler <code>profile</code>
-(priority 4) or a handler's Meta <code>subscription_profile</code> (priority 3). Built-in
+(priority 4) or a handler's <code>subscription_profile</code> class keyword (priority 3). Built-in
 and custom profiles behave the same way here.</p>
 <h2 id="configuration-options-reference">Configuration Options Reference</h2>
 <p>Each default below is the value a handler gets in a domain with no <code>[server]</code>
@@ -6976,11 +6976,11 @@ a domain resolves to the <code>event_store</code> subscription type, and the eng
 <td><code>max_retries</code></td>
 <td>int</td>
 <td>3</td>
-<td>Retry attempts before moving to DLQ</td>
+<td>Attempts before moving to DLQ, the first included</td>
 </tr>
 <tr>
 <td><code>retry_delay_seconds</code></td>
-<td>int</td>
+<td>float</td>
 <td>1</td>
 <td>Delay between retries</td>
 </tr>
@@ -7128,7 +7128,7 @@ profile cannot override it.</p>
 <span class="n">default_subscription_profile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"production"</span>
 <span class="n">messages_per_tick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span>
 
-<span class="c1"># StreamSubscription defaults</span>
+<span class="c1"># StreamSubscription example values</span>
 <span class="k">[server.stream_subscription]</span>
 <span class="n">blocking_timeout_ms</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5000</span>
 <span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
@@ -7137,7 +7137,7 @@ profile cannot override it.</p>
 <span class="n">circuit_breaker_threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span>
 <span class="n">circuit_breaker_reset_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">60</span>
 
-<span class="c1"># EventStoreSubscription defaults</span>
+<span class="c1"># EventStoreSubscription example values</span>
 <span class="k">[server.event_store_subscription]</span>
 <span class="n">position_update_interval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span>
 <span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
@@ -7147,7 +7147,7 @@ profile cannot override it.</p>
 <span class="n">gap_timeout_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span><span class="w">  </span><span class="c1"># $all subscriptions: hold at a global_position gap this long before abandoning it</span>
 <span class="n">max_tick_interval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w">  </span><span class="c1"># longest idle wait between reads; 0 turns the idle backoff off</span>
 
-<span class="c1"># BrokerSubscription defaults</span>
+<span class="c1"># BrokerSubscription example values</span>
 <span class="k">[server.broker_subscription]</span>
 <span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
 <span class="n">retry_delay_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>

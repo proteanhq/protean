@@ -10,7 +10,7 @@ ______________________________________________________________________
 
 1. When loading an aggregate, Protean checks for a snapshot in the snapshot stream (`{category}:snapshot-{id}`)
 1. If a snapshot exists, the aggregate is initialized from the snapshot and only post-snapshot events are replayed
-1. After loading, if the number of new events exceeds the **snapshot threshold**, a fresh snapshot is automatically created
+1. After loading, if the number of new events reaches the **snapshot threshold**, a fresh snapshot is automatically created
 
 Snapshots are an optimization. They are never the source of truth. The event stream is authoritative. You can delete all snapshots and rebuild them at any time, unless [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has deleted the events a snapshot covers. On a pruned stream the snapshot holds the only record of those events. Without it, a load raises `ObjectNotFoundError` and `protean snapshot create` cannot rebuild it.
 

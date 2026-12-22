@@ -473,19 +473,19 @@ class OrderEventHandler(EventHandler, part_of=Order):
 
 ### Error Handler Failures
 
-If an exception occurs within the `handle_error` method itself, the Protean Engine catches and logs that exception as well, so the event processing pipeline keeps running. This provides an additional layer of resilience:
+The engine wraps each call to `handle_error`. When `handle_error` raises, the engine logs the exception as `engine.error_handler_failed`. The failed message then takes the same path as when `handle_error` returns, and the engine keeps running. `handle_error` needs no `try`/`except` of its own:
 
 ```
 # fragment
-@classmethod
-def handle_error(cls, exc: Exception, message):
-    try:
-        # Error handling logic that might itself fail
+class OrderEventHandler(EventHandler, part_of=Order):
+    @handle(OrderShipped)
+    def reduce_stock_for_order(self, event):
         ...
-    except Exception as error_exc:
-        # The engine will catch and log this secondary exception
-        logger.error(f"Error handler failed: {error_exc}")
-        # Processing continues regardless
+
+    @classmethod
+    def handle_error(cls, exc: Exception, message):
+        # Recovery logic that might itself raise
+        ...
 ```
 
 ______________________________________________________________________

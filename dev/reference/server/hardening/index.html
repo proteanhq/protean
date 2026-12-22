@@ -2866,6 +2866,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#command-handler-unit-of-work-and-outbox-instruments" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Command, handler, unit of work and outbox instruments
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#per-subscription-counters-and-histograms" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6254,6 +6265,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#command-handler-unit-of-work-and-outbox-instruments" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Command, handler, unit of work and outbox instruments
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#per-subscription-counters-and-histograms" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6944,7 +6966,11 @@ engine startup to concrete <code>SubscriptionConfig</code> values. For the full
 per-profile value dictionaries (<code>messages_per_tick</code>, <code>blocking_timeout_ms</code>,
 <code>max_retries</code>, <code>enable_dlq</code>, etc.), see <a href="../configuration/#profile-defaults">Subscription Configuration → Profile
 Defaults</a>.</p>
-<p><code>SubscriptionConfig</code> fields resolvable at every precedence level:</p>
+<p><code>SubscriptionConfig</code> fields resolvable at every precedence level. Each default
+is the value a handler gets in a domain with no <code>[server]</code> settings and no
+profile, as in <a href="../configuration/#configuration-options-reference">Subscription Configuration → Configuration Options
+Reference</a>. Such a domain
+resolves to <code>EVENT_STORE</code>, and the engine turns <code>enable_dlq</code> off for that type:</p>
 <table>
 <thead>
 <tr>
@@ -6958,13 +6984,13 @@ Defaults</a>.</p>
 <tr>
 <td><code>subscription_type</code></td>
 <td><code>SubscriptionType</code></td>
-<td><code>STREAM</code></td>
+<td><code>EVENT_STORE</code></td>
 <td>—</td>
 </tr>
 <tr>
 <td><code>messages_per_tick</code></td>
 <td><code>int</code></td>
-<td><code>10</code></td>
+<td><code>100</code></td>
 <td>Both</td>
 </tr>
 <tr>
@@ -6976,7 +7002,7 @@ Defaults</a>.</p>
 <tr>
 <td><code>blocking_timeout_ms</code></td>
 <td><code>int</code></td>
-<td><code>5000</code></td>
+<td><code>100</code></td>
 <td><code>STREAM</code></td>
 </tr>
 <tr>
@@ -6988,7 +7014,7 @@ Defaults</a>.</p>
 <tr>
 <td><code>retry_delay_seconds</code></td>
 <td><code>float</code></td>
-<td><code>1.0</code></td>
+<td><code>1</code></td>
 <td><code>STREAM</code></td>
 </tr>
 <tr>
@@ -7094,10 +7120,93 @@ emits a trace event: <code>subscription.circuit_breaker.opened</code>,
 <code>subscription.circuit_breaker.closed</code>, or
 <code>subscription.circuit_breaker.half_open</code>.</p>
 <h2 id="opentelemetry-metrics">OpenTelemetry metrics</h2>
-<p>Every metric below is registered on <code>DomainMetrics</code> and emitted as a
-no-op when <code>opentelemetry-api</code> is not installed. For the exporter and
+<p>The counters and histograms below are registered on <code>DomainMetrics</code>. The
+engine and the Observatory register the gauges. Every instrument is a no-op
+when <code>opentelemetry-api</code> is not installed. For the exporter and
 propagation setup, see
 <a href="../../../guides/server/opentelemetry/">OpenTelemetry Integration</a>.</p>
+<h3 id="command-handler-unit-of-work-and-outbox-instruments">Command, handler, unit of work and outbox instruments</h3>
+<p>Emitted by the command processor, the handler wrapper, the unit of work and the
+outbox processor. The engine also records <code>protean.command.expired</code> when it
+skips a command whose deadline has passed.</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Type</th>
+<th>Unit</th>
+<th>Attributes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>protean.command.processed</code></td>
+<td>Counter</td>
+<td><code>{command}</code></td>
+<td><code>command_type</code>, <code>status</code> (<code>ok</code>/<code>error</code>/<code>enqueued</code>)</td>
+</tr>
+<tr>
+<td><code>protean.command.expired</code></td>
+<td>Counter</td>
+<td><code>{command}</code></td>
+<td><code>command_type</code></td>
+</tr>
+<tr>
+<td><code>protean.command.duration</code></td>
+<td>Histogram</td>
+<td><code>s</code></td>
+<td><code>command_type</code>, <code>status</code></td>
+</tr>
+<tr>
+<td><code>protean.handler.invocations</code></td>
+<td>Counter</td>
+<td><code>{invocation}</code></td>
+<td><code>handler_name</code>, <code>handler_type</code>, <code>status</code> (<code>ok</code>/<code>error</code>)</td>
+</tr>
+<tr>
+<td><code>protean.handler.retried</code></td>
+<td>Counter</td>
+<td><code>{retry}</code></td>
+<td><code>handler_name</code>, <code>handler_type</code>, <code>exception</code></td>
+</tr>
+<tr>
+<td><code>protean.handler.duration</code></td>
+<td>Histogram</td>
+<td><code>s</code></td>
+<td><code>handler_name</code>, <code>handler_type</code>, <code>status</code></td>
+</tr>
+<tr>
+<td><code>protean.uow.commits</code></td>
+<td>Counter</td>
+<td><code>{commit}</code></td>
+<td>None</td>
+</tr>
+<tr>
+<td><code>protean.uow.events_per_commit</code></td>
+<td>Histogram</td>
+<td><code>{event}</code></td>
+<td>None</td>
+</tr>
+<tr>
+<td><code>protean.outbox.published</code></td>
+<td>Counter</td>
+<td><code>{message}</code></td>
+<td>None</td>
+</tr>
+<tr>
+<td><code>protean.outbox.failed</code></td>
+<td>Counter</td>
+<td><code>{message}</code></td>
+<td>None</td>
+</tr>
+<tr>
+<td><code>protean.outbox.latency</code></td>
+<td>Histogram</td>
+<td><code>s</code></td>
+<td>None</td>
+</tr>
+</tbody>
+</table>
 <h3 id="per-subscription-counters-and-histograms">Per-subscription counters and histograms</h3>
 <p>Emitted directly by the engine.</p>
 <table>
@@ -7157,7 +7266,7 @@ propagation setup, see
 <tr>
 <td><code>protean.engine.up</code></td>
 <td>Observable gauge</td>
-<td><code>1</code></td>
+<td>None</td>
 <td><code>1</code> while running, <code>0</code> during shutdown</td>
 </tr>
 <tr>
@@ -7208,6 +7317,7 @@ endpoint. See <a href="../observability/">Observability</a>.</p>
 <tr>
 <th>Metric</th>
 <th>Type</th>
+<th>Unit</th>
 <th>Attributes</th>
 </tr>
 </thead>
@@ -7215,51 +7325,107 @@ endpoint. See <a href="../observability/">Observability</a>.</p>
 <tr>
 <td><code>protean.db.pool_size</code></td>
 <td>Observable gauge</td>
+<td><code>{connection}</code></td>
 <td><code>provider_name</code>, <code>database_type</code></td>
 </tr>
 <tr>
 <td><code>protean.db.pool_checked_out</code></td>
 <td>Observable gauge</td>
+<td><code>{connection}</code></td>
 <td><code>provider_name</code>, <code>database_type</code></td>
 </tr>
 <tr>
 <td><code>protean.db.pool_overflow</code></td>
 <td>Observable gauge</td>
+<td><code>{connection}</code></td>
 <td><code>provider_name</code>, <code>database_type</code></td>
 </tr>
 <tr>
 <td><code>protean.db.pool_checked_in</code></td>
 <td>Observable gauge</td>
+<td><code>{connection}</code></td>
 <td><code>provider_name</code>, <code>database_type</code></td>
 </tr>
 <tr>
 <td><code>protean.broker.pool_active_connections</code></td>
 <td>Observable gauge</td>
+<td><code>{connection}</code></td>
 <td><code>broker_name</code></td>
+</tr>
+<tr>
+<td><code>protean_broker_up</code></td>
+<td>Observable gauge</td>
+<td>None</td>
+<td>None</td>
+</tr>
+<tr>
+<td><code>protean_broker_memory_bytes</code></td>
+<td>Observable gauge</td>
+<td><code>By</code></td>
+<td>None</td>
+</tr>
+<tr>
+<td><code>protean_broker_connected_clients</code></td>
+<td>Observable gauge</td>
+<td>None</td>
+<td>None</td>
+</tr>
+<tr>
+<td><code>protean_broker_ops_per_sec</code></td>
+<td>Observable gauge</td>
+<td><code>{operation}/s</code></td>
+<td>None</td>
 </tr>
 <tr>
 <td><code>protean.subscription.consumer_lag</code></td>
 <td>Observable gauge</td>
+<td>None</td>
 <td><code>domain</code>, <code>handler</code>, <code>stream</code>, <code>type</code></td>
 </tr>
 <tr>
 <td><code>protean.subscription.pending_messages</code></td>
 <td>Observable gauge</td>
+<td>None</td>
+<td><code>domain</code>, <code>handler</code>, <code>stream</code>, <code>type</code></td>
+</tr>
+<tr>
+<td><code>protean_subscription_dlq_depth</code></td>
+<td>Observable gauge</td>
+<td>None</td>
+<td><code>domain</code>, <code>handler</code>, <code>stream</code>, <code>type</code></td>
+</tr>
+<tr>
+<td><code>protean_subscription_status</code></td>
+<td>Observable gauge</td>
+<td>None</td>
+<td><code>domain</code>, <code>handler</code>, <code>stream</code>, <code>type</code></td>
+</tr>
+<tr>
+<td><code>protean.subscription.lag_seconds</code></td>
+<td>Observable gauge</td>
+<td><code>s</code></td>
 <td><code>domain</code>, <code>handler</code>, <code>stream</code>, <code>type</code></td>
 </tr>
 <tr>
 <td><code>protean.outbox.pending_count</code></td>
 <td>Observable gauge</td>
+<td>None</td>
 <td><code>domain</code></td>
+</tr>
+<tr>
+<td><code>protean.projection.staleness_seconds</code></td>
+<td>Observable gauge</td>
+<td><code>s</code></td>
+<td><code>domain</code>, <code>projection</code></td>
 </tr>
 </tbody>
 </table>
-<p>The gauges read <code>provider.health().pool</code>, which holds <code>{size, checked_out,
+<p>The four <code>protean.db.*</code> gauges read <code>provider.health().pool</code>, which holds <code>{size, checked_out,
 overflow, checked_in}</code>. SQLAlchemy providers return live counts from the
 engine's <code>QueuePool</code>. An in-memory SQLite database uses a pool that keeps no
 counts, so its provider returns <code>None</code>. The memory provider keeps no connection
 pool, and the Elasticsearch client reports no pool counts, so both return <code>None</code>.
-The gauges skip every provider that returns <code>None</code> or an empty dict, and read a
+These gauges skip every provider that returns <code>None</code> or an empty dict, and read a
 missing count as <code>0</code>.</p>
 <h2 id="shutdown-sequence">Shutdown sequence</h2>
 <p><code>Engine.shutdown()</code> runs these steps on <code>SIGINT</code>, <code>SIGTERM</code>, or
@@ -7267,7 +7433,8 @@ missing count as <code>0</code>.</p>
 <ol>
 <li>Stop the health HTTP server (probes start failing immediately).</li>
 <li>Signal every subscription, broker subscription, outbox processor,
-   and DLQ maintenance task to stop.</li>
+   and DLQ maintenance task to stop. Each subscription runs its backend's
+   cleanup, and an event-store subscription writes its read position.</li>
 <li>Wait up to the drain window for in-flight handler tasks to complete;
    cancel any that remain. A batch that started before the shutdown keeps
    handling its messages inside the window. When the window ends, the batch is
@@ -7277,6 +7444,10 @@ missing count as <code>0</code>.</p>
    A partitioned stream subscription (<code>sequential_by</code>) is the exception: it
    cancels its partition workers in step 2, and the partition's next owner
    claims their pending messages through the lease handover.</li>
+<li>Write each event-store subscription's read position again. A handler that
+   completed during the drain moved the position in memory only, and without
+   this write a restart handles those messages again. A failed write is logged
+   and does not stop the shutdown.</li>
 <li>Close the domain's event store, brokers, caches, and providers in reverse
    initialisation order. The domain stays live and keeps its classes.</li>
 <li>Remove signal handlers and stop the event loop.</li>

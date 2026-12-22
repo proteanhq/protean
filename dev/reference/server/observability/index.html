@@ -6554,7 +6554,7 @@ the message processing pipeline. Each trace event captures:</p>
 </tr>
 <tr>
 <td><code>message_id</code></td>
-<td>Domain event or command UUID</td>
+<td>The message's <code>headers.id</code>. <code>message.acked</code> falls back to the broker entry ID when <code>headers.id</code> is empty. <code>message.nacked</code> and <code>message.dlq</code> carry the broker entry ID. A recovery <code>handler.failed</code> from EventStoreSubscription carries <code>pos-&lt;position&gt;</code>, and a circuit-breaker event carries the subscription ID</td>
 </tr>
 <tr>
 <td><code>message_type</code></td>
@@ -6562,7 +6562,7 @@ the message processing pipeline. Each trace event captures:</p>
 </tr>
 <tr>
 <td><code>status</code></td>
-<td><code>ok</code>, <code>error</code>, or <code>retry</code></td>
+<td><code>ok</code>, <code>error</code> or <code>retry</code>. <code>handler.skipped</code> carries <code>expired</code>, a recovery <code>handler.failed</code> carries <code>exhausted</code>, and a circuit-breaker event carries <code>opened</code>, <code>closed</code> or <code>half_open</code></td>
 </tr>
 <tr>
 <td><code>handler</code></td>
@@ -6610,18 +6610,28 @@ the message processing pipeline. Each trace event captures:</p>
 <tbody>
 <tr>
 <td><code>handler.started</code></td>
-<td>Engine</td>
-<td>Before a handler processes a message</td>
+<td>Engine, <code>domain.process()</code></td>
+<td>Before a handler processes a message. <code>domain.process()</code> emits it for a command it handles in process</td>
 </tr>
 <tr>
 <td><code>handler.completed</code></td>
-<td>Engine</td>
+<td>Engine, <code>domain.process()</code></td>
 <td>After successful handler execution</td>
 </tr>
 <tr>
 <td><code>handler.failed</code></td>
+<td>Engine, <code>domain.process()</code>, EventStoreSubscription</td>
+<td>When a handler raises an exception. EventStoreSubscription emits it when recovery gives up on a failed position</td>
+</tr>
+<tr>
+<td><code>handler.skipped</code></td>
 <td>Engine</td>
-<td>When a handler raises an exception</td>
+<td>When the engine skips a command whose deadline has passed</td>
+</tr>
+<tr>
+<td><code>pm.transition</code></td>
+<td>Engine</td>
+<td>After a process manager handles a message</td>
 </tr>
 <tr>
 <td><code>message.acked</code></td>
@@ -6630,12 +6640,12 @@ the message processing pipeline. Each trace event captures:</p>
 </tr>
 <tr>
 <td><code>message.nacked</code></td>
-<td>StreamSubscription</td>
-<td>When a message is returned to pending</td>
+<td>StreamSubscription, BrokerSubscription</td>
+<td>When a message is returned for a retry</td>
 </tr>
 <tr>
 <td><code>message.dlq</code></td>
-<td>StreamSubscription</td>
+<td>StreamSubscription, BrokerSubscription</td>
 <td>When a message is moved to the dead letter queue</td>
 </tr>
 <tr>
@@ -6647,6 +6657,31 @@ the message processing pipeline. Each trace event captures:</p>
 <td><code>outbox.failed</code></td>
 <td>OutboxProcessor</td>
 <td>When outbox publishing fails</td>
+</tr>
+<tr>
+<td><code>outbox.external_published</code></td>
+<td>OutboxProcessor (external)</td>
+<td>After a message is published to an external broker</td>
+</tr>
+<tr>
+<td><code>outbox.external_failed</code></td>
+<td>OutboxProcessor (external)</td>
+<td>When publishing to an external broker fails</td>
+</tr>
+<tr>
+<td><code>subscription.circuit_breaker.opened</code></td>
+<td>StreamSubscription</td>
+<td>When the circuit breaker opens</td>
+</tr>
+<tr>
+<td><code>subscription.circuit_breaker.half_open</code></td>
+<td>StreamSubscription</td>
+<td>When an open breaker allows a single probe read</td>
+</tr>
+<tr>
+<td><code>subscription.circuit_breaker.closed</code></td>
+<td>StreamSubscription</td>
+<td>When the breaker closes again</td>
 </tr>
 </tbody>
 </table>
@@ -6722,9 +6757,10 @@ and provides multiple monitoring interfaces. It runs on its own port (default
 <h4 id="dashboard-get">Dashboard: <code>GET /</code></h4>
 <p>An embedded HTML dashboard that connects to the SSE stream and displays
 real-time message flow. Open <code>http://localhost:9000</code> in your browser.</p>
-<p>The dashboard includes a <strong>DLQ tab</strong> alongside Messages, Events, and Errors.
-The DLQ tab provides a filterable list of failed messages, with buttons to
-inspect, replay, or purge entries. These are the same operations available
+<p>The sidebar holds these pages: Overview, Handlers, Processes, Event Store,
+Timeline, Messages, Infrastructure and Domain. The Messages page has a
+<strong>Failed</strong> tab and a <strong>DLQ</strong> tab. The DLQ tab lists dead-lettered messages, with
+a filter and buttons to inspect, replay, or purge entries. These are the same operations available
 through the <a href="../../cli/data/dlq/"><code>protean dlq</code></a> CLI commands and the
 <code>/api/dlq/*</code> REST endpoints documented below.</p>
 <h4 id="sse-stream-get-stream">SSE stream: <code>GET /stream</code></h4>
@@ -7219,8 +7255,9 @@ TraceEmitter uses Redis Pub/Sub (channel <code>protean:trace</code>) as the tran
 between the engine and the Observatory. When you use the <code>InlineBroker</code> (the
 default for development), the TraceEmitter does nothing. It raises no errors
 and adds no overhead.</p>
-<p>The Observatory server requires the <code>fastapi</code> and <code>uvicorn</code> packages:</p>
-<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>fastapi<span class="w"> </span>uvicorn
+<p>The Observatory server requires the <code>server</code> extra, which installs <code>fastapi</code>,
+<code>uvicorn</code> and <code>jinja2</code>:</p>
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"protean[server]"</span>
 </code></pre></div>
 <h2 id="opentelemetry-integration">OpenTelemetry integration</h2>
 <p>For production APM environments, Protean supports native OpenTelemetry

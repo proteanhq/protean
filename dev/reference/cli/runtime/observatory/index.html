@@ -2200,6 +2200,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#root-endpoints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Root endpoints
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -6161,6 +6172,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#root-endpoints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Root endpoints
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -6393,8 +6415,8 @@ for how to use them.</p>
 <td>Infrastructure status view</td>
 </tr>
 <tr>
-<td><code>GET /stream</code></td>
-<td>SSE real-time trace events</td>
+<td><code>GET /messages</code></td>
+<td>Failed and dead-letter queue messages, with Failed and DLQ tabs</td>
 </tr>
 </tbody>
 </table>
@@ -6422,7 +6444,7 @@ for how to use them.</p>
 </tr>
 <tr>
 <td><code>GET /api/stats</code></td>
-<td>Throughput and error rate statistics</td>
+<td>Outbox status, stream message counts and stream names</td>
 </tr>
 <tr>
 <td><code>GET /api/domain/ir</code></td>
@@ -6455,6 +6477,22 @@ for how to use them.</p>
 <tr>
 <td><code>GET /api/timeline/traces/search</code></td>
 <td>Search chains by aggregate / event / command / stream</td>
+</tr>
+</tbody>
+</table>
+<h3 id="root-endpoints">Root endpoints</h3>
+<p>Mounted at the root, outside <code>/api</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Endpoint</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /stream</code></td>
+<td>Server-Sent Events (SSE) stream of real-time trace events</td>
 </tr>
 <tr>
 <td><code>GET /metrics</code></td>

@@ -3393,6 +3393,26 @@ states.</p>
 <td>A component that listens for specific events and executes business logic in response to those events.</td>
 </tr>
 <tr>
+<td>Projections</td>
+<td>Reactive</td>
+<td>A read model built for queries and kept up to date from domain events.</td>
+</tr>
+<tr>
+<td>Projectors</td>
+<td>Reactive</td>
+<td>A component that handles domain events and updates the projection it maintains.</td>
+</tr>
+<tr>
+<td>Queries</td>
+<td>Reactive</td>
+<td>Messages that request data from a projection without changing state.</td>
+</tr>
+<tr>
+<td>Query Handlers</td>
+<td>Reactive</td>
+<td>Components that receive a query, read the projection and return the result.</td>
+</tr>
+<tr>
 <td>Repository</td>
 <td>Application</td>
 <td>A data access layer that provides an abstraction for retrieving and persisting domain objects, ensuring that domain logic remains isolated from data storage concerns.</td>
@@ -3422,8 +3442,8 @@ reconstruct the state of the system at any point in time.</p>
    and the replay path always produce identical results.</li>
 <li><strong>Repository</strong>: The generated Event is passed back to the Repository, which is responsible for persisting the Event.</li>
 <li><strong>Event Store</strong>: The Repository saves the Event in the Event Store, ensuring that all changes in the domain are captured as a series of events.</li>
-<li><strong>Event Handler</strong>: The Event is then processed by an Event Handler, which reacts to the event by performing additional business logic or updating projections.</li>
-<li><strong>Read Models</strong>: The Event Handler updates the Read Store with new or modified Read Models that are optimized for query operations. Future read requests can then retrieve the latest state quickly.</li>
+<li><strong>Projector</strong>: A Projector handles the Event and updates the Projection it maintains in the Read Store. An Event Handler can react to the same Event with side effects or a command to another Aggregate.</li>
+<li><strong>Query Handler</strong>: A read request arrives as a Query. The Query Handler reads the Projection and returns the result.</li>
 </ol>
 
 

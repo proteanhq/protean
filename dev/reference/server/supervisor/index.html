@@ -6188,11 +6188,14 @@ database-level locking. They need no IPC or shared memory.</p>
 </table>
 <p>Multiple workers are most effective with <strong>StreamSubscription</strong>, where Redis
 consumer groups distribute messages across consumers automatically. Each message
-is processed by exactly one worker.</p>
+goes to one worker in the group at a time. A crash before the acknowledgement
+redelivers it, so a handler can see a message twice.</p>
 <div class="admonition important">
 <p class="admonition-title">Prerequisite: Stream subscriptions</p>
-<p>Multi-worker mode requires <code>default_subscription_type = "stream"</code> in your
-domain configuration. This enables the
+<p>Multi-worker mode requires every event handler, command handler, projector
+and process manager to resolve to a stream subscription, through
+<code>default_subscription_type = "stream"</code> in your domain configuration or a
+per-handler setting. Stream subscriptions use the
 <a href="../../../concepts/async-processing/outbox/">transactional outbox</a> and
 Redis Stream-based consumer groups that distribute messages across workers.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
@@ -6206,8 +6209,11 @@ for the full list of server options.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p><strong>EventStoreSubscription</strong> does not distribute messages across workers.
-Multiple workers will each process the same messages independently, which is
-safe for idempotent projections but wasteful for side-effecting handlers.</p>
+With <code>--workers</code> above 1, the Supervisor refuses to start when any handler
+resolves to an event-store subscription, and names those handlers. The
+<code>--allow-event-store-multiworker</code> flag overrides the refusal, and every
+worker then processes the same events. See
+<a href="../../cli/runtime/server/#multiple-workers-and-the-event-store-single-writer-boundary"><code>protean server</code></a>.</p>
 </div>
 <h2 id="starting-multiple-workers">Starting Multiple Workers</h2>
 <div class="highlight"><pre><span></span><code><span class="c1"># Start 4 worker processes</span>
@@ -6236,8 +6242,8 @@ protean<span class="w"> </span>server<span class="w"> </span>--domain<span class
 <li>
 <p>Workers coordinate through infrastructure:</p>
 </li>
-<li><strong>Redis consumer groups</strong> distribute stream messages so each message is
-     processed by exactly one worker.</li>
+<li><strong>Redis consumer groups</strong> distribute stream messages so each message goes
+     to one worker at a time. A crash before the acknowledgement redelivers it.</li>
 <li>
 <p><strong>Database-level locking</strong> in the OutboxProcessor prevents duplicate
      publishing when multiple workers poll the outbox table.</p>

@@ -50,7 +50,8 @@ ______________________________________________________________________
 
 For practical details on defining and using projections in Protean, see the guide:
 
-- [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md): Defining projections, configuration options, querying, projector setup, and testing.
+- [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md): Defining projections, configuration and storage options, supported field types, and querying.
+- [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md): Defining projectors, handling events with `@on`, and testing projectors.
 
 For design guidance:
 

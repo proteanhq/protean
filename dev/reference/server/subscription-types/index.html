@@ -6556,8 +6556,8 @@ published to Redis Streams.</p>
 │   ├── Consumer: order-handler-host2-12346-def456
 │   └── Consumer: order-handler-host3-12347-ghi789
 </code></pre></div>
-<p>Each message is delivered to exactly one consumer in the group, enabling
-horizontal scaling.</p>
+<p>Each message goes to one consumer in the group at a time, so the group scales
+horizontally. A crash before the acknowledgement redelivers the message.</p>
 <h4 id="blocking-reads">Blocking Reads</h4>
 <p>StreamSubscription uses Redis's <code>XREADGROUP</code> with blocking, which means:</p>
 <ul>
@@ -6652,7 +6652,7 @@ for usage examples.</p>
 <tr>
 <td><code>max_retries</code></td>
 <td>3</td>
-<td>Retry attempts before moving to DLQ</td>
+<td>Attempts before moving to DLQ, the first included</td>
 </tr>
 <tr>
 <td><code>retry_delay_seconds</code></td>

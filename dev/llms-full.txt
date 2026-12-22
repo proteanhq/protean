@@ -4075,7 +4075,7 @@ Use environment variable substitution for production:
 ```
 [production.event_store]
 provider = "message_db"
-database_uri = "${MESSAGEDB_URL}"
+database_uri = "${MESSAGE_DB_URL}"
 ```
 
 ### SQL (SQLite or PostgreSQL)
@@ -5714,7 +5714,7 @@ ______________________________________________________________________
 
 1. When loading an aggregate, Protean checks for a snapshot in the snapshot stream (`{category}:snapshot-{id}`)
 1. If a snapshot exists, the aggregate is initialized from the snapshot and only post-snapshot events are replayed
-1. After loading, if the number of new events exceeds the **snapshot threshold**, a fresh snapshot is automatically created
+1. After loading, if the number of new events reaches the **snapshot threshold**, a fresh snapshot is automatically created
 
 Snapshots are an optimization. They are never the source of truth. The event stream is authoritative. You can delete all snapshots and rebuild them at any time, unless [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has deleted the events a snapshot covers. On a pruned stream the snapshot holds the only record of those events. Without it, a load raises `ObjectNotFoundError` and `protean snapshot create` cannot rebuild it.
 
@@ -9005,19 +9005,19 @@ class OrderEventHandler(EventHandler, part_of=Order):
 
 ### Error Handler Failures
 
-If an exception occurs within the `handle_error` method itself, the Protean Engine catches and logs that exception as well, so the event processing pipeline keeps running. This provides an additional layer of resilience:
+The engine wraps each call to `handle_error`. When `handle_error` raises, the engine logs the exception as `engine.error_handler_failed`. The failed message then takes the same path as when `handle_error` returns, and the engine keeps running. `handle_error` needs no `try`/`except` of its own:
 
 ```
 # fragment
-@classmethod
-def handle_error(cls, exc: Exception, message):
-    try:
-        # Error handling logic that might itself fail
+class OrderEventHandler(EventHandler, part_of=Order):
+    @handle(OrderShipped)
+    def reduce_stock_for_order(self, event):
         ...
-    except Exception as error_exc:
-        # The engine will catch and log this secondary exception
-        logger.error(f"Error handler failed: {error_exc}")
-        # Processing continues regardless
+
+    @classmethod
+    def handle_error(cls, exc: Exception, message):
+        # Recovery logic that might itself raise
+        ...
 ```
 
 ______________________________________________________________________
@@ -10131,7 +10131,7 @@ Note
 
 ### Cache-backed projections
 
-When a projection is stored in a cache (Redis, in-memory), `view.get()`, `view.count()`, and `view.exists()` work as expected. However, `view.query` and `view.find_by()` raise `NotSupportedError` because cache backends are key-value stores and do not support field-based filtering.
+When a projection is stored in a cache (Redis, in-memory), `view.get()` and `view.exists()` work as expected. `view.count()` works when the cache declares the `CacheCapabilities.PATTERN_MATCH` [capability](https://docs.proteanhq.com/dev/reference/adapters/cache/#methods-that-need-a-capability), and raises `NotSupportedError` otherwise. `view.query` and `view.find_by()` raise `NotSupportedError` because cache backends are key-value stores and do not support field-based filtering.
 
 ### Three levels of read access
 
@@ -11487,12 +11487,12 @@ with domain.domain_context():
 
 Both decorators route messages to handler methods, but they serve different sides of CQRS:
 
-| Aspect       | `@handle`                                         | `@read`                       |
-| ------------ | ------------------------------------------------- | ----------------------------- |
-| Used in      | Command handlers, event handlers                  | Query handlers only           |
-| UoW wrapping | Yes, rolls back on error                          | No, read-only, no transaction |
-| Side effects | Expected (persist aggregates, raise events)       | None, reads only              |
-| Parameters   | `start`, `correlate`, `end` for lifecycle control | None beyond the query class   |
+| Aspect       | `@handle`                                                                      | `@read`                       |
+| ------------ | ------------------------------------------------------------------------------ | ----------------------------- |
+| Used in      | Command handlers, event handlers, process managers                             | Query handlers only           |
+| UoW wrapping | Yes, rolls back on error                                                       | No, read-only, no transaction |
+| Side effects | Expected (persist aggregates, raise events)                                    | None, reads only              |
+| Parameters   | `start`, `correlate`, `end` in process managers only, to control the lifecycle | None beyond the query class   |
 
 Using `@handle` on a query-handler method is **not permitted**, `domain.init()` raises `IncorrectUsageError` (naming `@read`), because a query handler must be a stateless read with no UnitOfWork. Use `@read` for every query-handler method.
 
@@ -11759,19 +11759,18 @@ class PaymentSubscriber(Subscriber, stream="payment_gateway"):
 
 ### Error Handler Failures
 
-If an exception occurs within the `handle_error` method itself, the Protean Engine will catch and log that exception as well, so the message processing pipeline continues to function. This provides an additional layer of resilience:
+The engine wraps each call to `handle_error`. When `handle_error` raises, the engine logs the exception as `broker.error_handler_failed`. The failed message then takes the same path as when `handle_error` returns, and the engine keeps running. `handle_error` needs no `try`/`except` of its own:
 
 ```
 # fragment
-@classmethod
-def handle_error(cls, exc: Exception, message: dict) -> None:
-    try:
-        # Error handling logic that might itself fail
+class PaymentSubscriber(Subscriber, stream="payment_gateway"):
+    def __call__(self, payload: dict) -> None:
         ...
-    except Exception as error_exc:
-        # The engine will catch and log this secondary exception
-        logger.error(f"Error handler failed: {error_exc}")
-        # Processing continues regardless
+
+    @classmethod
+    def handle_error(cls, exc: Exception, message: dict) -> None:
+        # Recovery logic that might itself raise
+        ...
 ```
 
 ### Best Practices
@@ -45588,6 +45587,10 @@ CQRS uses different models for command (write) and query (read) actions, so read
 | Aggregates          | Domain         | A cluster of domain entities that are treated as a single unit, ensuring consistency and encapsulating business logic.                                                 |
 | Events              | Domain         | A record of a significant change in state or behavior within the domain, which can trigger subsequent processing.                                                      |
 | Event Handlers      | Domain         | A component that listens for specific events and executes business logic in response to those events.                                                                  |
+| Projections         | Reactive       | A read model built for queries and kept up to date from domain events.                                                                                                 |
+| Projectors          | Reactive       | A component that handles domain events and updates the projection it maintains.                                                                                        |
+| Queries             | Reactive       | Messages that request data from a projection without changing state.                                                                                                   |
+| Query Handlers      | Reactive       | Components that receive a query, read the projection and return the result.                                                                                            |
 | Repository          | Application    | A data access layer that provides an abstraction for retrieving and persisting domain objects, ensuring that domain logic remains isolated from data storage concerns. |
 | Persistence Store   | Infrastructure | A general-purpose storage system that holds the application's data, typically used for saving the current state of domain objects outside of event-driven contexts.    |
 | Event Store         | Infrastructure | A specialized storage system that captures and persists all domain events, allowing the reconstruction of aggregate states and enabling event sourcing patterns.       |
@@ -45603,8 +45606,8 @@ CQRS uses different models for command (write) and query (read) actions, so read
 1. **Repository**: The Command Handler persists the updated Aggregate and any resulting events back through the Repository.
 1. **Persistence**: The Repository saves the updated data back into the Write Store.
 1. **Event Store**: Any events generated by the Aggregate are also stored in the Event Store for subsequent processing.
-1. **Event Handler**: The stored events are processed by the Event Handler, which reacts to specific events by triggering further actions or updating read models.
-1. **Read Models**: The Event Handler updates the Read Store with new or modified Read Models that are optimized for query operations.
+1. **Projector**: A Projector handles each stored event and updates the Projection it maintains in the Read Store. An Event Handler can react to the same event with side effects or a command to another Aggregate.
+1. **Query Handler**: A read request arrives as a Query. The Query Handler reads the Projection and returns the result.
 
 # DDD
 
@@ -45648,6 +45651,10 @@ Event Sourcing is a pattern where the state of a system is derived by replaying 
 | Aggregates          | Domain         | A cluster of domain entities that are treated as a single unit, ensuring consistency and encapsulating business logic.                                                 |
 | Events              | Domain         | A record of a significant change in state or behavior within the domain, which can trigger subsequent processing.                                                      |
 | Event Handlers      | Domain         | A component that listens for specific events and executes business logic in response to those events.                                                                  |
+| Projections         | Reactive       | A read model built for queries and kept up to date from domain events.                                                                                                 |
+| Projectors          | Reactive       | A component that handles domain events and updates the projection it maintains.                                                                                        |
+| Queries             | Reactive       | Messages that request data from a projection without changing state.                                                                                                   |
+| Query Handlers      | Reactive       | Components that receive a query, read the projection and return the result.                                                                                            |
 | Repository          | Application    | A data access layer that provides an abstraction for retrieving and persisting domain objects, ensuring that domain logic remains isolated from data storage concerns. |
 | Event Store         | Infrastructure | A specialized storage system that captures and persists all domain events, allowing the reconstruction of aggregate states and enabling event sourcing patterns.       |
 
@@ -45663,8 +45670,8 @@ This workflow emphasizes the Event Sourcing pattern, where each state change is 
 1. **Output**: The business method calls `raise_()` to generate an Event that describes the change. `raise_()` automatically invokes the corresponding `@apply` handler to mutate the aggregate's state, the same one that runs during event replay. Because both paths run the same handler, the live path and the replay path always produce identical results.
 1. **Repository**: The generated Event is passed back to the Repository, which is responsible for persisting the Event.
 1. **Event Store**: The Repository saves the Event in the Event Store, ensuring that all changes in the domain are captured as a series of events.
-1. **Event Handler**: The Event is then processed by an Event Handler, which reacts to the event by performing additional business logic or updating projections.
-1. **Read Models**: The Event Handler updates the Read Store with new or modified Read Models that are optimized for query operations. Future read requests can then retrieve the latest state quickly.
+1. **Projector**: A Projector handles the Event and updates the Projection it maintains in the Read Store. An Event Handler can react to the same Event with side effects or a command to another Aggregate.
+1. **Query Handler**: A read request arrives as a Query. The Query Handler reads the Projection and returns the result.
 
 # Async Message Processing
 
@@ -48180,31 +48187,33 @@ For design guidance:
 
 # Event Handlers
 
-Event handlers react to [domain events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/index.md) with work that runs *after* a state change. That work includes orchestrating side effects, syncing state across [aggregates](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/index.md), sending notifications, and triggering downstream processes.
+Event handlers react to [domain events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/index.md) with work that runs *after* a state change. That work includes orchestrating side effects, issuing commands to other [aggregates](https://docs.proteanhq.com/dev/concepts/building-blocks/aggregates/index.md), sending notifications, and triggering downstream processes.
 
-Event handlers follow a fire-and-forget pattern. They consume events asynchronously, they do not return values, and the code that raised the original event has no knowledge of which handlers will respond. This decoupling is what makes event-driven architectures flexible and evolvable.
+Event handlers follow a fire-and-forget pattern. They consume events asynchronously by default, they do not return values, and the code that raised the original event has no knowledge of which handlers will respond.
 
 ## Facts
 
-### Event handlers are always associated with an aggregate.
+### Event handlers declare an aggregate or a stream category.
 
-Every event handler declares the aggregate it belongs to. Protean uses this aggregate to pick the stream of events the handler subscribes to by default. The handler is also part of that aggregate's boundary.
+An event handler declares `part_of` or `stream_category`, or registration fails. `part_of` names the aggregate the handler belongs to, and that aggregate's stream category becomes the handler's default stream category. The handler is then part of that aggregate's boundary. `stream_category` sets the category directly. With an `event_store` subscription, the default, `$all` subscribes the handler to every stream. A `stream` subscription reads `$all` as a literal Redis stream name and receives no events. See [subscription types](https://docs.proteanhq.com/dev/reference/server/subscription-types/index.md).
 
-### Event handlers process events asynchronously.
+### Event handlers process events asynchronously by default.
 
-Event handlers are designed for asynchronous processing. The aggregate that raised the event does not wait for the handler to finish. It commits its own transaction and moves on. The handler picks up the event later, typically through the server engine's subscription mechanism.
+With the default `event_processing = "async"`, the aggregate that raised the event does not wait for the handler to finish. It commits its own transaction and moves on. The server engine delivers the event to the handler later, through a subscription.
+
+With `event_processing = "sync"`, the Unit of Work runs the handlers in the same process right after it commits. See [`event_processing`](https://docs.proteanhq.com/dev/reference/configuration/#event_processing).
 
 ### Event handlers do not return values.
 
-Because handlers run asynchronously and an event can have multiple handlers, there is no caller waiting for a result. Handlers perform their work and either succeed silently or raise errors for the infrastructure to manage.
+An event can have several handlers, and in the default async mode no caller waits for them. Handlers perform their work and either succeed silently or raise errors for the infrastructure to manage.
 
 ### Each handler method processes one event type.
 
 A handler class can contain multiple methods, but each method is bound to exactly one event type through a decorator. This keeps each piece of reaction logic focused and independently testable.
 
-### Event handlers can listen across aggregate boundaries.
+### Event handlers change other aggregates through commands.
 
-While an event handler is associated with one aggregate, it can subscribe to events from *other* aggregates by specifying a source stream or stream category. This is the primary mechanism for eventual consistency. One aggregate reacts to changes in another without direct coupling.
+Protean expects an event handler to react to the events of its own aggregate. When another aggregate must change, the handler issues a command, and that aggregate's command handler does the write. A handler that reacts to another aggregate cluster's event couples the two aggregates, and `protean check` reports it as `EVENT_HANDLER_FOREIGN_EVENT`, a warning. The [Stream category](https://docs.proteanhq.com/dev/guides/consume-state/event-handlers/#stream-category) section of the guide shows the setup. For a flow of several steps across aggregates, use a [process manager](https://docs.proteanhq.com/dev/concepts/building-blocks/process-managers/index.md).
 
 ### Event handlers run within a Unit of Work.
 
@@ -48212,24 +48221,24 @@ Each handler method executes inside its own Unit of Work. If the handler modifie
 
 ### Event handlers enable eventual consistency.
 
-When a business process spans multiple aggregates, event handlers are the mechanism that propagates changes from one aggregate to another. Instead of a single transaction that locks multiple aggregates, each aggregate commits independently and event handlers bridge the gap asynchronously.
+When a business process spans multiple aggregates, each aggregate commits in its own transaction. An event handler reacts to one aggregate's event and issues a command, and the next aggregate changes in a later transaction. No single transaction locks several aggregates.
 
 ### Event handlers coordinate side effects.
 
-Beyond cross-aggregate state synchronization, event handlers run the work that follows a domain event. That work includes sending emails, updating caches, calling external APIs, writing audit logs, and publishing messages to downstream systems.
+Event handlers also run the work that follows a domain event outside the domain model. That work includes sending emails, updating caches, calling external APIs, writing audit logs, and publishing messages to downstream systems.
 
 A single handler method either persists or talks to an external system, never both. The method runs inside a Unit of Work, so an external call after a repository access holds the transaction open for the length of that call. Split the two: a persisting method raises an event, and a calling method handles it. See [Calling External Systems from Handlers](https://docs.proteanhq.com/dev/patterns/calling-external-systems-from-handlers/index.md).
 
 ## Event Handlers vs. Related Elements
 
-| Aspect          | Event Handler                      | Projector                    | Subscriber                                  | Query Handler          |
-| --------------- | ---------------------------------- | ---------------------------- | ------------------------------------------- | ---------------------- |
-| **Purpose**     | Side effects, cross-aggregate sync | Maintain read models         | Anti-corruption layer for external messages | Structured read access |
-| **Consumes**    | Domain events                      | Domain events                | Raw `dict` payloads                         | Queries (synchronous)  |
-| **Source**      | Internal event store               | Internal event store         | External message broker                     | `domain.dispatch()`    |
-| **Association** | `part_of` (aggregate)              | `projector_for` (projection) | `stream` (broker stream)                    | `part_of` (projection) |
-| **Returns**     | Nothing                            | Nothing                      | Nothing                                     | Always returns data    |
-| **UoW**         | Yes (per handler method)           | Yes (per handler method)     | Only with `idempotent=True`                 | No                     |
+| Aspect          | Event Handler                              | Projector                    | Subscriber                                  | Query Handler          |
+| --------------- | ------------------------------------------ | ---------------------------- | ------------------------------------------- | ---------------------- |
+| **Purpose**     | Side effects, commands to other aggregates | Maintain read models         | Anti-corruption layer for external messages | Structured read access |
+| **Consumes**    | Domain events                              | Domain events                | Raw `dict` payloads                         | Queries (synchronous)  |
+| **Source**      | Internal event store                       | Internal event store         | External message broker                     | `domain.dispatch()`    |
+| **Association** | `part_of` (aggregate)                      | `projector_for` (projection) | `stream` (broker stream)                    | `part_of` (projection) |
+| **Returns**     | Nothing                                    | Nothing                      | Nothing                                     | Always returns data    |
+| **UoW**         | Yes (per handler method)                   | Yes (per handler method)     | Only with `idempotent=True`                 | No                     |
 
 ## Best Practices
 
@@ -48243,7 +48252,7 @@ Event handlers can define error-handling logic for when processing fails. Unhand
 
 ### Avoid mixing aggregate responsibilities.
 
-A single handler method should concern itself with one aggregate's state. If you find a handler method loading and modifying two different aggregates, split the work into separate handlers or let the second aggregate react to its own event.
+A single handler method should concern itself with one aggregate's state. If you find a handler method loading and modifying two different aggregates, issue a command to the second aggregate and let its command handler do the write.
 
 ______________________________________________________________________
 
@@ -48604,7 +48613,8 @@ ______________________________________________________________________
 
 For practical details on defining and using projections in Protean, see the guide:
 
-- [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md): Defining projections, configuration options, querying, projector setup, and testing.
+- [Projections](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md): Defining projections, configuration and storage options, supported field types, and querying.
+- [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md): Defining projectors, handling events with `@on`, and testing projectors.
 
 For design guidance:
 
@@ -49600,14 +49610,14 @@ During replay, invariant checks are disabled entirely (`_disable_invariant_check
 
 ## Association Handling for ES Aggregates
 
-Event-sourced aggregates don't have traditional database tables for child entities. When a `HasMany` field's cache misses during a `__get__` call on an ES aggregate, the framework returns an empty list instead of attempting a database query:
+Event-sourced aggregates don't have traditional database tables for child entities. When an association field's cache misses during a `__get__` call on an ES aggregate, the framework skips the database query. An empty `HasMany` reads as an empty list, and an empty `HasOne` reads as `None`:
 
 ```
 # fragment
 # In Association.__get__:
 root = getattr(instance, "_root", None) or instance
 if getattr(getattr(root, "meta_", None), "is_event_sourced", False):
-    reference_obj = []
+    reference_obj = [] if isinstance(self, HasMany) else None
     self.set_cached_value(instance, reference_obj)
 ```
 
@@ -49623,7 +49633,7 @@ See [Event Upcasting Internals](https://docs.proteanhq.com/dev/concepts/internal
 
 ### Automatic Snapshots
 
-During `load_aggregate()`, Protean checks whether the number of events since the last snapshot (or total events if no snapshot exists) exceeds the `snapshot_threshold` configuration (default: 10). If so, a new snapshot is written to the snapshot stream (`{category}:snapshot-{identifier}`).
+During `load_aggregate()`, Protean checks whether the number of events since the last snapshot (or total events if no snapshot exists) reaches the `snapshot_threshold` configuration (default: 10). If so, a new snapshot is written to the snapshot stream (`{category}:snapshot-{identifier}`).
 
 Snapshots contain the aggregate's full state via `to_dict()` and are stored with type `"SNAPSHOT"`. When loading an aggregate, the event store first checks for a snapshot, initializes the aggregate from it, then replays only events that occurred after the snapshot.
 
@@ -84379,7 +84389,7 @@ All commands accept a `--domain` option to specify the domain module path (defau
 
 Warning
 
-Stop the Protean server before rebuilding projections. Concurrent event processing during a rebuild can cause data inconsistencies because the rebuild truncates projection data before replaying events.
+Stop the Protean server before rebuilding projections. Concurrent event processing during a rebuild can cause data inconsistencies because the rebuild truncates projection data before replaying events. To rebuild without downtime, follow [Blue-green deployment for zero-downtime rebuilds](https://docs.proteanhq.com/dev/patterns/projection-rebuilds-as-deployment/#blue-green-deployment-for-zero-downtime-rebuilds).
 
 ## Commands
 
@@ -84437,17 +84447,23 @@ Rebuilt projection 'Balances': 40 events processed through 1 projector(s) across
 Rebuilt 2 projection(s), 60 total events processed.
 ```
 
-The rebuild marks an event as "skipped" when it cannot resolve the event to a domain object. Such an event is typically of a deprecated type that was removed from the codebase without an upcaster chain. Skipped events are logged as warnings but do not cause the rebuild to fail.
+The rebuild marks an event as "skipped" in two cases:
+
+- **Unresolvable event**: The rebuild cannot resolve the event to a domain object. Such an event is typically of a deprecated type that was removed from the codebase without an upcaster chain. The rebuild logs it as a warning.
+- **Handler exception**: The projector's handler raises while processing the event. The rebuild logs the exception at ERROR level with its traceback.
+
+A skipped event does not cause the rebuild to fail. A skipped handler failure leaves the projection incomplete, without the changes from that event.
 
 ## Error handling
 
-| Condition                        | Behavior                                   |
-| -------------------------------- | ------------------------------------------ |
-| Invalid domain path              | Aborts with "Error loading Protean domain" |
-| Projection not found in registry | Aborts with "Projection 'X' not found"     |
-| No projectors for projection     | Aborts with error message                  |
-| No projections in domain         | Prints "No projections found in domain."   |
-| Unresolvable event type          | Logs warning, skips event, continues       |
+| Condition                        | Behavior                                          |
+| -------------------------------- | ------------------------------------------------- |
+| Invalid domain path              | Aborts with "Error loading Protean domain"        |
+| Projection not found in registry | Aborts with "Projection 'X' not found"            |
+| No projectors for projection     | Aborts with error message                         |
+| No projections in domain         | Prints "No projections found in domain."          |
+| Unresolvable event type          | Logs warning, skips event, continues              |
+| Projector handler raises         | Logs error with traceback, skips event, continues |
 
 ## `protean projection status`
 
@@ -84666,7 +84682,7 @@ The rebuild is **idempotent**: running it again truncates and replays from scrat
 
 The `protean snapshot` command group creates snapshots for event-sourced aggregates. A snapshot captures aggregate state at a point in time to make hydration faster. Instead of replaying the entire event history, Protean loads the aggregate from the latest snapshot and replays only the events that follow it.
 
-Protean auto-creates snapshots when the event count exceeds the `snapshot_threshold` (default 10). You can also create snapshots by hand for:
+Protean auto-creates snapshots when the event count reaches the `snapshot_threshold` (default 10). You can also create snapshots by hand for:
 
 - **Admin maintenance**: Force snapshot creation after data migrations or bulk event imports
 - **Performance tuning**: Pre-warm snapshots for hot aggregates before they are loaded
@@ -85842,16 +85858,16 @@ Once the domains load, the Observatory applies the `[logging]` section from the 
 
 HTML views rendered by the dashboard. See [Explore your domain in the Observatory](https://docs.proteanhq.com/dev/guides/observability/exploring-your-domain/index.md) for how to use them.
 
-| Endpoint              | Description                                                 |
-| --------------------- | ----------------------------------------------------------- |
-| `GET /`               | Dashboard home                                              |
-| `GET /domain`         | Domain Visualizer (Topology, Event Flows, Process Managers) |
-| `GET /timeline`       | Event timeline browser, correlation chains, Traces tab      |
-| `GET /eventstore`     | Event store streams view                                    |
-| `GET /handlers`       | Registered handlers view                                    |
-| `GET /processes`      | Process manager instances view                              |
-| `GET /infrastructure` | Infrastructure status view                                  |
-| `GET /stream`         | SSE real-time trace events                                  |
+| Endpoint              | Description                                                     |
+| --------------------- | --------------------------------------------------------------- |
+| `GET /`               | Dashboard home                                                  |
+| `GET /domain`         | Domain Visualizer (Topology, Event Flows, Process Managers)     |
+| `GET /timeline`       | Event timeline browser, correlation chains, Traces tab          |
+| `GET /eventstore`     | Event store streams view                                        |
+| `GET /handlers`       | Registered handlers view                                        |
+| `GET /processes`      | Process manager instances view                                  |
+| `GET /infrastructure` | Infrastructure status view                                      |
+| `GET /messages`       | Failed and dead-letter queue messages, with Failed and DLQ tabs |
 
 ### API
 
@@ -85862,7 +85878,7 @@ JSON endpoints, all mounted under `/api`.
 | `GET /api/health`                                              | Infrastructure health checks                                                 |
 | `GET /api/outbox`                                              | Outbox status per domain                                                     |
 | `GET /api/streams`                                             | Redis stream information                                                     |
-| `GET /api/stats`                                               | Throughput and error rate statistics                                         |
+| `GET /api/stats`                                               | Outbox status, stream message counts and stream names                        |
 | `GET /api/domain/ir`                                           | Domain IR transformed into a D3 graph (nodes, links, clusters, flows, stats) |
 | `GET /api/timeline/events`                                     | Paginated, filterable event list from `$all`                                 |
 | `GET /api/timeline/events/{message_id}`                        | Single event with full payload and metadata                                  |
@@ -85871,7 +85887,15 @@ JSON endpoints, all mounted under `/api`.
 | `GET /api/timeline/aggregate/{stream_category}/{aggregate_id}` | Full event history for one aggregate instance                                |
 | `GET /api/timeline/traces/recent`                              | Most recent correlation chains                                               |
 | `GET /api/timeline/traces/search`                              | Search chains by aggregate / event / command / stream                        |
-| `GET /metrics`                                                 | Prometheus text exposition metrics                                           |
+
+### Root endpoints
+
+Mounted at the root, outside `/api`.
+
+| Endpoint       | Description                                               |
+| -------------- | --------------------------------------------------------- |
+| `GET /stream`  | Server-Sent Events (SSE) stream of real-time trace events |
+| `GET /metrics` | Prometheus text exposition metrics                        |
 
 ## Security
 
@@ -97508,8 +97532,9 @@ Configuration and operational reference for Protean's async processing server.
 
 For a conceptual overview, see [Async Processing](https://docs.proteanhq.com/dev/concepts/async-processing/index.md). For running the server, see [Running the Server](https://docs.proteanhq.com/dev/guides/server/index.md).
 
-- [**Subscription Types**](https://docs.proteanhq.com/dev/reference/server/subscription-types/index.md): EventStore, Broker, and Stream subscription details.
-- [**Configuration**](https://docs.proteanhq.com/dev/reference/server/configuration/index.md): Server configuration options in `domain.toml`.
+- [**Subscription Types**](https://docs.proteanhq.com/dev/reference/server/subscription-types/index.md): How StreamSubscription and EventStoreSubscription read messages, their options, and when to use each.
+- [**Sequential by Partition Key**](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md): The `sequential_by` option, which processes events that share a partition key one at a time and in order.
+- [**Configuration**](https://docs.proteanhq.com/dev/reference/server/configuration/index.md): Subscription configuration: the priority hierarchy, built-in and custom profiles, the options reference, and how to set options on a handler, in `domain.toml` and per environment.
 - [**Supervisor**](https://docs.proteanhq.com/dev/reference/server/supervisor/index.md): Multi-worker deployment with the supervisor process.
 - [**Observability**](https://docs.proteanhq.com/dev/reference/server/observability/index.md): Observatory dashboard, traces, and Prometheus metrics.
 - [**Hardening**](https://docs.proteanhq.com/dev/reference/server/hardening/index.md): Connection pools, health probes, DLQ policy, subscription profiles, OpenTelemetry metrics, shutdown, optimistic locking, hot reload.
@@ -97522,9 +97547,9 @@ Protean provides a flexible configuration system for subscriptions that allows y
 
 Configuration is resolved using this priority order (highest to lowest):
 
-1. **Handler Meta `subscription_config`**: Explicit configuration dict on handler
-1. **Handler Meta `subscription_type`**: Type specified on handler
-1. **Handler Meta `subscription_profile`**: Profile specified on handler
+1. **Handler class keyword `subscription_config`**: Explicit configuration dict on handler
+1. **Handler class keyword `subscription_type`**: Type specified on handler
+1. **Handler class keyword `subscription_profile`**: Profile specified on handler
 1. **Server config handler-specific**: `server.subscriptions.HandlerName`
 1. **Server config defaults**: `server.default_subscription_*`
 1. **Profile defaults**: Defaults from the resolved profile
@@ -97638,7 +97663,7 @@ Optimized for building read models:
 
 ### Custom Profiles
 
-When the built-in profiles don't match your workload, define your own named profiles under `[server.profiles.<name>]` in `domain.toml`. A custom profile is a set of subscription config overrides. Once defined, its name is usable anywhere a built-in name is: `default_subscription_profile`, a per-handler `profile`, or a handler's Meta `subscription_profile`.
+When the built-in profiles don't match your workload, define your own named profiles under `[server.profiles.<name>]` in `domain.toml`. A custom profile is a set of subscription config overrides. Once defined, its name is usable anywhere a built-in name is: `default_subscription_profile`, a per-handler `profile`, or a handler's `subscription_profile` class keyword.
 
 ```
 [server.profiles.myfast]
@@ -97663,7 +97688,7 @@ profile = "myfast"
 
 **Precedence is unchanged.** A custom profile name takes the priority of the level that names it in the [priority hierarchy](#configuration-priority-hierarchy), exactly like a built-in. When you set a field explicitly at the same level as the profile, your value still overrides the profile's default.
 
-**Caveat for `default_subscription_profile`.** A profile named there resolves at priority 6, which is *below* the server-level defaults at priority 5 (`default_subscription_type`, `messages_per_tick`, `tick_interval`, and the `[server.stream_subscription]` / `[server.event_store_subscription]` blocks). When a server-level default sets a field, it overwrites the profile's value. Protean's built-in configuration sets most of these fields even when `domain.toml` does not. As a result, `default_subscription_profile` sets only the fields the server-level defaults leave unset, such as `circuit_breaker_threshold`. Every built-in profile has the same values as the hardcoded defaults for those fields, so a built-in profile named there changes nothing. To apply a whole profile, name it at a higher level: a per-handler `profile` (priority 4) or a handler's Meta `subscription_profile` (priority 3). Built-in and custom profiles behave the same way here.
+**Caveat for `default_subscription_profile`.** A profile named there resolves at priority 6, which is *below* the server-level defaults at priority 5 (`default_subscription_type`, `messages_per_tick`, `tick_interval`, and the `[server.stream_subscription]` / `[server.event_store_subscription]` blocks). When a server-level default sets a field, it overwrites the profile's value. Protean's built-in configuration sets most of these fields even when `domain.toml` does not. As a result, `default_subscription_profile` sets only the fields the server-level defaults leave unset, such as `circuit_breaker_threshold`. Every built-in profile has the same values as the hardcoded defaults for those fields, so a built-in profile named there changes nothing. To apply a whole profile, name it at a higher level: a per-handler `profile` (priority 4) or a handler's `subscription_profile` class keyword (priority 3). Built-in and custom profiles behave the same way here.
 
 ## Configuration Options Reference
 
@@ -97682,8 +97707,8 @@ Each default below is the value a handler gets in a domain with no `[server]` se
 | Option                          | Type  | Default | Description                                                                                                                                                                                                                                                                                                                                            |
 | ------------------------------- | ----- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `blocking_timeout_ms`           | int   | 100     | Longest wait of an idle blocking read, in milliseconds. Must be positive. The Redis broker waits at most 1000 ms per read. A read returns as soon as a message arrives, so the value does not affect latency. With priority lanes on, the Redis broker waits on the primary and the backfill stream at once, and a message on either one ends the wait |
-| `max_retries`                   | int   | 3       | Retry attempts before moving to DLQ                                                                                                                                                                                                                                                                                                                    |
-| `retry_delay_seconds`           | int   | 1       | Delay between retries                                                                                                                                                                                                                                                                                                                                  |
+| `max_retries`                   | int   | 3       | Attempts before moving to DLQ, the first included                                                                                                                                                                                                                                                                                                      |
+| `retry_delay_seconds`           | float | 1       | Delay between retries                                                                                                                                                                                                                                                                                                                                  |
 | `enable_dlq`                    | bool  | true    | Enable dead letter queue. Always off for an `event_store` subscription                                                                                                                                                                                                                                                                                 |
 | `dlq_retention_hours`           | int   | None    | inherit                                                                                                                                                                                                                                                                                                                                                |
 | `dlq_alert_threshold`           | int   | None    | inherit                                                                                                                                                                                                                                                                                                                                                |
@@ -97775,7 +97800,7 @@ default_subscription_type = "stream"
 default_subscription_profile = "production"
 messages_per_tick = 100
 
-# StreamSubscription defaults
+# StreamSubscription example values
 [server.stream_subscription]
 blocking_timeout_ms = 5000
 max_retries = 3
@@ -97784,7 +97809,7 @@ enable_dlq = true
 circuit_breaker_threshold = 10
 circuit_breaker_reset_seconds = 60
 
-# EventStoreSubscription defaults
+# EventStoreSubscription example values
 [server.event_store_subscription]
 position_update_interval = 10
 max_retries = 3
@@ -97794,7 +97819,7 @@ recovery_interval_seconds = 30
 gap_timeout_seconds = 5  # $all subscriptions: hold at a global_position gap this long before abandoning it
 max_tick_interval = 1  # longest idle wait between reads; 0 turns the idle backoff off
 
-# BrokerSubscription defaults
+# BrokerSubscription example values
 [server.broker_subscription]
 max_retries = 3
 retry_delay_seconds = 1
@@ -98450,23 +98475,23 @@ The maintenance task only runs when a broker that advertises the `DEAD_LETTER_QU
 
 Five profiles (`PRODUCTION`, `FAST`, `BATCH`, `DEBUG`, `PROJECTION`) resolve at engine startup to concrete `SubscriptionConfig` values. For the full per-profile value dictionaries (`messages_per_tick`, `blocking_timeout_ms`, `max_retries`, `enable_dlq`, etc.), see [Subscription Configuration → Profile Defaults](https://docs.proteanhq.com/dev/reference/server/configuration/#profile-defaults).
 
-`SubscriptionConfig` fields resolvable at every precedence level:
+`SubscriptionConfig` fields resolvable at every precedence level. Each default is the value a handler gets in a domain with no `[server]` settings and no profile, as in [Subscription Configuration → Configuration Options Reference](https://docs.proteanhq.com/dev/reference/server/configuration/#configuration-options-reference). Such a domain resolves to `EVENT_STORE`, and the engine turns `enable_dlq` off for that type:
 
-| Field                           | Type               | Default  | Applies to    |
-| ------------------------------- | ------------------ | -------- | ------------- |
-| `subscription_type`             | `SubscriptionType` | `STREAM` | —             |
-| `messages_per_tick`             | `int`              | `10`     | Both          |
-| `tick_interval`                 | `int`              | `0`      | Both          |
-| `blocking_timeout_ms`           | `int`              | `5000`   | `STREAM`      |
-| `max_retries`                   | `int`              | `3`      | `STREAM`      |
-| `retry_delay_seconds`           | `float`            | `1.0`    | `STREAM`      |
-| `enable_dlq`                    | `bool`             | `true`   | `STREAM`      |
-| `position_update_interval`      | `int`              | `10`     | `EVENT_STORE` |
-| `origin_stream`                 | \`str              | None\`   | `None`        |
-| `dlq_retention_hours`           | \`int              | None\`   | `None`        |
-| `dlq_alert_threshold`           | \`int              | None\`   | `None`        |
-| `circuit_breaker_threshold`     | `int`              | `10`     | `STREAM`      |
-| `circuit_breaker_reset_seconds` | `float`            | `60`     | `STREAM`      |
+| Field                           | Type               | Default       | Applies to    |
+| ------------------------------- | ------------------ | ------------- | ------------- |
+| `subscription_type`             | `SubscriptionType` | `EVENT_STORE` | —             |
+| `messages_per_tick`             | `int`              | `100`         | Both          |
+| `tick_interval`                 | `int`              | `0`           | Both          |
+| `blocking_timeout_ms`           | `int`              | `100`         | `STREAM`      |
+| `max_retries`                   | `int`              | `3`           | `STREAM`      |
+| `retry_delay_seconds`           | `float`            | `1`           | `STREAM`      |
+| `enable_dlq`                    | `bool`             | `true`        | `STREAM`      |
+| `position_update_interval`      | `int`              | `10`          | `EVENT_STORE` |
+| `origin_stream`                 | \`str              | None\`        | `None`        |
+| `dlq_retention_hours`           | \`int              | None\`        | `None`        |
+| `dlq_alert_threshold`           | \`int              | None\`        | `None`        |
+| `circuit_breaker_threshold`     | `int`              | `10`          | `STREAM`      |
+| `circuit_breaker_reset_seconds` | `float`            | `60`          | `STREAM`      |
 
 See [Subscription Configuration](https://docs.proteanhq.com/dev/reference/server/configuration/index.md) for the full precedence hierarchy.
 
@@ -98497,7 +98522,25 @@ Each transition records the `protean.subscription.circuit_breaker.state` counter
 
 ## OpenTelemetry metrics
 
-Every metric below is registered on `DomainMetrics` and emitted as a no-op when `opentelemetry-api` is not installed. For the exporter and propagation setup, see [OpenTelemetry Integration](https://docs.proteanhq.com/dev/guides/server/opentelemetry/index.md).
+The counters and histograms below are registered on `DomainMetrics`. The engine and the Observatory register the gauges. Every instrument is a no-op when `opentelemetry-api` is not installed. For the exporter and propagation setup, see [OpenTelemetry Integration](https://docs.proteanhq.com/dev/guides/server/opentelemetry/index.md).
+
+### Command, handler, unit of work and outbox instruments
+
+Emitted by the command processor, the handler wrapper, the unit of work and the outbox processor. The engine also records `protean.command.expired` when it skips a command whose deadline has passed.
+
+| Metric                          | Type      | Unit           | Attributes                                              |
+| ------------------------------- | --------- | -------------- | ------------------------------------------------------- |
+| `protean.command.processed`     | Counter   | `{command}`    | `command_type`, `status` (`ok`/`error`/`enqueued`)      |
+| `protean.command.expired`       | Counter   | `{command}`    | `command_type`                                          |
+| `protean.command.duration`      | Histogram | `s`            | `command_type`, `status`                                |
+| `protean.handler.invocations`   | Counter   | `{invocation}` | `handler_name`, `handler_type`, `status` (`ok`/`error`) |
+| `protean.handler.retried`       | Counter   | `{retry}`      | `handler_name`, `handler_type`, `exception`             |
+| `protean.handler.duration`      | Histogram | `s`            | `handler_name`, `handler_type`, `status`                |
+| `protean.uow.commits`           | Counter   | `{commit}`     | None                                                    |
+| `protean.uow.events_per_commit` | Histogram | `{event}`      | None                                                    |
+| `protean.outbox.published`      | Counter   | `{message}`    | None                                                    |
+| `protean.outbox.failed`         | Counter   | `{message}`    | None                                                    |
+| `protean.outbox.latency`        | Histogram | `s`            | None                                                    |
 
 ### Per-subscription counters and histograms
 
@@ -98517,7 +98560,7 @@ Emitted directly by the engine.
 
 | Metric                                | Type             | Unit             | Meaning                                |
 | ------------------------------------- | ---------------- | ---------------- | -------------------------------------- |
-| `protean.engine.up`                   | Observable gauge | `1`              | `1` while running, `0` during shutdown |
+| `protean.engine.up`                   | Observable gauge | None             | `1` while running, `0` during shutdown |
 | `protean.engine.uptime_seconds`       | Observable gauge | `s`              | Seconds since the engine started       |
 | `protean.engine.active_subscriptions` | Observable gauge | `{subscription}` | Current count of live subscriptions    |
 
@@ -98534,26 +98577,35 @@ Emitted by `DLQMaintenanceTask`.
 
 Lazily registered on the first scrape of the Observatory's Prometheus endpoint. See [Observability](https://docs.proteanhq.com/dev/reference/server/observability/index.md).
 
-| Metric                                   | Type             | Attributes                            |
-| ---------------------------------------- | ---------------- | ------------------------------------- |
-| `protean.db.pool_size`                   | Observable gauge | `provider_name`, `database_type`      |
-| `protean.db.pool_checked_out`            | Observable gauge | `provider_name`, `database_type`      |
-| `protean.db.pool_overflow`               | Observable gauge | `provider_name`, `database_type`      |
-| `protean.db.pool_checked_in`             | Observable gauge | `provider_name`, `database_type`      |
-| `protean.broker.pool_active_connections` | Observable gauge | `broker_name`                         |
-| `protean.subscription.consumer_lag`      | Observable gauge | `domain`, `handler`, `stream`, `type` |
-| `protean.subscription.pending_messages`  | Observable gauge | `domain`, `handler`, `stream`, `type` |
-| `protean.outbox.pending_count`           | Observable gauge | `domain`                              |
+| Metric                                   | Type             | Unit            | Attributes                            |
+| ---------------------------------------- | ---------------- | --------------- | ------------------------------------- |
+| `protean.db.pool_size`                   | Observable gauge | `{connection}`  | `provider_name`, `database_type`      |
+| `protean.db.pool_checked_out`            | Observable gauge | `{connection}`  | `provider_name`, `database_type`      |
+| `protean.db.pool_overflow`               | Observable gauge | `{connection}`  | `provider_name`, `database_type`      |
+| `protean.db.pool_checked_in`             | Observable gauge | `{connection}`  | `provider_name`, `database_type`      |
+| `protean.broker.pool_active_connections` | Observable gauge | `{connection}`  | `broker_name`                         |
+| `protean_broker_up`                      | Observable gauge | None            | None                                  |
+| `protean_broker_memory_bytes`            | Observable gauge | `By`            | None                                  |
+| `protean_broker_connected_clients`       | Observable gauge | None            | None                                  |
+| `protean_broker_ops_per_sec`             | Observable gauge | `{operation}/s` | None                                  |
+| `protean.subscription.consumer_lag`      | Observable gauge | None            | `domain`, `handler`, `stream`, `type` |
+| `protean.subscription.pending_messages`  | Observable gauge | None            | `domain`, `handler`, `stream`, `type` |
+| `protean_subscription_dlq_depth`         | Observable gauge | None            | `domain`, `handler`, `stream`, `type` |
+| `protean_subscription_status`            | Observable gauge | None            | `domain`, `handler`, `stream`, `type` |
+| `protean.subscription.lag_seconds`       | Observable gauge | `s`             | `domain`, `handler`, `stream`, `type` |
+| `protean.outbox.pending_count`           | Observable gauge | None            | `domain`                              |
+| `protean.projection.staleness_seconds`   | Observable gauge | `s`             | `domain`, `projection`                |
 
-The gauges read `provider.health().pool`, which holds `{size, checked_out, overflow, checked_in}`. SQLAlchemy providers return live counts from the engine's `QueuePool`. An in-memory SQLite database uses a pool that keeps no counts, so its provider returns `None`. The memory provider keeps no connection pool, and the Elasticsearch client reports no pool counts, so both return `None`. The gauges skip every provider that returns `None` or an empty dict, and read a missing count as `0`.
+The four `protean.db.*` gauges read `provider.health().pool`, which holds `{size, checked_out, overflow, checked_in}`. SQLAlchemy providers return live counts from the engine's `QueuePool`. An in-memory SQLite database uses a pool that keeps no counts, so its provider returns `None`. The memory provider keeps no connection pool, and the Elasticsearch client reports no pool counts, so both return `None`. These gauges skip every provider that returns `None` or an empty dict, and read a missing count as `0`.
 
 ## Shutdown sequence
 
 `Engine.shutdown()` runs these steps on `SIGINT`, `SIGTERM`, or `SIGHUP`:
 
 1. Stop the health HTTP server (probes start failing immediately).
-1. Signal every subscription, broker subscription, outbox processor, and DLQ maintenance task to stop.
+1. Signal every subscription, broker subscription, outbox processor, and DLQ maintenance task to stop. Each subscription runs its backend's cleanup, and an event-store subscription writes its read position.
 1. Wait up to the drain window for in-flight handler tasks to complete; cancel any that remain. A batch that started before the shutdown keeps handling its messages inside the window. When the window ends, the batch is cancelled. Its unhandled messages are not retried and not sent to the dead-letter queue: on Redis Streams they stay pending for the next start to claim (see [`server.reclaim_idle_seconds`](#serverreclaim_idle_seconds)). A partitioned stream subscription (`sequential_by`) is the exception: it cancels its partition workers in step 2, and the partition's next owner claims their pending messages through the lease handover.
+1. Write each event-store subscription's read position again. A handler that completed during the drain moved the position in memory only, and without this write a restart handles those messages again. A failed write is logged and does not stop the shutdown.
 1. Close the domain's event store, brokers, caches, and providers in reverse initialisation order. The domain stays live and keeps its classes.
 1. Remove signal handlers and stop the event loop.
 
@@ -98627,35 +98679,42 @@ The TraceEmitter writes to two Redis channels:
 
 The TraceEmitter publishes structured `MessageTrace` events at key points in the message processing pipeline. Each trace event captures:
 
-| Field            | Description                                                                      |
-| ---------------- | -------------------------------------------------------------------------------- |
-| `event`          | Stage identifier (see table below)                                               |
-| `domain`         | Domain name                                                                      |
-| `stream`         | Stream category (e.g. `identity::customer`)                                      |
-| `message_id`     | Domain event or command UUID                                                     |
-| `message_type`   | Class name (e.g. `CustomerRegistered`)                                           |
-| `status`         | `ok`, `error`, or `retry`                                                        |
-| `handler`        | Handler class name (when applicable)                                             |
-| `duration_ms`    | Processing time in milliseconds (handler stages)                                 |
-| `error`          | Error message (failure stages)                                                   |
-| `metadata`       | Extra context dict                                                               |
-| `correlation_id` | Correlation chain identifier (shared by all messages in a business operation)    |
-| `causation_id`   | Parent message identifier (the `headers.id` of the message that caused this one) |
-| `worker_id`      | Subscription instance that processed this message                                |
-| `timestamp`      | ISO 8601 UTC timestamp                                                           |
+| Field            | Description                                                                                                                                                                                                                                                                                                       |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event`          | Stage identifier (see table below)                                                                                                                                                                                                                                                                                |
+| `domain`         | Domain name                                                                                                                                                                                                                                                                                                       |
+| `stream`         | Stream category (e.g. `identity::customer`)                                                                                                                                                                                                                                                                       |
+| `message_id`     | The message's `headers.id`. `message.acked` falls back to the broker entry ID when `headers.id` is empty. `message.nacked` and `message.dlq` carry the broker entry ID. A recovery `handler.failed` from EventStoreSubscription carries `pos-<position>`, and a circuit-breaker event carries the subscription ID |
+| `message_type`   | Class name (e.g. `CustomerRegistered`)                                                                                                                                                                                                                                                                            |
+| `status`         | `ok`, `error` or `retry`. `handler.skipped` carries `expired`, a recovery `handler.failed` carries `exhausted`, and a circuit-breaker event carries `opened`, `closed` or `half_open`                                                                                                                             |
+| `handler`        | Handler class name (when applicable)                                                                                                                                                                                                                                                                              |
+| `duration_ms`    | Processing time in milliseconds (handler stages)                                                                                                                                                                                                                                                                  |
+| `error`          | Error message (failure stages)                                                                                                                                                                                                                                                                                    |
+| `metadata`       | Extra context dict                                                                                                                                                                                                                                                                                                |
+| `correlation_id` | Correlation chain identifier (shared by all messages in a business operation)                                                                                                                                                                                                                                     |
+| `causation_id`   | Parent message identifier (the `headers.id` of the message that caused this one)                                                                                                                                                                                                                                  |
+| `worker_id`      | Subscription instance that processed this message                                                                                                                                                                                                                                                                 |
+| `timestamp`      | ISO 8601 UTC timestamp                                                                                                                                                                                                                                                                                            |
 
 ### Event types
 
-| Event               | Emitted by         | When                                             |
-| ------------------- | ------------------ | ------------------------------------------------ |
-| `handler.started`   | Engine             | Before a handler processes a message             |
-| `handler.completed` | Engine             | After successful handler execution               |
-| `handler.failed`    | Engine             | When a handler raises an exception               |
-| `message.acked`     | StreamSubscription | After a message is acknowledged                  |
-| `message.nacked`    | StreamSubscription | When a message is returned to pending            |
-| `message.dlq`       | StreamSubscription | When a message is moved to the dead letter queue |
-| `outbox.published`  | OutboxProcessor    | After a message is published to the broker       |
-| `outbox.failed`     | OutboxProcessor    | When outbox publishing fails                     |
+| Event                                    | Emitted by                                         | When                                                                                                            |
+| ---------------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `handler.started`                        | Engine, `domain.process()`                         | Before a handler processes a message. `domain.process()` emits it for a command it handles in process           |
+| `handler.completed`                      | Engine, `domain.process()`                         | After successful handler execution                                                                              |
+| `handler.failed`                         | Engine, `domain.process()`, EventStoreSubscription | When a handler raises an exception. EventStoreSubscription emits it when recovery gives up on a failed position |
+| `handler.skipped`                        | Engine                                             | When the engine skips a command whose deadline has passed                                                       |
+| `pm.transition`                          | Engine                                             | After a process manager handles a message                                                                       |
+| `message.acked`                          | StreamSubscription                                 | After a message is acknowledged                                                                                 |
+| `message.nacked`                         | StreamSubscription, BrokerSubscription             | When a message is returned for a retry                                                                          |
+| `message.dlq`                            | StreamSubscription, BrokerSubscription             | When a message is moved to the dead letter queue                                                                |
+| `outbox.published`                       | OutboxProcessor                                    | After a message is published to the broker                                                                      |
+| `outbox.failed`                          | OutboxProcessor                                    | When outbox publishing fails                                                                                    |
+| `outbox.external_published`              | OutboxProcessor (external)                         | After a message is published to an external broker                                                              |
+| `outbox.external_failed`                 | OutboxProcessor (external)                         | When publishing to an external broker fails                                                                     |
+| `subscription.circuit_breaker.opened`    | StreamSubscription                                 | When the circuit breaker opens                                                                                  |
+| `subscription.circuit_breaker.half_open` | StreamSubscription                                 | When an open breaker allows a single probe read                                                                 |
+| `subscription.circuit_breaker.closed`    | StreamSubscription                                 | When the breaker closes again                                                                                   |
 
 In the Observatory dashboard, you can group and filter trace events by business operation with the `correlation_id` and `causation_id` fields. For a complete guide on how these IDs propagate through the system, see [Correlation and Causation IDs](https://docs.proteanhq.com/dev/guides/observability/correlation-and-causation/index.md).
 
@@ -98734,7 +98793,7 @@ app = create_observatory_app(domains=[identity, catalogue])
 
 An embedded HTML dashboard that connects to the SSE stream and displays real-time message flow. Open `http://localhost:9000` in your browser.
 
-The dashboard includes a **DLQ tab** alongside Messages, Events, and Errors. The DLQ tab provides a filterable list of failed messages, with buttons to inspect, replay, or purge entries. These are the same operations available through the [`protean dlq`](https://docs.proteanhq.com/dev/reference/cli/data/dlq/index.md) CLI commands and the `/api/dlq/*` REST endpoints documented below.
+The sidebar holds these pages: Overview, Handlers, Processes, Event Store, Timeline, Messages, Infrastructure and Domain. The Messages page has a **Failed** tab and a **DLQ** tab. The DLQ tab lists dead-lettered messages, with a filter and buttons to inspect, replay, or purge entries. These are the same operations available through the [`protean dlq`](https://docs.proteanhq.com/dev/reference/cli/data/dlq/index.md) CLI commands and the `/api/dlq/*` REST endpoints documented below.
 
 #### SSE stream: `GET /stream`
 
@@ -99115,10 +99174,10 @@ observatory = Observatory(
 
 The observability system requires **Redis** as the message broker. The TraceEmitter uses Redis Pub/Sub (channel `protean:trace`) as the transport between the engine and the Observatory. When you use the `InlineBroker` (the default for development), the TraceEmitter does nothing. It raises no errors and adds no overhead.
 
-The Observatory server requires the `fastapi` and `uvicorn` packages:
+The Observatory server requires the `server` extra, which installs `fastapi`, `uvicorn` and `jinja2`:
 
 ```
-pip install fastapi uvicorn
+pip install "protean[server]"
 ```
 
 ## OpenTelemetry integration
@@ -99354,7 +99413,7 @@ Stream: orders
 │   └── Consumer: order-handler-host3-12347-ghi789
 ```
 
-Each message is delivered to exactly one consumer in the group, enabling horizontal scaling.
+Each message goes to one consumer in the group at a time, so the group scales horizontally. A crash before the acknowledgement redelivers the message.
 
 #### Blocking Reads
 
@@ -99443,7 +99502,7 @@ class OrderEventHandler(
 | --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `messages_per_tick`   | 100     | Messages to read per batch                                                                                                                                                                                                                                                                                                                             |
 | `blocking_timeout_ms` | 100     | Longest wait of an idle blocking read, in milliseconds. Must be positive. The Redis broker waits at most 1000 ms per read. A read returns as soon as a message arrives, so the value does not affect latency. With priority lanes on, the Redis broker waits on the primary and the backfill stream at once, and a message on either one ends the wait |
-| `max_retries`         | 3       | Retry attempts before moving to DLQ                                                                                                                                                                                                                                                                                                                    |
+| `max_retries`         | 3       | Attempts before moving to DLQ, the first included                                                                                                                                                                                                                                                                                                      |
 | `retry_delay_seconds` | 1       | Delay between retries                                                                                                                                                                                                                                                                                                                                  |
 | `enable_dlq`          | true    | Whether to use dead letter queue                                                                                                                                                                                                                                                                                                                       |
 
@@ -99668,11 +99727,11 @@ Protean can run multiple Engine worker processes from a single CLI invocation us
 | CPU-bound handlers              | Multiple workers to utilize multiple cores                    |
 | High availability               | Multiple workers so surviving workers continue if one crashes |
 
-Multiple workers are most effective with **StreamSubscription**, where Redis consumer groups distribute messages across consumers automatically. Each message is processed by exactly one worker.
+Multiple workers are most effective with **StreamSubscription**, where Redis consumer groups distribute messages across consumers automatically. Each message goes to one worker in the group at a time. A crash before the acknowledgement redelivers it, so a handler can see a message twice.
 
 Prerequisite: Stream subscriptions
 
-Multi-worker mode requires `default_subscription_type = "stream"` in your domain configuration. This enables the [transactional outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md) and Redis Stream-based consumer groups that distribute messages across workers.
+Multi-worker mode requires every event handler, command handler, projector and process manager to resolve to a stream subscription, through `default_subscription_type = "stream"` in your domain configuration or a per-handler setting. Stream subscriptions use the [transactional outbox](https://docs.proteanhq.com/dev/concepts/async-processing/outbox/index.md) and Redis Stream-based consumer groups that distribute messages across workers.
 
 ```
 # domain.toml
@@ -99684,7 +99743,7 @@ See [Subscription Types](https://docs.proteanhq.com/dev/reference/server/subscri
 
 Note
 
-**EventStoreSubscription** does not distribute messages across workers. Multiple workers will each process the same messages independently, which is safe for idempotent projections but wasteful for side-effecting handlers.
+**EventStoreSubscription** does not distribute messages across workers. With `--workers` above 1, the Supervisor refuses to start when any handler resolves to an event-store subscription, and names those handlers. The `--allow-event-store-multiworker` flag overrides the refusal, and every worker then processes the same events. See [`protean server`](https://docs.proteanhq.com/dev/reference/cli/runtime/server/#multiple-workers-and-the-event-store-single-writer-boundary).
 
 ## Starting Multiple Workers
 
@@ -99706,7 +99765,7 @@ The multi-worker architecture follows the **prefork model**:
 1. The **Supervisor** spawns N worker processes using Python's `multiprocessing` module with the `spawn` start method (safe on all platforms, avoids fork-related issues with asyncio event loops and database connections).
 1. Each **worker** independently derives the domain from the domain path, initializes it, creates its own Engine, and runs the event loop.
 1. Workers coordinate through infrastructure:
-1. **Redis consumer groups** distribute stream messages so each message is processed by exactly one worker.
+1. **Redis consumer groups** distribute stream messages so each message goes to one worker at a time. A crash before the acknowledgement redelivers it.
 1. **Database-level locking** in the OutboxProcessor prevents duplicate publishing when multiple workers poll the outbox table.
 1. The Supervisor monitors workers and handles shutdown signals.
 
