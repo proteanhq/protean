@@ -44,7 +44,7 @@ def _ref_of(prop: dict[str, Any], kind: str) -> str:
     schema = prop["anyOf"][0] if "anyOf" in prop else prop
     if kind in ("value_object", "has_one"):
         return schema["$ref"]
-    if kind in ("has_many", "value_object_list"):
+    if kind in ("has_many", "value_object_list", "value_object_set"):
         return schema["items"]["$ref"]
     return schema["additionalProperties"]["$ref"]
 
@@ -75,7 +75,7 @@ class TestSameShortNameInTwoPackages:
             {
                 "billing": {"kind": "value_object", "target": BILLING},
                 "shipping": {"kind": "value_object", "target": SHIPPING},
-                "book": {"kind": "dict", "target": BILLING},
+                "book": {"kind": "value_object_dict", "target": BILLING},
             }
         )
         return generate_element_schema(order, all_elements=_flat())
@@ -90,7 +90,7 @@ class TestSameShortNameInTwoPackages:
         props = schema["properties"]
         assert _ref_of(props["billing"], "value_object") == f"#/$defs/{BILLING}"
         assert _ref_of(props["shipping"], "value_object") == f"#/$defs/{SHIPPING}"
-        assert _ref_of(props["book"], "dict") == f"#/$defs/{BILLING}"
+        assert _ref_of(props["book"], "value_object_dict") == f"#/$defs/{BILLING}"
 
     def test_no_short_name_key_and_every_ref_resolves(self, schema):
         assert "Address" not in schema["$defs"]
@@ -127,7 +127,15 @@ class TestNestedReference:
 
 
 @pytest.mark.parametrize(
-    "kind", ["value_object", "has_one", "has_many", "value_object_list", "dict"]
+    "kind",
+    [
+        "value_object",
+        "has_one",
+        "has_many",
+        "value_object_list",
+        "value_object_set",
+        "value_object_dict",
+    ],
 )
 def test_every_reference_kind_keys_its_target_by_fqn(kind):
     order = _order(
@@ -149,7 +157,7 @@ def test_one_target_from_two_fields_has_one_def():
     order = _order(
         {
             "home": {"kind": "value_object", "target": BILLING},
-            "book": {"kind": "dict", "target": BILLING},
+            "book": {"kind": "value_object_dict", "target": BILLING},
         }
     )
     schema = generate_element_schema(order, all_elements=_flat())
@@ -157,7 +165,7 @@ def test_one_target_from_two_fields_has_one_def():
     assert list(schema["$defs"]) == [BILLING]
     props = schema["properties"]
     assert _ref_of(props["home"], "value_object") == f"#/$defs/{BILLING}"
-    assert _ref_of(props["book"], "dict") == f"#/$defs/{BILLING}"
+    assert _ref_of(props["book"], "value_object_dict") == f"#/$defs/{BILLING}"
 
 
 def test_target_missing_from_the_index_keys_its_minimal_def_by_fqn():
@@ -179,7 +187,7 @@ def test_target_missing_from_the_index_keys_its_minimal_def_by_fqn():
 def _payload(kind: str, address: dict[str, Any]) -> Any:
     if kind == "has_many":
         return [address]
-    if kind == "dict":
+    if kind == "value_object_dict":
         return {"main": address}
     return address
 
@@ -192,7 +200,7 @@ def _payload(kind: str, address: dict[str, Any]) -> Any:
         ("billing%legacy.Address", "#/$defs/billing%25legacy.Address"),
     ],
 )
-@pytest.mark.parametrize("kind", ["value_object", "has_many", "dict"])
+@pytest.mark.parametrize("kind", ["value_object", "has_many", "value_object_dict"])
 def test_ref_escapes_the_fqn_and_the_def_key_stays_raw(target, ref, kind):
     flat = {
         target: {

@@ -87,12 +87,17 @@ def _render_cluster(
 
         for fname, fspec in sorted(agg.get("fields", {}).items()):
             if (
-                fspec.get("kind") in ("value_object", "value_object_list")
+                fspec.get("kind") in _VALUE_OBJECT_KINDS
                 and fspec.get("target") == vo_fqn
             ):
                 lines.append(f"    {agg_sid} *-- {vo_sid} : {mermaid_escape(fname)}")
 
     return lines
+
+
+_VALUE_OBJECT_KINDS = frozenset(
+    {"value_object", "value_object_list", "value_object_set", "value_object_dict"}
+)
 
 
 def _references_out_of_cluster(

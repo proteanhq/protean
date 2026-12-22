@@ -473,9 +473,11 @@ def _check_key_constraint(
     if "key" in seen:
         raise ModelParseError("duplicate 'key' constraint", lineno)
     seen.add("key")
-    if ftype != "identifier" or keyword != "projection":
+    # ``identifier(key)`` stays legal until the grammar drops the ``identifier``
+    # type, and the message names only the form that replaces it.
+    if ftype not in ("string", "identifier") or keyword != "projection":
         raise ModelParseError(
-            "'key' is valid only on an identifier field of a projection",
+            "'key' is valid only on a string field of a projection",
             lineno,
         )
 
@@ -1199,10 +1201,9 @@ def _emit_field(name: str, entry: dict[str, Any], in_projection: bool) -> str:
             )
         constraints.append(f"max_length={max_length}")
     if entry.get("identifier"):
-        if not in_projection or grammar_type != "identifier":
+        if not in_projection or grammar_type not in ("string", "identifier"):
             raise ModelEmitError(
-                f"field {name!r} is flagged as a key outside a projection "
-                "identifier field"
+                f"field {name!r} is flagged as a key outside a projection string field"
             )
         constraints.append("key")
 

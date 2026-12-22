@@ -314,7 +314,7 @@ class TestMetadataSnapshot:
         "USAGE_REPOSITORY_ON_EVENT_SOURCED_AGGREGATE": "7fd7b2cc33e15ce9",
         "USAGE_UNKNOWN_ELEMENT_TYPE": "840400ec794f376d",
         "VALUE_OBJECT_INVARIANT_FAILED": "147df7e5751ce7c2",
-        "VALUE_OBJECT_MUTABLE_FIELD": "1e01dfac9ba9bf00",
+        "VALUE_OBJECT_MUTABLE_FIELD": "0f221e0b7779fa28",
     }
 
     def test_metadata_text_is_frozen(self):

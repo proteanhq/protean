@@ -18,6 +18,7 @@ from protean.scaffold.slice_generator import (
     SliceFragment,
     SliceGeneratorError,
     SliceProjector,
+    _derive_projection,
     generate_slice_plan,
     split_words,
 )
@@ -649,28 +650,69 @@ def test_explicit_projection_without_the_surfaced_key_raises(projection_fields, 
     assert "OrderView" in str(exc_info.value), reason
 
 
-def test_explicit_projection_key_must_be_an_identifier():
-    """A key on a plain ``String`` renders without the ``identifier=True`` declaration.
-
-    The framework would reject that projection, so the generator rejects it first.
-    """
-    fragment = _fragment_with(
-        projection=SliceElement(
-            "OrderView",
-            {
-                "order_id": IRField(kind="standard", type="String", identifier=True),
-                "name": _STR_100,
-            },
-        ),
+def _fragment_keyed_on(key: IRField) -> SliceFragment:
+    return _fragment_with(
+        projection=SliceElement("OrderView", {"order_id": key, "name": _STR_100}),
         projector=SliceProjector(
             name="OrderViewProjector", for_="OrderView", consumes="OrderCreated"
         ),
     )
 
-    with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
 
-    assert "Identifier" in str(exc_info.value)
+@pytest.mark.parametrize(
+    ("key", "declaration"),
+    [
+        (
+            IRField(kind="standard", type="String", identifier=True),
+            "order_id: Identifier(identifier=True)",
+        ),
+        (
+            IRField(kind="standard", type="String", identifier=True, max_length=36),
+            "order_id: Identifier(identifier=True, max_length=36)",
+        ),
+        (
+            IRField(kind="identifier", type="Identifier", identifier=True),
+            "order_id: Identifier(identifier=True)",
+        ),
+    ],
+    ids=["string-unbounded", "string-bound-36", "identifier-kind"],
+)
+def test_projection_key_that_holds_the_aggregate_id_is_accepted(key, declaration):
+    """A flagged ``String`` key that fits a UUID renders as the projection's identifier."""
+    plan = generate_slice_plan(_fragment_keyed_on(key), "myproj")
+
+    assert declaration in _content_for(plan, "projection.py")
+
+
+def test_projection_key_too_short_for_the_aggregate_id_raises():
+    key = IRField(kind="standard", type="String", identifier=True, max_length=35)
+
+    with pytest.raises(SliceGeneratorError) as exc_info:
+        generate_slice_plan(_fragment_keyed_on(key), "myproj")
+
+    assert "cannot hold the aggregate's id" in str(exc_info.value)
+
+
+def test_projection_key_without_the_flag_raises():
+    key = IRField(kind="standard", type="String", required=True)
+
+    with pytest.raises(SliceGeneratorError) as exc_info:
+        generate_slice_plan(_fragment_keyed_on(key), "myproj")
+
+    assert "marks none" in str(exc_info.value)
+
+
+def test_derived_projection_key_is_a_flagged_string():
+    fragment = _fragment_with()
+    event = fragment.event
+
+    projection = _derive_projection(event, "Order", "order")
+
+    assert projection.fields["order_id"] == IRField(
+        kind="standard", type="String", identifier=True
+    )
+    rendered = _content_for(generate_slice_plan(fragment, "myproj"), "projection.py")
+    assert "order_id: Identifier(identifier=True)" in rendered
 
 
 def test_slug_that_is_not_a_usable_name_raises():
@@ -1996,7 +2038,7 @@ event OrderCreated:
     field name: string(max_length=100)
 
 projection OrderSummary:
-    field order_id: identifier(key)
+    field order_id: string(key)
     field name: string(max_length=100)
 
 projector OrderProjector:

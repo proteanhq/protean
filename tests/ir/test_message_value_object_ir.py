@@ -113,6 +113,7 @@ class TestIRField:
         _, index = flat
         assert _fields(index, message)["addr"] == {
             "kind": "value_object",
+            "nullable": True,
             "target": fqn(Addr),
         }
 
@@ -130,6 +131,7 @@ class TestIRField:
         _, index = flat
         assert _fields(index, message)["addr"] == {
             "kind": "value_object",
+            "nullable": True,
             "target": fqn(Addr),
         }
 
@@ -147,16 +149,17 @@ class TestIRField:
         assert _fields(index, Moved)["note"] == {
             "kind": "standard",
             "max_length": 255,
+            "nullable": True,
             "type": "String",
         }
 
-    def test_list_of_value_objects_keeps_its_list_entry(self, flat):
+    def test_list_of_value_objects_is_a_value_object_list_entry(self, flat):
         _, index = flat
         assert _fields(index, Moved)["addrs"] == {
             "content_type": "Addr",
             "default": "<callable>",
-            "kind": "list",
-            "type": "List",
+            "kind": "value_object_list",
+            "target": fqn(Addr),
         }
 
     def test_query_value_object_field_keeps_its_entry(self, flat):
@@ -164,6 +167,7 @@ class TestIRField:
         queries = ir["projections"][fqn(AcctView)]["queries"]
         assert queries[fqn(FindByAddr)]["fields"]["addr"] == {
             "kind": "standard",
+            "nullable": True,
             "type": "String",
         }
 
@@ -193,6 +197,7 @@ class TestIRFieldMetadata:
         assert fields["marked"] == {
             "deprecated": {"since": "0.18"},
             "kind": "value_object",
+            "nullable": True,
             "target": fqn(Addr),
         }
 
@@ -200,6 +205,7 @@ class TestIRFieldMetadata:
         assert fields["preset"] == {
             "default": {"city": "Pune"},
             "kind": "value_object",
+            "nullable": True,
             "target": fqn(Addr),
         }
 
@@ -544,6 +550,7 @@ class TestValueObjectField:
         _, index = held_by_aggregate
         assert _fields(index, holder)["geo"] == {
             "kind": "value_object",
+            "nullable": True,
             "target": fqn(Geo),
         }
 
@@ -552,6 +559,7 @@ class TestValueObjectField:
         _, index = held_by_event
         assert _fields(index, holder)["geo"] == {
             "kind": "value_object",
+            "nullable": True,
             "target": fqn(Geo),
         }
 

@@ -19,7 +19,12 @@ from protean.cli import app
 from protean.fields import Decimal, Dict, Float, Integer, List, String
 from protean.fields import ValueObject as ValueObjectField
 from protean.ir.builder import IRBuilder
-from protean.ir.diff import classify_changes, diff_ir
+from protean.ir.diff import (
+    _field_change_detail,
+    _field_change_kind,
+    classify_changes,
+    diff_ir,
+)
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -123,7 +128,11 @@ class TestTheIRCarriesTheValueType:
             "tiers"
         ]
 
-        assert (field["type"], field.get("content_type")) == ("Dict", "TierPrice")
+        assert (field["kind"], field["content_type"]) == (
+            "value_object_dict",
+            "TierPrice",
+        )
+        assert "type" not in field
 
     def test_an_untyped_dict_has_no_value_type(self):
         field = _build(tiers=untyped_dict)["clusters"][PRICE_FQN]["aggregate"][
@@ -200,6 +209,23 @@ class TestValueTypeChangesAreBreaking:
                 "tiers",
                 (
                     "Field 'tiers' type changed from 'List' to 'String' in "
+                    f"AGGREGATE '{PRICE_FQN}'"
+                ),
+            )
+        ]
+
+    def test_a_value_object_dict_to_list_reports_the_collection_type(self):
+        left = _build(tiers=tier_dict)
+        right = _build(
+            tiers=lambda vos: List(content_type=ValueObjectField(vos["TierPrice"]))
+        )
+
+        assert _breaks(left, right) == [
+            (
+                "field_type_changed",
+                "tiers",
+                (
+                    "Field 'tiers' type changed from 'Dict' to 'List' in "
                     f"AGGREGATE '{PRICE_FQN}'"
                 ),
             )
@@ -440,3 +466,28 @@ class TestIrDiffCommand:
         )
 
         assert result.exit_code == 3, result.output
+
+
+class TestUntypedKinds:
+    def test_a_value_object_list_to_has_many_names_the_kind(self):
+        left = {"kind": "value_object_list", "target": "shop.Tier"}
+        right = {"kind": "has_many", "target": "shop.Tier"}
+
+        change = _field_change_kind(left, right)
+        assert _field_change_detail(change, left, right) == (
+            "type changed from 'List' to 'has_many'"
+        )
+
+    def test_a_value_object_to_has_one_is_a_type_change(self):
+        left = {"kind": "value_object", "target": "shop.Tier"}
+        right = {"kind": "has_one", "target": "shop.Tier"}
+
+        change = _field_change_kind(left, right)
+        assert _field_change_detail(change, left, right) == (
+            "type changed from 'value_object' to 'has_one'"
+        )
+
+    def test_an_unchanged_value_object_is_not_a_change(self):
+        field = {"kind": "value_object", "target": "shop.Tier"}
+
+        assert _field_change_kind(field, dict(field)) is None

@@ -6,8 +6,9 @@ Conventions:
   module.
 - An optional field becomes a ``["null", <type>]`` union with ``"default": null``.
   Null comes first because Avro requires a union default to match the first branch.
-- ``Identifier`` maps to a plain ``string`` with no logical type, because an
-  identifier can hold any string and is not limited to a UUID.
+- A ``String`` identity field maps to a plain ``string`` with no logical type,
+  because an identifier can hold any string. Only a ``UUID`` field gets the
+  ``uuid`` logical type.
 - A nested value object or entity becomes a named record. The schema defines it
   once and refers to it by fullname (``namespace.Name``) after that, so a value
   object reused across namespaces still resolves. When the ``import_path`` lookup
@@ -30,15 +31,16 @@ from protean.ir.generators.schema import _build_flat_elements, iter_data_element
 
 _TYPE_MAP: dict[str, Any] = {
     "String": "string",
-    "Text": "string",
-    "Status": "string",
-    "Identifier": "string",
     "Integer": "long",
     "Float": "double",
     "Decimal": "string",
     "Boolean": "boolean",
     "Date": {"type": "int", "logicalType": "date"},
     "DateTime": {"type": "long", "logicalType": "timestamp-millis"},
+    "Time": "string",
+    "Duration": "string",
+    "UUID": {"type": "string", "logicalType": "uuid"},
+    "Bytes": "string",
     "Auto": "string",
 }
 
@@ -159,7 +161,7 @@ def _field_to_avro_type(
             field.get("target", ""), all_elements, defined, import_path
         )
 
-    if kind in ("value_object_list", "has_many"):
+    if kind in ("value_object_list", "value_object_set", "has_many"):
         return {
             "type": "array",
             "items": _named_record(
@@ -170,18 +172,20 @@ def _field_to_avro_type(
     if kind == "reference":
         return "string"
 
-    if kind == "list":
+    if kind == "value_object_dict":
+        return {
+            "type": "map",
+            "values": _named_record(
+                field.get("target", ""), all_elements, defined, import_path
+            ),
+        }
+
+    if field.get("type") in ("List", "Set"):
         content_type = field.get("content_type")
         items = _TYPE_MAP.get(content_type, "string") if content_type else "string"
         return {"type": "array", "items": items}
 
-    if kind == "dict":
-        target = field.get("target")
-        if target:
-            return {
-                "type": "map",
-                "values": _named_record(target, all_elements, defined, import_path),
-            }
+    if field.get("type") == "Dict":
         return {"type": "map", "values": "string"}
 
     return _scalar_avro_type(field)

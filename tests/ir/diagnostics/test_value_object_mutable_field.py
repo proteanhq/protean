@@ -2,6 +2,7 @@ import pytest
 
 from protean import Aggregate, Domain, ValueObject
 from protean.fields import Dict, List
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.simple import Float, String
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
@@ -49,6 +50,24 @@ class ShippingLabelWithDictTags(ValueObject, part_of=Order):
     tags = Dict()
 
 
+class Stamp(ValueObject):
+    code = String()
+
+
+class Bundle(ValueObject, part_of=Order):
+    ref: str
+    lines: list[str]
+    labels: set[str]
+    stamps: dict[str, Stamp]
+    stamp_list: list[Stamp]
+    stamp_set: set[Stamp]
+
+
+class LegacyBundle(ValueObject, part_of=Order):
+    ref = String()
+    stamps = List(content_type=ValueObjectField(Stamp))
+
+
 class Manifest(ValueObject, part_of=Order):
     ref = String()
     items = List()
@@ -85,6 +104,58 @@ class TestValueObjectMutableField:
             assert d["rule"]["rationale"]
             assert d["rule"]["fix"]
             assert d["suggestion"] == d["rule"]["fix"]
+        finally:
+            domain.close()
+
+    def test_each_annotated_collection_is_flagged(self):
+        domain = Domain(name="VOCollections", root_path=".")
+        try:
+            domain.register(Order)
+            domain.register(Stamp, part_of=Order)
+            domain.register(Bundle)
+
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+
+            messages = {
+                d["field"]: d["message"]
+                for d in ir["diagnostics"]
+                if d["code"] == "VALUE_OBJECT_MUTABLE_FIELD"
+                and d["element"] == fqn(Bundle)
+            }
+            assert set(messages) == {
+                "lines",
+                "labels",
+                "stamps",
+                "stamp_list",
+                "stamp_set",
+            }
+            assert "(`List`)" in messages["lines"]
+            assert "(`Set`)" in messages["labels"]
+            assert "(`value_object_dict`)" in messages["stamps"]
+            assert "(`value_object_list`)" in messages["stamp_list"]
+            assert "(`value_object_set`)" in messages["stamp_set"]
+        finally:
+            domain.close()
+
+    def test_a_list_of_value_objects_field_function_is_flagged(self):
+        domain = Domain(name="VOLegacyList", root_path=".")
+        try:
+            domain.register(Order)
+            domain.register(Stamp, part_of=Order)
+            domain.register(LegacyBundle)
+
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+
+            messages = [
+                d["message"]
+                for d in ir["diagnostics"]
+                if d["code"] == "VALUE_OBJECT_MUTABLE_FIELD"
+                and d["element"] == fqn(LegacyBundle)
+            ]
+            assert len(messages) == 1, messages
+            assert "`stamps` (`value_object_list`)" in messages[0]
         finally:
             domain.close()
 

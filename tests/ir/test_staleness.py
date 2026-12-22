@@ -322,7 +322,7 @@ class TestCheckStalenessVersionMismatch:
         sys.path[:] = original_path
         os.chdir(cwd)
 
-    @pytest.mark.parametrize("stored_version", ["0.0.9", "9.9.9"])
+    @pytest.mark.parametrize("stored_version", ["0.0.9", "0.4.0", "9.9.9"])
     def test_version_mismatch_without_loading_the_domain(self, stored_version):
         # Any version difference, older or newer, is a mismatch regardless of
         # checksum. The domain module does not exist, so building the live IR

@@ -138,7 +138,9 @@ class IRField:
     """Hold one field's IR entry in ADR-0041's field vocabulary.
 
     Attributes:
-        kind: ``"standard"``, ``"text"`` or ``"identifier"``.
+        kind: ``"standard"``, ``"text"`` or ``"identifier"``. The projection's
+            key is ``"standard"`` with type ``"String"``, or the older
+            ``"identifier"`` kind.
         type: A primitive type name from ``_BASE_ANNOTATION``, such as ``"String"``
             or ``"Integer"``.
         required: True on every authored field. False on the projection's identity
@@ -968,7 +970,7 @@ def _field_level_names(fields: Mapping[str, IRField]) -> frozenset[str]:
     """
     names: set[str] = set()
     for ir_field in fields.values():
-        if ir_field.kind == "identifier":
+        if _renders_identifier(ir_field):
             names.add("Identifier")
         elif ir_field.type == "Text":
             names.add("Text")
@@ -1280,11 +1282,12 @@ def _validate_projection_key(projection: SliceElement, id_name: str) -> None:
         )
 
     key_field = projection.fields[id_name]
-    if key_field.kind != "identifier" or not _carries_aggregate_id(key_field):
+    if not _carries_aggregate_id(key_field):
         raise SliceGeneratorError(
             f"The projection {projection.name!r} declares its {id_name!r} key as a "
             "field that cannot hold the aggregate's id, which the projector copies "
-            f"from the event. Declare {id_name!r} as an Identifier."
+            f"from the event. Declare {id_name!r} as a String with no max_length "
+            f"or one of at least {_IDENTITY_LENGTH}."
         )
 
 
@@ -1302,7 +1305,7 @@ def _derive_projection(event: SliceElement, name: str, slug: str) -> SliceElemen
     for field_name, ir_field in event.fields.items():
         if field_name == id_name:
             fields[field_name] = IRField(
-                kind="identifier", type="Identifier", identifier=True
+                kind="standard", type="String", identifier=True
             )
         else:
             fields[field_name] = ir_field
@@ -1317,9 +1320,20 @@ def _derive_projector(
     )
 
 
+def _renders_identifier(ir_field: IRField) -> bool:
+    """Return whether *ir_field* renders as an ``Identifier(...)`` declaration.
+
+    The projection's key renders as one whichever kind the fragment gives it, and
+    so does any field of the ``identifier`` kind.
+    """
+    return ir_field.kind == "identifier" or ir_field.identifier
+
+
 def _declare(ir_field: IRField) -> str:
     """Return the declaration of one field in its per-field form (ADR-0041)."""
-    if ir_field.kind == "identifier":
+    if _renders_identifier(ir_field):
+        if ir_field.identifier and ir_field.max_length is not None:
+            return f"Identifier(identifier=True, max_length={ir_field.max_length})"
         if ir_field.identifier:
             return "Identifier(identifier=True)"
         return "Identifier(required=True)"
@@ -1369,7 +1383,7 @@ def _datetime_names(fields: Mapping[str, IRField]) -> list[str]:
 def _protean_field_names(fields: Mapping[str, IRField]) -> list[str]:
     names: set[str] = set()
     for f in fields.values():
-        if f.kind == "identifier":
+        if _renders_identifier(f):
             names.add("Identifier")
         elif f.type == "Text":
             names.add("Text")
