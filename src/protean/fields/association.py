@@ -310,8 +310,15 @@ class Reference(FieldCacheMixin, Field):
         The next read resolves the link from ``id_value``.
         """
         current = instance.__dict__.get(self.get_attribute_name())
+        self.drop_link_if_changed(instance, current, id_value)
+
+    def drop_link_if_changed(self, instance: Any, before: Any, after: Any) -> None:
+        """Drop the linked object of ``instance`` when its foreign key moved from ``before`` to ``after``.
+
+        The next read resolves the link from the stored foreign key.
+        """
         # A SQL adapter can hold a ``UUID`` where the caller passes a ``str``.
-        if current is not None and str(current) != str(id_value):
+        if before is not None and str(before) != str(after):
             instance.__dict__.pop(self.field_name, None)
             self.delete_cached_value(instance)
 

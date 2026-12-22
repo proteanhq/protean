@@ -96,6 +96,18 @@ class Article(Entity, part_of=Writer):
             raise ValidationError({"writer_id": ["refused writer"]})
 
 
+class Shelf(Aggregate):
+    code = String(identifier=True, max_length=20)
+    name = String(required=True)
+    items = HasMany("Item", via="shelf_code")
+
+
+class Item(Entity, part_of=Shelf):
+    label = String(required=True)
+    shelf_code = String(max_length=20)
+    shelf = Reference("Shelf", referenced_as="shelf_code")
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
@@ -111,6 +123,8 @@ def register_elements(test_domain):
     test_domain.register(Manual)
     test_domain.register(Writer)
     test_domain.register(Article)
+    test_domain.register(Shelf)
+    test_domain.register(Item)
     test_domain.init(traverse=False)
 
 
@@ -340,7 +354,39 @@ class TestDeclaredForeignKeyChange:
             article.writer_id = "w" * 30
 
         assert article.writer_id == "w-1"
-        assert article.writer.id == "w-1"
+        assert article.writer is loaded_writer
+
+    def test_a_rejected_value_keeps_the_link_to_an_unsaved_parent(self):
+        writer = Writer(id="w-1", name="first", articles=[Article(title="a")])
+        article = writer.articles[0]
+
+        with pytest.raises(ValidationError):
+            article.writer_id = "w" * 30
+
+        assert article.writer_id == "w-1"
+        assert article.writer is writer
+
+    def test_none_as_the_declared_foreign_key_drops_the_link(self, loaded_writer):
+        article = loaded_writer.articles[0]
+        assert article.writer is loaded_writer
+
+        article.writer_id = None
+
+        assert article.writer is None
+
+    def test_a_new_foreign_key_named_by_a_reference_drops_the_link(self, test_domain):
+        test_domain.repository_for(Shelf).add(
+            Shelf(code="s-1", name="first", items=[Item(label="a")])
+        )
+        test_domain.repository_for(Shelf).add(Shelf(code="s-2", name="second"))
+        loaded_shelf = test_domain.repository_for(Shelf).get("s-1")
+        item = loaded_shelf.items[0]
+        assert item.shelf is loaded_shelf
+
+        item.shelf_code = "s-2"
+
+        assert item.shelf is not loaded_shelf
+        assert item.shelf.code == "s-2"
 
 
 class TestLoadingOwnerMatch:
