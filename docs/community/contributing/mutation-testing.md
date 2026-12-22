@@ -22,7 +22,7 @@ MUT_FILTER="_run_invariants|_validate_status_transition" make mutation TARGET=en
 
 Targets currently defined include `outbox`, `entity`, `status-field`,
 `event-sourcing`, `repositories-dao`, `upcaster`, `unit-of-work` (the transaction
-boundary), `sync-dispatch` (breadth-first synchronous event dispatch, ADR-0016),
+boundary), `sync-dispatch` (breadth-first synchronous event dispatch, ADR-0053),
 `checkpoint` (the `$all` gap-safe checkpoint path in the event-store
 subscription), and five targets for the IR and the Observatory: `ir-builder`,
 `ir-diff`, `observatory-api`, `observatory-timeline` and `observatory-metrics`

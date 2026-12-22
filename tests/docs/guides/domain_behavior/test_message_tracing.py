@@ -139,7 +139,7 @@ def test_outbox_rows_can_be_found_by_correlation_and_causation():
     assert unknown == ([], [])
 
 
-def test_a_command_sent_from_a_sync_event_handler_names_the_original_command():
+def test_a_command_sent_from_a_sync_event_handler_names_the_event():
     example = load_example("guides/domain-behavior/message-tracing/001/domain.py")
     example.domain.config["event_processing"] = "sync"
     example.domain.config["command_processing"] = "sync"
@@ -158,5 +158,5 @@ def test_a_command_sent_from_a_sync_event_handler_names_the_original_command():
 
     assert [message.metadata.headers.type for message in messages] == CHAIN
     place, placed, reserve, _ = messages
-    assert reserve.metadata.domain.causation_id == place.metadata.headers.id
-    assert reserve.metadata.domain.causation_id != placed.metadata.headers.id
+    assert placed.metadata.domain.causation_id == place.metadata.headers.id
+    assert reserve.metadata.domain.causation_id == placed.metadata.headers.id

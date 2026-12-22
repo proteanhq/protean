@@ -6,7 +6,7 @@ from protean import UnitOfWork
 from protean.exceptions import InvalidOperationError, TransactionError
 from protean.utils import Processing
 
-from .elements import Person, PersonRepository
+from .elements import Person, PersonRegistered, PersonRepository
 
 
 class TestUnitOfWorkInitialization:
@@ -147,31 +147,28 @@ class TestUnitOfWorkAdditionalCoverage:
         mock_handler1._handle = Mock()
         mock_handler2._handle = Mock()
 
-        mock_event = Mock()
-        mock_event.__class__ = Mock()
-        mock_event.__class__.__type__ = "TestEvent.v1"
-        # The commit records the event class name in the access log.
-        mock_event.__class__.__name__ = "TestEvent"
-        mock_event._metadata = Mock()
-        mock_event._metadata.id = "test-event-1"
-        mock_event.to_dict = Mock(return_value={"test": "data"})
+        # The drain sets the event as the current message, so the event must be
+        # a real one that belongs to an aggregate.
+        test_domain.register(PersonRegistered, part_of=Person)
+        test_domain.init(traverse=False)
+        person = Person(first_name="John", last_name="Doe")
+        person.raise_(PersonRegistered(person_id=person.id))
+        event = person._events[0]
 
         with patch.object(
             test_domain, "handlers_for", return_value=[mock_handler1, mock_handler2]
         ):
-            # A Mock event cannot be serialized, so the store append is patched out.
-            with patch.object(test_domain.event_store, "append"):
-                uow = UnitOfWork()
-                uow.start()
+            uow = UnitOfWork()
+            uow.start()
 
-                mock_item = Mock()
-                mock_item._events = [mock_event]
-                mock_item.meta_.is_event_sourced = False
-                mock_item._version = 0
-                uow._identity_map["default"][(Mock, "test-id")] = mock_item
-                uow._saved.add(("default", Mock, "test-id"))
+            mock_item = Mock()
+            mock_item._events = [event]
+            mock_item.meta_.is_event_sourced = False
+            mock_item._version = 0
+            uow._identity_map["default"][(Mock, "test-id")] = mock_item
+            uow._saved.add(("default", Mock, "test-id"))
 
-                uow.commit()
+            uow.commit()
 
-                mock_handler1._handle.assert_called_once_with(mock_event)
-                mock_handler2._handle.assert_called_once_with(mock_event)
+            mock_handler1._handle.assert_called_once_with(event)
+            mock_handler2._handle.assert_called_once_with(event)

@@ -9,16 +9,17 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
+from protean.utils.eventing import Message, Metadata
 from protean.utils.globals import g
 from protean.utils.telemetry import describe_exception
 
 logger = logging.getLogger(__name__)
 
 # The queue and the drain flag are attributes of the domain-context ``g``. ``g`` is
-# thread-local, and each domain context has its own. ``message_in_context`` and the
-# access-log counters use the same scope. The FIFO queue therefore holds one
-# dispatch chain. The keys start with an underscore, as
-# ``g._access_log_*`` does, to avoid a collision with user state.
+# thread-local, and each domain context has its own. The access-log counters use
+# the same scope. The FIFO queue therefore holds one dispatch chain. The keys start
+# with an underscore, as ``g._access_log_*`` does, to avoid a collision with user
+# state.
 _QUEUE_KEY = "_sync_dispatch_queue"
 _DRAINING_KEY = "_sync_dispatch_draining"
 
@@ -37,7 +38,7 @@ def dispatch_events_sync(
     cannot load its own saved state for the next step. The saga then stalls silently
     after step 1. Depth-first dispatch can also run the projector for a nested event
     before the projector for the original event. A create-then-update read model
-    then raises ``ObjectNotFoundError`` on the update. See ADR-0016.
+    then raises ``ObjectNotFoundError`` on the update. See ADR-0053.
 
     Every synchronous dispatch site should call this function. A site that enqueues
     and drains by hand can leave out the drain. Its events then never run. A site
@@ -50,22 +51,21 @@ def dispatch_events_sync(
 
 
 def enqueue_sync_dispatch(event: Any, handler_cls: Any) -> None:
-    """Queue one ``(event, handler)`` pair for breadth-first dispatch.
-
-    The queue keeps the active ``message_in_context`` with the pair. The drain runs
-    the handler under that causation and correlation context, so the trace lineage
-    stays the same as in an immediate dispatch.
-    """
+    """Queue one ``(event, handler)`` pair for breadth-first dispatch."""
     queue = getattr(g, _QUEUE_KEY, None)
     if queue is None:
         queue = deque()
         setattr(g, _QUEUE_KEY, queue)
 
-    queue.append((event, handler_cls, g.get("message_in_context")))
+    queue.append((event, handler_cls))
 
 
 def drain_sync_dispatch() -> None:
     """Run every queued ``(event, handler)`` pair in FIFO order.
+
+    Each handler runs with its event as ``g.message_in_context``, as in the async
+    engine. The messages it raises or dispatches then name the event as their
+    cause. The drain restores the previous value after each pair.
 
     Only the outermost call drains. A nested call, such as a handler's own
     UnitOfWork commit, returns at once, and the outermost drain runs the pairs
@@ -93,18 +93,19 @@ def drain_sync_dispatch() -> None:
     try:
         queue = getattr(g, _QUEUE_KEY, None) or ()
         while queue:
-            event, handler_cls, message_context = queue.popleft()
-            with _message_in_context(message_context):
-                try:
+            event, handler_cls = queue.popleft()
+            try:
+                with _message_in_context(_message_for(event)):
                     handler_cls._handle(event)
-                # Catch `Exception` only, so an interrupt or a cancellation still
-                # stops the drain where it is raised. `ExceptionGroup` below also
-                # rejects a bare `BaseException` as a member.
-                except Exception as exc:  # noqa: BLE001 - collected and re-raised below
-                    failures.append(exc)
-                except BaseException as exc:
-                    _carry_discarded_failures(failures, exc)
-                    raise
+            # A failure to build the event's message also counts as a failure
+            # of this handler class. Catch `Exception` only, so an interrupt or a
+            # cancellation still stops the drain where it is raised. `ExceptionGroup` below also
+            # rejects a bare `BaseException` as a member.
+            except Exception as exc:  # noqa: BLE001 - collected and re-raised below
+                failures.append(exc)
+            except BaseException as exc:
+                _carry_discarded_failures(failures, exc)
+                raise
 
         if failures:
             if len(failures) == 1:
@@ -159,6 +160,23 @@ def _carry_discarded_failures(
             f"{describe_exception(log_error)}",
             file=sys.stderr,
         )
+
+
+def _message_for(event: Any) -> Message:
+    """Return the message that one handler of ``event`` runs under.
+
+    Each call builds a new message, so a handler that changes its message leaves
+    the next handler's message as it was. The async engine also gives each
+    handler class its own copy.
+    """
+    if event.meta_.part_of:
+        return Message.from_domain_object(event)
+
+    # An external event belongs to another domain's aggregate, and
+    # ``from_domain_object`` refuses an event with no ``part_of``. The event's
+    # own metadata carries the ids that the handler's messages need. The copy
+    # keeps a handler's change to the message off the event itself.
+    return Message(data=event.payload, metadata=Metadata(**event._metadata.to_dict()))
 
 
 @contextmanager
