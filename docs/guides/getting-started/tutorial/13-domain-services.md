@@ -71,7 +71,9 @@ Let's break down how this works:
 ## Updating the Command Handler
 
 The `ConfirmOrder` handler now loads inventory records and delegates to
-the domain service. Replace `OrderCommandHandler` in `bookshelf/handlers.py`:
+the domain service. In `bookshelf/handlers.py`, replace the `confirm_order`
+method of `OrderCommandHandler` and keep its `place_order` and `ship_order`
+handlers:
 
 ```python
 # fragment
@@ -110,9 +112,11 @@ handlers go in `bookshelf/handlers.py`:
 --8<-- "guides/getting-started/tutorial/ch13/domain.py:reservation"
 ```
 
-The `ReserveInventory` command goes in `bookshelf/commands.py`, the
-`OrderConfirmed` event in `bookshelf/events.py`, and the `reserve()` method on
-`Inventory` in `bookshelf/models.py`. The Full Source below has all three.
+The `ReserveInventory` command goes in `bookshelf/commands.py`, and the
+`items` field of `OrderConfirmed` in `bookshelf/events.py`. In
+`bookshelf/models.py`, `Inventory` gets the `reserved_order_ids` field and the
+`reserve()` method. `Order` gets `quantities_by_title()`, and `Order.confirm()`
+fills `items` on the event it raises. The Full Source below has every change.
 
 The event handler is part of Order's cluster because Order owns
 `OrderConfirmed`. It does not change Inventory itself. It hands the change to

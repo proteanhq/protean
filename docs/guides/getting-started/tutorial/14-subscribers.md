@@ -41,7 +41,9 @@ We need a new command and handler for restocking. The command goes in
 --8<-- "guides/getting-started/tutorial/ch14/domain.py:restock_command"
 ```
 
-The handler goes in `bookshelf/handlers.py`:
+Add the `restock` method to the `InventoryCommandHandler` in
+`bookshelf/handlers.py`, next to `reserve` from Chapter 13. Do not define a
+second `InventoryCommandHandler`:
 
 ```python
 # fragment
