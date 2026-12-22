@@ -199,3 +199,23 @@ class TestAssemble:
         out = tmp_path / "site"
         docs_versions.assemble(self.gh_pages(tmp_path), out)
         assert (out / "llms.txt").read_text() == "0.18 llms"
+
+    def test_the_changelog_feed_stays_at_the_root(self, tmp_path):
+        root = self.gh_pages(tmp_path)
+        (root / "0.18" / "changelog.xml").write_text("0.18 feed")
+        out = tmp_path / "site"
+        docs_versions.assemble(root, out)
+        assert (out / "changelog.xml").read_text() == "0.18 feed"
+
+    def test_the_root_serves_every_schema_version(self, tmp_path):
+        root = self.gh_pages(tmp_path)
+        for version, schemas in (("0.18", ["v0.3.0"]), ("dev", ["v0.3.0", "v0.4.0"])):
+            for schema in schemas:
+                folder = root / version / "assets" / "ir" / schema
+                folder.mkdir(parents=True)
+                (folder / "schema.json").write_text(f"{version} {schema}")
+        out = tmp_path / "site"
+        docs_versions.assemble(root, out)
+        ir = out / "assets" / "ir"
+        assert (ir / "v0.3.0" / "schema.json").read_text() == "0.18 v0.3.0"
+        assert (ir / "v0.4.0" / "schema.json").read_text() == "dev v0.4.0"

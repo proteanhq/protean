@@ -10,8 +10,8 @@ whether it publishes at all, as `key=value` lines for `$GITHUB_OUTPUT`. `prepare
 the version banner to a checkout of an older release, and prints the config file
 to build it with. `assemble` copies the published versions into a Pages artifact
 and adds the site root: a redirect to the default version, a redirect for every
-page URL from before the docs were versioned, and the files crawlers expect at
-the root.
+page URL from before the docs were versioned, the files crawlers expect at the
+root, the changelog feed and the schema files that released code links to.
 
 `.github/workflows/docs.yml` runs all three.
 """
@@ -40,7 +40,16 @@ extra:
   docs_channel: !ENV [PROTEAN_DOCS_CHANNEL, release]
 """
 
-ROOT_FILES = ("llms.txt", "llms-full.txt", "sitemap.xml", "sitemap.xml.gz")
+ROOT_FILES = (
+    "llms.txt",
+    "llms-full.txt",
+    "sitemap.xml",
+    "sitemap.xml.gz",
+    "changelog.xml",
+)
+# Released code names these schema URLs at the root, one folder per schema
+# version, so the root keeps every schema version that any copy publishes.
+SCHEMA_DIRS = ("assets/ir", "assets/cli", "assets/scaffold")
 
 REDIRECT = """\
 <!DOCTYPE html>
@@ -152,8 +161,9 @@ def assemble(gh_pages: Path, out: Path) -> int:
     """Copy `gh_pages` into `out` with symlinks resolved, and write the site root.
 
     Each page URL that `latest` or `dev` serves also gets a redirect at the root,
-    to `latest` when it has the page and to `dev` otherwise. Returns the number
-    of root redirects written.
+    to `latest` when it has the page and to `dev` otherwise. The root also gets
+    the crawler files, the changelog feed and every schema version. Returns the
+    number of root redirects written.
     """
     shutil.copytree(
         gh_pages, out, symlinks=False, ignore=shutil.ignore_patterns(".git")
@@ -175,7 +185,20 @@ def assemble(gh_pages: Path, out: Path) -> int:
         )
         if source is not None:
             shutil.copyfile(source, out / name)
+    _copy_schemas(out, default)
     return count
+
+
+def _copy_schemas(out: Path, default: str) -> None:
+    """Merge each schema folder of `dev` and `default` into the root.
+
+    `default` is copied last, so it wins where both copies hold a file.
+    """
+    for folder in SCHEMA_DIRS:
+        for version in dict.fromkeys(("dev", default)):
+            source = out / version / folder
+            if source.is_dir():
+                shutil.copytree(source, out / folder, dirs_exist_ok=True)
 
 
 def _release_tags() -> list[str]:

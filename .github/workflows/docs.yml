@@ -77,13 +77,13 @@ jobs:
         id: version
         env:
           EVENT: ${{ github.event_name }}
-          REF_TYPE: ${{ github.ref_type }}
+          TAG_PUSH: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
           TAG: ${{ github.ref_name }}
           INPUT_REF: ${{ inputs.ref }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_LATEST: ${{ inputs.latest }}
         run: |
-          if [ "$REF_TYPE" = tag ]; then
+          if [ "$TAG_PUSH" = true ]; then
             python3 tools/scripts/docs_versions.py tag "$TAG" >> "$GITHUB_OUTPUT"
           elif [ "$EVENT" = workflow_dispatch ] && [ -n "$INPUT_REF" ]; then
             if [ -z "$INPUT_VERSION" ]; then
@@ -124,18 +124,19 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           LATEST: ${{ steps.version.outputs.latest }}
           PROTEAN_DOCS_CHANNEL: ${{ steps.version.outputs.channel }}
-          REF_TYPE: ${{ github.ref_type }}
+          TAG_PUSH: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
           TAG: ${{ github.ref_name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           config="$(python3 ../tools/scripts/docs_versions.py prepare .)"
           for attempt in 1 2 3; do
-            # A tag run decides again on each attempt from the current tags. A
+            # A tag push decides again on each attempt from the current tags. A
             # newer release tagged meanwhile may own this minor or `latest`.
             # The tags are fetched before gh-pages, so a push that a newer
-            # release beat is rejected and decided again here.
-            if [ "$REF_TYPE" = tag ]; then
+            # release beat is rejected and decided again here. A manual run
+            # keeps the version and `latest` its inputs give.
+            if [ "$TAG_PUSH" = true ]; then
               git -C ../tools fetch --quiet --force --tags origin
               release="$(python3 ../tools/scripts/docs_versions.py tag "$TAG")"
               if grep -qx publish=false <<< "$release"; then
