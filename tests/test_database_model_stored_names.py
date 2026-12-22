@@ -243,6 +243,24 @@ class TestRenameForms:
         }
 
 
+@pytest.mark.no_test_domain
+class TestClose:
+    def test_close_gives_the_model_back_its_rename_string(self):
+        class CustomerModel(DatabaseModel, part_of=Customer, database_type="memory"):
+            name = "full_name"
+
+        attributes_before = set(vars(CustomerModel))
+        domain = Domain(name="Closing")
+        domain.register(Customer)
+        domain.register(CustomerModel)
+        assert "name" not in vars(CustomerModel)
+
+        domain.close()
+
+        assert vars(CustomerModel)["name"] == "full_name"
+        assert set(vars(CustomerModel)) == attributes_before
+
+
 @pytest.fixture
 def fresh_domain() -> Iterator[Domain]:
     """Yield a domain that is never initialized, and close it afterwards."""

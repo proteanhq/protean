@@ -54,14 +54,17 @@ mapping for each field the model leaves out:
 
 ### Renaming a stored column
 
-A model stores an attribute under another name when it declares the rename in
-the form its adapter reads. The model sets `database_type` to that adapter's
+A model renames the stored column or document field of an attribute in the
+form its adapter reads. The model sets `database_type` to that adapter's
 database type:
 
 | Adapter | Rename form |
 | --- | --- |
 | SQLAlchemy (PostgreSQL, SQLite, SQL Server, MySQL) | `name = sa.Column("full_name")` |
 | Memory, Elasticsearch | `name = "full_name"` |
+
+The memory adapter keeps each record under its attribute names. A rename on a
+memory model changes only what `stored_names()` returns.
 
 ```python
 --8<-- "guides/change-state/database-models/005/domain.py:rename"
@@ -74,8 +77,9 @@ A model declares a rename under a field name, a link attribute such as
 A SQLAlchemy column takes its type, length, `nullable`, `unique` and primary
 key from the field when the declaration leaves them out. A trait the column
 states wins. `sa.Column("full_name", sa.Text, nullable=True)` stores `TEXT` and
-accepts NULL. A column with no name, such as `sa.Column(sa.Text)`, changes only
-the type and renames nothing.
+accepts NULL. A column with no name, such as `sa.Column(sa.Text)`, renames
+nothing and takes no trait from the field. It keeps the SQLAlchemy defaults, so
+it accepts NULL unless it states `nullable=False`.
 
 `stored_names()` returns the stored name of each attribute, keyed by domain
 name. It reads no database. For the model above it returns

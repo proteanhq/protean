@@ -1,5 +1,3 @@
-import sqlalchemy as sa
-
 from protean import Aggregate, DatabaseModel, Domain
 from protean.fields import String
 
@@ -11,6 +9,9 @@ domain.config["databases"]["default"] = {
 
 
 # --8<-- [start:rename]
+import sqlalchemy as sa
+
+
 class Customer(Aggregate):
     name = String(max_length=50, required=True)
     email = String(max_length=254)

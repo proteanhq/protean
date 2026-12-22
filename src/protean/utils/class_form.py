@@ -67,6 +67,10 @@ ADDED_BY_DOMAIN = "__protean_added_by_domain__"
 # The domains that mapped an event class with ``register_external_event()``.
 EXTERNAL_EVENT = "__protean_external_event__"
 
+# The renames a registered database model declares, keyed by domain name.
+# SQLAlchemy and elasticsearch-dsl ignore a name that starts with ``_``.
+STORED_NAME_RENAMES = "_protean_stored_name_renames"
+
 # The field objects and the field specs of a class, which reference resolution
 # changes in place.
 _FIELDS = "__container_fields__"
@@ -90,6 +94,7 @@ _ADDED_BY_DOMAIN = frozenset(
         "_stream_category_from_aggregate",
         "_stream_categories_from_aggregates",
         "__version__",
+        STORED_NAME_RENAMES,
         # Before Python 3.14, reading ``cls.__annotations__`` stores an empty
         # dict on a class that declared no annotations.
         "__annotations__",

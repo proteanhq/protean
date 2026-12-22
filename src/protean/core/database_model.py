@@ -21,7 +21,7 @@ from protean.utils import (
     _check_part_of_kind,
     _derive_element_class,
 )
-from protean.utils.class_form import FRAMEWORK_BUILT
+from protean.utils.class_form import FRAMEWORK_BUILT, STORED_NAME_RENAMES
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.reflection import (
     attributes,
@@ -421,12 +421,6 @@ def check_database_model_fields(model_cls: type[BaseDatabaseModel]) -> None:
         )
 
 
-# The class attribute that holds a registered model's renames, keyed by
-# domain name. SQLAlchemy and elasticsearch-dsl ignore a name that starts with
-# ``_``.
-_RENAMES = "_protean_stored_name_renames"
-
-
 @dataclass(frozen=True)
 class _StoredName:
     """The names of one stored attribute before a database model renames it."""
@@ -530,7 +524,7 @@ def _model_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
         ConfigurationError: The model declares an attribute, and the adapter
             of its ``database_type`` fails to load.
     """
-    registered = getattr(model_cls, _RENAMES, None)
+    registered = getattr(model_cls, STORED_NAME_RENAMES, None)
     if registered is not None:
         return cast("dict[str, str]", registered)
     # A model class an adapter builds declares no rename of its own.
@@ -578,13 +572,13 @@ def register_stored_names(model_cls: type[BaseDatabaseModel]) -> None:
             ``referenced_as``, or gives two attributes one stored name.
     """
     if not declared_attribute_names(model_cls):
-        setattr(model_cls, _RENAMES, {})
+        setattr(model_cls, STORED_NAME_RENAMES, {})
         return
 
     database_type = model_cls.meta_.database_type
     if database_type is None:
         _refuse_renames_without_database_type(model_cls)
-        setattr(model_cls, _RENAMES, {})
+        setattr(model_cls, STORED_NAME_RENAMES, {})
         return
 
     try:
@@ -597,7 +591,7 @@ def register_stored_names(model_cls: type[BaseDatabaseModel]) -> None:
     for name in declared:
         if isinstance(vars(model_cls)[name], str):
             delattr(model_cls, name)
-    setattr(model_cls, _RENAMES, renames)
+    setattr(model_cls, STORED_NAME_RENAMES, renames)
 
 
 def _refuse_renames_without_database_type(model_cls: type[BaseDatabaseModel]) -> None:
