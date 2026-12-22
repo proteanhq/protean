@@ -745,6 +745,28 @@ def test_a_module_that_holds_the_old_package_of_the_domain_file_raises(shop):
     )
 
 
+def test_old_modules_that_hold_each_other_and_nothing_old_raise_nothing(shop):
+    shop.write("linked_first", "linked_first")
+    shop.write("linked_second", "linked_second")
+    shop.write("helpers", "functions_by_linked_module")
+    shop.first_load()
+    package = sys.modules["fa_shop"]
+    old_first = sys.modules.pop("fa_shop.linked_first")
+    old_second = sys.modules.pop("fa_shop.linked_second")
+    del package.linked_first, package.linked_second
+    importlib.import_module("fa_shop.linked_first")
+    sys.modules.pop("fa_shop.domain")
+    importlib.import_module("fa_shop.domain")
+    assert old_first.other() is old_second
+    assert old_second.other() is old_first
+    assert sys.modules["fa_shop.helpers"].first() is old_first
+
+    domain = shop.load()
+    domain.init()
+
+    assert shop.cls("product", "Product") in _records(domain)
+
+
 def test_an_old_module_that_holds_the_current_domain_raises_nothing(shop, monkeypatch):
     shop.write("helpers", "functions_by_domain_module")
     shop.first_load()

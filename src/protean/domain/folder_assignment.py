@@ -225,13 +225,10 @@ def _is_earlier_load(module: ModuleType) -> bool:
 
     A file that created no class and no domain has no recorded load, so another
     module of the same file under the name of *module* in ``sys.modules`` counts
-    too. A module with no spec, as ``runpy`` and IPython's ``%run`` give, has no
-    name to look up.
+    too.
     """
     if folders.is_replaced(module):
         return True
-    if getattr(module, "__spec__", None) is None:
-        return False
     latest = sys.modules.get(module.__name__)
     file = folders.real_module_file(module)
     return (
