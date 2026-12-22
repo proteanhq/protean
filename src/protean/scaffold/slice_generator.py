@@ -33,13 +33,11 @@ __all__ = [
 # declares itself with one directly.
 _BASE_ANNOTATION: dict[str, str] = {
     "String": "str",
-    "Text": "str",
     "Integer": "int",
     "Float": "float",
     "Boolean": "bool",
     "Date": "date",
     "DateTime": "datetime",
-    "Identifier": "str",
 }
 
 
@@ -86,39 +84,31 @@ _DOMAIN_PROXY = "current_domain"
 
 # Each IR field ``type`` pairs with exactly one ``kind`` (ADR-0041). The generator
 # reads both. It would render a mismatched pair without an error, as something the
-# fragment does not say. A ``standard``/``Identifier`` entry renders as a plain
-# ``str``, and an ``identifier``/``String`` entry as an ``Identifier``.
+# fragment does not say.
 _KIND_FOR_TYPE: dict[str, str] = {
     "String": "standard",
-    "Text": "text",
     "Integer": "standard",
     "Float": "standard",
     "Boolean": "standard",
     "Date": "standard",
     "DateTime": "standard",
-    "Identifier": "identifier",
 }
 
-# ``max_length`` applies to the string-based types only (ADR-0041). The renderers
-# drop it on any other type.
-_BOUNDED_TYPES = frozenset({"String", "Text"})
+# ``max_length`` applies to ``String`` only (ADR-0041). The renderers drop it on
+# any other type.
+_BOUNDED_TYPES = frozenset({"String"})
 
-# An authored ``id`` on the aggregate may take only these ``(kind, type)`` pairs.
-# The generated base declares an authored ``id`` as ``<type>(identifier=True)``, and
+# An authored ``id`` on the aggregate may take only this ``(kind, type)`` pair.
+# The generated base declares an authored ``id`` as ``String(identifier=True)``, and
 # the registered subclass in ``aggregate.py`` inherits it. The create factory passes
-# that ``id`` to the event, and the event field holds a string. Only a text ``id``
+# that ``id`` to the event, and the event field holds a string. Only a string ``id``
 # reaches the event as the value the aggregate holds.
 #
 # ``Integer`` is left out, although the identity field holds an integer. The create
 # factory passes the id into the event's surfaced ``<slug>_id``. The v1 string-id
-# profile makes that field a String or an Identifier (ADR-0041). Both hold a string
-# (see ``_carries_aggregate_id``). A String reference rejects an ``int`` outright. An
-# Identifier reference coerces the ``int``. The event and the projection then carry
-# ``"1"`` where the aggregate's id is ``1``.
-_IDENTITY_SHAPES = (
-    ("standard", "String"),
-    ("identifier", "Identifier"),
-)
+# profile makes that field a String (ADR-0041, see ``_carries_aggregate_id``), and a
+# String rejects an ``int`` outright.
+_IDENTITY_SHAPE = ("standard", "String")
 
 # The create factory assigns the event's surfaced reference a UUID4 string, the
 # identity default of ADR-0041's v1. A bounded String holds it only from this bound up.
@@ -138,15 +128,14 @@ class IRField:
     """Hold one field's IR entry in ADR-0041's field vocabulary.
 
     Attributes:
-        kind: ``"standard"``, ``"text"`` or ``"identifier"``. The projection's
-            key is ``"standard"`` with type ``"String"``, or the older
-            ``"identifier"`` kind.
+        kind: ``"standard"``, the kind every type in ``_BASE_ANNOTATION`` pairs
+            with.
         type: A primitive type name from ``_BASE_ANNOTATION``, such as ``"String"``
             or ``"Integer"``.
         required: True on every authored field. False on the projection's identity
             key, which takes the framework identity default.
             :func:`generate_slice_plan` raises on any other combination.
-        max_length: Set only on ``String`` and ``Text``.
+        max_length: Set only on ``String``.
         identifier: Marks the projection's identity key.
     """
 
@@ -600,12 +589,9 @@ def _carries_aggregate_id(ir_field: IRField) -> bool:
     """Return whether *ir_field* can hold the aggregate's id.
 
     The generated create factory assigns the aggregate's id, a UUID string under the
-    identity default of ADR-0041's v1. An ``Identifier`` holds it, and so does a
-    ``String`` with no ``max_length`` or a bound that fits the id. Any other type
-    rejects a string outright.
+    identity default of ADR-0041's v1. A ``String`` with no ``max_length`` or a
+    bound that fits the id holds it. Any other type rejects a string outright.
     """
-    if ir_field.kind == "identifier":
-        return ir_field.type == "Identifier"
     if ir_field.type != "String":
         return False
     return ir_field.max_length is None or ir_field.max_length >= _IDENTITY_LENGTH
@@ -790,8 +776,7 @@ def _validate_field_type(
         raise SliceGeneratorError(
             f"Field {field_name!r} on {element.name!r} sets max_length on a "
             f"{ir_field.type!r}, which takes no length bound. The renderers "
-            "would drop it. Remove it, or declare the field as a String or "
-            "Text."
+            "would drop it. Remove it, or declare the field as a String."
         )
     if ir_field.max_length is not None and not _is_positive_int(ir_field.max_length):
         raise SliceGeneratorError(
@@ -814,14 +799,14 @@ def _validate_aggregate_id(fragment: SliceFragment, slug: str, id_name: str) -> 
 
     aggregate_id = fragment.aggregate.fields.get("id")
     if aggregate_id is not None:
-        if (aggregate_id.kind, aggregate_id.type) not in _IDENTITY_SHAPES:
+        if (aggregate_id.kind, aggregate_id.type) != _IDENTITY_SHAPE:
             raise SliceGeneratorError(
                 f"The aggregate {fragment.aggregate.name!r} declares 'id' as a "
                 f"{aggregate_id.type}. 'id' is the aggregate's own identity, and the "
                 "generated create factory passes it straight to the event's "
                 f"{id_name!r}, which holds a string (ADR-0041). A Date, Float or "
                 "Integer id does not reach the event as the value the aggregate "
-                "holds. Declare 'id' as a String or an Identifier, "
+                "holds. Declare 'id' as a String, "
                 "or drop it and let the framework identity stand."
             )
         if aggregate_id.max_length is not None:
@@ -847,8 +832,8 @@ def _validate_event_id(fragment: SliceFragment, id_name: str) -> None:
         raise SliceGeneratorError(
             f"The event {fragment.event.name!r} declares {id_name!r} as a field that "
             "cannot hold the aggregate's id, which the generated create factory "
-            f"assigns to it. Declare {id_name!r} as an Identifier, or as a String "
-            f"with no max_length or one of at least {_IDENTITY_LENGTH}."
+            f"assigns to it. Declare {id_name!r} as a string with no max_length or "
+            f"a max_length of {_IDENTITY_LENGTH} or more."
         )
     # The check above allows any bound that fits the identity default, a UUID string
     # (ADR-0041, v1). When the aggregate declares its own ``id``, the create factory
@@ -962,17 +947,15 @@ class _GeneratedModule:
 def _field_level_names(fields: Mapping[str, IRField]) -> frozenset[str]:
     """Return the names a module imports or reads to declare *fields*.
 
-    Each field adds only the names its own form in :func:`_declare` writes. An
-    identifier field renders ``Identifier(...)`` and a text field ``Text(...)``, and
-    neither reads a plain annotation. A module whose fields all take those two forms
-    never mentions ``str`` and leaves that name free.
+    Each field adds only the names its own form in :func:`_declare` writes. The
+    identity key renders ``Identifier(...)`` and reads no plain annotation. A module
+    whose fields are all identity keys never mentions ``str`` and leaves that name
+    free.
     """
     names: set[str] = set()
     for ir_field in fields.values():
-        if _renders_identifier(ir_field):
+        if ir_field.identifier:
             names.add("Identifier")
-        elif ir_field.type == "Text":
-            names.add("Text")
         elif ir_field.type == "String" and ir_field.max_length is not None:
             names.update({"String", "str"})
         else:
@@ -983,8 +966,8 @@ def _field_level_names(fields: Mapping[str, IRField]) -> frozenset[str]:
 def _create_parameter_names(fields: Mapping[str, IRField]) -> frozenset[str]:
     """Return the annotations the generated ``create`` factory's parameters read.
 
-    The factory takes every field as a plain value with its base annotation. An
-    ``Identifier`` field, for example, declares ``Identifier(...)`` but arrives as
+    The factory takes every field as a plain value with its base annotation. A
+    bounded ``String`` field, for example, declares ``String(...)`` but arrives as
     ``str``.
     """
     return frozenset(_BASE_ANNOTATION[ir_field.type] for ir_field in fields.values())
@@ -1286,8 +1269,8 @@ def _validate_projection_key(projection: SliceElement, id_name: str) -> None:
         raise SliceGeneratorError(
             f"The projection {projection.name!r} declares its {id_name!r} key as a "
             "field that cannot hold the aggregate's id, which the projector copies "
-            f"from the event. Declare {id_name!r} as a String with no max_length "
-            f"or one of at least {_IDENTITY_LENGTH}."
+            f"from the event. Declare {id_name!r} as string(key) with no "
+            f"max_length or a max_length of {_IDENTITY_LENGTH} or more."
         )
 
 
@@ -1320,27 +1303,12 @@ def _derive_projector(
     )
 
 
-def _renders_identifier(ir_field: IRField) -> bool:
-    """Return whether *ir_field* renders as an ``Identifier(...)`` declaration.
-
-    The projection's key renders as one whichever kind the fragment gives it, and
-    so does any field of the ``identifier`` kind.
-    """
-    return ir_field.kind == "identifier" or ir_field.identifier
-
-
 def _declare(ir_field: IRField) -> str:
     """Return the declaration of one field in its per-field form (ADR-0041)."""
-    if _renders_identifier(ir_field):
-        if ir_field.identifier and ir_field.max_length is not None:
-            return f"Identifier(identifier=True, max_length={ir_field.max_length})"
-        if ir_field.identifier:
-            return "Identifier(identifier=True)"
-        return "Identifier(required=True)"
-    if ir_field.type == "Text":
+    if ir_field.identifier:
         if ir_field.max_length is not None:
-            return f"Text(required=True, max_length={ir_field.max_length})"
-        return "Text(required=True)"
+            return f"Identifier(identifier=True, max_length={ir_field.max_length})"
+        return "Identifier(identifier=True)"
     # Both generated forms, a bare ``str`` and a required ``String(max_length=N)``,
     # refuse ``""``.
     if ir_field.type == "String" and ir_field.max_length is not None:
@@ -1368,8 +1336,8 @@ def _aggregate_field_block(fields: Mapping[str, IRField], slug: str) -> str:
     """Return the aggregate's field block, with an authored ``id`` as its identifier.
 
     The framework refuses an aggregate field named ``id`` that is not the identifier.
-    ``_validate_aggregate_id`` allows only a ``String`` or an ``Identifier`` ``id``,
-    and the declaration names that factory.
+    ``_validate_aggregate_id`` allows only a ``String`` ``id``, and the declaration
+    names that factory.
     """
     return "\n".join(
         f"    {field_name}: {fields[field_name].type}(identifier=True)"
@@ -1405,10 +1373,8 @@ def _datetime_names(fields: Mapping[str, IRField]) -> list[str]:
 def _protean_field_names(fields: Mapping[str, IRField]) -> list[str]:
     names: set[str] = set()
     for f in fields.values():
-        if _renders_identifier(f):
+        if f.identifier:
             names.add("Identifier")
-        elif f.type == "Text":
-            names.add("Text")
         elif f.type == "String" and f.max_length is not None:
             names.add("String")
     return sorted(names)

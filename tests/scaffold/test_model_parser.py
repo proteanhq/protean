@@ -194,15 +194,12 @@ class TestParseEveryPrimitive:
     def test_every_type_and_both_constraints(self):
         model = """aggregate Thing:
     field a: string
-    field b: text
     field c: integer
     field d: float
     field e: boolean
     field f: date
     field g: datetime
-    field h: identifier
     field i: string(max_length=50)
-    field j: text(max_length=10)
 
 command CreateThing:
     field name: string
@@ -213,29 +210,77 @@ event ThingCreated:
 """
         fields = parse_model(model)["aggregate"]["fields"]
         assert fields["a"] == {"kind": "standard", "type": "String", "required": True}
-        assert fields["b"] == {"kind": "text", "type": "Text", "required": True}
         assert fields["c"] == {"kind": "standard", "type": "Integer", "required": True}
         assert fields["d"] == {"kind": "standard", "type": "Float", "required": True}
         assert fields["e"] == {"kind": "standard", "type": "Boolean", "required": True}
         assert fields["f"] == {"kind": "standard", "type": "Date", "required": True}
         assert fields["g"] == {"kind": "standard", "type": "DateTime", "required": True}
-        assert fields["h"] == {
-            "kind": "identifier",
-            "type": "Identifier",
-            "required": True,
-        }
         assert fields["i"] == {
             "kind": "standard",
             "type": "String",
             "max_length": 50,
             "required": True,
         }
-        assert fields["j"] == {
-            "kind": "text",
-            "type": "Text",
-            "max_length": 10,
+        assert set(fields) == {"a", "c", "d", "e", "f", "g", "i"}
+
+    def test_string_writes_a_required_standard_string(self):
+        model = (
+            "aggregate Order:\n    field note: string\n\n"
+            "command CreateOrder:\n    field note: string\n\n"
+            "event OrderCreated:\n    field order_id: string\n"
+        )
+        fields = parse_model(model)["aggregate"]["fields"]
+        assert fields["note"] == {
+            "kind": "standard",
+            "type": "String",
             "required": True,
         }
+
+    def test_unknown_type_lists_the_six_grammar_types(self):
+        model = "aggregate Order:\n    field ref: uuid\n"
+        with pytest.raises(ModelParseError) as exc:
+            parse_model(model)
+        assert exc.value.line == 2
+        assert str(exc.value).endswith(
+            "expected one of string, integer, float, boolean, date, datetime"
+        )
+
+
+@pytest.mark.no_test_domain
+class TestParseRemovedTypes:
+    @pytest.mark.parametrize("token", ["text", "text(max_length=10)"])
+    def test_text_names_its_replacement(self, token):
+        model = f"aggregate Order:\n    field name: string\n    field note: {token}\n"
+        with pytest.raises(ModelParseError) as exc:
+            parse_model(model)
+        assert exc.value.line == 3
+        message = str(exc.value)
+        assert "'text'" in message
+        assert "'string'" in message
+
+    @pytest.mark.parametrize("token", ["identifier", "identifier(key)"])
+    def test_identifier_names_string_and_key(self, token):
+        head, tail = _KEYED_PROJECTION
+        model = _write_side(head.format(key=token), tail)
+        with pytest.raises(ModelParseError) as exc:
+            parse_model(model)
+        # The projection's 'field order_id: ...' line is the 12th physical line.
+        assert exc.value.line == 12
+        message = str(exc.value)
+        assert "'identifier'" in message
+        assert "'string'" in message
+        assert "key" in message
+
+    def test_identifier_on_the_event_raises(self):
+        model = (
+            "aggregate Order:\n    field name: string\n\n"
+            "command CreateOrder:\n    field name: string\n\n"
+            "event OrderCreated:\n    field order_id: identifier\n"
+        )
+        with pytest.raises(ModelParseError) as exc:
+            parse_model(model)
+        assert exc.value.line == 8
+        assert "'identifier' left the grammar" in str(exc.value)
 
 
 def _inherited_public_members(cls: type) -> frozenset[str]:
@@ -277,14 +322,18 @@ class TestParseProjectionKey:
             "identifier": True,
         }
 
-    def test_identifier_key_keeps_the_identifier_kind(self):
+    @pytest.mark.parametrize(
+        "key", ["string(key, max_length=36)", "string(max_length=36, key)"]
+    )
+    def test_key_combines_with_max_length_in_either_order(self, key):
         head, tail = _KEYED_PROJECTION
-        fragment = parse_model(_write_side(head.format(key="identifier(key)"), tail))
+        fragment = parse_model(_write_side(head.format(key=key), tail))
 
         assert fragment["projection"]["fields"]["order_id"] == {
-            "kind": "identifier",
-            "type": "Identifier",
+            "kind": "standard",
+            "type": "String",
             "identifier": True,
+            "max_length": 36,
         }
 
     @pytest.mark.parametrize(
@@ -438,7 +487,7 @@ class TestParseRejections:
             "aggregate Order:\n    field name: string\n\n"
             "command CreateOrder:\n    field name: string\n\n"
             "event OrderCreated:\n    field name: string\n\n"
-            "projection OrderSummary:\n    field order_id: identifier(key)\n"
+            "projection OrderSummary:\n    field order_id: string(key)\n"
             "    field name: string\n\n"
             "projector OrderProjector:\n    for OrderSummary\n"
             "    consumes OrderCreated\n"
@@ -463,8 +512,8 @@ class TestParseRejections:
         assert "must carry 'order_id'" in str(exc.value)
 
     def test_surfaced_id_of_the_wrong_type(self):
-        # ADR-0041 v1 surfaces the reference as a string or an identifier. An
-        # integer cannot hold the aggregate's id.
+        # The grammar surfaces the reference as a string. An integer cannot hold
+        # the aggregate's id.
         model = (
             "aggregate Order:\n    field name: string\n\n"
             "command CreateOrder:\n    field name: string\n\n"
@@ -473,15 +522,19 @@ class TestParseRejections:
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
         assert exc.value.line == 8
-        assert "must be a string or an identifier" in str(exc.value)
+        assert "the surfaced id 'order_id' must be a string" in str(exc.value)
 
-    def test_surfaced_id_may_be_an_identifier(self):
+    def test_surfaced_id_may_be_a_string(self):
         model = (
             "aggregate Order:\n    field name: string\n\n"
             "command CreateOrder:\n    field name: string\n\n"
-            "event OrderCreated:\n    field order_id: identifier\n"
+            "event OrderCreated:\n    field order_id: string\n"
         )
-        assert parse_model(model)["event"]["fields"]["order_id"]["type"] == "Identifier"
+        assert parse_model(model)["event"]["fields"]["order_id"] == {
+            "kind": "standard",
+            "type": "String",
+            "required": True,
+        }
 
     def test_surfaced_id_may_carry_a_bound(self):
         # A bound on the surfaced id parses. Whether it is wide enough to hold an
@@ -557,7 +610,7 @@ class TestParseRejections:
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
         assert exc.value.line == 2
-        assert "max_length is valid only on string and text" in str(exc.value)
+        assert "max_length is valid only on string fields" in str(exc.value)
 
     def test_non_positive_max_length(self):
         model = "aggregate Order:\n    field name: string(max_length=0)\n"
@@ -575,11 +628,11 @@ class TestParseRejections:
 
     def test_duplicate_key_constraint(self):
         model = _write_side(
-            "\nprojection OrderSummary:\n    field order_id: identifier(key, key)\n"
+            "\nprojection OrderSummary:\n    field order_id: string(key, key)\n"
         )
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
-        # The 'field order_id: identifier(key, key)' line is the 12th physical line.
+        # The 'field order_id: string(key, key)' line is the 12th physical line.
         assert exc.value.line == 12
         assert "duplicate 'key' constraint" in str(exc.value)
 
@@ -595,13 +648,6 @@ class TestParseRejections:
         # The offending 'field count: integer(key)' is the 13th physical line.
         assert exc.value.line == 13
         assert "'key' is valid only on a string field of a projection" in str(exc.value)
-
-    def test_key_outside_a_projection(self):
-        model = "aggregate Order:\n    field order_id: identifier(key)\n"
-        with pytest.raises(ModelParseError) as exc:
-            parse_model(model)
-        assert exc.value.line == 2
-        assert "'key' is valid only on" in str(exc.value)
 
     def test_two_aggregates(self):
         model = _write_side("\naggregate Extra:\n    field name: string\n")
@@ -696,7 +742,7 @@ command CreateOrder:
 
     def test_for_names_an_undefined_projection(self):
         model = _write_side(
-            "\nprojection OrderSummary:\n    field order_id: identifier(key)\n",
+            "\nprojection OrderSummary:\n    field order_id: string(key)\n",
             "\nprojector OrderProjector:\n    for WrongName\n"
             "    consumes OrderCreated\n",
         )
@@ -708,7 +754,7 @@ command CreateOrder:
 
     def test_consumes_names_an_undefined_event(self):
         model = _write_side(
-            "\nprojection OrderSummary:\n    field order_id: identifier(key)\n",
+            "\nprojection OrderSummary:\n    field order_id: string(key)\n",
             "\nprojector OrderProjector:\n    for OrderSummary\n"
             "    consumes WrongEvent\n",
         )
@@ -720,7 +766,7 @@ command CreateOrder:
 
     def test_projection_field_absent_from_event(self):
         model = _write_side(
-            "\nprojection OrderSummary:\n    field order_id: identifier(key)\n"
+            "\nprojection OrderSummary:\n    field order_id: string(key)\n"
             "    field missing: string\n",
             "\nprojector OrderProjector:\n    for OrderSummary\n"
             "    consumes OrderCreated\n",
@@ -734,7 +780,7 @@ command CreateOrder:
     def test_projection_field_shape_mismatch(self):
         # The event declares ``name`` as ``string(max_length=100)``.
         model = _write_side(
-            "\nprojection OrderSummary:\n    field order_id: identifier(key)\n"
+            "\nprojection OrderSummary:\n    field order_id: string(key)\n"
             "    field name: string(max_length=50)\n",
             "\nprojector OrderProjector:\n    for OrderSummary\n"
             "    consumes OrderCreated\n",
@@ -759,8 +805,8 @@ command CreateOrder:
 
     def test_projection_with_two_keys(self):
         model = _write_side(
-            "\nprojection OrderSummary:\n    field order_id: identifier(key)\n"
-            "    field alt_id: identifier(key)\n",
+            "\nprojection OrderSummary:\n    field order_id: string(key)\n"
+            "    field alt_id: string(key)\n",
             "\nprojector OrderProjector:\n    for OrderSummary\n"
             "    consumes OrderCreated\n",
         )
@@ -773,7 +819,7 @@ command CreateOrder:
     def test_projection_key_must_be_slug_id(self):
         # The aggregate surfaces ``order_id``, so ``wrong_id`` cannot be the key.
         model = _write_side(
-            "\nprojection OrderSummary:\n    field wrong_id: identifier(key)\n",
+            "\nprojection OrderSummary:\n    field wrong_id: string(key)\n",
             "\nprojector OrderProjector:\n    for OrderSummary\n"
             "    consumes OrderCreated\n",
         )
@@ -842,8 +888,8 @@ command CreateOrder:
 
     def test_two_projections(self):
         model = _write_side(
-            "\nprojection OrderSummary:\n    field order_id: identifier(key)\n",
-            "\nprojection Other:\n    field order_id: identifier(key)\n",
+            "\nprojection OrderSummary:\n    field order_id: string(key)\n",
+            "\nprojection Other:\n    field order_id: string(key)\n",
             "\nprojector OrderProjector:\n    for OrderSummary\n"
             "    consumes OrderCreated\n",
         )
@@ -855,7 +901,7 @@ command CreateOrder:
 
     def test_two_projectors(self):
         model = _write_side(
-            "\nprojection OrderSummary:\n    field order_id: identifier(key)\n",
+            "\nprojection OrderSummary:\n    field order_id: string(key)\n",
             "\nprojector OrderProjector:\n    for OrderSummary\n"
             "    consumes OrderCreated\n",
             "\nprojector Second:\n    for OrderSummary\n    consumes OrderCreated\n",
@@ -868,7 +914,7 @@ command CreateOrder:
 
     def test_projector_missing_for_line(self):
         model = _write_side(
-            "\nprojection OrderSummary:\n    field order_id: identifier(key)\n",
+            "\nprojection OrderSummary:\n    field order_id: string(key)\n",
             "\nprojector OrderProjector:\n    consumes OrderCreated\n",
         )
         with pytest.raises(ModelParseError) as exc:
@@ -879,7 +925,7 @@ command CreateOrder:
 
     def test_projector_missing_consumes_line(self):
         model = _write_side(
-            "\nprojection OrderSummary:\n    field order_id: identifier(key)\n",
+            "\nprojection OrderSummary:\n    field order_id: string(key)\n",
             "\nprojector OrderProjector:\n    for OrderSummary\n",
         )
         with pytest.raises(ModelParseError) as exc:
@@ -892,10 +938,42 @@ command CreateOrder:
 @pytest.mark.no_test_domain
 class TestEmitter:
     def test_string_key_is_emitted_as_string_key(self):
-        read_side = _order_read_side(key_extra={"kind": "standard", "type": "String"})
-        text = emit_model(_synthetic_ir(projections=read_side), "m.Order")
+        text = emit_model(_synthetic_ir(projections=_order_read_side()), "m.Order")
 
         assert "    field order_id: string(key)" in text.splitlines()
+
+    def test_bounded_string_key_emits_max_length_then_key(self):
+        read_side = _order_read_side(key_extra={"max_length": 36})
+        text = emit_model(_synthetic_ir(projections=read_side), "m.Order")
+
+        assert "    field order_id: string(max_length=36, key)" in text.splitlines()
+
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            {"kind": "text", "type": "Text", "required": True},
+            {"kind": "identifier", "type": "Identifier", "required": True},
+        ],
+        ids=["text", "identifier"],
+    )
+    def test_a_removed_kind_raises_naming_the_field(self, entry):
+        ir = _synthetic_ir(event_fields={"note": entry})
+        with pytest.raises(ModelEmitError) as exc:
+            emit_model(ir, "m.Order")
+        assert "field 'note'" in str(exc.value)
+        assert "which the grammar cannot express" in str(exc.value)
+
+    def test_a_required_key_flag_on_the_aggregate_raises(self):
+        entry = {
+            "kind": "standard",
+            "type": "String",
+            "identifier": True,
+            "required": True,
+        }
+        ir = _synthetic_ir(aggregate_fields={"ref": entry})
+        with pytest.raises(ModelEmitError) as exc:
+            emit_model(ir, "m.Order")
+        assert "field 'ref' is flagged as a key outside a projection" in str(exc.value)
 
     def test_eligible_cluster_emits_parseable_text(self):
         ir = order_slice_ir()
@@ -1114,8 +1192,8 @@ class TestEmitter:
                     "options": {"schema_name": "summaries"},
                     "fields": {
                         "order_id": {
-                            "kind": "identifier",
-                            "type": "Identifier",
+                            "kind": "standard",
+                            "type": "String",
                             "identifier": True,
                         }
                     },
@@ -1151,8 +1229,8 @@ class TestEmitter:
                     "name": "OrderSummary",
                     "fields": {
                         "order_id": {
-                            "kind": "identifier",
-                            "type": "Identifier",
+                            "kind": "standard",
+                            "type": "String",
                             "identifier": True,
                         }
                     },
@@ -1214,8 +1292,8 @@ class TestEmitter:
                     "name": "OrderSummary",
                     "fields": {
                         "order_id": {
-                            "kind": "identifier",
-                            "type": "Identifier",
+                            "kind": "standard",
+                            "type": "String",
                             "identifier": True,
                         }
                     },
@@ -1246,8 +1324,8 @@ class TestEmitter:
                     "name": "OrderSummary",
                     "fields": {
                         "order_id": {
-                            "kind": "identifier",
-                            "type": "Identifier",
+                            "kind": "standard",
+                            "type": "String",
                             "identifier": True,
                         },
                         "name": {
@@ -1282,8 +1360,8 @@ class TestEmitter:
                     "name": "OrderSummary",
                     "fields": {
                         "order_id": {
-                            "kind": "identifier",
-                            "type": "Identifier",
+                            "kind": "standard",
+                            "type": "String",
                             "identifier": True,
                         }
                     },
@@ -1312,8 +1390,8 @@ class TestEmitter:
                     "name": "OrderSummary",
                     "fields": {
                         "order_id": {
-                            "kind": "identifier",
-                            "type": "Identifier",
+                            "kind": "standard",
+                            "type": "String",
                             "identifier": True,
                         }
                     },
@@ -1351,8 +1429,8 @@ class TestEmitter:
                     "options": {"cache": "redis", "provider": "default"},
                     "fields": {
                         "order_id": {
-                            "kind": "identifier",
-                            "type": "Identifier",
+                            "kind": "standard",
+                            "type": "String",
                             "identifier": True,
                         }
                     },
@@ -1377,8 +1455,8 @@ class TestEmitter:
                     "name": "OrderSummary",
                     "fields": {
                         "order_id": {
-                            "kind": "identifier",
-                            "type": "Identifier",
+                            "kind": "standard",
+                            "type": "String",
                             "identifier": True,
                         }
                     },
@@ -1491,7 +1569,7 @@ def _order_read_side(*, key_extra: dict | None = None) -> dict:
     Args:
         key_extra: Entries to merge into the identity key's IR entry, such as a bound.
     """
-    key = {"kind": "identifier", "type": "Identifier", "identifier": True}
+    key = {"kind": "standard", "type": "String", "identifier": True}
     key.update(key_extra or {})
     return {
         "m.Report": {
@@ -1554,8 +1632,8 @@ class TestEmitterIneligibility:
         ir = _synthetic_ir(
             event_fields={
                 "ref": {
-                    "kind": "identifier",
-                    "type": "Identifier",
+                    "kind": "standard",
+                    "type": "String",
                     "identifier": True,
                     "required": True,
                 }
@@ -1629,10 +1707,10 @@ class TestEmitterIneligibility:
         # The framework records the identical entry whether the author wrote
         # ``Identifier(required=True)`` or ``Identifier(min_length=1)`` (an identifier
         # entry never keeps ``required``), and promotion re-derives the bound, so the
-        # emitter drops it and the key emits as ``identifier(key)``.
+        # emitter drops it and the key emits as ``string(key)``.
         projections = _order_read_side(key_extra={"min_length": 1})
         text = emit_model(_synthetic_ir(projections=projections), "m.Order")
-        assert "field order_id: identifier(key)" in text
+        assert "field order_id: string(key)" in text
         assert "min_length" not in text
 
     def test_identity_key_with_a_wider_min_length_raises(self):
@@ -1670,8 +1748,8 @@ class TestEmitterIneligibility:
                     "name": "OrderSummary",
                     "fields": {
                         "id": {
-                            "kind": "identifier",
-                            "type": "Identifier",
+                            "kind": "standard",
+                            "type": "String",
                             "identifier": True,
                         }
                     },
@@ -1698,8 +1776,8 @@ class TestEmitterIneligibility:
                     "name": "OrderSummary",
                     "fields": {
                         "order_id": {
-                            "kind": "identifier",
-                            "type": "Identifier",
+                            "kind": "standard",
+                            "type": "String",
                             "identifier": True,
                         },
                         "absent": {
@@ -1765,8 +1843,8 @@ class TestEmitterIneligibility:
                     "name": "OrderSummary",
                     "fields": {
                         "order_id": {
-                            "kind": "identifier",
-                            "type": "Identifier",
+                            "kind": "standard",
+                            "type": "String",
                             "identifier": True,
                         }
                     },

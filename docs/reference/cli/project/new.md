@@ -324,7 +324,31 @@ event ItemCreated:
     field item_id: string
     field name: string(max_length=100)
     field quantity: integer
+
+projection ItemSummary:
+    field item_id: string(key)
+    field name: string(max_length=100)
+
+projector ItemSummaryProjector:
+    for ItemSummary
+    consumes ItemCreated
 ```
+
+Each `field` line takes one of six types: `string`, `integer`, `float`,
+`boolean`, `date` and `datetime`. Two constraints go in parentheses after the
+type:
+
+- **`max_length=N`:** bounds a `string` field at `N` characters.
+- **`key`:** marks the projection's identity field. It is valid only on a
+  `string` field of a projection.
+
+A field can carry both constraints, as in `string(key, max_length=36)`.
+
+The event carries the aggregate's id in a `string` field named after the
+aggregate, here `item_id`. The projection's `key` field has the same name. A
+`max_length` on that field must be 36 or more, because the id is a UUID string.
+The `projection` and `projector` blocks are optional, and a model has both or
+neither.
 
 Then point `protean new` at it:
 
