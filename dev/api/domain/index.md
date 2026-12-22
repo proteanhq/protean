@@ -149,6 +149,10 @@ def __init__(
     # The classes registered after ``init()``, which wait for the next one.
     self._pending_init: list[type] = []
 
+    # The classes that a later class of the same element type and
+    # qualified name replaced in the registry.
+    self._replaced_classes: weakref.WeakSet[type] = weakref.WeakSet()
+
     # The classes a failed ``init()`` imported, checked again at the next.
     self._unchecked_classes: list[type] = []
 
@@ -234,7 +238,7 @@ When a module file in the folder was loaded again, `init` leaves out the classes
 | RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `IncorrectUsageError` | When the folder overlaps the folder of another domain that has not closed, or when that domain holds a class in this folder. A class statement that the traversal runs raises it when the class gets another domain from domain=, a base class or a linked class. init raises it for an event with no part_of that no register_external_event() call mapped, and for an event the domain holds and mapped under a type string other than the one it sets. After close(), init registers the domain's classes again, and raises when another live domain now holds one of them, or when another live domain mapped one of its events under another type string. It also raises when the domain, or a module in its folder that was not reloaded, still holds a class or a domain from an earlier load. |
-| `ConfigurationError`  | When an imported module creates a concrete element class with no domain outside the domain's root folder. A value object with no part_of, a mapped external event, an abstract class and a parametrized generic are exempt.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `ConfigurationError`  | When an imported module creates a concrete element class with no domain outside the domain's root folder. A value object with no part_of, a mapped external event, an abstract class and a parametrized generic are exempt. Also when an aggregate or entity names, as a class, an entity that a later entity of the same name replaced.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 Source code in `src/protean/domain/__init__.py`
 
@@ -286,7 +290,9 @@ def init(self, traverse: bool = True) -> None:
         ConfigurationError: When an imported module creates a concrete
             element class with no domain outside the domain's root folder.
             A value object with no ``part_of``, a mapped external event, an
-            abstract class and a parametrized generic are exempt.
+            abstract class and a parametrized generic are exempt. Also when
+            an aggregate or entity names, as a class, an entity that a
+            later entity of the same name replaced.
     """
     self._init(traverse)
 ```

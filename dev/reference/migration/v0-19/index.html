@@ -7954,6 +7954,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>None. Code that forced a garbage collection or kept the class outside the domain folder to avoid the second error can drop that step.</td>
 </tr>
 <tr>
+<td><strong id="an-aggregate-or-entity-that-names-a-replaced-entity-raises-at-domaininit">An aggregate or entity that names a replaced entity raises at <code>domain.init()</code></strong></td>
+<td>When a later entity of the same name replaces an entity class, <code>domain.init()</code> raises one <code>ConfigurationError</code> that lists each field, field annotation or option of an aggregate or entity that holds the replaced entity. <code>Domain.check()</code> raises the same error. A reference to a replaced class of another element type keeps the replaced class.</td>
+<td>Delete the earlier class statement, or declare the class that names it after the later class. A string reference such as <code>HasMany("LineItem")</code> names the class the registry holds.</td>
+</tr>
+<tr>
 <td><strong id="events-and-commands-compare-by-id-and-payload">Events and commands compare by id and payload</strong></td>
 <td>Two events or commands compare equal only with the same class, message id and payload, so <code>PlaceOrder(order_id="1") == PlaceOrder(order_id="2")</code> is <code>False</code>. <code>hash()</code> raises on a payload JSON cannot encode.</td>
 <td>Compare <code>_metadata.headers.id</code> to match messages by id alone.</td>
