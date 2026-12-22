@@ -97,11 +97,17 @@ class TypeManager:
             for held in self._held_events_and_commands()
         ]
         # Check every class before setting any string, so a refused call
-        # leaves each class as it was. Transition events come into being
-        # later in ``init()``, so their names are checked here too.
+        # leaves each class as it was.
         for held, type_string in types:
             self._check_held_type_string(held, type_string)
-        self._refuse_mapped_transition_strings()
+        # Transition events come into being later in ``init()``. The check
+        # finds them by the names of their process managers.
+        for mapped_cls, mapped in self._domain._mapped_external.items():
+            owner = self._held_owner(mapped, mapped_cls)
+            if owner is not None:
+                raise _second_class(
+                    self._domain, mapped, _label(_owner(mapped_cls)), _label(owner)
+                )
         for held, type_string in types:
             self._record(held, type_string)
 
@@ -116,52 +122,39 @@ class TypeManager:
                 raise _type_string_conflict(
                     held, (self._domain, type_string), (mapper, mapped)
                 )
-        owner = _generated_owner(held) or held
-        self._refuse_mapped_base(type_string.rpartition(".")[0], owner, _label(held))
-
-    def _refuse_mapped_transition_strings(self) -> None:
-        registry = self._domain._domain_registry
-        for record in registry._elements[DomainObjects.PROCESS_MANAGER.value].values():
-            self._refuse_mapped_base(
-                f"{self._domain.camel_case_name}.{transition_event_name(record.cls)}",
-                record.cls,
-                f"transition event of process manager {fqn(record.cls)}",
-            )
 
     def record_held_type(self, cls: type[BaseCommand | BaseEvent]) -> None:
-        """Give ``cls``, an event or command this domain holds, its type string.
-
-        Raises:
-            IncorrectUsageError: When this domain mapped another class with
-                ``register_external_event()`` under any version of that type
-                string. The call then changes nothing.
-        """
-        type_string = _own_type_string(self._domain, cls)
-        owner = _generated_owner(cls) or cls
-        self._refuse_mapped_base(type_string.rpartition(".")[0], owner, _label(cls))
-        self._record(cls, type_string)
+        """Give ``cls``, an event or command this domain holds, its type string."""
+        self._record(cls, _own_type_string(self._domain, cls))
 
     def _record(self, cls: type[BaseCommand | BaseEvent], type_string: str) -> None:
         cls.__type__ = type_string
         self.events_and_commands[type_string] = cls
 
-    def _refuse_mapped_base(self, base_type: str, owner: type, label: str) -> None:
-        """Raise when a class mapped under any version of ``base_type`` is not ``owner``.
+    def _held_owner(self, type_string: str, cls: type) -> type | None:
+        """Return the owner of a class this domain holds under any version of ``type_string``.
 
-        ``owner`` is the held class, or the aggregate or process manager of a
-        generated class. ``label`` names it in the message.
+        The class is an event or command of this domain, or a fact event or
+        transition event it generates. The owner is as ``_owner`` returns,
+        and the owner of ``cls`` never comes back. An upcaster can resolve an
+        older version of the string to the held class, so every version counts.
         """
-        for mapped_cls, mapped in self._domain._mapped_external.items():
-            if mapped_cls is owner or _generated_owner(mapped_cls) is owner:
-                continue
-            if mapped.rpartition(".")[0] == base_type:
-                raise _second_class(self._domain, mapped, _label(mapped_cls), label)
+        prefix = f"{self._domain.camel_case_name}."
+        base_type = type_string.rpartition(".")[0]
+        if not base_type.startswith(prefix):
+            return None
+        owners = self._classes_by_type_name().get(base_type.removeprefix(prefix), {})
+        cls_owner = _owner(cls)
+        return next((owner for owner in owners if owner is not cls_owner), None)
 
     def _refuse_mapped_string(self, type_string: str, cls: type) -> None:
         for mapped_cls, mapped in self._domain._mapped_external.items():
             if mapped == type_string and mapped_cls is not cls:
                 raise _second_class(
-                    self._domain, type_string, _label(mapped_cls), _label(cls)
+                    self._domain,
+                    type_string,
+                    _label(_owner(mapped_cls)),
+                    _label(_owner(cls)),
                 )
 
     def _held_events_and_commands(self) -> list[type[BaseCommand | BaseEvent]]:
@@ -224,29 +217,20 @@ class TypeManager:
         registry = self._domain._domain_registry
         classes_by_name: dict[str, dict[type, str]] = {}
 
-        def add(name: str, key: type, label: str) -> None:
-            classes_by_name.setdefault(name, {})[key] = label
+        def add(name: str, key: type) -> None:
+            classes_by_name.setdefault(name, {})[key] = _label(key)
 
         for element_type in [DomainObjects.EVENT, DomainObjects.COMMAND]:
-            kind = element_type.value.lower()
             for record in registry._elements[element_type.value].values():
                 if not record.auto_generated:
-                    add(record.cls.__name__, record.cls, f"{kind} {fqn(record.cls)}")
+                    add(record.cls.__name__, record.cls)
 
         for record in registry._elements[DomainObjects.AGGREGATE.value].values():
             if self._has_fact_events(record.cls):
-                add(
-                    f"{record.cls.__name__}FactEvent",
-                    record.cls,
-                    f"fact event of aggregate {fqn(record.cls)}",
-                )
+                add(f"{record.cls.__name__}FactEvent", record.cls)
 
         for record in registry._elements[DomainObjects.PROCESS_MANAGER.value].values():
-            add(
-                transition_event_name(record.cls),
-                record.cls,
-                f"transition event of process manager {fqn(record.cls)}",
-            )
+            add(transition_event_name(record.cls), record.cls)
 
         return classes_by_name
 
@@ -374,7 +358,11 @@ class TypeManager:
                 )
 
         self._refuse_mapped_string(type_string, event_cls)
-        self._refuse_held_string(type_string, event_cls)
+        owner = self._held_owner(type_string, event_cls)
+        if owner is not None:
+            raise _second_class(
+                self._domain, type_string, _label(owner), _label(_owner(event_cls))
+            )
 
         self._domain._reopen()
         self._domain._mapped_external[event_cls] = type_string
@@ -387,23 +375,6 @@ class TypeManager:
             setattr(event_cls, EXTERNAL_EVENT, mappers)
         if self._domain not in mappers:
             mappers.append(self._domain)
-
-    def _refuse_held_string(self, type_string: str, cls: type) -> None:
-        """Raise when ``type_string`` is a version of a held class's string.
-
-        The held class is an event or command of this domain other than
-        ``cls``, or the fact event or transition event the domain generates.
-        An upcaster can resolve an older version of the string to it, so every
-        version counts.
-        """
-        base_type = type_string.rpartition(".")[0]
-        prefix = f"{self._domain.camel_case_name}."
-        for name, labels in self._classes_by_type_name().items():
-            if prefix + name != base_type:
-                continue
-            for owner, label in labels.items():
-                if owner is not cls and owner is not _generated_owner(cls):
-                    raise _second_class(self._domain, type_string, label, _label(cls))
 
     def _holds(self, event_cls: type) -> bool:
         """Return whether ``event_cls`` is in this domain's event registry now.
@@ -490,8 +461,8 @@ def _second_type_string(
     )
 
 
-def _generated_owner(cls: type) -> type | None:
-    """Return the aggregate of a fact event or the process manager of a transition event."""
+def _owner(cls: type) -> type:
+    """Return the aggregate of a fact event, the process manager of a transition event, or ``cls``."""
     meta = cast(type[BaseCommand | BaseEvent], cls).meta_
     part_of = meta.part_of
     if part_of is not None and meta.is_fact_event:
@@ -500,23 +471,22 @@ def _generated_owner(cls: type) -> type | None:
         part_of, "element_type", None
     ) == DomainObjects.PROCESS_MANAGER and cls.__dict__.get(FRAMEWORK_BUILT):
         return cast(type, part_of)
-    return None
+    return cls
 
 
-def _label(cls: type) -> str:
-    """Name an event or command class for an error message.
+def _label(owner: type) -> str:
+    """Name an event or command for an error message, by the class ``_owner`` returns.
 
     A generated class is named by the aggregate or process manager it belongs
     to, because its own module is internal to Protean.
     """
-    owner = _generated_owner(cls)
-    if owner is not None:
-        if owner.element_type == DomainObjects.PROCESS_MANAGER:  # type: ignore[attr-defined]
-            return f"transition event of process manager {fqn(owner)}"
+    element_type = getattr(owner, "element_type", None)
+    if element_type == DomainObjects.AGGREGATE:
         return f"fact event of aggregate {fqn(owner)}"
-    message_cls = cast(type[BaseCommand | BaseEvent], cls)
-    kind = "command" if message_cls.element_type == DomainObjects.COMMAND else "event"
-    return f"{kind} {fqn(message_cls)}"
+    if element_type == DomainObjects.PROCESS_MANAGER:
+        return f"transition event of process manager {fqn(owner)}"
+    kind = "command" if element_type == DomainObjects.COMMAND else "event"
+    return f"{kind} {fqn(owner)}"
 
 
 def _second_class(

@@ -703,11 +703,10 @@ class Domain:
                 type string other than the one it sets. It also raises when a
                 ``register_external_event()`` call on this domain gave another
                 class any version of the type string of an event or command the
-                domain holds or generates. After
-                ``close()``, ``init`` registers the domain's
-                classes again, and raises when another live domain now holds
-                one of them, or when another live domain mapped one of its
-                events under another type string. It also raises when the
+                domain holds or generates. After ``close()``, ``init``
+                registers the domain's classes again, and raises when another
+                live domain now holds one of them, or when another live domain
+                mapped one of its events under another type string. It also raises when the
                 domain, or a module in its folder that was not reloaded, still
                 holds a class or a domain from an earlier load.
             ConfigurationError: When an imported module creates a concrete
