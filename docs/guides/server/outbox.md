@@ -33,8 +33,9 @@ URI = "redis://localhost:6379/0"
 ```
 
 You also need a database provider that can hold the outbox table. Any
-relational provider works (PostgreSQL, SQLite, MSSQL). The outbox is not
-compatible with the `memory` provider for production use.
+relational provider works (PostgreSQL, SQLite, MSSQL). The `memory` provider
+keeps outbox rows in the memory of the process that wrote them. A separate
+`protean server` process never sees those rows, and a restart loses them.
 
 !!! note "Event store subscriptions don't use the outbox"
     The outbox pattern is for `stream` subscriptions. If your server
@@ -112,22 +113,35 @@ Start the server:
 $ protean server --domain=my_domain
 ```
 
+Most of the outbox events log at `DEBUG`. Start the server with debug logging
+to see them:
+
+```bash
+$ protean --log-level DEBUG server --domain=my_domain
+```
+
 Look for the processor boot line in the logs:
 
 ```
-DEBUG: Creating outbox processor: outbox-processor-default-to-default
+[debug    ] engine.creating_outbox_processor [protean.server.engine] processor=outbox-processor-default-to-default
 ```
 
-Then raise an event through your normal domain flow. You'll see
-messages move through the outbox lifecycle:
+Then raise an event through your normal domain flow. The processor logs each
+batch it claims, each message it publishes and a summary of the batch:
 
 ```
-DEBUG: Found 1 messages to process
-DEBUG: Published to myapp::order: msg-abc-123
-DEBUG: Outbox batch: 1/1 processed
+[debug    ] outbox.batch_fetched           [protean.server.outbox_processor] count=1
+[debug    ] outbox.broker_published        [protean.server.outbox_processor] broker_message_id=d3f5fe24-208b-4188-b321-7f0b808fbd7c message_id=myapp::o
+[debug    ] outbox.message_published       [protean.server.outbox_processor] message_id=myapp::o stream=myapp::order-order-1
+[info     ] outbox.batch_completed         [protean.server.outbox_processor] failed=0 released=0 successful=1 total=1
 ```
 
-If no batch processing logs appear, check that:
+Each line also starts with a timestamp, and `message_id` holds the first eight
+characters of the message ID. The
+[outbox events table](../../reference/logging.md#proteanserveroutbox_processor)
+lists the events the processor logs.
+
+If no `outbox.batch_completed` lines appear, check that:
 
 - The outbox table exists. With `default_subscription_type = "stream"` set,
   run `protean db setup` again to create it, or `protean db migrate` and
@@ -168,16 +182,25 @@ triggering a thundering herd of simultaneous retries across workers.
 
 ## Configure cleanup
 
-The outbox table grows forever unless you enable cleanup. The processor
-removes published, abandoned and discarded messages on a schedule:
+Every outbox processor runs cleanup, and no setting turns it off. Cleanup
+removes published, abandoned and discarded messages older than their retention
+window:
 
 ```toml
 [outbox.cleanup]
 published_retention_hours = 168   # Keep published messages 7 days
 abandoned_retention_hours = 720   # Keep abandoned and discarded messages 30 days
-cleanup_interval_ticks = 86400    # Run cleanup roughly daily
+cleanup_interval_ticks = 86400    # Ticks between cleanup runs, capped at 10000
 batch_size = 5000                 # Rows deleted per bounded batch
 ```
+
+The processor counts the interval in ticks, and it uses at most 10000 ticks
+whatever `cleanup_interval_ticks` says. With the default `tick_interval` of
+0.01 seconds, cleanup runs about every 100 seconds. With `tick_interval = 1`,
+as in the example at the top of this page, it runs about every 10000 seconds.
+It runs less often when
+batches take time to publish or when `max_tick_interval` lets an idle processor
+tick more slowly.
 
 Cleanup never deletes an abandoned row that has a partition key. That row
 holds its key's later rows (see
@@ -305,10 +328,19 @@ publishing while a key is halted.
 ## Run with multiple workers
 
 When the server runs with `--workers N`, every worker runs its own
-`OutboxProcessor`. They don't collide. Messages are claimed atomically by an
-`UPDATE ... WHERE status='pending'` that only one worker can win per row. If a
-worker crashes mid-publish, its lock expires after 5 minutes and the message
-becomes eligible again.
+`OutboxProcessor`. They don't collide. Each worker claims a batch of rows
+atomically, and only one worker can win each row. A row is eligible when it has
+retries left and one of these holds:
+
+- It is `pending` or `failed`, and its `next_retry_at` is empty or has passed.
+- It is `processing` and its lock has expired.
+
+A row with a partition key also waits for the earlier rows of its key (see
+[A partitioned key can halt](#a-partitioned-key-can-halt)).
+
+The claim sets each row to `processing` and locks it for 5 minutes. If a
+worker crashes mid-publish, its lock expires and the row becomes eligible
+again.
 
 To scale the outbox throughput, increase `messages_per_tick` or the worker
 count. Lowering `tick_interval` increases database load without
@@ -445,7 +477,7 @@ Brokers](./external-event-dispatch.md).
 | `ConfigurationError` at startup: "`enable_outbox` is True but subscription type is `event_store`" | You have the legacy `enable_outbox = true` flag set, but `default_subscription_type` is `event_store`. The outbox publishes to brokers; event-store subscriptions never read from brokers. Remove `enable_outbox` or switch the subscription type to `stream`. |
 | No rows appear in the outbox after raising events | The aggregate was likely not persisted through a repository. The outbox write happens in the same transaction as the aggregate `add()`, direct model writes bypass it. |
 | Messages stuck in `PROCESSING` long after worker restart | A worker crashed while holding the lock. The default 5-minute `locked_until` expiry releases the row; no manual cleanup is required. |
-| `ABANDONED` rows accumulating | A handler or broker endpoint is failing persistently. Inspect `last_error` on the row; the common causes are schema drift, missing broker streams, or downstream authentication failures. |
+| `ABANDONED` rows accumulating | The publish to the broker is failing persistently. Inspect `last_error` on the row. The common causes are schema drift, missing broker streams, or downstream authentication failures. |
 
 ---
 

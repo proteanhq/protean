@@ -452,7 +452,7 @@ An adapter implementation for persisting and retrieving domain events. Event sto
 
 ### Outbox Pattern
 
-A reliability pattern that ensures messages are published to the broker exactly when the associated business transaction commits. Protean first writes events to an outbox table in the same database transaction as the aggregate changes. A background processor then reads the events asynchronously and publishes them to the broker.
+A reliability pattern for publishing messages to a broker. Protean writes events to an outbox table in the same database transaction as the aggregate changes. After the transaction commits, a background processor reads the events and publishes them to the broker at least once.
 
 [Learn more →](concepts/async-processing/outbox.md) | **See also**: [Broker](#broker), [Transaction Boundary](#transaction-boundary), [Unit of Work](#unit-of-work)
 
@@ -528,7 +528,7 @@ The core async message processing system in Protean that manages the lifecycle o
 
 The property ensuring that processing the same message multiple times produces the same result as processing it once. Idempotent handlers are essential in distributed systems where messages may be delivered more than once due to retries, network issues, or at-least-once delivery guarantees.
 
-[Learn more →](concepts/building-blocks/command-handlers.md) | **See also**: [Command Handler](#command-handler), [Event Handler](#event-handler)
+[Learn more →](reference/guarantees.md#exactly-once-effect) | **See also**: [Command Handler](#command-handler), [Event Handler](#event-handler)
 
 ### Message
 

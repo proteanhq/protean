@@ -95,7 +95,7 @@ Protean provides a `Priority` enum with five levels. The numeric values are
 
 | Level | Value | Use Case |
 |-------|------:|----------|
-| `BULK` | -100 | Mass data imports and re-indexing by commands. Lowest priority, processed only when nothing else is pending. `domain.rebuild_projection()` does not go through the broker, so no priority applies to it. |
+| `BULK` | -100 | Mass data imports and re-indexing by commands. Lowest priority. Shares the backfill lane with `LOW`, and the outbox publishes it after pending `LOW` rows. `domain.rebuild_projection()` does not go through the broker, so no priority applies to it. |
 | `LOW` | -50 | Data migrations, background backfills, non-urgent batch jobs. Routed to the backfill lane. |
 | `NORMAL` | 0 | All production traffic. The default for every command unless explicitly overridden. |
 | `HIGH` | 50 | Time-sensitive operations like payment processing. Processed via the primary lane with higher outbox priority ordering. |
@@ -169,16 +169,19 @@ The resolved priority is stored in two places:
 
 1. **Command metadata** (`DomainMeta.priority`): Embedded in the command when
    it is written to the event store. The command carries the priority across
-   process boundaries. When the Engine picks up a command asynchronously, it
-   reads the priority from the metadata. It then reconstructs the
-   `processing_priority()` context before running the handler.
+   process boundaries. When the Engine handles an asynchronous command on an
+   event-store subscription, it reads the priority from the metadata. It then
+   reconstructs the `processing_priority()` context before running the
+   handler. When the command handler resolves to a stream subscription, an
+   asynchronous command is never handled
+   ([Using priority lanes](../../guides/server/using-priority-lanes.md#enable-priority-lanes)).
 
 2. **Outbox records** (`Outbox.priority`): Written by `UoW.commit()` when
    events are persisted to the outbox table. The OutboxProcessor reads this
    value to decide which Redis Stream (primary or backfill) to publish to.
 
-With the priority stored in both places, priority lanes work correctly whether
-commands are processed synchronously or asynchronously.
+Lanes route only events, through the outbox. A command's priority reaches the
+lanes through the events its handler raises.
 
 ---
 
@@ -286,9 +289,9 @@ neither lane waits for the other.
 
 ### What this means in practice
 
-For most use cases, the key guarantee is simple: **production events are never
-blocked by migration events.** The Engine always checks the primary stream
-before it reads backfill. On the Redis broker, an idle Engine waits on both
+Production events are read first: the Engine always checks the primary stream
+before it reads backfill. A production event can still wait for one backfill
+batch that is already in progress. On the Redis broker, an idle Engine waits on both
 streams at once, so a production event never waits behind an empty backfill
 read.
 
