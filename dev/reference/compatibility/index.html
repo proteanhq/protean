@@ -5956,7 +5956,7 @@ and CI integration, see
 </tr>
 <tr>
 <td>Rename a field via <a href="../fields/arguments/#renamed_from"><code>renamed_from</code></a>, same type</td>
-<td>Safe (<code>field_renamed</code>), unless the rename also changes a <code>Dict</code> or <code>List</code> value type, or a <code>Decimal</code> field's precision or scale in a breaking way (see the rows below), or moves an event's Protobuf field number (see the <code>field_number_changed</code> row)</td>
+<td>Safe (<code>field_renamed</code>), unless the rename also changes the value type of a <code>List</code>, <code>Set</code> or <code>Dict</code> field or a value-object collection, or a <code>Decimal</code> field's precision or scale in a breaking way (see the rows below), or moves an event's Protobuf field number (see the <code>field_number_changed</code> row)</td>
 </tr>
 <tr>
 <td>Rename a field <em>and</em> change its type</td>
@@ -5975,15 +5975,15 @@ and CI integration, see
 <td><strong>Breaking</strong> (<code>field_type_changed</code>)</td>
 </tr>
 <tr>
-<td>Add a value type to a <code>Dict</code> or <code>List</code> field</td>
+<td>Add a value type to a <code>List</code>, <code>Set</code> or <code>Dict</code> field</td>
 <td><strong>Breaking</strong> (<code>field_type_changed</code>)</td>
 </tr>
 <tr>
-<td>Change a <code>Dict</code> or <code>List</code> field's value type</td>
+<td>Change the value type of a <code>List</code>, <code>Set</code> or <code>Dict</code> field or a value-object collection</td>
 <td><strong>Breaking</strong> (<code>field_type_changed</code>)</td>
 </tr>
 <tr>
-<td>Remove a <code>Dict</code> or <code>List</code> field's value type</td>
+<td>Remove a <code>List</code>, <code>Set</code> or <code>Dict</code> field's value type</td>
 <td><strong>Breaking</strong> (<code>field_type_changed</code>)</td>
 </tr>
 <tr>
@@ -6100,8 +6100,9 @@ are both equal. A change of visibility from public to internal also gives
 two different verdicts: the report calls it breaking, and the Avro verdict is
 <code>FULL</code>.</p>
 <h3 id="dict-and-list-value-types">Dict and List value types</h3>
-<p>A <code>Dict</code> or <code>List</code> field that stays <code>Dict</code> or <code>List</code> is compared on its value
-type, which the IR records as <code>content_type</code>. The check reports a breaking
+<p>A <code>List</code>, <code>Set</code> or <code>Dict</code> field that keeps its collection type is compared on
+its value type, which the IR records as <code>content_type</code>. A collection of value
+objects is compared the same way. The check reports a breaking
 change when that name differs. Adding or changing a value type means rows
 stored before the change can fail to load. Removing one means a reader still on
 the old code can reject rows written after it. Either way, old and new code no
@@ -6147,24 +6148,21 @@ is not reported. These changes give no entry:</p>
 <ul>
 <li>A value object swapped for another value object with the same class name
   from a different module.</li>
-<li>A change inside a nested or generic value type that keeps its outer name,
-  such as <code>list[list[int]]</code> to <code>list[list[str]]</code>, <code>list[dict[str, int]]</code> to
-  <code>list[dict[str, str]]</code>, or <code>Optional[int]</code> to <code>Optional[str]</code>.</li>
-<li>A change between two <code>choices</code> lists, which the IR records as <code>Literal</code>.</li>
+<li>A change inside a nested value type that keeps its outer name, such as
+  <code>list[list[int]]</code> to <code>list[list[str]]</code> or <code>list[dict[str, int]]</code> to
+  <code>list[dict[str, str]]</code>.</li>
+<li>A change that adds <code>None</code> to an item type or removes it, such as
+  <code>list[int]</code> to <code>list[int | None]</code>. The IR records the item type without
+  <code>None</code>, as <code>Integer</code>.</li>
+<li>A change between two <code>choices</code> lists of one value type. The IR records the
+  value type, such as <code>String</code>.</li>
 </ul>
-<p><code>Optional</code> and <code>Union</code> are different names, so a change between them is
-breaking. Before Python 3.14, <code>Optional[int]</code> records <code>Optional</code> and
-<code>Union[int, str]</code> records <code>Union</code>. A change from the first to the second means
-a list that took <code>None</code> no longer does. Python 3.14 records <code>Optional[int]</code>
-itself as <code>Union</code>, so a diff of an IR built on 3.13 against one built on 3.14
-also reports the unchanged field. Build both IRs on the same Python version to
-avoid it.</p>
 <h3 id="published-event-contracts">Published event contracts</h3>
 <p><code>diff_ir()</code> also checks every published event in its <code>contracts</code> section and
 lists the breaks in <code>contracts.breaking_changes</code>. <code>diff_ir()</code> sets
 <code>summary.has_breaking_changes</code> from that list. The published-contract check
 applies the same field rules as the compatibility report: a field type change,
-a <code>Dict</code> or <code>List</code> value type change, a breaking <code>Decimal</code> precision or scale
+a collection value type change, a breaking <code>Decimal</code> precision or scale
 change, and a required field added without a default. So for a published
 event's fields, the two lists flag the same field breaks, with these
 exceptions:</p>
@@ -6199,7 +6197,7 @@ names the key under <code>contracts</code> that holds each entry:</p>
 <tr>
 <td><code>contract_field_type_changed</code></td>
 <td><code>breaking_changes</code></td>
-<td>A field's type changes, a <code>Dict</code> or <code>List</code> field's value type changes, or a <code>Decimal</code> field's shape changes in a breaking way. A field renamed with <code>renamed_from</code> carries <code>renamed_to</code>; a field that keeps its name does not.</td>
+<td>A field's type changes, a collection field's value type changes, or a <code>Decimal</code> field's shape changes in a breaking way. A field renamed with <code>renamed_from</code> carries <code>renamed_to</code>; a field that keeps its name does not.</td>
 <td><code>fqn</code>, <code>field</code>, <code>left</code>, <code>right</code>, <code>message</code>, and <code>renamed_to</code> on a rename</td>
 </tr>
 <tr>

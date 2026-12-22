@@ -3552,23 +3552,28 @@
 <p>An aggregate field that is <strong>both</strong> included in a declared index <strong>and</strong> an
 unbounded string. <code>protean check</code> reports one finding per flagged field per
 index occurrence.</p>
-<p>A string field is <em>unbounded</em> when it carries no length bound:</p>
+<p>The rule flags a field whose IR type is <code>String</code> or <code>Bytes</code> and that carries no
+<code>max_length</code>. These declarations give such a field:</p>
 <ul>
-<li>its type is <code>Text</code> (unbounded by construction), or</li>
-<li>its type is <code>String</code> declared with <code>String(max_length=None)</code>.</li>
+<li><code>name: str</code>, <code>name: str | None</code> and other plain <code>str</code> annotations</li>
+<li>a field annotated with an enum that has string values</li>
+<li><code>Text()</code></li>
+<li><code>Identifier()</code> with no <code>max_length</code></li>
+<li><code>Status</code> over an enum with string values</li>
+<li><code>Custom(str)</code></li>
+<li><code>String(max_length=None)</code></li>
+<li><code>payload: bytes</code>, which the SQLAlchemy adapter stores as an unbounded string
+  column</li>
 </ul>
-<p>A normal <code>String()</code> defaults to <code>max_length=255</code> and is therefore bounded. It
-is never flagged. Non-string fields (<code>Integer</code>, <code>Date</code>, and so on) are never
-flagged.</p>
+<p><code>String()</code> defaults to <code>max_length=255</code>, so the rule never flags it. The rule
+never flags a field of any other type, such as <code>Integer</code>, <code>Date</code>, or a <code>Status</code>
+over an enum with integer values.</p>
 <h2 id="scope-and-limits">Scope and limits</h2>
 <p>The rule reads each aggregate root's own scalar fields and the indexes declared
 on it. It deliberately does <strong>not</strong> cover:</p>
 <ul>
 <li><strong>Abstract aggregates</strong>: A non-instantiable base emits no table, so its
   declared indexes are never flagged; the concrete subclass is checked instead.</li>
-<li><strong>Other string-like types</strong>: Only <code>String</code> and <code>Text</code> are inspected.
-  <code>Identifier</code> and <code>Status</code> fields are string-backed and can be unbounded, but
-  are out of scope for this rule.</li>
 <li><strong>Value-object attributes</strong>: An index over a value object's mapped column
   name (for example <code>Index("address_street")</code>) is not flagged.</li>
 <li><strong>Field-level <code>unique=True</code></strong>: An implicit unique index created by

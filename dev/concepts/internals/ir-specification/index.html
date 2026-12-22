@@ -4914,8 +4914,8 @@ baseline against the current schema to clear it.</p>
 <hr />
 <h2 id="top-level-structure">Top-Level Structure</h2>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">"$schema"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://docs.proteanhq.com/assets/ir/v0.4.0/schema.json"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"ir_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.4.0"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"$schema"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://docs.proteanhq.com/assets/ir/v0.5.0/schema.json"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"ir_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.5.0"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"generated_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-03-01T12:00:00Z"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"checksum"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sha256:a1b2c3..."</span><span class="p">,</span>
 
@@ -5421,18 +5421,8 @@ rules govern field representation:</p>
 <tbody>
 <tr>
 <td><code>"standard"</code></td>
-<td><code>String</code>, <code>Integer</code>, <code>Float</code>, <code>Decimal</code>, <code>Boolean</code>, <code>Date</code>, <code>DateTime</code></td>
-<td>Basic data field</td>
-</tr>
-<tr>
-<td><code>"text"</code></td>
-<td><code>Text</code></td>
-<td>Unbounded text</td>
-</tr>
-<tr>
-<td><code>"identifier"</code></td>
-<td><code>Identifier</code></td>
-<td>Identity-capable field</td>
+<td>A field that holds a plain value or a collection of plain values: <code>String</code>, <code>Text</code>, <code>Integer</code>, <code>Float</code>, <code>Decimal</code>, <code>Boolean</code>, <code>Date</code>, <code>DateTime</code>, <code>Identifier</code>, <code>List</code> and <code>Dict</code> over plain values, <code>Status</code>, <code>Custom</code>, or an annotation such as <code>str</code>, <code>uuid.UUID</code> or <code>set[str]</code></td>
+<td>Data field. <code>type</code> names the value type</td>
 </tr>
 <tr>
 <td><code>"auto"</code></td>
@@ -5440,24 +5430,24 @@ rules govern field representation:</p>
 <td>Auto-generated identity</td>
 </tr>
 <tr>
-<td><code>"list"</code></td>
-<td><code>List</code></td>
-<td>Typed list container</td>
-</tr>
-<tr>
-<td><code>"dict"</code></td>
-<td><code>Dict</code></td>
-<td>Dictionary container</td>
-</tr>
-<tr>
 <td><code>"value_object"</code></td>
-<td><code>ValueObject(SomeVO)</code></td>
+<td><code>ValueObject(SomeVO)</code>, or a <code>SomeVO</code> annotation</td>
 <td>Embedded value object</td>
 </tr>
 <tr>
 <td><code>"value_object_list"</code></td>
-<td><code>ValueObjectList</code> <em>(framework-internal)</em></td>
-<td>List of embedded VOs</td>
+<td><code>List(content_type=ValueObject(SomeVO))</code>, or a <code>list[SomeVO]</code> annotation. The framework-internal <code>ValueObjectList</code> gives the same kind</td>
+<td>List of embedded value objects</td>
+</tr>
+<tr>
+<td><code>"value_object_set"</code></td>
+<td>A <code>set[SomeVO]</code> annotation</td>
+<td>Set of embedded value objects</td>
+</tr>
+<tr>
+<td><code>"value_object_dict"</code></td>
+<td><code>Dict(value_type=ValueObject(SomeVO))</code>, or a <code>dict[str, SomeVO]</code> annotation</td>
+<td>Map of keys to embedded value objects</td>
 </tr>
 <tr>
 <td><code>"has_one"</code></td>
@@ -5474,18 +5464,12 @@ rules govern field representation:</p>
 <td><code>Reference(SomeAggregate)</code></td>
 <td>Back-reference to parent</td>
 </tr>
-<tr>
-<td><code>"status"</code></td>
-<td><code>Status</code></td>
-<td>State field with a closed set of values</td>
-</tr>
-<tr>
-<td><code>"custom"</code></td>
-<td><code>Custom(SomeType, ...)</code></td>
-<td>Field over a custom Python type</td>
-</tr>
 </tbody>
 </table>
+<p>The builder derives the kind from what the field holds, so the annotation form
+and the field function give the same kind. A list over a plain type, such as
+<code>List(content_type=float)</code>, is a <code>standard</code> field of type <code>List</code>. Before v0.5.0, the IR also had the kinds <code>text</code>, <code>identifier</code>,
+<code>list</code>, <code>dict</code>, <code>status</code> and <code>custom</code>.</p>
 <h3 id="field-attributes">Field Attributes</h3>
 <p>All possible keys (no single field has all of them):</p>
 <table>
@@ -5502,11 +5486,15 @@ rules govern field representation:</p>
 </tr>
 <tr>
 <td><code>type</code></td>
-<td>Protean type name (present on data fields, omitted on associations)</td>
+<td>IR type name (present on <code>standard</code> and <code>auto</code> fields, omitted on associations and value-object fields)</td>
 </tr>
 <tr>
 <td><code>required</code></td>
 <td>Must have a value after construction</td>
+</tr>
+<tr>
+<td><code>nullable</code></td>
+<td><code>true</code> on a field that accepts <code>None</code>. A field that rejects <code>None</code> leaves the key out, and the schema rejects <code>false</code>. A <code>has_many</code> or <code>reference</code> entry never carries the key, although a reference holds <code>None</code> until its child is attached (added in v0.5.0)</td>
 </tr>
 <tr>
 <td><code>identifier</code></td>
@@ -5526,7 +5514,7 @@ rules govern field representation:</p>
 </tr>
 <tr>
 <td><code>max_length</code>, <code>min_length</code></td>
-<td>The length bounds of a string, or the item or key count of a <code>List</code> or <code>Dict</code> field. A <code>set[...]</code> field has the <code>type</code> <code>String</code>, and its entry leaves these keys out (counts added in v0.4.0). A <code>has_many</code> entry records <code>min_length: 1</code> for a child list declared by annotation with no default and no <code>min_length</code>. It records no <code>min_length</code> that the declaration states</td>
+<td>The length bounds of a string, or the item or key count of a <code>List</code>, <code>Set</code> or <code>Dict</code> field or of a value-object collection (counts on <code>List</code> and <code>Dict</code> added in v0.4.0, on <code>Set</code> in v0.5.0). A <code>has_many</code> entry records <code>min_length: 1</code> for a child list declared by annotation with no default and no <code>min_length</code>. It records no <code>min_length</code> that the declaration states</td>
 </tr>
 <tr>
 <td><code>max_value</code>, <code>min_value</code></td>
@@ -5546,7 +5534,7 @@ rules govern field representation:</p>
 </tr>
 <tr>
 <td><code>choices</code></td>
-<td>Allowed values, sorted by value. Strings, numbers and booleans keep their type, so an <code>Integer</code> field lists integers. A <code>decimal.Decimal</code> choice is written as a decimal string, and a date or datetime choice as an ISO 8601 string. Equal values of different types, such as <code>True</code> and <code>1</code>, sort by type name. When the values cannot all be compared, such as strings mixed with numbers, they sort by type name and then by value</td>
+<td>Allowed values, sorted by value. A <code>Status</code> field lists the values of its enum. A field annotated with an <code>Enum</code> has no <code>choices</code> key and takes its <code>type</code> from the enum's values. Strings, numbers and booleans keep their type, so an <code>Integer</code> field lists integers. A <code>decimal.Decimal</code> choice is written as a decimal string, and a date or datetime choice as an ISO 8601 string. Equal values of different types, such as <code>True</code> and <code>1</code>, sort by type name. When the values cannot all be compared, such as strings mixed with numbers, they sort by type name and then by value</td>
 </tr>
 <tr>
 <td><code>sanitize</code></td>
@@ -5566,7 +5554,11 @@ rules govern field representation:</p>
 </tr>
 <tr>
 <td><code>content_type</code></td>
-<td>Element type of a <code>List</code>, or short name of a typed <code>Dict</code>'s value type. A <code>ValueObjectList</code> records its value object in <code>target</code> instead</td>
+<td>IR type of the items of a <code>List</code> or <code>Set</code> field, or of the values of a typed <code>Dict</code> field. An item or value type the IR has no type name for gives its Python name, such as <code>dict</code> or <code>Any</code>. On a value-object collection, the short name of the value object, with its FQN in <code>target</code></td>
+</tr>
+<tr>
+<td><code>transitions</code></td>
+<td>Map of each value to the values it may change to, on a field declared with <code>Status(...)</code> and <code>transitions</code></td>
 </tr>
 <tr>
 <td><code>auto_generated</code></td>
@@ -5574,7 +5566,7 @@ rules govern field representation:</p>
 </tr>
 <tr>
 <td><code>target</code></td>
-<td>FQN of the associated element (associations), of a <code>ValueObject</code> or <code>ValueObjectList</code> field's value object, or of the value object a <code>Dict</code> field's values hold (on a <code>Dict</code> field, added in v0.4.0)</td>
+<td>FQN of the associated element (associations), or of the value object a <code>value_object</code>, <code>value_object_list</code>, <code>value_object_set</code> or <code>value_object_dict</code> field holds</td>
 </tr>
 <tr>
 <td><code>via</code></td>
@@ -5614,10 +5606,14 @@ rules govern field representation:</p>
 </tbody>
 </table>
 <h3 id="type-names">Type Names</h3>
-<p>Data fields use Protean type names: <code>String</code>, <code>Text</code>, <code>Integer</code>, <code>Float</code>,
-<code>Decimal</code>, <code>Boolean</code>, <code>Date</code>, <code>DateTime</code>, <code>Identifier</code>, <code>Auto</code>, <code>List</code>, <code>Dict</code>.
-<code>Decimal</code> was added in v0.3.0; earlier versions recorded a <code>Decimal</code> field as
-<code>String</code>.
+<p>Data fields use these type names: <code>String</code>, <code>Integer</code>, <code>Float</code>, <code>Decimal</code>,
+<code>Boolean</code>, <code>Date</code>, <code>DateTime</code>, <code>Time</code>, <code>Duration</code>, <code>UUID</code>, <code>Bytes</code>, <code>List</code>,
+<code>Set</code> and <code>Dict</code>. An <code>auto</code> field has the type <code>Auto</code>. A <code>Text</code>, <code>Identifier</code>
+or <code>Status</code> field has the type of the value it holds, such as <code>String</code>. An
+<code>Enum</code> field has the type of its values, so an enum with integer values gives
+<code>Integer</code>. <code>Decimal</code> was added in v0.3.0. Earlier versions recorded a <code>Decimal</code>
+field as <code>String</code>. v0.5.0 added <code>Time</code>, <code>Duration</code>, <code>UUID</code>, <code>Bytes</code> and <code>Set</code>,
+and removed <code>Text</code>, <code>Identifier</code> and <code>Status</code>.
 Association fields omit <code>type</code>, the <code>target</code> FQN provides type information.</p>
 <hr />
 <h2 id="handler-wiring">Handler Wiring</h2>
@@ -6031,18 +6027,20 @@ references are valid. The IR builder places each VO in four steps, and a VO
 that an earlier step places keeps that cluster:</p>
 <ol>
 <li>A VO that declares <code>part_of</code> goes to that aggregate.</li>
-<li>A VO that an aggregate or entity holds in a field, including a list or dict
-   field, goes to that aggregate.</li>
-<li>A VO that a command or event holds in a single-value field or a value-object
-   <code>Dict</code> field goes to the message's aggregate. The builder scans commands
-   before events, each in registration order.</li>
-<li>A VO that a placed VO holds in a single-value field or a value-object <code>Dict</code>
-   field goes to the holder's cluster. The builder visits VOs breadth-first,
-   starting with the ones the first three steps placed, in the order they
-   placed them. It visits each VO once.</li>
+<li>A VO that an aggregate or entity holds in a <code>value_object</code>,
+   <code>value_object_list</code>, <code>value_object_set</code> or <code>value_object_dict</code> field goes
+   to that aggregate.</li>
+<li>A VO that a command or event holds in one of those four kinds of field goes
+   to the message's aggregate. The builder scans commands before events, each
+   in registration order.</li>
+<li>A VO that a placed VO holds in one of those four kinds of field goes to the
+   holder's cluster. The builder visits VOs breadth-first, starting with the
+   ones the first three steps placed, in the order they placed them. It visits
+   each VO once.</li>
 </ol>
-<p>A <code>List</code> field on a command, an event or a VO does not place a VO. If none of
-the four steps places the VO, it appears only in the elements index.</p>
+<p>If none of the four steps places the VO, the IR lists it in the top-level
+<code>value_objects</code> section and in the elements index. An abstract or internal VO
+is left out of the <code>value_objects</code> section.</p>
 <h3 id="diagnostics-in-checksum">Diagnostics in Checksum</h3>
 <p>Diagnostics are deterministic (same domain = same diagnostics) and included in
 the checksum, except for each diagnostic's <code>teaching_skills</code> key. Protean adds
@@ -6052,11 +6050,11 @@ Upgrading Protean may introduce new diagnostic rules, changing the
 checksum. The expected workflow: upgrade → regenerate IR → review diff → commit.</p>
 <hr />
 <h2 id="json-schema">JSON Schema</h2>
-<p>The complete JSON Schema (Draft 2020-12) for IR v0.4.0 is available at:</p>
+<p>The complete JSON Schema (Draft 2020-12) for IR v0.5.0 is available at:</p>
 <ul>
 <li><strong>In the package</strong>: <code>protean.ir.SCHEMA_PATH</code>
-  (<code>src/protean/ir/schema/v0.4.0/schema.json</code>)</li>
-<li><strong>Canonical URL</strong>: <code>https://docs.proteanhq.com/assets/ir/v0.4.0/schema.json</code>,
+  (<code>src/protean/ir/schema/v0.5.0/schema.json</code>)</li>
+<li><strong>Canonical URL</strong>: <code>https://docs.proteanhq.com/assets/ir/v0.5.0/schema.json</code>,
   also available as <code>protean.ir.SCHEMA_URL</code></li>
 </ul>
 <h3 id="reference-examples">Reference Examples</h3>

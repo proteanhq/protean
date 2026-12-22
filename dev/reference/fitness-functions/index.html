@@ -6962,8 +6962,9 @@ is not meant to be event-sourced.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>Why.</strong> Value objects are compared by value and must be immutable. A <code>List</code> or
-<code>Dict</code> field gives the value object mutable internal state, so two instances that
+<p><strong>Why.</strong> Value objects are compared by value and must be immutable. A <code>List</code>,
+<code>Set</code> or <code>Dict</code> field, or a list, set or dict of value objects, gives the value
+object mutable internal state, so two instances that
 should be equal can diverge and value equality no longer holds.</p>
 <p><strong>Fix.</strong> Replace the mutable collection with an immutable representation, or move
 the collection onto the containing entity or aggregate. If the values form a

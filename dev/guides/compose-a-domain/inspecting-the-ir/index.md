@@ -99,8 +99,8 @@ Every IR document has the same shape:
 
 ```
 {
-  "$schema": "https://docs.proteanhq.com/assets/ir/v0.4.0/schema.json",
-  "ir_version": "0.4.0",
+  "$schema": "https://docs.proteanhq.com/assets/ir/v0.5.0/schema.json",
+  "ir_version": "0.5.0",
   "generated_at": "2026-03-01T12:00:00Z",
   "checksum": "sha256:a1b2c3...",
 
@@ -165,7 +165,7 @@ ______________________________________________________________________
 
 ## The `$schema` URI
 
-The `$schema` field names the schema version and the URL it is published at, `https://docs.proteanhq.com/assets/ir/v0.4.0/schema.json`. The same JSON Schema ships with the Protean package at `protean.ir.SCHEMA_PATH`, so validation needs no network access.
+The `$schema` field names the schema version and the URL it is published at, `https://docs.proteanhq.com/assets/ir/v0.5.0/schema.json`. The same JSON Schema ships with the Protean package at `protean.ir.SCHEMA_PATH`, so validation needs no network access.
 
 IR files written by earlier releases carry `https://protean.dev/ir/v0.3.0/schema.json`. `protean ir check` and `protean ir diff` ignore `$schema`, so the old URL alone does not make a baseline stale or show up as a change. The baseline gets the new URL the next time you regenerate it.
 

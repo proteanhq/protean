@@ -5954,7 +5954,9 @@ Python creates the class.</p>
   hashed into the canonical baselines.</li>
 <li>A custom field emits <code>"kind": "custom"</code> in the IR, so the IR schema carries a
   <code>field_custom</code> definition for it. Without that definition every IR document from a
-  domain holding one custom field failed schema validation.</li>
+  domain holding one custom field failed schema validation.
+  IR v0.5.0 later gave a custom field the kind <code>standard</code> and dropped the
+  <code>field_custom</code> definition.</li>
 <li>The IR type name for a custom field comes from the field's Python type, not from
   a blanket fallback: <code>Custom(int, ...)</code> is <code>Integer</code>, <code>Custom(float, ...)</code> is
   <code>Float</code>. The JSON Schema, Avro and Protobuf generators read that name, so the
