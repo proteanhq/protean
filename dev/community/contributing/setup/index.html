@@ -1732,7 +1732,16 @@ $<span class="w"> </span><span class="nb">cd</span><span class="w"> </span>prote
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>curl<span class="w"> </span>-LsSf<span class="w"> </span>https://astral.sh/uv/install.sh<span class="w"> </span><span class="p">|</span><span class="w"> </span>sh
 </code></pre></div>
 <ul>
-<li>Install development dependencies. uv will automatically create a virtual environment in <code>.venv</code>.</li>
+<li>Install the PostgreSQL client headers. <code>message-db-py</code> requires <code>psycopg2</code>, and the locked version, 2.9.13, publishes prebuilt wheels for Windows only, so it builds from source on Linux and macOS. The build needs the headers.</li>
+</ul>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>sudo<span class="w"> </span>apt-get<span class="w"> </span>install<span class="w"> </span>libpq-dev<span class="w">   </span><span class="c1"># Debian and Ubuntu</span>
+$<span class="w"> </span>brew<span class="w"> </span>install<span class="w"> </span>libpq<span class="w">               </span><span class="c1"># macOS</span>
+</code></pre></div>
+<p>Homebrew installs <code>libpq</code> without linking it, so on macOS also put its <code>pg_config</code> on <code>PATH</code>:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="nv">PATH</span><span class="o">=</span><span class="s2">"</span><span class="k">$(</span>brew<span class="w"> </span>--prefix<span class="w"> </span>libpq<span class="k">)</span><span class="s2">/bin:</span><span class="nv">$PATH</span><span class="s2">"</span>
+</code></pre></div>
+<ul>
+<li>Install development dependencies. uv will automatically create a virtual environment in <code>.venv</code>. Protean develops on Python 3.15.3, and <code>.python-version</code> at the repository root sets it. uv reads that file and downloads Python 3.15.3 when it is not installed. When uv reports <code>No interpreter found for Python 3.15.3</code>, your uv release predates Python 3.15.3: update uv with <code>uv self update</code>, or with your package manager if it installed uv.</li>
 </ul>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>uv<span class="w"> </span>sync<span class="w"> </span>--all-extras<span class="w"> </span>--all-groups
 </code></pre></div>
@@ -1742,7 +1751,7 @@ $<span class="w"> </span><span class="nb">cd</span><span class="w"> </span>prote
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>pre-commit<span class="w"> </span>install<span class="w"> </span>--install-hooks
 </code></pre></div>
 <ul>
-<li>The <code>postgresql</code> extra installs psycopg 3 with its pre-compiled binary package, and the <code>postgresql-psycopg2</code> extra installs <code>psycopg2-binary</code>. <code>--all-extras</code> installs both, so the test suite can run on either driver. Neither needs system dependencies.</li>
+<li>The <code>postgresql</code> extra installs psycopg 3 with its pre-compiled binary package, and the <code>postgresql-psycopg2</code> extra installs <code>psycopg2-binary</code>. <code>--all-extras</code> installs both, so the test suite can run on either driver. Neither driver package needs system dependencies. The PostgreSQL client headers above are for <code>psycopg2</code>.</li>
 </ul>
 <h2 id="start-coding">Start coding</h2>
 <ul>

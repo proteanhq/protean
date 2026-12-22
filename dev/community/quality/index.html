@@ -2139,7 +2139,7 @@ practices and metrics behind the framework.</p>
 </tr>
 <tr>
 <td><strong>Python Versions</strong></td>
-<td>3.12, 3.13, 3.14, and the 3.15 prerelease</td>
+<td>3.12, 3.13, 3.14, and 3.15</td>
 </tr>
 <tr>
 <td><strong>CI Backing Services</strong></td>
@@ -2482,10 +2482,10 @@ it along what it does. Leave the limit and the snapshot as they are.</p>
 <hr />
 <h2 id="cicd-pipeline">CI/CD Pipeline</h2>
 <h3 id="test-matrix">Test Matrix</h3>
-<p>Protean tests across the stable Python versions, the newest prerelease and the backing services below, split
+<p>Protean tests across the supported Python versions and the backing services below, split
 between per-PR CI and a nightly run:</p>
 <ul>
-<li><strong>Python versions</strong>: 3.12, 3.13, 3.14, and the 3.15 prerelease</li>
+<li><strong>Python versions</strong>: 3.12, 3.13, 3.14, and 3.15</li>
 <li><strong>Backing services</strong> (started as Docker containers for the adapter suite):<ul>
 <li>PostgreSQL 16</li>
 <li>Redis 7</li>
@@ -2497,12 +2497,11 @@ between per-PR CI and a nightly run:</p>
 </ul>
 </li>
 </ul>
-<p>Each pull request runs the in-memory core suite on every stable version. It
-also runs the PostgreSQL and Redis adapters, plus any adapter the pull request
-changes. A push to <code>main</code> adds the full adapter suite on the newest stable
-Python, and the nightly run exercises the full adapter suite across every
-version in the list. The stable versions gate every merge; the 3.15 prerelease leg runs
-nightly as a non-blocking early-warning check while 3.15 is a prerelease.</p>
+<p>Each pull request runs the in-memory core suite on every supported version.
+The 3.14 leg runs at the lowest supported dependency versions. The pull request
+also runs the PostgreSQL and Redis adapters, plus any adapter it changes, on
+Python 3.15. A push to <code>main</code> adds the full adapter suite on Python 3.15. The
+nightly run exercises the full adapter suite across every version in the list.</p>
 <h3 id="pipeline-steps">Pipeline Steps</h3>
 <p>Each pull request runs these gates, all in CI so none can be bypassed by a
 missing pre-commit hook, a <code>--no-verify</code>, or a web edit:</p>
@@ -2510,11 +2509,11 @@ missing pre-commit hook, a <code>--no-verify</code>, or a web edit:</p>
 <li><strong>Lint</strong>: <code>ruff check</code>, <code>ruff format --check</code> and the cognitive
    complexity check, the same checks as the pre-commit hook.</li>
 <li><strong>Type check</strong>: <code>mypy --strict</code> over <code>src/protean</code>.</li>
-<li><strong>Test suite</strong>: the in-memory core suite (<code>protean test</code>) on every stable
+<li><strong>Test suite</strong>: the in-memory core suite (<code>protean test</code>) on every supported
    Python version, and the <code>Adapters</code> check: PostgreSQL and Redis always, plus
    each adapter whose files the pull request changes (<code>tests/adapters.toml</code>).
    A push to <code>main</code> runs the core suite and every adapter's tests
-   (<code>protean test -c FULL --no-core</code>) on the newest stable Python, and the
+   (<code>protean test -c FULL --no-core</code>) on Python 3.15, and the
    nightly run extends the full suite to every version.</li>
 <li><strong>Coverage</strong>: Codecov requires 96% of a pull request's changed lines to be
    covered (<code>codecov/patch</code>). The overall floor of 94%

@@ -13,7 +13,7 @@ ______________________________________________________________________
 | **Linting Violations**        | 0 (Ruff)                                                                   |
 | **Avg Cyclomatic Complexity** | 3.38 (A grade)                                                             |
 | **Maintainability Index**     | A rank (95% of files)                                                      |
-| **Python Versions**           | 3.12, 3.13, 3.14, and the 3.15 prerelease                                  |
+| **Python Versions**           | 3.12, 3.13, 3.14, and 3.15                                                 |
 | **CI Backing Services**       | PostgreSQL, Redis, Elasticsearch, MessageDB, MSSQL, MySQL, MariaDB, SQLite |
 | **Project Age**               | Since July 2018                                                            |
 | **License**                   | Apache 2.0                                                                 |
@@ -162,9 +162,9 @@ ______________________________________________________________________
 
 ### Test Matrix
 
-Protean tests across the stable Python versions, the newest prerelease and the backing services below, split between per-PR CI and a nightly run:
+Protean tests across the supported Python versions and the backing services below, split between per-PR CI and a nightly run:
 
-- **Python versions**: 3.12, 3.13, 3.14, and the 3.15 prerelease
+- **Python versions**: 3.12, 3.13, 3.14, and 3.15
 - **Backing services** (started as Docker containers for the adapter suite):
   - PostgreSQL 16
   - Redis 7
@@ -174,7 +174,7 @@ Protean tests across the stable Python versions, the newest prerelease and the b
   - MySQL 8.4
   - MariaDB 11.4
 
-Each pull request runs the in-memory core suite on every stable version. It also runs the PostgreSQL and Redis adapters, plus any adapter the pull request changes. A push to `main` adds the full adapter suite on the newest stable Python, and the nightly run exercises the full adapter suite across every version in the list. The stable versions gate every merge; the 3.15 prerelease leg runs nightly as a non-blocking early-warning check while 3.15 is a prerelease.
+Each pull request runs the in-memory core suite on every supported version. The 3.14 leg runs at the lowest supported dependency versions. The pull request also runs the PostgreSQL and Redis adapters, plus any adapter it changes, on Python 3.15. A push to `main` adds the full adapter suite on Python 3.15. The nightly run exercises the full adapter suite across every version in the list.
 
 ### Pipeline Steps
 
@@ -182,7 +182,7 @@ Each pull request runs these gates, all in CI so none can be bypassed by a missi
 
 1. **Lint**: `ruff check`, `ruff format --check` and the cognitive complexity check, the same checks as the pre-commit hook.
 1. **Type check**: `mypy --strict` over `src/protean`.
-1. **Test suite**: the in-memory core suite (`protean test`) on every stable Python version, and the `Adapters` check: PostgreSQL and Redis always, plus each adapter whose files the pull request changes (`tests/adapters.toml`). A push to `main` runs the core suite and every adapter's tests (`protean test -c FULL --no-core`) on the newest stable Python, and the nightly run extends the full suite to every version.
+1. **Test suite**: the in-memory core suite (`protean test`) on every supported Python version, and the `Adapters` check: PostgreSQL and Redis always, plus each adapter whose files the pull request changes (`tests/adapters.toml`). A push to `main` runs the core suite and every adapter's tests (`protean test -c FULL --no-core`) on Python 3.15, and the nightly run extends the full suite to every version.
 1. **Coverage**: Codecov requires 96% of a pull request's changed lines to be covered (`codecov/patch`). The overall floor of 94% (`coverage report --fail-under=94`) is enforced on every push to `main`, the only run that sees every adapter.
 1. **Security scanning**: CodeQL (SAST) and a dependency-review check on any changed dependencies.
 

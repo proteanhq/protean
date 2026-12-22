@@ -344,7 +344,7 @@ ______________________________________________________________________
 The engineering behind these capabilities:
 
 - A large test suite (**20,000+ tests**, about three lines of test per line of code). See [Quality](https://docs.proteanhq.com/dev/community/quality/index.md) for the current breakdown.
-- Every pull request runs the in-memory core suite on **Python 3.12 through 3.14**, plus PostgreSQL, Redis and any adapter the change touches. Every merge to `main` also runs the full adapter suite (PostgreSQL, Redis, Elasticsearch, MessageDB, MSSQL, MySQL, MariaDB, SQLite) on Python 3.14. The nightly run covers every version, including the 3.15 prerelease.
+- Every pull request runs the in-memory core suite on **Python 3.12 through 3.15**, plus PostgreSQL, Redis and any adapter the change touches. Every merge to `main` also runs the full adapter suite (PostgreSQL, Redis, Elasticsearch, MessageDB, MSSQL, MySQL, MariaDB, SQLite) on Python 3.15. The nightly run covers every version.
 - Zero lint violations, A-grade maintainability, and an average cyclomatic complexity of 3.38.
 - [CloudEvents v1.0](https://cloudevents.io/) compliant event serialization, for interoperability with other systems.
 
@@ -116366,7 +116366,7 @@ ______________________________________________________________________
 | **Linting Violations**        | 0 (Ruff)                                                                   |
 | **Avg Cyclomatic Complexity** | 3.38 (A grade)                                                             |
 | **Maintainability Index**     | A rank (95% of files)                                                      |
-| **Python Versions**           | 3.12, 3.13, 3.14, and the 3.15 prerelease                                  |
+| **Python Versions**           | 3.12, 3.13, 3.14, and 3.15                                                 |
 | **CI Backing Services**       | PostgreSQL, Redis, Elasticsearch, MessageDB, MSSQL, MySQL, MariaDB, SQLite |
 | **Project Age**               | Since July 2018                                                            |
 | **License**                   | Apache 2.0                                                                 |
@@ -116515,9 +116515,9 @@ ______________________________________________________________________
 
 ### Test Matrix
 
-Protean tests across the stable Python versions, the newest prerelease and the backing services below, split between per-PR CI and a nightly run:
+Protean tests across the supported Python versions and the backing services below, split between per-PR CI and a nightly run:
 
-- **Python versions**: 3.12, 3.13, 3.14, and the 3.15 prerelease
+- **Python versions**: 3.12, 3.13, 3.14, and 3.15
 - **Backing services** (started as Docker containers for the adapter suite):
   - PostgreSQL 16
   - Redis 7
@@ -116527,7 +116527,7 @@ Protean tests across the stable Python versions, the newest prerelease and the b
   - MySQL 8.4
   - MariaDB 11.4
 
-Each pull request runs the in-memory core suite on every stable version. It also runs the PostgreSQL and Redis adapters, plus any adapter the pull request changes. A push to `main` adds the full adapter suite on the newest stable Python, and the nightly run exercises the full adapter suite across every version in the list. The stable versions gate every merge; the 3.15 prerelease leg runs nightly as a non-blocking early-warning check while 3.15 is a prerelease.
+Each pull request runs the in-memory core suite on every supported version. The 3.14 leg runs at the lowest supported dependency versions. The pull request also runs the PostgreSQL and Redis adapters, plus any adapter it changes, on Python 3.15. A push to `main` adds the full adapter suite on Python 3.15. The nightly run exercises the full adapter suite across every version in the list.
 
 ### Pipeline Steps
 
@@ -116535,7 +116535,7 @@ Each pull request runs these gates, all in CI so none can be bypassed by a missi
 
 1. **Lint**: `ruff check`, `ruff format --check` and the cognitive complexity check, the same checks as the pre-commit hook.
 1. **Type check**: `mypy --strict` over `src/protean`.
-1. **Test suite**: the in-memory core suite (`protean test`) on every stable Python version, and the `Adapters` check: PostgreSQL and Redis always, plus each adapter whose files the pull request changes (`tests/adapters.toml`). A push to `main` runs the core suite and every adapter's tests (`protean test -c FULL --no-core`) on the newest stable Python, and the nightly run extends the full suite to every version.
+1. **Test suite**: the in-memory core suite (`protean test`) on every supported Python version, and the `Adapters` check: PostgreSQL and Redis always, plus each adapter whose files the pull request changes (`tests/adapters.toml`). A push to `main` runs the core suite and every adapter's tests (`protean test -c FULL --no-core`) on Python 3.15, and the nightly run extends the full suite to every version.
 1. **Coverage**: Codecov requires 96% of a pull request's changed lines to be covered (`codecov/patch`). The overall floor of 94% (`coverage report --fail-under=94`) is enforced on every push to `main`, the only run that sees every adapter.
 1. **Security scanning**: CodeQL (SAST) and a dependency-review check on any changed dependencies.
 
@@ -116887,7 +116887,7 @@ Some survivors in these paths are deliberately left alive because no test can ki
 
 ## Why a separate Python 3.12 environment
 
-The tool runs in a dedicated `.venv-mutation` at **Python 3.12**, not the project's Python 3.14, and this is deliberate. Python 3.14 is currently too new for reliable mutation testing of Protean's compiled dependencies (SQLAlchemy's C extensions, greenlet, and others). Under 3.14, mutmut's forked workers segfault on roughly a fifth of mutants, so the results are incomplete. Python 3.12 runs the whole set cleanly. The mutated logic does not depend on the Python version, so the results represent every supported version. Keeping the tool in its own environment also means `import protean` never pulls in the mutation-only dependency for normal development.
+The tool runs in a dedicated `.venv-mutation` at **Python 3.12**, separate from the project's Python 3.15. Under Python 3.14, Protean's compiled dependencies (SQLAlchemy's C extensions, greenlet, and others) make mutmut's forked workers segfault on roughly a fifth of mutants, so the results are incomplete. Python 3.12 runs the whole set cleanly. The mutated logic does not depend on the Python version, so the results represent every supported version. Keeping the tool in its own environment also means `import protean` never pulls in the mutation-only dependency for normal development.
 
 # Setting up Protean locally
 
@@ -116917,7 +116917,20 @@ $ cd protean
 $ curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-- Install development dependencies. uv will automatically create a virtual environment in `.venv`.
+- Install the PostgreSQL client headers. `message-db-py` requires `psycopg2`, and the locked version, 2.9.13, publishes prebuilt wheels for Windows only, so it builds from source on Linux and macOS. The build needs the headers.
+
+```
+$ sudo apt-get install libpq-dev   # Debian and Ubuntu
+$ brew install libpq               # macOS
+```
+
+Homebrew installs `libpq` without linking it, so on macOS also put its `pg_config` on `PATH`:
+
+```
+$ export PATH="$(brew --prefix libpq)/bin:$PATH"
+```
+
+- Install development dependencies. uv will automatically create a virtual environment in `.venv`. Protean develops on Python 3.15.3, and `.python-version` at the repository root sets it. uv reads that file and downloads Python 3.15.3 when it is not installed. When uv reports `No interpreter found for Python 3.15.3`, your uv release predates Python 3.15.3: update uv with `uv self update`, or with your package manager if it installed uv.
 
 ```
 $ uv sync --all-extras --all-groups
@@ -116929,7 +116942,7 @@ $ uv sync --all-extras --all-groups
 $ pre-commit install --install-hooks
 ```
 
-- The `postgresql` extra installs psycopg 3 with its pre-compiled binary package, and the `postgresql-psycopg2` extra installs `psycopg2-binary`. `--all-extras` installs both, so the test suite can run on either driver. Neither needs system dependencies.
+- The `postgresql` extra installs psycopg 3 with its pre-compiled binary package, and the `postgresql-psycopg2` extra installs `psycopg2-binary`. `--all-extras` installs both, so the test suite can run on either driver. Neither driver package needs system dependencies. The PostgreSQL client headers above are for `psycopg2`.
 
 ## Start coding
 
@@ -117067,17 +117080,20 @@ protean test --workers 0
 
 ## Multi-Version Testing with Nox
 
-Protean supports Python 3.12, 3.13, and 3.14, and tests against the 3.15 prerelease. To run tests across all supported versions locally, Protean uses [Nox](https://nox.thea.codes/) with a `noxfile.py` at the repository root.
+Protean supports Python 3.12, 3.13, 3.14, and 3.15. Development uses Python 3.15.3, and `.python-version` at the repository root sets it. To run tests across all supported versions locally, Protean uses [Nox](https://nox.thea.codes/) with a `noxfile.py` at the repository root.
 
 ### Prerequisites
 
-Install the stable Python versions with [pyenv](https://github.com/pyenv/pyenv). List them in `.python-version`, so that `python3.12`, `python3.13`, and `python3.14` are available on `$PATH`:
+Install each supported Python with [pyenv](https://github.com/pyenv/pyenv), and select all four in the shell that runs Nox, so that `python3.12`, `python3.13`, `python3.14`, and `python3.15` are on `$PATH`:
 
 ```
-pyenv install 3.12 3.13 3.14
+pyenv install 3.12 3.13 3.14 3.15
+pyenv shell 3.15 3.14 3.13 3.12
 ```
 
-Nox also has a `3.15` session. It runs only if a `python3.15` is on your `$PATH`, and Nox skips it otherwise. To exercise it locally, install the current 3.15 prerelease as well (for example `pyenv install 3.15.0rc1`).
+`pyenv shell` sets the versions for the current shell session. It takes precedence over the repository's `.python-version`, which names only Python 3.15.3. `pyenv global` does not, so inside the repository it leaves the other versions off `$PATH`.
+
+Nox skips a session whose interpreter is not on `$PATH`.
 
 ### Running
 
@@ -117807,9 +117823,9 @@ pytest-randomly is installed with the `test` group and turned off in `addopts`, 
 
 Protean's CI runs in three lanes, so a pull request's cost follows the size of the change rather than the number of adapters:
 
-- **Pull request.** Lint, mypy, and the DX pack. The in-memory core suite on 3.12, 3.13, and 3.14 (the 3.14 leg at the lowest supported dependency versions). The `Adapters` check: PostgreSQL and Redis on every pull request, plus each adapter whose files the pull request changes. `tests/adapters.toml` lists every adapter, its paths, and the services it needs; a test fails if an adapter module is missing from it. The `Coverage` job combines the core and adapter coverage into one upload, and Codecov's `codecov/patch` check requires 96% of the changed lines to be covered.
-- **Push to `main`.** Lint, mypy, the DX pack and the core suite, plus the tests that need a service, for every adapter on 3.14 (`protean test -c FULL --no-core`). The `Coverage` job combines their coverage with the 3.14 core leg's, uploads it as `main`'s coverage and enforces the 94% project floor. A red run opens or updates a `ci-failure` issue.
-- **Nightly.** The full suite (`protean test -c FULL`) on every Python version, including the 3.15 prerelease (non-blocking). A red run opens or updates the same `ci-failure` issue.
+- **Pull request.** Lint, mypy, and the DX pack. The in-memory core suite on 3.12, 3.13, 3.14, and 3.15. The 3.14 leg runs at the lowest supported dependency versions, and the 3.15 leg follows `.python-version`. The `Adapters` check: PostgreSQL and Redis on every pull request, plus each adapter whose files the pull request changes. `tests/adapters.toml` lists every adapter, its paths, and the services it needs; a test fails if an adapter module is missing from it. The `Coverage` job combines the core and adapter coverage into one upload, and Codecov's `codecov/patch` check requires 96% of the changed lines to be covered.
+- **Push to `main`.** Lint, mypy, the DX pack and the core suite, plus the tests that need a service, for every adapter on 3.15 (`protean test -c FULL --no-core`). The `Coverage` job combines their coverage with the 3.15 core leg's, uploads it as `main`'s coverage and enforces the 94% project floor. A red run opens or updates a `ci-failure` issue.
+- **Nightly.** The full suite (`protean test -c FULL`) on every Python version, and at the lowest supported dependency versions on 3.14. A red run opens or updates the same `ci-failure` issue.
 
 Pull requests cannot be merged until the required checks pass. The checks run the tests on every supported Python version, catch regressions, and keep code coverage high.
 
@@ -119910,6 +119926,9 @@ Two structural facts shape what "lowest supported" can mean:
 
 - Each `>=` floor on a *published* dependency (`[project.dependencies]` and `[project.optional-dependencies]`) is set to the lowest version that (a) has a distribution installable on every supported Python including the newest, and (b) passes the full test suite under `uv --resolution lowest-direct`. We do not raise a floor without a concrete reason (a required feature, a required bug fix, or a security fix).
 - **The floor-proving CI leg is the enforcement mechanism**: The `test` job runs one extra leg on the newest Python with `UV_RESOLUTION=lowest-direct` set for the whole job. Every `uv` command in the job, including `uv sync` and each `uv run`, then installs Protean's own dependencies at their declared floors and keeps transitive dependencies at latest. A `--resolution` flag on `uv sync` alone is not enough, because the next `uv run` syncs again at the default resolution and replaces the floors. This is the worst case a downstream application can present. The floor-proving leg runs the full suite. When a floor stops resolving, loses its newest-Python wheel, or is no longer API-compatible with Protean's code, the floor-proving leg fails CI, so the broken floor does not go unnoticed. (The normal legs resolve to latest via `uv.lock` and never exercise the floors, so the floors could drift without any test failing.)
+
+*Amended (December 2026): The floor-proving leg runs on the newest Python whose wheels the existing floors cover, which can be older than the newest supported Python. With Python 3.15 supported, the leg stays on 3.14. The floors of `cffi` (2.0.0), `greenlet` (3.2.3), `psycopg2-binary` (2.9.11) and `pyodbc` (5.3.0) have no `cp315` wheel for Linux x86_64. Raising them to versions that do would force newer dependencies on every application, including those on older Pythons, and Protean's own code needs none of them. The leg moves to a newer Python once the existing floors have wheels for it. The amendment narrows three statements in this ADR. Rule (a) asks for a distribution on every supported Python up to the floor-proving leg's Python. "The newest Python" in this rule and under Consequences means the floor-proving leg's Python. The C-extension floors rise when the leg moves to a new Python, which can happen after Protean adds support for that Python.*
+
 - **Dependabot uses `versioning-strategy: increase-if-necessary`,** which leaves a floor alone while the newest release still satisfies the existing `>=X,<major` range. It proposes a change only when a new major release falls outside the cap, and that case is handled deliberately, per the existing `ignore` rules. Dependabot no longer raises floors on each new release.
 
 *Amended (October 2026): Dependabot's `pip` ecosystem edits `pyproject.toml` and never `uv.lock`, so the lint job and a weekly workflow now cover the lock. The lint job runs `uv lock --check`, which fails a change that edits `pyproject.toml` without the lock. A weekly `lock-refresh` workflow runs `uv lock --upgrade` and opens one PR, so CI tests the newest release each range allows. Without that workflow, a widened cap leaves the old version locked. Dependabot's `uv` ecosystem would update the lock itself. Protean did not adopt Dependabot's `uv` ecosystem because its handling of `versioning-strategy` is unsettled. Dependabot's maintainers say it supports the same strategies as `pip` (dependabot-core #12162), while users still report it raising floors to the newest release. Moving to it needs a trial run that shows `increase-if-necessary` leaves the floors alone. A hold on a dependency is a cap in `pyproject.toml` (`mypy<3`, `elasticsearch<9`), because `uv lock --upgrade` does not read Dependabot's `ignore` rules.*
