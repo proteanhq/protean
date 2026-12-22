@@ -8,7 +8,7 @@ import protean.core.entity as entity_module
 from protean import Aggregate, Entity, Event
 from protean.core.aggregate import apply
 from protean.core.entity import invariant
-from protean.exceptions import ValidationError
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import HasMany, Identifier, String
 
 
@@ -65,11 +65,11 @@ def cart():
     return cart
 
 
-def test_failed_add_on_an_event_sourced_aggregate_keeps_the_old_lines(cart):
+def test_add_outside_apply_raises_and_keeps_the_old_lines(cart):
     lines_before = list(cart.lines)
     extra = Line(name="extra")
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(IncorrectUsageError, match="only an `@apply` method"):
         cart.add_lines(extra)
 
     assert cart.lines == lines_before

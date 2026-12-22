@@ -52,6 +52,7 @@ class DiagnosticCode(StrEnum):
     ES_AGGREGATE_NO_EVENTS = "ES_AGGREGATE_NO_EVENTS"
     ES_APPEND_MIXED_WITH_DATABASE_WRITE = "ES_APPEND_MIXED_WITH_DATABASE_WRITE"
     ES_EVENT_MISSING_APPLY = "ES_EVENT_MISSING_APPLY"
+    ES_STATE_CHANGED_OUTSIDE_APPLY = "ES_STATE_CHANGED_OUTSIDE_APPLY"
     EVENT_HANDLER_FOREIGN_EVENT = "EVENT_HANDLER_FOREIGN_EVENT"
     EVENT_NOT_PAST_TENSE = "EVENT_NOT_PAST_TENSE"
     EVENT_WITHOUT_DATA = "EVENT_WITHOUT_DATA"
@@ -486,6 +487,25 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
             "replaying it raises IncorrectUsageError at runtime."
         ),
         fix="Add an @apply method on the aggregate for this event.",
+    ),
+    DiagnosticCode.ES_STATE_CHANGED_OUTSIDE_APPLY: CodeMeta(
+        category="aggregate_design",
+        level="error",
+        meaning=(
+            "A method of an event-sourced aggregate, or of an entity inside one, "
+            "changes a field outside an `@apply` method."
+        ),
+        rationale=(
+            "An event-sourced repository stores only the aggregate's events and "
+            "rebuilds its state by replaying them through the `@apply` methods. "
+            "A field change made anywhere else would never reach the event "
+            "store, so Protean raises `IncorrectUsageError` if the method runs "
+            "outside an `@apply` method."
+        ),
+        fix=(
+            "Raise an event that carries the new value, and change the field in "
+            "that event's `@apply` method."
+        ),
     ),
     DiagnosticCode.EVENT_HANDLER_FOREIGN_EVENT: CodeMeta(
         category="handler_completeness",

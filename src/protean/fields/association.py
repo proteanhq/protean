@@ -38,6 +38,28 @@ def _loading_children_of(owner: Any) -> Iterator[None]:
         _loading_owners.reset(token)
 
 
+# The child and attribute an association is writing as the child's link to its
+# parent. The write check for event-sourced aggregates lets this one write
+# through. The call that causes it (a constructor, a load, ``add_<name>`` or an
+# assignment to the association) passes that check or is exempt from it.
+_linking: ContextVar[tuple[Any, str] | None] = ContextVar("_linking", default=None)
+
+
+def _write_link(child: Any, attribute: str, value: Any) -> None:
+    """Set ``attribute`` of ``child`` to ``value`` as a link to its parent."""
+    token = _linking.set((child, attribute))
+    try:
+        setattr(child, attribute, value)
+    finally:
+        _linking.reset(token)
+
+
+def is_linking_child(element: Any, attribute: str) -> bool:
+    """Return whether an association is writing ``attribute`` of ``element`` as its link to its parent."""
+    link = _linking.get()
+    return link is not None and link[0] is element and link[1] == attribute
+
+
 class _ReferenceField(Field):
     """Hold the identifier of a ``Reference`` target as a shadow attribute."""
 
@@ -479,8 +501,11 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
         # The owner is the entity that holds the field. The root is the aggregate
         # at the top of the hierarchy.
         if value is not None:
+            from protean.core.entity import refuse_moving_child  # noqa: PLC0415
+
             items = value if isinstance(value, list) else [value]
             for item in items:
+                refuse_moving_child(item, instance)
                 item._set_root_and_owner(instance._root, instance)
 
     @override
@@ -903,7 +928,7 @@ def _link_has_one_child(field: HasOne, instance: Any, value: Any) -> None:
         hasattr(value, linked_attribute)
         and getattr(value, linked_attribute) != id_value
     ):
-        setattr(value, linked_attribute, id_value)  # Replaces any link on purpose.
+        _write_link(value, linked_attribute, id_value)  # Replaces any link on purpose.
 
     # The link from the child to the parent object is temporary. It changes nothing
     # the save stores, so a stored child that was unchanged stays unchanged.
@@ -950,7 +975,7 @@ def _record_has_one_change(
 def _link_has_many_child(
     field: HasMany, instance: Any, item: Any, instance_id_name: str
 ) -> None:
-    setattr(
+    _write_link(
         item,
         field._linked_attribute(type(instance)),
         getattr(instance, instance_id_name),
@@ -969,7 +994,7 @@ def _link_parent_object(field: Association, instance: Any, child: Any) -> None:
         # sits in two of them.
         _cache_link(reference, child, instance)
     else:
-        setattr(child, linked_reference, instance)
+        _write_link(child, linked_reference, instance)
 
 
 def _unlink_from_shared_child(field: Association, instance: Any, child: Any) -> None:

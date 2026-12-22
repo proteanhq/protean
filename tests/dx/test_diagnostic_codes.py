@@ -253,7 +253,11 @@ def test_family_skill_names_every_code_it_declares_in_its_body(skill, expected):
 
 
 _EVENT_CQRS_CODE_TEACHING_SKILLS = {
-    "event-sourced-aggregate": ["ES_AGGREGATE_NO_EVENTS", "ES_EVENT_MISSING_APPLY"],
+    "event-sourced-aggregate": [
+        "ES_AGGREGATE_NO_EVENTS",
+        "ES_EVENT_MISSING_APPLY",
+        "ES_STATE_CHANGED_OUTSIDE_APPLY",
+    ],
     "projection": [
         "PROJECTION_WITHOUT_PROJECTOR",
         "UNSOURCED_PROJECTION_FIELD",

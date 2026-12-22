@@ -178,11 +178,12 @@ query. The `raise_()` method checks this flag before accepting new events:
 You can safely pass temporal aggregates to serializers, API layers, and
 reporting tools without defensive wrappers.
 
-!!! warning "Read-only at the domain level, not the Python level"
-    The `_is_temporal` flag prevents `raise_()` from accepting new events.
-    It does **not** make the Python object immutable. You can still set
-    attributes. However, those changes will never be persisted because no
-    events are raised.
+!!! note "Field assignments raise too"
+    A temporal aggregate is event-sourced, so assigning one of its fields
+    raises `IncorrectUsageError`, as it does outside an `@apply` method on any
+    event-sourced aggregate. With `raise_()` refusing new events, code cannot
+    assign or delete a temporal aggregate's fields, or change a `List` or
+    `Dict` field in place.
 
 ### Identity map bypass
 

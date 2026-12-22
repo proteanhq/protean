@@ -528,6 +528,11 @@ class TestESTutorialCh09(_ESTutorialBase):
         shutil.copy(
             DOCS_SRC / "guides/getting-started/es-tutorial/ch09/domain.py", script
         )
+        # A loaded test machine can push a handler past the slow-handler
+        # threshold, and the warning it logs would land in stderr.
+        (tmp_path / "domain.toml").write_text(
+            "[logging]\nslow_handler_threshold_ms = 0\n"
+        )
         run = subprocess.run(
             [sys.executable, str(script)],
             check=False,

@@ -65,7 +65,6 @@ class User(Aggregate, event_sourced=True):
 
     def change_address(self, address: String) -> None:
         if address != self.address:
-            self.address = address
             self.raise_(AddressChanged(user_id=self.user_id, address=address))
 
     @apply

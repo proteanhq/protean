@@ -252,6 +252,10 @@ class OrderPlaced(Event, part_of="ESOrder"):
     order_id = Identifier(required=True)
 
 
+class OrderReopened(Event, part_of="ESOrder"):
+    order_id = Identifier(required=True)
+
+
 class ESOrder(Aggregate, event_sourced=True):
     order_id = Identifier(identifier=True)
     status: OrderStatus = field(default=OrderStatus.DRAFT, transitions=TRANSITIONS)
@@ -259,27 +263,37 @@ class ESOrder(Aggregate, event_sourced=True):
     def place(self) -> None:
         self.raise_(OrderPlaced(order_id=self.order_id))
 
+    def reopen(self) -> None:
+        self.raise_(OrderReopened(order_id=self.order_id))
+
     @apply
     def on_placed(self, event: OrderPlaced) -> None:
         self.status = OrderStatus.PLACED
+
+    @apply
+    def on_reopened(self, event: OrderReopened) -> None:
+        self.status = OrderStatus.DRAFT
 
 
 class TestEventSourcedReplay:
     def test_replay_skips_the_check(self, test_domain):
         test_domain.register(OrderPlaced)
+        test_domain.register(OrderReopened)
         test_domain.register(ESOrder)
 
         test_domain.init(traverse=False)
 
         order = ESOrder(order_id="order-1")
         order.place()
-        # A direct assignment that re-enters ``PLACED`` raises, so the replay
-        # of a second ``OrderPlaced`` passes only when replay skips the check.
-        with pytest.raises(ValidationError):
-            order.status = OrderStatus.PLACED
+        # ``PLACED`` cannot move back to ``DRAFT``, so a live ``OrderReopened``
+        # raises. Its replay passes only when replay skips the check.
+        with pytest.raises(ValidationError, match="Invalid status transition"):
+            order.reopen()
 
-        replayed = ESOrder.from_events([order._events[0], order._events[0]])
-        assert replayed.status in (OrderStatus.PLACED, "PLACED")
+        replayed = ESOrder.from_events(
+            [order._events[0], OrderReopened(order_id="order-1")]
+        )
+        assert replayed.status in (OrderStatus.DRAFT, "DRAFT")
 
 
 class TypedOrder(Aggregate):

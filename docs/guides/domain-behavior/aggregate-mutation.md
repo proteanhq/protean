@@ -119,6 +119,9 @@ In [1]: account.id = "new-id"
 InvalidOperationError: Identifiers cannot be changed once set
 ```
 
+On an event-sourced aggregate, the reassignment raises `IncorrectUsageError`
+outside an `@apply` method, before the identifier check runs.
+
 ### Child Entity Mutations
 
 When a child entity's attribute is changed, the **root aggregate's** invariants
@@ -139,6 +142,10 @@ handler to perform the state change:
 
 With `@apply` handlers, the aggregate runs the **same code path** for a live
 command and for reconstruction from stored events.
+
+A field change outside an `@apply` handler raises `IncorrectUsageError`, on
+the aggregate and on each of its entities. The repository stores only the
+events, so a load would lose a change that no event records.
 
 The `raise_()` method wraps the `@apply` call inside `atomic_change()`. As a
 result, Protean checks invariants before and after the state change and

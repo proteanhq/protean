@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterator
 from datetime import datetime
 from enum import Enum
 from functools import partial
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from pydantic import BaseModel
 
@@ -37,14 +37,21 @@ from protean.ir import SCHEMA_URL, SCHEMA_VERSION
 from protean.ir.analysis import (
     RAISE_METHOD,
     AsynchronousArgument,
+    AttributeFact,
     BehavioralView,
     CallFact,
     ElementIndex,
+    MethodEntry,
+    MethodFacts,
     ReceiverRole,
     RepositoryWrite,
     SourceProvider,
 )
-from protean.ir.analysis.symbols import names_bound_by, names_rebound_through_global
+from protean.ir.analysis.symbols import (
+    NESTED_SCOPES,
+    names_bound_by,
+    names_rebound_through_global,
+)
 from protean.ir.constants import (
     VOLATILE_IR_KEYS,
     is_external_io_call,
@@ -59,7 +66,12 @@ from protean.utils import (
     fqn,
 )
 from protean.utils.container import Element, OptionsMixin
-from protean.utils.reflection import _ID_FIELD_NAME, declared_fields
+from protean.utils.reflection import (
+    _ID_FIELD_NAME,
+    association_fields,
+    attributes,
+    declared_fields,
+)
 from protean.utils.upcasting import (
     missing_upcaster_source_versions,
     upcaster_event_name,
@@ -371,7 +383,7 @@ def _class_functions(body: list[ast.stmt]) -> dict[str, _HelperNode]:
 
 
 def _receiver_parameter(node: _HelperNode) -> str | None:
-    """Return the first positional parameter of a method of the handler class.
+    """Return the first positional parameter of a method of an element class.
 
     The parameter receives the instance, or the class for a ``classmethod``. A
     method decorated with ``staticmethod`` or ``<module>.staticmethod`` has
@@ -392,6 +404,358 @@ def _decorator_last_name(decorator: ast.expr) -> str | None:
     if isinstance(decorator, ast.Attribute):
         return decorator.attr
     return None
+
+
+class _ClusterMethod(NamedTuple):
+    """One method of an event-sourced cluster: its class, its index entry and its facts."""
+
+    cls: type
+    entry: MethodEntry
+    facts: MethodFacts
+
+
+class _FieldNames(NamedTuple):
+    """The field names of one class that the state rule reads.
+
+    ``stored`` holds the declared fields and the attributes they store, except
+    names that start with ``_``. ``data`` holds the stored names that are not
+    associations. ``containers`` holds the ``List`` and ``Dict`` fields, whose
+    list or dict Protean tracks for in-place changes. ``helpers`` maps
+    ``add_<field>`` and ``remove_<field>`` of each ``HasMany`` field to the
+    field.
+    """
+
+    stored: set[str]
+    data: set[str]
+    containers: set[str]
+    helpers: dict[str, str]
+
+
+# The list and dict methods that change the value they are called on.
+_CONTAINER_CHANGES = frozenset(
+    {
+        "append",
+        "clear",
+        "extend",
+        "insert",
+        "pop",
+        "popitem",
+        "remove",
+        "reverse",
+        "setdefault",
+        "sort",
+        "update",
+    }
+)
+
+
+def _apply_reached(
+    aggregate: type,
+    methods: list[_ClusterMethod],
+    fields: dict[type, _FieldNames],
+) -> set[int]:
+    """Return the positions in ``methods`` of the ``@apply`` methods and the methods they reach.
+
+    The ``@apply`` methods are those :func:`_apply_positions` returns. A call on the calling
+    method's own receiver parameter reaches the method of the caller's class
+    that has the called name. A call on data reaches nothing: data is a value
+    rooted at a non-receiver parameter of an ``@apply`` method, such as the
+    event, or at ``<receiver>.<field>`` for a field that is not an
+    association. Any other method call reaches every entity method that has
+    the called name, whatever object the call is made on. The walk follows the
+    calls of each method it reaches.
+    """
+    own, entity = _method_positions(aggregate, methods)
+    applies = _apply_positions(aggregate, methods)
+    reached = set(applies)
+    pending = list(applies)
+    while pending:
+        position = pending.pop()
+        caller = methods[position]
+        inert = _event_parameters(caller.entry.node) if position in applies else set()
+        for target in _call_targets(caller, inert, own, entity, fields):
+            if target not in reached:
+                reached.add(target)
+                pending.append(target)
+    return reached
+
+
+def _apply_positions(aggregate: type, methods: list[_ClusterMethod]) -> set[int]:
+    """Return the positions in ``methods`` of the ``@apply`` methods of ``aggregate``.
+
+    The aggregate's registry of ``@apply`` handlers decides, so an alias of
+    ``apply`` counts and another decorator named ``apply`` does not.
+    """
+    registry: dict[str, set[Any]] = getattr(aggregate, "_projections", {})
+    handlers = [handler for found in registry.values() for handler in found]
+    held = vars(aggregate)
+    return {
+        position
+        for position, method in enumerate(methods)
+        if method.cls is aggregate
+        and _is_apply(held.get(_held_name(aggregate, method.entry.name)), handlers)
+    }
+
+
+def _held_name(cls: type, name: str) -> str:
+    """Return the name under which ``cls`` holds a method written as ``name``."""
+    if name.startswith("__") and not name.endswith("__"):
+        return f"_{cls.__name__.lstrip('_')}{name}"
+    return name
+
+
+def _is_apply(attribute: Any, handlers: list[Any]) -> bool:
+    return attribute is not None and any(attribute is handler for handler in handlers)
+
+
+def _method_positions(
+    aggregate: type, methods: list[_ClusterMethod]
+) -> tuple[dict[tuple[type, str], int], dict[str, list[int]]]:
+    """Return the position of each method by class and name, and of each entity method by name."""
+    own: dict[tuple[type, str], int] = {}
+    entity: dict[str, list[int]] = {}
+    for position, method in enumerate(methods):
+        own.setdefault((method.cls, method.entry.name), position)
+        if method.cls is not aggregate:
+            entity.setdefault(method.entry.name, []).append(position)
+    return own, entity
+
+
+def _call_targets(
+    caller: _ClusterMethod,
+    inert: set[str],
+    own: dict[tuple[type, str], int],
+    entity: dict[str, list[int]],
+    fields: dict[type, _FieldNames],
+) -> list[int]:
+    """Return the positions of the cluster methods that the calls of ``caller`` reach."""
+    targets: list[int] = []
+    node = caller.entry.node
+    for on_receiver, name in _reaching_calls(node, fields[caller.cls].data, inert):
+        if not on_receiver:
+            targets.extend(entity.get(name, ()))
+        elif (caller.cls, name) in own:
+            targets.append(own[(caller.cls, name)])
+    return targets
+
+
+def _event_parameters(node: _HelperNode) -> set[str]:
+    """Return the parameters of a method other than its receiver parameter."""
+    args = node.args
+    params = [*args.posonlyargs, *args.args, *args.kwonlyargs]
+    params.extend(arg for arg in (args.vararg, args.kwarg) if arg is not None)
+    return {param.arg for param in params} - {_receiver_parameter(node)}
+
+
+def _reaching_calls(
+    node: _HelperNode, data: set[str], inert: set[str]
+) -> Iterator[tuple[bool, str]]:
+    """Yield ``(on_receiver, name)`` for each method call in ``node`` that can reach a cluster method.
+
+    ``on_receiver`` is true for a call on the method's receiver parameter. A
+    call on a value rooted at a name in ``inert``, or at ``<receiver>.<field>``
+    for a field in ``data``, yields nothing. A receiver or a name in ``inert``
+    that the body rebinds counts as any other name.
+    """
+    rebound = _rebound_names(node)
+    receiver = _receiver_parameter(node)
+    if receiver in rebound:
+        receiver = None
+    inert = inert - rebound
+    for child in _body_nodes(node):
+        if isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute):
+            reach = _call_reach(child.func.value, receiver, data, inert)
+            if reach is not None:
+                yield reach, child.func.attr
+
+
+def _call_reach(
+    value: ast.expr, receiver: str | None, data: set[str], inert: set[str]
+) -> bool | None:
+    """Return whether a call on ``value`` is on ``receiver``, or ``None`` for a call on data."""
+    if isinstance(value, ast.Name) and value.id == receiver:
+        return True
+    root, first = _chain_root(value)
+    on_data = receiver is not None and root == receiver and first in data
+    return None if root in inert or on_data else False
+
+
+def _chain_root(value: ast.expr) -> tuple[str | None, str | None]:
+    """Return the root name of an attribute, item and call chain, and the attribute next to it.
+
+    For ``self.meta.get("a")`` it returns ``("self", "meta")``. The root is
+    ``None`` when the chain starts at an expression other than a name.
+    """
+    node: ast.expr = value
+    first: str | None = None
+    while isinstance(node, (ast.Attribute, ast.Subscript, ast.Call)):
+        if isinstance(node, ast.Attribute):
+            first = node.attr
+        node = node.func if isinstance(node, ast.Call) else node.value
+    return (node.id if isinstance(node, ast.Name) else None), first
+
+
+def _rebound_names(node: _HelperNode) -> set[str]:
+    return set().union(*(names_bound_by(statement) for statement in node.body))
+
+
+def _body_nodes(node: _HelperNode) -> Iterator[ast.AST]:
+    """Yield the nodes of a method body, without the bodies of nested functions, lambdas and classes."""
+    stack: list[ast.AST] = list(node.body)
+    while stack:
+        current = stack.pop()
+        yield current
+        if not isinstance(current, NESTED_SCOPES):
+            stack.extend(ast.iter_child_nodes(current))
+
+
+def _may_change_state(method: MethodEntry) -> bool:
+    """Return whether the state rule reads ``method``.
+
+    The rule skips dunder methods and ``model_post_init``, which Python or
+    Protean calls, and class methods, which have no instance to change.
+    """
+    name = method.name
+    if (name.startswith("__") and name.endswith("__")) or name == "model_post_init":
+        return False
+    return "classmethod" not in method.decorators
+
+
+def _field_names(cls: type) -> _FieldNames:
+    """Return the field names of ``cls`` that the state rule reads."""
+    declared = declared_fields(cls)
+    stored = {
+        name for name in (*declared, *attributes(cls)) if not name.startswith("_")
+    }
+    containers = {
+        name
+        for name, field_obj in declared.items()
+        if name in stored
+        and isinstance(field_obj, ResolvedField)
+        and _holds_container(field_obj)
+    }
+    associations = association_fields(cls)
+    helpers = {
+        f"{prefix}{name}": name
+        for name, field_obj in associations.items()
+        if isinstance(field_obj, HasMany)
+        for prefix in ("add_", "remove_")
+    }
+    return _FieldNames(stored, stored - set(associations), containers, helpers)
+
+
+def _holds_container(field_obj: ResolvedField) -> bool:
+    """Return whether a field holds a list or a dict, such as a ``List`` or ``Dict`` field."""
+    python_type: Any = field_obj._python_type
+    base = ir_mapping.unwrap_type(python_type)
+    return (typing.get_origin(base) or base) in (list, dict)
+
+
+def _field_writes(
+    facts: tuple[AttributeFact, ...], receiver: str, stored: set[str]
+) -> Iterator[tuple[int, int, str, str]]:
+    """Yield ``(line, col, field, action)`` for each write or ``del`` of ``receiver.<field>`` for a field in ``stored``."""
+    for fact in facts:
+        if fact.is_write and fact.receiver == receiver and fact.name in stored:
+            verb = "deletes" if fact.is_delete else "changes"
+            action = f"{verb} field `{fact.name}`"
+            yield fact.location.line, fact.location.col, fact.name, action
+
+
+def _helper_calls(
+    facts: tuple[CallFact, ...], receiver: str, helpers: dict[str, str]
+) -> Iterator[tuple[int, int, str, str]]:
+    """Yield ``(line, col, field, action)`` for each call of ``receiver.<helper>`` for a helper in ``helpers``."""
+    for fact in facts:
+        name = helpers.get(fact.method or "")
+        if name is not None and fact.receiver == receiver:
+            action = f"calls `{fact.method}`, which changes field `{name}`"
+            yield fact.location.line, fact.location.col, name, action
+
+
+def _in_place_changes(
+    node: _HelperNode, receiver: str, containers: set[str]
+) -> Iterator[tuple[int, int, str, str]]:
+    """Yield ``(line, col, field, action)`` for each in-place change to a field in ``containers``.
+
+    A change is a call of a list or dict method that changes the value, or an
+    item assignment or ``del``, on ``receiver.<field>`` or on an item inside
+    it.
+    """
+    if not containers:
+        return
+    for child in _body_nodes(node):
+        change = _in_place_change(child)
+        if change is None:
+            continue
+        value, line, col, action = change
+        name = _container_field(value, receiver, containers)
+        if name is not None:
+            yield line, col, name, f"{action} `{name}`"
+
+
+def _in_place_change(node: ast.AST) -> tuple[ast.expr, int, int, str] | None:
+    """Return ``(value, line, col, action)`` when ``node`` changes ``value`` in place.
+
+    ``node`` is a call of a list or dict method that changes the value, or an
+    item assignment or ``del``. The action ends with the word ``field``, ready
+    for the field name.
+    """
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        if node.func.attr not in _CONTAINER_CHANGES:
+            return None
+        action = f"calls `{node.func.attr}` on field"
+        return node.func.value, node.lineno, node.col_offset, action
+    if isinstance(node, ast.Subscript) and not isinstance(node.ctx, ast.Load):
+        verb = "deletes" if isinstance(node.ctx, ast.Del) else "changes"
+        action = f"{verb} an item of field"
+        return node.value, node.lineno, node.col_offset, action
+    return None
+
+
+def _container_field(
+    value: ast.expr, receiver: str, containers: set[str]
+) -> str | None:
+    """Return ``<field>`` when ``value`` is ``receiver.<field>``, or an item inside it, for a field in ``containers``."""
+    while isinstance(value, ast.Subscript):
+        value = value.value
+    if (
+        isinstance(value, ast.Attribute)
+        and isinstance(value.value, ast.Name)
+        and value.value.id == receiver
+        and value.attr in containers
+    ):
+        return value.attr
+    return None
+
+
+def _state_changes(
+    facts: MethodFacts,
+    node: _HelperNode,
+    receiver: str,
+    names: _FieldNames,
+) -> dict[str, tuple[str, int]]:
+    """Return field -> ``(action, line)`` for each field a method changes on ``receiver``.
+
+    A field counts once, at its first change in source order. A change is an
+    assignment, an augmented assignment or a ``del`` of ``receiver.<field>`` for
+    a stored field, a call to ``receiver.<helper>`` for an association helper,
+    or an in-place change to a ``List`` or ``Dict`` field. A method that
+    rebinds ``receiver`` changes nothing on it.
+    """
+    if receiver in _rebound_names(node):
+        return {}
+    found = sorted(
+        [
+            *_field_writes(facts.attributes, receiver, names.stored),
+            *_helper_calls(facts.calls, receiver, names.helpers),
+            *_in_place_changes(node, receiver, names.containers),
+        ]
+    )
+    changes: dict[str, tuple[str, int]] = {}
+    for line, _col, field_name, action in found:
+        changes.setdefault(field_name, (action, line))
+    return changes
 
 
 def _followed_helper(
@@ -2641,8 +3005,9 @@ class IRBuilder:
         self._diagnose_unindexed_filter_path(ir)
         self._diagnose_event_handler_foreign_event(ir)
         self._diagnose_post_init_never_called()
-        # Error-level rules, for a mix the framework refuses at run time.
+        # Error-level rules, for code the framework refuses at run time.
         self._diagnose_es_append_mixed_with_database_write(ir)
+        self._diagnose_es_state_changed_outside_apply(ir)
         # Info-level rules, for design smells.
         self._diagnose_handler_persists_and_calls_out(ir)
         self._diagnose_unraised_event(ir)
@@ -3863,6 +4228,77 @@ class IRBuilder:
                         message=f"Event-sourced aggregate `{aggregate['name']}` has "
                         f"no events; it records no state changes and cannot "
                         f"be rebuilt from its stream.",
+                    )
+                )
+
+    def _diagnose_es_state_changed_outside_apply(self, ir: dict[str, Any]) -> None:
+        """Report ES_STATE_CHANGED_OUTSIDE_APPLY for a field change outside ``@apply``.
+
+        The rule reads the methods written in the body of each event-sourced
+        aggregate and of each entity in its cluster. It reports a method that
+        assigns, augments or deletes ``self.<field>``, or calls
+        ``self.add_<field>`` or ``self.remove_<field>`` on a ``HasMany`` field.
+        It also reports an in-place change to a ``List`` or ``Dict`` field: a
+        call such as ``self.tags.append(tag)``, an item assignment or an item
+        ``del``. ``self`` is the method's first parameter. A field is a
+        declared field of the class or an attribute one stores, such as the
+        ``<name>_id`` of a ``Reference``.
+
+        The rule skips abstract aggregates, ``@apply`` methods, dunder methods,
+        ``model_post_init``, class methods and static methods. A
+        ``model_post_init`` override that assigns a field after calling
+        ``super().model_post_init(context)`` raises at run time, and the rule
+        does not report it. The rule also skips a method that an ``@apply``
+        method calls, directly or through other methods, as
+        :func:`_apply_reached` matches calls. Such a method is skipped even when
+        other code also calls it.
+        """
+        fqn_to_cls = self._registered_classes_and_events()[0]
+        abstract_fqns = self._abstract_aggregate_fqns()
+        for agg_fqn, cluster in sorted(ir["clusters"].items()):
+            event_sourced = cluster["aggregate"]["options"].get("is_event_sourced")
+            if agg_fqn in abstract_fqns or not event_sourced:
+                continue
+            entities = [fqn_to_cls[ent_fqn] for ent_fqn in sorted(cluster["entities"])]
+            self._diagnose_cluster_state_changes(fqn_to_cls[agg_fqn], entities)
+
+    def _diagnose_cluster_state_changes(
+        self, aggregate: type, entities: list[type]
+    ) -> None:
+        """Report each field change outside ``@apply`` in one event-sourced cluster."""
+        methods: list[_ClusterMethod] = []
+        fields: dict[type, _FieldNames] = {}
+        for cls in (aggregate, *entities):
+            facts_by_name = self.view.element_facts(cls)
+            methods.extend(
+                _ClusterMethod(cls, method, facts_by_name[method.name])
+                for method in self.view.element_methods(cls)
+            )
+            fields[cls] = _field_names(cls)
+        reached = _apply_reached(aggregate, methods, fields)
+        for position, (cls, method, facts) in enumerate(methods):
+            receiver = _receiver_parameter(method.node)
+            if position in reached or receiver is None or not _may_change_state(method):
+                continue
+            changes = _state_changes(facts, method.node, receiver, fields[cls])
+            if not changes:
+                continue
+            owner = (
+                f"event-sourced aggregate `{cls.__name__}`"
+                if cls is aggregate
+                else f"entity `{cls.__name__}` of event-sourced aggregate "
+                f"`{aggregate.__name__}`"
+            )
+            for field_name, (action, line) in changes.items():
+                self._diagnostics.append(
+                    build_diagnostic(
+                        DiagnosticCode.ES_STATE_CHANGED_OUTSIDE_APPLY,
+                        element=fqn(cls),
+                        field=field_name,
+                        message=f"Method `{method.name}` of {owner} {action} "
+                        f"(line {line}) outside an `@apply` method, so Protean "
+                        f"raises `IncorrectUsageError` if the method runs outside "
+                        f"an `@apply` method.",
                     )
                 )
 

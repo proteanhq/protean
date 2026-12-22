@@ -280,14 +280,14 @@ def test_raise_on_a_current_aggregate_records_the_event(example, repo):
     assert [type(e) for e in account._events] == [example.TransactionLimitChanged]
 
 
-def test_setting_an_attribute_on_a_temporal_aggregate_is_never_saved(repo):
+def test_setting_an_attribute_on_a_temporal_aggregate_raises(repo):
     account_v1 = repo.get("acct-1001", at_version=1)
+    limit_before = account_v1.daily_transaction_limit
 
-    account_v1.daily_transaction_limit = 999_999.00
-    repo.add(account_v1)
+    with pytest.raises(IncorrectUsageError, match="only an `@apply` method"):
+        account_v1.daily_transaction_limit = 999_999.00
 
-    assert repo.get("acct-1001")._version == 4
-    assert repo.get("acct-1001").daily_transaction_limit == 100_000.00
+    assert account_v1.daily_transaction_limit == limit_before
 
 
 def test_page_identity_map_example_runs(example):

@@ -559,7 +559,7 @@ class BaseAggregate(BaseEntity):
 
         time = event._metadata.headers.time
         if time is not None:
-            # A direct write skips the time-role refusal. The ``atomic_change``
+            # A direct ``__dict__`` write skips the write checks. The ``atomic_change``
             # block around a live write restores ``__dict__`` when a check fails.
             for name in time_role_fields(type(self), "save"):
                 self.__dict__[name] = time

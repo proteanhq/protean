@@ -73,6 +73,99 @@ rebuilt from its stream.
 it from the aggregate's behaviour, or drop `event_sourced=True` if the aggregate
 is not meant to be event-sourced.
 
+### ES_STATE_CHANGED_OUTSIDE_APPLY { #es-state-changed-outside-apply }
+
+| | |
+|---|---|
+| **Category** | `aggregate_design` |
+| **Level** | `error` |
+
+**Why.** An event-sourced repository stores only the aggregate's events. It
+rebuilds the aggregate by replaying them through its `@apply` methods. A field
+change outside an `@apply` method never reaches the event store, so Protean
+raises `IncorrectUsageError` if the method runs outside an `@apply` method.
+`protean check` reports the method before it runs.
+
+The rule reads the methods of each event-sourced aggregate and of each entity
+inside one. It reports a method that changes a field of its own class through
+`self` in one of these ways:
+
+- It assigns the field: `self.balance = amount`.
+- It augments the field: `self.balance += amount`.
+- It deletes the field: `del self.nickname`.
+- It calls the `add_<field>` or `remove_<field>` helper of a `HasMany` field:
+  `self.add_entries(entry)`.
+- It calls a method that changes a `List` or `Dict` field in place:
+  `self.tags.append(tag)` or `self.meta.update(values)`. The methods are
+  `append`, `extend`, `insert`, `pop`, `remove`, `clear`, `sort`, `reverse`,
+  `update`, `setdefault` and `popitem`.
+- It assigns or deletes an item of a `List` or `Dict` field:
+  `self.tags[0] = tag` or `del self.meta[key]`. An item nested inside the
+  field's value counts too: `self.meta["history"].append(value)`.
+
+A field is a declared field or an attribute that a field stores, such as the
+`<name>_id` of a `Reference`. The rule reports each field once per method, at
+its first change.
+
+The rule skips abstract aggregates, `@apply` methods, dunder methods such as
+`__init__`, `model_post_init`, class methods and static methods. An `@apply`
+method is one the aggregate registers as an event handler, so `apply` imported
+under another name counts, and another decorator named `apply` does not. The
+rule also
+skips each method that an `@apply` method calls, directly or through other
+methods. Such a method can be a private helper or an entity method that the
+`@apply` method calls on a child. A call on `self` reaches the method of that
+name in the caller's own class. A call on a parameter of the `@apply` method,
+such as the event, reaches no method. So does a call on a field of `self` that
+is not an association, such as `self.meta.update(values)`. A call on any other
+object, such as a child taken from an association or a loop variable, reaches
+every entity method of that name in the aggregate's cluster. The match goes by
+name only. A call such as `payload.update(values)` on a local name in an
+`@apply` method reaches every entity method named `update`, and the rule skips
+each of them. A method that an
+`@apply` method calls is skipped even when a business method also calls it.
+
+The rule reads the methods of aggregates and entities. It reads only `self`
+writes in the method's own body. It does not report these writes:
+
+- A write through another name, such as `line.quantity = 2` on a child in an
+  aggregate method, or through an alias bound with `:=`.
+- A write to an attribute of a value that `self` holds, such as
+  `self.rows[0].label = "x"`.
+- A write in a nested function or a lambda.
+- A write through `setattr`.
+- A write in an inherited method.
+- A write in a property setter. The rule reads only the first method of each
+  name, which for a property is its getter.
+- An assignment, an augmented assignment, a delete or a helper call in a
+  method whose expressions nest deeper than Python's recursion limit. The rule
+  reads no facts for such a method and reports only its in-place changes.
+- A write in a command handler, an event handler or an application service.
+- An in-place change to a list or dict that a call returns, such as
+  `self.meta.get("history").append(value)`.
+- A field assignment in a `model_post_init` override, after the call to
+  `super().model_post_init(context)`.
+
+Protean still raises `IncorrectUsageError` at run time for each of these
+writes. The rule also leaves out an in-place change to a container that
+Protean does not track, such as `self.entries.sort()` on a `HasMany` field.
+
+**Fix.** Raise an event that carries the new value, and change the field in
+that event's `@apply` method:
+
+```python
+# fragment
+class Account(Aggregate, event_sourced=True):
+    balance = Float(default=0.0)
+
+    def deposit(self, amount: float) -> None:
+        self.raise_(Deposited(account_id=self.id, amount=amount))
+
+    @apply
+    def deposited(self, event: Deposited) -> None:
+        self.balance += event.amount
+```
+
 ### VALUE_OBJECT_MUTABLE_FIELD { #value-object-mutable-field }
 
 | | |

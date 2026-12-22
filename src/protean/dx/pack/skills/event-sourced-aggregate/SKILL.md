@@ -10,6 +10,7 @@ metadata:
   diagnostic_codes:
     - ES_AGGREGATE_NO_EVENTS
     - ES_EVENT_MISSING_APPLY
+    - ES_STATE_CHANGED_OUTSIDE_APPLY
 ---
 
 # Event-Sourced Aggregate
@@ -225,7 +226,7 @@ class Order(Aggregate, event_sourced=True): ...  # Event sourced: state from eve
 
 ```python
 # fragment
-# WRONG: state mutated in business method AND in @apply (double mutation)
+# WRONG: state mutated in a business method raises IncorrectUsageError
 def close(self):
     self.status = "CLOSED"  # Don't do this
     self.raise_(AccountClosed(account_id=self.account_id))
@@ -240,6 +241,10 @@ Business methods only validate and call `raise_()`, as `Account.close()` does in
 ### Missing @apply handler for an event
 
 Every event type raised by the aggregate must have a corresponding `@apply` method. Missing one raises `IncorrectUsageError` at runtime (`No @apply handler registered for event ...`) because `raise_()` invokes `@apply` automatically. `check` reports this ahead of time as `ES_EVENT_MISSING_APPLY`.
+
+### Field changed outside an @apply method
+
+A method of an event-sourced aggregate, or of an entity inside one, that assigns, augments or deletes a field, changes a `List` or `Dict` field in place, or calls `add_<field>()` or `remove_<field>()`, raises `IncorrectUsageError` when it runs outside an `@apply` method. The event-sourced repository stores only events, so the change would otherwise be lost at the next load. `check` reports this ahead of time as `ES_STATE_CHANGED_OUTSIDE_APPLY`, an error. Raise an event that carries the new value and change the field in that event's `@apply` method. The rule does not report a method that an `@apply` method calls, such as a private helper or an entity method the handler calls on a child.
 
 ### Event-sourced aggregate with no events
 

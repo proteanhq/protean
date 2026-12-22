@@ -150,14 +150,14 @@ class ItemAdded(Event, part_of="Order"):
 
 ### The Problem
 
-A direct assignment changes the aggregate in memory only. With no event raised, `repo.add()` writes nothing, and the change is gone on the next load:
+A direct assignment outside an `@apply` method raises `IncorrectUsageError`. The event-sourced repository stores only events, so a change that no event records would be gone on the next load:
 
 ```python
 # fragment
 # WRONG: direct mutation without event
 class Account(Aggregate, event_sourced=True):
     def update_name(self, name):
-        self.name = name  # Won't persist: no event raised!
+        self.name = name  # Raises IncorrectUsageError: assigned outside an @apply method
 ```
 
 ### The Fix

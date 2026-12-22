@@ -498,16 +498,19 @@ class TestReconstitutionWithReference:
         assert replayed.team_id is None
 
 
-class TestBackwardCompatibility:
-    def test_dual_mutation_pattern_still_works(self):
-        # The `@apply` handler overwrites the direct change with the same value.
+class TestAssignmentOutsideApply:
+    def test_an_assignment_before_the_event_raises(self):
         uid = str(uuid4())
         user = User(user_id=uid, name="Initial", email="init@test.com")
-        user.name = "Direct"
-        user.raise_(UserRenamed(user_id=uid, name="Direct"))
 
-        assert user.name == "Direct"
+        with pytest.raises(IncorrectUsageError, match="only an `@apply` method"):
+            user.name = "Direct"
 
+        assert user.name == "Initial"
+        assert user._events == []
+
+
+class TestBackwardCompatibility:
     def test_non_es_aggregate_unaffected(self, test_domain):
         # On an aggregate that is not event-sourced, `raise_()` runs no `@apply`
         # handler.

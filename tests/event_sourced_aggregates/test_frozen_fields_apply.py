@@ -7,10 +7,11 @@ import pytest
 from protean import Aggregate, Entity, Event, Projection
 from protean.core.aggregate import apply
 from protean.core.entity import applying_aggregate
-from protean.exceptions import ValidationError
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import HasMany, Identifier, String, field
 
-FROZEN = ["is frozen and cannot be changed"]
+FROZEN = "is frozen and cannot be changed"
+OUTSIDE_APPLY = "only an `@apply` method may change it"
 
 # The value of ``applying_aggregate`` each ``opened`` run reads.
 SEEN: list = []
@@ -149,20 +150,19 @@ def test_from_events_sets_the_frozen_field(account):
 
 
 def test_direct_assignment_outside_apply_raises(account):
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(IncorrectUsageError, match=OUTSIDE_APPLY):
         account.channel = "store"
 
-    assert exc.value.messages == {"channel": FROZEN}
     assert account.channel == "web"
 
 
 def test_rebuilt_aggregate_refuses_a_direct_assignment(account):
     rebuilt = Account.from_events(account._events)
 
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(IncorrectUsageError, match=OUTSIDE_APPLY):
         rebuilt.channel = "store"
 
-    assert exc.value.messages == {"channel": FROZEN}
+    assert rebuilt.channel == "web"
 
 
 def test_handler_builds_a_child_and_sets_its_frozen_field(account):
@@ -185,10 +185,10 @@ def test_handler_sets_an_attached_child_frozen_field(account):
 def test_attached_child_refuses_a_direct_assignment(account):
     account.raise_(LineAdded(account_id=account.account_id, sku="A-1"))
 
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(IncorrectUsageError, match=OUTSIDE_APPLY):
         account.lines[0].sku = "B-2"
 
-    assert exc.value.messages == {"sku": FROZEN}
+    assert account.lines[0].sku == "A-1"
 
 
 def test_a_raising_handler_leaves_no_event_set(account):
@@ -196,10 +196,8 @@ def test_a_raising_handler_leaves_no_event_set(account):
         account.raise_(AccountBroken(account_id=account.account_id))
 
     assert applying_aggregate.get() is None
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(IncorrectUsageError, match=OUTSIDE_APPLY):
         account.channel = "store"
-
-    assert exc.value.messages == {"channel": FROZEN}
 
 
 def test_a_nested_apply_restores_the_outer_event(account):
@@ -221,15 +219,15 @@ def test_the_variable_holds_the_running_aggregate(account):
 
 
 @pytest.mark.parametrize(
-    "target, name",
+    "target, name, error, message",
     [
-        ("ledger", "code"),
-        ("view", "label"),
-        ("other_account", "channel"),
-        ("other_line", "sku"),
+        ("ledger", "code", ValidationError, FROZEN),
+        ("view", "label", ValidationError, FROZEN),
+        ("other_account", "channel", IncorrectUsageError, OUTSIDE_APPLY),
+        ("other_line", "sku", IncorrectUsageError, OUTSIDE_APPLY),
     ],
 )
-def test_handler_write_to_another_element_raises(account, target, name):
+def test_handler_write_to_another_element_raises(account, target, name, error, message):
     other = Account.open(str(uuid4()), "web")
     other.raise_(LineAdded(account_id=other.account_id, sku="A-1"))
     TARGETS["ledger"] = (Ledger(code="L-1"), "code")
@@ -239,8 +237,9 @@ def test_handler_write_to_another_element_raises(account, target, name):
     element, _ = TARGETS[target]
     before = getattr(element, name)
 
-    with pytest.raises(ValidationError) as exc:
+    # A frozen field of another aggregate refuses the write. A field of
+    # another event-sourced aggregate refuses it first, outside its own handler.
+    with pytest.raises(error, match=message):
         account.raise_(AccountMeddled(account_id=account.account_id, target=target))
 
-    assert exc.value.messages == {name: FROZEN}
     assert getattr(element, name) == before

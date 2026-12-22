@@ -437,8 +437,8 @@ class TestEventSourcedAggregateOnAUUIDDomain:
     def test_an_apply_handler_cannot_set_a_different_id(self):
         account = Account.open("Ann")
 
-        with pytest.raises(InvalidOperationError):
-            account.id = str(uuid4())
+        with pytest.raises(InvalidOperationError, match="cannot be changed"):
+            account.raise_(Opened(account_id=str(uuid4()), name="Ann"))
 
     def test_get_with_the_text_returns_the_aggregate(self, saved):
         repo, account = saved
