@@ -6603,9 +6603,18 @@
 <ul>
 <li><strong>Publishers</strong> append messages to Redis lists using <code>rpush</code></li>
 <li><strong>Subscribers</strong> read messages from lists using <code>lindex</code> with position tracking</li>
-<li><strong>Messages are persisted</strong> in Redis lists until Redis is flushed</li>
+<li><strong>Messages stay</strong> in Redis lists until Redis is flushed</li>
 <li><strong>Consumer groups</strong> track their position in each list independently</li>
 </ul>
+<div class="admonition warning">
+<p class="admonition-title">At-most-once delivery</p>
+<p>A consumer group moves its position past a whole batch (up to
+<code>messages_per_tick</code> messages) before it handles any message in the batch.
+A crash in that window loses every message in the batch that was not
+handled yet. Concurrent consumers in one group can also handle one message
+twice and skip another. See
+<a href="../../../guarantees/#broker-exceptions">Broker known exceptions</a>.</p>
+</div>
 <h2 id="installation">Installation</h2>
 <p>The Redis PubSub broker requires the <code>redis</code> Python package:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Install Protean with Redis support</span>
@@ -6843,9 +6852,9 @@ it to <code>DEBUG</code> with the standard <code>logging</code> module when you 
 </tr>
 <tr>
 <td>Delivery Guarantee</td>
-<td>None</td>
+<td>At-most-once</td>
 <td>At-least-once</td>
-<td>Best-effort</td>
+<td>At-least-once</td>
 </tr>
 <tr>
 <td>Consumer Groups</td>

@@ -5768,7 +5768,8 @@
 
 <h1 id="adapters">Adapters</h1>
 <p>Protean provides adapters for four infrastructure ports. Each port ships with
-an in-memory adapter that is active by default.</p>
+an in-memory adapter that is active by default. Every other adapter needs a
+package extra, installed with <code>pip install "protean[&lt;extra&gt;]"</code>.</p>
 <p>For an understanding of the ports and adapters architecture and how it fits
 into Protean's design, see
 <a href="../../concepts/ports-and-adapters/">Ports &amp; Adapters</a>.</p>
@@ -5782,11 +5783,11 @@ enabling capability-gated methods and automatic test selection.</p>
 <p>Current implementations:</p>
 <ul>
 <li><a href="database/memory/">Memory</a>: The default in-memory provider, with no external dependencies.</li>
-<li><a href="database/sqlite/">SQLite</a>: A file-based relational provider.</li>
-<li><a href="database/postgresql/">PostgreSQL</a>: A full-capability relational provider.</li>
-<li><a href="database/mysql/">MySQL</a>: MySQL and MariaDB, over SQLAlchemy and PyMySQL.</li>
-<li><a href="database/mssql/">MSSQL</a>: Microsoft SQL Server, over SQLAlchemy and pyodbc.</li>
-<li><a href="database/elasticsearch/">Elasticsearch</a>: A document store for search and analytics.</li>
+<li><a href="database/sqlite/">SQLite</a>: A file-based relational provider. Extra: <code>sqlite</code>.</li>
+<li><a href="database/postgresql/">PostgreSQL</a>: A full-capability relational provider. Extra: <code>postgresql</code>, or <code>postgresql-psycopg2</code> for the psycopg2 driver.</li>
+<li><a href="database/mysql/">MySQL</a>: MySQL and MariaDB, over SQLAlchemy and PyMySQL. Extra: <code>mysql</code>.</li>
+<li><a href="database/mssql/">MSSQL</a>: Microsoft SQL Server, over SQLAlchemy and pyodbc. Extra: <code>mssql</code>.</li>
+<li><a href="database/elasticsearch/">Elasticsearch</a>: A document store for search and analytics. Extra: <code>elasticsearch</code>.</li>
 </ul>
 <p>Learn more:</p>
 <ul>
@@ -5807,9 +5808,9 @@ other systems.</p>
 </div>
 <p>Current Implementations:</p>
 <ul>
-<li><a href="broker/inline/">Inline</a>: In-memory broker for development and testing</li>
-<li><a href="broker/redis/">Redis Streams</a>: Durable message streaming with consumer groups</li>
-<li><a href="broker/redis-pubsub/">Redis PubSub</a>: Simple queuing with Redis Lists</li>
+<li><a href="broker/inline/">Inline</a>: In-memory broker for development and testing.</li>
+<li><a href="broker/redis/">Redis Streams</a>: Durable message streaming with consumer groups. Extra: <code>redis</code>.</li>
+<li><a href="broker/redis-pubsub/">Redis PubSub</a>: Queuing on Redis Lists, with <a href="../guarantees/#broker-exceptions">at-most-once delivery</a>. A crash loses every unprocessed message in the batch a consumer read. Extra: <code>redis</code>.</li>
 </ul>
 <p>Learn more:</p>
 <ul>
@@ -5823,8 +5824,8 @@ read it back. The application then reads the database less often, which
 improves its performance.</p>
 <p>Current Implementations:</p>
 <ul>
-<li>Memory - Default in-memory cache (no external dependencies)</li>
-<li><a href="cache/redis/">Redis</a>: Persistent distributed cache with TTL support</li>
+<li>Memory: Default in-memory cache, with no external dependencies.</li>
+<li><a href="cache/redis/">Redis</a>: Persistent distributed cache with TTL support. Extra: <code>redis</code>.</li>
 </ul>
 <h2 id="event-store">Event Store</h2>
 <p>The <a href="eventstore/">Event Store</a> port defines the interface for event
@@ -5835,9 +5836,9 @@ a complete audit trail and enabling features like
 event replay and temporal queries.</p>
 <p>Current Implementations:</p>
 <ul>
-<li>Memory - Default in-memory event store (no external dependencies)</li>
-<li><a href="eventstore/message-db/">Message DB</a>: PostgreSQL-based production event store</li>
-<li><a href="eventstore/sql/">SQL</a>: Production event store on a SQLite file or PostgreSQL, with no database extension</li>
+<li>Memory: Default in-memory event store, with no external dependencies.</li>
+<li><a href="eventstore/message-db/">Message DB</a>: An event store on PostgreSQL with the Message DB extension. Extra: <code>message-db</code>.</li>
+<li><a href="eventstore/sql/">SQL</a>: An event store on a SQLite file or PostgreSQL, with no database extension. Extra: <code>sqlite</code> or <code>postgresql</code>. Its design record, <a href="../../adr/0048-sql-event-store/">ADR-0048</a>, has the status Proposed.</li>
 </ul>
 <hr />
 <div class="admonition tip">

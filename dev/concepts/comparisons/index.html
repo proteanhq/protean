@@ -1077,6 +1077,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#related-reading" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Related reading
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -3410,6 +3421,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#related-reading" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Related reading
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -3461,8 +3483,8 @@ assignment, or at the end of an <code>atomic_change</code> block. A
 from it. A
 <a href="../../guides/change-state/database-models/">database model</a> changes that table
 when you need a different layout.</p>
-<p>Protean's PostgreSQL and SQLite adapters use
-<a href="../../reference/adapters/database/postgresql/">SQLAlchemy</a>. A FastAPI
+<p>Protean's relational database adapters use SQLAlchemy. See
+<a href="../../reference/adapters/">Adapters</a> for the list. A FastAPI
 application calls a Protean domain through the
 <a href="../../guides/fastapi/">FastAPI integration</a>.</p>
 <hr />
@@ -3520,9 +3542,10 @@ command handlers, events and event handlers. It also has a
 <a href="../../guides/change-state/snapshots/">snapshots</a> for event-sourced
 aggregates, and process managers for
 long-running processes.</p>
-<p>Protean stores events in
-<a href="../../reference/adapters/eventstore/">MessageDB, PostgreSQL or SQLite</a>.
-It publishes messages to a broker such as Redis. Each port has an in-memory adapter for tests and development.</p>
+<p>Protean stores events through its event store port and publishes messages
+through its broker port. Each port has an in-memory adapter for tests and
+development, and adapters for real services, listed in
+<a href="../../reference/adapters/">Adapters</a>.</p>
 <hr />
 <h2 id="marten">Marten</h2>
 <p>Marten is a
@@ -3545,13 +3568,20 @@ in three lifecycles:</p>
 <li><strong>Live</strong>: On demand, in memory.</li>
 </ul>
 <p>In Protean, you choose the storage through adapters. An event-sourced aggregate
-can keep its events in PostgreSQL, SQLite or MessageDB. A
+keeps its events in the configured event store. A
 <a href="../../guides/consume-state/projections/">projection</a> can be stored in a
-database such as PostgreSQL or Elasticsearch, or in a Redis cache. Protean runs
+database or in a cache. <a href="../../reference/adapters/">Adapters</a> lists the
+stores for each port. Protean runs
 projectors in the same process when <a href="../../reference/configuration/#event_processing">event
 processing</a> is set to
 <code>sync</code>. The <a href="../async-processing/">server</a> runs them when event
 processing is <code>async</code>.</p>
+<hr />
+<h2 id="related-reading">Related reading</h2>
+<ul>
+<li><a href="../../why-protean/">Why Protean?</a>: The four capabilities Protean is built around.</li>
+<li><a href="../../reference/applicability/">Applicability charter</a>: The systems Protean is built for, and the ones it is not.</li>
+</ul>
 
 
 

@@ -762,6 +762,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#related-reading" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Related reading
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1518,6 +1529,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#related-reading" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Related reading
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1643,7 +1665,9 @@ back on failure.</p>
 </table>
 <p>You write no <code>validate()</code> calls, and there is no window between method calls in
 which an object can be invalid. The aggregate refuses changes that violate its
-rules.</p>
+rules. The one exception is an <code>atomic_change</code> block: Protean suspends the
+invariant checks inside the block and runs them when the block exits. See
+<a href="../concepts/philosophy/always-valid/#batching-changes-with-atomic_change">Batching changes with <code>atomic_change</code></a>.</p>
 <p><a href="../concepts/philosophy/always-valid/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 21a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2zm1-8h8.5L11 16.5l1.42 1.42L18.34 12l-5.92-5.92L11 7.5l3.5 3.5H6z"/></svg></span> The Always-Valid Domain</a></p>
 <hr />
 <h2 id="3-progressive-architecture">3. Progressive architecture</h2>
@@ -1693,8 +1717,11 @@ application service instead. The
 read-optimized views, add projections and projectors for that aggregate alone.
 The other aggregates stay as they are.</p>
 <p><strong>Adopt event sourcing where it matters.</strong> For aggregates that need a full audit
-trail, temporal queries, or complex state reconstruction, switch to event
-sourcing without rewriting the rest of your system.</p>
+trail, temporal queries, or complex state reconstruction, make that aggregate
+event-sourced. An aggregate that already holds data needs a data migration to
+switch, as
+<a href="../concepts/architecture/architecture-decision/#migration-strategies">Migration strategies</a>
+describes.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Deposited</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
     <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -1733,37 +1760,18 @@ caches. In Protean, infrastructure is <strong>configuration</strong>.</p>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"message_db"</span>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${MESSAGE_DB_URL}"</span>
 </code></pre></div>
-<p>Your domain logic, tests, and business rules stay untouched. Protean connects
-your domain elements to the database, broker, and event store you configure.</p>
-<table>
-<thead>
-<tr>
-<th>Port</th>
-<th>Available adapters</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Database</td>
-<td>Memory, PostgreSQL, SQLite, MSSQL, Elasticsearch</td>
-</tr>
-<tr>
-<td>Broker</td>
-<td>Inline, Redis Streams, Redis PubSub</td>
-</tr>
-<tr>
-<td>Event Store</td>
-<td>Memory, MessageDB, SQL (SQLite or PostgreSQL)</td>
-</tr>
-<tr>
-<td>Cache</td>
-<td>Memory, Redis</td>
-</tr>
-</tbody>
-</table>
-<p>The payoff goes beyond convenience. Your domain model tests run in memory in
-milliseconds, your CI pipeline needs no Docker services for core logic tests, and
-moving one aggregate from PostgreSQL to Elasticsearch is a configuration change.</p>
+<p>Your domain code stays the same. Protean connects your domain elements to the
+database, broker, and event store you configure. Each of the four ports
+(database, broker, event store and cache) has an in-memory adapter and
+adapters for real services. <a href="../reference/adapters/">Adapters</a> lists
+them, with the package extra each one needs.</p>
+<p>Your domain model tests run in memory in milliseconds, and your CI pipeline
+needs no Docker services for core logic tests. Moving one aggregate from
+PostgreSQL to Elasticsearch changes the configuration and leaves the domain
+code as it is. The data has to be moved to the new store, and the consistency
+guarantees change with it: Elasticsearch, for example, has no transactions. The
+<a href="../reference/guarantees/">guarantees reference</a> states what each store
+promises.</p>
 <p><a href="../reference/adapters/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 21a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2zm1-8h8.5L11 16.5l1.42 1.42L18.34 12l-5.92-5.92L11 7.5l3.5 3.5H6z"/></svg></span> Adapters</a></p>
 <hr />
 <h2 id="built-to-last">Built to last</h2>
@@ -1782,6 +1790,13 @@ moving one aggregate from PostgreSQL to Elasticsearch is a configuration change.
   interoperability with other systems.</li>
 </ul>
 <p><a href="../community/quality/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 21a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2zm1-8h8.5L11 16.5l1.42 1.42L18.34 12l-5.92-5.92L11 7.5l3.5 3.5H6z"/></svg></span> Quality Report</a></p>
+<hr />
+<h2 id="related-reading">Related reading</h2>
+<ul>
+<li><a href="../reference/applicability/">Applicability charter</a>: The systems Protean is built for, and the ones it is not.</li>
+<li><a href="../concepts/comparisons/">Comparisons</a>: How Protean compares with FastAPI and SQLAlchemy, the <code>eventsourcing</code> library, Axon Framework and Marten.</li>
+<li><a href="../reference/guarantees/">Consistency and delivery guarantees</a>: What Protean promises for each store.</li>
+</ul>
 
 
 

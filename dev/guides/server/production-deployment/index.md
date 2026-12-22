@@ -33,7 +33,16 @@ WantedBy=multi-user.target
 
 ## Docker
 
-Expose port `8080` so the orchestrator can reach the built-in health server:
+The built-in health server listens on `127.0.0.1:8080` by default, so a probe from outside the container cannot reach it. Set `host = "0.0.0.0"` under `[server.health]` in `domain.toml` to bind it to every interface:
+
+```
+[server.health]
+host = "0.0.0.0"   # the default, 127.0.0.1, accepts probes from this host only
+```
+
+`POST /drainz` on the health server takes no authentication, so any client that reaches the port can drain the worker. Keep the port inside the cluster network. See [Draining](https://docs.proteanhq.com/dev/reference/server/hardening/#draining-post-drainz).
+
+Then expose port `8080` so the orchestrator can reach the health server:
 
 ```
 FROM python:3.12-slim
@@ -57,7 +66,14 @@ docker run --stop-timeout 30 my-app:latest
 
 ## Kubernetes
 
-The engine embeds a health server on port `8080` by default. Wire `livenessProbe` and `readinessProbe` to `/livez` and `/readyz`, and set `terminationGracePeriodSeconds` long enough for the shutdown sequence to complete:
+The engine embeds a health server on port `8080` by default. It binds `127.0.0.1`, where the kubelet's probes cannot reach it, so set `host = "0.0.0.0"` under `[server.health]` as in the [Docker](#docker) section:
+
+```
+[server.health]
+host = "0.0.0.0"   # the default, 127.0.0.1, accepts probes from this host only
+```
+
+Wire `livenessProbe` and `readinessProbe` to `/livez` and `/readyz`, and set `terminationGracePeriodSeconds` long enough for the shutdown sequence to complete:
 
 ```
 apiVersion: apps/v1
@@ -134,7 +150,7 @@ Point the probes at the same ports your API already exposes, no separate health 
 
 - Multiple server instances can run concurrently
 - Messages are distributed across consumers via Redis consumer groups
-- Each message is processed by exactly one consumer
+- Each message goes to one consumer in the group at a time. When a worker stops before it acknowledges a message, the message stays pending. A worker that starts later claims it once it has stayed pending for `server.reclaim_idle_seconds`, and delivers it again, so a handler can see a message twice. Claiming happens only at startup: a message still under the threshold when a worker starts waits for the next start.
 
 **EventStoreSubscription** is single-writer:
 

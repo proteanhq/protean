@@ -228,7 +228,7 @@ Four layers of validation work together:
 | Aggregate invariants    | Business rules, cross-field consistency       | Aggregates            |
 | Handler guards          | Authorization, context, cross-aggregate rules | Handlers and services |
 
-You write no `validate()` calls, and there is no window between method calls in which an object can be invalid. The aggregate refuses changes that violate its rules.
+You write no `validate()` calls, and there is no window between method calls in which an object can be invalid. The aggregate refuses changes that violate its rules. The one exception is an `atomic_change` block: Protean suspends the invariant checks inside the block and runs them when the block exits. See [Batching changes with `atomic_change`](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#batching-changes-with-atomic_change).
 
 [The Always-Valid Domain](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/index.md)
 
@@ -278,7 +278,7 @@ class PostService(ApplicationService, part_of=Post):
 
 **Add projections when reads need their own model.** When one aggregate needs read-optimized views, add projections and projectors for that aggregate alone. The other aggregates stay as they are.
 
-**Adopt event sourcing where it matters.** For aggregates that need a full audit trail, temporal queries, or complex state reconstruction, switch to event sourcing without rewriting the rest of your system.
+**Adopt event sourcing where it matters.** For aggregates that need a full audit trail, temporal queries, or complex state reconstruction, make that aggregate event-sourced. An aggregate that already holds data needs a data migration to switch, as [Migration strategies](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/#migration-strategies) describes.
 
 ```
 # fragment
@@ -328,16 +328,9 @@ provider = "message_db"
 database_uri = "${MESSAGE_DB_URL}"
 ```
 
-Your domain logic, tests, and business rules stay untouched. Protean connects your domain elements to the database, broker, and event store you configure.
+Your domain code stays the same. Protean connects your domain elements to the database, broker, and event store you configure. Each of the four ports (database, broker, event store and cache) has an in-memory adapter and adapters for real services. [Adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md) lists them, with the package extra each one needs.
 
-| Port        | Available adapters                               |
-| ----------- | ------------------------------------------------ |
-| Database    | Memory, PostgreSQL, SQLite, MSSQL, Elasticsearch |
-| Broker      | Inline, Redis Streams, Redis PubSub              |
-| Event Store | Memory, MessageDB, SQL (SQLite or PostgreSQL)    |
-| Cache       | Memory, Redis                                    |
-
-The payoff goes beyond convenience. Your domain model tests run in memory in milliseconds, your CI pipeline needs no Docker services for core logic tests, and moving one aggregate from PostgreSQL to Elasticsearch is a configuration change.
+Your domain model tests run in memory in milliseconds, and your CI pipeline needs no Docker services for core logic tests. Moving one aggregate from PostgreSQL to Elasticsearch changes the configuration and leaves the domain code as it is. The data has to be moved to the new store, and the consistency guarantees change with it: Elasticsearch, for example, has no transactions. The [guarantees reference](https://docs.proteanhq.com/dev/reference/guarantees/index.md) states what each store promises.
 
 [Adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md)
 
@@ -353,6 +346,14 @@ The engineering behind these capabilities:
 - [CloudEvents v1.0](https://cloudevents.io/) compliant event serialization, for interoperability with other systems.
 
 [Quality Report](https://docs.proteanhq.com/dev/community/quality/index.md)
+
+______________________________________________________________________
+
+## Related reading
+
+- [Applicability charter](https://docs.proteanhq.com/dev/reference/applicability/index.md): The systems Protean is built for, and the ones it is not.
+- [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md): How Protean compares with FastAPI and SQLAlchemy, the `eventsourcing` library, Axon Framework and Marten.
+- [Consistency and delivery guarantees](https://docs.proteanhq.com/dev/reference/guarantees/index.md): What Protean promises for each store.
 
 # How Do I...?
 
@@ -39428,7 +39429,16 @@ WantedBy=multi-user.target
 
 ## Docker
 
-Expose port `8080` so the orchestrator can reach the built-in health server:
+The built-in health server listens on `127.0.0.1:8080` by default, so a probe from outside the container cannot reach it. Set `host = "0.0.0.0"` under `[server.health]` in `domain.toml` to bind it to every interface:
+
+```
+[server.health]
+host = "0.0.0.0"   # the default, 127.0.0.1, accepts probes from this host only
+```
+
+`POST /drainz` on the health server takes no authentication, so any client that reaches the port can drain the worker. Keep the port inside the cluster network. See [Draining](https://docs.proteanhq.com/dev/reference/server/hardening/#draining-post-drainz).
+
+Then expose port `8080` so the orchestrator can reach the health server:
 
 ```
 FROM python:3.12-slim
@@ -39452,7 +39462,14 @@ docker run --stop-timeout 30 my-app:latest
 
 ## Kubernetes
 
-The engine embeds a health server on port `8080` by default. Wire `livenessProbe` and `readinessProbe` to `/livez` and `/readyz`, and set `terminationGracePeriodSeconds` long enough for the shutdown sequence to complete:
+The engine embeds a health server on port `8080` by default. It binds `127.0.0.1`, where the kubelet's probes cannot reach it, so set `host = "0.0.0.0"` under `[server.health]` as in the [Docker](#docker) section:
+
+```
+[server.health]
+host = "0.0.0.0"   # the default, 127.0.0.1, accepts probes from this host only
+```
+
+Wire `livenessProbe` and `readinessProbe` to `/livez` and `/readyz`, and set `terminationGracePeriodSeconds` long enough for the shutdown sequence to complete:
 
 ```
 apiVersion: apps/v1
@@ -39529,7 +39546,7 @@ Point the probes at the same ports your API already exposes, no separate health 
 
 - Multiple server instances can run concurrently
 - Messages are distributed across consumers via Redis consumer groups
-- Each message is processed by exactly one consumer
+- Each message goes to one consumer in the group at a time. When a worker stops before it acknowledges a message, the message stays pending. A worker that starts later claims it once it has stayed pending for `server.reclaim_idle_seconds`, and delivers it again, so a handler can see a message twice. Claiming happens only at startup: a message still under the threshold when a worker starts waits for the next start.
 
 **EventStoreSubscription** is single-writer:
 
@@ -44147,7 +44164,7 @@ In Protean, you declare aggregates, value objects, commands, events and handlers
 
 A Protean aggregate is a domain class. The database adapter derives a table from it. A [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) changes that table when you need a different layout.
 
-Protean's PostgreSQL and SQLite adapters use [SQLAlchemy](https://docs.proteanhq.com/dev/reference/adapters/database/postgresql/index.md). A FastAPI application calls a Protean domain through the [FastAPI integration](https://docs.proteanhq.com/dev/guides/fastapi/index.md).
+Protean's relational database adapters use SQLAlchemy. See [Adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md) for the list. A FastAPI application calls a Protean domain through the [FastAPI integration](https://docs.proteanhq.com/dev/guides/fastapi/index.md).
 
 ______________________________________________________________________
 
@@ -44169,7 +44186,7 @@ The Axon Framework 4 reference documents [aggregates](https://docs.axoniq.io/axo
 
 Protean has the same building blocks in Python. It has aggregates, commands, command handlers, events and event handlers. It also has a [unit of work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md), [snapshots](https://docs.proteanhq.com/dev/guides/change-state/snapshots/index.md) for event-sourced aggregates, and process managers for long-running processes.
 
-Protean stores events in [MessageDB, PostgreSQL or SQLite](https://docs.proteanhq.com/dev/reference/adapters/eventstore/index.md). It publishes messages to a broker such as Redis. Each port has an in-memory adapter for tests and development.
+Protean stores events through its event store port and publishes messages through its broker port. Each port has an in-memory adapter for tests and development, and adapters for real services, listed in [Adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md).
 
 ______________________________________________________________________
 
@@ -44183,7 +44200,14 @@ Marten runs [projections](https://martendb.io/events/projections/#projection-lif
 - **Async**: In a background process. The [async daemon](https://martendb.io/events/projections/async-daemon) runs these projections.
 - **Live**: On demand, in memory.
 
-In Protean, you choose the storage through adapters. An event-sourced aggregate can keep its events in PostgreSQL, SQLite or MessageDB. A [projection](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md) can be stored in a database such as PostgreSQL or Elasticsearch, or in a Redis cache. Protean runs projectors in the same process when [event processing](https://docs.proteanhq.com/dev/reference/configuration/#event_processing) is set to `sync`. The [server](https://docs.proteanhq.com/dev/concepts/async-processing/index.md) runs them when event processing is `async`.
+In Protean, you choose the storage through adapters. An event-sourced aggregate keeps its events in the configured event store. A [projection](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md) can be stored in a database or in a cache. [Adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md) lists the stores for each port. Protean runs projectors in the same process when [event processing](https://docs.proteanhq.com/dev/reference/configuration/#event_processing) is set to `sync`. The [server](https://docs.proteanhq.com/dev/concepts/async-processing/index.md) runs them when event processing is `async`.
+
+______________________________________________________________________
+
+## Related reading
+
+- [Why Protean?](https://docs.proteanhq.com/dev/why-protean/index.md): The four capabilities Protean is built around.
+- [Applicability charter](https://docs.proteanhq.com/dev/reference/applicability/index.md): The systems Protean is built for, and the ones it is not.
 
 # Architecture Patterns
 
@@ -50901,7 +50925,7 @@ Your codebase should read like the business it serves, not just at the class lev
 
 Protean's domain elements (aggregates, entities, value objects, commands, events) map directly to DDD tactical patterns, so business requirements translate naturally into code.
 
-Python's readability is a deliberate advantage here. Domain experts and developers can look at the same aggregate class and have a shared conversation about what the system does. There is no ORM inheritance to decipher, no framework-specific base classes to learn. A `Post` aggregate with a `publish()` method reads exactly like what it is.
+Python's readability is a deliberate advantage here. Domain experts and developers can look at the same aggregate class and have a shared conversation about what the system does. Each element subclasses a Protean base class, such as `Aggregate`, and its methods are plain Python. A `Post` aggregate with a `publish()` method reads exactly like what it is.
 
 ### In Folder Structure
 
@@ -50925,14 +50949,9 @@ The loop is short: write an aggregate, test it against a business scenario, adju
 
 Developers often put technology concerns into business logic without meaning to. Before long, your domain code is coupled to a specific database, your business rules are tangled with API serialization, and changing any technology means rewriting core logic.
 
-Protean enforces a clean separation through the **Ports and Adapters** (Hexagonal) architecture. Your domain model knows nothing about databases, message brokers, or caches. Infrastructure is defined through configuration, not code changes:
+Protean enforces a clean separation through the **Ports and Adapters** (Hexagonal) architecture. Your domain model knows nothing about databases, message brokers, or caches. You choose the infrastructure in configuration. Protean defines four ports: the database, the broker, the event store and the cache. Each port has an in-memory adapter and adapters for real services, listed in [Adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md).
 
-- **Databases**: PostgreSQL, Elasticsearch, or in-memory
-- **Brokers**: Redis Streams, Redis Pub/Sub, or inline (synchronous)
-- **Event Stores**: MessageDB or in-memory
-- **Caches**: Redis or in-memory
-
-Switching from an in-memory store to PostgreSQL is a configuration change. Your domain logic, tests, and business rules remain untouched. Protean initializes and injects infrastructure elements at runtime. Your core logic therefore stays the same across local development, CI/CD, and production.
+Switching from an in-memory store to PostgreSQL is a configuration change, and your domain code stays the same. The consistency guarantees change with the store, as the [guarantees reference](https://docs.proteanhq.com/dev/reference/guarantees/index.md) states for each one. Protean initializes and injects infrastructure elements at runtime. Your core logic therefore stays the same across local development, CI/CD, and production.
 
 ## Pragmatism over Purity
 
@@ -50954,7 +50973,7 @@ Protean is designed for **progressive evolution**:
 
 As your understanding deepens, you can decompose a monolithic domain into finer-grained **bounded contexts**, extract subdomains, and evolve your architecture without rewriting from scratch. Because you can test the whole domain model in Protean, your tests can catch regressions while you do this refactoring.
 
-Technology decisions follow the same principle: **defer until the last responsible moment.** Start with in-memory adapters, prove your domain model works, then choose your production stack. Even after choosing, Protean's configuration-based approach makes switching costs extremely low.
+Technology decisions follow the same principle: **defer until the last responsible moment.** Start with in-memory adapters, prove your domain model works, then choose your production stack. After you choose, switching a store changes configuration and no domain code. The consistency guarantees change with the store. Turning event sourcing on or off for an aggregate that already holds data needs a data migration, as [Migration strategies](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/#migration-strategies) describes.
 
 ## Communicate Through Events
 
@@ -50987,7 +51006,7 @@ ______________________________________________________________________
 
 Protean is opinionated. Protean guides you toward the DDD patterns it is built around and does not try to support every possible feature. The Protean maintainers use the same test to decide what belongs in the framework itself:
 
-- **Domain concerns belong in the framework; infrastructure concerns belong in adapters.** Schema migrations, document-style persistence, and storage-specific optimizations are adapter responsibilities. Protean defines the port contracts, and each adapter owns its own infrastructure.
+- **Domain concerns belong in the framework; infrastructure concerns belong in adapters.** Document-style persistence and storage-specific optimizations are adapter responsibilities. Protean defines the port contracts, and each adapter owns its own infrastructure. Schema migrations follow the same split: on an adapter that declares the `SCHEMA_MIGRATIONS` capability, `protean db init` creates the migrations folder, `protean db migrate` generates a migration from the model, and `protean db upgrade` applies it. See [`protean db`](https://docs.proteanhq.com/dev/reference/cli/data/database/index.md).
 - **DDD purity over convenience**: Aggregates have a single surrogate identity rather than composite keys. Validation belongs in the domain layer as invariants rather than in the database. Hard deletion is an infrastructure escape hatch, and the domain layer has no hard-delete operation.
 - **No abstractions over technology-specific concerns**: Protean wraps no technology in a generic layer of its own. When a feature makes sense only for some adapters, those adapters implement the feature with their technology's own tools and declare it as a capability. Protean uses the feature only with adapters that declare it.
 - **Coherence over feature breadth**: Fixing inconsistencies, unifying patterns, and improving type safety come before adding new capabilities. A smaller, coherent framework serves you better than a large, sprawling one.
@@ -74218,7 +74237,7 @@ An "aggregate" below means one object and the data it owns, treated as a single 
 
 **A system you deploy and run yourself** that may later split into services. Protean fits a single application that you can grow and later divide. Its promises are stated for stores you run, and they do not cover a managed global service.
 
-Protean ships database adapters for PostgreSQL, SQLite, MySQL and MariaDB, Microsoft SQL Server, and Elasticsearch. Redis backs the broker and cache, and MessageDB backs the event store. There are in-memory versions of all of them for development and tests. See [Adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md) for the details.
+Protean has adapters for four ports: the database, the broker, the event store and the cache. Each port has an in-memory adapter for development and tests. [Adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md) lists the adapters for each port and the package extra each one needs.
 
 ______________________________________________________________________
 
@@ -74226,17 +74245,17 @@ ______________________________________________________________________
 
 If your system is one of these, reach for a different tool. The sooner you see the mismatch, the cheaper it is to act on.
 
-| Shape of system                                                                                                  | Why it is a poor fit                                                                                                                                                                                                                                                                         | Consider instead                                                                                         |
-| ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| **Simple create/read/update/delete apps with little logic**                                                      | The parts that protect complex rules are pure overhead when there are no complex rules to protect.                                                                                                                                                                                           | A standard web framework or a plain database toolkit.                                                    |
-| **Systems whose main challenge is speed or data volume** (ad bidding, high-frequency trading, packet processing) | Protean checks every change and processes work one object at a time on the Python runtime. That favours correctness over the lowest possible latency.                                                                                                                                        | A purpose-built low-latency service, often written in another language.                                  |
-| **Analytics, reporting, or data-processing pipelines**                                                           | Protean handles transactions one business action at a time. It is not an engine for computing over huge datasets in batches or streams.                                                                                                                                                      | A stream processor or a data warehouse.                                                                  |
-| **Systems modeled around database tables first**                                                                 | In Protean the rules live in the code, and each object has one simple identity. Uniqueness is the exception: you can declare unique fields and unique or partial indexes, and the database enforces them. If the table schema is your real model, you will be working against the framework. | A database toolkit or ORM with a schema-and-migrations workflow.                                         |
-| **Adding Protean on top of an existing app** by wrapping its current database models                             | Protean manages persistence for the objects it owns, through its own layer. It does not adopt or wrap the models an existing app already has.                                                                                                                                                | Introduce Protean for a new, separate part of the system instead of retrofitting it onto current models. |
-| **Real-time collaborative editing** where concurrent edits are merged automatically                              | When two changes collide, Protean detects the conflict and rejects one. It does not merge them.                                                                                                                                                                                              | A library built for automatic conflict resolution.                                                       |
-| **Active-active across regions with strong consistency everywhere**                                              | Its promises are stated for a single deployment against stores you run, not for one global, always-consistent system.                                                                                                                                                                        | A globally distributed database with its own consistency model.                                          |
-| **Anything that is not a Python backend**: other languages, or the frontend and UI                               | Protean is a backend Python framework. It can expose your system over HTTP through [FastAPI](https://docs.proteanhq.com/dev/guides/fastapi/index.md), but it is not a user-interface toolkit or a multi-language runtime.                                                                    | The native framework for that language or layer.                                                         |
-| **One-off scripts and short-lived jobs**                                                                         | The upfront structure pays off across a long-lived system, and is pure cost for something you run once.                                                                                                                                                                                      | A plain script. Reach for Protean when the system has to last.                                           |
+| Shape of system                                                                                                  | Why it is a poor fit                                                                                                                                                                                                                                                                                                                                                                                                                                           | Consider instead                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Simple create/read/update/delete apps with little logic**                                                      | The parts that protect complex rules are pure overhead when there are no complex rules to protect.                                                                                                                                                                                                                                                                                                                                                             | A standard web framework or a plain database toolkit.                                                    |
+| **Systems whose main challenge is speed or data volume** (ad bidding, high-frequency trading, packet processing) | Protean checks every change and processes work one object at a time on the Python runtime. That favours correctness over the lowest possible latency.                                                                                                                                                                                                                                                                                                          | A purpose-built low-latency service, often written in another language.                                  |
+| **Analytics, reporting, or data-processing pipelines**                                                           | Protean handles transactions one business action at a time. It is not an engine for computing over huge datasets in batches or streams.                                                                                                                                                                                                                                                                                                                        | A stream processor or a data warehouse.                                                                  |
+| **Systems whose database schema is designed first** and then mapped onto objects                                 | Protean derives the tables from the model and [generates the migrations](https://docs.proteanhq.com/dev/reference/cli/data/database/#protean-db-migrate) from it. The rules live in the code, and each object has one simple identity. Uniqueness is the exception: you can declare unique fields and unique or partial indexes, and the database enforces them. If a schema you design by hand is your real model, you will be working against the framework. | A database toolkit or ORM that maps objects onto an existing schema.                                     |
+| **Adding Protean on top of an existing app** by wrapping its current database models                             | Protean manages persistence for the objects it owns, through its own layer. It does not adopt or wrap the models an existing app already has.                                                                                                                                                                                                                                                                                                                  | Introduce Protean for a new, separate part of the system instead of retrofitting it onto current models. |
+| **Real-time collaborative editing** where concurrent edits are merged automatically                              | When two changes collide, Protean detects the conflict and rejects one. It does not merge them.                                                                                                                                                                                                                                                                                                                                                                | A library built for automatic conflict resolution.                                                       |
+| **Active-active across regions with strong consistency everywhere**                                              | Its promises are stated for a single deployment against stores you run, not for one global, always-consistent system.                                                                                                                                                                                                                                                                                                                                          | A globally distributed database with its own consistency model.                                          |
+| **Anything that is not a Python backend**: other languages, or the frontend and UI                               | Protean is a backend Python framework. It can expose your system over HTTP through [FastAPI](https://docs.proteanhq.com/dev/guides/fastapi/index.md), but it is not a user-interface toolkit or a multi-language runtime.                                                                                                                                                                                                                                      | The native framework for that language or layer.                                                         |
+| **One-off scripts and short-lived jobs**                                                                         | The upfront structure pays off across a long-lived system, and is pure cost for something you run once.                                                                                                                                                                                                                                                                                                                                                        | A plain script. Reach for Protean when the system has to last.                                           |
 
 ______________________________________________________________________
 
@@ -74244,8 +74263,8 @@ ______________________________________________________________________
 
 When you pick the wrong framework, the cost is not the first week. It is the years afterwards spent unable to move off it. So here is what Protean does and does not take over.
 
-- **Your model is plain Python that you own**: There are no framework base classes to inherit and no generated code you cannot read. A newcomer can read a class and understand what it does.
-- **Infrastructure is configuration**: You choose the database, broker, or cache with a setting. When you swap one for another, or swap in-memory for a real one, your business logic does not change.
+- **Your model is plain Python that you own**: Each element subclasses a Protean base class, such as `Aggregate`, and its methods are plain Python. Protean generates no code you cannot read. A newcomer can read a class and understand what it does.
+- **Infrastructure is configuration**: You choose the database, broker, or cache with a setting. When you swap one for another, or swap in-memory for a real one, your domain code does not change. The consistency guarantees change with the store: Elasticsearch, for example, has no transactions. See the [guarantees](https://docs.proteanhq.com/dev/reference/guarantees/index.md) for each store.
 - **There are escape hatches**: When the defaults do not fit, you can supply your own database models, write raw queries, or use a specific database's features directly.
 - **You can test the whole model in memory**, with no services running, which keeps the feedback loop fast. See [Test your application](https://docs.proteanhq.com/dev/guides/testing/index.md).
 - **Leaving is bounded**: If you build on Protean and later move off, you keep the business logic as plain Python. What you would replace is the wiring around it: persistence, and the event and handler plumbing.
@@ -74271,6 +74290,18 @@ For the exact promises on ordering, delivery, consistency, and isolation per sto
 
 ______________________________________________________________________
 
+## Running in production
+
+- [Production deployment](https://docs.proteanhq.com/dev/guides/server/production-deployment/index.md): Run the server under systemd, Docker or Kubernetes, and scale it.
+- [Health checks](https://docs.proteanhq.com/dev/reference/server/hardening/#health-checks): The probe endpoints and the `[server.health]` settings.
+- [OpenTelemetry](https://docs.proteanhq.com/dev/guides/server/opentelemetry/index.md): Export traces and metrics.
+- [Monitoring](https://docs.proteanhq.com/dev/guides/server/monitoring/index.md): Watch message processing in the Observatory dashboard.
+- [Dead-letter queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md): Inspect, replay and purge failed messages.
+- [Server hardening reference](https://docs.proteanhq.com/dev/reference/server/hardening/index.md): Every hardening option and its default.
+- [`protean db`](https://docs.proteanhq.com/dev/reference/cli/data/database/index.md): Create the schema and generate, apply and revert migrations.
+
+______________________________________________________________________
+
 ## Before you commit
 
 Work through these:
@@ -74280,6 +74311,7 @@ Work through these:
 - **Do the shipped [adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md) cover your datastore?** If your store is not on the list and no one is available to write an adapter for it, that is a real cost.
 - **Do the [guarantees](https://docs.proteanhq.com/dev/reference/guarantees/index.md) cover what your system relies on?** If you need something they place out of scope, plan for it or pick another tool.
 - **Is your team ready to learn the modeling approach?** Protean is built around Domain-Driven Design. Those are standard, widely documented patterns, so the skills transfer, but expect a learning curve if they are new to your team.
+- **Do you call the event store or a broker directly?** `domain.event_store.append(...)` and `domain.brokers["default"].publish(...)` are [Provisional](https://docs.proteanhq.com/dev/reference/stable-surface/#what-is-provisional): a minor release can change them with a changelog notice and no deprecation period.
 - **Is a pre-1.0 framework acceptable for your commitment?** Protean's public surface changes only under a written [versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/index.md). Before 1.0, that policy lets a minor release change a Stable API without a deprecation period, and a few promises are still marked interim. Weigh that against how long-lived your system needs to be.
 
 For the thinking behind these boundaries, see the [philosophy](https://docs.proteanhq.com/dev/concepts/philosophy/index.md), which applies the same test to Protean itself.
@@ -74289,6 +74321,8 @@ ______________________________________________________________________
 ## Related reading
 
 - [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md): Build and run a real slice in a few minutes.
+- [Why Protean?](https://docs.proteanhq.com/dev/why-protean/index.md): The four capabilities Protean is built around.
+- [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md): How Protean compares with FastAPI and SQLAlchemy, the `eventsourcing` library, Axon Framework and Marten.
 - [Consistency & delivery guarantees](https://docs.proteanhq.com/dev/reference/guarantees/index.md): The exact promises per store.
 - [Versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/index.md): What a version number promises, so you can plan upgrades.
 - [Stable surface](https://docs.proteanhq.com/dev/reference/stable-surface/index.md): Which parts of Protean the compatibility contract covers.
@@ -76961,7 +76995,7 @@ ______________________________________________________________________
 
 # Adapters
 
-Protean provides adapters for four infrastructure ports. Each port ships with an in-memory adapter that is active by default.
+Protean provides adapters for four infrastructure ports. Each port ships with an in-memory adapter that is active by default. Every other adapter needs a package extra, installed with `pip install "protean[<extra>]"`.
 
 For an understanding of the ports and adapters architecture and how it fits into Protean's design, see [Ports & Adapters](https://docs.proteanhq.com/dev/concepts/ports-and-adapters/index.md).
 
@@ -76974,11 +77008,11 @@ Each provider declares its [capabilities](https://docs.proteanhq.com/dev/referen
 Current implementations:
 
 - [Memory](https://docs.proteanhq.com/dev/reference/adapters/database/memory/index.md): The default in-memory provider, with no external dependencies.
-- [SQLite](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/index.md): A file-based relational provider.
-- [PostgreSQL](https://docs.proteanhq.com/dev/reference/adapters/database/postgresql/index.md): A full-capability relational provider.
-- [MySQL](https://docs.proteanhq.com/dev/reference/adapters/database/mysql/index.md): MySQL and MariaDB, over SQLAlchemy and PyMySQL.
-- [MSSQL](https://docs.proteanhq.com/dev/reference/adapters/database/mssql/index.md): Microsoft SQL Server, over SQLAlchemy and pyodbc.
-- [Elasticsearch](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/index.md): A document store for search and analytics.
+- [SQLite](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/index.md): A file-based relational provider. Extra: `sqlite`.
+- [PostgreSQL](https://docs.proteanhq.com/dev/reference/adapters/database/postgresql/index.md): A full-capability relational provider. Extra: `postgresql`, or `postgresql-psycopg2` for the psycopg2 driver.
+- [MySQL](https://docs.proteanhq.com/dev/reference/adapters/database/mysql/index.md): MySQL and MariaDB, over SQLAlchemy and PyMySQL. Extra: `mysql`.
+- [MSSQL](https://docs.proteanhq.com/dev/reference/adapters/database/mssql/index.md): Microsoft SQL Server, over SQLAlchemy and pyodbc. Extra: `mssql`.
+- [Elasticsearch](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/index.md): A document store for search and analytics. Extra: `elasticsearch`.
 
 Learn more:
 
@@ -76995,9 +77029,9 @@ Protean internally uses an Event Store that acts both as an event storage mechan
 
 Current Implementations:
 
-- [Inline](https://docs.proteanhq.com/dev/reference/adapters/broker/inline/index.md): In-memory broker for development and testing
-- [Redis Streams](https://docs.proteanhq.com/dev/reference/adapters/broker/redis/index.md): Durable message streaming with consumer groups
-- [Redis PubSub](https://docs.proteanhq.com/dev/reference/adapters/broker/redis-pubsub/index.md): Simple queuing with Redis Lists
+- [Inline](https://docs.proteanhq.com/dev/reference/adapters/broker/inline/index.md): In-memory broker for development and testing.
+- [Redis Streams](https://docs.proteanhq.com/dev/reference/adapters/broker/redis/index.md): Durable message streaming with consumer groups. Extra: `redis`.
+- [Redis PubSub](https://docs.proteanhq.com/dev/reference/adapters/broker/redis-pubsub/index.md): Queuing on Redis Lists, with [at-most-once delivery](https://docs.proteanhq.com/dev/reference/guarantees/#broker-exceptions). A crash loses every unprocessed message in the batch a consumer read. Extra: `redis`.
 
 Learn more:
 
@@ -77010,8 +77044,8 @@ The [Cache port](https://docs.proteanhq.com/dev/reference/adapters/cache/index.m
 
 Current Implementations:
 
-- Memory - Default in-memory cache (no external dependencies)
-- [Redis](https://docs.proteanhq.com/dev/reference/adapters/cache/redis/index.md): Persistent distributed cache with TTL support
+- Memory: Default in-memory cache, with no external dependencies.
+- [Redis](https://docs.proteanhq.com/dev/reference/adapters/cache/redis/index.md): Persistent distributed cache with TTL support. Extra: `redis`.
 
 ## Event Store
 
@@ -77019,9 +77053,9 @@ The [Event Store](https://docs.proteanhq.com/dev/reference/adapters/eventstore/i
 
 Current Implementations:
 
-- Memory - Default in-memory event store (no external dependencies)
-- [Message DB](https://docs.proteanhq.com/dev/reference/adapters/eventstore/message-db/index.md): PostgreSQL-based production event store
-- [SQL](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/index.md): Production event store on a SQLite file or PostgreSQL, with no database extension
+- Memory: Default in-memory event store, with no external dependencies.
+- [Message DB](https://docs.proteanhq.com/dev/reference/adapters/eventstore/message-db/index.md): An event store on PostgreSQL with the Message DB extension. Extra: `message-db`.
+- [SQL](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/index.md): An event store on a SQLite file or PostgreSQL, with no database extension. Extra: `sqlite` or `postgresql`. Its design record, [ADR-0048](https://docs.proteanhq.com/dev/adr/0048-sql-event-store/index.md), has the status Proposed.
 
 ______________________________________________________________________
 
@@ -77637,8 +77671,12 @@ This broker uses Redis Lists as queues where:
 
 - **Publishers** append messages to Redis lists using `rpush`
 - **Subscribers** read messages from lists using `lindex` with position tracking
-- **Messages are persisted** in Redis lists until Redis is flushed
+- **Messages stay** in Redis lists until Redis is flushed
 - **Consumer groups** track their position in each list independently
+
+At-most-once delivery
+
+A consumer group moves its position past a whole batch (up to `messages_per_tick` messages) before it handles any message in the batch. A crash in that window loses every message in the batch that was not handled yet. Concurrent consumers in one group can also handle one message twice and skip another. See [Broker known exceptions](https://docs.proteanhq.com/dev/reference/guarantees/#broker-exceptions).
 
 ## Installation
 
@@ -77883,15 +77921,15 @@ Not suitable for:
 
 ## Comparison with Other Brokers
 
-| Feature            | Redis PubSub   | Redis Streams   | Inline      |
-| ------------------ | -------------- | --------------- | ----------- |
-| Persistence        | Redis Lists    | Yes (durable)   | No          |
-| Delivery Guarantee | None           | At-least-once   | Best-effort |
-| Consumer Groups    | Basic          | Advanced        | Yes         |
-| Message Ordering   | No             | Yes             | No          |
-| Acknowledgments    | No             | Yes             | Yes         |
-| Performance        | High           | High            | Very High   |
-| Use Case           | Simple Queuing | Event Streaming | Development |
+| Feature            | Redis PubSub   | Redis Streams   | Inline        |
+| ------------------ | -------------- | --------------- | ------------- |
+| Persistence        | Redis Lists    | Yes (durable)   | No            |
+| Delivery Guarantee | At-most-once   | At-least-once   | At-least-once |
+| Consumer Groups    | Basic          | Advanced        | Yes           |
+| Message Ordering   | No             | Yes             | No            |
+| Acknowledgments    | No             | Yes             | Yes           |
+| Performance        | High           | High            | Very High     |
+| Use Case           | Simple Queuing | Event Streaming | Development   |
 
 ## Related pages
 

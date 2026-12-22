@@ -12,7 +12,7 @@ In Protean, you declare aggregates, value objects, commands, events and handlers
 
 A Protean aggregate is a domain class. The database adapter derives a table from it. A [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) changes that table when you need a different layout.
 
-Protean's PostgreSQL and SQLite adapters use [SQLAlchemy](https://docs.proteanhq.com/dev/reference/adapters/database/postgresql/index.md). A FastAPI application calls a Protean domain through the [FastAPI integration](https://docs.proteanhq.com/dev/guides/fastapi/index.md).
+Protean's relational database adapters use SQLAlchemy. See [Adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md) for the list. A FastAPI application calls a Protean domain through the [FastAPI integration](https://docs.proteanhq.com/dev/guides/fastapi/index.md).
 
 ______________________________________________________________________
 
@@ -34,7 +34,7 @@ The Axon Framework 4 reference documents [aggregates](https://docs.axoniq.io/axo
 
 Protean has the same building blocks in Python. It has aggregates, commands, command handlers, events and event handlers. It also has a [unit of work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/index.md), [snapshots](https://docs.proteanhq.com/dev/guides/change-state/snapshots/index.md) for event-sourced aggregates, and process managers for long-running processes.
 
-Protean stores events in [MessageDB, PostgreSQL or SQLite](https://docs.proteanhq.com/dev/reference/adapters/eventstore/index.md). It publishes messages to a broker such as Redis. Each port has an in-memory adapter for tests and development.
+Protean stores events through its event store port and publishes messages through its broker port. Each port has an in-memory adapter for tests and development, and adapters for real services, listed in [Adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md).
 
 ______________________________________________________________________
 
@@ -48,4 +48,11 @@ Marten runs [projections](https://martendb.io/events/projections/#projection-lif
 - **Async**: In a background process. The [async daemon](https://martendb.io/events/projections/async-daemon) runs these projections.
 - **Live**: On demand, in memory.
 
-In Protean, you choose the storage through adapters. An event-sourced aggregate can keep its events in PostgreSQL, SQLite or MessageDB. A [projection](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md) can be stored in a database such as PostgreSQL or Elasticsearch, or in a Redis cache. Protean runs projectors in the same process when [event processing](https://docs.proteanhq.com/dev/reference/configuration/#event_processing) is set to `sync`. The [server](https://docs.proteanhq.com/dev/concepts/async-processing/index.md) runs them when event processing is `async`.
+In Protean, you choose the storage through adapters. An event-sourced aggregate keeps its events in the configured event store. A [projection](https://docs.proteanhq.com/dev/guides/consume-state/projections/index.md) can be stored in a database or in a cache. [Adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md) lists the stores for each port. Protean runs projectors in the same process when [event processing](https://docs.proteanhq.com/dev/reference/configuration/#event_processing) is set to `sync`. The [server](https://docs.proteanhq.com/dev/concepts/async-processing/index.md) runs them when event processing is `async`.
+
+______________________________________________________________________
+
+## Related reading
+
+- [Why Protean?](https://docs.proteanhq.com/dev/why-protean/index.md): The four capabilities Protean is built around.
+- [Applicability charter](https://docs.proteanhq.com/dev/reference/applicability/index.md): The systems Protean is built for, and the ones it is not.

@@ -1010,6 +1010,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#running-in-production" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running in production
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#before-you-commit" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5831,6 +5842,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#running-in-production" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running in production
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#before-you-commit" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5936,10 +5958,10 @@ model is ordinary, typed Python.</p>
 Protean fits a single application that you can grow and later divide. Its
 promises are stated for stores you run, and they do not cover a managed
 global service.</p>
-<p>Protean ships database adapters for PostgreSQL, SQLite, MySQL and MariaDB,
-Microsoft SQL Server, and Elasticsearch. Redis backs the broker and cache, and
-MessageDB backs the event store. There are in-memory versions of all of them
-for development and tests. See <a href="../adapters/">Adapters</a> for the details.</p>
+<p>Protean has adapters for four ports: the database, the broker, the event store
+and the cache. Each port has an in-memory adapter for development and tests.
+<a href="../adapters/">Adapters</a> lists the adapters for each port and the package
+extra each one needs.</p>
 <hr />
 <h2 id="what-protean-is-not-built-for">What Protean is not built for</h2>
 <p>If your system is one of these, reach for a different tool. The sooner you see
@@ -5969,9 +5991,9 @@ the mismatch, the cheaper it is to act on.</p>
 <td>A stream processor or a data warehouse.</td>
 </tr>
 <tr>
-<td><strong>Systems modeled around database tables first</strong></td>
-<td>In Protean the rules live in the code, and each object has one simple identity. Uniqueness is the exception: you can declare unique fields and unique or partial indexes, and the database enforces them. If the table schema is your real model, you will be working against the framework.</td>
-<td>A database toolkit or ORM with a schema-and-migrations workflow.</td>
+<td><strong>Systems whose database schema is designed first</strong> and then mapped onto objects</td>
+<td>Protean derives the tables from the model and <a href="../cli/data/database/#protean-db-migrate">generates the migrations</a> from it. The rules live in the code, and each object has one simple identity. Uniqueness is the exception: you can declare unique fields and unique or partial indexes, and the database enforces them. If a schema you design by hand is your real model, you will be working against the framework.</td>
+<td>A database toolkit or ORM that maps objects onto an existing schema.</td>
 </tr>
 <tr>
 <td><strong>Adding Protean on top of an existing app</strong> by wrapping its current database models</td>
@@ -6006,12 +6028,15 @@ the mismatch, the cheaper it is to act on.</p>
 years afterwards spent unable to move off it. So here is what Protean does and
 does not take over.</p>
 <ul>
-<li><strong>Your model is plain Python that you own</strong>: There are no framework base classes
-  to inherit and no generated code you cannot read. A newcomer can read a class
-  and understand what it does.</li>
+<li><strong>Your model is plain Python that you own</strong>: Each element subclasses a
+  Protean base class, such as <code>Aggregate</code>, and its methods are plain Python.
+  Protean generates no code you cannot read. A newcomer can read a class and
+  understand what it does.</li>
 <li><strong>Infrastructure is configuration</strong>: You choose the database, broker, or
   cache with a setting. When you swap one for another, or swap in-memory for a
-  real one, your business logic does not change.</li>
+  real one, your domain code does not change. The consistency guarantees
+  change with the store: Elasticsearch, for example, has no transactions. See
+  the <a href="../guarantees/">guarantees</a> for each store.</li>
 <li><strong>There are escape hatches</strong>: When the defaults do not fit, you can supply your
   own database models, write raw queries, or use a specific database's features
   directly.</li>
@@ -6060,6 +6085,17 @@ store, read the <a href="../guarantees/">guarantees reference</a>. The guarantee
 is the precise contract. This page helps you decide whether that contract
 applies to your system.</p>
 <hr />
+<h2 id="running-in-production">Running in production</h2>
+<ul>
+<li><a href="../../guides/server/production-deployment/">Production deployment</a>: Run the server under systemd, Docker or Kubernetes, and scale it.</li>
+<li><a href="../server/hardening/#health-checks">Health checks</a>: The probe endpoints and the <code>[server.health]</code> settings.</li>
+<li><a href="../../guides/server/opentelemetry/">OpenTelemetry</a>: Export traces and metrics.</li>
+<li><a href="../../guides/server/monitoring/">Monitoring</a>: Watch message processing in the Observatory dashboard.</li>
+<li><a href="../../guides/server/dead-letter-queues/">Dead-letter queues</a>: Inspect, replay and purge failed messages.</li>
+<li><a href="../server/hardening/">Server hardening reference</a>: Every hardening option and its default.</li>
+<li><a href="../cli/data/database/"><code>protean db</code></a>: Create the schema and generate, apply and revert migrations.</li>
+</ul>
+<hr />
 <h2 id="before-you-commit">Before you commit</h2>
 <p>Work through these:</p>
 <ul>
@@ -6077,6 +6113,10 @@ applies to your system.</p>
 <li><strong>Is your team ready to learn the modeling approach?</strong> Protean is built around
   Domain-Driven Design. Those are standard, widely documented patterns, so the
   skills transfer, but expect a learning curve if they are new to your team.</li>
+<li><strong>Do you call the event store or a broker directly?</strong>
+  <code>domain.event_store.append(...)</code> and <code>domain.brokers["default"].publish(...)</code>
+  are <a href="../stable-surface/#what-is-provisional">Provisional</a>: a minor release can
+  change them with a changelog notice and no deprecation period.</li>
 <li><strong>Is a pre-1.0 framework acceptable for your commitment?</strong> Protean's public
   surface changes only under a written <a href="../versioning-policy/">versioning policy</a>.
   Before 1.0, that policy lets a minor release change a Stable API without a
@@ -6090,6 +6130,8 @@ Protean itself.</p>
 <h2 id="related-reading">Related reading</h2>
 <ul>
 <li><a href="../../guides/getting-started/hello/">Hello, Protean!</a>: Build and run a real slice in a few minutes.</li>
+<li><a href="../../why-protean/">Why Protean?</a>: The four capabilities Protean is built around.</li>
+<li><a href="../../concepts/comparisons/">Comparisons</a>: How Protean compares with FastAPI and SQLAlchemy, the <code>eventsourcing</code> library, Axon Framework and Marten.</li>
 <li><a href="../guarantees/">Consistency &amp; delivery guarantees</a>: The exact promises per store.</li>
 <li><a href="../versioning-policy/">Versioning policy</a>: What a version number promises, so you can plan upgrades.</li>
 <li><a href="../stable-surface/">Stable surface</a>: Which parts of Protean the compatibility contract covers.</li>

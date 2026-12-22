@@ -72,7 +72,7 @@ Four layers of validation work together:
 | Aggregate invariants    | Business rules, cross-field consistency       | Aggregates            |
 | Handler guards          | Authorization, context, cross-aggregate rules | Handlers and services |
 
-You write no `validate()` calls, and there is no window between method calls in which an object can be invalid. The aggregate refuses changes that violate its rules.
+You write no `validate()` calls, and there is no window between method calls in which an object can be invalid. The aggregate refuses changes that violate its rules. The one exception is an `atomic_change` block: Protean suspends the invariant checks inside the block and runs them when the block exits. See [Batching changes with `atomic_change`](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/#batching-changes-with-atomic_change).
 
 [The Always-Valid Domain](https://docs.proteanhq.com/dev/concepts/philosophy/always-valid/index.md)
 
@@ -122,7 +122,7 @@ class PostService(ApplicationService, part_of=Post):
 
 **Add projections when reads need their own model.** When one aggregate needs read-optimized views, add projections and projectors for that aggregate alone. The other aggregates stay as they are.
 
-**Adopt event sourcing where it matters.** For aggregates that need a full audit trail, temporal queries, or complex state reconstruction, switch to event sourcing without rewriting the rest of your system.
+**Adopt event sourcing where it matters.** For aggregates that need a full audit trail, temporal queries, or complex state reconstruction, make that aggregate event-sourced. An aggregate that already holds data needs a data migration to switch, as [Migration strategies](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/#migration-strategies) describes.
 
 ```
 # fragment
@@ -172,16 +172,9 @@ provider = "message_db"
 database_uri = "${MESSAGE_DB_URL}"
 ```
 
-Your domain logic, tests, and business rules stay untouched. Protean connects your domain elements to the database, broker, and event store you configure.
+Your domain code stays the same. Protean connects your domain elements to the database, broker, and event store you configure. Each of the four ports (database, broker, event store and cache) has an in-memory adapter and adapters for real services. [Adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md) lists them, with the package extra each one needs.
 
-| Port        | Available adapters                               |
-| ----------- | ------------------------------------------------ |
-| Database    | Memory, PostgreSQL, SQLite, MSSQL, Elasticsearch |
-| Broker      | Inline, Redis Streams, Redis PubSub              |
-| Event Store | Memory, MessageDB, SQL (SQLite or PostgreSQL)    |
-| Cache       | Memory, Redis                                    |
-
-The payoff goes beyond convenience. Your domain model tests run in memory in milliseconds, your CI pipeline needs no Docker services for core logic tests, and moving one aggregate from PostgreSQL to Elasticsearch is a configuration change.
+Your domain model tests run in memory in milliseconds, and your CI pipeline needs no Docker services for core logic tests. Moving one aggregate from PostgreSQL to Elasticsearch changes the configuration and leaves the domain code as it is. The data has to be moved to the new store, and the consistency guarantees change with it: Elasticsearch, for example, has no transactions. The [guarantees reference](https://docs.proteanhq.com/dev/reference/guarantees/index.md) states what each store promises.
 
 [Adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md)
 
@@ -197,3 +190,11 @@ The engineering behind these capabilities:
 - [CloudEvents v1.0](https://cloudevents.io/) compliant event serialization, for interoperability with other systems.
 
 [Quality Report](https://docs.proteanhq.com/dev/community/quality/index.md)
+
+______________________________________________________________________
+
+## Related reading
+
+- [Applicability charter](https://docs.proteanhq.com/dev/reference/applicability/index.md): The systems Protean is built for, and the ones it is not.
+- [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md): How Protean compares with FastAPI and SQLAlchemy, the `eventsourcing` library, Axon Framework and Marten.
+- [Consistency and delivery guarantees](https://docs.proteanhq.com/dev/reference/guarantees/index.md): What Protean promises for each store.

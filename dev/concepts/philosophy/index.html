@@ -3489,9 +3489,9 @@ events) map directly to DDD tactical patterns, so business requirements
 translate naturally into code.</p>
 <p>Python's readability is a deliberate advantage here. Domain experts and
 developers can look at the same aggregate class and have a shared
-conversation about what the system does. There is no ORM inheritance to
-decipher, no framework-specific base classes to learn. A <code>Post</code> aggregate
-with a <code>publish()</code> method reads exactly like what it is.</p>
+conversation about what the system does. Each element subclasses a Protean
+base class, such as <code>Aggregate</code>, and its methods are plain Python. A <code>Post</code>
+aggregate with a <code>publish()</code> method reads exactly like what it is.</p>
 <h3 id="in-folder-structure">In Folder Structure</h3>
 <p>The same principle extends to how you organize files. <strong>The folder tree
 owns the "what" (domain concepts). The framework owns the "which kind"
@@ -3527,17 +3527,14 @@ business rules are tangled with API serialization, and changing any technology
 means rewriting core logic.</p>
 <p>Protean enforces a clean separation through the <strong>Ports and Adapters</strong>
 (Hexagonal) architecture. Your domain model knows nothing about
-databases, message brokers, or caches. Infrastructure is defined through
-configuration, not code changes:</p>
-<ul>
-<li><strong>Databases</strong>: PostgreSQL, Elasticsearch, or in-memory</li>
-<li><strong>Brokers</strong>: Redis Streams, Redis Pub/Sub, or inline (synchronous)</li>
-<li><strong>Event Stores</strong>: MessageDB or in-memory</li>
-<li><strong>Caches</strong>: Redis or in-memory</li>
-</ul>
-<p>Switching from an in-memory store to PostgreSQL is a configuration
-change. Your domain logic, tests, and business rules remain untouched.
-Protean initializes and injects infrastructure elements at runtime. Your core
+databases, message brokers, or caches. You choose the infrastructure in
+configuration. Protean defines four ports: the database, the broker, the event
+store and the cache. Each port has an in-memory adapter and adapters for real
+services, listed in <a href="../../reference/adapters/">Adapters</a>.</p>
+<p>Switching from an in-memory store to PostgreSQL is a configuration change, and
+your domain code stays the same. The consistency guarantees change with the
+store, as the <a href="../../reference/guarantees/">guarantees reference</a> states for
+each one. Protean initializes and injects infrastructure elements at runtime. Your core
 logic therefore stays the same across local development, CI/CD, and production.</p>
 <h2 id="pragmatism-over-purity">Pragmatism over Purity</h2>
 <p>Real-world applications rarely fit a single architectural pattern
@@ -3577,9 +3574,12 @@ whole domain model in Protean, your tests can catch regressions while you do
 this refactoring.</p>
 <p>Technology decisions follow the same principle: <strong>defer until the last
 responsible moment.</strong> Start with in-memory adapters, prove your domain
-model works, then choose your production stack. Even after choosing,
-Protean's configuration-based approach makes switching costs extremely
-low.</p>
+model works, then choose your production stack. After you choose, switching
+a store changes configuration and no domain code. The consistency guarantees
+change with the store. Turning event sourcing on or off for an aggregate that
+already holds data needs a data migration, as
+<a href="../architecture/architecture-decision/#migration-strategies">Migration strategies</a>
+describes.</p>
 <h2 id="communicate-through-events">Communicate Through Events</h2>
 <p>As systems grow, tight coupling between subdomains creates fragility.
 A change in one bounded context forces changes in other bounded contexts, and
@@ -3621,9 +3621,13 @@ around and does not try to support every possible feature. The Protean
 maintainers use the same test to decide what belongs in the framework itself:</p>
 <ul>
 <li><strong>Domain concerns belong in the framework; infrastructure concerns belong in
-  adapters.</strong> Schema migrations, document-style persistence, and storage-specific
-  optimizations are adapter responsibilities. Protean defines the port contracts,
-  and each adapter owns its own infrastructure.</li>
+  adapters.</strong> Document-style persistence and storage-specific optimizations are
+  adapter responsibilities. Protean defines the port contracts, and each
+  adapter owns its own infrastructure. Schema migrations follow the same split:
+  on an adapter that declares the <code>SCHEMA_MIGRATIONS</code> capability,
+  <code>protean db init</code> creates the migrations folder, <code>protean db migrate</code>
+  generates a migration from the model, and <code>protean db upgrade</code> applies it.
+  See <a href="../../reference/cli/data/database/"><code>protean db</code></a>.</li>
 <li><strong>DDD purity over convenience</strong>: Aggregates have a single surrogate identity
   rather than composite keys. Validation belongs in the domain layer as
   invariants rather than in the database. Hard deletion is an infrastructure

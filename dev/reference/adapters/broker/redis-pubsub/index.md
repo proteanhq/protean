@@ -8,8 +8,12 @@ This broker uses Redis Lists as queues where:
 
 - **Publishers** append messages to Redis lists using `rpush`
 - **Subscribers** read messages from lists using `lindex` with position tracking
-- **Messages are persisted** in Redis lists until Redis is flushed
+- **Messages stay** in Redis lists until Redis is flushed
 - **Consumer groups** track their position in each list independently
+
+At-most-once delivery
+
+A consumer group moves its position past a whole batch (up to `messages_per_tick` messages) before it handles any message in the batch. A crash in that window loses every message in the batch that was not handled yet. Concurrent consumers in one group can also handle one message twice and skip another. See [Broker known exceptions](https://docs.proteanhq.com/dev/reference/guarantees/#broker-exceptions).
 
 ## Installation
 
@@ -254,15 +258,15 @@ Not suitable for:
 
 ## Comparison with Other Brokers
 
-| Feature            | Redis PubSub   | Redis Streams   | Inline      |
-| ------------------ | -------------- | --------------- | ----------- |
-| Persistence        | Redis Lists    | Yes (durable)   | No          |
-| Delivery Guarantee | None           | At-least-once   | Best-effort |
-| Consumer Groups    | Basic          | Advanced        | Yes         |
-| Message Ordering   | No             | Yes             | No          |
-| Acknowledgments    | No             | Yes             | Yes         |
-| Performance        | High           | High            | Very High   |
-| Use Case           | Simple Queuing | Event Streaming | Development |
+| Feature            | Redis PubSub   | Redis Streams   | Inline        |
+| ------------------ | -------------- | --------------- | ------------- |
+| Persistence        | Redis Lists    | Yes (durable)   | No            |
+| Delivery Guarantee | At-most-once   | At-least-once   | At-least-once |
+| Consumer Groups    | Basic          | Advanced        | Yes           |
+| Message Ordering   | No             | Yes             | No            |
+| Acknowledgments    | No             | Yes             | Yes           |
+| Performance        | High           | High            | Very High     |
+| Use Case           | Simple Queuing | Event Streaming | Development   |
 
 ## Related pages
 

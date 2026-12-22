@@ -4864,8 +4864,16 @@ partitioned subscription (<code>sequential_by</code>) does not wait for this thr
 the partition's next owner claims its pending messages through the lease
 handover. See <a href="../hardening/#shut-down-gracefully">Shut down gracefully</a>.</p>
 <h2 id="docker">Docker</h2>
-<p>Expose port <code>8080</code> so the orchestrator can reach the built-in health
-server:</p>
+<p>The built-in health server listens on <code>127.0.0.1:8080</code> by default, so a probe
+from outside the container cannot reach it. Set <code>host = "0.0.0.0"</code> under
+<code>[server.health]</code> in <code>domain.toml</code> to bind it to every interface:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[server.health]</span>
+<span class="n">host</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"0.0.0.0"</span><span class="w">   </span><span class="c1"># the default, 127.0.0.1, accepts probes from this host only</span>
+</code></pre></div>
+<p><code>POST /drainz</code> on the health server takes no authentication, so any client
+that reaches the port can drain the worker. Keep the port inside the cluster
+network. See <a href="../../../reference/server/hardening/#draining-post-drainz">Draining</a>.</p>
+<p>Then expose port <code>8080</code> so the orchestrator can reach the health server:</p>
 <div class="highlight"><pre><span></span><code><span class="k">FROM</span><span class="w"> </span><span class="s">python:3.12-slim</span>
 
 <span class="k">COPY</span><span class="w"> </span>--from<span class="o">=</span>ghcr.io/astral-sh/uv:latest<span class="w"> </span>/uv<span class="w"> </span>/uvx<span class="w"> </span>/bin/
@@ -4883,8 +4891,13 @@ server:</p>
 <div class="highlight"><pre><span></span><code>docker<span class="w"> </span>run<span class="w"> </span>--stop-timeout<span class="w"> </span><span class="m">30</span><span class="w"> </span>my-app:latest
 </code></pre></div>
 <h2 id="kubernetes">Kubernetes</h2>
-<p>The engine embeds a health server on port <code>8080</code> by default. Wire
-<code>livenessProbe</code> and <code>readinessProbe</code> to <code>/livez</code> and <code>/readyz</code>, and
+<p>The engine embeds a health server on port <code>8080</code> by default. It binds
+<code>127.0.0.1</code>, where the kubelet's probes cannot reach it, so set
+<code>host = "0.0.0.0"</code> under <code>[server.health]</code> as in the <a href="#docker">Docker</a> section:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[server.health]</span>
+<span class="n">host</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"0.0.0.0"</span><span class="w">   </span><span class="c1"># the default, 127.0.0.1, accepts probes from this host only</span>
+</code></pre></div>
+<p>Wire <code>livenessProbe</code> and <code>readinessProbe</code> to <code>/livez</code> and <code>/readyz</code>, and
 set <code>terminationGracePeriodSeconds</code> long enough for the shutdown
 sequence to complete:</p>
 <div class="highlight"><pre><span></span><code><span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">apps/v1</span>
@@ -4963,7 +4976,12 @@ server is needed.</p>
 <ul>
 <li>Multiple server instances can run concurrently</li>
 <li>Messages are distributed across consumers via Redis consumer groups</li>
-<li>Each message is processed by exactly one consumer</li>
+<li>Each message goes to one consumer in the group at a time. When a worker stops
+  before it acknowledges a message, the message stays pending. A worker that
+  starts later claims it once it has stayed pending for
+  <code>server.reclaim_idle_seconds</code>, and delivers it again, so a handler can see a
+  message twice. Claiming happens only at startup: a message still under the
+  threshold when a worker starts waits for the next start.</li>
 </ul>
 <p><strong>EventStoreSubscription</strong> is single-writer:</p>
 <ul>

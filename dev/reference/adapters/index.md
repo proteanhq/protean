@@ -1,6 +1,6 @@
 # Adapters
 
-Protean provides adapters for four infrastructure ports. Each port ships with an in-memory adapter that is active by default.
+Protean provides adapters for four infrastructure ports. Each port ships with an in-memory adapter that is active by default. Every other adapter needs a package extra, installed with `pip install "protean[<extra>]"`.
 
 For an understanding of the ports and adapters architecture and how it fits into Protean's design, see [Ports & Adapters](https://docs.proteanhq.com/dev/concepts/ports-and-adapters/index.md).
 
@@ -13,11 +13,11 @@ Each provider declares its [capabilities](https://docs.proteanhq.com/dev/referen
 Current implementations:
 
 - [Memory](https://docs.proteanhq.com/dev/reference/adapters/database/memory/index.md): The default in-memory provider, with no external dependencies.
-- [SQLite](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/index.md): A file-based relational provider.
-- [PostgreSQL](https://docs.proteanhq.com/dev/reference/adapters/database/postgresql/index.md): A full-capability relational provider.
-- [MySQL](https://docs.proteanhq.com/dev/reference/adapters/database/mysql/index.md): MySQL and MariaDB, over SQLAlchemy and PyMySQL.
-- [MSSQL](https://docs.proteanhq.com/dev/reference/adapters/database/mssql/index.md): Microsoft SQL Server, over SQLAlchemy and pyodbc.
-- [Elasticsearch](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/index.md): A document store for search and analytics.
+- [SQLite](https://docs.proteanhq.com/dev/reference/adapters/database/sqlite/index.md): A file-based relational provider. Extra: `sqlite`.
+- [PostgreSQL](https://docs.proteanhq.com/dev/reference/adapters/database/postgresql/index.md): A full-capability relational provider. Extra: `postgresql`, or `postgresql-psycopg2` for the psycopg2 driver.
+- [MySQL](https://docs.proteanhq.com/dev/reference/adapters/database/mysql/index.md): MySQL and MariaDB, over SQLAlchemy and PyMySQL. Extra: `mysql`.
+- [MSSQL](https://docs.proteanhq.com/dev/reference/adapters/database/mssql/index.md): Microsoft SQL Server, over SQLAlchemy and pyodbc. Extra: `mssql`.
+- [Elasticsearch](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/index.md): A document store for search and analytics. Extra: `elasticsearch`.
 
 Learn more:
 
@@ -34,9 +34,9 @@ Protean internally uses an Event Store that acts both as an event storage mechan
 
 Current Implementations:
 
-- [Inline](https://docs.proteanhq.com/dev/reference/adapters/broker/inline/index.md): In-memory broker for development and testing
-- [Redis Streams](https://docs.proteanhq.com/dev/reference/adapters/broker/redis/index.md): Durable message streaming with consumer groups
-- [Redis PubSub](https://docs.proteanhq.com/dev/reference/adapters/broker/redis-pubsub/index.md): Simple queuing with Redis Lists
+- [Inline](https://docs.proteanhq.com/dev/reference/adapters/broker/inline/index.md): In-memory broker for development and testing.
+- [Redis Streams](https://docs.proteanhq.com/dev/reference/adapters/broker/redis/index.md): Durable message streaming with consumer groups. Extra: `redis`.
+- [Redis PubSub](https://docs.proteanhq.com/dev/reference/adapters/broker/redis-pubsub/index.md): Queuing on Redis Lists, with [at-most-once delivery](https://docs.proteanhq.com/dev/reference/guarantees/#broker-exceptions). A crash loses every unprocessed message in the batch a consumer read. Extra: `redis`.
 
 Learn more:
 
@@ -49,8 +49,8 @@ The [Cache port](https://docs.proteanhq.com/dev/reference/adapters/cache/index.m
 
 Current Implementations:
 
-- Memory - Default in-memory cache (no external dependencies)
-- [Redis](https://docs.proteanhq.com/dev/reference/adapters/cache/redis/index.md): Persistent distributed cache with TTL support
+- Memory: Default in-memory cache, with no external dependencies.
+- [Redis](https://docs.proteanhq.com/dev/reference/adapters/cache/redis/index.md): Persistent distributed cache with TTL support. Extra: `redis`.
 
 ## Event Store
 
@@ -58,9 +58,9 @@ The [Event Store](https://docs.proteanhq.com/dev/reference/adapters/eventstore/i
 
 Current Implementations:
 
-- Memory - Default in-memory event store (no external dependencies)
-- [Message DB](https://docs.proteanhq.com/dev/reference/adapters/eventstore/message-db/index.md): PostgreSQL-based production event store
-- [SQL](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/index.md): Production event store on a SQLite file or PostgreSQL, with no database extension
+- Memory: Default in-memory event store, with no external dependencies.
+- [Message DB](https://docs.proteanhq.com/dev/reference/adapters/eventstore/message-db/index.md): An event store on PostgreSQL with the Message DB extension. Extra: `message-db`.
+- [SQL](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/index.md): An event store on a SQLite file or PostgreSQL, with no database extension. Extra: `sqlite` or `postgresql`. Its design record, [ADR-0048](https://docs.proteanhq.com/dev/adr/0048-sql-event-store/index.md), has the status Proposed.
 
 ______________________________________________________________________
 
