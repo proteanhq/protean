@@ -17,8 +17,10 @@ When a handler fails to process a message, the framework retries it a
 configurable number of times before routing it to a dead letter queue or
 marking it as exhausted.
 
-No message is silently dropped. Every failure is logged, traced, and
-either retried or preserved for manual inspection.
+Every failure is logged and traced. A message is dropped after its last
+attempt in two cases: a stream or broker subscription with `enable_dlq = false`
+discards it, and an event-store subscription with `enable_recovery = false`
+does not retry it.
 
 ---
 
@@ -43,6 +45,15 @@ Used with Redis Streams for event and command handlers when
    stream.
 4. If priority lanes are enabled, backfill stream failures route to
    `{stream}:backfill:dlq`.
+
+A partitioned stream follows a different flow. When the default broker is
+Redis Streams, a stream category with a `sequential_by` handler is split into
+partitions, and every stream-subscription handler on that category reads
+them. After
+`max_retries` failed attempts the handler halts the partition and leaves the
+message pending for an operator. Nothing moves to the DLQ, and the other
+partitions keep running. See [Halt on
+poison](../../reference/server/sequential-by.md#how-the-consumer-enforces-ordering).
 
 **Deserialization errors** skip the retry pipeline, because retrying a
 malformed message cannot succeed. With the DLQ on, the subscription publishes
@@ -126,8 +137,9 @@ DLQ is needed, because the outbox table itself is durable.
 
 Messages enter the DLQ when:
 
-- A handler/subscriber fails more times than `max_retries` allows.
-- A message cannot be deserialized (StreamSubscription only).
+- A handler or subscriber fails `max_retries` attempts in a row, the first
+  attempt included.
+- A message cannot be deserialized (stream subscriptions only).
 
 Each DLQ message preserves the original payload and adds a
 `_dlq_metadata` dict:
@@ -186,19 +198,25 @@ You set the error-handling options under `[server]` in `domain.toml`:
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `stream_subscription.max_retries` | 3 | Retry attempts before DLQ |
+| `stream_subscription.max_retries` | 3 | Attempts in total, the first included, before the DLQ |
 | `stream_subscription.retry_delay_seconds` | 1 | Delay between retries |
 | `stream_subscription.enable_dlq` | true | Route to DLQ or discard |
 | `event_store_subscription.max_retries` | 3 | Retry attempts before marking exhausted |
 | `event_store_subscription.retry_delay_seconds` | 1 | Delay between recovery retries |
 | `event_store_subscription.enable_recovery` | true | Enable periodic recovery pass |
 | `event_store_subscription.recovery_interval_seconds` | 30 | Interval between recovery sweeps |
-| `broker_subscription.max_retries` | 3 | Retry attempts before DLQ |
+| `broker_subscription.max_retries` | 3 | Attempts in total, the first included, before the DLQ |
 | `broker_subscription.retry_delay_seconds` | 1 | Delay between retries |
 | `broker_subscription.enable_dlq` | true | Route to DLQ or discard |
 
-Per-handler overrides can be passed via constructor arguments when
-creating subscriptions programmatically.
+To override `max_retries`, `retry_delay_seconds` or `enable_dlq` for one
+handler on a stream subscription, set them under
+`[server.subscriptions.<HandlerName>]` in `domain.toml`, or in the handler's
+`subscription_config` option. See [Subscription
+Configuration](../../reference/server/configuration.md#configuration-methods).
+Event-store and broker subscriptions read these keys only from their
+`[server.event_store_subscription]` and `[server.broker_subscription]`
+sections.
 
 ---
 
