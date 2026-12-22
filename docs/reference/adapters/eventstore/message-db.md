@@ -35,7 +35,7 @@ scripts create its schema.
 ## Installation
 
 ```bash
-pip install message-db-py
+pip install "protean[message-db]"
 ```
 
 You also need a running Message DB instance. The easiest way is with Docker:
