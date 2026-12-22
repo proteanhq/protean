@@ -14,7 +14,7 @@ example in a few minutes.
 Protean is Apache-2.0 licensed and pre-1.0. See
 [Before you commit](#before-you-commit) for what the pre-1.0 status means for
 an upgrade. The short version is that its public surface changes only under a
-written contract.
+written versioning policy.
 
 ---
 
@@ -187,9 +187,10 @@ Work through these:
   Domain-Driven Design. Those are standard, widely documented patterns, so the
   skills transfer, but expect a learning curve if they are new to your team.
 - **Is a pre-1.0 framework acceptable for your commitment?** Protean's public
-  surface changes only under a written
-  [compatibility contract](versioning-policy.md), and a few promises are still
-  marked interim. Weigh that against how long-lived your system needs to be.
+  surface changes only under a written [versioning policy](versioning-policy.md).
+  Before 1.0, that policy lets a minor release change a Stable API without a
+  deprecation period, and a few promises are still marked interim. Weigh that
+  against how long-lived your system needs to be.
 
 For the thinking behind these boundaries, see the
 [philosophy](../concepts/philosophy/index.md), which applies the same test to

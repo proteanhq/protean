@@ -13,13 +13,22 @@ and the difference matters when you plan upgrades.
 **Code that runs warning-free on 1.N runs unmodified on 1.N+1.**
 
 That is the whole promise, and it is stated in terms of warnings rather than
-version numbers on purpose. Protean tells you about every upcoming removal
-ahead of time, through a `DeprecationWarning`. If you are not seeing any, the
-next minor version will not break you.
+version numbers on purpose. From 1.0, Protean tells you about every upcoming
+removal ahead of time, through a `DeprecationWarning`. If you are not seeing
+any, the next minor version will not break you.
 
 The corollary matters just as much: if you *are* seeing deprecation warnings and
 you ignore them, a future minor will break you. The warnings are the mechanism,
 not a courtesy.
+
+!!! warning "Before 1.0"
+
+    The contract applies from 1.0, and no release or date is set for 1.0.
+    Before 1.0, a minor release may also change a Stable name, signature or
+    documented behavior without a deprecation period or a behavior flag. The
+    migration guide for that release lists each such change and its fix.
+    Protean deprecates a name first where a shim is practical, and every
+    deprecation keeps the two-minor window under [Removals](#removals).
 
 ## Enforce it in CI
 
@@ -94,8 +103,8 @@ two minors.
 
 Protean also differs from SQLAlchemy in its contract. SQLAlchemy allows "some risk of
 non-backwards compatibility" in a minor even outside previously-deprecated
-APIs. Protean does not: a minor may remove a deprecated API, but it may not
-break code that was running warning-free. That is the whole point of the
+APIs. From 1.0, Protean does not: a minor may remove a deprecated API, but it
+may not break code that was running warning-free. That is the whole point of the
 contract at the top of this page.
 
 ### Majors are eras, not accumulated breakage
@@ -167,9 +176,9 @@ When a break is unavoidable, it is classified and mitigated by type:
 | **Structural** | Persistence format, event schema, serialization | A versioned schema and a shipped migration, plus upgrade notes |
 
 Behavioral changes get the most ceremony because they are the most dangerous:
-your code keeps running and produces different results. Before any default
-changes, you always get a release where the new behavior is opt-in. You then
-get a release that warns you if you have not chosen a behavior.
+your code keeps running and produces different results. From 1.0, before any
+default changes, you always get a release where the new behavior is opt-in.
+You then get a release that warns you if you have not chosen a behavior.
 
 There are two deliberate exceptions, both documented in ADR-0004: operational
 defaults (timeouts, pool sizes, retry counts) may change in a minor with a
