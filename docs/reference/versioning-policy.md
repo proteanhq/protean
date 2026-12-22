@@ -14,12 +14,21 @@ and the difference matters when you plan upgrades.
 
 That is the whole promise, and it is stated in terms of warnings rather than
 version numbers on purpose. Protean tells you about every upcoming removal
-ahead of time, through a `DeprecationWarning`. If you are not seeing any, the
-next minor version will not break you.
+ahead of time, through a `DeprecationWarning`. From 1.0, if you are not seeing
+any, the next minor version will not break you.
 
 The corollary matters just as much: if you *are* seeing deprecation warnings and
 you ignore them, a future minor will break you. The warnings are the mechanism,
 not a courtesy.
+
+!!! warning "Before 1.0"
+
+    The contract applies from 1.0, and no release or date is set for 1.0.
+    Before 1.0, a minor release may also change a Stable name or its
+    documented behavior without a deprecation period. The migration guide for
+    that release lists each such change and its fix. Protean deprecates a name
+    first where a shim is practical, and every deprecation keeps the two-minor
+    window under [Removals](#removals).
 
 ## Enforce it in CI
 
@@ -94,7 +103,7 @@ two minors.
 
 Protean also differs from SQLAlchemy in its contract. SQLAlchemy allows "some risk of
 non-backwards compatibility" in a minor even outside previously-deprecated
-APIs. Protean does not: a minor may remove a deprecated API, but it may not
+APIs. From 1.0, Protean does not: a minor may remove a deprecated API, but it may not
 break code that was running warning-free. That is the whole point of the
 contract at the top of this page.
 

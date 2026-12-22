@@ -34,9 +34,11 @@ covers. Everywhere else, the tier definitions below are what to reason with.
 and their documented behaviour change only through the deprecation process. In
 that process, at least two minor releases before the removal ship a
 `DeprecationWarning` that names the removal version. A minor release may remove
-a Stable name after it has gone through that process. A minor release may not
-break code that ran warning-free. A security fix may remove or change a Stable
-name sooner, in the release that carries the fix.
+a Stable name after it has gone through that process. From 1.0, a minor release
+may not break code that ran warning-free. A security fix may remove or change a Stable
+name sooner, in the release that carries the fix. Before 1.0, a minor release may
+also change a Stable name or its documented behaviour without a deprecation
+period, as the [versioning policy](versioning-policy.md#the-contract) states.
 
 **Provisional.** Usable, documented, and supported, but may change in a minor
 release with a changelog notice and no deprecation period. These are extension
@@ -52,7 +54,7 @@ disappears.
 
 | Tier | May change in a patch | May change in a minor | Warned first |
 |------|----------------------|----------------------|--------------|
-| Stable | No | Only through deprecation | Yes, in at least two earlier minor releases, naming the removal version |
+| Stable | No | Only through deprecation. Before 1.0, also without one | From 1.0, yes, in at least two earlier minor releases, naming the removal version |
 | Provisional | No | Yes, with a changelog notice | Not guaranteed |
 | Internal | Yes | Yes | No |
 

@@ -144,7 +144,9 @@ Protean does not use strict semantic versioning. The promise is:
 **Code that runs warning-free on 1.N runs unmodified on 1.N+1.** A deprecated
 API keeps working, with a warning, for at least two minor releases. The warning
 names the release that removes the API, so you can turn "will this upgrade break
-us?" into a test run.
+us?" into a test run. The promise applies from 1.0. Before 1.0, a minor release
+may also change a Stable API without a deprecation period, and its migration
+guide lists each such change and its fix.
 See the [versioning policy](https://docs.proteanhq.com/reference/versioning-policy/)
 for the full contract.
 

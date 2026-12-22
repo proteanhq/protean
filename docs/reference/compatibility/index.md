@@ -257,6 +257,8 @@ Renamed classes, moved imports, changed signatures.
 **Mitigation:** Introduce the new API alongside the old. The old API emits
 `DeprecationWarning` with a specific removal version and delegates to the
 new implementation. Keep the old API for at least **2 minor versions**.
+Before 1.0, a minor release may also change a Stable name without this step, as
+the [versioning policy](../versioning-policy.md#the-contract) states.
 
 ```python
 --8<-- "reference/compatibility/001/domain.py:old_method"
