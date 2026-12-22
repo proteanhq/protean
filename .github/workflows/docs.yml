@@ -232,9 +232,10 @@ jobs:
         id: replaced
         env:
           GH_TOKEN: ${{ github.token }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" > "$RUNNER_TEMP/jobs.json"
-          python3 scripts/docs_versions.py replaced "$RUNNER_TEMP/jobs.json" >> "$GITHUB_OUTPUT"
+          python3 scripts/docs_versions.py replaced "$PUBLISH_RESULT" "$RUNNER_TEMP/jobs.json" >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/report-ci-failure
         # `!cancelled()` keeps the report when the check above fails.
