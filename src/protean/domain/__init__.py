@@ -614,6 +614,9 @@ class Domain:
             if registered == self.registry.value_objects.keys():
                 break
 
+        # A string annotation names its class only once it resolves above.
+        self._validator.check_replaced_class_references()
+
         self._resolve_references()
 
         # Later steps, such as ``_assign_aggregate_clusters``, need resolved

@@ -409,6 +409,33 @@ class TestReferencesToAReplacedClass:
             "element": _replaced_message(f"`Order.items` names `{fqn(first_item)}`")
         }
 
+    def test_a_string_annotation_that_names_the_replaced_class_raises(
+        self, test_domain, monkeypatch
+    ):
+        @test_domain.entity(part_of="Order")
+        class LineItem:
+            sku = String()
+
+        @test_domain.aggregate
+        class Order:
+            items: "list[OriginalItem]"  # noqa: F821
+
+        # The module binds the name after the class statement, and the
+        # annotation resolves it from the module at ``init()``.
+        monkeypatch.setitem(globals(), "OriginalItem", LineItem)
+        first_item = LineItem
+
+        @test_domain.entity(part_of=Order)
+        class LineItem:
+            sku = String()
+
+        with pytest.raises(ConfigurationError) as exc:
+            test_domain.init(traverse=False)
+
+        assert exc.value.args[0] == {
+            "element": _replaced_message(f"`Order.items` names `{fqn(first_item)}`")
+        }
+
     def test_a_part_of_that_names_the_replaced_entity_raises(self, test_domain):
         @test_domain.aggregate
         class Order:
