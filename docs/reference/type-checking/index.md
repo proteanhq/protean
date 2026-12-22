@@ -131,7 +131,11 @@ An element class subclasses its base in the class statement, so mypy sees the
 base's methods and properties, such as `raise_()`, `to_dict()` and `state_`,
 without the plugin. The plugin adds what the base adds at runtime:
 
-- `.id`: the identifier of an aggregate or entity, typed `str`
+- `.id`: the identifier of an aggregate or entity, typed `str`. At runtime,
+  under the `uuid` strategy, a generated `id` holds a `str` under
+  `identity_type = "string"`, an `int` under `"integer"` and a `uuid.UUID`
+  under `"uuid"`. A value the caller passes keeps its type. See
+  [Automatic Identity field](../domain-elements/identity.md#automatic-identity-field).
 - a keyword `__init__`
 - `add_<field>()` and `remove_<field>()` for each `HasMany` field
 

@@ -120,7 +120,7 @@ to filter for specific child entities in the `HasMany` relationship.
 entity for the criteria is found and `TooManyObjectsError` if more than
 one entity is found.
 
-`filter` returns a `list` of zero or more matching entities.
+`filter_<field>` returns a `list` of zero or more matching entities.
 
 ```shell hl_lines="9 12"
 In [1]: post = Post(

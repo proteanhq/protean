@@ -86,15 +86,18 @@ Create and update, end to end:
 
 Protean refreshes `timestamp(on="save")` fields and runs the enricher on the
 `repository.add()` → save path (the same place Protean manages aggregate
-versions). Because `update()` and `QuerySet.update()` persist through the same
-path, they refresh and enrich as well. Two notes:
+versions). To change an aggregate, load it, call a behaviour method, and save
+it with `repository.add()`, as the round trip above does. Two notes:
 
-- **Bulk / raw updates**: `QuerySet.update(...)` updates each matched row
-  individually, so it refreshes and enriches like a save. When you need a raw
-  write that must *not* touch audit fields (e.g. a data backfill), pass
-  `apply_hooks=False` to `save()` / `update()` / `QuerySet.update()`. It skips
-  the refresh and the enrichers (optimistic-concurrency version management still
-  applies). See [ADR-0022](../adr/0022-pre-persist-aggregate-enricher.md).
+- **Bulk / raw updates**: `DAO.update()` and `QuerySet.update()` are
+  deprecated and emit `RemovedInProtean020Warning` (see the
+  [deprecation warning](../guides/change-state/retrieve-aggregates.md#update)).
+  They save each matched aggregate through the same path, so they refresh and
+  enrich like a save. When you need a raw write that must *not* touch audit
+  fields (e.g. a data backfill), pass `apply_hooks=False` to the DAO's
+  `save()`. It skips the refresh and the enrichers (optimistic-concurrency
+  version management still applies). See
+  [ADR-0022](../adr/0022-pre-persist-aggregate-enricher.md).
 - **Event-sourced aggregates**: The `timestamp()` fields of an event-sourced
   aggregate and its entities take the applied event's `headers.time`, and the
   constructor raises `TypeError` for them. See

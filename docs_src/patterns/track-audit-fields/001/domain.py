@@ -18,6 +18,9 @@ class Article(Audited, Aggregate):
     title: String(max_length=200)
     body: String(max_length=5000)
 
+    def retitle(self, title: str) -> None:
+        self.title = title
+
 
 # --8<-- [end:base]
 
@@ -66,7 +69,7 @@ def create_then_update():
     with domain.domain_context(current_user="bob"):
         repo = domain.repository_for(Article)
         article = repo.get(article_id)
-        article.title = "Published"
+        article.retitle("Published")
         repo.add(article)
 
     final = domain.repository_for(Article).get(article_id)

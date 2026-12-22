@@ -69,8 +69,9 @@ Transitions](../domain-behavior/status-transitions.md) guide for patterns like
 
 ## Making a field required
 
-By default, every field is optional. Mark a field `required=True` to
-reject construction when the value is missing or blank:
+A field declared with a field function, such as `String()`, is optional
+unless it sets `required=True` or `identifier=True`. With `required=True`,
+Protean rejects construction when the value is missing or blank:
 
 ```python
 --8<-- "guides/domain-definition/fields/003/domain.py:aggregate"
@@ -85,13 +86,17 @@ In [1]: Customer(name="Jane Doe")
 ValidationError: {'email': ['is required']}
 ```
 
-Identifier fields are an exception. They are auto-generated when you don't
-provide one. See [Identity](../../reference/domain-elements/identity.md) for
-how identity generation is configured.
+Protean generates a value for an `Auto` field, an
+`Identifier(identifier=True)` field, an `auto()` field and the `id` field it
+adds when you don't provide one. Any other identifier field, such as
+`String(identifier=True)`, is required. See
+[Identity](../../reference/domain-elements/identity.md) for how identity
+generation is configured.
 
-A field declared by its annotation is required unless it has a default. A
-`str` field with no `| None` refuses `""`, with or without a default. A
-`list`, `set` or `dict` field with no default refuses an empty value. So
+A field annotated with a Python type, such as `body: str`, is required unless
+it has a default or is declared with `auto()`. A `str` field with no `| None` refuses `""`, with or without
+a default. A `list`, `set` or `dict` field with no default refuses an empty
+value. So
 `body: str` refuses `""`, and `slots: list[str]` refuses `[]` and an item of
 `""`. `notes: str | None` accepts `""`, and `tags: list[str] | None = None`
 accepts `[]`. When an empty value is valid for a field, declare it with
