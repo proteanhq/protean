@@ -219,8 +219,9 @@ walks through a complete adapter.
 
 ## Configuring a cache
 
-1. **A default cache is required**, even if it is only the memory cache for
-   development.
+1. **Rely on the `default` cache**: Protean uses it unless an element names
+   another cache. When the file defines no `default` cache, Protean provides
+   one that uses the memory provider.
 2. **Set appropriate TTLs**: Balance freshness against cache hit rate.
    Projections that change frequently need shorter TTLs.
 3. **Use Redis in production**: The memory cache is not suitable for

@@ -1,3 +1,4 @@
+# Example values. The defaults are messages_per_tick = 50 and tick_interval = 0.01.
 [server]
 default_subscription_type = "stream"  # Enables outbox automatically
 

@@ -70,14 +70,60 @@ def load_toml(tmp_path, no_env):
     return load
 
 
-def test_direct_config_sets_debug_and_testing():
+def test_direct_config_sets_the_passed_keys():
     example = load_example("reference/configuration/index/001/domain.py")
 
-    assert example.domain.config["debug"] is True
-    assert example.domain.config["testing"] is True
+    assert example.domain.config["identity_type"] == "uuid"
+    assert example.domain.config["event_processing"] == "sync"
     # Keys not passed keep the framework defaults.
-    assert example.domain.config["event_processing"] == "async"
+    assert example.domain.config["command_processing"] == "async"
     assert example.domain.config["databases"]["default"] == {"provider": "memory"}
+
+
+def test_direct_config_reads_no_file_and_keeps_placeholders(tmp_path, no_env):
+    (tmp_path / "domain.toml").write_text('identity_type = "integer"\n')
+
+    domain = Domain(
+        root_path=str(tmp_path),
+        config={"databases": {"default": {"database_uri": "${DATABASE_URL}"}}},
+    )
+
+    # The domain.toml beside the domain is not read.
+    assert domain.config["identity_type"] == "string"
+    # The placeholder stays literal text, and the default provider is kept.
+    assert domain.config["databases"]["default"] == {
+        "provider": "memory",
+        "database_uri": "${DATABASE_URL}",
+    }
+
+
+def test_direct_config_applies_the_protean_env_overlay(monkeypatch):
+    monkeypatch.setenv("PROTEAN_ENV", "staging")
+
+    domain = Domain(config={"staging": {"identity_type": "integer"}})
+
+    assert domain.config["identity_type"] == "integer"
+
+
+def test_pyproject_without_a_protean_table_ends_the_search(tmp_path, no_env):
+    (tmp_path / "domain.toml").write_text('identity_type = "integer"\n')
+    root = tmp_path / "app"
+    root.mkdir()
+    (root / "pyproject.toml").write_text('[project]\nname = "app"\n')
+
+    domain = Domain(root_path=str(root))
+
+    # The parent folder's domain.toml is not read.
+    assert domain.config["identity_type"] == "string"
+
+
+def test_unknown_top_level_table_is_ignored(tmp_path, no_env):
+    (tmp_path / "domain.toml").write_text('[broker.redis]\nprovider = "redis"\n')
+
+    domain = Domain(root_path=str(tmp_path))
+
+    assert "broker" not in domain.config
+    assert domain.config["brokers"] == {"default": {"provider": "inline"}}
 
 
 def test_sample_base_values(load_toml):
@@ -659,14 +705,15 @@ def test_testing_overlay_base(load_toml):
         "URI": "redis://localhost:6379/0",
     }
     assert config["event_processing"] == "async"
+    assert config["command_processing"] == "async"
 
 
 def test_testing_overlay_test(load_toml, monkeypatch):
     monkeypatch.setenv("PROTEAN_ENV", "test")
     config = load_toml("testing_overlays.toml").config
 
-    assert config["testing"] is True
     assert config["event_processing"] == "sync"
+    assert config["command_processing"] == "sync"
     # Only the URI changes. The provider comes from the base section.
     assert config["databases"]["default"] == {
         "provider": "postgresql",
@@ -679,8 +726,8 @@ def test_testing_overlay_memory(load_toml, monkeypatch):
     monkeypatch.setenv("PROTEAN_ENV", "memory")
     config = load_toml("testing_overlays.toml").config
 
-    assert config["testing"] is True
     assert config["event_processing"] == "sync"
+    assert config["command_processing"] == "sync"
     assert config["databases"]["default"]["provider"] == "memory"
     assert config["event_store"] == {"provider": "memory"}
     assert config["brokers"]["default"]["provider"] == "inline"
