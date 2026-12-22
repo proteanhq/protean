@@ -81,8 +81,7 @@ primary identifier fields.
 
 Protean generates a value for the added `id`, an `auto()` field, an `Auto`
 field and an `Identifier(identifier=True)` field when the caller passes none.
-An `Auto(increment=True)` field gets its value from the database at the first
-save. Any other identifier field, such as `email` above, is required. The
+Any other identifier field, such as `email` above, is required. The
 [`identity_strategy`](../configuration/index.md#identity_strategy) setting
 picks how Protean generates the value, and
 [`identity_type`](../configuration/index.md#identity_type) picks its type.
@@ -530,8 +529,7 @@ yet added. On an event-sourced aggregate, a write outside a handler raises
 aggregate, a projection or a process manager raises too.
 
 A save sets a frozen field that the save owns. An `auto_now_add` field gets
-its stamp on the first save, and an `Auto(increment=True)` field gets the
-value the store generates. `auto_now=True` with `frozen=True` raises
+its stamp on the first save. `auto_now=True` with `frozen=True` raises
 `ValidationError` at class creation, because `auto_now` changes the value on
 every save.
 

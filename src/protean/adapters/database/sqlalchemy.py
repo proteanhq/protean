@@ -468,7 +468,7 @@ def _get_identity_type() -> type[sa_types.TypeEngine[typing.Any]]:
 
 
 def _identifier_column_type(field_obj: ResolvedField) -> typing.Any:
-    """Return the column type of an identifier the database does not assign.
+    """Return the column type of an identifier field.
 
     The implicit ``id``, and an ``Auto`` or ``Identifier`` field, take the
     ``identity_type`` the field sets, or the domain's when it sets none. An
@@ -521,10 +521,9 @@ def _checked_identity_field(
     """Return the identifier field ``_refuse_unstorable_identity`` checks, or ``None``.
 
     Returns ``None`` for an abstract element, an element of an event-sourced
-    aggregate, an element with no identifier, an identifier the database
-    assigns, and an element whose custom database model for ``provider``
-    declares the identity column. A column that only renames the identity
-    takes the field's type, so its field is checked.
+    aggregate, an element with no identifier, and an element whose custom
+    database model for ``provider`` declares the identity column. A column that
+    only renames the identity takes the field's type, so its field is checked.
     """
     meta = element_cls.meta_
     cluster = getattr(meta, "aggregate_cluster", None) or element_cls
@@ -534,7 +533,7 @@ def _checked_identity_field(
         return None
 
     id_fld = id_field(element_cls)
-    if id_fld is None or getattr(id_fld, "increment", False):
+    if id_fld is None:
         return None
 
     # A custom database model that declares the identity column decides its
@@ -594,9 +593,9 @@ def _refuse_unstorable_identity(
     ``uuid`` strategy is refused, because it makes a 128-bit number no SQL
     integer column holds.
 
-    Skipped: identifiers the database assigns (``increment=True``), abstract
-    elements, the elements of an event-sourced aggregate, and an element whose
-    custom database model for this provider declares the identity column.
+    Skipped: abstract elements, the elements of an event-sourced aggregate, and
+    an element whose custom database model for this provider declares the
+    identity column.
 
     Raises:
         ConfigurationError: The element would get an identity its column
@@ -630,8 +629,8 @@ def _refuse_unstorable_identity(
             f'`identity_strategy = "function"` with an '
             f"`identity_function` that returns integers that fit the column, "
             f"so the id is set when the object is created. Or declare the "
-            f"identifier as `Auto(increment=True)`, so the database assigns "
-            f"the id on the first save."
+            f"identifier as `field(identifier=True, default_factory=...)` with "
+            f"a function that returns integers that fit the column."
         )
 
 
@@ -1662,8 +1661,7 @@ def _mysql_identity_key_width(column_type: typing.Any) -> int:
 def _mysql_identifier_key_width(field_obj: typing.Any) -> int | None:
     """Return the key width of an identifier or association column.
 
-    Returns ``None`` for any other field, and for an identifier the database
-    assigns.
+    Returns ``None`` for any other field.
     """
     # An association column takes the type of the identifier it holds. A
     # ``_ReferenceField`` is not a ``ResolvedField``, so it has to be handled
@@ -1672,17 +1670,9 @@ def _mysql_identifier_key_width(field_obj: typing.Any) -> int | None:
         target_id = _link_target_id_field(field_obj)
         if target_id is None:
             return _mysql_identity_key_width(_get_identity_type())
-        # A link to an identifier the database assigns is an ``INTEGER``
-        # column.
-        if target_id.increment:
-            return _MYSQL_FIXED_KEY_WIDTHS[sa_types.Integer]
         field_obj = target_id
 
-    if not (
-        isinstance(field_obj, ResolvedField)
-        and field_obj.identifier
-        and not field_obj.increment
-    ):
+    if not (isinstance(field_obj, ResolvedField) and field_obj.identifier):
         return None
     column_type = _identifier_column_type(field_obj)
     if column_type in (sa_types.String, GUID) or (
@@ -2358,8 +2348,6 @@ def _mysql_column_type(
 
 
 def _resolved_field_column_type(field_obj: ResolvedField) -> typing.Any:
-    if field_obj.increment:
-        return sa_types.Integer
     if field_obj.identifier:
         return _identifier_column_type(field_obj)
     python_type = _resolve_python_type(field_obj)
@@ -2381,9 +2369,6 @@ def _link_column_type(field_obj: _ReferenceField) -> typing.Any:
     target_id = _link_target_id_field(field_obj)
     if target_id is None:
         return _get_identity_type()
-    # ``_IntegerIdentity`` also binds a link value that arrives as a string.
-    if target_id.increment:
-        return _IntegerIdentity
     return _resolved_field_column_type(target_id)
 
 
@@ -2757,10 +2742,9 @@ def _build_column(
         "unique": field_obj.unique,
     }
     if field_obj.identifier:
-        # The database assigns a key only for ``Auto(increment=True)``. Left
-        # to SQLAlchemy's default, any integer key becomes IDENTITY on SQL
+        # Left to SQLAlchemy's default, an integer key becomes IDENTITY on SQL
         # Server, which rejects the value the domain supplies.
-        col_args["autoincrement"] = bool(getattr(field_obj, "increment", False))
+        col_args["autoincrement"] = False
 
     if declared is not None:
         if declared._user_defined_nullable is not NULL_UNSPECIFIED:
@@ -3166,8 +3150,8 @@ class SADAO(
         conn = typing.cast(Session, session)
         conn.add(model)
         if occ_trace.is_active() and _OCC_TRACE_ROWS in conn.info:
-            # Keep the model, not its identifier: the database assigns an
-            # ``Auto(increment=True)`` key only when the session flushes.
+            # Keep the model, not its identifier: a write the savepoint rolls
+            # back drops its own entry, which it finds by object.
             conn.info.setdefault(_OCC_TRACE_CREATED, []).append(
                 (self.schema_name, model)
             )
@@ -4196,7 +4180,7 @@ class SADatabase(
 
     @override
     def flush(self, session: SessionProtocol) -> None:
-        """Run the pending writes and set database-assigned ``Auto`` keys on the models.
+        """Run the pending writes inside the transaction, without committing.
 
         When it returns, the parent rows of pending child inserts exist.
         """

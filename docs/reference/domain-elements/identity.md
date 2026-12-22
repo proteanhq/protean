@@ -54,8 +54,8 @@ are allowed.
 - **`integer`**: Anything that is castable to an integer
 is accepted. Strings like `1` are allowed. So are UUIDs because they can be
 represented as integer values. A SQL provider cannot store a UUID's 128-bit
-integer, so on SQL an `integer` identity needs the `function` strategy or
-`Auto(increment=True)` (see
+integer, so on SQL an `integer` identity needs the `function` strategy or an
+identifier declared as `field(identifier=True, default_factory=...)` (see
 [`identity_type`](../configuration/index.md#identity_type)).
 
 ```ipython
@@ -93,11 +93,10 @@ Pydantic validates the generated value against the annotation.
 Protean holds identity values in `auto()` declarations and in `Auto` and
 `Identifier` fields.
 
-An `Auto` field gets a generated value whenever the caller passes none. With
-`increment=True`, the database assigns the value at the first save. An
+An `Auto` field gets a generated value whenever the caller passes none. An
 `Identifier` field gets one only with `identifier=True`, and a plain
 `Identifier()` that the caller leaves out holds `None`. `Identifier` takes no
-`increment` or `identity_*` options.
+`identity_*` options.
 
 Each entity and aggregate in Protean has to have a unique identity field. A
 field can be designated as the identity by setting `identifier=True`

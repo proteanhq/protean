@@ -222,11 +222,11 @@ class Ticket(Aggregate):
 
 
 class Receipt(Entity, part_of=Ticket):
-    id = Auto(identifier=True, increment=True)
+    id = Auto(identifier=True)
     note: String()
 
 
-class TestAssigningAHasOneChildWithAnAutoIncrementIdentifier:
+class TestAssigningAHasOneChildWithAnAutoIdentifier:
     @pytest.fixture(autouse=True)
     def register_ticket(self, test_domain):
         test_domain.register(Ticket)

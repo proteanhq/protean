@@ -323,7 +323,6 @@
           }
         },
         "sanitize": { "type": "boolean" },
-        "increment": { "type": "boolean" },
         "auto_now": { "type": "boolean", "description": "Set to the current time on every save. Only on a Date or DateTime field." },
         "auto_now_add": { "type": "boolean", "description": "Set to the current time on the save that creates the record. Only on a Date or DateTime field." },
         "timestamp": { "enum": ["create", "save"], "description": "The time role of a field declared with timestamp(on=...). Such a field records no auto_now or auto_now_add." },
@@ -355,7 +354,6 @@
         "required": { "type": "boolean" },
         "identifier": { "type": "boolean" },
         "unique": { "type": "boolean" },
-        "increment": { "type": "boolean" },
         "auto_generated": { "type": "boolean" },
         "init": { "const": false, "description": "Set only when the field is declared with init=False." },
         "frozen": { "const": true, "description": "Set only when the field is declared with frozen=True." },

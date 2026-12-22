@@ -19,7 +19,7 @@ from pydantic import Field
 from pydantic.fields import FieldInfo
 
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Custom, Date, Decimal, Float, Integer
+from protean.fields import Custom, Date, Decimal, Float, Integer
 from protean.fields.resolved import ResolvedField
 
 INF = float("inf")
@@ -87,11 +87,6 @@ class TestFloatOverflow:
                 lambda: Integer(max_value=decimal.Decimal("1" + "0" * 400 + ".5")),
                 "max_value",
                 "1.000000E+400",
-            ),
-            (
-                lambda: Auto(increment=True, max_value=decimal.Decimal("1E+400")),
-                "max_value",
-                "1E+400",
             ),
         ],
     )

@@ -34,7 +34,7 @@ _TYPE_MAP: dict[str, str] = {
 def _scalar_proto_type(field: dict[str, Any]) -> str:
     ir_type = field.get("type", "")
     if field.get("kind") == "auto" or ir_type == "Auto":
-        return "int64" if field.get("increment") else "string"
+        return "string"
     return _TYPE_MAP.get(ir_type, "string")
 
 

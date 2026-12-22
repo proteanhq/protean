@@ -48,7 +48,7 @@ def _auto_field_uses_domain_identity_function(domain: Domain) -> bool:
     """Whether a concrete element has an ``Auto`` field that exempts the domain's function.
 
     Such a field, identifier or not, sets the ``function`` strategy and has no
-    function, default or ``increment`` of its own.
+    function or default of its own.
     """
     function_strategy = domain.IdentityStrategy.FUNCTION.value
     for elements in domain.registry._elements.values():
@@ -65,7 +65,6 @@ def _auto_field_uses_domain_identity_function(domain: Domain) -> bool:
                 if (
                     spec.field_kind == "auto"
                     and spec.default is _UNSET
-                    and not getattr(spec, "_increment", False)
                     and getattr(spec, "_identity_strategy", None) == function_strategy
                     and not getattr(spec, "_identity_function", None)
                 ):

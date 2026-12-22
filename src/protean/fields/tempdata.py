@@ -74,7 +74,7 @@ def _merge_has_many(older: HasManyChanges, newer: HasManyChanges) -> HasManyChan
 
     Each child entity must carry the flags it had before ``older`` was saved.
     The result keys each child by its identity now, because a tracker keys a
-    new ``Auto(increment=True)`` child by ``None`` and the save fills its key.
+    new child with no identifier by ``None``, and the child can get one later.
     A child that ``older`` added and ``newer`` removed leaves ``added``, unless
     ``newer`` added it again. It leaves ``removed`` unless it is persisted,
     such as a stored child moved from another field.

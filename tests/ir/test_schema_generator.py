@@ -654,14 +654,12 @@ class TestMinimalElementsAndFieldShapes:
                 {"kind": "standard", "type": "List", "content_type": "UnknownType"},
                 {"type": "array"},
             ),
-            ({"kind": "auto", "type": "Auto", "increment": True}, {"type": "integer"}),
             ({"kind": "auto", "type": "Auto"}, {"type": "string"}),
         ],
         ids=[
             "list-without-content-type",
             "list-with-unmapped-content-type",
-            "auto-with-increment",
-            "auto-without-increment",
+            "auto",
         ],
     )
     def test_field_maps_to_exact_schema(self, field, expected):

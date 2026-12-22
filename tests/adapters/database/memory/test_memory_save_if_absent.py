@@ -8,7 +8,7 @@ from protean.adapters.database.memory import MemoryModel
 from protean.core.index import Index
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError, ValidationError
-from protean.fields import Auto, Identifier, String
+from protean.fields import Identifier, Integer, String
 from protean.infra.dao import DAO
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
@@ -19,8 +19,8 @@ class KeyedRow(Aggregate, indexes=[Index("key", unique=True)]):
     note: String(max_length=50)
 
 
-class AutoKeyedRow(Aggregate, indexes=[Index("key", unique=True)]):
-    id: Auto(identifier=True, increment=True)
+class NumberKeyedRow(Aggregate, indexes=[Index("key", unique=True)]):
+    id: Integer(identifier=True)
     key: String(max_length=50)
     note: String(max_length=50)
 
@@ -40,7 +40,7 @@ class UpperKeyedRowModel(MemoryModel, DatabaseModel, part_of=UpperKeyedRow):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(KeyedRow)
-    test_domain.register(AutoKeyedRow)
+    test_domain.register(NumberKeyedRow)
     test_domain.register(UpperKeyedRow)
     test_domain.register(UpperKeyedRowModel)
     test_domain.init(traverse=False)
@@ -62,20 +62,19 @@ def _notes_with_key(test_domain, cls, key):
     return sorted(r.note for r in rows)
 
 
-def test_commit_drops_a_staged_row_whose_auto_identifier_was_assigned_on_save(
+def test_commit_drops_a_staged_row_with_an_integer_identifier(
     test_domain,
 ):
-    dao = test_domain.repository_for(AutoKeyedRow)._dao
-    mine = AutoKeyedRow(key="k", note="mine")
+    dao = test_domain.repository_for(NumberKeyedRow)._dao
+    mine = NumberKeyedRow(id=1, key="k", note="mine")
 
     with UnitOfWork():
         assert dao.save_if_absent(mine) is mine
-        assert mine.id is not None
-        _outside_dao(test_domain, AutoKeyedRow).save(
-            AutoKeyedRow(key="k", note="committed first")
+        _outside_dao(test_domain, NumberKeyedRow).save(
+            NumberKeyedRow(id=2, key="k", note="committed first")
         )
 
-    assert _notes_with_key(test_domain, AutoKeyedRow, "k") == ["committed first"]
+    assert _notes_with_key(test_domain, NumberKeyedRow, "k") == ["committed first"]
 
 
 def test_commit_checks_the_key_the_staged_row_holds_after_a_later_save(test_domain):
@@ -276,16 +275,16 @@ class Registered(Event, part_of=Member):
     email: String(max_length=50)
 
 
-class AutoMember(Aggregate, indexes=[Index("email", unique=True)]):
-    id: Auto(identifier=True, increment=True)
+class NumberedMember(Aggregate, indexes=[Index("email", unique=True)]):
+    id: Integer(identifier=True)
     email: String(max_length=50)
 
     def register(self) -> None:
-        self.raise_(AutoRegistered(auto_member_id=self.id))
+        self.raise_(NumberedRegistered(numbered_member_id=self.id))
 
 
-class AutoRegistered(Event, part_of=AutoMember):
-    auto_member_id: Identifier()
+class NumberedRegistered(Event, part_of=NumberedMember):
+    numbered_member_id: Identifier()
 
 
 class Bystander(Aggregate):
@@ -303,8 +302,8 @@ class Noted(Event, part_of=Bystander):
 def members(test_domain):
     test_domain.register(Member)
     test_domain.register(Registered)
-    test_domain.register(AutoMember)
-    test_domain.register(AutoRegistered)
+    test_domain.register(NumberedMember)
+    test_domain.register(NumberedRegistered)
     test_domain.register(Bystander)
     test_domain.register(Noted)
     test_domain.init(traverse=False)
@@ -369,20 +368,19 @@ def test_an_event_raised_after_the_save_counts(test_domain, members):
     assert _emails(test_domain, Member, "a@example.com") == ["committed first"]
 
 
-def test_a_lost_key_with_events_on_an_auto_identifier_raises(test_domain, members):
-    mine = AutoMember(email="a@example.com")
+def test_a_lost_key_with_events_on_an_integer_identifier_raises(test_domain, members):
+    mine = NumberedMember(id=1, email="a@example.com")
     with pytest.raises(ExpectedVersionError, match="Unique key already taken"):
         with UnitOfWork():
-            dao = test_domain.repository_for(AutoMember)._dao
+            dao = test_domain.repository_for(NumberedMember)._dao
             assert dao.save_if_absent(mine) is mine
             mine.register()
-            _outside_dao(test_domain, AutoMember).save(
-                AutoMember(email="a@example.com")
+            _outside_dao(test_domain, NumberedMember).save(
+                NumberedMember(id=2, email="a@example.com")
             )
 
-    assert mine.id is not None
     assert len(_stored_events(test_domain, mine)) == 0
-    assert test_domain.repository_for(AutoMember).query.all().total == 1
+    assert test_domain.repository_for(NumberedMember).query.all().total == 1
 
 
 def test_a_lost_key_with_events_stores_nothing_of_the_unit_of_work(
@@ -672,7 +670,7 @@ def test_the_handler_version_retry_reruns_and_gets_none(test_domain, members):
     assert _emails(test_domain, Member, "a@example.com") == ["committed first"]
 
 
-def test_a_save_that_flushes_raises_for_an_earlier_lost_key(test_domain, members):
+def test_a_flush_before_the_commit_raises_for_an_earlier_lost_key(test_domain, members):
     mine = Member(email="a@example.com", note="mine")
     mine.register()
 
@@ -683,11 +681,8 @@ def test_a_save_that_flushes_raises_for_an_earlier_lost_key(test_domain, members
         _outside_dao(test_domain, Member).save(
             Member(email="a@example.com", note="committed first")
         )
-        # An ``Auto(increment=True)`` key makes the save flush the session.
         with pytest.raises(ExpectedVersionError, match="Unique key already taken"):
-            test_domain.repository_for(AutoMember)._dao.save_if_absent(
-                AutoMember(email="b@example.com")
-            )
+            test_domain.repository_for(Member)._dao.flush()
     finally:
         uow.rollback()
 

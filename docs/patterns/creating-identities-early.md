@@ -344,15 +344,17 @@ or a username reads like an identity until someone updates it, and then every
 command, event, and reference holding the old value points at nothing.
 
 **Something outside needs a sequence.** Invoice and receipt numbers often have to
-run in order. Use `increment` on the `Auto` field, and accept that the database
-now assigns the identity:
+run in order. Keep the generated identity, and give the number a field of its
+own with a function that returns the next number:
 
 ```python
 --8<-- "patterns/creating-identities-early/005/domain.py:sequence"
 ```
 
-Even then, consider giving the aggregate a UUID of its own and treating the
-sequential number as a domain attribute you assign at the right step.
+The invoice has its identity and its number at construction, so commands and
+events can carry both. The counter in the example lives in one process. In
+production, read the next number from a source every process shares, such as a
+database sequence.
 
 ---
 

@@ -307,8 +307,7 @@ When an exception is raised inside a UoW block:
   save. The aggregate loses the save's fact event. A `repo.add()` of the same
   object then writes every change again. Field values the save wrote stay on
   the objects: the `auto_now`, `auto_now_add` and `timestamp(on="save")`
-  stamps, the enricher writes and an `Auto(increment=True)` key the store
-  generated. On a provider without transactions, the write is already stored,
+  stamps and the enricher writes. On a provider without transactions, the write is already stored,
   and the objects keep the state the save gave them.
 
 ```python

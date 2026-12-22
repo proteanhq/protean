@@ -8,7 +8,7 @@ from protean import Aggregate, Entity, Event
 from protean.adapters.database.memory import MemorySession
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
-from protean.fields import Auto, HasMany, HasOne, String
+from protean.fields import HasMany, HasOne, String
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import current_domain
 
@@ -42,15 +42,6 @@ class TicketTouched(Event, part_of=Ticket):
     title: String()
 
 
-class Cart(Aggregate):
-    items = HasMany(f"{_MODULE}.Item")
-
-
-class Item(Entity, part_of=Cart):
-    no = Auto(increment=True, identifier=True)
-    name: String(default="i")
-
-
 class Tally(Aggregate):
     name: String(default="t")
 
@@ -67,8 +58,6 @@ def register_elements(test_domain):
     test_domain.register(Note)
     test_domain.register(Ticket)
     test_domain.register(TicketTouched)
-    test_domain.register(Cart)
-    test_domain.register(Item)
     test_domain.register(Tally)
     test_domain.init(traverse=False)
 
@@ -422,45 +411,21 @@ class TestRetryAfterRollback:
 
         assert sorted(line.name for line in _stored(Line)) == ["a", "b", "c2"]
 
-
-class TestAutoIncrementChild:
-    """A tracker keys a new ``Auto(increment=True)`` child by ``None``, and the save fills its key."""
-
-    def _stored_cart(self):
-        cart = Cart()
-        current_domain.repository_for(Cart).add(cart)
-        return current_domain.repository_for(Cart).get(cart.id)
-
-    def test_item_added_and_removed_between_two_saves_is_never_stored(self):
-        cart = self._stored_cart()
-        item = Item(name="i1")
+    def test_added_line_updated_by_a_second_save_is_stored_once(self):
+        order = _stored_order()
+        line_c = Line(name="c")
 
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
-            cart.add_items(item)
-            _add(cart)
-            cart.remove_items(item)
-            _add(cart)
+            order.add_lines(line_c)
+            _add(order)
+            line_c.name = "c2"
+            order.add_lines(line_c)
+            _add(order)
             raise RuntimeError("abort")
 
-        _add(cart)
+        _add(order)
 
-        assert _stored(Item) == []
-
-    def test_item_updated_by_a_second_save_is_stored_once(self):
-        cart = self._stored_cart()
-        item = Item(name="i1")
-
-        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
-            cart.add_items(item)
-            _add(cart)
-            item.name = "i2"
-            cart.add_items(item)
-            _add(cart)
-            raise RuntimeError("abort")
-
-        _add(cart)
-
-        assert [stored.name for stored in _stored(Item)] == ["i2"]
+        assert sorted(line.name for line in _stored(Line)) == ["a", "b", "c2"]
 
 
 class TestOtherWrites:

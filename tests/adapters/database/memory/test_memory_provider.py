@@ -32,7 +32,7 @@ class TestMemoryDatabase:
 
     def test_provider_get_connection_returns_memory_db(self, test_domain):
         conn = test_domain.databases["default"].get_connection()
-        assert all(key in conn._db for key in ["data", "lock", "counters"])
+        assert all(key in conn._db for key in ["data", "lock"])
 
     def test_memory_raw_queries_with_json_format(self, test_domain):
         test_domain.repository_for(Person)._dao.create(

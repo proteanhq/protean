@@ -152,9 +152,10 @@ Default: `string`
     - `identity_strategy = "function"`, with an `identity_function` that
       returns integers that fit the column. The id is set when the object
       is created.
-    - [`Auto(increment=True)`](../fields/simple-fields.md#auto) on the
-      identifier. The database assigns the id, so it stays unset until the
-      first save.
+    - An identifier declared as
+      [`field(identifier=True, default_factory=...)`](../fields/arguments.md#identifiers-declared-with-field),
+      annotated `int`, with a function that returns integers that fit the
+      column.
 
     Otherwise `Domain.init()` raises `ConfigurationError`, naming the
     aggregate, entity or projection and its provider. An element whose

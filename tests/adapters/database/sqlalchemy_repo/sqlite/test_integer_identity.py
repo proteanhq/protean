@@ -111,8 +111,8 @@ def ticket_with_identity_type(identity_type: str) -> type:
     return Ticket
 
 
-class TicketWithIncrement(Aggregate):
-    ticket_id: Auto(identifier=True, increment=True)
+class TicketWithIntegerFactory(Aggregate):
+    ticket_id: int = field(identifier=True, default_factory=next_int)
     title: String(max_length=50)
 
 
@@ -270,7 +270,8 @@ def _assert_refused(exc, element_name, provider_name="default", kind="Aggregate"
     assert f"provider `{provider_name}` (sqlite)" in message
     assert 'identity_strategy = "function"' in message
     assert "`identity_function`" in message
-    assert "Auto(increment=True)" in message
+    assert "field(identifier=True, default_factory=...)" in message
+    assert "increment" not in message
 
 
 @pytest.mark.sqlite
@@ -429,14 +430,15 @@ class TestAnIntegerIdentityOnAnotherDomainGetsAnIntegerColumn:
 
 @pytest.mark.sqlite
 class TestIntegerIdentityThatSqliteStores:
-    def test_an_increment_identifier(self, sqlite_domain):
+    def test_an_integer_identifier_with_a_default_factory(self, sqlite_domain):
         domain = sqlite_domain(identity_type="integer")
-        domain.register(TicketWithIncrement)
+        domain.register(TicketWithIntegerFactory)
 
         domain.init(traverse=False)
-        _, loaded = round_trip(domain, TicketWithIncrement, title="first")
+        ticket, loaded = round_trip(domain, TicketWithIntegerFactory, title="first")
 
-        assert loaded.ticket_id == 1
+        assert type(loaded.ticket_id) is int
+        assert loaded.ticket_id == ticket.ticket_id
         assert loaded.title == "first"
 
     def test_a_field_that_overrides_the_strategy_to_function(self, sqlite_domain):

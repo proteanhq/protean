@@ -39,10 +39,6 @@ class BaseTicket(Aggregate, abstract=True):
     ticket_id = Auto(identifier=True, identity_strategy="function")
 
 
-class TicketWithIncrement(Aggregate):
-    ticket_id = Auto(identifier=True, identity_strategy="function", increment=True)
-
-
 class TicketWithDefault(Aggregate):
     ticket_id = Auto(identifier=True, identity_strategy="function", default="fixed")
 
@@ -120,16 +116,6 @@ class TestUnusedIdentityFunctionRaises:
         domain = Domain(name="Shop", identity_function=_counter_function())
         try:
             domain.register(Thing)
-
-            with pytest.raises(ConfigurationError, match="`identity_function`"):
-                domain.init(traverse=False)
-        finally:
-            domain.close()
-
-    def test_increment_auto_field_does_not_use_the_domain_function(self):
-        domain = Domain(name="Shop", identity_function=_counter_function())
-        try:
-            domain.register(TicketWithIncrement)
 
             with pytest.raises(ConfigurationError, match="`identity_function`"):
                 domain.init(traverse=False)

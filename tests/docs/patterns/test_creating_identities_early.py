@@ -236,16 +236,20 @@ def test_the_natural_key_is_not_generated(books):
     assert exc.value.messages == {"isbn": ["is required"]}
 
 
-def test_an_increment_identity_is_assigned_only_on_add(invoices):
-    repo = invoices.domain.repository_for(invoices.Invoice)
-
+def test_an_invoice_has_its_identity_and_its_number_before_it_is_added(invoices):
     first = invoices.Invoice(customer_name="Ada")
-    # The database assigns the identity, so the invoice has none before the write.
-    assert first.invoice_number is None
-    repo.add(first)
-    assert first.invoice_number == 1
-
     second = invoices.Invoice(customer_name="Tim")
+
+    assert [first.invoice_number, second.invoice_number] == [1, 2]
+    assert _is_uuid(first.invoice_id)
+    assert _is_uuid(second.invoice_id)
+    assert first.invoice_id != second.invoice_id
+
+    repo = invoices.domain.repository_for(invoices.Invoice)
+    repo.add(first)
     repo.add(second)
-    assert second.invoice_number == 2
-    assert repo.get(2).customer_name == "Tim"
+    loaded = [repo.get(first.invoice_id), repo.get(second.invoice_id)]
+    assert [(i.invoice_number, i.customer_name) for i in loaded] == [
+        (1, "Ada"),
+        (2, "Tim"),
+    ]

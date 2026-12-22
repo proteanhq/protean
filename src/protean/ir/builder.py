@@ -1658,11 +1658,9 @@ class IRBuilder:
 
     @staticmethod
     def _add_behaviour_flags(field: Any, entry: dict[str, Any]) -> None:
-        """Add the sparse sanitize, increment, auto-now and description keys."""
+        """Add the sparse sanitize, auto-now and description keys."""
         if field.sanitize:
             entry["sanitize"] = True
-        if field.increment:
-            entry["increment"] = True
         if field.auto_now:
             entry["auto_now"] = True
         if field.auto_now_add:

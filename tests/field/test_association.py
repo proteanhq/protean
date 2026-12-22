@@ -422,7 +422,7 @@ class TestHasManyAddContract:
 
 
 class Ledger(Aggregate):
-    id = Auto(identifier=True, increment=True)
+    id = Auto(identifier=True, default=None)
     entries = HasMany("LedgerEntry")
 
 

@@ -721,10 +721,10 @@ class TestEveryOldAnchorResolves:
             if line and not line.startswith("#")
         ]
 
-    def test_the_list_holds_the_224_old_sections_once(self):
+    def test_the_list_holds_the_222_old_sections_once(self):
         old = self._old_anchors()
 
-        assert len(old) == 224
+        assert len(old) == 222
         assert len(set(old)) == len(old)
 
     def test_each_old_anchor_is_a_heading_or_a_row_id(self):

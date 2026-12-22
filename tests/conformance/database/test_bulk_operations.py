@@ -250,8 +250,8 @@ class TestBulkUpdateOperations:
 
 
 class DeleteTopTicket(Aggregate):
-    # Distinct name avoids colliding on the ``ticket`` table with the different
-    # ``Ticket`` aggregate in test_auto_increment_reflection.py.
+    # Another module in this folder declares a ``Ticket``, and a second one would
+    # collide on the ``ticket`` table.
     status: String(max_length=20, default="open")
     rank: Integer(default=0)
 

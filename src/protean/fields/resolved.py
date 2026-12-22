@@ -71,7 +71,6 @@ class ResolvedField:
         self.identifier = extra.get("identifier", False)
         self.referenced_as = extra.get("referenced_as")
         self.unique = extra.get("unique", False)
-        self.increment = extra.get("increment", False)
         self.sanitize = extra.get("sanitize", False)
         self.auto_now = extra.get("auto_now", False)
         self.auto_now_add = extra.get("auto_now_add", False)

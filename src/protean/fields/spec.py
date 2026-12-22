@@ -219,7 +219,6 @@ class FieldSpec:
 
     # The ``Auto`` factory sets these on the instance, and this class reads them
     # with ``getattr`` and a default. ``__init__`` does not set them.
-    _increment: bool
     _identity_strategy: str | None
     _identity_function: Callable[..., Any] | str | None
     _identity_type: str | None
@@ -359,10 +358,9 @@ class FieldSpec:
         ``choices`` become a ``Literal`` of their values. A spec built from an
         annotation is Optional when the annotation has ``| None``. For any other
         spec, a field that is not required, has no default and is not an
-        identifier becomes Optional. An auto-increment identifier is Optional too,
-        because the DAO assigns its value at persistence time. A field declared
-        with a field function such as ``Integer(default=None)`` is Optional
-        when its default is ``None``, so the validated default passes.
+        identifier becomes Optional. A field declared with a field function such as
+        ``Integer(default=None)`` is Optional when its default is ``None``, so
+        the validated default passes.
         """
         resolved: Any = _with_item_floor(self)
 
@@ -376,12 +374,11 @@ class FieldSpec:
 
         accepts_none = self._accepts_none
         if accepts_none is None:
-            is_increment_id = self.identifier and getattr(self, "_increment", False)
             accepts_none = (
                 not self.required
                 and self.default is _UNSET
                 and self.default_factory is None
-                and (not self.identifier or is_increment_id)
+                and not self.identifier
             ) or self.default is None
         if accepts_none:
             resolved = resolved | None
@@ -859,10 +856,7 @@ def _add_identifier_default(
         json_extra["_identity_type"] = spec._identity_type
     if spec.default is not _UNSET or spec.default_factory is not None:
         return
-    if getattr(spec, "_increment", False):
-        # The DAO generates an auto-increment identifier's value.
-        kwargs["default"] = None
-    elif spec.field_kind in ("identifier", "auto"):
+    if spec.field_kind in ("identifier", "auto"):
         _set_identity_default(spec, kwargs)
 
 
@@ -879,7 +873,6 @@ def _add_default(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
         and spec.field_kind == "auto"
         and spec.default is _UNSET
         and spec.default_factory is None
-        and not getattr(spec, "_increment", False)
     ):
         _set_identity_default(spec, kwargs)
 
@@ -908,8 +901,6 @@ def _add_protean_flags(spec: FieldSpec, json_extra: dict[str, Any]) -> None:
         json_extra["auto_now"] = True
     if spec.auto_now_add:
         json_extra["auto_now_add"] = True
-    if getattr(spec, "_increment", False):
-        json_extra["increment"] = True
     if spec._auto_generated:
         json_extra["_auto_generated"] = True
     if spec._annotated_auto:
@@ -946,7 +937,7 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
 
     # Pydantic's strict mode rejects an int or a UUID for a string identity.
     # ``_coerce_to_str`` turns the value into a string first. The ``field_kind`` check covers an
-    # ``Identifier()`` used as a reference. ``Auto(increment=True)`` stores an int.
+    # ``Identifier()`` used as a reference.
     # An annotation-driven ``auto`` field validates the value without this coercion.
     if (
         spec.python_type is str
@@ -1178,8 +1169,6 @@ def _repr_factory_parts(spec: FieldSpec, factory_name: str) -> list[str]:
     # ``sanitize=False`` stays raw, so the repr shows both.
     if factory_name in ("String", "Text") and spec.sanitize is not None:
         parts.append(f"sanitize={spec.sanitize}")
-    if factory_name == "Auto" and getattr(spec, "_increment", False):
-        parts.append("increment=True")
     if factory_name == "Status" and spec.transitions is not None:
         n_rules = sum(len(v) for v in spec.transitions.values())
         parts.append(f"transitions=<{n_rules} rules>")

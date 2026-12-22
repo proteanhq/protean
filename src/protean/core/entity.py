@@ -208,8 +208,7 @@ def _rewind_stamps(mark: tuple[_ApplyRun, dict[int, Any]] | None) -> None:
 
 
 # The element and field name the save path fills: an ``auto_now_add`` stamp on
-# create, or a store-generated ``Auto(increment=True)`` value.
-# ``refuse_frozen_assignment`` lets that one write through.
+# create. ``refuse_frozen_assignment`` lets that one write through.
 _filling_on_save: ContextVar[tuple[Any, str] | None] = ContextVar(
     "_filling_on_save", default=None
 )

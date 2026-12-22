@@ -1,8 +1,8 @@
 """A declared identifier and each column that links to it take the identifier's type.
 
-This holds on every ``identity_type``. The implicit ``id``, and an ``Auto`` or ``Identifier`` field that sets no
-``identity_type`` and is not ``Auto(increment=True)``, keep the column the
-domain's ``identity_type`` sets.
+This holds on every ``identity_type``. The implicit ``id``, and an ``Auto`` or
+``Identifier`` field that sets no ``identity_type``, keep the column the domain's
+``identity_type`` sets.
 """
 
 import itertools
@@ -23,6 +23,7 @@ from protean.fields import (
     Integer,
     Reference,
     String,
+    field,
 )
 from protean.fields.association import _ReferenceField
 from protean.utils.reflection import attributes
@@ -127,7 +128,7 @@ class Lease(Aggregate):
 
 
 class Counter(Aggregate):
-    seq: Auto(identifier=True, increment=True)
+    seq: int = field(identifier=True)
 
 
 class Tally(Aggregate):

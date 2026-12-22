@@ -406,9 +406,8 @@ def _holder_messages(
         if child is None:
             continue
         identity = _identity(child)
-        # A database assigns some identifiers at save, so an unsaved child
-        # counts by its object until then. The list keeps the object alive,
-        # so its ``id()`` stays unique.
+        # An unsaved child can have a ``None`` identifier, so it counts by its
+        # object. The list keeps the object alive, so its ``id()`` stays unique.
         key = (
             type(child),
             identity if identity is not None else ("unsaved", id(child)),

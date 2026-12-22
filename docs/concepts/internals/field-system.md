@@ -241,8 +241,7 @@ different purposes at different layers.
 
 ### `identifier=True` on non-String fields
 
-This is allowed. An `Integer(identifier=True)` is valid (auto-increment
-integers as IDs are common). The automatic UUID `default_factory` is only
+This is allowed. An `Integer(identifier=True)` is valid. The automatic UUID `default_factory` is only
 injected for string-typed identifiers. For non-string identifiers, the user
 must provide their own default or factory.
 

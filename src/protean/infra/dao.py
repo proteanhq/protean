@@ -419,9 +419,7 @@ class DAO:
         """Run the session's pending writes inside its transaction, without committing.
 
         A caller flushes to write a parent row before the child rows that
-        reference it. A caller also flushes so the database assigns an
-        ``Auto(increment=True)`` key before the save copies it onto the
-        aggregate. On the memory provider, the flush runs the checks of the
+        reference it. On the memory provider, the flush runs the checks of the
         Unit of Work's flush before commit and takes no hold of the provider
         lock.
 
@@ -799,8 +797,8 @@ class DAO:
             ValidationError: ``save`` rejected the entity, and no other row
                 holds the unique key.
             ExpectedVersionError: A save that flushes the session, as one with
-                an ``Auto(increment=True)`` key does, found an earlier staged
-                row of an aggregate with events whose key another session took.
+                child entities does, found an earlier staged row of an
+                aggregate with events whose key another session took.
         """
         return dao_write.save_if_absent(self, entity_obj, apply_hooks=apply_hooks)
 

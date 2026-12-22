@@ -131,7 +131,6 @@ class Catalogue(Aggregate):
         content_type=ValueObjectField(Measure), pickled=True
     )
     legacy_names = ValueObjectList(content_type=str)
-    sequence: Auto(increment=True)
     external_id: Identifier()
     status: String(max_length=10, choices=("open", "closed"))
     level: Integer(choices=(1, 2, 3))
@@ -296,10 +295,6 @@ class CounterItem(Entity, part_of=CounterWithItems):
     amount: Integer()
 
 
-class Incremented(Aggregate):
-    seq: Auto(identifier=True, increment=True)
-
-
 class IntegerKeyed(Aggregate):
     code: Integer(identifier=True)
 
@@ -408,7 +403,6 @@ CASES = [
             Counter,
             CounterWithItems,
             CounterItem,
-            Incremented,
             IntegerKeyed,
             ModelledCounter,
         ],

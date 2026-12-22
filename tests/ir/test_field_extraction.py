@@ -10,6 +10,7 @@ from protean.exceptions import IncorrectUsageError
 from protean.fields import ValueObject as VOField
 from protean.fields.basic import ValueObjectList
 from protean.fields.simple import (
+    Auto,
     Date,
     DateTime,
     Decimal,
@@ -19,6 +20,7 @@ from protean.fields.simple import (
     Status,
     String,
 )
+from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
 
 from .elements import (
@@ -690,3 +692,32 @@ class TestProjectionValueObjectField:
     def test_value_object_field_targets_its_value_object(self, field_name):
         assert self.fields[field_name]["kind"] == "value_object"
         assert self.fields[field_name]["target"] == self.location_fqn
+
+
+class Parcel(Aggregate):
+    tracking_id = Auto()
+
+
+@pytest.mark.no_test_domain
+def test_an_auto_field_entry_holds_no_increment_key():
+    domain = Domain(name="Parcels", root_path=".")
+    try:
+        domain.register(Parcel)
+        domain.init(traverse=False)
+        [cluster] = domain.to_ir()["clusters"].values()
+    finally:
+        domain.close()
+
+    assert cluster["aggregate"]["fields"]["tracking_id"] == {
+        "kind": "auto",
+        "nullable": True,
+        "type": "Auto",
+    }
+
+
+@pytest.mark.no_test_domain
+def test_the_schema_defines_no_increment_property():
+    definitions = [d for d in load_schema()["$defs"].values() if "properties" in d]
+
+    assert definitions
+    assert [d for d in definitions if "increment" in d["properties"]] == []

@@ -208,17 +208,3 @@ class TestCustomModelWithSettings:
         model_cls = test_domain.repository_for(MappedAggregate)._database_model
 
         assert model_cls._index._settings == {"number_of_shards": 3}
-
-
-@pytest.mark.elasticsearch
-class TestAutoIncrementFieldMapping:
-    def test_increment_field_mapped_as_integer(self, test_domain):
-        from protean.adapters.database.elasticsearch import _es_field_mapping_for
-        from protean.fields.resolved import ResolvedField
-
-        field = ResolvedField.__new__(ResolvedField)
-        field.identifier = False
-        field.increment = True
-
-        es_field = _es_field_mapping_for(field)
-        assert es_field.name == "integer"

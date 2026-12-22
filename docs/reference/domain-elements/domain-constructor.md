@@ -86,8 +86,7 @@ A custom function to generate identities for domain objects. Required when
 `Domain.init()` raises `ConfigurationError` when an `identity_function` is
 passed, the domain's `identity_strategy` is not `"function"`, and no `Auto`
 field sets
-`identity_strategy="function"` without a function, default or
-`increment=True` of its own.
+`identity_strategy="function"` without a function or default of its own.
 
 ```python
 --8<-- "reference/domain-elements/domain-constructor/007/domain.py:identity_function"
