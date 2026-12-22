@@ -24,7 +24,7 @@ The Observatory exposes:
 | `GET /api/health` | Broker health, version, memory, ops/sec |
 | `GET /api/outbox` | Outbox message counts per domain |
 | `GET /api/streams` | Stream lengths and consumer groups |
-| `GET /api/stats` | Combined throughput statistics |
+| `GET /api/stats` | Outbox status, stream message counts and stream names |
 | `GET /api/subscriptions` | Subscription lag, pending, DLQ per handler |
 | `GET /metrics` | Prometheus text exposition format |
 

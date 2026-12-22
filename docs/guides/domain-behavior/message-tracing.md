@@ -111,10 +111,13 @@ Protean maintains two distinct tracing layers:
 | **Domain tracing** | `DomainMeta.correlation_id` + `causation_id` | Protean-internal causation chain | Flexible strings |
 | **Distributed tracing** | `MessageHeaders.traceparent` | External tool integration (Jaeger, Zipkin) | W3C hex format |
 
-Both layers carry the `correlation_id`. It identifies the same business
-operation whether you're looking at Protean's domain metadata or a W3C trace.
-`causation_id` stays in the domain layer. It holds a Protean message ID, such
-as the event ID `"myapp::order-abc123-0.1"` or a command's 36-character UUID4.
+The domain metadata carries `correlation_id`. When OpenTelemetry is enabled,
+Protean's command, handler, Unit of Work and outbox spans carry the same value
+as the attribute `protean.correlation_id`. The `traceparent` header holds a
+trace ID, a parent span ID and a sampled flag, and does not carry
+`correlation_id`. `causation_id` stays in the domain layer. It holds a Protean
+message ID, such as the event ID `"myapp::order-abc123-0.1"` or a command's
+36-character UUID4.
 Neither format fits W3C's 16-hex-char `parent_id`.
 
 ## Using Trace IDs in the Test DSL

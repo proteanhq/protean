@@ -93,8 +93,8 @@ def enricher(command: Command) -> dict[str, Any]:
 Event and command enrichers write to `metadata.extensions`. When you instead
 need to stamp fields **on the aggregate itself** (audit columns like
 `updated_by`, or lifecycle timestamps) register an **aggregate enricher**. An
-aggregate enricher runs in the persistence path just before an aggregate is
-saved (on both create and update). Unlike event and command enrichers, it
+aggregate enricher runs in the repository save path, immediately before an
+aggregate is created or updated. Unlike event and command enrichers, it
 **mutates the aggregate in place** and does not return a dict:
 
 ```python
@@ -109,6 +109,13 @@ Put the acting user on the context so the enricher can read it:
 
 Aggregate enrichers run in registration order and fire only for aggregates (not
 child entities). If one raises, the save is aborted.
+
+An aggregate enricher also runs for each row that `QuerySet.update()` saves. It
+does not run for:
+
+- event-sourced aggregates
+- any save or update that passes `apply_hooks=False`
+- the framework's internal records: outbox rows and processed-message records
 
 The aggregate's `@invariant.pre` checks do not run on an enricher's writes,
 because stamping an audit field is not a business change. So a closed aggregate

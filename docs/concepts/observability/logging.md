@@ -221,20 +221,17 @@ from highest to lowest:
 1. **Explicit keyword arguments** to `Domain.configure_logging()` or
    `configure_logging()`. Keyword arguments from the caller override every
    other source.
-2. **Environment variables** (`PROTEAN_LOG_LEVEL`, `PROTEAN_ENV`). Useful
-   for container orchestration.
+2. **The `PROTEAN_LOG_LEVEL` environment variable**, for the level only.
+   Useful for container orchestration.
 3. **`domain.toml [logging]` section**: The declarative settings that operators
    tune during deployment.
-4. **Environment-based defaults**: `PROTEAN_ENV=production` picks INFO +
-   JSON; `development` picks DEBUG + console; `test` picks WARNING +
-   console. With no environment variable set, or any other value,
-   Protean picks INFO + console.
+4. **Environment-based defaults**: `PROTEAN_ENV` (falling back to `ENV`, then
+   `ENVIRONMENT`) chooses the defaults. `production` and `staging` pick INFO +
+   JSON, `development` picks DEBUG + console, and `test` picks WARNING +
+   console. With no environment variable set, or any other value, Protean
+   picks INFO + console.
 
-This precedence matches every other resolvable setting in Protean
-(`server`, `telemetry`, `databases`) so operators don't need to memorize
-a per-subsystem rule. It also means the right answer to "what will my
-deployment see?" is always: check the kwargs, then the env vars, then
-`domain.toml`, then the environment.
+Precedence table: [logging reference](../../reference/logging.md#precedence).
 
 ---
 
