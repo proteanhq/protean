@@ -318,7 +318,7 @@ class Reference(FieldCacheMixin, Field):
         The next read resolves the link from the stored foreign key.
         """
         # A SQL adapter can hold a ``UUID`` where the caller passes a ``str``.
-        if before is not None and str(before) != str(after):
+        if before is not None and (after is None or str(before) != str(after)):
             instance.__dict__.pop(self.field_name, None)
             self.delete_cached_value(instance)
 

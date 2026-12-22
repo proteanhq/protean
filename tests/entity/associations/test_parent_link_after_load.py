@@ -374,6 +374,20 @@ class TestDeclaredForeignKeyChange:
 
         assert article.writer is None
 
+    def test_none_drops_the_link_to_a_parent_whose_identifier_is_the_string_none(
+        self, test_domain
+    ):
+        test_domain.repository_for(Writer).add(
+            Writer(id="None", name="first", articles=[Article(title="a")])
+        )
+        loaded_writer = test_domain.repository_for(Writer).get("None")
+        article = loaded_writer.articles[0]
+        assert article.writer is loaded_writer
+
+        article.writer_id = None
+
+        assert article.writer is None
+
     def test_a_new_foreign_key_named_by_a_reference_drops_the_link(self, test_domain):
         test_domain.repository_for(Shelf).add(
             Shelf(code="s-1", name="first", items=[Item(label="a")])
