@@ -4385,7 +4385,7 @@ runs.</p>
 
     <span class="c1"># ``dispatch_events_sync`` handles events breadth-first. When a seeded</span>
     <span class="c1"># event starts a multi-step process manager, ``dispatch_events_sync`` runs</span>
-    <span class="c1"># every step of it (ADR-0016).</span>
+    <span class="c1"># every step of it (ADR-0053).</span>
     <span class="k">if</span> <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">==</span> <span class="n">Processing</span><span class="o">.</span><span class="n">SYNC</span><span class="o">.</span><span class="n">value</span><span class="p">:</span>
         <span class="n">dispatch_events_sync</span><span class="p">(</span><span class="n">enriched_events</span><span class="p">,</span> <span class="n">domain</span><span class="o">.</span><span class="n">handlers_for</span><span class="p">)</span>
 
@@ -4818,7 +4818,7 @@ assert result.transition_count == 2
         <p>Feed all events through the process manager, breadth-first.</p>
 <p><code>dispatch_events_sync</code> handles events breadth-first, so a multi-step
 process manager runs to completion under synchronous processing
-(ADR-0016).</p>
+(ADR-0053).</p>
 
 
             <details class="mkdocstrings-source">
@@ -4837,7 +4837,7 @@ process manager runs to completion under synchronous processing
 
 <span class="sd">    ``dispatch_events_sync`` handles events breadth-first, so a multi-step</span>
 <span class="sd">    process manager runs to completion under synchronous processing</span>
-<span class="sd">    (ADR-0016).</span>
+<span class="sd">    (ADR-0053).</span>
 <span class="sd">    """</span>
     <span class="n">dispatch_events_sync</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_events</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">_event</span><span class="p">:</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_pm_cls</span><span class="p">])</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_processed</span> <span class="o">=</span> <span class="kc">True</span>
@@ -5502,7 +5502,7 @@ result.has(name="Alice", balance=100)
 
         <p>Run the events through their handlers and load the projection record.</p>
 <p>Each event goes to its registered projectors and event handlers,
-breadth-first (ADR-0016).</p>
+breadth-first (ADR-0053).</p>
 
 
 <table>
@@ -5645,7 +5645,7 @@ record.</p>
 <span class="w">    </span><span class="sd">"""Run the events through their handlers and load the projection record.</span>
 
 <span class="sd">    Each event goes to its registered projectors and event handlers,</span>
-<span class="sd">    breadth-first (ADR-0016).</span>
+<span class="sd">    breadth-first (ADR-0053).</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        projection_cls: The projection class to query.</span>

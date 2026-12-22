@@ -320,7 +320,7 @@ An expired command **changes no state**, no aggregate is loaded, no invariant is
 
 ### Propagation through the causal chain
 
-When a handler dispatches a downstream command, that command inherits the deadline of the message currently being processed. The whole causal chain is bound by the original deadline unless a downstream call overrides it:
+When a command handler dispatches a downstream command, that command inherits the deadline of the command being processed. A downstream call can set its own deadline instead:
 
 ```
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -329,6 +329,8 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
         # ReserveStock inherits PlaceOrder's deadline automatically
         current_domain.process(ReserveStock(order_id=command.order_id))
 ```
+
+An event carries no deadline. A command that an event handler dispatches inherits none, in sync and in async processing. A default deadline still applies to that command.
 
 ### Default deadlines
 

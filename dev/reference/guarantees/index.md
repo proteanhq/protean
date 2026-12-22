@@ -78,10 +78,13 @@ ______________________________________________________________________
 
 The event store is the source of truth for event-sourced aggregates. Reads follow the read-position contract ([ADR-0024](https://docs.proteanhq.com/dev/adr/0024-event-store-read-position-contract/index.md)): a stream pages by its per-stream `position`, and a category or `$all` read pages by `global_position`, inclusive and ascending.
 
-| Adapter       | Per-stream order   | Global order                                  | Append and OCC                                                            | Consistency                            |
-| ------------- | ------------------ | --------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------- |
-| **Memory**    | Gapless `position` | `global_position`, no gaps                    | Atomic under a per-store lock, safe for concurrent writers in one process | Read-your-writes, in process           |
-| **MessageDB** | Gapless `position` | `global_position`, gap-free within a category | `write_message` stored procedure with `expected_version`                  | Read-your-writes once `append` returns |
+| Adapter       | Per-stream order   | Global order                                                                                                                                                                                                                            | Append and OCC                                                                                                                                                                                                                                                                                                              | Consistency                                                                                                                                                                            |
+| ------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Memory**    | Gapless `position` | `global_position`, no gaps                                                                                                                                                                                                              | Atomic under a per-store lock, safe for concurrent writers in one process                                                                                                                                                                                                                                                   | Read-your-writes, in process                                                                                                                                                           |
+| **MessageDB** | Gapless `position` | `global_position`, gap-free within a category                                                                                                                                                                                           | `write_message` stored procedure with `expected_version`                                                                                                                                                                                                                                                                    | Read-your-writes once `append` returns                                                                                                                                                 |
+| **sql**       | Gapless `position` | `global_position`, ordered within a category. A shared PostgreSQL store can commit a lower position after a higher one across categories ([limitations](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/#limitations)) | One transaction checks the expected version and inserts under a lock (per category on PostgreSQL, the whole file on SQLite), and a unique `(stream_name, position)` constraint backs the check ([how writes stay consistent](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/#how-writes-stay-consistent)) | Read-your-writes once the write commits. A store that shares `default` holds its events until the Unit of Work commits. A store with its own `database_uri` commits each write at once |
+
+The `sql` store's design record, [ADR-0048](https://docs.proteanhq.com/dev/adr/0048-sql-event-store/index.md), is still *Proposed*.
 
 ### Known exceptions
 
@@ -99,14 +102,14 @@ ______________________________________________________________________
 
 A domain event or command is handled either synchronously, inline at commit, or asynchronously, by a background subscription that reads it from the event store.
 
-|                    | Synchronous                                                                                                                       | Asynchronous                                                      |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| **When it runs**   | Inline, after the commit                                                                                                          | Background engine, after the event is durable                     |
-| **Delivery**       | At-most-once, no retry                                                                                                            | At-least-once                                                     |
-| **Ordering**       | Breadth-first chain order ([ADR-0016](https://docs.proteanhq.com/dev/adr/0016-breadth-first-synchronous-event-dispatch/index.md)) | Per category by `global_position`; `$all` by `global_position`    |
-| **Consistency**    | Read models updated before `domain.process()` returns                                                                             | Eventual                                                          |
-| **Retry**          | None                                                                                                                              | Up to `max_retries` on a recovery pass                            |
-| **Terminal state** | The error reaches the caller                                                                                                      | `Exhausted`: position dropped, listed by `protean eventstore dlq` |
+|                    | Synchronous                                                                                                                          | Asynchronous                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| **When it runs**   | Inline, after the commit                                                                                                             | Background engine, after the event is durable                     |
+| **Delivery**       | At-most-once, no retry                                                                                                               | At-least-once                                                     |
+| **Ordering**       | Breadth-first chain order ([ADR-0053](https://docs.proteanhq.com/dev/adr/0053-run-each-sync-event-handler-under-its-event/index.md)) | Per category by `global_position`; `$all` by `global_position`    |
+| **Consistency**    | Read models updated before `domain.process()` returns                                                                                | Eventual                                                          |
+| **Retry**          | None                                                                                                                                 | Up to `max_retries` on a recovery pass                            |
+| **Terminal state** | The error reaches the caller                                                                                                         | `Exhausted`: position dropped, listed by `protean eventstore dlq` |
 
 The defaults below (`position_update_interval` 10, `max_retries` 3, `recovery_interval_seconds` 30, `gap_timeout_seconds` 5) belong to the base profile. Server profiles can override them.
 
@@ -116,7 +119,7 @@ A synchronous handler runs once, after the aggregate write has committed. Its fa
 
 ### Asynchronous delivery
 
-The read cursor advances after each message, including a failed one, whose failure is first recorded to the recovery stream. The cursor is saved every `position_update_interval` messages, so a crash re-delivers up to that many. Handlers have to tolerate duplicates. Read models update through the event-store subscription; the outbox only publishes to external brokers.
+The read cursor advances after each message, including a failed one, whose failure is first recorded to the recovery stream. The cursor is saved every `position_update_interval` messages, so a crash re-delivers up to that many. Handlers have to tolerate duplicates. Read models update through the event-store subscription. With `default_subscription_type = "stream"`, they update from the internal broker that the outbox publishes to.
 
 ### Failure handling
 
@@ -139,8 +142,8 @@ The failure record is written per message, and the cursor is saved in batches, s
 
 You can opt in at three places:
 
-- **Projectors**: `class X(Projector, idempotent=True)` on a relational provider records `(message_id, handler)` in the same transaction as the read-model write, so a redelivered message does not run the handler method again ([ADR-0017](https://docs.proteanhq.com/dev/adr/0017-consume-side-idempotency-for-projectors/index.md)). On the in-memory provider it deduplicates by the last processed message id. It covers redelivery one after another and does not cover concurrent delivery. Markers are pruned after a retention window (7 days by default), and a redelivery after that is applied again.
-- **Subscribers**: `class X(Subscriber, idempotent=True)` records `(message_id, handler)` in the database named by its `database` option, in the same unit of work as the subscriber's writes. The message id is the payload's `metadata.headers.id`, and a payload without it, or with one over 255 characters, fails. On a relational provider a unique index also stops concurrent duplicates. On the in-memory provider it covers redelivery one after another only. A command the subscriber issues through `domain.process` is not rolled back on an event store that writes outside the unit of work, such as Message DB, so a redelivery after a raise issues it again. Markers are pruned after the same retention window ([ADR-0017](https://docs.proteanhq.com/dev/adr/0017-consume-side-idempotency-for-projectors/index.md)).
+- **Projectors**: `class X(Projector, idempotent=True)` on a relational provider records `(message_id, handler)` in the same transaction as the read-model write, so a redelivered message does not run the handler method again ([ADR-0017](https://docs.proteanhq.com/dev/adr/0017-consume-side-idempotency-for-projectors/index.md)). On the in-memory provider the check covers every recorded message, but no unique index backs it, so it gives no protection against concurrent delivery. Markers older than the retention window (7 days by default) are pruned when an operator runs [`protean idempotency cleanup`](https://docs.proteanhq.com/dev/reference/cli/data/idempotency/index.md), and a redelivery after that is applied again.
+- **Subscribers**: `class X(Subscriber, idempotent=True)` records `(message_id, handler)` in the database named by its `database` option, in the same unit of work as the subscriber's writes. The message id is the payload's `metadata.headers.id`, and a payload without it, or with one over 255 characters, fails. On a relational provider a unique index also stops concurrent duplicates. On the in-memory provider it covers redelivery one after another only. A command the subscriber issues through `domain.process` is not rolled back on an event store that writes outside the unit of work, such as Message DB, so a redelivery after a raise issues it again. The same `protean idempotency cleanup` run prunes its markers ([ADR-0017](https://docs.proteanhq.com/dev/adr/0017-consume-side-idempotency-for-projectors/index.md)).
 - **Commands**: A command with an `idempotency_key` is deduplicated against the idempotency store, and only when that store is active. Successful entries expire after 24 hours and failed ones after 60 seconds, so a failed command can be retried sooner.
 
 An idempotent projector or subscriber stores each broker message it publishes on its marker, in the same transaction, and sends the message after the commit. A redelivery that finds stored messages sends them and skips the handler. Each stored message is sent at least once while Protean still redelivers the message that triggered it. The stored messages stay unsent once the redeliveries end or the marker is gone:
@@ -165,14 +168,14 @@ ______________________________________________________________________
 
 ## Outbox
 
-When a Unit of Work commits, its published messages are written to the outbox in the same transaction. An outbox processor then claims them and publishes them to the broker, so the domain commit does not depend on the broker being up.
+When a Unit of Work commits, it writes one outbox row for the internal broker for every event, in the same transaction. An event marked `published=True` gets one more row for each external broker. An outbox processor then claims them and publishes them to the broker, so the domain commit does not depend on the broker being up.
 
 | Dimension          | Guarantee                                                                                               |
 | ------------------ | ------------------------------------------------------------------------------------------------------- |
 | **Delivery**       | At-least-once to the broker                                                                             |
 | **Ordering**       | By priority, then write order within a priority                                                         |
 | **Deduplication**  | One row per `(message_id, target_broker)`                                                               |
-| **Terminal state** | `abandoned` after `max_retries` (default 3) with exponential backoff                                    |
+| **Terminal state** | `abandoned` after `[outbox.retry].max_attempts` (default 3) with exponential backoff                    |
 | **Crash recovery** | A startup sweep rebuilds missing internal rows of event-sourced aggregates' events from the event store |
 
 ### Outbox ordering
@@ -241,7 +244,6 @@ ______________________________________________________________________
 
 - **Delivery of `published` events across bounded contexts**: Whether a `published=True` event carries a delivery guarantee to external subscribers is not settled yet ([ADR-0002](https://docs.proteanhq.com/dev/adr/0002-event-publication-visibility/index.md), *Proposed*).
 - **Nested Units of Work**: An inner Unit of Work has no commit of its own; see [Known exceptions](#persistence-exceptions) under Aggregate persistence.
-- **Email adapters**: The shipped email adapters send and forget. They have no delivery guarantee, no retry and no outbox integration.
 
 ______________________________________________________________________
 

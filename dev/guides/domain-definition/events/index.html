@@ -5765,11 +5765,8 @@ how correlation IDs propagate through the system.</p>
 <p>The message ID (<code>headers.id</code>) of the immediate parent message that caused this
 one. It answers: <em>"What directly triggered this message?"</em></p>
 <p>For example, when a command handler raises an event, the event's <code>causation_id</code>
-is the command's <code>headers.id</code>. When an event handler dispatches a new command
-during asynchronous processing, that command's <code>causation_id</code> is the event's
-<code>headers.id</code>. With synchronous processing the event handler runs inside the
-original command's handler, so the new command records that original command as
-its cause. Root messages (the
+is the command's <code>headers.id</code>. When an event handler dispatches a new command,
+that command's <code>causation_id</code> is the event's <code>headers.id</code>. Root messages (the
 first command in a chain) have <code>causation_id = None</code>.</p>
 <p>Together with <code>correlation_id</code>, <code>causation_id</code> lets you reconstruct the full
 causation tree for any business operation.</p>
@@ -5857,7 +5854,10 @@ the other options rather than inside the class body:</p>
     <span class="n">activated_at</span><span class="p">:</span> <span class="n">DateTime</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
 <p>Use whichever reads better; declaring the version both ways on the same class
-raises an <code>IncorrectUsageError</code>. Commands accept the same <code>version=</code> option.</p>
+raises an <code>IncorrectUsageError</code>. Commands accept the same <code>version=</code> option.
+The class statement of an abstract event or command leaves <code>version=</code>
+unapplied and unchecked, so a subclass inherits the <code>__version__</code> the
+abstract class declares or inherits, which is 1 by default.</p>
 <p>When event schemas evolve, you can add defaulted fields, rename a field in
 place with <a href="../../../reference/fields/arguments/#renamed_from"><code>renamed_from</code></a>,
 retire an event with the <code>deprecated</code> and <code>superseded_by</code> class keywords,

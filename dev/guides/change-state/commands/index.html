@@ -5659,15 +5659,18 @@ expiries through the <code>protean.command.expired</code> metric (labelled by
 <code>command_type</code>) and the <code>handler.skipped</code> trace. If dropped commands matter to
 your business, alert on that metric.</p>
 <h3 id="propagation-through-the-causal-chain">Propagation through the causal chain</h3>
-<p>When a handler dispatches a downstream command, that command inherits the
-deadline of the message currently being processed. The whole causal chain is
-bound by the original deadline unless a downstream call overrides it:</p>
+<p>When a command handler dispatches a downstream command, that command inherits
+the deadline of the command being processed. A downstream call can set its own
+deadline instead:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
     <span class="nd">@handle</span><span class="p">(</span><span class="n">PlaceOrder</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">PlaceOrder</span><span class="p">):</span>
         <span class="c1"># ReserveStock inherits PlaceOrder's deadline automatically</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">ReserveStock</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">order_id</span><span class="p">))</span>
 </code></pre></div>
+<p>An event carries no deadline. A command that an event handler dispatches
+inherits none, in sync and in async processing. A default deadline still
+applies to that command.</p>
 <h3 id="default-deadlines">Default deadlines</h3>
 <p>To cover commands without an explicit deadline, you can configure a default
 validity window instead of passing one on every call. Protean resolves the

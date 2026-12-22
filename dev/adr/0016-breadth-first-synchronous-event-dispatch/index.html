@@ -3616,6 +3616,8 @@
       
         
       
+        
+      
     
     
     
@@ -5261,6 +5263,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0053-run-each-sync-event-handler-under-its-event/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0053 · Sync handlers run under their event
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -5880,7 +5910,7 @@
 
 
 <h1 id="adr-0016-breadth-first-synchronous-event-dispatch">ADR-0016: Breadth-First Synchronous Event Dispatch</h1>
-<p><strong>Status:</strong> Accepted</p>
+<p><strong>Status:</strong> Superseded by <a href="../0053-run-each-sync-event-handler-under-its-event/">ADR-0053</a></p>
 <p><strong>Date:</strong> July 2026</p>
 <h2 id="context">Context</h2>
 <p>With <code>event_processing = "sync"</code>, <code>UnitOfWork._do_commit</code> consumed the events
@@ -5938,13 +5968,18 @@ full commit at a time. It is already <strong>breadth-first</strong>. Synchronous
    correlation are identical to before. Only <em>when</em> a handler runs changes, not
    the context it runs under.</p>
 </li>
-<li>
-<p><strong>No configuration flag</strong>: Breadth-first is the only synchronous behavior.
+</ol>
+<blockquote>
+<p><strong>Superseded by ADR-0053.</strong> Each handler now runs with its event as the
+current message, as in the async engine. The causation and correlation
+IDs of the messages a handler raises or dispatches change with it.</p>
+</blockquote>
+<ol>
+<li><strong>No configuration flag</strong>: Breadth-first is the only synchronous behavior.
    The prior depth-first behavior left multi-step process managers broken and
    diverged from the async engine, so there is no correct legacy behavior worth
    preserving behind a flag. This is a deliberate departure from the default
-   Tier-2 "opt-in flag" path in ADR-0004; see Upgrade Notes.</p>
-</li>
+   Tier-2 "opt-in flag" path in ADR-0004; see Upgrade Notes.</li>
 </ol>
 <h2 id="consequences">Consequences</h2>
 <p>Positive:</p>
@@ -5955,7 +5990,8 @@ full commit at a time. It is already <strong>breadth-first</strong>. Synchronous
 <li>Synchronous and asynchronous processing follow the same causal ordering. This
   removes one way for code that works async to break under sync in tests and
   dev setups.</li>
-<li>Trace causation/correlation is unchanged.</li>
+<li>Trace causation/correlation is unchanged. ADR-0053 supersedes this
+  consequence: each handler now runs with its event as the current message.</li>
 </ul>
 <p>Negative (Tier-2 behavioral change):</p>
 <ul>

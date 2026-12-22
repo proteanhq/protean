@@ -3405,8 +3405,8 @@ not the full chain.</p>
 <li>
 <p><strong><code>causation_id</code></strong>: Points to the immediate parent. When a command handler
   raises an event, the event's <code>causation_id</code> is the command's message ID.
-  When an event handler dispatches a new command during asynchronous
-  processing, the command's <code>causation_id</code> is the event's message ID.</p>
+  When an event handler dispatches a new command, the command's
+  <code>causation_id</code> is the event's message ID.</p>
 </li>
 </ul>
 <p>Together, the two identifiers form a <strong>causation tree</strong>:</p>
@@ -3625,10 +3625,8 @@ ID is a stream-based string or a 36-character UUID4, and
 <li><strong>Event handler dispatches commands</strong>: New commands inherit
    <code>correlation_id</code> from the event, <code>causation_id</code> = event's <code>headers.id</code></li>
 </ol>
-<p>The <code>correlation_id</code> carries through in both sync and async processing modes.
-Step 3's <code>causation_id</code> holds only in async mode. In sync mode the event
-handler runs inside the original command's handler, so the new command records
-that original command as its cause.</p>
+<p>These rules hold in both sync and async processing modes. Each event handler
+runs with its event as the message in context.</p>
 <h3 id="outbox-denormalization">Outbox Denormalization</h3>
 <p>The outbox stores <code>correlation_id</code> and <code>causation_id</code> as indexed columns
 alongside the full message metadata. This enables efficient queries:</p>

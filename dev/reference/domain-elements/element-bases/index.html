@@ -4085,6 +4085,8 @@
       
         
       
+        
+      
     
     
     
@@ -5628,6 +5630,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0053-run-each-sync-event-handler-under-its-event/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0053 · Sync handlers run under their event
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -6786,9 +6816,12 @@ has already assigned the folder's classes. Declare element classes at module lev
 of an event declared with <code>part_of=Order</code> restates <code>part_of</code>. A subclass whose
 only class keyword is <code>domain</code>, or that has none, raises <code>IncorrectUsageError</code>
 when its base class names <code>part_of</code>, <code>projector_for</code> or <code>event_type</code> and the
-subclass gets a domain. One exception: registration sets <code>__version__</code> on an
-event or command class declared with <code>version=</code>, so a subclass inherits that
-version, and its type string ends in the same <code>.v&lt;N&gt;</code>.</p>
+subclass gets a domain. One exception: the class statement of a concrete
+event or command declared with <code>version=</code> sets <code>__version__</code>, so a subclass
+inherits that version, and its type string ends in the same <code>.v&lt;N&gt;</code>. The
+class statement of an abstract class leaves <code>version=</code> unapplied and
+unchecked, so a subclass inherits the <code>__version__</code> the abstract class
+declares or inherits, which is 1 by default.</p>
 <hr />
 <h2 id="errors-at-class-creation">Errors at class creation</h2>
 <p>A class statement raises <code>ConfigurationError</code> for these keywords and attributes:</p>
@@ -6816,6 +6849,10 @@ version, and its type string ends in the same <code>.v&lt;N&gt;</code>.</p>
 <li>it declares a concrete class that gets no domain from <code>domain=</code>, a base
   class or a class it names, and it runs in the domain's folder after
   <code>domain.init()</code>.</li>
+<li>a concrete event or command has a <code>version</code> keyword other than <code>None</code>
+  that is not a positive integer.</li>
+<li>a concrete event or command has a <code>version</code> keyword other than <code>None</code>
+  and declares a <code>__version__</code> class attribute.</li>
 </ul>
 <p>A class that gets a domain raises <code>IncorrectUsageError</code> when it lacks the
 link its kind needs, such as <code>part_of</code> on an <code>Entity</code> or a <code>CommandHandler</code>,

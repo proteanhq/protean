@@ -3638,9 +3638,10 @@ the same aggregate simultaneously. Protean uses optimistic concurrency control
 through aggregate versioning. Each aggregate tracks a version number, and
 Protean checks it before persisting changes and rejects updates based on stale
 versions. When a version mismatch is detected, the framework raises
-<code>ExpectedVersionError</code>. In async handlers, Protean automatically re-runs the
-handler with exponential backoff before this error reaches the subscription
-retry pipeline.</p>
+<code>ExpectedVersionError</code>. In a <code>@handle</code> method that is not nested in another
+Unit of Work, Protean re-runs the handler with exponential backoff, each time
+in a fresh Unit of Work. When those retries run out on an asynchronous handler,
+the subscription's retry settings decide whether the message runs again.</p>
 <p><a href="../concepts/building-blocks/aggregates/">Learn more →</a> | <a href="../guides/server/error-handling/#version-conflict-auto-retry">Auto-retry config →</a> | <strong>See also</strong>: <a href="#aggregate">Aggregate</a>, <a href="#event-sourcing">Event Sourcing</a></p>
 <h3 id="delta-event">Delta Event</h3>
 <p>A domain event that captures an incremental, specific change to an aggregate's state. Delta events describe <em>what changed</em> (e.g., <code>OrderItemAdded</code>, <code>PriceUpdated</code>) rather than the complete current state, making them useful for granular auditing and targeted reactions.</p>
@@ -3796,7 +3797,7 @@ Protean's reactive layer is built on this principle.</p>
 <p>An adapter implementation for persisting and retrieving domain events. Event store adapters provide the concrete storage mechanism for event sourcing, supporting operations like appending events, reading streams, and managing snapshots. Protean includes a Message DB adapter for production use.</p>
 <p><a href="../reference/adapters/eventstore/">Learn more →</a> | <strong>See also</strong>: <a href="#event-store">Event Store</a>, <a href="#adapter">Adapter</a></p>
 <h3 id="outbox-pattern">Outbox Pattern</h3>
-<p>A reliability pattern that ensures messages are published to the broker exactly when the associated business transaction commits. Protean first writes events to an outbox table in the same database transaction as the aggregate changes. A background processor then reads the events asynchronously and publishes them to the broker.</p>
+<p>A reliability pattern for publishing messages to a broker. Protean writes events to an outbox table in the same database transaction as the aggregate changes. After the transaction commits, a background processor reads the events and publishes them to the broker at least once.</p>
 <p><a href="../concepts/async-processing/outbox/">Learn more →</a> | <strong>See also</strong>: <a href="#broker">Broker</a>, <a href="#transaction-boundary">Transaction Boundary</a>, <a href="#unit-of-work">Unit of Work</a></p>
 <h3 id="port">Port</h3>
 <p>An abstract interface that defines the contract between the domain and external infrastructure. Ports specify <em>what</em> capabilities are needed (persistence, messaging, caching) without prescribing <em>how</em> they are implemented. In Protean, ports include <code>DatabasePort</code>, <code>BrokerPort</code>, <code>EventStorePort</code>, and <code>CachePort</code>.</p>
@@ -3834,7 +3835,7 @@ Protean's reactive layer is built on this principle.</p>
 <p><a href="../concepts/async-processing/engine/">Learn more →</a> | <strong>See also</strong>: <a href="#subscription">Subscription</a>, <a href="#broker">Broker</a></p>
 <h3 id="idempotency">Idempotency</h3>
 <p>The property ensuring that processing the same message multiple times produces the same result as processing it once. Idempotent handlers are essential in distributed systems where messages may be delivered more than once due to retries, network issues, or at-least-once delivery guarantees.</p>
-<p><a href="../concepts/building-blocks/command-handlers/">Learn more →</a> | <strong>See also</strong>: <a href="#command-handler">Command Handler</a>, <a href="#event-handler">Event Handler</a></p>
+<p><a href="../reference/guarantees/#exactly-once-effect">Learn more →</a> | <strong>See also</strong>: <a href="#command-handler">Command Handler</a>, <a href="#event-handler">Event Handler</a></p>
 <h3 id="message">Message</h3>
 <p>A piece of data transmitted between components in an event-driven system. In Protean, messages are the supertype encompassing both commands (requests to do something) and domain events (records of something that happened). Messages flow through streams and are processed by handlers.</p>
 <p><a href="../concepts/async-processing/stream-categories/">Learn more →</a> | <strong>See also</strong>: <a href="#command">Command</a>, <a href="#domain-event">Domain Event</a>, <a href="#stream-category">Stream Category</a></p>

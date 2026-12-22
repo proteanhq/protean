@@ -286,7 +286,7 @@ See [Message Tracing](https://docs.proteanhq.com/dev/guides/domain-behavior/mess
 
 The message ID (`headers.id`) of the immediate parent message that caused this one. It answers: *"What directly triggered this message?"*
 
-For example, when a command handler raises an event, the event's `causation_id` is the command's `headers.id`. When an event handler dispatches a new command during asynchronous processing, that command's `causation_id` is the event's `headers.id`. With synchronous processing the event handler runs inside the original command's handler, so the new command records that original command as its cause. Root messages (the first command in a chain) have `causation_id = None`.
+For example, when a command handler raises an event, the event's `causation_id` is the command's `headers.id`. When an event handler dispatches a new command, that command's `causation_id` is the event's `headers.id`. Root messages (the first command in a chain) have `causation_id = None`.
 
 Together with `correlation_id`, `causation_id` lets you reconstruct the full causation tree for any business operation.
 
@@ -380,7 +380,7 @@ class UserActivated(Event, part_of=User, version=2):
     activated_at: DateTime(required=True)
 ```
 
-Use whichever reads better; declaring the version both ways on the same class raises an `IncorrectUsageError`. Commands accept the same `version=` option.
+Use whichever reads better; declaring the version both ways on the same class raises an `IncorrectUsageError`. Commands accept the same `version=` option. The class statement of an abstract event or command leaves `version=` unapplied and unchecked, so a subclass inherits the `__version__` the abstract class declares or inherits, which is 1 by default.
 
 When event schemas evolve, you can add defaulted fields, rename a field in place with [`renamed_from`](https://docs.proteanhq.com/dev/reference/fields/arguments/#renamed_from), retire an event with the `deprecated` and `superseded_by` class keywords, and register **upcasters** that transform old payloads to the current schema during deserialization. See the [Evolving Events Over Time](https://docs.proteanhq.com/dev/guides/evolving-events/index.md) guide for the end-to-end workflow, the [Event Upcasting guide](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md) for the upcaster mechanism, and the [Event Versioning and Evolution](https://docs.proteanhq.com/dev/patterns/event-versioning-and-evolution/index.md) pattern for broader versioning strategies.
 

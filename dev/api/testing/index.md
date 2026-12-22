@@ -393,7 +393,7 @@ def _seed_events(self, domain: Domain) -> Any:
 
     # ``dispatch_events_sync`` handles events breadth-first. When a seeded
     # event starts a multi-step process manager, ``dispatch_events_sync`` runs
-    # every step of it (ADR-0016).
+    # every step of it (ADR-0053).
     if domain.config["event_processing"] == Processing.SYNC.value:
         dispatch_events_sync(enriched_events, domain.handlers_for)
 
@@ -567,7 +567,7 @@ _process_events() -> None
 
 Feed all events through the process manager, breadth-first.
 
-`dispatch_events_sync` handles events breadth-first, so a multi-step process manager runs to completion under synchronous processing (ADR-0016).
+`dispatch_events_sync` handles events breadth-first, so a multi-step process manager runs to completion under synchronous processing (ADR-0053).
 
 Source code in `src/protean/testing.py`
 
@@ -577,7 +577,7 @@ def _process_events(self) -> None:
 
     ``dispatch_events_sync`` handles events breadth-first, so a multi-step
     process manager runs to completion under synchronous processing
-    (ADR-0016).
+    (ADR-0053).
     """
     dispatch_events_sync(self._events, lambda _event: [self._pm_cls])
     self._processed = True
@@ -881,7 +881,7 @@ then(projection_cls: type, **identity: Any) -> ProjectionResult
 
 Run the events through their handlers and load the projection record.
 
-Each event goes to its registered projectors and event handlers, breadth-first (ADR-0016).
+Each event goes to its registered projectors and event handlers, breadth-first (ADR-0053).
 
 | PARAMETER        | DESCRIPTION                                                                                                                                        |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -903,7 +903,7 @@ def then(self, projection_cls: type, **identity: Any) -> ProjectionResult:
     """Run the events through their handlers and load the projection record.
 
     Each event goes to its registered projectors and event handlers,
-    breadth-first (ADR-0016).
+    breadth-first (ADR-0053).
 
     Args:
         projection_cls: The projection class to query.

@@ -81,15 +81,15 @@ ______________________________________________________________________
 
 The [Command Idempotency](https://docs.proteanhq.com/dev/patterns/command-idempotency/index.md) pattern covers framework-level deduplication for commands using idempotency keys and Redis-backed caches. Event handlers have different characteristics:
 
-| Aspect                 | Commands                        | Events                                                           |
-| ---------------------- | ------------------------------- | ---------------------------------------------------------------- |
-| Semantics              | Intent to change                | Fact that occurred                                               |
-| Can be rejected?       | Yes                             | No (it already happened)                                         |
-| Idempotency key        | Caller-provided                 | Not applicable                                                   |
-| Framework dedup        | Redis-backed cache (Layers 1-2) | Subscription position; projectors can opt into `idempotent=True` |
-| Handler responsibility | Defense-in-depth                | Primary defense                                                  |
+| Aspect                 | Commands                        | Events                                                                           |
+| ---------------------- | ------------------------------- | -------------------------------------------------------------------------------- |
+| Semantics              | Intent to change                | Fact that occurred                                                               |
+| Can be rejected?       | Yes                             | No (it already happened)                                                         |
+| Idempotency key        | Caller-provided                 | Not applicable                                                                   |
+| Framework dedup        | Redis-backed cache (Layers 1-2) | Subscription position. Projectors and subscribers can opt into `idempotent=True` |
+| Handler responsibility | Defense-in-depth                | Primary defense                                                                  |
 
-Because events don't carry caller-provided idempotency keys, the handler itself is the primary defense against duplicate processing. The subscription's position tracking provides some protection, but it's not sufficient (position updates are periodic, not per-message). A projector can opt into [`idempotent=True`](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md), which records a marker per event and skips a redelivered one. Event handlers have no such option.
+Because events don't carry caller-provided idempotency keys, the handler itself is the primary defense against duplicate processing. The subscription's position tracking provides some protection, but it's not sufficient (position updates are periodic, not per-message). A [projector](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md) or a [subscriber](https://docs.proteanhq.com/dev/guides/consume-state/subscribers/index.md) can opt into `idempotent=True`, which records a marker per message and skips a redelivered one. Event handlers have no such option.
 
 ______________________________________________________________________
 

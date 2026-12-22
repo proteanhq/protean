@@ -4391,6 +4391,8 @@
       
         
       
+        
+      
     
     
     
@@ -5921,6 +5923,34 @@
     
   
     0052 · Track in-place changes to list and dict fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../adr/0053-run-each-sync-event-handler-under-its-event/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0053 · Sync handlers run under their event
   
 
     
@@ -7937,6 +7967,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td><strong id="part_of-must-name-the-right-kind-of-element"><code>part_of</code> must name the right kind of element</strong></td>
 <td>An element whose <code>part_of</code> names the wrong kind of element as a class raises <code>IncorrectUsageError</code> when it registers. A <code>part_of</code> string that names the wrong kind registers, and <code>domain.init()</code> raises <code>ConfigurationError</code> that reports the reference as unresolved and lists no accepted kinds. An entity tied to an abstract aggregate raises too, and an entity chain that loops back on itself fails <code>domain.init()</code> with <code>ConfigurationError</code>.</td>
 <td>Point <code>part_of</code> at a kind of element the element accepts. The <code>IncorrectUsageError</code> message names the kinds it accepts. Check a <code>part_of</code> string against the same kinds.</td>
+</tr>
+<tr>
+<td><strong id="a-sync-handler-runs-with-its-event-as-the-current-message">A sync handler runs with its event as the current message</strong></td>
+<td>Under <code>event_processing = "sync"</code>, each event handler, process manager and projector runs with the event it handles as <code>g.message_in_context</code>. An event or command that the handler raises or dispatches stores the handled event's <code>headers.id</code> as its <code>causation_id</code> and the event's <code>correlation_id</code>. In 0.18 such a message took its IDs from the command that raised the event. For an event raised in an application service or a plain unit of work, it stored no <code>causation_id</code> and started a new <code>correlation_id</code>. A command that a sync handler dispatches takes the event's stream as its <code>origin_stream</code> and no longer inherits the root command's deadline. An event that a sync handler raises no longer inherits the command's <code>origin_stream</code>. A version-conflict retry of a sync handler no longer stops at the root command's deadline. A failed invariant or a domain exception in a sync handler run outside a command now logs to <code>protean.security</code>. Async processing behaves the same way.</td>
+<td>Update queries and tests that expect the 0.18 sync causation chain. The chain now matches async processing. <a href="../../../adr/0053-run-each-sync-event-handler-under-its-event/">ADR-0053</a> records the rule.</td>
 </tr>
 </tbody>
 </table>

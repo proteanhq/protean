@@ -3492,7 +3492,7 @@ that:</p>
 <li><code>command_processing</code>: Controls how commands are processed.</li>
 <li><code>message_processing</code>: Controls how standalone messages from brokers (such as Redis Streams or Pub/Sub) are handled.</li>
 </ul>
-<p>Set any of these to <code>"async"</code> in your domain configuration to process the respective tasks asynchronously using the server. When you set a flag to <code>"async"</code>, the Protean server runs the corresponding background workers. These workers process the tasks outside of the main request flow.</p>
+<p>All three flags default to <code>"async"</code>. A flag set to <code>"async"</code> hands that work to the Protean server, whose background workers process it outside the main request flow. A project created with <code>protean new</code> starts with <code>event_processing = "sync"</code> and <code>command_processing = "sync"</code> in its <code>domain.toml</code>. Change either to <code>"async"</code> when you run the server.</p>
 <h3 id="example-configuration">Example Configuration</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
 <span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"async"</span>

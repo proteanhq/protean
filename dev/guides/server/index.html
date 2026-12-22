@@ -5040,13 +5040,16 @@ feature, not a deployment strategy.</p>
 </tr>
 </tbody>
 </table>
-<p>During graceful shutdown:</p>
+<p>During graceful shutdown the engine runs these steps in order:</p>
 <ol>
-<li>Stop accepting new messages</li>
-<li>Complete processing of current batch</li>
-<li>Persist subscription positions</li>
-<li>Clean up resources</li>
-<li>Exit with appropriate code</li>
+<li>Stop the health server, so readiness probes fail.</li>
+<li>Stop every subscription and outbox processor from taking new messages.</li>
+<li>Wait up to
+   <a href="../../reference/server/hardening/#serverdrain_timeout"><code>drain_timeout</code></a>
+   seconds (10 by default) for in-flight handlers, then cancel the rest.</li>
+<li>Write each event-store subscription's read position again.</li>
+<li>Close the event store, brokers, caches and providers.</li>
+<li>Stop the event loop and exit with the exit code below.</li>
 </ol>
 <h2 id="exit-codes">Exit Codes</h2>
 <table>

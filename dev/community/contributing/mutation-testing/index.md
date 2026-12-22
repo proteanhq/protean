@@ -12,7 +12,7 @@ make mutation TARGET=entity         # a different module
 MUT_FILTER="_run_invariants|_validate_status_transition" make mutation TARGET=entity
 ```
 
-Targets currently defined include `outbox`, `entity`, `status-field`, `event-sourcing`, `repositories-dao`, `upcaster`, `unit-of-work` (the transaction boundary), `sync-dispatch` (breadth-first synchronous event dispatch, ADR-0016), `checkpoint` (the `$all` gap-safe checkpoint path in the event-store subscription), and five targets for the IR and the Observatory: `ir-builder`, `ir-diff`, `observatory-api`, `observatory-timeline` and `observatory-metrics` (see "IR and Observatory targets" below).
+Targets currently defined include `outbox`, `entity`, `status-field`, `event-sourcing`, `repositories-dao`, `upcaster`, `unit-of-work` (the transaction boundary), `sync-dispatch` (breadth-first synchronous event dispatch, ADR-0053), `checkpoint` (the `$all` gap-safe checkpoint path in the event-store subscription), and five targets for the IR and the Observatory: `ir-builder`, `ir-diff`, `observatory-api`, `observatory-timeline` and `observatory-metrics` (see "IR and Observatory targets" below).
 
 `checkpoint` mutates a large module (`event_store_subscription.py`), so it is one of the slower targets: mutmut mutates the whole file. `MUT_FILTER` does not change that. It narrows the printed **survivor list** to the checkpoint methods so they are easy to pick out of the report (see "Reading the report" below). The small test subset the target already uses keeps the run time manageable.
 

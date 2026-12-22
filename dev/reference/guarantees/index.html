@@ -3999,6 +3999,8 @@
       
         
       
+        
+      
     
     
     
@@ -5542,6 +5544,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0053-run-each-sync-event-handler-under-its-event/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0053 · Sync handlers run under their event
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -6672,8 +6702,17 @@ by its per-stream <code>position</code>, and a category or <code>$all</code> rea
 <td><code>write_message</code> stored procedure with <code>expected_version</code></td>
 <td>Read-your-writes once <code>append</code> returns</td>
 </tr>
+<tr>
+<td><strong>sql</strong></td>
+<td>Gapless <code>position</code></td>
+<td><code>global_position</code>, ordered within a category. A shared PostgreSQL store can commit a lower position after a higher one across categories (<a href="../adapters/eventstore/sql/#limitations">limitations</a>)</td>
+<td>One transaction checks the expected version and inserts under a lock (per category on PostgreSQL, the whole file on SQLite), and a unique <code>(stream_name, position)</code> constraint backs the check (<a href="../adapters/eventstore/sql/#how-writes-stay-consistent">how writes stay consistent</a>)</td>
+<td>Read-your-writes once the write commits. A store that shares <code>default</code> holds its events until the Unit of Work commits. A store with its own <code>database_uri</code> commits each write at once</td>
+</tr>
 </tbody>
 </table>
+<p>The <code>sql</code> store's design record,
+<a href="../../adr/0048-sql-event-store/">ADR-0048</a>, is still <em>Proposed</em>.</p>
 <h3 id="event-store-exceptions">Known exceptions</h3>
 <ul>
 <li><strong>Append is per message</strong>: A Unit of Work that raises several events makes
@@ -6735,7 +6774,7 @@ store.</p>
 </tr>
 <tr>
 <td><strong>Ordering</strong></td>
-<td>Breadth-first chain order (<a href="../../adr/0016-breadth-first-synchronous-event-dispatch/">ADR-0016</a>)</td>
+<td>Breadth-first chain order (<a href="../../adr/0053-run-each-sync-event-handler-under-its-event/">ADR-0053</a>)</td>
 <td>Per category by <code>global_position</code>; <code>$all</code> by <code>global_position</code></td>
 </tr>
 <tr>
@@ -6767,7 +6806,8 @@ failure does not roll back that write. The error reaches the caller as
 failure is first recorded to the recovery stream. The cursor is saved every
 <code>position_update_interval</code> messages, so a crash re-delivers up to that many.
 Handlers have to tolerate duplicates. Read models update through the
-event-store subscription; the outbox only publishes to external brokers.</p>
+event-store subscription. With <code>default_subscription_type = "stream"</code>, they
+update from the internal broker that the outbox publishes to.</p>
 <h3 id="failure-handling">Failure handling</h3>
 <p>A failed message is retried up to <code>max_retries</code> times, every
 <code>recovery_interval_seconds</code>. After the last retry the subscription marks the
@@ -6805,10 +6845,11 @@ the message. Two failure cases follow:</p>
   provider records <code>(message_id, handler)</code> in the same transaction as the
   read-model write, so a redelivered message does not run the handler method
   again (<a href="../../adr/0017-consume-side-idempotency-for-projectors/">ADR-0017</a>). On the
-  in-memory provider it deduplicates by the last processed message id. It
-  covers redelivery one after another and does not cover concurrent delivery.
-  Markers are pruned after a retention window (7 days by default), and a
-  redelivery after that is applied again.</li>
+  in-memory provider the check covers every recorded message, but no unique
+  index backs it, so it gives no protection against concurrent delivery.
+  Markers older than the retention window (7 days by default) are pruned when
+  an operator runs <a href="../cli/data/idempotency/"><code>protean idempotency cleanup</code></a>,
+  and a redelivery after that is applied again.</li>
 <li><strong>Subscribers</strong>: <code>class X(Subscriber, idempotent=True)</code> records
   <code>(message_id, handler)</code> in the database named by its <code>database</code> option, in
   the same unit of work as the subscriber's writes. The message id is the
@@ -6817,8 +6858,8 @@ the message. Two failure cases follow:</p>
   concurrent duplicates. On the in-memory provider it covers redelivery one
   after another only. A command the subscriber issues through <code>domain.process</code>
   is not rolled back on an event store that writes outside the unit of work,
-  such as Message DB, so a redelivery after a raise issues it again. Markers
-  are pruned after the same retention window
+  such as Message DB, so a redelivery after a raise issues it again. The same
+  <code>protean idempotency cleanup</code> run prunes its markers
   (<a href="../../adr/0017-consume-side-idempotency-for-projectors/">ADR-0017</a>).</li>
 <li><strong>Commands</strong>: A command with an <code>idempotency_key</code> is deduplicated against
   the idempotency store, and only when that store is active. Successful entries
@@ -6866,8 +6907,9 @@ startup, the check lets the workers start. To scale a handler across workers,
 use a stream subscription with Redis consumer groups.</p>
 <hr />
 <h2 id="outbox">Outbox</h2>
-<p>When a Unit of Work commits, its published messages are written to the outbox
-in the same transaction. An outbox processor then claims them and publishes
+<p>When a Unit of Work commits, it writes one outbox row for the internal broker
+for every event, in the same transaction. An event marked <code>published=True</code> gets
+one more row for each external broker. An outbox processor then claims them and publishes
 them to the broker, so the domain commit does not depend on the broker being
 up.</p>
 <table>
@@ -6892,7 +6934,7 @@ up.</p>
 </tr>
 <tr>
 <td><strong>Terminal state</strong></td>
-<td><code>abandoned</code> after <code>max_retries</code> (default 3) with exponential backoff</td>
+<td><code>abandoned</code> after <code>[outbox.retry].max_attempts</code> (default 3) with exponential backoff</td>
 </tr>
 <tr>
 <td><strong>Crash recovery</strong></td>
@@ -7043,8 +7085,6 @@ not part of CI.</p>
   (<a href="../../adr/0002-event-publication-visibility/">ADR-0002</a>, <em>Proposed</em>).</li>
 <li><strong>Nested Units of Work</strong>: An inner Unit of Work has no commit of its own; see
   <a href="#persistence-exceptions">Known exceptions</a> under Aggregate persistence.</li>
-<li><strong>Email adapters</strong>: The shipped email adapters send and forget. They have no
-  delivery guarantee, no retry and no outbox integration.</li>
 </ul>
 <hr />
 <h2 id="related-reading">Related reading</h2>

@@ -3765,7 +3765,7 @@ Event handlers have different characteristics:</p>
 <tr>
 <td>Framework dedup</td>
 <td>Redis-backed cache (Layers 1-2)</td>
-<td>Subscription position; projectors can opt into <code>idempotent=True</code></td>
+<td>Subscription position. Projectors and subscribers can opt into <code>idempotent=True</code></td>
 </tr>
 <tr>
 <td>Handler responsibility</td>
@@ -3777,10 +3777,11 @@ Event handlers have different characteristics:</p>
 <p>Because events don't carry caller-provided idempotency keys, the handler itself
 is the primary defense against duplicate processing. The subscription's position
 tracking provides some protection, but it's not sufficient (position updates
-are periodic, not per-message). A projector can opt into
-<a href="../../guides/consume-state/projectors/"><code>idempotent=True</code></a>, which records a
-marker per event and skips a redelivered one. Event handlers have no such
-option.</p>
+are periodic, not per-message). A
+<a href="../../guides/consume-state/projectors/">projector</a> or a
+<a href="../../guides/consume-state/subscribers/">subscriber</a> can opt into
+<code>idempotent=True</code>, which records a marker per message and skips a redelivered
+one. Event handlers have no such option.</p>
 <hr />
 <h2 id="strategy-1-naturally-idempotent-operations">Strategy 1: Naturally Idempotent Operations</h2>
 <p>The simplest and most reliable approach. If the handler's operation produces the

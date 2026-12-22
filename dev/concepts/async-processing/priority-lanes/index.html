@@ -3988,7 +3988,7 @@ Migration   ──► Outbox(priority=-50) ──► "customer:backfill"  ──
 <tr>
 <td><code>BULK</code></td>
 <td style="text-align: right;">-100</td>
-<td>Mass data imports and re-indexing by commands. Lowest priority, processed only when nothing else is pending. <code>domain.rebuild_projection()</code> does not go through the broker, so no priority applies to it.</td>
+<td>Mass data imports and re-indexing by commands. Lowest priority. Shares the backfill lane with <code>LOW</code>, and the outbox publishes it after pending <code>LOW</code> rows. <code>domain.rebuild_projection()</code> does not go through the broker, so no priority applies to it.</td>
 </tr>
 <tr>
 <td><code>LOW</code></td>
@@ -4102,9 +4102,12 @@ raised.</p>
 <li>
 <p><strong>Command metadata</strong> (<code>DomainMeta.priority</code>): Embedded in the command when
    it is written to the event store. The command carries the priority across
-   process boundaries. When the Engine picks up a command asynchronously, it
-   reads the priority from the metadata. It then reconstructs the
-   <code>processing_priority()</code> context before running the handler.</p>
+   process boundaries. When the Engine handles an asynchronous command on an
+   event-store subscription, it reads the priority from the metadata. It then
+   reconstructs the <code>processing_priority()</code> context before running the
+   handler. When the command handler resolves to a stream subscription, an
+   asynchronous command is never handled
+   (<a href="../../../guides/server/using-priority-lanes/#enable-priority-lanes">Using priority lanes</a>).</p>
 </li>
 <li>
 <p><strong>Outbox records</strong> (<code>Outbox.priority</code>): Written by <code>UoW.commit()</code> when
@@ -4112,8 +4115,8 @@ raised.</p>
    value to decide which Redis Stream (primary or backfill) to publish to.</p>
 </li>
 </ol>
-<p>With the priority stored in both places, priority lanes work correctly whether
-commands are processed synchronously or asynchronously.</p>
+<p>Lanes route only events, through the outbox. A command's priority reaches the
+lanes through the events its handler raises.</p>
 <hr />
 <h2 id="configuration">Configuration</h2>
 <p>Enable priority lanes in your <code>domain.toml</code>:</p>
@@ -4214,9 +4217,9 @@ in the same lane publish, so retries and extra workers do not reorder a key
 within a lane. A key's primary and backfill rows are held separately, and
 neither lane waits for the other.</p>
 <h3 id="what-this-means-in-practice">What this means in practice</h3>
-<p>For most use cases, the key guarantee is simple: <strong>production events are never
-blocked by migration events.</strong> The Engine always checks the primary stream
-before it reads backfill. On the Redis broker, an idle Engine waits on both
+<p>Production events are read first: the Engine always checks the primary stream
+before it reads backfill. A production event can still wait for one backfill
+batch that is already in progress. On the Redis broker, an idle Engine waits on both
 streams at once, so a production event never waits behind an empty backfill
 read.</p>
 <hr />

@@ -3500,8 +3500,10 @@ stream (<code>identity::customer</code>).</p>
 <h3 id="3-streamsubscription-draining">3. StreamSubscription Draining</h3>
 <p>The Engine's StreamSubscription reads from the primary stream first (non-blocking).
 Only when the primary stream is empty does it make one blocking read that waits
-on both streams (capped at 1 second). Production events are never blocked by
-backfill events.</p>
+on both streams (capped at 1 second). Production events are read first. A
+production event can still wait for one backfill batch that is already in
+progress, because the subscription handles the whole batch before its next
+primary read.</p>
 <p>No handler changes are needed. The same projector processes events identically
 regardless of which lane they arrived on.</p>
 <p>For the full configuration and priority level reference, see
@@ -3778,7 +3780,7 @@ subset.</p>
 <tr>
 <td><strong>Production latency</strong></td>
 <td>Degrades proportionally to migration volume</td>
-<td>Unaffected</td>
+<td>Can wait for one backfill batch already in progress</td>
 </tr>
 <tr>
 <td><strong>Handler changes</strong></td>

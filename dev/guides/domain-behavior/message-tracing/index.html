@@ -5125,13 +5125,9 @@ domain-specific section of message metadata:</p>
 </tbody>
 </table>
 <p>Protean passes the IDs on through its global context (<code>g.message_in_context</code>),
-which the engine sets before invoking each handler. The <code>correlation_id</code>
-carries through in both synchronous and asynchronous processing modes. The
-<code>causation_id</code> of a command sent from an event handler differs between them.
-With asynchronous processing it is the event's <code>headers.id</code>, as the table
-shows. With synchronous processing the event handler runs inside the original
-command's handler, so the new command records that original command as its
-cause.</p>
+which Protean sets to the handled command or event before it invokes each
+command handler or event handler.
+Both IDs follow the table in synchronous and asynchronous processing modes.</p>
 <h2 id="relationship-to-w3c-traceparent">Relationship to W3C TraceParent</h2>
 <p>Protean maintains two distinct tracing layers:</p>
 <table>

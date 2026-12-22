@@ -1,6 +1,6 @@
 # ADR-0016: Breadth-First Synchronous Event Dispatch
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-0053](https://docs.proteanhq.com/dev/adr/0053-run-each-sync-event-handler-under-its-event/index.md)
 
 **Date:** July 2026
 
@@ -22,6 +22,9 @@ Make synchronous dispatch **breadth-first** using a chain-scoped FIFO queue (`sr
 1. **Enqueue, then drain at the outermost point**: Every synchronous dispatch site (`UnitOfWork._do_commit` and the three `testing.py` sites) enqueues `(event, handler)` pairs and calls the drain. Only the *outermost* drain runs; a nested call (a handler's own commit re-entering) returns immediately, and the events it enqueued are processed by the outer drain. The queue and the re-entrancy flag live on the domain-context `g`, so they survive nested UnitOfWork commits and re-entrant `process()` calls.
 1. **Each handler commits before the next runs**: The drain processes the queue in FIFO order, so a process manager's transition for the current step is persisted before the next step's event is handled. For the same reason, an originating event's projector runs before a nested event's projector.
 1. **Preserve trace lineage**: The active `message_in_context` is captured at enqueue time and restored around each drained `_handle`, so causation and correlation are identical to before. Only *when* a handler runs changes, not the context it runs under.
+
+> **Superseded by ADR-0053.** Each handler now runs with its event as the current message, as in the async engine. The causation and correlation IDs of the messages a handler raises or dispatches change with it.
+
 1. **No configuration flag**: Breadth-first is the only synchronous behavior. The prior depth-first behavior left multi-step process managers broken and diverged from the async engine, so there is no correct legacy behavior worth preserving behind a flag. This is a deliberate departure from the default Tier-2 "opt-in flag" path in ADR-0004; see Upgrade Notes.
 
 ## Consequences
@@ -31,7 +34,7 @@ Positive:
 - Multi-step process managers work identically under sync and async dispatch.
 - Projector create-before-update ordering is restored; the `ObjectNotFoundError` class of failure disappears.
 - Synchronous and asynchronous processing follow the same causal ordering. This removes one way for code that works async to break under sync in tests and dev setups.
-- Trace causation/correlation is unchanged.
+- Trace causation/correlation is unchanged. ADR-0053 supersedes this consequence: each handler now runs with its event as the current message.
 
 Negative (Tier-2 behavioral change):
 

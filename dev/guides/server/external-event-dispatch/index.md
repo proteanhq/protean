@@ -98,26 +98,34 @@ ______________________________________________________________________
 ## 5. Start the server
 
 ```
-protean server --domain=my_domain
+protean --log-level DEBUG server --domain=my_domain
 ```
 
-The Engine creates one `OutboxProcessor` per broker per managed database provider that an aggregate is stored in. With one database and two brokers (internal + one external), you'll see:
+The Engine creates one `OutboxProcessor` per broker per managed database provider that an aggregate is stored in. With one database and two brokers (internal + one external), the debug log shows one line for each processor:
 
 ```
-DEBUG: Creating outbox processor: outbox-processor-default-to-default
-DEBUG: Creating external outbox processor: outbox-processor-default-to-partner_events-external
+[debug    ] engine.creating_outbox_processor [protean.server.engine] processor=outbox-processor-default-to-default
+[debug    ] engine.creating_external_outbox_processor [protean.server.engine] processor=outbox-processor-default-to-partner_events-external
 ```
 
 ______________________________________________________________________
 
 ## 6. Verify
 
-Raise a published event through your normal domain flow. Check the logs for:
+Raise a published event through your normal domain flow. Each processor publishes its own row and logs an `outbox.message_published` line, so the event appears twice:
 
 ```
-DEBUG: Published to myapp::order: <message_id>     # Internal
-DEBUG: Published to myapp::order: <message_id>     # External
+[debug    ] outbox.batch_fetched           [protean.server.outbox_processor] count=1
+[debug    ] outbox.broker_published        [protean.server.outbox_processor] broker_message_id=1766360113428-0 message_id=myapp::o
+[debug    ] outbox.message_published       [protean.server.outbox_processor] message_id=myapp::o stream=myapp::order-5df966ff-6756-47d3-841e-233bf694a6fd
+[info     ] outbox.batch_completed         [protean.server.outbox_processor] failed=0 released=0 successful=1 total=1
+[debug    ] outbox.batch_fetched           [protean.server.outbox_processor] count=1
+[debug    ] outbox.broker_published        [protean.server.outbox_processor] broker_message_id=1766360113431-0 message_id=myapp::o
+[debug    ] outbox.message_published       [protean.server.outbox_processor] message_id=myapp::o stream=myapp::order-5df966ff-6756-47d3-841e-233bf694a6fd
+[info     ] outbox.batch_completed         [protean.server.outbox_processor] failed=0 released=0 successful=1 total=1
 ```
+
+Each line also starts with a timestamp, and `message_id` holds the first eight characters of the message ID. The [outbox events table](https://docs.proteanhq.com/dev/reference/logging/#proteanserveroutbox_processor) lists the events the processor logs.
 
 Both rows advance through the outbox lifecycle independently. If the external broker is temporarily down, the internal row publishes successfully while the external row retries on its own schedule.
 

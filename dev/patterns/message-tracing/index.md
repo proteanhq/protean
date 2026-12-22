@@ -17,7 +17,7 @@ Without explicit tracing, the only clue is `origin_stream`, a single string reco
 Attach two identifiers to every command and event:
 
 - **`correlation_id`**: Constant across the entire causal chain. Generated at the earliest entry point (often the API gateway or frontend) and carried through every subsequent message. All messages belonging to the same business operation share one `correlation_id`.
-- **`causation_id`**: Points to the immediate parent. When a command handler raises an event, the event's `causation_id` is the command's message ID. When an event handler dispatches a new command during asynchronous processing, the command's `causation_id` is the event's message ID.
+- **`causation_id`**: Points to the immediate parent. When a command handler raises an event, the event's `causation_id` is the command's message ID. When an event handler dispatches a new command, the command's `causation_id` is the event's message ID.
 
 Together, the two identifiers form a **causation tree**:
 
@@ -209,7 +209,7 @@ Trace context flows through all message construction paths via `g.message_in_con
 1. **Command handler raises events**: Events inherit `correlation_id` from the command, `causation_id` = command's `headers.id`
 1. **Event handler dispatches commands**: New commands inherit `correlation_id` from the event, `causation_id` = event's `headers.id`
 
-The `correlation_id` carries through in both sync and async processing modes. Step 3's `causation_id` holds only in async mode. In sync mode the event handler runs inside the original command's handler, so the new command records that original command as its cause.
+These rules hold in both sync and async processing modes. Each event handler runs with its event as the message in context.
 
 ### Outbox Denormalization
 

@@ -171,16 +171,7 @@ See [Dispatching Published Events to External Brokers](https://docs.proteanhq.co
 
 ## Configuration Hierarchy
 
-When registering subscriptions, the Engine consults a hierarchy of configuration sources to determine the appropriate subscription type and options for each handler. The resolution process typically follows this order of precedence:
-
-1. **Handler-level configuration**: Explicit parameters set on the handler, such as stream name, broker, or processing options.
-1. **Domain element metadata**: Values inferred from associated aggregate, event, or command definitions.
-1. **Profile or role defaults**: Settings derived from the active configuration profile (e.g., "production", "projection") or handler role (such as projector vs. handler).
-1. **Domain/global configuration**: Defaults specified in the domain configuration files (`domain.toml` or equivalent).
-
-This means that explicit intent at the handler level takes priority, but system-wide defaults provide sensible behavior when specifics are not set.
-
-For example, if a handler specifies a custom stream name, the Engine uses it. Otherwise, the Engine infers the stream category from the handler’s associated aggregate, or falls back to profile or domain defaults.
+When the Engine registers a subscription, it merges several configuration sources to pick the subscription type and options for each handler. Options set on the handler (`subscription_config`, `subscription_type` and `subscription_profile`) override the server configuration in `domain.toml`, which overrides the built-in defaults. [Configuration priority hierarchy](https://docs.proteanhq.com/dev/reference/server/configuration/#configuration-priority-hierarchy) lists every source in the order the Engine applies them.
 
 ## Tracing
 
@@ -258,18 +249,21 @@ ______________________________________________________________________
 
 ## Shutdown sequence
 
-The Engine owns the lifecycle of every infrastructure adapter it opens. When it receives `SIGINT`, `SIGTERM`, or `SIGHUP`, it runs a deliberate four-step sequence that preserves three invariants:
+The Engine owns the lifecycle of every infrastructure adapter it opens. When it receives `SIGINT`, `SIGTERM`, or `SIGHUP`, it runs six steps in order:
 
-1. **Load balancers pull the pod out of rotation first**: Readiness probes flip to `503` before handlers stop, so new traffic stops arriving before in-flight work is disturbed.
-1. **In-flight handlers finish or are bounded**: Each handler gets up to 10 seconds to complete, after which stragglers are cancelled. This bounds shutdown time without sacrificing successful commits that are already underway.
-1. **Resources close in reverse-initialisation order**: Dependents close before their dependencies, so a handler mid-commit never finds its repository's connection pool already closed.
+1. **Stop the health server**: Readiness probes fail at once, so a load balancer stops sending new traffic before any handler is disturbed.
+1. **Stop the subscriptions**: Every subscription, outbox processor and DLQ maintenance task stops taking new messages. A subscription that tracks a read position writes it.
+1. **Drain in-flight tasks**: The Engine waits up to [`drain_timeout`](https://docs.proteanhq.com/dev/reference/server/hardening/#serverdrain_timeout) seconds (10 by default) for in-flight handlers, then cancels the rest. A commit already underway gets the whole window to finish.
+1. **Write event-store positions again**: Each event-store subscription writes its read position once more, so messages handled during the drain are not handled again after a restart.
+1. **Close the adapters**: The event store, brokers, caches and providers close in reverse-initialisation order, so a handler mid-commit never finds its repository's connection pool already closed.
+1. **Stop the loop**: The Engine removes its signal handlers and stops the event loop.
 
 This sequence gives two guarantees:
 
-- **`/readyz` fails before any handler is disturbed**: The health server stops in step 3; subscriptions stop in step 4; in-flight handlers drain in step 5. A load balancer polling `/readyz` every 5 seconds pulls the pod out of rotation within those 5 seconds. Requests already in flight complete on the old pod.
+- **`/readyz` fails before any handler is disturbed**: The health server stops in step 1, subscriptions stop in step 2, and in-flight handlers drain in step 3. A load balancer polling `/readyz` every 5 seconds pulls the pod out of rotation within those 5 seconds. Requests already in flight complete on the old pod.
 - **`Domain.close()` is safe to call from application code**: Tests and tooling that create domains on demand can invoke `domain.close()` directly. Each adapter's `close()` is wrapped in `try/except` inside the Domain so a misbehaving adapter cannot prevent the rest from closing. Custom adapters inherit a no-op `close()`; override it when the adapter holds sockets, file handles, or background threads. `domain.close()` also releases the domain's classes, so another domain can register them. Engine shutdown closes only the adapters.
 
-For the `terminationGracePeriodSeconds` you need in Kubernetes and for the full shutdown reference, see [Server Hardening reference](https://docs.proteanhq.com/dev/reference/server/hardening/#shutdown-sequence) and [Harden the Server](https://docs.proteanhq.com/dev/guides/server/hardening/#shut-down-gracefully). These pages also explain what `Domain.close()` does per adapter, when `SIGHUP` vs `SIGTERM` matter, and how to disable the health server. The design rationale (why subscriptions stop first, why 10 seconds, why per-adapter error isolation) is captured in [ADR-0011](https://docs.proteanhq.com/dev/adr/0011-engine-shutdown-and-resource-lifecycle-contract/index.md).
+For the `terminationGracePeriodSeconds` you need in Kubernetes and for the full shutdown reference, see [Server Hardening reference](https://docs.proteanhq.com/dev/reference/server/hardening/#shutdown-sequence) and [Harden the Server](https://docs.proteanhq.com/dev/guides/server/hardening/#shut-down-gracefully). These pages also explain what `Domain.close()` does per adapter, when `SIGHUP` vs `SIGTERM` matter, and how to disable the health server. The design rationale (why subscriptions stop before the drain, why a 10-second default, why per-adapter error isolation) is captured in [ADR-0011](https://docs.proteanhq.com/dev/adr/0011-engine-shutdown-and-resource-lifecycle-contract/index.md).
 
 ______________________________________________________________________
 

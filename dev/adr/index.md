@@ -139,3 +139,4 @@ See `TEMPLATE.md` in the `adr/` directory for the ADR template.
 | [0050](https://docs.proteanhq.com/dev/adr/0050-annotation-states-the-type-field-states-the-rules/index.md)          | The annotation states a field's type, and `field()` states its constraints and roles |
 | [0051](https://docs.proteanhq.com/dev/adr/0051-declare-an-element-with-a-class-statement/index.md)                  | Declare an element with a class statement that names its base                        |
 | [0052](https://docs.proteanhq.com/dev/adr/0052-track-in-place-changes-to-list-and-dict-fields/index.md)             | Track in-place changes to list and dict fields                                       |
+| [0053](https://docs.proteanhq.com/dev/adr/0053-run-each-sync-event-handler-under-its-event/index.md)                | Run each synchronous handler with its event as the current message                   |

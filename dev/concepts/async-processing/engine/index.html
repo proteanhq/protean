@@ -3995,15 +3995,13 @@ lanes are an internal concern.</p>
 <p>See <a href="../../../guides/server/external-event-dispatch/">Dispatching Published Events to External Brokers</a>
 for the full setup guide.</p>
 <h2 id="configuration-hierarchy">Configuration Hierarchy</h2>
-<p>When registering subscriptions, the Engine consults a hierarchy of configuration sources to determine the appropriate subscription type and options for each handler. The resolution process typically follows this order of precedence:</p>
-<ol>
-<li><strong>Handler-level configuration</strong>: Explicit parameters set on the handler, such as stream name, broker, or processing options.</li>
-<li><strong>Domain element metadata</strong>: Values inferred from associated aggregate, event, or command definitions.</li>
-<li><strong>Profile or role defaults</strong>: Settings derived from the active configuration profile (e.g., "production", "projection") or handler role (such as projector vs. handler).</li>
-<li><strong>Domain/global configuration</strong>: Defaults specified in the domain configuration files (<code>domain.toml</code> or equivalent).</li>
-</ol>
-<p>This means that explicit intent at the handler level takes priority, but system-wide defaults provide sensible behavior when specifics are not set.</p>
-<p>For example, if a handler specifies a custom stream name, the Engine uses it. Otherwise, the Engine infers the stream category from the handler’s associated aggregate, or falls back to profile or domain defaults.</p>
+<p>When the Engine registers a subscription, it merges several configuration
+sources to pick the subscription type and options for each handler. Options set
+on the handler (<code>subscription_config</code>, <code>subscription_type</code> and
+<code>subscription_profile</code>) override the server configuration in <code>domain.toml</code>,
+which overrides the built-in defaults.
+<a href="../../../reference/server/configuration/#configuration-priority-hierarchy">Configuration priority hierarchy</a>
+lists every source in the order the Engine applies them.</p>
 <h2 id="tracing">Tracing</h2>
 <p>The Engine initializes a <code>TraceEmitter</code> at startup. The <code>TraceEmitter</code>
 publishes structured <code>MessageTrace</code> events as messages move through the
@@ -4090,27 +4088,34 @@ application, see <a href="../../../patterns/multi-tenancy/">Multi-Tenancy in Eve
 <hr />
 <h2 id="shutdown-sequence">Shutdown sequence</h2>
 <p>The Engine owns the lifecycle of every infrastructure adapter it
-opens. When it receives <code>SIGINT</code>, <code>SIGTERM</code>, or <code>SIGHUP</code>, it runs a deliberate
-four-step sequence that preserves three invariants:</p>
+opens. When it receives <code>SIGINT</code>, <code>SIGTERM</code>, or <code>SIGHUP</code>, it runs six steps
+in order:</p>
 <ol>
-<li><strong>Load balancers pull the pod out of rotation first</strong>: Readiness
-   probes flip to <code>503</code> before handlers stop, so new traffic stops
-   arriving before in-flight work is disturbed.</li>
-<li><strong>In-flight handlers finish or are bounded</strong>: Each handler gets up
-   to 10 seconds to complete, after which stragglers are cancelled.
-   This bounds shutdown time without sacrificing successful commits
-   that are already underway.</li>
-<li><strong>Resources close in reverse-initialisation order</strong>: Dependents close before
-   their dependencies, so a handler mid-commit never finds its repository's
-   connection pool already closed.</li>
+<li><strong>Stop the health server</strong>: Readiness probes fail at once, so a load
+   balancer stops sending new traffic before any handler is disturbed.</li>
+<li><strong>Stop the subscriptions</strong>: Every subscription, outbox processor and DLQ
+   maintenance task stops taking new messages. A subscription that tracks a
+   read position writes it.</li>
+<li><strong>Drain in-flight tasks</strong>: The Engine waits up to
+   <a href="../../../reference/server/hardening/#serverdrain_timeout"><code>drain_timeout</code></a>
+   seconds (10 by default) for in-flight handlers, then cancels the rest. A
+   commit already underway gets the whole window to finish.</li>
+<li><strong>Write event-store positions again</strong>: Each event-store subscription writes
+   its read position once more, so messages handled during the drain are not
+   handled again after a restart.</li>
+<li><strong>Close the adapters</strong>: The event store, brokers, caches and providers close
+   in reverse-initialisation order, so a handler mid-commit never finds its
+   repository's connection pool already closed.</li>
+<li><strong>Stop the loop</strong>: The Engine removes its signal handlers and stops the
+   event loop.</li>
 </ol>
-<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/aca7e38f906329fa-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/aca7e38f906329fa-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/41effc7d51d45f87-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/41effc7d51d45f87-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
 
 <p>This sequence gives two guarantees:</p>
 <ul>
 <li><strong><code>/readyz</code> fails before any handler is disturbed</strong>: The health
-  server stops in step 3; subscriptions stop in step 4; in-flight
-  handlers drain in step 5. A load balancer polling <code>/readyz</code> every 5 seconds
+  server stops in step 1, subscriptions stop in step 2, and in-flight
+  handlers drain in step 3. A load balancer polling <code>/readyz</code> every 5 seconds
   pulls the pod out of rotation within those 5 seconds. Requests already in
   flight complete on the old pod.</li>
 <li><strong><code>Domain.close()</code> is safe to call from application code</strong>: Tests
@@ -4128,7 +4133,7 @@ reference</a> and <a href="../../../guides/server/hardening/#shut-down-gracefull
 the Server</a>.
 These pages also explain what <code>Domain.close()</code> does per adapter, when <code>SIGHUP</code>
 vs <code>SIGTERM</code> matter, and how to disable the health server. The design rationale
-(why subscriptions stop first, why 10 seconds, why per-adapter error isolation)
+(why subscriptions stop before the drain, why a 10-second default, why per-adapter error isolation)
 is captured in
 <a href="../../../adr/0011-engine-shutdown-and-resource-lifecycle-contract/">ADR-0011</a>.</p>
 <hr />

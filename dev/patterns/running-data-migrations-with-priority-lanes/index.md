@@ -66,7 +66,7 @@ The OutboxProcessor checks each message's priority against a configurable thresh
 
 ### 3. StreamSubscription Draining
 
-The Engine's StreamSubscription reads from the primary stream first (non-blocking). Only when the primary stream is empty does it make one blocking read that waits on both streams (capped at 1 second). Production events are never blocked by backfill events.
+The Engine's StreamSubscription reads from the primary stream first (non-blocking). Only when the primary stream is empty does it make one blocking read that waits on both streams (capped at 1 second). Production events are read first. A production event can still wait for one backfill batch that is already in progress, because the subscription handles the whole batch before its next primary read.
 
 No handler changes are needed. The same projector processes events identically regardless of which lane they arrived on.
 
@@ -306,14 +306,14 @@ ______________________________________________________________________
 
 ## Summary
 
-| Aspect                 | Without Priority Lanes                      | With Priority Lanes                              |
-| ---------------------- | ------------------------------------------- | ------------------------------------------------ |
-| **Migration events**   | Share the production stream                 | Routed to a separate backfill stream             |
-| **Production latency** | Degrades proportionally to migration volume | Unaffected                                       |
-| **Handler changes**    | None                                        | None                                             |
-| **Script changes**     | None                                        | Wrap in `processing_priority(Priority.LOW)`      |
-| **Monitoring**         | One stream to watch                         | Two streams to watch                             |
-| **Ordering**           | Global FIFO                                 | Per-lane FIFO; production events processed first |
+| Aspect                 | Without Priority Lanes                      | With Priority Lanes                                 |
+| ---------------------- | ------------------------------------------- | --------------------------------------------------- |
+| **Migration events**   | Share the production stream                 | Routed to a separate backfill stream                |
+| **Production latency** | Degrades proportionally to migration volume | Can wait for one backfill batch already in progress |
+| **Handler changes**    | None                                        | None                                                |
+| **Script changes**     | None                                        | Wrap in `processing_priority(Priority.LOW)`         |
+| **Monitoring**         | One stream to watch                         | Two streams to watch                                |
+| **Ordering**           | Global FIFO                                 | Per-lane FIFO; production events processed first    |
 
 ______________________________________________________________________
 

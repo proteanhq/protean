@@ -187,13 +187,14 @@ The server handles shutdown signals gracefully:
 | `SIGTERM`         | Graceful shutdown |
 | `SIGHUP`          | Graceful shutdown |
 
-During graceful shutdown:
+During graceful shutdown the engine runs these steps in order:
 
-1. Stop accepting new messages
-1. Complete processing of current batch
-1. Persist subscription positions
-1. Clean up resources
-1. Exit with appropriate code
+1. Stop the health server, so readiness probes fail.
+1. Stop every subscription and outbox processor from taking new messages.
+1. Wait up to [`drain_timeout`](https://docs.proteanhq.com/dev/reference/server/hardening/#serverdrain_timeout) seconds (10 by default) for in-flight handlers, then cancel the rest.
+1. Write each event-store subscription's read position again.
+1. Close the event store, brokers, caches and providers.
+1. Stop the event loop and exit with the exit code below.
 
 ## Exit Codes
 

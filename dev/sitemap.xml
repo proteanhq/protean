@@ -241,6 +241,10 @@
          <lastmod>2026-12-22</lastmod>
     </url>
     <url>
+         <loc>https://docs.proteanhq.com/dev/adr/0053-run-each-sync-event-handler-under-its-event/</loc>
+         <lastmod>2026-12-22</lastmod>
+    </url>
+    <url>
          <loc>https://docs.proteanhq.com/dev/api/</loc>
          <lastmod>2026-12-22</lastmod>
     </url>

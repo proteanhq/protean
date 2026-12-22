@@ -4374,10 +4374,11 @@ the command at Protean's layer also protects the external API call. If the
 charge already went through, Stripe returns the existing result instead of
 charging again.</p>
 <h4 id="pattern-outbox-for-side-effects">Pattern: Outbox for Side Effects</h4>
-<p>For side effects that must happen exactly once and survive crashes, use the
-outbox pattern. Instead of performing the side effect directly in the handler,
-raise an event. A separate processor picks up the event and executes the side
-effect with retry and deduplication:</p>
+<p>For side effects that must survive crashes, use the outbox pattern. Instead of
+performing the side effect directly in the handler, raise an event. The outbox
+stores the event in the same transaction as the aggregate and delivers it at
+least once, with retries. The consumer of the event performs the side effect,
+so that consumer has to be idempotent:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="nd">@handle</span><span class="p">(</span><span class="n">SendWelcomeEmail</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">send_welcome</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">SendWelcomeEmail</span><span class="p">):</span>
@@ -4385,8 +4386,8 @@ effect with retry and deduplication:</p>
     <span class="n">user</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">user_id</span><span class="p">)</span>
 
     <span class="c1"># Raise an event instead of calling the email service directly.</span>
-    <span class="c1"># The event goes through the outbox, ensuring at-least-once delivery</span>
-    <span class="c1"># with deduplication at the broker level.</span>
+    <span class="c1"># The outbox delivers the event at least once, so the consumer</span>
+    <span class="c1"># that sends the email has to be idempotent.</span>
     <span class="n">user</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">WelcomeEmailRequested</span><span class="p">(</span>
         <span class="n">user_id</span><span class="o">=</span><span class="n">user</span><span class="o">.</span><span class="n">user_id</span><span class="p">,</span>
         <span class="n">email</span><span class="o">=</span><span class="n">user</span><span class="o">.</span><span class="n">email</span><span class="p">,</span>
@@ -4475,8 +4476,8 @@ succeeds:</p>
 <td>Key + pass-through to external service's own idempotency mechanism.</td>
 </tr>
 <tr>
-<td>Exactly-once side effects surviving crashes</td>
-<td>Key + outbox pattern with events.</td>
+<td>Side effects that must survive crashes</td>
+<td>Key + an event through the outbox (delivered at least once) + an idempotent consumer of the event.</td>
 </tr>
 </tbody>
 </table>

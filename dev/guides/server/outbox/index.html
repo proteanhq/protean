@@ -5025,8 +5025,9 @@ Engine:</p>
 <span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis://localhost:6379/0"</span>
 </code></pre></div>
 <p>You also need a database provider that can hold the outbox table. Any
-relational provider works (PostgreSQL, SQLite, MSSQL). The outbox is not
-compatible with the <code>memory</code> provider for production use.</p>
+relational provider works (PostgreSQL, SQLite, MSSQL). The <code>memory</code> provider
+keeps outbox rows in the memory of the process that wrote them. A separate
+<code>protean server</code> process never sees those rows, and a restart loses them.</p>
 <div class="admonition note">
 <p class="admonition-title">Event store subscriptions don't use the outbox</p>
 <p>The outbox pattern is for <code>stream</code> subscriptions. If your server
@@ -5087,16 +5088,25 @@ paths stay fast without any manual tuning.</p>
 <p>Start the server:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="o">=</span>my_domain
 </code></pre></div>
+<p>Most of the outbox events log at <code>DEBUG</code>. Start the server with debug logging
+to see them:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>--log-level<span class="w"> </span>DEBUG<span class="w"> </span>server<span class="w"> </span>--domain<span class="o">=</span>my_domain
+</code></pre></div>
 <p>Look for the processor boot line in the logs:</p>
-<div class="highlight"><pre><span></span><code>DEBUG: Creating outbox processor: outbox-processor-default-to-default
+<div class="highlight"><pre><span></span><code>[debug    ] engine.creating_outbox_processor [protean.server.engine] processor=outbox-processor-default-to-default
 </code></pre></div>
-<p>Then raise an event through your normal domain flow. You'll see
-messages move through the outbox lifecycle:</p>
-<div class="highlight"><pre><span></span><code>DEBUG: Found 1 messages to process
-DEBUG: Published to myapp::order: msg-abc-123
-DEBUG: Outbox batch: 1/1 processed
+<p>Then raise an event through your normal domain flow. The processor logs each
+batch it claims, each message it publishes and a summary of the batch:</p>
+<div class="highlight"><pre><span></span><code>[debug    ] outbox.batch_fetched           [protean.server.outbox_processor] count=1
+[debug    ] outbox.broker_published        [protean.server.outbox_processor] broker_message_id=1766360113428-0 message_id=myapp::o
+[debug    ] outbox.message_published       [protean.server.outbox_processor] message_id=myapp::o stream=myapp::order-order-1
+[info     ] outbox.batch_completed         [protean.server.outbox_processor] failed=0 released=0 successful=1 total=1
 </code></pre></div>
-<p>If no batch processing logs appear, check that:</p>
+<p>Each line also starts with a timestamp, and <code>message_id</code> holds the first eight
+characters of the message ID. The
+<a href="../../../reference/logging/#proteanserveroutbox_processor">outbox events table</a>
+lists the events the processor logs.</p>
+<p>If no <code>outbox.batch_completed</code> lines appear, check that:</p>
 <ul>
 <li>The outbox table exists. With <code>default_subscription_type = "stream"</code> set,
   run <code>protean db setup</code> again to create it, or <code>protean db migrate</code> and
@@ -5128,14 +5138,22 @@ is retried at roughly 60s, 120s, and 240s before being marked as
 triggering a thundering herd of simultaneous retries across workers.</p>
 <hr />
 <h2 id="configure-cleanup">Configure cleanup</h2>
-<p>The outbox table grows forever unless you enable cleanup. The processor
-removes published, abandoned and discarded messages on a schedule:</p>
+<p>Every outbox processor runs cleanup, and no setting turns it off. Cleanup
+removes published, abandoned and discarded messages older than their retention
+window:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[outbox.cleanup]</span>
 <span class="n">published_retention_hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">168</span><span class="w">   </span><span class="c1"># Keep published messages 7 days</span>
 <span class="n">abandoned_retention_hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">720</span><span class="w">   </span><span class="c1"># Keep abandoned and discarded messages 30 days</span>
-<span class="n">cleanup_interval_ticks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">86400</span><span class="w">    </span><span class="c1"># Run cleanup roughly daily</span>
+<span class="n">cleanup_interval_ticks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">86400</span><span class="w">    </span><span class="c1"># Ticks between cleanup runs, capped at 10000</span>
 <span class="n">batch_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5000</span><span class="w">                 </span><span class="c1"># Rows deleted per bounded batch</span>
 </code></pre></div>
+<p>The processor counts the interval in ticks, and it uses at most 10000 ticks
+whatever <code>cleanup_interval_ticks</code> says. With the default <code>tick_interval</code> of
+0.01 seconds, cleanup runs about every 100 seconds. With <code>tick_interval = 1</code>,
+as in the example at the top of this page, it runs about every 10000 seconds.
+It runs less often when
+batches take time to publish or when <code>max_tick_interval</code> lets an idle processor
+tick more slowly.</p>
 <p>Cleanup never deletes an abandoned row that has a partition key. That row
 holds its key's later rows (see
 <a href="#a-partitioned-key-can-halt">A partitioned key can halt</a>), and deleting it
@@ -5255,10 +5273,18 @@ publishing while a key is halted.</p>
 <hr />
 <h2 id="run-with-multiple-workers">Run with multiple workers</h2>
 <p>When the server runs with <code>--workers N</code>, every worker runs its own
-<code>OutboxProcessor</code>. They don't collide. Messages are claimed atomically by an
-<code>UPDATE ... WHERE status='pending'</code> that only one worker can win per row. If a
-worker crashes mid-publish, its lock expires after 5 minutes and the message
-becomes eligible again.</p>
+<code>OutboxProcessor</code>. They don't collide. Each worker claims a batch of rows
+atomically, and only one worker can win each row. A row is eligible when it has
+retries left and one of these holds:</p>
+<ul>
+<li>It is <code>pending</code> or <code>failed</code>, and its <code>next_retry_at</code> is empty or has passed.</li>
+<li>It is <code>processing</code> and its lock has expired.</li>
+</ul>
+<p>A row with a partition key also waits for the earlier rows of its key (see
+<a href="#a-partitioned-key-can-halt">A partitioned key can halt</a>).</p>
+<p>The claim sets each row to <code>processing</code> and locks it for 5 minutes. If a
+worker crashes mid-publish, its lock expires and the row becomes eligible
+again.</p>
 <p>To scale the outbox throughput, increase <code>messages_per_tick</code> or the worker
 count. Lowering <code>tick_interval</code> increases database load without
 increasing throughput.</p>
@@ -5384,7 +5410,7 @@ Brokers</a>.</p>
 </tr>
 <tr>
 <td><code>ABANDONED</code> rows accumulating</td>
-<td>A handler or broker endpoint is failing persistently. Inspect <code>last_error</code> on the row; the common causes are schema drift, missing broker streams, or downstream authentication failures.</td>
+<td>The publish to the broker is failing persistently. Inspect <code>last_error</code> on the row. The common causes are schema drift, missing broker streams, or downstream authentication failures.</td>
 </tr>
 </tbody>
 </table>
