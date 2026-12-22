@@ -75,7 +75,12 @@ newest version available.** Concretely:
   `pyodbc` (5.3.0) have no `cp315` wheel for Linux x86_64. Raising them to
   versions that do would force newer dependencies on every application,
   including those on older Pythons, and Protean's own code needs none of them.
-  The leg moves to a newer Python once the existing floors have wheels for it.*
+  The leg moves to a newer Python once the existing floors have wheels for it.
+  The amendment narrows three statements in this ADR. Rule (a) asks for a
+  distribution on every supported Python up to the floor-proving leg's Python.
+  "The newest Python" in this rule and under Consequences means the
+  floor-proving leg's Python. The C-extension floors rise when the leg moves to
+  a new Python, which can happen after Protean adds support for that Python.*
 - **Dependabot uses `versioning-strategy: increase-if-necessary`,** which
   leaves a floor alone while the newest release still satisfies the existing
   `>=X,<major` range. It proposes a change only when a new major release falls

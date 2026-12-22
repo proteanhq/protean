@@ -29,14 +29,20 @@ $ cd protean
 $ curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-- Install the PostgreSQL client headers. `message-db-py` requires `psycopg2` 2.9.13, which publishes prebuilt wheels for Windows only, so it builds from source on Linux and macOS. The build needs the headers.
+- Install the PostgreSQL client headers. `message-db-py` requires `psycopg2`, and the locked version, 2.9.13, publishes prebuilt wheels for Windows only, so it builds from source on Linux and macOS. The build needs the headers.
 
 ```sh
 $ sudo apt-get install libpq-dev   # Debian and Ubuntu
 $ brew install libpq               # macOS
 ```
 
-- Install development dependencies. uv will automatically create a virtual environment in `.venv`. Protean develops on Python 3.15.3, and `.python-version` at the repository root sets it. uv reads that file and downloads Python 3.15.3 when it is not installed.
+Homebrew installs `libpq` without linking it, so on macOS also put its `pg_config` on `PATH`:
+
+```sh
+$ export PATH="$(brew --prefix libpq)/bin:$PATH"
+```
+
+- Install development dependencies. uv will automatically create a virtual environment in `.venv`. Protean develops on Python 3.15.3, and `.python-version` at the repository root sets it. uv reads that file and downloads Python 3.15.3 when it is not installed. When uv reports `No interpreter found for Python 3.15.3`, your uv release predates Python 3.15.3: update uv with `uv self update`, or with your package manager if it installed uv.
 
 ```sh
 $ uv sync --all-extras --all-groups

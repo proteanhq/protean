@@ -257,7 +257,7 @@ runs:
         VERSION: ${{ inputs.python-version }}
       run: |
         if [ -z "$VERSION" ]; then
-          VERSION="$(tr -d '[:space:]' < .python-version)"
+          VERSION="$(head -n 1 .python-version | tr -d '[:space:]')"
         fi
         echo "UV_PYTHON=$VERSION" >> "$GITHUB_ENV"
 

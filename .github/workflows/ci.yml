@@ -153,7 +153,7 @@ jobs:
     # Check names are branch-protection contexts: `Python X Tests` for a CORE
     # leg and `Python X Full` for the full adapter leg. The "3.15" below names
     # the legs that follow .python-version. Change it when that file moves to a
-    # new minor version.
+    # new minor version: tests/test_ci_python_versions.py fails until it does.
     name: ${{ format('Python {0} {1}', matrix.python-version || '3.15', matrix.full && 'Full' || 'Tests') }}
 
     steps:

@@ -92,12 +92,14 @@ Protean supports Python 3.12, 3.13, 3.14, and 3.15. Development uses Python 3.15
 
 ### Prerequisites
 
-Install each supported Python with [pyenv](https://github.com/pyenv/pyenv), and make them global so that `python3.12`, `python3.13`, `python3.14`, and `python3.15` are on `$PATH`:
+Install each supported Python with [pyenv](https://github.com/pyenv/pyenv), and select all four in the shell that runs Nox, so that `python3.12`, `python3.13`, `python3.14`, and `python3.15` are on `$PATH`:
 
 ```shell
 pyenv install 3.12 3.13 3.14 3.15
-pyenv global 3.15 3.14 3.13 3.12
+pyenv shell 3.15 3.14 3.13 3.12
 ```
+
+`pyenv shell` sets the versions for the current shell session. It takes precedence over the repository's `.python-version`, which names only Python 3.15.3. `pyenv global` does not, so inside the repository it leaves the other versions off `$PATH`.
 
 Nox skips a session whose interpreter is not on `$PATH`.
 
