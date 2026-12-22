@@ -1232,7 +1232,6 @@ class TestESTutorialCh22(_ESTutorialBase):
             last_fact = fact_messages[-1].to_domain_object()
             assert last_fact.balance == 12000.00
 
-            # The transfer stays INITIATED in sync mode.
             transfer_id = domain.process(
                 ch22.InitiateTransfer(
                     source_account_id=alice_id,
@@ -1241,4 +1240,6 @@ class TestESTutorialCh22(_ESTutorialBase):
                 )
             )
             transfer = domain.repository_for(ch22.Transfer).get(transfer_id)
-            assert transfer.status == "INITIATED"
+            assert transfer.status == "COMPLETED"
+            assert account_repo.get(alice_id).balance == 9000.00
+            assert account_repo.get(bob_id).balance == 8000.00

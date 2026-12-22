@@ -155,6 +155,7 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 
 
 # --8<-- [end:domain_setup]
+domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
 

@@ -174,12 +174,13 @@ class NotificationHandler(EventHandler, part_of=Account):
 
 
 # --8<-- [end:domain_setup]
-domain.init()
 # --8<-- [start:sync_commands]
 # Commands run inline, so domain.process() returns after the handler.
 # Events go through the outbox to the server, which reads them by lane.
 domain.config["command_processing"] = "sync"
 # --8<-- [end:sync_commands]
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 # --8<-- [start:migrate_legacy_accounts]

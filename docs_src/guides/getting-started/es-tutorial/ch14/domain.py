@@ -282,9 +282,10 @@ class DepositAuditHandler(EventHandler, part_of=Account):
         print(f"[Audit] Deposit for tenant {tenant_id}")
 
 
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 # --8<-- [start:usage]

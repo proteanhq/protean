@@ -42,7 +42,7 @@ Priority lanes route events that a stream subscription reads. The outbox
 records each event's priority and publishes the event to the matching stream.
 Commands do not go through the outbox, so they have no lane. The chapter's code
 processes commands synchronously and leaves events asynchronous, with these lines
-after `domain.init()`:
+before `domain.init()`:
 
 ```python
 # fragment

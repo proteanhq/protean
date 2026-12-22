@@ -191,9 +191,10 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 #     domain.create_snapshots(Account)                 # All instances
 #     domain.create_all_snapshots()                    # All aggregates
 # --8<-- [end:configuration]
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 # Set a low snapshot threshold for demonstration
 domain.config["snapshot_threshold"] = 5

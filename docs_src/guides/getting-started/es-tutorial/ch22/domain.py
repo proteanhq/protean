@@ -44,12 +44,28 @@ class DepositMade(Event, part_of="Account"):
     account_id: Identifier(required=True)
     amount: Float(required=True)
     reference: String()
+    transfer_id: Identifier()
 
 
 class WithdrawalMade(Event, part_of="Account"):
     account_id: Identifier(required=True)
     amount: Float(required=True)
     reference: String()
+    transfer_id: Identifier()
+
+
+class WithdrawalDeclined(Event, part_of="Account"):
+    account_id: Identifier(required=True)
+    amount: Float(required=True)
+    transfer_id: Identifier(required=True)
+    reason: String(required=True)
+
+
+class DepositDeclined(Event, part_of="Account"):
+    account_id: Identifier(required=True)
+    amount: Float(required=True)
+    transfer_id: Identifier(required=True)
+    reason: String(required=True)
 
 
 class AccountClosed(Event, part_of="Account"):
@@ -90,25 +106,59 @@ class Account(Aggregate, event_sourced=True, fact_events=True):
         )
         return account
 
-    def deposit(self, amount: float, reference: str | None = None) -> None:
+    def deposit(
+        self,
+        amount: float,
+        reference: str | None = None,
+        transfer_id: str | None = None,
+    ) -> None:
         if amount <= 0:
             raise ValidationError({"amount": ["Deposit amount must be positive"]})
+        if self.status == "CLOSED":
+            if transfer_id is None:
+                raise ValidationError({"status": ["Account is closed"]})
+            self.raise_(
+                DepositDeclined(
+                    account_id=str(self.id),
+                    amount=amount,
+                    transfer_id=transfer_id,
+                    reason="Account is closed",
+                )
+            )
+            return
         self.raise_(
             DepositMade(
                 account_id=str(self.id),
                 amount=amount,
                 reference=reference,
+                transfer_id=transfer_id,
             )
         )
 
-    def withdraw(self, amount: float, reference: str | None = None) -> None:
+    def withdraw(
+        self,
+        amount: float,
+        reference: str | None = None,
+        transfer_id: str | None = None,
+    ) -> None:
         if amount <= 0:
             raise ValidationError({"amount": ["Withdrawal amount must be positive"]})
+        if transfer_id is not None and amount > self.balance:
+            self.raise_(
+                WithdrawalDeclined(
+                    account_id=str(self.id),
+                    amount=amount,
+                    transfer_id=transfer_id,
+                    reason="Insufficient funds",
+                )
+            )
+            return
         self.raise_(
             WithdrawalMade(
                 account_id=str(self.id),
                 amount=amount,
                 reference=reference,
+                transfer_id=transfer_id,
             )
         )
 
@@ -137,6 +187,14 @@ class Account(Aggregate, event_sourced=True, fact_events=True):
         self.balance -= event.amount
 
     @apply
+    def on_withdrawal_declined(self, event: WithdrawalDeclined):
+        pass  # A declined withdrawal leaves the balance unchanged
+
+    @apply
+    def on_deposit_declined(self, event: DepositDeclined):
+        pass  # A declined deposit leaves the balance unchanged
+
+    @apply
     def on_account_closed(self, event: AccountClosed):
         self.status = "CLOSED"
 
@@ -151,12 +209,14 @@ class MakeDeposit(Command, part_of=Account):
     account_id: Identifier(required=True)
     amount: Float(required=True)
     reference: String()
+    transfer_id: Identifier()
 
 
 class MakeWithdrawal(Command, part_of=Account):
     account_id: Identifier(required=True)
     amount: Float(required=True)
     reference: String()
+    transfer_id: Identifier()
 
 
 class CloseAccount(Command, part_of=Account):
@@ -179,14 +239,22 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
     def handle_make_deposit(self, command: MakeDeposit):
         repo = current_domain.repository_for(Account)
         account = repo.get(command.account_id)
-        account.deposit(command.amount, reference=command.reference)
+        account.deposit(
+            command.amount,
+            reference=command.reference,
+            transfer_id=command.transfer_id,
+        )
         repo.add(account)
 
     @handle(MakeWithdrawal)
     def handle_make_withdrawal(self, command: MakeWithdrawal):
         repo = current_domain.repository_for(Account)
         account = repo.get(command.account_id)
-        account.withdraw(command.amount, reference=command.reference)
+        account.withdraw(
+            command.amount,
+            reference=command.reference,
+            transfer_id=command.transfer_id,
+        )
         repo.add(account)
 
     @handle(CloseAccount)
@@ -229,6 +297,8 @@ class Transfer(Aggregate, event_sourced=True):
         destination_account_id: str,
         amount: float,
     ):
+        if amount <= 0:
+            raise ValidationError({"amount": ["Transfer amount must be positive"]})
         transfer = cls._create_new()
         transfer.raise_(
             TransferInitiated(
@@ -519,13 +589,14 @@ class FundsTransferPM(
 
         current_domain.process(
             MakeWithdrawal(
-                account_id=event.source_account_id,
-                amount=event.amount,
-                reference=f"transfer:{event.transfer_id}",
+                account_id=self.source_account_id,
+                amount=self.amount,
+                reference=f"transfer:{self.transfer_id}",
+                transfer_id=self.transfer_id,
             )
         )
 
-    @handle(WithdrawalMade, correlate="account_id")
+    @handle(WithdrawalMade, correlate="transfer_id")
     def on_withdrawal_made(self, event: WithdrawalMade) -> None:
         self.status = "depositing"
 
@@ -534,14 +605,31 @@ class FundsTransferPM(
                 account_id=self.destination_account_id,
                 amount=self.amount,
                 reference=f"transfer:{self.transfer_id}",
+                transfer_id=self.transfer_id,
             )
         )
 
-    @handle(DepositMade, correlate="account_id")
+    @handle(WithdrawalDeclined, correlate="transfer_id")
+    def on_withdrawal_declined(self, event: WithdrawalDeclined) -> None:
+        self.status = "failing"
+
+        current_domain.process(
+            FailTransfer(transfer_id=self.transfer_id, reason=event.reason)
+        )
+
+    @handle(DepositMade, correlate="transfer_id")
     def on_deposit_made(self, event: DepositMade) -> None:
         self.status = "completing"
 
         current_domain.process(CompleteTransfer(transfer_id=self.transfer_id))
+
+    @handle(DepositDeclined, correlate="transfer_id")
+    def on_deposit_declined(self, event: DepositDeclined) -> None:
+        self.status = "reversing"
+
+        current_domain.process(
+            FailTransfer(transfer_id=self.transfer_id, reason=event.reason)
+        )
 
     @handle(TransferCompleted, correlate="transfer_id")
     def on_transfer_completed(self, event: TransferCompleted) -> None:
@@ -550,12 +638,23 @@ class FundsTransferPM(
 
     @handle(TransferFailed, correlate="transfer_id", end=True)
     def on_transfer_failed(self, event: TransferFailed) -> None:
+        if self.status == "reversing":
+            # Return the withdrawn amount to the source account. The deposit
+            # carries no transfer_id, so this process manager ignores it.
+            current_domain.process(
+                MakeDeposit(
+                    account_id=self.source_account_id,
+                    amount=self.amount,
+                    reference=f"reversal:{self.transfer_id}",
+                )
+            )
         self.status = "failed"
 
 
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 if __name__ == "__main__":
@@ -612,8 +711,8 @@ if __name__ == "__main__":
             f"Status: {last_fact.status}"
         )
 
-        # Initiate a transfer (process manager will coordinate the full
-        # flow when running with `protean server` in async mode)
+        # Transfer funds. FundsTransferPM runs the withdrawal, the deposit
+        # and the completion.
         transfer_id = domain.process(
             InitiateTransfer(
                 source_account_id=alice_id,
@@ -626,6 +725,10 @@ if __name__ == "__main__":
         transfer_repo = current_domain.repository_for(Transfer)
         transfer = transfer_repo.get(transfer_id)
         print(f"Transfer status: {transfer.status}")
+        alice_after = account_repo.get(alice_id)
+        bob_after = account_repo.get(bob_id)
+        print(f"Alice's balance: ${alice_after.balance:.2f}")  # 12000 - 3000
+        print(f"Bob's balance: ${bob_after.balance:.2f}")  # 5000 + 3000
 
         assert alice.balance == 12000.00  # 10000 + 2000
         assert bob.balance == 5000.00
@@ -633,6 +736,8 @@ if __name__ == "__main__":
         assert alice_summary.transaction_count == 2  # open + deposit
         assert last_fact.balance == 12000.00
         assert len(fact_messages) == 2  # one per state change (open + deposit)
-        assert transfer.status == "INITIATED"
+        assert transfer.status == "COMPLETED"
+        assert alice_after.balance == 9000.00
+        assert bob_after.balance == 8000.00
         print("\nAll checks passed!")
 # --8<-- [end:full]

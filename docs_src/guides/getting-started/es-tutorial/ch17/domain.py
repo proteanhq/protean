@@ -170,6 +170,7 @@ class ComplianceAlertHandler(EventHandler, part_of=Account):
 
 
 # --8<-- [end:compliance_handler]
+domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
 
