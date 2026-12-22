@@ -4,7 +4,7 @@ A single-aggregate projector listens to the events of one aggregate and keeps a 
 
 ## The projection
 
-A projection must declare exactly one field with `identifier=True`, as `ProductInventory.product_id` does. Without one, registration raises ``IncorrectUsageError: Projection `NoId` needs to have at least one identifier``.
+A projection has exactly one identifier. `ProductInventory` declares `product_id` with `identifier=True`. A projection that declares no identifier gets an added `id` field as its identifier.
 
 ## How aggregates derive stream categories
 

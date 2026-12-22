@@ -83,7 +83,7 @@ events triggered by a suspicious deposit.
 
 ## Full Source
 
-??? example "ch15.py, 275 lines"
+??? example "fidelis.py after chapter 15"
 
     ```python
     --8<-- "guides/getting-started/es-tutorial/ch15/domain.py:full"

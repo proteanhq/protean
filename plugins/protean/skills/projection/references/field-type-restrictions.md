@@ -92,7 +92,7 @@ Field types are checked at **class definition time**, in `__init_subclass__`. A 
 
 ## Complete example
 
-The `projection_field_validation` assets run each restriction as its own domain: [a value object field](../assets/projection_field_validation/value_object_field/domain.py), [a `Reference` field](../assets/projection_field_validation/reference_field/domain.py), [a `HasOne` field](../assets/projection_field_validation/has_one_field/domain.py) and [a projection with no identifier](../assets/projection_field_validation/missing_identifier/domain.py).
+The `projection_field_validation` assets run each restriction as its own domain: [a value object field](../assets/projection_field_validation/value_object_field/domain.py), [a `Reference` field](../assets/projection_field_validation/reference_field/domain.py) and [a `HasOne` field](../assets/projection_field_validation/has_one_field/domain.py).
 
 ## Related
 

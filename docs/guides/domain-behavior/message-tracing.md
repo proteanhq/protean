@@ -94,13 +94,9 @@ The trace context flows through all message construction paths:
 | Event handler processes new command | Inherited from event | Event's `headers.id` |
 
 Protean passes the IDs on through its global context (`g.message_in_context`),
-which the engine sets before invoking each handler. The `correlation_id`
-carries through in both synchronous and asynchronous processing modes. The
-`causation_id` of a command sent from an event handler differs between them.
-With asynchronous processing it is the event's `headers.id`, as the table
-shows. With synchronous processing the event handler runs inside the original
-command's handler, so the new command records that original command as its
-cause.
+which Protean sets to the handled command or event before it invokes each
+command handler or event handler.
+Both IDs follow the table in synchronous and asynchronous processing modes.
 
 ## Relationship to W3C TraceParent
 

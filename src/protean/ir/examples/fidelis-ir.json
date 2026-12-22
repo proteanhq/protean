@@ -1,6 +1,6 @@
 {
-  "$schema": "https://docs.proteanhq.com/assets/ir/v0.4.0/schema.json",
-  "checksum": "sha256:3efb381bb5a5018ebe5f06b216bd13303a248252d18cd86754fe7ec22599b6d6",
+  "$schema": "https://docs.proteanhq.com/assets/ir/v0.5.0/schema.json",
+  "checksum": "sha256:2f34d25c6bbc57c925830166bea46d92e6e06101502c1f4f25ab807ec2a2dc45",
   "clusters": {
     "banking.accounts.Account": {
       "aggregate": {
@@ -161,9 +161,9 @@
           "element_type": "COMMAND",
           "fields": {
             "account_id": {
-              "kind": "identifier",
+              "kind": "standard",
               "required": true,
-              "type": "Identifier"
+              "type": "String"
             },
             "reason": {
               "kind": "standard",
@@ -181,9 +181,9 @@
           "element_type": "COMMAND",
           "fields": {
             "account_id": {
-              "kind": "identifier",
+              "kind": "standard",
               "required": true,
-              "type": "Identifier"
+              "type": "String"
             },
             "amount": {
               "kind": "standard",
@@ -206,9 +206,9 @@
           "element_type": "COMMAND",
           "fields": {
             "account_id": {
-              "kind": "identifier",
+              "kind": "standard",
               "required": true,
-              "type": "Identifier"
+              "type": "String"
             },
             "amount": {
               "kind": "standard",
@@ -285,9 +285,9 @@
           "element_type": "EVENT",
           "fields": {
             "account_id": {
-              "kind": "identifier",
+              "kind": "standard",
               "required": true,
-              "type": "Identifier"
+              "type": "String"
             },
             "reason": {
               "kind": "standard",
@@ -306,9 +306,9 @@
           "element_type": "EVENT",
           "fields": {
             "account_id": {
-              "kind": "identifier",
+              "kind": "standard",
               "required": true,
-              "type": "Identifier"
+              "type": "String"
             },
             "account_number": {
               "kind": "standard",
@@ -339,9 +339,9 @@
           "element_type": "EVENT",
           "fields": {
             "account_id": {
-              "kind": "identifier",
+              "kind": "standard",
               "required": true,
-              "type": "Identifier"
+              "type": "String"
             },
             "amount": {
               "kind": "standard",
@@ -366,9 +366,9 @@
           "element_type": "EVENT",
           "fields": {
             "account_id": {
-              "kind": "identifier",
+              "kind": "standard",
               "required": true,
-              "type": "Identifier"
+              "type": "String"
             },
             "amount": {
               "kind": "standard",
@@ -397,9 +397,9 @@
       {
         "fields": {
           "account_id": {
-            "kind": "identifier",
+            "kind": "standard",
             "required": true,
-            "type": "Identifier"
+            "type": "String"
           },
           "account_number": {
             "kind": "standard",
@@ -424,9 +424,9 @@
       {
         "fields": {
           "account_id": {
-            "kind": "identifier",
+            "kind": "standard",
             "required": true,
-            "type": "Identifier"
+            "type": "String"
           },
           "amount": {
             "kind": "standard",
@@ -445,9 +445,9 @@
       {
         "fields": {
           "account_id": {
-            "kind": "identifier",
+            "kind": "standard",
             "required": true,
-            "type": "Identifier"
+            "type": "String"
           },
           "amount": {
             "kind": "standard",
@@ -527,7 +527,7 @@
     "subscribers": {}
   },
   "generated_at": "2026-03-01T12:00:00Z",
-  "ir_version": "0.4.0",
+  "ir_version": "0.5.0",
   "projections": {
     "banking.reporting.AccountSummary": {
       "projection": {
@@ -535,8 +535,8 @@
         "fields": {
           "account_id": {
             "identifier": true,
-            "kind": "identifier",
-            "type": "Identifier"
+            "kind": "standard",
+            "type": "String"
           },
           "account_number": {
             "kind": "standard",

@@ -1,11 +1,14 @@
 # Synchronous dispatch runs breadth-first. An architecture decision record
-# (ADR-0016) records this order.
+# (ADR-0053) records this order.
 
 import logging
 
 import pytest
 
+from protean import Aggregate, Event
 from protean.exceptions import ExpectedVersionError
+from protean.fields import String
+from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
 from protean.utils.globals import g
 from protean.utils.sync_dispatch import (
     _carry_discarded_failures,
@@ -15,6 +18,25 @@ from protean.utils.sync_dispatch import (
 )
 
 
+class Clock(Aggregate):
+    label: String()
+
+
+class Ticked(Event):
+    name: String()
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    test_domain.register(Clock)
+    test_domain.register(Ticked, part_of=Clock)
+    test_domain.init(traverse=False)
+
+
+def _tick(name: str) -> Ticked:
+    return Ticked(name=name)
+
+
 def test_drain_processes_enqueued_pairs_in_fifo_order(test_domain):
     with test_domain.domain_context():
         seen = []
@@ -22,10 +44,10 @@ def test_drain_processes_enqueued_pairs_in_fifo_order(test_domain):
         class Handler:
             @classmethod
             def _handle(cls, event):
-                seen.append(event)
+                seen.append(event.name)
 
-        enqueue_sync_dispatch("a", Handler)
-        enqueue_sync_dispatch("b", Handler)
+        enqueue_sync_dispatch(_tick("a"), Handler)
+        enqueue_sync_dispatch(_tick("b"), Handler)
         drain_sync_dispatch()
 
         assert seen == ["a", "b"]
@@ -40,17 +62,17 @@ def test_nested_drain_is_a_noop_outer_drain_runs_everything(test_domain):
         class Inner:
             @classmethod
             def _handle(cls, event):
-                order.append(("inner", event))
+                order.append(("inner", event.name))
 
         class Outer:
             @classmethod
             def _handle(cls, event):
-                order.append(("outer-start", event))
-                enqueue_sync_dispatch("nested", Inner)
+                order.append(("outer-start", event.name))
+                enqueue_sync_dispatch(_tick("nested"), Inner)
                 drain_sync_dispatch()
-                order.append(("outer-end", event))
+                order.append(("outer-end", event.name))
 
-        enqueue_sync_dispatch("first", Outer)
+        enqueue_sync_dispatch(_tick("first"), Outer)
         drain_sync_dispatch()
 
         # Dispatch is breadth-first, so ``Inner`` runs after ``Outer`` returns.
@@ -61,37 +83,75 @@ def test_nested_drain_is_a_noop_outer_drain_runs_everything(test_domain):
         ]
 
 
-def test_captures_and_restores_message_in_context(test_domain):
+def test_each_handler_runs_with_its_event_as_the_message_in_context(test_domain):
     with test_domain.domain_context():
-        g.message_in_context = "root"
+        root = Message.from_domain_object(_tick("root"))
+        g.message_in_context = root
         seen = []
 
         class Handler:
             @classmethod
             def _handle(cls, event):
-                seen.append(g.get("message_in_context"))
+                seen.append((event.name, g.get("message_in_context")))
 
-        enqueue_sync_dispatch("e", Handler)
+        first, second = _tick("first"), _tick("second")
+        enqueue_sync_dispatch(first, Handler)
+        enqueue_sync_dispatch(second, Handler)
         drain_sync_dispatch()
 
-        assert seen == ["root"]
-        assert g.get("message_in_context") == "root"
+        assert len(seen) == 2
+        for (name, message), event in zip(seen, (first, second), strict=True):
+            assert name == event.name
+            assert isinstance(message, Message)
+            assert message.metadata.headers.type == Ticked.__type__
+            assert message.data == event.payload
+        assert g.get("message_in_context") is root
 
 
 def test_message_in_context_restored_after_handler_error(test_domain):
     with test_domain.domain_context():
-        g.message_in_context = "root"
+        root = Message.from_domain_object(_tick("root"))
+        g.message_in_context = root
+        during = []
 
         class Boom:
             @classmethod
             def _handle(cls, event):
+                during.append(g.get("message_in_context"))
                 raise RuntimeError("boom")
 
-        enqueue_sync_dispatch("e", Boom)
+        enqueue_sync_dispatch(_tick("e"), Boom)
         with pytest.raises(RuntimeError, match="boom"):
             drain_sync_dispatch()
 
-        assert g.get("message_in_context") == "root"
+        assert len(during) == 1
+        assert isinstance(during[0], Message)
+        assert g.get("message_in_context") is root
+
+
+def test_a_nested_event_runs_under_its_own_message(test_domain):
+    with test_domain.domain_context():
+        root = Message.from_domain_object(_tick("root"))
+        g.message_in_context = root
+        seen = []
+
+        class Inner:
+            @classmethod
+            def _handle(cls, event):
+                seen.append((event.name, g.get("message_in_context").data["name"]))
+
+        class Outer:
+            @classmethod
+            def _handle(cls, event):
+                seen.append((event.name, g.get("message_in_context").data["name"]))
+                enqueue_sync_dispatch(_tick("nested"), Inner)
+                drain_sync_dispatch()
+
+        enqueue_sync_dispatch(_tick("first"), Outer)
+        drain_sync_dispatch()
+
+        assert seen == [("first", "first"), ("nested", "nested")]
+        assert g.get("message_in_context") is root
 
 
 def test_queue_and_flag_cleared_after_error(test_domain):
@@ -102,7 +162,7 @@ def test_queue_and_flag_cleared_after_error(test_domain):
             def _handle(cls, event):
                 raise RuntimeError("boom")
 
-        enqueue_sync_dispatch("x", Boom)
+        enqueue_sync_dispatch(_tick("x"), Boom)
         with pytest.raises(RuntimeError, match="boom"):
             drain_sync_dispatch()
 
@@ -117,20 +177,20 @@ def test_dispatch_events_sync_queues_every_pair_then_drains_once(test_domain):
         class H1:
             @classmethod
             def _handle(cls, event):
-                seen.append(("h1", event))
+                seen.append(("h1", event.name))
 
         class H2:
             @classmethod
             def _handle(cls, event):
-                seen.append(("h2", event))
+                seen.append(("h2", event.name))
 
         handlers = {"a": [H1, H2], "b": [H1]}
 
         def handlers_for(event):
-            seen.append(("resolve", event))
-            return handlers[event]
+            seen.append(("resolve", event.name))
+            return handlers[event.name]
 
-        dispatch_events_sync(["a", "b"], handlers_for)
+        dispatch_events_sync([_tick("a"), _tick("b")], handlers_for)
 
         # Pairs run event by event, and in handler order within an event.
         assert seen == [
@@ -144,27 +204,24 @@ def test_dispatch_events_sync_queues_every_pair_then_drains_once(test_domain):
         assert getattr(g, "_sync_dispatch_draining", False) is False
 
 
-def test_none_context_is_removed_not_stored_as_none(test_domain):
-    # A captured context of ``None`` means no message is in context. The drain
-    # removes the key for the handler's scope, as the command processor and the
-    # engine do when they save and restore it. A later ``x in g`` check would
-    # treat a key set to ``None`` as a real, empty context.
+def test_an_absent_outer_context_is_removed_again_after_the_drain(test_domain):
+    # With no message in context before the drain, the drain removes the key
+    # afterwards, as the command processor and the engine do. A later ``x in g``
+    # check would treat a key set to ``None`` as a real, empty context.
     with test_domain.domain_context():
         g.pop("message_in_context", None)
-        sentinel = object()
         during = []
 
         class Handler:
             @classmethod
             def _handle(cls, event):
-                during.append(g.get("message_in_context", sentinel))
+                during.append(g.get("message_in_context"))
 
-        enqueue_sync_dispatch("e", Handler)  # Captures a context of ``None``.
+        enqueue_sync_dispatch(_tick("e"), Handler)
         drain_sync_dispatch()
 
-        # The handler reads the key with a sentinel default, so ``during`` shows
-        # whether the key was absent or set to ``None``.
-        assert during == [sentinel]
+        assert len(during) == 1
+        assert isinstance(during[0], Message)
         assert "message_in_context" not in g
 
 
@@ -195,9 +252,9 @@ def test_a_failing_class_no_longer_skips_the_classes_behind_it(test_domain):
                 ran.append("C")
                 raise ValueError("C boom")
 
-        enqueue_sync_dispatch("e", A)
-        enqueue_sync_dispatch("e", B)
-        enqueue_sync_dispatch("e", C)
+        enqueue_sync_dispatch(_tick("e"), A)
+        enqueue_sync_dispatch(_tick("e"), B)
+        enqueue_sync_dispatch(_tick("e"), C)
         with pytest.raises(ExceptionGroup) as exc_info:
             drain_sync_dispatch()
 
@@ -227,8 +284,8 @@ def test_a_single_class_failure_keeps_its_own_type(test_domain):
             def _handle(cls, event):
                 ran.append("fine")
 
-        enqueue_sync_dispatch("e", Solo)
-        enqueue_sync_dispatch("e", Fine)
+        enqueue_sync_dispatch(_tick("e"), Solo)
+        enqueue_sync_dispatch(_tick("e"), Fine)
         with pytest.raises(KeyError, match="solo"):
             drain_sync_dispatch()
 
@@ -259,9 +316,9 @@ def test_expected_version_error_is_collected_like_any_failure(test_domain, caplo
             def _handle(cls, event):
                 ran.append("After")
 
-        enqueue_sync_dispatch("e", A)
-        enqueue_sync_dispatch("e", Conflict)
-        enqueue_sync_dispatch("e", After)
+        enqueue_sync_dispatch(_tick("e"), A)
+        enqueue_sync_dispatch(_tick("e"), Conflict)
+        enqueue_sync_dispatch(_tick("e"), After)
         with caplog.at_level(logging.ERROR):
             with pytest.raises(ExceptionGroup) as exc_info:
                 drain_sync_dispatch()
@@ -292,8 +349,8 @@ def test_a_lone_expected_version_error_keeps_its_own_type(test_domain):
             def _handle(cls, event):
                 ran.append("After")
 
-        enqueue_sync_dispatch("e", Conflict)
-        enqueue_sync_dispatch("e", After)
+        enqueue_sync_dispatch(_tick("e"), Conflict)
+        enqueue_sync_dispatch(_tick("e"), After)
         with pytest.raises(ExpectedVersionError, match="stale") as exc_info:
             drain_sync_dispatch()
 
@@ -324,9 +381,9 @@ def test_base_exception_ends_the_drain_at_once(test_domain, caplog):
             def _handle(cls, event):
                 ran.append("Never")
 
-        enqueue_sync_dispatch("e", A)
-        enqueue_sync_dispatch("e", Interrupt)
-        enqueue_sync_dispatch("e", Never)
+        enqueue_sync_dispatch(_tick("e"), A)
+        enqueue_sync_dispatch(_tick("e"), Interrupt)
+        enqueue_sync_dispatch(_tick("e"), Never)
         with (
             caplog.at_level(logging.ERROR, logger="protean.utils.sync_dispatch"),
             pytest.raises(KeyboardInterrupt) as exc_info,
@@ -371,8 +428,8 @@ def test_a_discarded_failure_with_a_broken_str_does_not_break_the_drain(test_dom
             def _handle(cls, event):
                 raise _Interrupt("stop")
 
-        enqueue_sync_dispatch("e", A)
-        enqueue_sync_dispatch("e", Stop)
+        enqueue_sync_dispatch(_tick("e"), A)
+        enqueue_sync_dispatch(_tick("e"), Stop)
         with pytest.raises(_Interrupt, match="stop") as exc_info:
             drain_sync_dispatch()
 
@@ -400,8 +457,8 @@ def test_a_failing_add_note_does_not_replace_the_propagating_exception(test_doma
                 exc.__notes__ = "not a list"
                 raise exc
 
-        enqueue_sync_dispatch("e", A)
-        enqueue_sync_dispatch("e", Stop)
+        enqueue_sync_dispatch(_tick("e"), A)
+        enqueue_sync_dispatch(_tick("e"), Stop)
         with pytest.raises(_Interrupt, match="stop"):
             drain_sync_dispatch()
 
@@ -415,13 +472,13 @@ def test_reactions_enqueued_by_a_committed_class_still_drain_after_a_sibling_fai
         class Downstream:
             @classmethod
             def _handle(cls, event):
-                ran.append(("downstream", event))
+                ran.append(("downstream", event.name))
 
         class Succeeds:
             @classmethod
             def _handle(cls, event):
-                ran.append(("succeeds", event))
-                enqueue_sync_dispatch("nested", Downstream)
+                ran.append(("succeeds", event.name))
+                enqueue_sync_dispatch(_tick("nested"), Downstream)
                 # This nested drain does nothing. The outer drain runs
                 # ``Downstream``.
                 drain_sync_dispatch()
@@ -429,11 +486,11 @@ def test_reactions_enqueued_by_a_committed_class_still_drain_after_a_sibling_fai
         class Fails:
             @classmethod
             def _handle(cls, event):
-                ran.append(("fails", event))
+                ran.append(("fails", event.name))
                 raise RuntimeError("boom")
 
-        enqueue_sync_dispatch("first", Succeeds)
-        enqueue_sync_dispatch("first", Fails)
+        enqueue_sync_dispatch(_tick("first"), Succeeds)
+        enqueue_sync_dispatch(_tick("first"), Fails)
         with pytest.raises(RuntimeError, match="boom"):
             drain_sync_dispatch()
 
@@ -454,19 +511,19 @@ def test_a_failing_class_that_enqueued_a_reaction_still_lets_it_drain(test_domai
         class Downstream:
             @classmethod
             def _handle(cls, event):
-                ran.append(("downstream", event))
+                ran.append(("downstream", event.name))
 
         class FailsAfterEnqueue:
             @classmethod
             def _handle(cls, event):
-                ran.append(("fails", event))
-                enqueue_sync_dispatch("nested", Downstream)
+                ran.append(("fails", event.name))
+                enqueue_sync_dispatch(_tick("nested"), Downstream)
                 # This nested drain does nothing. The outer drain runs
                 # ``Downstream``.
                 drain_sync_dispatch()
                 raise RuntimeError("boom")
 
-        enqueue_sync_dispatch("first", FailsAfterEnqueue)
+        enqueue_sync_dispatch(_tick("first"), FailsAfterEnqueue)
         with pytest.raises(RuntimeError, match="boom"):
             drain_sync_dispatch()
 
@@ -491,8 +548,8 @@ def test_a_multi_method_class_contributes_a_nested_sub_group(test_domain):
             def _handle(cls, event):
                 raise ValueError("other")
 
-        enqueue_sync_dispatch("e", MultiMethod)
-        enqueue_sync_dispatch("e", Other)
+        enqueue_sync_dispatch(_tick("e"), MultiMethod)
+        enqueue_sync_dispatch(_tick("e"), Other)
         with pytest.raises(ExceptionGroup) as exc_info:
             drain_sync_dispatch()
 
@@ -514,15 +571,15 @@ def test_failures_across_different_events_collect_into_one_group(test_domain):
         class AFails:
             @classmethod
             def _handle(cls, event):
-                raise RuntimeError(f"A:{event}")
+                raise RuntimeError(f"A:{event.name}")
 
         class BFails:
             @classmethod
             def _handle(cls, event):
-                raise ValueError(f"B:{event}")
+                raise ValueError(f"B:{event.name}")
 
-        enqueue_sync_dispatch("e1", AFails)
-        enqueue_sync_dispatch("e2", BFails)
+        enqueue_sync_dispatch(_tick("e1"), AFails)
+        enqueue_sync_dispatch(_tick("e2"), BFails)
         with pytest.raises(ExceptionGroup) as exc_info:
             drain_sync_dispatch()
 
@@ -548,8 +605,8 @@ def test_no_discarded_log_on_the_normal_group_path(test_domain, caplog):
             def _handle(cls, event):
                 raise ValueError("B boom")
 
-        enqueue_sync_dispatch("e", A)
-        enqueue_sync_dispatch("e", B)
+        enqueue_sync_dispatch(_tick("e"), A)
+        enqueue_sync_dispatch(_tick("e"), B)
         # The capture starts at DEBUG, so the check also fails when a regression
         # writes the discard record below ERROR.
         with caplog.at_level(logging.DEBUG):
@@ -591,3 +648,66 @@ def test_a_log_call_that_fails_is_reported_on_stderr(capsys):
         "Warning: could not log 1 discarded handler failures: "
         "RuntimeError: filter broke\n"
     )
+
+
+class BellRang(Event):
+    """An event that another domain owns, so it has no ``part_of``."""
+
+    name: String()
+
+
+def _bell_rang(test_domain) -> BellRang:
+    test_domain.register_external_event(BellRang, "Belfry.BellRang.v1")
+    return BellRang._rebuild_from_values(
+        name="noon",
+        _metadata=Metadata(
+            headers=MessageHeaders(id="bell-1", type="Belfry.BellRang.v1"),
+            domain=DomainMeta(
+                kind="EVENT", correlation_id="corr-1", causation_id="cause-1"
+            ),
+        ),
+    )
+
+
+def test_an_external_event_runs_under_a_message_with_its_own_ids(test_domain):
+    with test_domain.domain_context():
+        g.message_in_context = Message.from_domain_object(_tick("root"))
+        event = _bell_rang(test_domain)
+        seen = []
+
+        class Handler:
+            @classmethod
+            def _handle(cls, event):
+                seen.append(g.get("message_in_context"))
+
+        dispatch_events_sync([event], lambda _event: [Handler])
+
+        assert len(seen) == 1
+        message = seen[0]
+        assert message.metadata.headers.id == "bell-1"
+        assert message.metadata.domain.correlation_id == "corr-1"
+        assert message.metadata.domain.causation_id == "cause-1"
+        assert message.data == event.payload
+
+
+def test_a_handler_change_to_an_external_event_message_stays_with_that_handler(
+    test_domain,
+):
+    with test_domain.domain_context():
+        event = _bell_rang(test_domain)
+        seen = []
+
+        class Writer:
+            @classmethod
+            def _handle(cls, event):
+                g.message_in_context.metadata.extensions["written"] = True
+
+        class Reader:
+            @classmethod
+            def _handle(cls, event):
+                seen.append(dict(g.message_in_context.metadata.extensions))
+
+        dispatch_events_sync([event], lambda _event: [Writer, Reader])
+
+        assert seen == [{}]
+        assert "written" not in event._metadata.extensions

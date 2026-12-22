@@ -36,9 +36,9 @@ def test_ir_has_the_top_level_sections_the_page_shows(example):
     }
     assert (
         example.ir["$schema"]
-        == "https://docs.proteanhq.com/assets/ir/v0.4.0/schema.json"
+        == "https://docs.proteanhq.com/assets/ir/v0.5.0/schema.json"
     )
-    assert example.ir["ir_version"] == "0.4.0"
+    assert example.ir["ir_version"] == "0.5.0"
     assert example.ir["checksum"].startswith("sha256:")
     assert example.ir["domain"]["name"] == "Ecommerce"
 
@@ -46,7 +46,7 @@ def test_ir_has_the_top_level_sections_the_page_shows(example):
 def test_ir_prints_as_json(capsys, example):
     # ``capsys`` comes first, so it captures what the example printed at load.
     printed = json.loads(capsys.readouterr().out)
-    assert printed["ir_version"] == "0.4.0"
+    assert printed["ir_version"] == "0.5.0"
     assert _name(example, example.Order) in printed["clusters"]
 
 

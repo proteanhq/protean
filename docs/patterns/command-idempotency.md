@@ -464,10 +464,11 @@ charging again.
 
 #### Pattern: Outbox for Side Effects
 
-For side effects that must happen exactly once and survive crashes, use the
-outbox pattern. Instead of performing the side effect directly in the handler,
-raise an event. A separate processor picks up the event and executes the side
-effect with retry and deduplication:
+For side effects that must survive crashes, use the outbox pattern. Instead of
+performing the side effect directly in the handler, raise an event. The outbox
+stores the event in the same transaction as the aggregate and delivers it at
+least once, with retries. The consumer of the event performs the side effect,
+so that consumer has to be idempotent:
 
 ```python
 # fragment
@@ -477,8 +478,8 @@ def send_welcome(self, command: SendWelcomeEmail):
     user = repo.get(command.user_id)
 
     # Raise an event instead of calling the email service directly.
-    # The event goes through the outbox, ensuring at-least-once delivery
-    # with deduplication at the broker level.
+    # The outbox delivers the event at least once, so the consumer
+    # that sends the email has to be idempotent.
     user.raise_(WelcomeEmailRequested(
         user_id=user.user_id,
         email=user.email,
@@ -549,7 +550,7 @@ succeeds:
 | Event-sourced aggregate mutations | **Key required.** The version retry re-runs a conflicting copy, so expected version alone does not stop a duplicate. |
 | Commands from sagas / process managers | Derive key from the triggering event's ID for deterministic dedup. |
 | Sending emails, calling external APIs | Key + pass-through to external service's own idempotency mechanism. |
-| Exactly-once side effects surviving crashes | Key + outbox pattern with events. |
+| Side effects that must survive crashes | Key + an event through the outbox (delivered at least once) + an idempotent consumer of the event. |
 
 ### When to Provide Idempotency Keys
 

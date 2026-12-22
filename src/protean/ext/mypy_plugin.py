@@ -200,7 +200,7 @@ _BASE_CLASS_FQNS: frozenset[str] = frozenset(DECORATOR_BASE_CLASS_MAP.values())
 _FIELD_FUNCTION_FULLNAME = "protean.fields.spec.field"
 
 # Elements from these decorators get an ``id`` field at runtime.
-_AUTO_ID_DECORATORS: set[str] = {"aggregate", "entity"}
+_AUTO_ID_DECORATORS: set[str] = {"aggregate", "entity", "projection"}
 
 _DOMAIN_FQN = "protean.domain.Domain"
 
@@ -582,9 +582,11 @@ def _is_subclass(info: TypeInfo, base_info: TypeInfo) -> bool:
 def _maybe_inject_auto_id(
     ctx: ClassDefContext, info: TypeInfo, decorator_name: str
 ) -> None:
-    """Declare ``id`` on an aggregate or entity that does not declare it.
+    """Declare ``id`` on an aggregate, entity or projection that declares neither ``id`` nor an identifier.
 
-    ``_prepare_pydantic_namespace()`` adds the field at runtime.
+    ``_prepare_pydantic_namespace()`` adds the field at runtime. A decorator
+    call that passes ``auto_add_id_field=False``, or a projection decorator
+    call that passes ``abstract=True``, gets no ``id``.
     """
     if decorator_name not in _AUTO_ID_DECORATORS:
         return
@@ -594,6 +596,8 @@ def _maybe_inject_auto_id(
     if (
         "id" in info.names
         or _body_declares(ctx, "id")
+        or _body_declares_identifier(ctx)
+        or _decorator_skips_auto_id(ctx)
         or any(
             "id" in entry.names
             for entry in info.mro[1:]
@@ -627,6 +631,38 @@ def _body_declares(ctx: ClassDefContext, name: str) -> bool:
         )
         for stmt in ctx.cls.defs.body
     )
+
+
+def _body_declares_identifier(ctx: ClassDefContext) -> bool:
+    """Check whether the class body assigns a call that passes ``identifier=True``."""
+    return any(
+        isinstance(stmt, AssignmentStmt)
+        and isinstance(stmt.rvalue, CallExpr)
+        and _get_call_kwarg_bool(stmt.rvalue, "identifier", default=False)
+        for stmt in ctx.cls.defs.body
+    )
+
+
+def _decorator_skips_auto_id(ctx: ClassDefContext) -> bool:
+    """Tell whether a Protean decorator call turns off the added ``id``.
+
+    ``auto_add_id_field=False`` turns it off on any decorator. ``abstract=True``
+    turns it off only on ``@domain.projection``: an abstract aggregate or
+    entity registered with a decorator still gets ``id`` at runtime.
+    """
+    for decorator in ctx.cls.decorators:
+        if not isinstance(decorator, CallExpr):
+            continue
+        name = _extract_decorator_name_from_expr(decorator)
+        if name is None:
+            continue
+        if not _get_call_kwarg_bool(decorator, "auto_add_id_field", default=True):
+            return True
+        if name == "projection" and _get_call_kwarg_bool(
+            decorator, "abstract", default=False
+        ):
+            return True
+    return False
 
 
 def _make_symbol_table_node(var: Var) -> SymbolTableNode:
@@ -755,8 +791,9 @@ def _synthesize_init(
 ) -> None:
     """Add an ``__init__`` built from the field declarations of the class.
 
-    With ``add_id`` false, an aggregate or entity gets no ``id`` keyword unless
-    it declares one.
+    An aggregate, entity or projection gets no ``id`` keyword unless it declares
+    one when ``add_id`` is false, when it marks another field as its identifier,
+    or when its decorator call skips the automatic ``id``.
 
     Mypy does not support ``@dataclass_transform()`` on instance methods, so a class
     registered with a decorator such as ``@domain.aggregate`` gets no ``__init__``
@@ -796,7 +833,12 @@ def _synthesize_init(
         (name, field_type) for name, field_type in inherited if name not in own_names
     ] + fields
 
-    if add_id and decorator_name in _AUTO_ID_DECORATORS:
+    if (
+        add_id
+        and decorator_name in _AUTO_ID_DECORATORS
+        and not _body_declares_identifier(ctx)
+        and not _decorator_skips_auto_id(ctx)
+    ):
         has_id = "id" in excluded or any(f[0] == "id" for f in fields)
         if not has_id:
             with contextlib.suppress(KeyError, AssertionError):

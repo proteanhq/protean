@@ -217,10 +217,16 @@ layer stamp the field on save:
 The two flags are mutually exclusive, are only valid on `DateTime`/`Date`
 fields, and cannot be combined with `required=True` (the value is filled at
 save time, so the field must be optional). Unlike a construction-time
-`default=utc_now`, an `auto_now*` field is `None` until the first save. The
-value is stamped at save time, not at construction: on the `repository.add()` →
-save path and on each row a `query.update()` saves. Pass
-`apply_hooks=False` to skip the stamp.
+`default=utc_now`, an `auto_now*` field is `None` until the first save.
+Protean stamps the value on the `repository.add()` → save path. Pass
+`apply_hooks=False` to the DAO's `save()` to skip the stamp.
+
+The deprecated `DAO.update()` and `QuerySet.update()` also stamp each aggregate
+they save, and take `apply_hooks=False`. Both emit
+`RemovedInProtean020Warning` (see the
+[deprecation warning](../../guides/change-state/retrieve-aggregates.md#update)).
+In their place, load the aggregate, call a behaviour method, and save it with
+`repository.add()`.
 
 The stamp does not run the aggregate's `@invariant.pre` checks. So you can
 still save an aggregate after `close()`, even when its pre-invariant rejects
@@ -273,8 +279,11 @@ the rules under **Event-sourced aggregates** below.
   `timestamp refresh of updated_at on Order`. When the class also has
   `auto_now` fields, the `location` names both steps, as in
   `auto_now stamping of changed_at and timestamp refresh of updated_at on Order`.
-- `apply_hooks=False` on `save()`, `update()` or `QuerySet.update()` skips the
-  refresh.
+- `apply_hooks=False` on the DAO's `save()` skips the refresh. The deprecated
+  `DAO.update()` and `QuerySet.update()` also take it (see the
+  [deprecation warning](../../guides/change-state/retrieve-aggregates.md#update)).
+  In their place, load the aggregate, call a behaviour method, and save it
+  with `repository.add()`.
 - `Cache.add` sets each `on="save"` field of the projection before it caches
   the data, so the object and the cached data hold the same time.
 - A process manager fills both roles when it starts. Each transition sets the
@@ -436,9 +445,12 @@ domain takes `uuid.UUID` or `str`.
 
 Automatically-generated unique identifiers.
 
-`Auto` field values are auto-generated unless explicitly supplied. This is the
-primary difference between `Auto` and `Identifier` fields. Since they are
-always auto-generated, `Auto` fields cannot be marked `required=True`.
+An `Auto` field gets a generated value whenever the caller passes none. With
+`increment=True`, the database assigns the value at the first save. An
+`Identifier` field gets one only with `identifier=True`, and a plain
+`Identifier()` that the caller leaves out holds `None`. `Identifier` takes
+no `increment` or `identity_*` options. `Auto` sets `required=False`, so
+Protean ignores `required=True` on an `Auto` field.
 
 **Optional Arguments**
 
@@ -466,8 +478,8 @@ field gets the same type. An `Auto` field with `increment=True` gets an
 The identity params are useful when constructing an entity whose identity
 schema differs from the default.
 
-An entity or aggregate that declares no identifier gets a field named `id`
-that holds its unique identifier.
+An aggregate, an entity or a projection that declares no identifier gets a
+field named `id` that holds its unique identifier.
 
 ```python hl_lines="8"
 --8<-- "guides/domain-definition/fields/simple-fields/001/domain.py:full"

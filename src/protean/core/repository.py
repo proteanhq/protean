@@ -318,10 +318,12 @@ class BaseRepository(Element, OptionsMixin):
         from one field of ``entity`` to another keeps its row.
 
         The association temp caches are cleared only after every DAO operation
-        succeeds. When a failure mid-sync rolls back the database, the caches
-        still hold the changes, and a retry of ``repo.add()`` writes them all
-        again, except a delete. ``delete`` marks the entity destroyed even when
-        the rollback restores its row, so a retry skips that row.
+        succeeds. On a failure, ``add`` rolls back a Unit of Work it started
+        itself. A caller's Unit of Work rolls back when the caller's ``with``
+        block exits on the exception. On a provider that undoes the writes,
+        the rollback puts the cleared caches and the
+        entities' new, changed and destroyed flags back, and a retry of
+        ``repo.add()`` writes every change again.
         """
         if deleted is None:
             deleted = set()
@@ -343,7 +345,7 @@ class BaseRepository(Element, OptionsMixin):
                     cache_clears.append((entity, field_name))
                 _sync_grandchildren(self, entity, field_name, field, deleted)
 
-        _clear_caches(cache_clears)
+        _clear_caches(self._provider.name, cache_clears)
 
     def _prewarm_associations(self, aggregate: Any) -> None:
         """Load every association field of ``aggregate`` into the field cache.
@@ -433,7 +435,11 @@ def _save_root(repo: BaseRepository, item: Any) -> bool:
         and (item.state_.is_changed or repo._has_changed_child(item))
     ):
         repo._dao.save(item)
-        _raise_fact_event(item)
+        fact_event = _raise_fact_event(item)
+        if fact_event is not None:
+            current_uow._state_undo.record_fact_event(
+                repo._provider.name, item, fact_event
+            )
         return True
 
     if item.element_type == DomainObjects.AGGREGATE and item._events:
@@ -447,10 +453,13 @@ def _save_root(repo: BaseRepository, item: Any) -> bool:
     return False
 
 
-def _raise_fact_event(item: Any) -> None:
-    """Raise the fact event of ``item`` when it is an aggregate that signed up for one."""
+def _raise_fact_event(item: Any) -> Any:
+    """Raise the fact event of ``item`` when it is an aggregate that signed up for one.
+
+    Returns the event raised, or ``None``.
+    """
     if not (item.element_type == DomainObjects.AGGREGATE and item.meta_.fact_events):
-        return
+        return None
 
     payload = item.to_dict()
 
@@ -459,6 +468,8 @@ def _raise_fact_event(item: Any) -> None:
 
     fact_event = item._fact_event_cls._rebuild_from_values(**payload)
     item.raise_(fact_event)
+    # ``raise_`` stores an enriched copy of the event.
+    return item._events[-1]
 
 
 def _direct_children(entity: Any) -> Iterator[Any]:
@@ -698,11 +709,16 @@ def _sync_grandchildren(
         repo._sync_children(getattr(entity, field_name), deleted)
 
 
-def _clear_caches(cache_clears: list[tuple[Any, str]]) -> None:
-    """Clear the association temp cache of each ``(entity, field_name)`` pair."""
+def _clear_caches(provider_name: str, cache_clears: list[tuple[Any, str]]) -> None:
+    """Clear the association temp cache of each ``(entity, field_name)`` pair.
+
+    The Unit of Work keeps a copy of each cache first, so a rollback can put
+    it back.
+    """
     for ent, fname in cache_clears:
         cache = ent._temp_cache.get(fname)
         if cache is not None:
+            current_uow._state_undo.record_tracker(provider_name, ent, fname, cache)
             cache.clear()
 
 

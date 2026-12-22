@@ -41,9 +41,12 @@ database storage suits complex queries and long-term retention.
 
 ### Every projection has exactly one identifier. { data-toc-label="Identity" }
 
-Each projection must define exactly one identifier field. This ensures every
-projection record can be uniquely addressed for retrieval, updating, and
-deletion.
+A projection has exactly one identifier field, so every projection record can
+be uniquely addressed for retrieval, updating, and deletion. A projection
+declares at most one identifier. When a projection declares none, Protean adds
+a field named `id` as its identifier, the same as on an aggregate. An abstract
+projection declared with the class keyword, as in
+`class Base(Projection, abstract=True):`, gets no added `id`.
 
 ### Projections are populated by projectors. { data-toc-label="Populated by Projectors" }
 
@@ -90,7 +93,8 @@ suit the specific query use-case the projection serves.
 
 For practical details on defining and using projections in Protean, see the guide:
 
-- [Projections](../../guides/consume-state/projections.md): Defining projections, configuration options, querying, projector setup, and testing.
+- [Projections](../../guides/consume-state/projections.md): Defining projections, configuration and storage options, supported field types, and querying.
+- [Projectors](../../guides/consume-state/projectors.md): Defining projectors, handling events with `@on`, and testing projectors.
 
 For design guidance:
 

@@ -13,6 +13,7 @@ import pytest
 from protean import Aggregate, Event, ProcessManager
 from protean.core.unit_of_work import UnitOfWork
 from protean.fields import Float, Identifier, String
+from protean.testing import given
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
@@ -175,6 +176,25 @@ class TestSyncDispatchWithExternalEvents:
         transition = messages[0].to_domain_object()
         assert transition.state["order_id"] == str(order.id)
         assert transition.state["status"] == "awaiting_reservation"
+
+    def test_given_feeds_an_external_event_through_the_sync_drain(self, test_domain):
+        # An external event has no ``part_of``. The drain builds its current
+        # message from the event's own metadata, so the process manager still runs.
+        order_id = str(uuid4())
+        result = given(
+            CrossDomainPM,
+            OrderPlaced(order_id=order_id, customer_id="CUST-1", total=100.0),
+            StockReserved(
+                inventory_item_id=str(uuid4()),
+                reservation_id="RES-1",
+                order_id=order_id,
+                quantity=1.0,
+            ),
+        )
+
+        assert result.transition_count == 2
+        assert result.reservation_id == "RES-1"
+        assert result.status == "awaiting_payment"
 
 
 # In production, only the Engine's Message path dispatches external events.

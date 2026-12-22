@@ -394,6 +394,10 @@ class Domain:
         # The classes registered after ``init()``, which wait for the next one.
         self._pending_init: list[type] = []
 
+        # The classes that a later class of the same element type and
+        # qualified name replaced in the registry.
+        self._replaced_classes: weakref.WeakSet[type] = weakref.WeakSet()
+
         # The classes a failed ``init()`` imported, checked again at the next.
         self._unchecked_classes: list[type] = []
 
@@ -592,6 +596,8 @@ class Domain:
         if traverse is True:
             claim_and_assign(self)
 
+        self._validator.check_replaced_class_references()
+
         while True:
             self._resolver.register_shared_value_objects()
 
@@ -607,6 +613,9 @@ class Domain:
             self._resolver.register_shared_value_objects()
             if registered == self.registry.value_objects.keys():
                 break
+
+        # A string annotation names its class only once it resolves above.
+        self._validator.check_replaced_class_references()
 
         self._resolve_references()
 
@@ -700,7 +709,9 @@ class Domain:
             ConfigurationError: When an imported module creates a concrete
                 element class with no domain outside the domain's root folder.
                 A value object with no ``part_of``, a mapped external event, an
-                abstract class and a parametrized generic are exempt.
+                abstract class and a parametrized generic are exempt. Also when
+                an aggregate or entity names, as a class, an entity that a
+                later entity of the same name replaced.
         """
         self._init(traverse)
 
@@ -846,7 +857,8 @@ class Domain:
                 builder rejects, such as ``rules = 5``. This holds even when
                 validation errors skip the IR build. Also when a string
                 reference is unresolved or matches more than one registered
-                element, as in [`init`][protean.domain.Domain.init].
+                element, or when an aggregate or entity names a replaced
+                entity, as in [`init`][protean.domain.Domain.init].
             IncorrectUsageError: After ``close()``, when another live domain
                 now holds one of the domain's classes. Also when an event
                 handler has two ``$any`` methods.
@@ -1389,7 +1401,18 @@ class Domain:
         ):
             self._file_database_model(new_cls)
 
+        held = self._domain_registry._elements[new_cls.element_type.value].get(
+            fqn(new_cls)
+        )
+        replaced = None if held is None or held.cls is new_cls else held.cls
         self._domain_registry.register_element(new_cls, internal, auto_generated)
+        self._replaced_classes.discard(new_cls)
+        if replaced is not None:
+            # The registry no longer holds the replaced class. Resolving its
+            # references would write it back into the record, and the
+            # validator would report the names that only it declared.
+            _forget_pending_resolutions(self._pending_class_resolutions, replaced)
+            self._replaced_classes.add(replaced)
         if new_cls is not element_cls and snapshot is not None:
             # The factory built a new class. Its values after the factory are
             # the earliest ones it has.
@@ -3263,6 +3286,50 @@ def _record_pending_field_resolutions(
             pending[ct.value_object_cls].append(
                 ("ContainerValueObject", (ct, new_cls, field_name))
             )
+
+
+def _pending_owner(resolution_type: str, params: Any) -> Any:
+    """Return the class whose field, option or annotation a pending entry stands for.
+
+    Raises:
+        NotSupportedError: ``resolution_type`` is not a known entry type.
+    """
+    match resolution_type:
+        case (
+            "Association"
+            | "ValueObject"
+            | "ContainerValueObject"
+            | "ValueObjectName"
+            | "ValueObjectAnnotation"
+            | "ElementAnnotation"
+        ):
+            return params[1]
+        case (
+            "AggregateCls"
+            | "ProjectionCls"
+            | "QueryProjectionCls"
+            | "QueryHandlerProjectionCls"
+        ):
+            return params
+    raise NotSupportedError(f"Resolution Type {resolution_type} not supported")
+
+
+def _forget_pending_resolutions(
+    pending: defaultdict[str, list[Any]], owner_cls: type
+) -> None:
+    """Remove from ``pending`` every entry that stands for a field, option or annotation of ``owner_cls``.
+
+    Raises:
+        NotSupportedError: An entry has an unknown entry type.
+    """
+    for name in list(pending.keys()):
+        kept = [
+            entry for entry in pending[name] if _pending_owner(*entry) is not owner_cls
+        ]
+        if kept:
+            pending[name] = kept
+        else:
+            del pending[name]
 
 
 def _record_pending_meta_resolutions(

@@ -398,8 +398,8 @@ class BaseMessageType(
         __version__: ClassVar[int]
         # True when the subclass declares ``__version__`` itself.
         # ``__init_subclass__`` records the flag before it sets the default.
-        # ``_resolve_declared_version`` then rejects a ``version=`` decorator option
-        # on such a class.
+        # ``_resolve_declared_version`` then rejects a ``version=`` option on such
+        # a class.
         _version_is_explicit: ClassVar[bool]
         # ``protean.domain.type_manager`` and ``handler_setup`` set this type string at
         # registration.
@@ -464,16 +464,21 @@ class BaseMessageType(
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
 
-        # This hook resolves the ``__version__`` class attribute at class creation.
-        # The decorator fills ``meta_`` after this hook, so
-        # ``_resolve_declared_version`` resolves the ``version=`` option later.
-        # ``_version_is_explicit`` records an explicit ``__version__`` before the
-        # default. ``_resolve_declared_version`` uses it to reject both forms together.
+        # ``_version_is_explicit`` must read the class namespace before
+        # ``_resolve_declared_version`` writes ``__version__`` into it. Otherwise
+        # registration would take the resolved value for an explicit attribute and
+        # reject the class.
         cls._version_is_explicit = "__version__" in cls.__dict__
         if cls._version_is_explicit:
             _validate_version(cls.__version__, f"`{cls.__name__}.__version__`")
         elif not hasattr(cls, "__version__"):
             cls.__version__ = 1
+
+        # ``meta_`` already holds the class keywords, so a ``version=`` keyword
+        # applies here, and a class no domain registers still carries it. The
+        # class statement leaves ``version=`` unapplied on an abstract class.
+        if not cls.meta_.abstract:
+            cls._resolve_declared_version()
 
         _reject_invariants(cls, cls.element_type)
         # ``__pydantic_init_subclass__`` fills this in once Pydantic builds the fields.
@@ -488,11 +493,11 @@ class BaseMessageType(
 
     @classmethod
     def _resolve_declared_version(cls) -> None:
-        """Apply the ``version=`` decorator option to ``__version__``.
+        """Apply the ``version=`` option to ``__version__``.
 
-        ``_derive_element_class`` calls this method once ``meta_`` is filled.
-        ``__init_subclass__`` runs too early to see the decorator option. It resolves
-        the class attribute form, ``__version__ = N``, itself.
+        ``__init_subclass__`` calls this method for a class statement that is not
+        abstract. Registration calls it again, after the decorator or ``register``
+        options fill ``meta_``.
 
         Raises:
             IncorrectUsageError: When the class declares its version both ways, or

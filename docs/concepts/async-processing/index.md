@@ -50,7 +50,7 @@ Protean supports three processing flags that control how work is dispatched and 
 - `command_processing`: Controls how commands are processed.
 - `message_processing`: Controls how standalone messages from brokers (such as Redis Streams or Pub/Sub) are handled.
 
-Set any of these to `"async"` in your domain configuration to process the respective tasks asynchronously using the server. When you set a flag to `"async"`, the Protean server runs the corresponding background workers. These workers process the tasks outside of the main request flow.
+All three flags default to `"async"`. A flag set to `"async"` hands that work to the Protean server, whose background workers process it outside the main request flow. A project created with `protean new` starts with `event_processing = "sync"` and `command_processing = "sync"` in its `domain.toml`. Change either to `"async"` when you run the server.
 
 ### Example Configuration
 

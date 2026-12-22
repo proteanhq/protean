@@ -153,7 +153,6 @@ def test_only_the_projection_error_cases_may_register_no_element(tmp_path):
     for case in (
         "reference_field",
         "has_one_field",
-        "missing_identifier",
         "value_object_field",
     ):
         write_asset(skills_root, case, empty=True)
@@ -161,7 +160,7 @@ def test_only_the_projection_error_cases_may_register_no_element(tmp_path):
     report, returncode = _run_examples(skills_root, tmp_path)
 
     assert report == {
-        "count": 4,
+        "count": 3,
         "failures": [
             (
                 "skill/assets/value_object_field/domain.py: RuntimeError: example "

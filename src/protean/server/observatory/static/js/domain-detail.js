@@ -360,8 +360,12 @@ var DomainDetail = (function () {
     if (kind === 'reference') {
       return 'ref ' + _shortName(field.target || '');
     }
-    if (kind === 'value_object' || kind === 'value_object_list') {
+    if (kind === 'value_object' || kind === 'value_object_list' ||
+        kind === 'value_object_set' || kind === 'value_object_dict') {
       return _shortName(field.target || '');
+    }
+    if ((field.type === 'List' || field.type === 'Set') && field.content_type) {
+      return field.type + '[' + field.content_type + ']';
     }
 
     return field.type || '';

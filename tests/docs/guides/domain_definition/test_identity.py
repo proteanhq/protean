@@ -129,6 +129,35 @@ def test_user_without_an_email_is_rejected():
     assert exc.value.messages["email"] == ["is required"]
 
 
+def test_customer_takes_its_field_identifier_from_the_caller():
+    example = load_example("guides/domain-definition/identity/008/domain.py")
+
+    with example.domain.domain_context():
+        customer = example.Customer(email="jane@example.com", name="Jane Doe")
+        with pytest.raises(ValidationError) as exc:
+            example.Customer(name="Jane Doe")
+
+    assert customer.to_dict() == {
+        "email": "jane@example.com",
+        "name": "Jane Doe",
+        "_version": -1,
+    }
+    assert exc.value.messages == {"email": ["is required"]}
+
+
+def test_order_gets_its_identifier_from_its_default_factory():
+    example = load_example("guides/domain-definition/identity/008/domain.py")
+
+    with example.domain.domain_context():
+        ids = [
+            example.Order().order_id,
+            example.Order().order_id,
+            example.Order(order_id="X-9").order_id,
+        ]
+
+    assert ids == ["A-1", "A-2", "X-9"]
+
+
 def test_audit_entry_gets_its_id_when_it_is_saved():
     example = load_example("guides/domain-definition/identity/007/domain.py")
 

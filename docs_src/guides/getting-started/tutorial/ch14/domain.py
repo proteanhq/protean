@@ -57,7 +57,7 @@ class InventoryCommandHandler(CommandHandler, part_of=Inventory):
     @handle(RestockInventory)
     def restock(self, command: RestockInventory) -> None:
         repo = current_domain.repository_for(Inventory)
-        inventory = repo.get(command.book_id)
+        inventory = repo.find_by(book_id=command.book_id)
         inventory.adjust_stock(command.quantity)
         repo.add(inventory)
 
@@ -118,6 +118,21 @@ def test_new_book_available_webhook():
     # Verify the book was created
     books = current_domain.repository_for(Book).query.all()
     assert books.total >= 1
+
+
+def test_stock_replenished_webhook():
+    """External 'stock_replenished' message restocks the book's inventory."""
+    inventory_repo = current_domain.repository_for(Inventory)
+    # Chapter 6's BookEventHandler creates this record when a book is added
+    inventory = Inventory(book_id="book-42", title="War and Peace", quantity=10)
+    inventory_repo.add(inventory)
+
+    subscriber = BookSupplyWebhookSubscriber()
+    subscriber(
+        {"event_type": "stock_replenished", "book_id": "book-42", "quantity": 15}
+    )
+
+    assert inventory_repo.get(inventory.id).quantity == 25
 
 
 # --8<-- [end:tests]

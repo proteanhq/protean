@@ -19,3 +19,12 @@ reveal_type(
 )  # E: Revealed type is "def () -> builtins.dict[builtins.str, Any]"
 customer.raise_  # Should not error — method from BaseAggregate
 customer._events  # Should not error — attribute from BaseEntity
+
+
+# An abstract aggregate registered with a decorator still gets ``id`` at runtime.
+@domain.aggregate(abstract=True)
+class Named:
+    name = String()
+
+
+reveal_type(Named.id)  # E: Revealed type is "builtins.str"

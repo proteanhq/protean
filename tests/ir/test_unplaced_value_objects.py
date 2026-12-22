@@ -193,13 +193,13 @@ class TestBuilderSection:
 
         assert list(ir["value_objects"]) == [SHIPPING_FQN]
 
-    def test_list_only_value_object_is_in_the_section(self):
-
+    def test_list_only_value_object_joins_the_cluster(self):
         ir = _ir(HolderWithTags, Tag)
 
-        assert fqn(Tag) not in ir["clusters"][fqn(HolderWithTags)]["value_objects"]
-        assert list(ir["value_objects"]) == [fqn(Tag)]
-        assert ir["value_objects"][fqn(Tag)]["fields"]["label"]["type"] == "String"
+        cluster_value_objects = ir["clusters"][fqn(HolderWithTags)]["value_objects"]
+        assert list(cluster_value_objects) == [fqn(Tag)]
+        assert cluster_value_objects[fqn(Tag)]["fields"]["label"]["type"] == "String"
+        assert "value_objects" not in ir
 
     def test_unheld_value_object_is_in_the_section(self, tmp_path):
         ir = _ir(ShippingAddress)
@@ -251,6 +251,7 @@ class TestGenerators:
         assert ir["value_objects"][address_fqn]["fields"]["geo"] == {
             "kind": "value_object",
             "target": geo_fqn,
+            "nullable": True,
         }
 
         card_json = generate_schemas(ir)[fqn(unplaced_geo.CustomerCard)]

@@ -597,7 +597,7 @@ class TestDiffProjectionSubsections:
     def test_added_query(self):
         query = {
             "element_type": "QUERY",
-            "fields": {"order_id": {"kind": "standard", "type": "Identifier"}},
+            "fields": {"order_id": {"kind": "standard", "type": "String"}},
             "fqn": "app.GetDashboard",
             "module": "app",
             "name": "GetDashboard",

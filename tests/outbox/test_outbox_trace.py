@@ -11,6 +11,7 @@ coverage. These tests check the Python functions that ``check.sh`` calls.
 are tested here.
 """
 
+import dataclasses
 import importlib.util
 import json
 from datetime import UTC, datetime, timedelta
@@ -193,7 +194,7 @@ async def test_publish_failure_at_last_retry_emits_mark_abandoned(outbox_domain)
     await processor.initialize()
     # The first failure sets retry_count to 1. The processor abandons a row once
     # retry_count is not below max_attempts.
-    processor.retry_config["max_attempts"] = 1
+    processor.retry_policy = dataclasses.replace(processor.retry_policy, max_attempts=1)
 
     with patch.object(processor.broker, "publish", side_effect=Exception("boom")):
         with outbox_trace.capture() as events:

@@ -16,7 +16,14 @@ from protean._deprecation import ProteanDeprecationWarning, RemovedInProtean021W
 from protean.ir.generators.protobuf import generate_proto_schema, generate_proto_schemas
 from protean.ir.generators.schema_writer import write_schemas
 
-REFERENCE_KINDS = ["value_object", "has_one", "has_many", "value_object_list", "dict"]
+REFERENCE_KINDS = [
+    "value_object",
+    "has_one",
+    "has_many",
+    "value_object_list",
+    "value_object_set",
+    "value_object_dict",
+]
 
 
 def _vo(fqn: str, fields: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -207,7 +214,7 @@ class TestSameShortNameRaises:
 
 class TestImportModeIsUnchanged:
     def test_targets_with_files_keep_their_full_names(self):
-        order, flat = _two_addresses("dict")
+        order, flat = _two_addresses("value_object_dict")
         paths = {
             "billing.Address": "Billing/value_objects/Address.v1.proto",
             "shipping.Address": "Shipping/value_objects/Address.v1.proto",
@@ -332,7 +339,7 @@ class TestDeclaredNameCollision:
         # message of the ``ledger`` map, which is the name y.LedgerEntry_ has.
         order = _order(
             {
-                "ledger": _ref("dict", "x.LedgerEntry"),
+                "ledger": _ref("value_object_dict", "x.LedgerEntry"),
                 "z": _ref("value_object", "y.LedgerEntry_"),
             }
         )

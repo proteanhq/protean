@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 
 from protean.exceptions import ValidationError
-from protean.fields import Identifier
+from protean.fields import Identifier, auto
 from protean.utils.reflection import declared_fields
 from tests.docs.support import load_example
 from tests.shared import FrozenClock
@@ -297,3 +297,9 @@ def test_timestamp_fills_both_roles_at_construction_and_refreshes_save():
 
     assert stored.placed_at == built_at
     assert stored.updated_at == saved_at
+
+
+@pytest.mark.parametrize("option", ["default", "default_factory"])
+def test_auto_rejects_a_default(option):
+    with pytest.raises(TypeError, match="takes neither `default` nor"):
+        auto(**{option: str})

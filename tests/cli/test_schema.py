@@ -55,7 +55,7 @@ def _minimal_ir() -> dict[str, Any]:
                         "fields": {
                             "order_id": {
                                 "kind": "standard",
-                                "type": "Identifier",
+                                "type": "String",
                                 "required": True,
                             },
                         },

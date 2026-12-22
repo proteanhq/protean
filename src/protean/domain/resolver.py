@@ -60,7 +60,7 @@ from protean.utils import (
     folders,
 )
 from protean.utils.class_form import FRAMEWORK_BUILT
-from protean.utils.reflection import _FIELDS
+from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME
 
 if TYPE_CHECKING:
     from protean.domain import Domain
@@ -277,6 +277,7 @@ class ElementResolver:
         """Resolve the names in the field annotations of ``cls``, and rebuild it when one resolves."""
         namespace = lookup.namespace(cls)
         resolved_any = self._build_resolved_child_fields(cls)
+        built_identifier = False
         for fname, raw in _named_annotations(cls).items():
             names = _names_in(raw)
             unknown = [name for name in names if not lookup.knows(cls, name)]
@@ -292,20 +293,15 @@ class ElementResolver:
                     _refuse_associated_field_call(cls, fname, associated)
                 # An entity that the element may name stays as written.
                 continue
-            annotation = evaluate_annotation(cls.__name__, fname, raw, namespace)
-            if fname in deferred_fields(cls):
-                build_deferred_field(cls, fname, annotation)
-            else:
-                check_element_reference(
-                    cls.__name__, cls.element_type, fname, annotation
-                )
-                check_annotation(cls.__name__, fname, annotation)
+            built_identifier |= _build_resolved_annotation(cls, fname, raw, namespace)
             resolved_any = True
         if resolved_any:
             cls.model_rebuild(
                 force=True, raise_errors=False, _types_namespace=namespace
             )
             _refresh_fields(cls)
+        if built_identifier:
+            _track_deferred_identifier(cls)
 
     def _build_resolved_child_fields(self, cls: Any) -> bool:
         """Replace each field of ``cls`` whose resolved annotation names a child entity, and return whether one was replaced.
@@ -994,6 +990,45 @@ def _refresh_fields(cls: Any) -> None:
         current = fields_map.get(fname)
         if isinstance(current, ResolvedField):
             current._bind(finfo, finfo.annotation)
+
+
+def _build_resolved_annotation(
+    cls: Any, fname: str, raw: Any, namespace: dict[str, Any]
+) -> bool:
+    """Build a deferred ``field()`` or check a plain annotation of ``cls``, and return whether it built an identifier."""
+    annotation = evaluate_annotation(cls.__name__, fname, raw, namespace)
+    if fname in deferred_fields(cls):
+        return build_deferred_field(cls, fname, annotation).identifier
+    check_element_reference(cls.__name__, cls.element_type, fname, annotation)
+    check_annotation(cls.__name__, fname, annotation)
+    return False
+
+
+def _track_deferred_identifier(cls: Any) -> None:
+    """Record the name of the identifier of ``cls`` after a deferred ``field(identifier=True)`` builds.
+
+    Class creation counted the identifiers before the deferred field held
+    its ``identifier`` option.
+
+    Raises:
+        NotSupportedError: ``cls`` is not abstract and has more than one
+            identifier field, such as the ``id`` a base adds and the deferred
+            identifier.
+    """
+    if getattr(getattr(cls, "meta_", None), "abstract", False):
+        return
+    names = [
+        name
+        for name, fobj in getattr(cls, _FIELDS, {}).items()
+        if getattr(fobj, "identifier", False)
+    ]
+    if len(names) > 1:
+        listed = ", ".join(f"`{name}`" for name in names)
+        raise NotSupportedError(
+            f"`{cls.__name__}` has more than one identifier field: {listed}. "
+            f"An element has one identifier."
+        )
+    setattr(cls, _ID_FIELD_NAME, names[0])
 
 
 def _build_deferred_fields(cls: Any, lookup: _NameLookup) -> bool:

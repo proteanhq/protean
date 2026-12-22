@@ -310,11 +310,8 @@ The message ID (`headers.id`) of the immediate parent message that caused this
 one. It answers: *"What directly triggered this message?"*
 
 For example, when a command handler raises an event, the event's `causation_id`
-is the command's `headers.id`. When an event handler dispatches a new command
-during asynchronous processing, that command's `causation_id` is the event's
-`headers.id`. With synchronous processing the event handler runs inside the
-original command's handler, so the new command records that original command as
-its cause. Root messages (the
+is the command's `headers.id`. When an event handler dispatches a new command,
+that command's `causation_id` is the event's `headers.id`. Root messages (the
 first command in a chain) have `causation_id = None`.
 
 Together with `correlation_id`, `causation_id` lets you reconstruct the full
@@ -419,6 +416,9 @@ the other options rather than inside the class body:
 
 Use whichever reads better; declaring the version both ways on the same class
 raises an `IncorrectUsageError`. Commands accept the same `version=` option.
+The class statement of an abstract event or command leaves `version=`
+unapplied and unchecked, so a subclass inherits the `__version__` the
+abstract class declares or inherits, which is 1 by default.
 
 When event schemas evolve, you can add defaulted fields, rename a field in
 place with [`renamed_from`](../../reference/fields/arguments.md#renamed_from),

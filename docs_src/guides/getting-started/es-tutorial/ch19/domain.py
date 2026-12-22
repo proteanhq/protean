@@ -16,6 +16,7 @@ from protean import (
     CommandHandler,
     Domain,
     Event,
+    EventHandler,
     apply,
     handle,
     invariant,
@@ -166,10 +167,20 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         repo.add(account)
 
 
+class NotificationHandler(EventHandler, part_of=Account):
+    @handle(DepositMade)
+    def on_deposit_made(self, event: DepositMade):
+        print(f"  [NOTIFY] Deposit of ${event.amount:.2f} ({event.reference})")
+
+
 # --8<-- [end:domain_setup]
-domain.init()
-domain.config["event_processing"] = "sync"
+# --8<-- [start:sync_commands]
+# Commands run inline, so domain.process() returns after the handler.
+# Events go through the outbox to the server, which reads them by lane.
 domain.config["command_processing"] = "sync"
+# --8<-- [end:sync_commands]
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 # --8<-- [start:migrate_legacy_accounts]

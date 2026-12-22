@@ -182,7 +182,7 @@ def test_decorator_options_combine_profile_and_config():
     assert resolved["blocking_timeout_ms"] == 5000
 
 
-def test_server_toml_sets_the_defaults_and_handler_overrides(tmp_path):
+def test_server_toml_sets_server_wide_values_and_handler_overrides(tmp_path):
     domain = toml_domain(tmp_path, "server.toml")
     server = domain.config["server"]
 

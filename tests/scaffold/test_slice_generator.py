@@ -18,6 +18,7 @@ from protean.scaffold.slice_generator import (
     SliceFragment,
     SliceGeneratorError,
     SliceProjector,
+    _derive_projection,
     generate_slice_plan,
     split_words,
 )
@@ -633,8 +634,8 @@ def test_bounded_event_id_with_an_authored_aggregate_id_raises():
 def test_explicit_projection_without_the_surfaced_key_raises(projection_fields, reason):
     """A projection is keyed on exactly one field, the surfaced ``<slug>_id`` (ADR-0041).
 
-    The framework rejects a projection with no identifier. A key on any other field
-    makes the projector read the projection by the wrong value.
+    The framework adds an ``id`` key to a projection that marks none. That key, or a
+    key on any other field, makes the projector read the projection by the wrong value.
     """
     fragment = _fragment_with(
         projection=SliceElement("OrderView", projection_fields),
@@ -649,28 +650,69 @@ def test_explicit_projection_without_the_surfaced_key_raises(projection_fields, 
     assert "OrderView" in str(exc_info.value), reason
 
 
-def test_explicit_projection_key_must_be_an_identifier():
-    """A key on a plain ``String`` renders without the ``identifier=True`` declaration.
-
-    The framework would reject that projection, so the generator rejects it first.
-    """
-    fragment = _fragment_with(
-        projection=SliceElement(
-            "OrderView",
-            {
-                "order_id": IRField(kind="standard", type="String", identifier=True),
-                "name": _STR_100,
-            },
-        ),
+def _fragment_keyed_on(key: IRField) -> SliceFragment:
+    return _fragment_with(
+        projection=SliceElement("OrderView", {"order_id": key, "name": _STR_100}),
         projector=SliceProjector(
             name="OrderViewProjector", for_="OrderView", consumes="OrderCreated"
         ),
     )
 
-    with pytest.raises(SliceGeneratorError) as exc_info:
-        generate_slice_plan(fragment, "myproj")
 
-    assert "Identifier" in str(exc_info.value)
+@pytest.mark.parametrize(
+    ("key", "declaration"),
+    [
+        (
+            IRField(kind="standard", type="String", identifier=True),
+            "order_id: Identifier(identifier=True)",
+        ),
+        (
+            IRField(kind="standard", type="String", identifier=True, max_length=36),
+            "order_id: Identifier(identifier=True, max_length=36)",
+        ),
+        (
+            IRField(kind="identifier", type="Identifier", identifier=True),
+            "order_id: Identifier(identifier=True)",
+        ),
+    ],
+    ids=["string-unbounded", "string-bound-36", "identifier-kind"],
+)
+def test_projection_key_that_holds_the_aggregate_id_is_accepted(key, declaration):
+    """A flagged ``String`` key that fits a UUID renders as the projection's identifier."""
+    plan = generate_slice_plan(_fragment_keyed_on(key), "myproj")
+
+    assert declaration in _content_for(plan, "projection.py")
+
+
+def test_projection_key_too_short_for_the_aggregate_id_raises():
+    key = IRField(kind="standard", type="String", identifier=True, max_length=35)
+
+    with pytest.raises(SliceGeneratorError) as exc_info:
+        generate_slice_plan(_fragment_keyed_on(key), "myproj")
+
+    assert "cannot hold the aggregate's id" in str(exc_info.value)
+
+
+def test_projection_key_without_the_flag_raises():
+    key = IRField(kind="standard", type="String", required=True)
+
+    with pytest.raises(SliceGeneratorError) as exc_info:
+        generate_slice_plan(_fragment_keyed_on(key), "myproj")
+
+    assert "marks none" in str(exc_info.value)
+
+
+def test_derived_projection_key_is_a_flagged_string():
+    fragment = _fragment_with()
+    event = fragment.event
+
+    projection = _derive_projection(event, "Order", "order")
+
+    assert projection.fields["order_id"] == IRField(
+        kind="standard", type="String", identifier=True
+    )
+    rendered = _content_for(generate_slice_plan(fragment, "myproj"), "projection.py")
+    assert "order_id: Identifier(identifier=True)" in rendered
 
 
 def test_slug_that_is_not_a_usable_name_raises():
@@ -995,9 +1037,8 @@ def test_projection_field_shaped_differently_from_the_event_raises():
 def test_aggregate_field_named_id_is_accepted():
     """``id`` on an aggregate is not a collision.
 
-    The generator writes the field on the generated base and registers the hand-owned
-    subclass. The framework injects its identity on that subclass, so ``id`` stays the
-    tracked identifier and the generated ``{slug}.id`` resolves.
+    The generator writes the field on the generated base as the identifier, which the
+    framework requires of a field named ``id``. The generated ``{slug}.id`` resolves.
     ``test_slice_whose_fields_take_framework_names_verifies_green`` runs the slice to
     prove it.
     """
@@ -1005,7 +1046,7 @@ def test_aggregate_field_named_id_is_accepted():
 
     plan = generate_slice_plan(fragment, "myproj")
 
-    assert "id: str" in _content_for(plan, "aggregate_base.py")
+    assert "    id: String(identifier=True)" in _content_for(plan, "aggregate_base.py")
 
 
 def test_aggregate_named_as_its_own_slug_raises():
@@ -1292,7 +1333,7 @@ def test_aggregate_id_declared_as_an_integer_raises():
 
 
 def test_aggregate_id_with_a_bound_raises():
-    """The identity field replaces the declaration, bound included.
+    """The generated base declares ``id`` as the identifier with no bound.
 
     A bounded ``id`` would render a slice that silently accepts a value past the bound.
     """
@@ -1307,15 +1348,15 @@ def test_aggregate_id_with_a_bound_raises():
 @pytest.mark.parametrize(
     ("ir_field", "declaration"),
     [
-        (_STR_PLAIN, "id: str"),
+        (_STR_PLAIN, "    id: String(identifier=True)"),
         (
             IRField(kind="identifier", type="Identifier", required=True),
-            "id: Identifier(required=True)",
+            "    id: Identifier(identifier=True)",
         ),
     ],
 )
 def test_aggregate_id_in_an_identity_shape_is_accepted(ir_field, declaration):
-    """Both shapes reach the event's surfaced reference and render as ``str``.
+    """Both shapes render as the identifier and reach the event's surfaced reference.
 
     An authored ``id`` lets a caller supply the identity in place of the generated
     one. ``test_slice_whose_fields_take_framework_names_runs`` and
@@ -1996,7 +2037,7 @@ event OrderCreated:
     field name: string(max_length=100)
 
 projection OrderSummary:
-    field order_id: identifier(key)
+    field order_id: string(key)
     field name: string(max_length=100)
 
 projector OrderProjector:
@@ -2413,9 +2454,7 @@ def test_parsed_model_slice_verifies_green(tmp_path):
 def test_slice_whose_fields_take_framework_names_runs(tmp_path):
     """The generator leaves the field names ``id``, ``Text`` and ``Identifier`` unreserved.
 
-    The registered class is the hand-owned subclass, and the framework injects its
-    identity there. An ``id`` field on the generated base therefore stays the tracked
-    identifier. ``Text`` and ``Identifier`` are imported field factories. A field
+    An ``id`` field on the generated base renders as the identifier. ``Text`` and ``Identifier`` are imported field factories. A field
     declaration is a bare annotation with no ``=``. It does not bind the name in the
     class body, so the next declaration still reads the factory.
     """
@@ -2441,7 +2480,7 @@ def test_slice_whose_fields_take_framework_names_runs(tmp_path):
     _materialize(project, plan)
 
     base = (project / "src/scaffolded/thing/aggregate_base.py").read_text()
-    assert "id: str" in base
+    assert "    id: String(identifier=True)" in base
     assert "Text: Text(required=True)" in base
     assert "Identifier: Identifier(required=True)" in base
 
@@ -2481,8 +2520,8 @@ def test_slice_whose_fields_take_framework_names_runs(tmp_path):
 def test_slice_with_an_identifier_id_runs(tmp_path):
     """An authored ``id`` may also be an ``Identifier``, which renders through the field factory.
 
-    A ``String`` id renders as a bare ``str``. Both shapes hold the string the create
-    factory passes into the event's surfaced ``order_id``. ``Integer`` is the shape the
+    A ``String`` id renders as ``String(identifier=True)``. Both shapes hold the string
+    the create factory passes into the event's surfaced ``order_id``. ``Integer`` is the shape the
     generator rejects: the event reference is a string, and an ``int`` id would not
     reach it. The tests above cover ``protean verify``. This test drives the command,
     so the id goes through the aggregate, into the raised event and back out of the
@@ -2500,7 +2539,7 @@ def test_slice_with_an_identifier_id_runs(tmp_path):
     _materialize(project, generate_slice_plan(fragment, _VERIFY_PACKAGE))
 
     base = (project / "src/scaffolded/order/aggregate_base.py").read_text()
-    assert "id: Identifier(required=True)" in base
+    assert "    id: Identifier(identifier=True)" in base
     assert "order_id=order.id," in base
 
     driven = run_tests_in(

@@ -17,11 +17,14 @@ database-level locking. They need no IPC or shared memory.
 
 Multiple workers are most effective with **StreamSubscription**, where Redis
 consumer groups distribute messages across consumers automatically. Each message
-is processed by exactly one worker.
+goes to one worker in the group at a time. A crash before the acknowledgement
+redelivers it, so a handler can see a message twice.
 
 !!! important "Prerequisite: Stream subscriptions"
-    Multi-worker mode requires `default_subscription_type = "stream"` in your
-    domain configuration. This enables the
+    Multi-worker mode requires every event handler, command handler, projector
+    and process manager to resolve to a stream subscription, through
+    `default_subscription_type = "stream"` in your domain configuration or a
+    per-handler setting. Stream subscriptions use the
     [transactional outbox](../../concepts/async-processing/outbox.md) and
     Redis Stream-based consumer groups that distribute messages across workers.
 
@@ -35,8 +38,11 @@ is processed by exactly one worker.
 
 !!! note
     **EventStoreSubscription** does not distribute messages across workers.
-    Multiple workers will each process the same messages independently, which is
-    safe for idempotent projections but wasteful for side-effecting handlers.
+    With `--workers` above 1, the Supervisor refuses to start when any handler
+    resolves to an event-store subscription, and names those handlers. The
+    `--allow-event-store-multiworker` flag overrides the refusal, and every
+    worker then processes the same events. See
+    [`protean server`](../cli/runtime/server.md#multiple-workers-and-the-event-store-single-writer-boundary).
 
 ## Starting Multiple Workers
 
@@ -78,8 +84,8 @@ graph TD
    initializes it, creates its own Engine, and runs the event loop.
 
 3. Workers coordinate through infrastructure:
-   - **Redis consumer groups** distribute stream messages so each message is
-     processed by exactly one worker.
+   - **Redis consumer groups** distribute stream messages so each message goes
+     to one worker at a time. A crash before the acknowledgement redelivers it.
    - **Database-level locking** in the OutboxProcessor prevents duplicate
      publishing when multiple workers poll the outbox table.
 

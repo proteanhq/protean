@@ -256,9 +256,10 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 
 
 # --8<-- [end:command_handler]
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 # --8<-- [start:usage]

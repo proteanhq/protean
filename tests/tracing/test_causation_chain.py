@@ -136,10 +136,9 @@ class TestEventCausation:
 
 
 class TestCausationChainViaEventHandler:
-    """In the sync path, chained messages take the root command's context.
+    """An event handler that sends a command extends the chain.
 
-    ``UoW.commit()`` fires the event handlers while ``g.message_in_context`` still
-    holds the root command.
+    The handler runs with its event as ``g.message_in_context``.
     """
 
     @pytest.fixture(autouse=True)

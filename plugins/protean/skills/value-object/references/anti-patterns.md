@@ -300,7 +300,7 @@ class Customer(Aggregate):
 ```python
 # fragment
 class Money(Entity, part_of="Order"):
-    id: Auto()  # Money doesn't need identity!
+    id: Auto(identifier=True)  # Money doesn't need identity!
     currency: String()
     amount: Decimal(precision=19, scale=4)
 ```

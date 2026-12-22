@@ -197,13 +197,16 @@ The server handles shutdown signals gracefully:
 | `SIGTERM` | Graceful shutdown |
 | `SIGHUP` | Graceful shutdown |
 
-During graceful shutdown:
+During graceful shutdown the engine runs these steps in order:
 
-1. Stop accepting new messages
-2. Complete processing of current batch
-3. Persist subscription positions
-4. Clean up resources
-5. Exit with appropriate code
+1. Stop the health server, so readiness probes fail.
+2. Stop every subscription and outbox processor from taking new messages.
+3. Wait up to
+   [`drain_timeout`](../../reference/server/hardening.md#serverdrain_timeout)
+   seconds (10 by default) for in-flight handlers, then cancel the rest.
+4. Write each event-store subscription's read position again.
+5. Close the event store, brokers, caches and providers.
+6. Stop the event loop and exit with the exit code below.
 
 ## Exit Codes
 

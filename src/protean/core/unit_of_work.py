@@ -15,6 +15,12 @@ from protean.exceptions import (
     TransactionError,
     ValidationError,
 )
+from protean.fields.tempdata import (
+    HasManyChanges,
+    HasOneChanges,
+    _merge_has_many,
+    _merge_has_one,
+)
 from protean.port.database import DatabaseCapabilities
 from protean.utils import Processing
 from protean.utils.globals import (
@@ -76,6 +82,114 @@ def run_after_commit(callback: Callable[[], None]) -> None:
 
 
 logger = logging.getLogger(__name__)
+
+
+class _StateUndo:
+    """The state that the saves in one transaction changed on the objects they wrote.
+
+    Records are kept by provider, so a rollback restores only what a
+    provider undid. Entities are keyed by object identity: two loaded copies
+    of one row are two records.
+    """
+
+    def __init__(self) -> None:
+        # Holding each object keeps it alive, so its ``id()`` is not reused.
+        self._flags: dict[int, tuple[str, Any, tuple[bool, bool, bool]]] = {}
+        self._trackers: dict[
+            tuple[int, str], tuple[str, Any, list[HasManyChanges | HasOneChanges]]
+        ] = {}
+        self._fact_events: list[tuple[str, Any, Any]] = []
+
+    def record_flags(self, provider_name: str, entity: Any) -> None:
+        """Keep the new and destroyed flags of ``entity`` from before its first save.
+
+        The changed flag is kept true when ``entity`` was changed before any
+        save, because the rollback undoes the write of that change.
+        """
+        state = entity.state_
+        _, _, (new, changed, destroyed) = self._flags.setdefault(
+            id(entity),
+            (provider_name, entity, (state._new, state._changed, state._destroyed)),
+        )
+        if state._changed and not changed:
+            self._flags[id(entity)] = (
+                provider_name,
+                entity,
+                (new, True, destroyed),
+            )
+
+    def record_tracker(
+        self,
+        provider_name: str,
+        entity: Any,
+        field_name: str,
+        tracker: HasManyChanges | HasOneChanges,
+    ) -> None:
+        """Keep a copy of ``tracker`` before a save clears it."""
+        _, _, copies = self._trackers.setdefault(
+            (id(entity), field_name), (provider_name, entity, [])
+        )
+        copies.append(tracker.copy())
+
+    def record_fact_event(self, provider_name: str, aggregate: Any, event: Any) -> None:
+        self._fact_events.append((provider_name, aggregate, event))
+
+    def drop(self, provider_name: str) -> None:
+        """Forget the records of ``provider_name``, whose writes are committed."""
+        self._flags = {
+            key: record
+            for key, record in self._flags.items()
+            if record[0] != provider_name
+        }
+        self._trackers = {
+            key: record
+            for key, record in self._trackers.items()
+            if record[0] != provider_name
+        }
+        self._fact_events = [
+            record for record in self._fact_events if record[0] != provider_name
+        ]
+
+    def restore(self, undone: Callable[[str], bool]) -> None:
+        """Put back the recorded state of each provider for which ``undone`` is true.
+
+        The flags go back first, because merging a tracker reads them.
+        """
+        for provider_name, entity, flags in self._flags.values():
+            if undone(provider_name):
+                state = entity.state_
+                new, changed, destroyed = flags
+                # A change made after the last save is still to be written.
+                state._changed = (changed or state._changed) and not new
+                state._new, state._destroyed = new, destroyed
+
+        for (_, field_name), (provider_name, entity, copies) in self._trackers.items():
+            if undone(provider_name):
+                _restore_tracker(entity, field_name, copies)
+
+        for provider_name, aggregate, event in self._fact_events:
+            if undone(provider_name):
+                aggregate._events[:] = [e for e in aggregate._events if e is not event]
+
+
+def _restore_tracker(
+    entity: Any, field_name: str, copies: list[HasManyChanges | HasOneChanges]
+) -> None:
+    """Merge the cleared ``copies`` and then the tracker ``entity`` holds now into that tracker.
+
+    A change made after the save in the same transaction is kept.
+    """
+    current = entity._temp_cache.setdefault(field_name, type(copies[0])())
+    merged = copies[0]
+    for newer in [*copies[1:], current]:
+        if isinstance(merged, HasManyChanges):
+            merged = _merge_has_many(merged, cast(HasManyChanges, newer))
+        else:
+            merged = _merge_has_one(
+                merged, cast(HasOneChanges, newer), getattr(entity, field_name)
+            )
+    for slot in type(merged).__slots__:
+        setattr(current, slot, getattr(merged, slot))
 
 
 class UnitOfWork:
@@ -199,6 +313,11 @@ class UnitOfWork:
         # rows (in-memory) report drops. Unlike the state above, it outlives
         # the commit, so the caller can read it after the block.
         self._dropped_rows: set[tuple[str, Any]] = set()
+
+        # The entity flags, change trackers and fact events that the saves in
+        # this transaction changed. On a provider that undoes the writes, a
+        # rollback puts them back, so the same objects can be saved again.
+        self._state_undo = _StateUndo()
 
     @property
     def in_progress(self) -> bool:
@@ -382,14 +501,18 @@ class UnitOfWork:
         aggregates advance as they would on commit.
         """
         for provider_name, item in self._state_based_items():
-            provider = self.domain.databases[provider_name]
-            if (
-                DatabaseCapabilities.TRANSACTIONS in provider.capabilities
-                or DatabaseCapabilities.SIMULATED_TRANSACTIONS in provider.capabilities
-            ):
+            if self._undoes_writes(provider_name):
                 item._version = item._next_version - 1
             else:
                 item._next_version = item._version + 1
+
+    def _undoes_writes(self, provider_name: str) -> bool:
+        """Return whether a rollback undoes the writes made through ``provider_name``."""
+        capabilities = self.domain.databases[provider_name].capabilities
+        return (
+            DatabaseCapabilities.TRANSACTIONS in capabilities
+            or DatabaseCapabilities.SIMULATED_TRANSACTIONS in capabilities
+        )
 
     def _roll_back_on_exit(self, exc_val: BaseException | None) -> None:
         # An explicit commit or rollback inside the block may have ended the
@@ -737,7 +860,7 @@ class UnitOfWork:
         # then commits fully before the next handler runs. A handler that
         # raises more events commits a nested UnitOfWork, which adds them to
         # the same chain-scoped queue. Only the outermost dispatch loop runs
-        # them (ADR-0016).
+        # them (ADR-0053).
         if current_domain.config["event_processing"] == Processing.SYNC.value:
             try:
                 dispatch_events_sync(
@@ -844,6 +967,7 @@ class UnitOfWork:
         self._before_commit = []
         self._deferred_commands = []
         self._pending_idempotency_results = {}
+        self._state_undo = _StateUndo()
         self._in_progress = False
 
     def _reject_other_domain(self, action: str) -> None:
@@ -907,6 +1031,7 @@ class UnitOfWork:
         self._rollback_cause = None
 
         self._settle_versions_on_rollback()
+        self._state_undo.restore(self._undoes_writes)
 
         try:
             for provider_name, session in self._sessions.items():
@@ -1276,6 +1401,7 @@ def _commit_sessions(uow: UnitOfWork) -> None:
         # ``dropped_rows`` is an optional part of the session contract.
         uow._dropped_rows.update(getattr(session, "dropped_rows", ()))
         uow._advance_next_versions(provider_name)
+        uow._state_undo.drop(provider_name)
 
 
 def _record_commit_success(uow: UnitOfWork, total_events: int) -> None:

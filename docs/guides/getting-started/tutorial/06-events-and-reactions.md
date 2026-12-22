@@ -117,7 +117,8 @@ with `domain.process()`:
 --8<-- "guides/getting-started/tutorial/ch06/domain.py:usage"
 ```
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run
+it:
 
 ```shell
 $ python bookshelf.py
@@ -155,7 +156,10 @@ book catalog. The read side of CQRS.
 
 ## Full Source
 
-??? example "ch06.py, 301 lines"
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it
+before you run the chapter.
+
+??? example "bookshelf.py after chapter 6"
 
     ```python
     --8<-- "guides/getting-started/tutorial/ch06/domain.py:full"

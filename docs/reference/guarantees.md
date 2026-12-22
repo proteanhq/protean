@@ -142,6 +142,10 @@ by its per-stream `position`, and a category or `$all` read pages by
 |---|---|---|---|---|
 | **Memory** | Gapless `position` | `global_position`, no gaps | Atomic under a per-store lock, safe for concurrent writers in one process | Read-your-writes, in process |
 | **MessageDB** | Gapless `position` | `global_position`, gap-free within a category | `write_message` stored procedure with `expected_version` | Read-your-writes once `append` returns |
+| **sql** | Gapless `position` | `global_position`, ordered within a category. A shared PostgreSQL store can commit a lower position after a higher one across categories ([limitations](adapters/eventstore/sql.md#limitations)) | One transaction checks the expected version and inserts under a lock (per category on PostgreSQL, the whole file on SQLite), and a unique `(stream_name, position)` constraint backs the check ([how writes stay consistent](adapters/eventstore/sql.md#how-writes-stay-consistent)) | Read-your-writes once the write commits. A store that shares `default` holds its events until the Unit of Work commits. A store with its own `database_uri` commits each write at once |
+
+The `sql` store's design record,
+[ADR-0048](../adr/0048-sql-event-store.md), is still *Proposed*.
 
 ### Known exceptions {#event-store-exceptions}
 
@@ -189,7 +193,7 @@ store.
 |---|---|---|
 | **When it runs** | Inline, after the commit | Background engine, after the event is durable |
 | **Delivery** | At-most-once, no retry | At-least-once |
-| **Ordering** | Breadth-first chain order ([ADR-0016](../adr/0016-breadth-first-synchronous-event-dispatch.md)) | Per category by `global_position`; `$all` by `global_position` |
+| **Ordering** | Breadth-first chain order ([ADR-0053](../adr/0053-run-each-sync-event-handler-under-its-event.md)) | Per category by `global_position`; `$all` by `global_position` |
 | **Consistency** | Read models updated before `domain.process()` returns | Eventual |
 | **Retry** | None | Up to `max_retries` on a recovery pass |
 | **Terminal state** | The error reaches the caller | `Exhausted`: position dropped, listed by `protean eventstore dlq` |
@@ -210,7 +214,8 @@ The read cursor advances after each message, including a failed one, whose
 failure is first recorded to the recovery stream. The cursor is saved every
 `position_update_interval` messages, so a crash re-delivers up to that many.
 Handlers have to tolerate duplicates. Read models update through the
-event-store subscription; the outbox only publishes to external brokers.
+event-store subscription. With `default_subscription_type = "stream"`, they
+update from the internal broker that the outbox publishes to.
 
 ### Failure handling
 
@@ -253,10 +258,11 @@ You can opt in at three places:
   provider records `(message_id, handler)` in the same transaction as the
   read-model write, so a redelivered message does not run the handler method
   again ([ADR-0017](../adr/0017-consume-side-idempotency-for-projectors.md)). On the
-  in-memory provider it deduplicates by the last processed message id. It
-  covers redelivery one after another and does not cover concurrent delivery.
-  Markers are pruned after a retention window (7 days by default), and a
-  redelivery after that is applied again.
+  in-memory provider the check covers every recorded message, but no unique
+  index backs it, so it gives no protection against concurrent delivery.
+  Markers older than the retention window (7 days by default) are pruned when
+  an operator runs [`protean idempotency cleanup`](cli/data/idempotency.md),
+  and a redelivery after that is applied again.
 - **Subscribers**: `class X(Subscriber, idempotent=True)` records
   `(message_id, handler)` in the database named by its `database` option, in
   the same unit of work as the subscriber's writes. The message id is the
@@ -265,8 +271,8 @@ You can opt in at three places:
   concurrent duplicates. On the in-memory provider it covers redelivery one
   after another only. A command the subscriber issues through `domain.process`
   is not rolled back on an event store that writes outside the unit of work,
-  such as Message DB, so a redelivery after a raise issues it again. Markers
-  are pruned after the same retention window
+  such as Message DB, so a redelivery after a raise issues it again. The same
+  `protean idempotency cleanup` run prunes its markers
   ([ADR-0017](../adr/0017-consume-side-idempotency-for-projectors.md)).
 - **Commands**: A command with an `idempotency_key` is deduplicated against
   the idempotency store, and only when that store is active. Successful entries
@@ -322,8 +328,9 @@ use a stream subscription with Redis consumer groups.
 
 ## Outbox
 
-When a Unit of Work commits, its published messages are written to the outbox
-in the same transaction. An outbox processor then claims them and publishes
+When a Unit of Work commits, it writes one outbox row for the internal broker
+for every event, in the same transaction. An event marked `published=True` gets
+one more row for each external broker. An outbox processor then claims them and publishes
 them to the broker, so the domain commit does not depend on the broker being
 up.
 
@@ -332,7 +339,7 @@ up.
 | **Delivery** | At-least-once to the broker |
 | **Ordering** | By priority, then write order within a priority |
 | **Deduplication** | One row per `(message_id, target_broker)` |
-| **Terminal state** | `abandoned` after `max_retries` (default 3) with exponential backoff |
+| **Terminal state** | `abandoned` after `[outbox.retry].max_attempts` (default 3) with exponential backoff |
 | **Crash recovery** | A startup sweep rebuilds missing internal rows of event-sourced aggregates' events from the event store |
 
 ### Outbox ordering
@@ -476,8 +483,6 @@ not part of CI.
   ([ADR-0002](../adr/0002-event-publication-visibility.md), *Proposed*).
 - **Nested Units of Work**: An inner Unit of Work has no commit of its own; see
   [Known exceptions](#persistence-exceptions) under Aggregate persistence.
-- **Email adapters**: The shipped email adapters send and forget. They have no
-  delivery guarantee, no retry and no outbox integration.
 
 ---
 

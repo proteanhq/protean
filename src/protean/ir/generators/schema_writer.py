@@ -107,10 +107,15 @@ def _check_unique_paths(paths: dict[str, PurePosixPath]) -> None:
         )
 
 
-# A ``dict`` field refers to a target only when its values are a value
-# object. An untyped dict carries no ``target``, and the walk skips it.
 _REFERENCE_KINDS = frozenset(
-    {"value_object", "value_object_list", "has_one", "has_many", "dict"}
+    {
+        "value_object",
+        "value_object_list",
+        "value_object_set",
+        "value_object_dict",
+        "has_one",
+        "has_many",
+    }
 )
 
 

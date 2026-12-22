@@ -1416,7 +1416,10 @@ def field(
             an Enum vocabulary, annotate the field with the Enum class.
         unique: Whether the value must be unique in the repository.
         identifier: Whether the field is the element's identity. The element
-            then gets no added ``id`` field.
+            then gets no added ``id`` field. The annotation is exactly
+            ``str``, ``int`` or ``uuid.UUID`` and does not accept ``None``,
+            and the field takes no ``default``. With no ``default_factory``,
+            the caller gives the value.
         sanitize: Whether to clean HTML markup in the value: tags outside the
             allowed list are escaped. Left unset, the domain's
             ``[field_defaults] sanitize`` setting decides.
@@ -1487,7 +1490,9 @@ def field(
             ``error_messages`` is not a dict of texts, holds a key for a check
             the field does not declare, or holds a text with a placeholder
             other than its own key, a placeholder under a key that takes none,
-            or a malformed brace.
+            or a malformed brace. ``identifier=True`` is set with a
+            ``default``, or on an annotation that accepts ``None`` or is not
+            exactly ``str``, ``int`` or ``uuid.UUID``.
         ValidationError: When the class is created: a value bound is NaN,
             infinite or too large for the IR to write.
     """
@@ -2634,7 +2639,9 @@ def _spec_from_declaration(
             bound is a ``bool``, two bounds limit one side, ``pattern`` is
             not a string, does not compile or opens with a global flag, or
             ``choices`` is not a non-empty list. ``transitions`` is set and
-            the annotation is not an Enum class.
+            the annotation is not an Enum class. An identifier's annotation
+            accepts ``None`` or is not exactly ``str``, ``int`` or
+            ``uuid.UUID``, or the identifier has a ``default``.
     """
     declaration_name = "auto()" if declaration._auto else "field()"
     if annotation is _UNSET:
@@ -2675,6 +2682,7 @@ def _spec_from_declaration(
         raise IncorrectUsageError(
             associated_field_message(owner, name, _type_name(annotation))
         )
+    _check_identifier_annotation(owner, name, declaration, annotation)
     if declaration.default is None and python_type is annotation:
         raise IncorrectUsageError(
             f"Field `{name}` has the default `None`, and its annotation "
@@ -2690,6 +2698,46 @@ def _spec_from_declaration(
         declaration.options,
         annotated_auto=declaration._auto,
     )
+
+
+# An identifier holds one of these types, compared exactly, so ``bool`` and a
+# ``StrEnum`` do not pass as ``int`` and ``str``.
+_IDENTIFIER_TYPES = (str, int, UUID)
+
+
+def _check_identifier_annotation(
+    owner: str, name: str, declaration: _FieldDeclaration, annotation: Any
+) -> None:
+    """Raise when an identifier declared with ``field()`` or ``auto()`` breaks an identifier rule.
+
+    Raises:
+        IncorrectUsageError: The annotated type is not exactly ``str``,
+            ``int`` or ``uuid.UUID``, the annotation accepts ``None``, or a
+            ``field()`` declaration sets a ``default``.
+    """
+    if not declaration.options.get("identifier"):
+        return
+    declares = f"Field `{owner}.{name}` is the identifier"
+    python_type, accepts_none = _split_optional(annotation)
+    # The type check comes first, so the optional error never advises an
+    # annotation that the type check refuses.
+    if not any(python_type is legal for legal in _IDENTIFIER_TYPES):
+        raise IncorrectUsageError(
+            f"{declares}, and its annotation is `{_type_name(annotation)}`. "
+            f"An identifier is annotated `str`, `int` or `uuid.UUID`."
+        )
+    if accepts_none:
+        raise IncorrectUsageError(
+            f"{declares}, and its annotation `{_type_name(python_type)} | None` "
+            f"accepts `None`. An identifier cannot be optional. Annotate it as "
+            f"`{_type_name(python_type)}`."
+        )
+    if declaration.default is not _UNSET:
+        raise IncorrectUsageError(
+            f"{declares}, and it has a `default`. A default gives every object "
+            f"the same identity. Remove the `default`, or pass a function that "
+            f"returns a new identity as `default_factory`."
+        )
 
 
 def _check_time_role_annotation(
@@ -4185,7 +4233,11 @@ def resolve_fieldspecs(
             shared type whose ``field()`` passes an option that describes
             one field, such as ``identifier`` or ``default``. A shared type and the
             field, or two nested shared types, that set the same option
-            other than ``validators`` and ``error_messages``. A refused
+            other than ``validators`` and ``error_messages``. A
+            ``field(identifier=True)`` or ``auto(identifier=True)`` whose
+            annotation accepts ``None`` or is not exactly ``str``, ``int`` or
+            ``uuid.UUID``. A ``field(identifier=True)`` that has a
+            ``default``. A refused
             annotation raises before any check on its ``field()`` call.
     """
     own_annots = inspect.get_annotations(cls)

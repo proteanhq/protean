@@ -1,9 +1,8 @@
 """IR emission for a ``Custom`` field.
 
-A ``Custom`` field carries ``field_kind="custom"``, which the builder copies
-straight into the IR as ``"kind": "custom"``. The IR schema discriminates fields
-on ``kind``, so without a matching definition the whole IR document fails schema
-validation the moment a domain declares one custom field.
+The builder writes a ``Custom`` field as kind ``standard``, with the IR type of
+the Python type it wraps. The IR schema discriminates fields on ``kind``, so an
+IR document with a custom field has to validate against the schema.
 """
 
 import json
@@ -110,8 +109,8 @@ def brand_field(ir):
 
 @pytest.mark.no_test_domain
 class TestCustomFieldIR:
-    def test_custom_field_carries_the_custom_kind(self, brand_field):
-        assert brand_field["kind"] == "custom"
+    def test_custom_field_carries_the_standard_kind(self, brand_field):
+        assert brand_field["kind"] == "standard"
         assert brand_field["required"] is True
 
 
@@ -161,7 +160,7 @@ class TestCustomDefaultOnAGeneratedElement:
             for name, event in cluster["events"].items()
             if name.endswith("BackdropFactEvent")
         )
-        assert fact_event["fields"]["brand"]["kind"] == "custom"
+        assert fact_event["fields"]["brand"]["kind"] == "standard"
         assert fact_event["fields"]["brand"]["default"] == "#000000"
 
 
@@ -228,7 +227,7 @@ class TestCustomFieldTypeName:
     def test_custom_field_type_follows_the_python_type(
         self, custom_type_fields, name, ir_type
     ):
-        assert custom_type_fields[name]["kind"] == "custom"
+        assert custom_type_fields[name]["kind"] == "standard"
         assert custom_type_fields[name]["type"] == ir_type
 
 
@@ -275,7 +274,7 @@ class TestCustomTypeWithItsOwnMetadata:
                 c for fqn, c in ir["clusters"].items() if fqn.endswith(".Member")
             )
             badge = cluster["aggregate"]["fields"]["badge"]
-            assert badge["kind"] == "custom"
+            assert badge["kind"] == "standard"
             assert badge["type"] == "String"
         finally:
             domain.close()

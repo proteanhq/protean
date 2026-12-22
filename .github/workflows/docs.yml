@@ -210,6 +210,7 @@ jobs:
 
   # A job that hits its timeout ends as `cancelled`, not `failure`, so that
   # counts as red too. A run replaced by a newer push never starts its jobs.
+  # A deploy that a newer deploy replaced while it waited is not reported.
   # The report names the commit the publish job checked out. A checkout that
   # failed leaves no commit, and the report falls back to the pushed one.
   report-failure:
@@ -219,6 +220,7 @@ jobs:
     timeout-minutes: 5
     name: Report docs failure
     permissions:
+      actions: read  # List this run's jobs
       contents: read
       issues: write
     steps:
@@ -226,7 +228,18 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Check whether a newer deploy replaced this one
+        id: replaced
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" > "$RUNNER_TEMP/jobs.json"
+          python3 scripts/docs_versions.py replaced "$PUBLISH_RESULT" "$RUNNER_TEMP/jobs.json" >> "$GITHUB_OUTPUT"
+
       - uses: ./.github/actions/report-ci-failure
+        # `!cancelled()` keeps the report when the check above fails.
+        if: ${{ !cancelled() && steps.replaced.outputs.replaced != 'true' }}
         with:
           run-name: Docs on ${{ github.ref_name }}
           sha: ${{ needs.publish.outputs.sha }}

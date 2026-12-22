@@ -40,12 +40,27 @@ dispatches it:
 --8<-- "guides/getting-started/tutorial/bookshelf/api.py:write_endpoints"
 ```
 
-The pattern is always the same:
+Each endpoint that creates an aggregate follows the same steps:
 
 1. Accept a Pydantic request model.
-2. Build a domain command from the request data.
-3. Call `domain.process(command)`.
-4. Return the result.
+2. Generate the id of the new aggregate with `uuid4()`.
+3. Build a domain command from the request data and the id.
+4. Call `domain.process(command)`.
+5. Return the id.
+
+`AddBook` declares `book_id` as its identifier field, and `PlaceOrder`
+declares `order_id`:
+
+```python
+# fragment
+--8<-- "guides/getting-started/tutorial/bookshelf/commands.py:add_book"
+```
+
+The command handlers create the `Book` and the `Order` with the id the command
+carries, so the endpoint returns the id it generated. When commands run in the
+background (Chapter 12), `domain.process()` returns the command's position in
+the event store or `None`, and the endpoint still returns the id of the new
+aggregate.
 
 ## Read Endpoints: Querying Projections
 
@@ -110,7 +125,7 @@ far, domain logic, command flows, and API endpoints.
 
 ## Full Source
 
-??? example "api.py, 116 lines"
+??? example "bookshelf/api.py after chapter 10"
 
     ```python
     --8<-- "guides/getting-started/tutorial/bookshelf/api.py:full"

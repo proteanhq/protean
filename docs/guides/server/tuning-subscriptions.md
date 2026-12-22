@@ -125,8 +125,9 @@ are still working.
 
 ## Process events for the same entity in order
 
-By default a handler may process several events concurrently, so two events for
-the same order can overlap. `sequential_by` partitions the stream by a key so
+One subscription handles its batch one message at a time. Two events for the
+same order can still overlap when several workers, or several consumers in the
+group, read the stream. `sequential_by` partitions the stream by a key so
 that events sharing that key are handled one at a time, while different keys
 still run in parallel:
 

@@ -110,7 +110,7 @@ with our domain through typed contracts.
 
 ## Full Source
 
-??? example "ch02.py, 140 lines"
+??? example "fidelis.py after chapter 2"
 
     ```python
     --8<-- "guides/getting-started/es-tutorial/ch02/domain.py:full"

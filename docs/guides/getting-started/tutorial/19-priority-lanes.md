@@ -7,20 +7,26 @@ to run the import without delaying production traffic.
 
 ## Priority Lanes
 
-Protean supports **priority lanes**, two separate processing streams:
+Protean supports **priority lanes**, two Redis streams for each stream
+category:
 
 | Lane | Purpose | Priority Levels |
 |------|---------|-----------------|
 | **Primary** | Normal production traffic | NORMAL, HIGH, CRITICAL |
 | **Backfill** | Bulk operations, migrations | BULK, LOW |
 
-The server always drains the primary lane first. Backfill messages are
-only processed when the primary lane is empty. This guarantees that
-production traffic is never delayed by bulk operations.
+The outbox processor publishes each event to the lane that its priority
+selects. On each turn, a stream subscription reads the primary lane first. It
+reads the backfill lane only when that read finds the primary lane empty, and
+then it reads both lanes together. The priority holds per batch: a production
+event that arrives while a backfill batch runs waits for that batch to finish.
+
+Lanes apply only to messages that a stream subscription reads, so they need
+`default_subscription_type = "stream"`, as configured in Chapter 12.
 
 ## Configuration
 
-Enable priority lanes in `domain.toml`:
+Enable priority lanes in `domain.toml`. Add the table after `[server]`:
 
 ```toml
 [server.priority_lanes]
@@ -29,16 +35,28 @@ enabled = true
 
 ## The Import Script
 
-```python
-# fragment
---8<-- "guides/getting-started/tutorial/ch19/domain.py:import_script"
+Vintage Press sends the catalog as a CSV file with a header row. This sample,
+`vintage_press.csv`, has three of the 50,000 rows:
+
+```text
+title,author,isbn,price
+Homage to Catalonia,George Orwell,9780141183053,22.50
+Down and Out in Paris and London,George Orwell,,11.00
+The Road to Wigan Pier,George Orwell,9780141185293,12.99
 ```
 
-The `processing_priority(Priority.BULK)` context manager tags all
-commands dispatched within it as bulk priority. These flow to the
-backfill stream instead of the primary stream.
+Create `import_vintage_press.py` in the project root, next to `domain.toml`:
 
-You can also set priority per command:
+```python
+--8<-- "guides/getting-started/tutorial/ch19/import_vintage_press.py:full"
+```
+
+The `processing_priority(Priority.BULK)` context manager gives every command
+processed inside it, and every event those commands raise, the `BULK`
+priority. The outbox processor publishes these events to the backfill lane
+in place of the primary lane.
+
+You can also set priority on one `domain.process()` call:
 
 ```python
 # fragment
@@ -50,34 +68,55 @@ You can also set priority per command:
 Start the import in one terminal while the server processes both lanes:
 
 ```shell
-# Terminal 1 — server (processes both lanes)
+# Terminal 1: server (processes both lanes)
 $ protean server --domain bookshelf
 
-# Terminal 2 — run the bulk import
+# Terminal 2: run the bulk import
 $ python import_vintage_press.py vintage_press.csv
-Progress: 10,000 books imported...
-Progress: 20,000 books imported...
-...
-Import complete: 50,000 books imported with BULK priority.
+Import complete: 3 books imported with BULK priority.
 
-# Terminal 3 — production traffic continues normally
-$ curl -X POST http://localhost:8000/orders ...   # instant response
+# Terminal 3: production traffic continues normally
+$ curl -X POST http://localhost:8000/orders ...
 ```
+
+The script prints a progress line after every 10,000 books, so the full
+catalog prints `Progress: 10,000 books imported...` through
+`Progress: 50,000 books imported...` before the last line.
 
 ## Monitoring the Import
 
-Check the backfill lane progress:
+Check the subscriptions while the import runs. This status comes from an
+import of 3,000 books:
 
 ```shell
 $ protean subscriptions status --domain bookshelf
-Subscription              Stream                    Lag (primary)  Lag (backfill)
-BookCommandHandler        bookshelf::book:command   0              32,451
-BookCatalogProjector      bookshelf::book           0              28,109
-...
+                                             Subscriptions: bookshelf
+┏━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━━┓
+┃ Handler              ┃ Type   ┃ Stream                   ┃ Lag ┃ Lag (s) ┃ Pending ┃ DLQ ┃ Consumers ┃ Status  ┃
+┡━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━━┩
+│ BookEventHandler     │ stream │ bookshelf::book          │   0 │       - │       0 │   - │         4 │ ok      │
+│ OrderEventHandler    │ stream │ bookshelf::order         │   0 │       - │       0 │   - │         4 │ ok      │
+│ BookReportHandler    │ stream │ bookshelf::book          │   0 │       - │       0 │   - │         3 │ ok      │
+│ BookCommandHandler   │ stream │ bookshelf::book:command  │   0 │       - │       0 │   - │         4 │ ok      │
+│ OrderCommandHandler  │ stream │ bookshelf::order:command │   0 │       - │       0 │   - │         4 │ ok      │
+│ BookCatalogProjector │ stream │ bookshelf::book          │   0 │       - │       0 │   - │         4 │ ok      │
+│ OutboxProcessor      │ outbox │ default → default        │ 626 │       - │     626 │   - │         - │ lagging │
+└──────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴─────────┘
+
+7 subscription(s), 6 ok, 1 lagging, total lag: 626
 ```
 
-The primary lane stays at zero lag. Production traffic is unaffected. The
-backfill lane processes the import at its own pace.
+The Lag column of a handler counts the primary lane only. A lag of zero means
+that the handler has read every message in the primary lane. Production events
+that still wait in the outbox, or that arrive during a backfill batch, can
+still wait. The `OutboxProcessor` row counts the import's events that wait in
+the outbox. The event handlers and the projector on `bookshelf::book` consume
+the backfill lane, `bookshelf::book:backfill`, at their own pace. The `lag`
+field of each consumer group shows how far each one is behind on that lane:
+
+```shell
+$ redis-cli XINFO GROUPS bookshelf::book:backfill
+```
 
 ## Priority Levels
 
@@ -94,8 +133,8 @@ backfill lane processes the import at its own pace.
 - **Priority lanes** for isolating bulk operations from production
   traffic.
 - A **bulk import script** using `processing_priority(Priority.BULK)`.
-- Understanding of how the server prioritizes primary over backfill
-  lanes.
+- Understanding of how a stream subscription reads the primary lane
+  before the backfill lane.
 
 That completes Part IV. The bookstore now has full production operations:
 message tracing, dead-letter queue management, monitoring, and bulk
@@ -104,7 +143,7 @@ starting with process managers.
 
 ## Full Source
 
-??? example "ch19.py, 88 lines"
+??? example "bookshelf.py after chapter 19"
 
     ```python
     --8<-- "guides/getting-started/tutorial/ch19/domain.py:full"

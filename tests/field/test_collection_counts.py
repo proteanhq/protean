@@ -167,7 +167,7 @@ class TestCountsInTheIR:
         assert fields["legacy_map"]["max_length"] == 1
         assert fields["legacy_names"]["max_length"] == 2
 
-    def test_a_set_leaves_its_counts_out(self, test_domain):
+    def test_a_set_holds_its_counts(self, test_domain):
         class Bin(Aggregate):
             codes: set[str] = field(max_length=2, min_length=1)
 
@@ -176,12 +176,12 @@ class TestCountsInTheIR:
         element = IRBuilder(test_domain).build()["clusters"][fqn(Bin)]["aggregate"]
 
         entry = element["fields"]["codes"]
-        assert entry["type"] == "String"
-        assert "max_length" not in entry
-        assert "min_length" not in entry
+        assert entry["type"] == "Set"
+        assert entry["max_length"] == 2
+        assert entry["min_length"] == 1
         schema = generate_element_schema(element)["properties"]["codes"]
-        assert "maxLength" not in schema
-        assert "minLength" not in schema
+        assert schema["maxItems"] == 2
+        assert schema["minItems"] == 1
 
     def test_a_list_without_counts_has_no_count_keys(self, element):
         assert "max_length" not in element["fields"]["labels"]
@@ -190,15 +190,23 @@ class TestCountsInTheIR:
     def test_the_ir_validates_against_the_schema(self, basket, test_domain):
         validate(IRBuilder(test_domain).build(), load_schema())
 
-    @pytest.mark.parametrize("definition", ["field_list", "field_dict"])
+    @pytest.mark.parametrize(
+        "definition",
+        [
+            "field_standard",
+            "field_value_object_list",
+            "field_value_object_set",
+            "field_value_object_dict",
+        ],
+    )
     def test_the_schema_lists_the_count_keys(self, definition):
         properties = load_schema()["$defs"][definition]["properties"]
         assert properties["max_length"]["type"] == "integer"
         assert properties["min_length"]["type"] == "integer"
 
     def test_the_two_schema_copies_are_identical(self):
-        packaged = _REPO / "src/protean/ir/schema/v0.4.0/schema.json"
-        published = _REPO / "docs/assets/ir/v0.4.0/schema.json"
+        packaged = _REPO / "src/protean/ir/schema/v0.5.0/schema.json"
+        published = _REPO / "docs/assets/ir/v0.5.0/schema.json"
         assert packaged.read_bytes() == published.read_bytes()
 
 

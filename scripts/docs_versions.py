@@ -4,6 +4,7 @@
     uv run python scripts/docs_versions.py tag v0.19.0
     uv run python scripts/docs_versions.py prepare <checkout>
     uv run python scripts/docs_versions.py assemble <gh-pages checkout> <out dir>
+    uv run python scripts/docs_versions.py replaced <publish result> <jobs.json>
 
 `tag` prints the docs version, channel, whether the tag becomes `latest` and
 whether it publishes at all, as `key=value` lines for `$GITHUB_OUTPUT`. `prepare` adds the version selector and
@@ -13,7 +14,11 @@ and adds the site root: a redirect to the default version, a redirect for every
 page URL from before the docs were versioned, the files crawlers expect at the
 root, the changelog feed and the schema files that released code links to.
 
-`.github/workflows/docs.yml` runs all three.
+`replaced` prints whether a newer deploy replaced this run's deploy, as a
+`replaced=` line for `$GITHUB_OUTPUT`. It takes the publish job's result and
+the run attempt's jobs as the GitHub API lists them.
+
+`.github/workflows/docs.yml` runs all four.
 """
 
 from __future__ import annotations
@@ -25,6 +30,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 REPO = Path(__file__).resolve().parents[1]
 BANNER_SOURCE = REPO / "docs" / "overrides" / "main.html"
@@ -222,6 +228,25 @@ def _release_tags() -> list[str]:
     return result.stdout.split()
 
 
+def deploy_replaced(publish_result: str, jobs: list[dict[str, Any]]) -> bool:
+    """Return True when `publish` succeeded and `deploy` was cancelled before it ran.
+
+    `jobs` lists the current run attempt's jobs. A re-run of failed jobs leaves
+    a `publish` that already succeeded out of that list, so the caller passes
+    its result. GitHub cancels a waiting deploy when a newer one joins the
+    `pages` concurrency group, and the newer deploy publishes the tip of
+    `gh-pages`. A deploy that runs out of time also ends as cancelled, but it
+    has steps.
+    """
+    deploy = next((job for job in jobs if job["name"] == "deploy"), None)
+    return (
+        publish_result == "success"
+        and deploy is not None
+        and deploy["conclusion"] == "cancelled"
+        and not deploy["steps"]
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -230,6 +255,9 @@ def main(argv: list[str] | None = None) -> int:
     assemble_parser = commands.add_parser("assemble")
     assemble_parser.add_argument("gh_pages", type=Path)
     assemble_parser.add_argument("out", type=Path)
+    replaced_parser = commands.add_parser("replaced")
+    replaced_parser.add_argument("publish_result")
+    replaced_parser.add_argument("jobs", type=Path)
     args = parser.parse_args(argv)
 
     if args.command == "tag":
@@ -237,6 +265,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{key}={value}")
     elif args.command == "prepare":
         print(prepare(args.checkout))
+    elif args.command == "replaced":
+        jobs = json.loads(args.jobs.read_text())["jobs"]
+        replaced = deploy_replaced(args.publish_result, jobs)
+        print(f"replaced={'true' if replaced else 'false'}")
     else:
         count = assemble(args.gh_pages, args.out)
         print(f"Wrote {count} root redirects", file=sys.stderr)

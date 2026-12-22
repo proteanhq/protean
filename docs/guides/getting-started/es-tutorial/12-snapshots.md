@@ -29,14 +29,15 @@ Snapshots are written to a separate stream in the event store:
 
 ## Configuring the Threshold
 
-Add to your `domain.toml`:
+Add `snapshot_threshold` to your `domain.toml`. It is a top-level key, so
+put it above the first table:
 
 ```toml
 snapshot_threshold = 50
 ```
 
-With this setting, Protean automatically creates a snapshot when
-`load_aggregate()` finds more than 50 events since the last snapshot.
+With this setting, Protean creates a snapshot when `load_aggregate()` finds
+that the aggregate has reached 50 events since the last snapshot.
 
 For development, keep the threshold low (10–50). For production, set it
 based on your aggregate's event rate and acceptable load latency.
@@ -53,20 +54,42 @@ or to optimize specific aggregates:
 
 ## CLI Commands
 
+Save the Full Source below as `fidelis.py` and run it. It opens one account:
+
 ```shell
-# Snapshot a specific account
-$ protean snapshot create --aggregate=Account --identifier=acc-corporate-001 --domain=fidelis
-Snapshot created for Account(acc-corporate-001).
+$ python fidelis.py
+Account opened: 1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776
+Made 7 deposits of $100 each
 
-# Snapshot all accounts
+Snapshot created: True
+
+Account holder: Alice Johnson
+Balance: $1700.00
+Version: 7
+
+All checks passed!
+```
+
+Snapshot that account by its ID. Use the ID your run printed:
+
+```shell
+$ protean snapshot create --aggregate=Account --identifier=1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776 --domain=fidelis
+Snapshot created for Account with identifier 1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776.
+```
+
+Snapshot every account:
+
+```shell
 $ protean snapshot create --aggregate=Account --domain=fidelis
-Created 47 snapshot(s) for Account.
+Created 1 snapshot(s) for Account.
+```
 
-# Snapshot all aggregates in the domain
+Snapshot every event-sourced aggregate in the domain:
+
+```shell
 $ protean snapshot create --domain=fidelis
-  Account: 47 snapshot(s)
-  Transfer: 12 snapshot(s)
-Created 59 snapshot(s) across 2 aggregate(s).
+  Account: 1 snapshot(s)
+Created 1 snapshot(s) across 1 aggregate(s).
 ```
 
 ## What Happens During Load
@@ -77,7 +100,7 @@ When `repo.get(account_id)` is called:
 2. If found, deserialize the snapshot into an aggregate instance
 3. Read events **after** the snapshot's version from the event stream
 4. Replay only those new events through `@apply` handlers
-5. If the number of new events exceeds `snapshot_threshold`, create a
+5. If the number of new events reaches `snapshot_threshold`, create a
    fresh snapshot
 
 If no snapshot exists, Protean replays all events from the beginning, as it
@@ -123,7 +146,7 @@ point.
 
 ## Full Source
 
-??? example "ch12.py, 257 lines"
+??? example "fidelis.py after chapter 12"
 
     ```python
     --8<-- "guides/getting-started/es-tutorial/ch12/domain.py:full"

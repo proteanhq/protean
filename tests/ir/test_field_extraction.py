@@ -53,8 +53,8 @@ class TestFieldKinds:
 
     def test_text_field(self, product_fields):
         f = product_fields["description"]
-        assert f["kind"] == "text"
-        assert f["type"] == "Text"
+        assert f["kind"] == "standard"
+        assert f["type"] == "String"
 
     def test_float_field(self, product_fields):
         f = product_fields["price"]
@@ -83,8 +83,8 @@ class TestFieldKinds:
 
     def test_identifier_field(self, product_fields):
         f = product_fields["sku"]
-        assert f["kind"] == "identifier"
-        assert f["type"] == "Identifier"
+        assert f["kind"] == "standard"
+        assert f["type"] == "String"
 
     def test_auto_field(self, product_fields):
         f = product_fields["id"]
@@ -93,24 +93,24 @@ class TestFieldKinds:
 
     def test_list_field(self, product_fields):
         f = product_fields["tags"]
-        assert f["kind"] == "list"
+        assert f["kind"] == "standard"
         assert f["type"] == "List"
 
     def test_dict_field(self, product_fields):
         f = product_fields["metadata_field"]
-        assert f["kind"] == "dict"
+        assert f["kind"] == "standard"
         assert f["type"] == "Dict"
 
     def test_dict_of_value_objects_field(self, product_fields):
         f = product_fields["address_book"]
-        assert f["kind"] == "dict"
-        assert f["type"] == "Dict"
+        assert f["kind"] == "value_object_dict"
+        assert "type" not in f
         assert f["content_type"] == "Address"
         assert f["target"] == local_fqn(build_field_test_domain, "Address")
 
     def test_untyped_dict_field_has_no_content_type_or_target(self, product_fields):
         f = product_fields["metadata_field"]
-        assert f["kind"] == "dict"
+        assert f["kind"] == "standard"
         assert "content_type" not in f
         assert "target" not in f
 
@@ -280,11 +280,11 @@ def status_fields():
 class TestStatusFieldExtraction:
     def test_status_kind(self, status_fields):
         f = status_fields["status"]
-        assert f["kind"] == "status"
+        assert f["kind"] == "standard"
 
     def test_status_type(self, status_fields):
         f = status_fields["status"]
-        assert f["type"] == "Status"
+        assert f["type"] == "String"
 
     def test_status_transitions_present(self, status_fields):
         f = status_fields["status"]
@@ -302,8 +302,8 @@ class TestStatusFieldExtraction:
 
     def test_status_without_transitions(self, status_fields):
         f = status_fields["category"]
-        assert f["kind"] == "status"
-        assert f["type"] == "Status"
+        assert f["kind"] == "standard"
+        assert f["type"] == "String"
         assert "transitions" not in f
 
     def test_status_default(self, status_fields):
@@ -451,13 +451,17 @@ class TestValueObjectListField:
     def test_value_object_list_targets_its_value_object(self):
         assert self.article_fields["tags"] == {
             "kind": "value_object_list",
+            "content_type": "Tag",
             "target": self.tag_fqn,
+            "nullable": True,
         }
 
-    def test_scalar_value_object_list_targets_its_python_type(self):
+    def test_scalar_value_object_list_is_a_standard_list(self):
         assert self.article_fields["scores"] == {
-            "kind": "value_object_list",
-            "target": "builtins.float",
+            "kind": "standard",
+            "type": "List",
+            "content_type": "Float",
+            "nullable": True,
         }
 
 

@@ -36,6 +36,7 @@ class Book(Aggregate):
         )
         return book
 
+    # --8<-- [start:update_price]
     def update_price(self, new_price: float):
         self.price = new_price
         self.raise_(
@@ -44,6 +45,8 @@ class Book(Aggregate):
                 new_price=new_price,
             )
         )
+
+    # --8<-- [end:update_price]
 
 
 # --8<-- [start:events]

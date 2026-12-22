@@ -4,7 +4,6 @@ import pytest
 
 from protean import Projection, ValueObject
 from protean.exceptions import (
-    IncorrectUsageError,
     NotSupportedError,
     ValidationError,
 )
@@ -120,10 +119,12 @@ class TestProjectionRegistration:
     def test_manual_registration(self, test_domain):
         assert _fully_qualified_name(Person) in test_domain.registry.projections
 
-    def test_id_field_mandatory(self, test_domain):
-        with pytest.raises(IncorrectUsageError) as exc:
-            test_domain.register(PersonWithoutId)
-        assert "needs to have at least one identifier" in str(exc.value)
+    def test_a_projection_without_an_identifier_gets_an_added_id(self, test_domain):
+        test_domain.register(PersonWithoutId)
+        test_domain.init(traverse=False)
+
+        assert getattr(PersonWithoutId, _ID_FIELD_NAME) == "id"
+        assert getattr(PersonWithoutId, _FIELDS)["id"].identifier is True
 
     def test_abstract_flag(self, test_domain):
         assert AbstractPerson.meta_.abstract is True

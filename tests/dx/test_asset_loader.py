@@ -80,7 +80,6 @@ def test_a_failed_load_leaves_no_module_or_domain(tmp_path):
             ["A projection holds no entity or aggregate", "`Reference`"],
         ),
         ("has_one_field", ["A projection holds no entity or aggregate", "`HasOne`"]),
-        ("missing_identifier", ["needs to have at least one identifier"]),
     ],
 )
 def test_each_projection_error_case_keeps_its_error(case, words):

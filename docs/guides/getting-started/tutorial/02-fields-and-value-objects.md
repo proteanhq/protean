@@ -7,7 +7,8 @@ currency.
 ## Enriching the Book Aggregate
 
 Our Book currently has just `title`, `author`, `isbn`, and `price`. A real
-bookstore needs more. Let's add several new fields:
+bookstore needs more fields, and a price needs a currency. Start with the
+imports and a `Genre` enum:
 
 ```python
 # fragment
@@ -19,6 +20,28 @@ bookstore needs more. Let's add several new fields:
 --8<-- "guides/getting-started/tutorial/ch02/domain.py:genre_enum"
 ```
 
+`protean` exports the `ValueObject` base class, and `protean.fields` exports a
+`ValueObject` field class with the same name, so the code imports the field
+class as `ValueObjectField`.
+
+### The Money Value Object
+
+A `Float` stores only a number, but a price also has a currency. Let's
+create a `Money` value object to capture both. A value object is an
+immutable object defined by its attributes, with no identity of its own
+(see [Value Objects](../../../concepts/building-blocks/value-objects.md)
+for more).
+
+```python
+# fragment
+--8<-- "guides/getting-started/tutorial/ch02/domain.py:money_vo"
+```
+
+### The New Book Fields
+
+Now declare `Book` with the new fields, and embed `Money` with a
+`ValueObjectField`:
+
 ```python
 # fragment
 --8<-- "guides/getting-started/tutorial/ch02/domain.py:aggregate"
@@ -26,6 +49,7 @@ bookstore needs more. Let's add several new fields:
 
 We have added:
 
+- **`ValueObjectField(Money)`** for `price`, in place of `Float()`.
 - **`Text`** for `description`. Long-form text, unlike `String` which has a
   `max_length` cap.
 - **`Date`** for `publication_date`, a date without time.
@@ -36,6 +60,17 @@ We have added:
 
 For the complete list of field types and options, see the
 [Fields reference](../../../reference/fields/index.md).
+
+When we create a book, we pass a `Money` instance:
+
+```python
+# fragment
+--8<-- "guides/getting-started/tutorial/ch02/domain.py:money_price"
+```
+
+The currency defaults to `"USD"` because we set `default="USD"` on the
+field. The `price` field now holds both the amount and the currency in one
+`Money` value object.
 
 ### Constraining with Choices
 
@@ -50,38 +85,6 @@ ValidationError: {'genre': ["Value 'ROMANCE' is not a valid choice. ..."]}
 Protean checks field values when you create or change the aggregate. It
 raises an error on an invalid value, so your domain never holds an invalid
 aggregate.
-
-## From Float to Money
-
-A `Float` stores only a number, but a price also has a currency. Let's
-create a `Money` value object to capture both. A value object is an
-immutable object defined by its attributes, with no identity of its own
-(see [Value Objects](../../../concepts/building-blocks/value-objects.md)
-for more).
-
-```python
-# fragment
---8<-- "guides/getting-started/tutorial/ch02/domain.py:money_vo"
-```
-
-Now embed it in the `Book` aggregate using a `ValueObject` field:
-
-```python
-# fragment
---8<-- "guides/getting-started/tutorial/ch02/domain.py:aggregate"
-```
-
-Notice that `price` is now declared with `ValueObject(Money)` instead of
-`Float()`. When we create a book, we pass a `Money` instance:
-
-```python
-# fragment
---8<-- "guides/getting-started/tutorial/ch02/domain.py:money_price"
-```
-
-The currency defaults to `"USD"` because we set `default="USD"` on the
-field. The `price` field now holds both the amount and the currency in one
-`Money` value object.
 
 ## Value Equality
 
@@ -111,7 +114,8 @@ We will use this in the next chapter when we build the `Order` aggregate.
 --8<-- "guides/getting-started/tutorial/ch02/domain.py:usage"
 ```
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run
+it:
 
 ```shell
 $ python bookshelf.py
@@ -149,7 +153,10 @@ entities.
 
 ## Full Source
 
-??? example "ch02.py, 157 lines"
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it
+before you run the chapter.
+
+??? example "bookshelf.py after chapter 2"
 
     ```python
     --8<-- "guides/getting-started/tutorial/ch02/domain.py:full"

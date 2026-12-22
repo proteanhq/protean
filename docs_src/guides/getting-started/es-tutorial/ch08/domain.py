@@ -1,15 +1,4 @@
 # --8<-- [start:full]
-"""Chapter 8: Going Async -- The Server
-
-This chapter is about configuration and running the Protean server
-for asynchronous event processing. The Python file contains the full
-domain setup, while the server is started via the CLI:
-
-    protean server --domain fidelis.domain
-
-The domain.toml configuration is shown below as a reference.
-"""
-
 from protean import (
     Aggregate,
     Command,
@@ -163,7 +152,11 @@ class CloseAccount(Command, part_of=Account):
     reason: String()
 
 
-class AccountCommandHandler(CommandHandler, part_of=Account):
+# --8<-- [start:command_handler_subscription]
+class AccountCommandHandler(
+    CommandHandler, part_of=Account, subscription_type="event_store"
+):
+    # --8<-- [end:command_handler_subscription]
     @handle(OpenAccount)
     def handle_open_account(self, command: OpenAccount):
         account = Account.open(
@@ -271,51 +264,20 @@ class AccountSummaryProjector(
 
 
 # --8<-- [end:domain_setup]
+domain.config["logging"]["level"] = "WARNING"
 
 
-# --8<-- [start:queue_deposit]
-def queue_deposit(account_id: str) -> None:
-    # This returns immediately: the command is queued
-    domain.process(
-        MakeDeposit(account_id=account_id, amount=500.00, reference="paycheck")
-    )
-
-
-# --8<-- [end:queue_deposit]
-
-
-# --8<-- [start:configuration_example]
-# ---------------------------------------------------------------
-# domain.toml — place this file alongside your domain module
-# ---------------------------------------------------------------
-#
-# [event_store]
-# provider = "message_db"
-# database_uri = "postgresql://message_store@localhost:5433/message_store"
-#
-# [broker]
-# provider = "redis"
-# redis_url = "redis://localhost:6379/0"
-#
-# [databases.default]
-# provider = "postgresql"
-# database_uri = "postgresql://postgres:postgres@localhost:5432/fidelis"
-#
-# [server]
-# # Number of async workers for event/command processing
-# workers = 4
-#
-# ---------------------------------------------------------------
-# Start the server with:
-#
-#   protean server --domain fidelis.domain
-#
-# Start the observatory dashboard with:
-#
-#   protean observatory --domain fidelis.domain
-#
-# ---------------------------------------------------------------
-# --8<-- [end:configuration_example]
+# --8<-- [start:usage]
+if __name__ == "__main__":
+    domain.init()
+    with domain.domain_context():
+        position = domain.process(
+            OpenAccount(
+                account_number="ACC-001",
+                holder_name="Alice Johnson",
+                opening_deposit=1000.00,
+            )
+        )
+        print(f"OpenAccount stored at position {position}")
+# --8<-- [end:usage]
 # --8<-- [end:full]
-
-domain.init()

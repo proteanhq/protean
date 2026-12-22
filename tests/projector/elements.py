@@ -32,7 +32,7 @@ class LoggedOut(Event, part_of=User):
 
 class Token(Projection):
     key: Identifier(identifier=True)
-    id: Identifier(required=True)
+    user_id: Identifier(required=True)
     email: String(required=True)
 
 
@@ -50,7 +50,7 @@ class NewUserReport(Projection):
 class TokenProjector(Projector, projector_for=Token, aggregates=[User]):
     @on(LoggedIn)
     def on_logged_in(self, event: LoggedIn):
-        token = Token(id=event.user_id, email=event.email, key=event.key)
+        token = Token(user_id=event.user_id, email=event.email, key=event.key)
         current_domain.repository_for(Token).add(token)
 
     @on(LoggedIn)

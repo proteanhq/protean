@@ -123,14 +123,44 @@ class TestFieldTypeLabel:
                 id="value_object_list",
             ),
             pytest.param(
-                {"kind": "list", "type": "List", "content_type": "String"},
+                {"kind": "standard", "type": "List", "content_type": "String"},
                 "List[String]",
                 id="list_with_content_type",
             ),
             pytest.param(
-                {"kind": "list", "type": "List"}, "List", id="list_without_content_type"
+                {"kind": "standard", "type": "List"},
+                "List",
+                id="list_without_content_type",
             ),
-            pytest.param({"kind": "dict", "type": "Dict"}, "Dict", id="dict"),
+            pytest.param({"kind": "standard", "type": "Dict"}, "Dict", id="dict"),
+            pytest.param(
+                {"kind": "standard", "type": "Set", "content_type": "String"},
+                "Set[String]",
+                id="set_with_content_type",
+            ),
+            pytest.param(
+                {"kind": "standard", "type": "Set"},
+                "Set",
+                id="set_without_content_type",
+            ),
+            pytest.param(
+                {
+                    "kind": "value_object_set",
+                    "content_type": "Tag",
+                    "target": "app.Tag",
+                },
+                "Set[Tag]",
+                id="value_object_set",
+            ),
+            pytest.param(
+                {
+                    "kind": "value_object_dict",
+                    "content_type": "Address",
+                    "target": "app.Address",
+                },
+                "Dict",
+                id="value_object_dict",
+            ),
             pytest.param(
                 {"type": "Float"}, "Float", id="missing_kind_defaults_to_standard"
             ),

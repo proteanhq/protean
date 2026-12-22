@@ -73,6 +73,7 @@ class ChildRules(NamedTuple):
     """The rules a child entity field declares."""
 
     required: bool
+    accepts_none: bool
     min_length: int | None
     max_length: int | None
     validators: tuple[Callable[[Any], Any], ...]
@@ -171,6 +172,7 @@ def build_child_field(
             required = False
     rules = ChildRules(
         required=required,
+        accepts_none=accepts_none,
         min_length=options.get("min_length"),
         max_length=options.get("max_length"),
         validators=tuple(options.get("validators", ())),

@@ -3,9 +3,10 @@
 
 Demonstrates how fact events provide a snapshot of aggregate state after every
 change.  Fact events are auto-generated when an aggregate is configured with
-``fact_events=True``.  They flow through a separate ``<aggregate>-fact``
-stream, making them ideal for building projections that only need the latest
-state rather than reconstructing it from individual domain events.
+``fact_events=True``.  The event store keeps them in a separate
+``<aggregate>-fact-<id>`` stream, making them ideal for building projections
+that only need the latest state rather than reconstructing it from individual
+domain events.
 """
 
 from protean import Aggregate, Domain, Event, EventHandler, Projection, handle
@@ -82,9 +83,9 @@ class BookReportHandler(EventHandler, part_of=Book):
     Each fact event contains the complete current state, so we simply
     overwrite the projection entry: no need to apply deltas.
 
-    When running with async event processing (``protean server``), this
-    handler is automatically subscribed to the ``<domain>::book-fact``
-    stream and invoked for every fact event.
+    With async event processing, ``protean server`` delivers delta events
+    and fact events to this handler on the ``<domain>::book`` stream
+    category.
     """
 
     @handle("$any")

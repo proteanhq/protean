@@ -1,0 +1,24 @@
+event_processing = "async"
+command_processing = "async"
+
+[databases.default]
+provider = "sqlite"
+database_uri = "sqlite:///fidelis.db"
+
+[brokers.default]
+provider = "redis"
+URI = "${REDIS_URL|redis://localhost:6379/0}"
+
+[event_store]
+provider = "message_db"
+database_uri = "${MESSAGE_DB_URL|postgresql://message_store@localhost:5433/message_store}"
+
+[server]
+default_subscription_type = "stream"
+messages_per_tick = 100
+
+[server.stream_subscription]
+blocking_timeout_ms = 100
+max_retries = 3
+retry_delay_seconds = 1
+enable_dlq = true
