@@ -84,6 +84,7 @@ from protean.fields.resolved import (
     is_free_form_list_type,
     is_list_or_set_field,
     json_form,
+    literal_value_type,
 )
 from protean.fields.spec import _UNSET, FieldSpec
 from protean.infra.dao_write import _unique_key_criteria
@@ -675,17 +676,8 @@ def _union_column_arm(python_type: typing.Any) -> typing.Any:
 
 def _literal_value_type(literal: typing.Any) -> type | None:
     """Return the one mapped type every value of ``literal`` has, or ``None``."""
-    # Exact type() matching keeps bool apart from int, so a mixed
-    # ``Literal[True, 1]`` stays unresolved. An Enum member counts as its
-    # value's type, because the column holds the value.
-    value_types = {
-        enum_value_type(type(v)) or type(v) for v in typing.get_args(literal)
-    }
-    if len(value_types) == 1:
-        (value_type,) = value_types
-        if value_type in _PYTHON_TYPE_TO_SA:
-            return value_type
-    return None
+    value_type = literal_value_type(literal)
+    return value_type if value_type in _PYTHON_TYPE_TO_SA else None
 
 
 def _resolve_python_type(shim: ResolvedField) -> type | None:

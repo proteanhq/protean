@@ -116,6 +116,7 @@ aggregate. Each Protean field type is mapped to an appropriate
 | `Identifier` / `Auto` | `keyword` | Identity fields |
 | An Enum whose values are all `str` | `keyword` | Holds the member's value, with no `max_length` |
 | An Enum whose values are all `int` | `integer` | Holds the member's value |
+| A field with `choices` | The type its values share | `int` choices map to `integer`, `float` to `float`, `bool` to `boolean`, and date or datetime choices to `date`. Choices of any other type, such as `str` or `Decimal`, and choices of mixed types map to `keyword` |
 | `uuid.UUID` | `keyword` | Holds the lowercase hyphenated text |
 | `Integer` | `integer` | |
 | `Float` | `float` | |
@@ -140,7 +141,8 @@ A string field with no `max_length`, or a `max_length` over 8191, maps to
 `wildcard` sub-field holds a value of any length. Every lookup on the field
 reads the sub-field, except `isnull`. An `order_by` on the field sorts by the
 sub-field, in code point order, as `keyword` does. Identifier fields always map to `keyword`. A string field with `choices`,
-such as `Status` or `Text(choices=...)`, also maps to `keyword`.
+such as `Text(choices=...)` or a `Status` over an Enum with `str` values, also
+maps to `keyword`.
 
 !!! warning "Existing indexes"
     An index that already maps such a field as `keyword` keeps that mapping.

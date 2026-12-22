@@ -73,6 +73,7 @@ from protean.fields.resolved import (
     identity_value,
     is_list_or_set_field,
     json_form,
+    literal_value_type,
 )
 from protean.infra.database import owns
 from protean.infra.registry import databases
@@ -231,8 +232,8 @@ def _wildcard_field_class() -> type[elasticsearch_dsl.Field]:
     return type("Wildcard", (elasticsearch_dsl.Field,), {"name": "wildcard"})
 
 
-def _resolve_python_type(field_obj: ResolvedField) -> _Any:
-    """Return the base Python type of a field, without its union, annotation or generic arguments."""
+def _core_annotation(field_obj: ResolvedField) -> _Any:
+    """Return a field's annotation without its optional unions and ``Annotated`` wrappers."""
     # Mypy widens the type of ``typing.get_origin(...)`` beyond ``type | None``.
     python_type: _Any = field_obj._python_type
     origin = typing.get_origin(python_type)
@@ -244,11 +245,26 @@ def _resolve_python_type(field_obj: ResolvedField) -> _Any:
             break
         python_type = args[0]
         origin = typing.get_origin(python_type)
-
-    if origin is not None:
-        python_type = origin
-
     return python_type
+
+
+def _resolve_python_type(field_obj: ResolvedField) -> _Any:
+    """Return the base Python type of a field, without its union, annotation or generic arguments."""
+    python_type = _core_annotation(field_obj)
+    origin = typing.get_origin(python_type)
+    return python_type if origin is None else origin
+
+
+# The value types of a ``choices`` field that map to a type of their own. The
+# document holds a time or a timedelta of a ``choices`` field unconverted, so
+# those fields stay ``keyword``.
+_CHOICES_VALUE_TYPE_TO_ES: dict[type, type[elasticsearch_dsl.Field]] = {
+    int: ESInteger,
+    float: ESFloat,
+    bool: ESBoolean,
+    _date: ESDate,
+    _datetime: ESDate,
+}
 
 
 def _needs_wildcard_subfield(field_obj: _Any) -> bool:
@@ -315,6 +331,15 @@ def _es_resolved_field_mapping(
         return ESInteger()
 
     python_type = _resolve_python_type(field_obj)
+
+    # A field with ``choices`` resolves to a ``Literal``. It maps by the type
+    # its values share, and a ``str`` field with ``choices`` stays ``keyword``
+    # instead of taking the wildcard mapping below.
+    if python_type is typing.Literal:
+        value_type = literal_value_type(_core_annotation(field_obj))
+        if value_type is None:
+            return Keyword()
+        return _CHOICES_VALUE_TYPE_TO_ES.get(value_type, Keyword)()
 
     # The document holds an Enum member's value. An Enum with ``str`` values
     # is no ``str`` type, so it takes the ``keyword`` fallback below.

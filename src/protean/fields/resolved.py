@@ -586,6 +586,23 @@ def enum_value_type(python_type: Any) -> type | None:
     return None
 
 
+def literal_value_type(literal: Any) -> type | None:
+    """Return the one type every value of a ``Literal`` has, or ``None``.
+
+    An Enum member counts as its value's type, because the data store holds the
+    value. ``bool`` and ``int`` count as two types, so ``Literal[True, 1]`` gives
+    ``None``. Each adapter checks the result against the types it maps.
+    """
+    # Exact type() matching keeps bool apart from int and datetime apart from date.
+    value_types = {
+        enum_value_type(type(v)) or type(v) for v in typing.get_args(literal)
+    }
+    if len(value_types) == 1:
+        (value_type,) = value_types
+        return value_type
+    return None
+
+
 def serialize_custom_value(field_obj: Any, value: Any) -> Any:
     """Return the form in which a data store holds ``value`` of ``field_obj``.
 
