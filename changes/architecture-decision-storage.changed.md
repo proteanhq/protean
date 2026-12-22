@@ -1,0 +1,1 @@
+[Docs] The architecture decision page names the per-aggregate choice as state-stored or event-sourced, and no longer calls a state-stored aggregate "CQRS". Requests and reads work the same way for either kind.

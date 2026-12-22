@@ -287,7 +287,7 @@ need by what you're trying to accomplish.
 | Use DDD with application services               | [DDD Pathway](./guides/pathways/ddd.md) |
 | Separate reads and writes with CQRS             | [CQRS Pathway](./guides/pathways/cqrs.md) |
 | Use event sourcing for full audit trails        | [Event Sourcing Pathway](./guides/pathways/event-sourcing.md) |
-| Decide between CQRS and Event Sourcing          | [Architecture Decision](./concepts/architecture/architecture-decision.md) |
+| Decide whether to event-source an aggregate     | [Architecture Decision](./concepts/architecture/architecture-decision.md) |
 
 ## Test My Code
 
