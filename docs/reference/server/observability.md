@@ -52,7 +52,7 @@ the message processing pipeline. Each trace event captures:
 | `event` | Stage identifier (see table below) |
 | `domain` | Domain name |
 | `stream` | Stream category (e.g. `identity::customer`) |
-| `message_id` | The message's `headers.id`. A recovery `handler.failed` from EventStoreSubscription carries `pos-<position>`, and a circuit-breaker event carries the subscription ID |
+| `message_id` | The message's `headers.id`. `message.acked` falls back to the broker entry ID when `headers.id` is empty. `message.nacked` and `message.dlq` carry the broker entry ID. A recovery `handler.failed` from EventStoreSubscription carries `pos-<position>`, and a circuit-breaker event carries the subscription ID |
 | `message_type` | Class name (e.g. `CustomerRegistered`) |
 | `status` | `ok`, `error` or `retry`. `handler.skipped` carries `expired`, a recovery `handler.failed` carries `exhausted`, and a circuit-breaker event carries `opened`, `closed` or `half_open` |
 | `handler` | Handler class name (when applicable) |
