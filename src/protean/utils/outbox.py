@@ -216,9 +216,7 @@ class RetryPolicy:
             # would build a huge integer only for ``min`` to drop it.
             delay = self.base_delay_seconds * float(self.backoff_multiplier) ** exponent
         except OverflowError:
-            # The power is past the float range, so its true value is past
-            # the cap.
-            delay = self.max_backoff_seconds
+            delay = self._overflowed_delay(exponent)
         delay = min(delay, self.max_backoff_seconds)
         if self.jitter:
             delay *= 1 + self.rng.uniform(-self.jitter_factor, self.jitter_factor)
@@ -228,6 +226,19 @@ class RetryPolicy:
                 # excess below the cap keeps them spread.
                 delay = 2 * self.max_backoff_seconds - delay
         return delay
+
+    def _overflowed_delay(self, exponent: int) -> float:
+        """Return the capped wait when ``backoff_multiplier ** exponent`` overflows."""
+        # A tiny base delay can bring the product back under the cap, so the
+        # product is compared in log space.
+        if self.base_delay_seconds == 0 or self.max_backoff_seconds == 0:
+            return 0.0
+        log_delay = math.log(self.base_delay_seconds) + exponent * math.log(
+            self.backoff_multiplier
+        )
+        if log_delay >= math.log(self.max_backoff_seconds):
+            return self.max_backoff_seconds
+        return math.exp(log_delay)
 
 
 class OutboxStatus(Enum):

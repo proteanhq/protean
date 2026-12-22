@@ -98,6 +98,24 @@ class TestBackoffSchedule:
 
         assert policy.delay_seconds(5000) == 300
 
+    def test_overflowed_power_with_a_tiny_base_stays_under_the_cap(self):
+        policy = no_jitter(
+            base_delay_seconds=1e-308,
+            backoff_multiplier=1e155,
+            max_backoff_seconds=3600,
+        )
+
+        assert policy.delay_seconds(3) == pytest.approx(100)
+
+    def test_overflowed_power_with_a_zero_base_waits_zero(self):
+        policy = no_jitter(
+            base_delay_seconds=0,
+            backoff_multiplier=1e155,
+            max_backoff_seconds=3600,
+        )
+
+        assert policy.delay_seconds(4) == 0
+
 
 class TestJitter:
     def test_jitter_off_gives_the_exact_wait(self):
