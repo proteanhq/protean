@@ -98,8 +98,10 @@ def test_a_stored_value_that_no_longer_validates_is_kept_as_stored(test_domain):
     CollectionPM._handle(InvoiceIssued(invoice_id=invoice_id, total=D("100.50")))
     message = _transitions(test_domain, invoice_id)[0]
 
-    transition = message.to_domain_object()
-    transition.state["outstanding"] = "not a number"
+    stored = message.to_domain_object()
+    transition = stored.model_copy(
+        update={"state": {**stored.state, "outstanding": "not a number"}}
+    )
     message_with_bad_value = type(message).from_domain_object(transition)
 
     pm = CollectionPM._from_transitions([message_with_bad_value], invoice_id)

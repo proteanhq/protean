@@ -30,6 +30,8 @@ def add_ctx(command):
 ## Mutating the message
 
 Enrichers return data; they must not reach into the message and mutate it.
+The metadata's `extensions` dict refuses in-place changes, so the WRONG
+version raises `IncorrectUsageError`.
 
 ```python
 # fragment

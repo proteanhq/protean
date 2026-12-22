@@ -403,9 +403,13 @@ Out[3]: <PublishArticle: PublishArticle object ({'article_id': '1', 'published_a
 
 In [4]: publish_article_command.published_at = datetime.now() - timedelta(hours=24)
 ...
-IncorrectUsageError: 'Command Objects are immutable and cannot be modified once created'
+IncorrectUsageError: 'Event/Command Objects are immutable and cannot be modified once created'
 }
 ```
+
+A list, dict or set field value refuses in-place changes too, nested values
+included. A call such as `append()` or an item assignment raises the same
+`IncorrectUsageError`.
 
 ## Relationship with Event Processing
 

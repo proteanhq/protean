@@ -24,7 +24,7 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 from pydantic import Field as PydanticField
 
-from protean.core.value_object import BaseValueObject
+from protean.core.value_object import BaseValueObject, ReadOnlyFields
 from protean.exceptions import (
     ConfigurationError,
     DeserializationError,
@@ -381,8 +381,13 @@ def _annotate_value_object_fields(
     return defaults_to_set
 
 
+_MESSAGE_IMMUTABLE = (
+    "Event/Command Objects are immutable and cannot be modified once created"
+)
+
+
 class BaseMessageType(
-    Element, BaseModel, OptionsMixin, metaclass=ElementModelMetaclass
+    Element, ReadOnlyFields, OptionsMixin, metaclass=ElementModelMetaclass
 ):
     """Base class of commands and events.
 
@@ -391,6 +396,7 @@ class BaseMessageType(
     """
 
     element_type: ClassVar[str] = ""
+    _immutable_message: ClassVar[str] = _MESSAGE_IMMUTABLE
 
     if TYPE_CHECKING:
         # ``BaseMessageType.__init_subclass__`` sets this on each subclass. The
@@ -617,9 +623,7 @@ class BaseMessageType(
         if not getattr(self, "_initialized", False):
             super().__setattr__(name, value)
         else:
-            raise IncorrectUsageError(
-                "Event/Command Objects are immutable and cannot be modified once created"
-            )
+            raise IncorrectUsageError(_MESSAGE_IMMUTABLE)
 
     @classmethod
     def __track_id_field(cls) -> None:

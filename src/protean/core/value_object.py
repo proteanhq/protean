@@ -54,6 +54,7 @@ from protean.fields.spec import (
     resolve_fieldspecs,
     time_role_fields,
 )
+from protean.fields.tracked import freeze_fields
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
     DomainObjects,
@@ -296,8 +297,48 @@ def _vo_annotation(vo_cls: type | str, required: bool) -> Any:
     return Annotated[vo_type | None, build, pf]
 
 
+class ReadOnlyFields(BaseModel):
+    """A model whose list, dict and set field values refuse in-place changes.
+
+    A subclass calls ``_freeze_fields()`` when construction ends. Its copies,
+    from ``copy.copy``, ``copy.deepcopy`` and ``model_copy``, and an unpickled
+    instance hold read-only values too.
+    """
+
+    # The message of the ``IncorrectUsageError`` that a change raises.
+    _immutable_message: ClassVar[str]
+
+    def _freeze_fields(self) -> None:
+        freeze_fields(self, self._immutable_message)
+
+    @override
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:
+        copied = super().__deepcopy__(memo)
+        copied._freeze_fields()
+        return copied
+
+    @override
+    def model_copy(
+        self, *, update: Mapping[str, Any] | None = None, deep: bool = False
+    ) -> Self:
+        # ``update`` values reach the copy without validation.
+        copied = super().model_copy(update=update, deep=deep)
+        copied._freeze_fields()
+        return copied
+
+    @override
+    def __setstate__(self, state: dict[Any, Any]) -> None:
+        super().__setstate__(state)
+        self._freeze_fields()
+
+
+_VALUE_OBJECT_IMMUTABLE = (
+    "Value Objects are immutable and cannot be modified once created"
+)
+
+
 class BaseValueObject(
-    Element, BaseModel, OptionsMixin, metaclass=ElementModelMetaclass
+    Element, ReadOnlyFields, OptionsMixin, metaclass=ElementModelMetaclass
 ):
     """Base class for value objects, immutable domain elements without identity.
 
@@ -330,6 +371,7 @@ class BaseValueObject(
     """
 
     element_type: ClassVar[str] = DomainObjects.VALUE_OBJECT
+    _immutable_message: ClassVar[str] = _VALUE_OBJECT_IMMUTABLE
 
     if TYPE_CHECKING:
 
@@ -577,6 +619,7 @@ class BaseValueObject(
                 location=type(self).__qualname__,
             )
 
+        self._freeze_fields()
         object.__setattr__(self, "_initialized", True)
 
     def _discover_invariants(self) -> None:
@@ -587,9 +630,7 @@ class BaseValueObject(
         if not getattr(self, "_initialized", False):
             super().__setattr__(name, value)
         else:
-            raise IncorrectUsageError(
-                "Value Objects are immutable and cannot be modified once created"
-            )
+            raise IncorrectUsageError(_VALUE_OBJECT_IMMUTABLE)
 
     def _run_invariants(
         self, stage: str, fired_codes: list[str] | None = None

@@ -9,6 +9,9 @@ the field's value routes its changes to the same field.
 A container that no longer belongs to its field, because the field was
 assigned a new value or the container was taken out of the value, behaves as
 a built-in ``list`` or ``dict``.
+
+``freeze`` builds the read-only copies that the fields of a value object, an
+event, a command and a query hold.
 """
 
 import copy
@@ -18,17 +21,23 @@ from collections.abc import Callable, Iterable
 from types import FrameType
 from typing import Any, Self, SupportsIndex, override
 
+from protean.fields.frozen import FrozenDict, FrozenList, FrozenSet, frozen_with
+
 _Operation = Callable[[Any, Callable[[Any], Any]], Any]
 
 
 def is_list(value: Any) -> bool:
-    """Return whether ``value`` is a built-in ``list`` or a tracked one."""
-    return type(value) is list or type(value) is _TrackedList
+    """Return whether ``value`` is a built-in ``list``, a tracked one or a read-only one."""
+    return type(value) in (list, _TrackedList, FrozenList)
 
 
 def is_dict(value: Any) -> bool:
-    """Return whether ``value`` is a built-in ``dict`` or a tracked one."""
-    return type(value) is dict or type(value) is _TrackedDict
+    """Return whether ``value`` is a built-in ``dict``, a tracked one or a read-only one."""
+    return type(value) in (dict, _TrackedDict, FrozenDict)
+
+
+def _is_set(value: Any) -> bool:
+    return type(value) in (set, FrozenSet)
 
 
 def is_tracked(value: Any) -> bool:
@@ -79,6 +88,66 @@ def plain(
         else:
             copied.update((key, copier.copy_of(item)) for key, item in source.items())
     return result
+
+
+class _Freezer:
+    """One walk of ``freeze`` over a value, with the copies it has made."""
+
+    def __init__(self, message: str) -> None:
+        self.message = message
+        self.memo: dict[int, Any] = {}
+        self.pending: list[tuple[Any, Any]] = []
+
+    def copy_of(self, item: Any) -> Any:
+        if frozen_with(item, self.message):
+            return item
+        if _is_set(item):
+            return FrozenSet(item, self.message)
+        if not (is_list(item) or is_dict(item)):
+            return item
+        copied = self.memo.get(id(item))
+        if copied is None:
+            # The walk fills it through the built-in methods, which the
+            # read-only types leave open.
+            copied = (
+                FrozenList((), self.message)
+                if is_list(item)
+                else FrozenDict((), self.message)
+            )
+            self.memo[id(item)] = copied
+            self.pending.append((item, copied))
+        return copied
+
+
+def freeze(value: Any, message: str) -> Any:
+    """Copy the lists, dicts and sets in ``value`` into read-only ones, sharing every other value.
+
+    A change to a copy raises ``IncorrectUsageError`` with ``message``. A
+    read-only container that already refuses with ``message`` is kept as it
+    is, because nothing nested in it can change. A container that appears
+    twice in ``value`` is copied once.
+    """
+    freezer = _Freezer(message)
+    result = freezer.copy_of(value)
+    # The walk keeps its own stack, so deeply nested JSON content does not
+    # reach Python's recursion limit.
+    while freezer.pending:
+        source, copied = freezer.pending.pop()
+        if isinstance(copied, list):
+            list.extend(copied, map(freezer.copy_of, source))
+        else:
+            dict.update(
+                copied, ((key, freezer.copy_of(item)) for key, item in source.items())
+            )
+    return result
+
+
+def freeze_fields(element: Any, message: str) -> None:
+    """Replace each model field value of ``element`` with its ``freeze`` copy."""
+    values = element.__dict__
+    for name in type(element).model_fields:
+        if name in values:
+            values[name] = freeze(values[name], message)
 
 
 def _same(value: Any) -> Any:
