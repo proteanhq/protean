@@ -44,7 +44,7 @@ refused a few writes: a time field or a frozen field changed outside
    initialization, a load from the event store or a snapshot, and Protean's
    own link from a child to its parent. These paths build the aggregate from
    values Protean already holds. A `model_post_init` override that assigns a
-   field raises.
+   field after its call to `super().model_post_init(context)` raises.
 3. Protean runs this check at the write, before the frozen-field and
    status-transition checks, so the field keeps its value. The error names
    the fix: raise an event and change the field in its `@apply` method. The
