@@ -103,9 +103,9 @@ class IdempotencyStore:
 
         ``domain.process()`` treats an ``accepted`` entry as a duplicate and returns
         *result*. The event store subscription still runs the handler, then
-        replaces the entry with a ``success`` entry. A ``success`` entry already
-        under the key stays, because a worker can handle the command before this
-        write lands.
+        replaces the entry with a ``success`` entry. A worker can handle the
+        command before this write lands. A ``success`` entry already under the
+        key then keeps its status and takes *result*.
 
         Args:
             idempotency_key: The idempotency key the caller gave the command.
@@ -133,13 +133,14 @@ class IdempotencyStore:
         """
         self._record(idempotency_key, SUCCESS, result, ttl)
 
-    # Writes the entry unless the key already holds ``success``.
-    _SET_UNLESS_SUCCESS = """
+    # Writes ARGV[1], or ARGV[3] when the key already holds ``success``.
+    _SET_KEEPING_SUCCESS = """
 local current = redis.call('GET', KEYS[1])
-if current and cjson.decode(current)['status'] == ARGV[3] then
-    return 0
+local entry = ARGV[1]
+if current and cjson.decode(current)['status'] == ARGV[4] then
+    entry = ARGV[3]
 end
-redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+redis.call('SET', KEYS[1], entry, 'EX', ARGV[2])
 return 1
 """
 
@@ -157,6 +158,7 @@ return 1
         ttl = ttl if ttl is not None else self._ttl
         try:
             entry = json.dumps({"status": status, "result": result})
+            success_entry = json.dumps({"status": SUCCESS, "result": result})
         except Exception:  # A JSON encoding error must not fail the command.
             logger.warning(
                 "Idempotency result for key %s is not JSON-serializable, "
@@ -168,11 +170,12 @@ return 1
         try:
             if keep_success:
                 self._redis.eval(  # type: ignore[no-untyped-call]
-                    self._SET_UNLESS_SUCCESS,
+                    self._SET_KEEPING_SUCCESS,
                     1,
                     self._key(idempotency_key),
                     entry,
                     ttl,
+                    success_entry,
                     SUCCESS,
                 )
             else:

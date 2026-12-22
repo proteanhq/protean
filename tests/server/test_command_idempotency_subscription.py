@@ -241,6 +241,47 @@ class TestSubscriptionLevelDedup:
         assert record["status"] == "success"
 
     @pytest.mark.asyncio
+    async def test_accepted_entry_written_after_the_worker_keeps_the_submission_result(
+        self, test_domain
+    ):
+        command = OpenAccount(account_id=str(uuid4()), name="Test")
+        test_domain.process(command, asynchronous=True, idempotency_key="sub-late-1")
+        message = test_domain.event_store.read("test::account:command")[-1]
+        test_domain.idempotency_store.flush()
+
+        # The worker handles the command before the submission records its key
+        await _subscription(test_domain).process_batch([message])
+        test_domain.idempotency_store.record_accepted("sub-late-1", None)
+
+        repeat = test_domain.process(
+            command, asynchronous=True, idempotency_key="sub-late-1"
+        )
+
+        assert repeat is None
+        assert test_domain.idempotency_store.check("sub-late-1") == {
+            "status": "success",
+            "result": None,
+        }
+
+    @pytest.mark.asyncio
+    async def test_recovery_keeps_an_existing_success_entry(self, test_domain):
+        global fail_next_call
+        message = _submit_and_read_back(test_domain, idempotency_key="sub-rerun-1")
+        subscription = _subscription(test_domain)
+
+        fail_next_call = True
+        await subscription.process_batch([message])
+        # A prior recovery recorded success, then failed to write its resolution
+        test_domain.idempotency_store.record_success("sub-rerun-1", "original")
+
+        await subscription.run_recovery_pass()
+
+        assert test_domain.idempotency_store.check("sub-rerun-1") == {
+            "status": "success",
+            "result": "original",
+        }
+
+    @pytest.mark.asyncio
     async def test_subscription_does_not_cache_without_key(self, test_domain):
         message = _submit_and_read_back(test_domain, idempotency_key=None)
 

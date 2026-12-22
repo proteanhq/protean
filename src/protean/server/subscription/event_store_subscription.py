@@ -1497,7 +1497,8 @@ def _record_handled(idempotency_store: Any, message: Message) -> None:
 
     The result stays what an ``accepted`` entry holds, which is what
     ``domain.process()`` returned, so a repeat submission gets the same answer.
-    With no ``accepted`` entry, the result is the message's stream position.
+    With no entry, the result is the message's stream position. An existing
+    ``success`` entry stays as it is.
     """
     metadata = message.metadata
     headers = metadata.headers if metadata else None
@@ -1505,6 +1506,8 @@ def _record_handled(idempotency_store: Any, message: Message) -> None:
     if metadata is None or not key or not idempotency_store.is_active:
         return
     existing = idempotency_store.check(key)
+    if existing and existing.get("status") == SUCCESS:
+        return
     if existing and existing.get("status") == ACCEPTED:
         result = existing.get("result")
     else:
