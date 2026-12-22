@@ -38,6 +38,11 @@ class AccountRestored(Event, part_of="Account"):
     nickname = String(max_length=50)
 
 
+class AccountReloaded(Event, part_of="Account"):
+    account_id = Identifier()
+    nickname = String(max_length=50)
+
+
 class NoteTaken(Event, part_of="Account"):
     account_id = Identifier()
     note = String(max_length=50)
@@ -279,6 +284,14 @@ class Account(Aggregate, event_sourced=True):
     @apply
     def __restored(self, event: AccountRestored) -> None:
         self.nickname = event.nickname
+
+    @on_event
+    def __reloaded(self, event: AccountReloaded) -> None:
+        self.nickname = event.nickname
+
+    @hooks.apply
+    def __hooked(self, note: str) -> None:
+        self.nickname = note
 
     @apply
     def renamed(self, event: AccountRenamed) -> None:

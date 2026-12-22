@@ -80,6 +80,7 @@ _EXPECTED = {
     ("Account", "rename_annotated", "name"),
     ("Account", "tidy", "name"),
     ("Account", "audit", "nickname"),
+    ("Account", "__hooked", "nickname"),
     # ``renamed`` rebinds ``self``, so its call no longer counts as a call on
     # the receiver.
     ("Account", "_rename_from_event", "name"),
@@ -249,6 +250,11 @@ class TestReportedChanges:
         """``@hooks.apply`` is not Protean's ``apply``, so ``audit`` is no handler."""
         assert ("Account", "audit", "nickname") in findings
 
+    def test_a_name_mangled_method_under_another_decorator_named_apply_is_reported(
+        self, findings
+    ):
+        assert ("Account", "__hooked", "nickname") in findings
+
     def test_a_field_changed_twice_in_one_method_is_reported_once(self, findings):
         twice = [key for key in findings if key[1] == "rename_twice"]
         assert twice == [("Account", "rename_twice", "name")]
@@ -298,6 +304,7 @@ class TestUnreportedMethods:
             ("Account", "entry_reopened"),
             ("Entry", "reopen"),
             ("Account", "__restored"),
+            ("Account", "__reloaded"),
             ("Account", "rename_by_setattr"),
             ("Account", "sort_entries"),
             ("Account", "add_amount"),
@@ -335,6 +342,7 @@ class TestUnreportedMethods:
             "apply-that-rebinds-the-event",
             "entity-method-called-on-a-rebound-event",
             "name-mangled-apply",
+            "name-mangled-apply-under-an-alias",
             "setattr-known-gap",
             "has-many-in-place-change",
             "value-object-list-in-place-change",

@@ -53,6 +53,10 @@ class FirstHolderRemoved(Event, part_of="Account"):
     account_id: Identifier(required=True)
 
 
+class HolderShared(Event, part_of="Account"):
+    account_id: Identifier(required=True)
+
+
 class BadgeMoved(Event, part_of="Account"):
     account_id: Identifier(required=True)
     holder: String(required=True)
@@ -107,6 +111,10 @@ class Account(Aggregate, event_sourced=True):
     @apply
     def first_holder_removed(self, event: FirstHolderRemoved) -> None:
         self.remove_holders(self.holders[0])
+
+    @apply
+    def holder_shared(self, event: HolderShared) -> None:
+        Account(account_id=str(uuid4()), owner="Bob", holders=[self.holders[0]])
 
     @apply
     def badge_moved(self, event: BadgeMoved) -> None:
@@ -167,6 +175,7 @@ def register_elements(test_domain):
         FirstHolderRemoved,
         HolderTaken,
         BadgeMoved,
+        HolderShared,
         Vault,
         Slot,
         Ledger,
@@ -341,6 +350,14 @@ class TestAWriteOutsideApplyRaises:
 
         assert [holder.name for holder in account.holders] == ["Ann"]
 
+    def test_an_apply_method_cannot_give_its_child_to_a_new_aggregate(self, account):
+        holder = account.holders[0]
+
+        with pytest.raises(IncorrectUsageError, match="belongs to another `Account`"):
+            account.raise_(HolderShared(account_id=account.account_id))
+
+        assert holder._root is account
+
     def test_a_new_aggregate_cannot_take_another_aggregates_child(self, account):
         holder = account.holders[0]
 
@@ -476,6 +493,11 @@ class TestTheseWritesPass:
 
     def test_a_plain_copy_passes(self, account):
         assert account.model_copy().owner == "Ann"
+
+    def test_a_copy_that_changes_only_metadata_passes(self, account):
+        copied = account.model_copy(update={"_last_seen": "today"})
+
+        assert copied.owner == "Ann"
 
     def test_a_state_stored_aggregate_accepts_direct_writes(self):
         ledger = Ledger(owner="Ann")

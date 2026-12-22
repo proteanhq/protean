@@ -505,7 +505,7 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
 
             items = value if isinstance(value, list) else [value]
             for item in items:
-                refuse_moving_child(item, instance._root)
+                refuse_moving_child(item, instance)
                 item._set_root_and_owner(instance._root, instance)
 
     @override

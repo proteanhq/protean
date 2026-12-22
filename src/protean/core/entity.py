@@ -1442,7 +1442,12 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         # Pydantic writes ``update`` into the copy's ``__dict__``, past
         # ``__setattr__`` and its checks.
         for name in update or ():
-            refuse_event_sourced_assignment(self, name)
+            if (
+                name in type(self).model_fields
+                or self._get_class_descriptor(type(self), name) is not None
+                or _is_shadow_field_write(self, name)
+            ):
+                refuse_event_sourced_assignment(self, name)
         copied = super().model_copy(update=update, deep=deep)
         bind_fields(copied)
         return copied
@@ -2398,15 +2403,22 @@ def unset_time_roles(entity_cls: type, values: Mapping[str, Any]) -> list[str]:
     return list(dict.fromkeys(unset))
 
 
-def refuse_moving_child(child: BaseEntity, root: Any) -> None:
+def refuse_moving_child(child: BaseEntity, parent: BaseEntity) -> None:
     """Raise ``IncorrectUsageError`` when ``child`` belongs to another event-sourced aggregate.
 
-    A child with no root, or already under ``root``, passes. So does a move
-    inside an ``@apply`` handler of the aggregate that holds the child. A child
-    removed from its aggregate still counts as held by it.
+    A child with no root, or already under the root of ``parent``, passes. So
+    does a move under an entity with no root yet, inside an ``@apply`` handler
+    of the aggregate that holds the child. A child removed from its aggregate
+    still counts as held by it.
     """
     owner = child._root
-    if owner is None or owner is root or _applying_to(child):
+    if owner is None or owner is parent._root:
+        return
+    if (
+        parent._root is None
+        and parent.element_type != DomainObjects.AGGREGATE
+        and _applying_to(child)
+    ):
         return
     if not _in_event_sourced_cluster(type(child)):
         return

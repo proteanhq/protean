@@ -14,7 +14,7 @@ import math
 import types as _types
 import typing
 from collections import Counter, deque
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from enum import Enum
 from functools import partial
@@ -484,9 +484,7 @@ def _apply_positions(aggregate: type, methods: list[_ClusterMethod]) -> set[int]
     """Return the positions in ``methods`` of the ``@apply`` methods of ``aggregate``.
 
     The aggregate's registry of ``@apply`` handlers decides, so an alias of
-    ``apply`` counts and another decorator named ``apply`` does not. A method
-    the class does not hold under its written name, such as a name-mangled
-    ``__name``, counts when a decorator is spelled ``apply``.
+    ``apply`` counts and another decorator named ``apply`` does not.
     """
     registry: dict[str, set[Any]] = getattr(aggregate, "_projections", {})
     handlers = [handler for found in registry.values() for handler in found]
@@ -494,15 +492,20 @@ def _apply_positions(aggregate: type, methods: list[_ClusterMethod]) -> set[int]
     return {
         position
         for position, method in enumerate(methods)
-        if method.cls is aggregate and _is_apply(method.entry, held, handlers)
+        if method.cls is aggregate
+        and _is_apply(held.get(_held_name(aggregate, method.entry.name)), handlers)
     }
 
 
-def _is_apply(entry: MethodEntry, held: Mapping[str, Any], handlers: list[Any]) -> bool:
-    attribute = held.get(entry.name)
-    if attribute is None:
-        return "apply" in entry.decorators
-    return any(attribute is handler for handler in handlers)
+def _held_name(cls: type, name: str) -> str:
+    """Return the name under which ``cls`` holds a method written as ``name``."""
+    if name.startswith("__") and not name.endswith("__"):
+        return f"_{cls.__name__.lstrip('_')}{name}"
+    return name
+
+
+def _is_apply(attribute: Any, handlers: list[Any]) -> bool:
+    return attribute is not None and any(attribute is handler for handler in handlers)
 
 
 def _method_positions(
