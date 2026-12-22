@@ -17,7 +17,10 @@ An event handler declares `part_of` or `stream_category`, or registration
 fails. `part_of` names the aggregate the handler belongs to, and that
 aggregate's stream category becomes the handler's default stream category.
 The handler is then part of that aggregate's boundary. `stream_category` sets
-the category directly, and `$all` subscribes the handler to every stream.
+the category directly. With an `event_store` subscription, the default,
+`$all` subscribes the handler to every stream. A `stream` subscription reads
+`$all` as a literal Redis stream name and receives no events. See
+[subscription types](../../reference/server/subscription-types.md).
 
 ### Event handlers process events asynchronously by default. { data-toc-label="Asynchronous" }
 
