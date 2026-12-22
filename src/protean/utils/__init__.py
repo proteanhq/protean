@@ -714,9 +714,10 @@ def _namespace_declares_identifier(
 
 def _declares_identifier(value: Any, annotation: Any) -> bool:
     """Return whether one field's class attribute or annotation marks it as the identifier."""
+    from protean.fields.base import Field  # noqa: PLC0415
     from protean.fields.spec import FieldSpec, _FieldDeclaration  # noqa: PLC0415
 
-    if isinstance(value, FieldSpec):
+    if isinstance(value, (FieldSpec, Field)):
         return value.identifier
     if isinstance(value, _FieldDeclaration):
         return bool(value.options.get("identifier"))
@@ -741,6 +742,7 @@ def refuse_id_without_identifier_role(
         IncorrectUsageError: The class declares ``id``, and the declaration
             does not set ``identifier=True``.
     """
+    from protean.fields.base import Field  # noqa: PLC0415
     from protean.fields.spec import FieldSpec, _FieldDeclaration  # noqa: PLC0415
 
     value = namespace.get("id")
@@ -748,7 +750,7 @@ def refuse_id_without_identifier_role(
     if _is_class_var(annotation):
         return
     if "id" not in annotations and not isinstance(
-        value, (FieldSpec, _FieldDeclaration, FieldInfo)
+        value, (FieldSpec, Field, _FieldDeclaration, FieldInfo)
     ):
         return
     if _declares_identifier(value, annotation):

@@ -2,10 +2,15 @@ from typing import Annotated, ClassVar
 
 import pytest
 
-from protean import Aggregate, Command, Entity, Event, Projection
+from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Identifier, String, field
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import _FIELDS, id_field
+
+
+class Address(ValueObject):
+    street: str = field()
 
 
 def _message(owner: str) -> str:
@@ -41,6 +46,15 @@ class TestSubclassPath:
 
             class Order(base):
                 id = String(max_length=20)
+
+        assert str(exc.value) == _message("Order")
+
+    @pytest.mark.parametrize("base", [Aggregate, Entity, Projection])
+    def test_an_id_declared_with_a_descriptor_field_raises(self, base):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Order(base):
+                id = ValueObjectField(Address)
 
         assert str(exc.value) == _message("Order")
 
@@ -163,6 +177,19 @@ class TestDecoratorPath:
             @decorator(**options)
             class Order:
                 id = String(max_length=20)
+
+        assert str(exc.value) == _message("Order")
+
+    @pytest.mark.parametrize("kind", ["aggregate", "entity", "projection"])
+    def test_an_id_declared_with_a_descriptor_field_raises(self, test_domain, kind):
+        decorator = getattr(test_domain, kind)
+        options = {"part_of": "Basket"} if kind == "entity" else {}
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @decorator(**options)
+            class Order:
+                id = ValueObjectField(Address)
 
         assert str(exc.value) == _message("Order")
 

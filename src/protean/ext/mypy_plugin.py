@@ -782,8 +782,9 @@ def _synthesize_init(
 ) -> None:
     """Add an ``__init__`` built from the field declarations of the class.
 
-    With ``add_id`` false, an aggregate or entity gets no ``id`` keyword unless
-    it declares one.
+    An aggregate, entity or projection gets no ``id`` keyword unless it declares
+    one when ``add_id`` is false, when it marks another field as its identifier,
+    or when its decorator call skips the automatic ``id``.
 
     Mypy does not support ``@dataclass_transform()`` on instance methods, so a class
     registered with a decorator such as ``@domain.aggregate`` gets no ``__init__``
@@ -823,7 +824,12 @@ def _synthesize_init(
         (name, field_type) for name, field_type in inherited if name not in own_names
     ] + fields
 
-    if add_id and decorator_name in _AUTO_ID_DECORATORS:
+    if (
+        add_id
+        and decorator_name in _AUTO_ID_DECORATORS
+        and not _body_declares_identifier(ctx)
+        and not _decorator_skips_auto_id(ctx)
+    ):
         has_id = "id" in excluded or any(f[0] == "id" for f in fields)
         if not has_id:
             with contextlib.suppress(KeyError, AssertionError):

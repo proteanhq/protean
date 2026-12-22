@@ -349,9 +349,12 @@ class TestDecoratorProjection:
             "Any",  # Base.id (BaseProjection's, since Base is abstract)
         ]
 
-    def test_no_attribute_errors(self) -> None:
+    def test_only_error_is_the_id_keyword_on_a_projection_with_an_identifier(
+        self,
+    ) -> None:
         _notes, errors = _get_decorator_results("decorator_projection.py")
-        assert not errors
+        assert len(errors) == 1
+        assert 'Unexpected keyword argument "id"' in errors[0]
 
 
 class TestDecoratorCommand:

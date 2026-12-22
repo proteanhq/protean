@@ -259,6 +259,30 @@ class TestIdentifierOnAPlainBase:
 
         assert "inherits the identifier `code` from `KeyMixin`" in str(exc.value)
 
+    def test_a_decorated_projection_that_redeclares_the_identifier_builds(
+        self, test_domain
+    ):
+        @test_domain.projection
+        class Prices(KeyMixin):
+            code: str = field(identifier=True)
+            name: str
+
+        test_domain.init(traverse=False)
+
+        assert id_field(Prices).field_name == "code"
+
+    def test_a_subclass_path_projection_that_redeclares_the_identifier_builds(
+        self, test_domain
+    ):
+        class Prices(KeyMixin, Projection):
+            code: str = field(identifier=True)
+            name: str
+
+        test_domain.register(Prices)
+        test_domain.init(traverse=False)
+
+        assert id_field(Prices).field_name == "code"
+
     def test_a_plain_base_with_no_identifier_builds(self, test_domain):
         class NameMixin:
             label = "x"

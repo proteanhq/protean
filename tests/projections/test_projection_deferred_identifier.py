@@ -65,3 +65,20 @@ def test_a_deferred_identifier_under_a_base_with_the_added_id_raises(test_domain
         "`Pair` has more than one identifier field: `id`, `pair_id`. "
         "An element has one identifier."
     )
+
+
+@pytest.mark.parametrize("base", [Projection, Aggregate])
+def test_a_deferred_identifier_named_id_builds(test_domain, base):
+    class Keyed(base):
+        # ``KeyedCode`` is bound only during ``init()``, so the field is deferred.
+        id: "KeyedCode" = field(identifier=True)  # noqa: F821
+        name: str = field()
+
+    test_domain.register(Keyed)
+    globals()["KeyedCode"] = str
+    try:
+        test_domain.init(traverse=False)
+    finally:
+        del globals()["KeyedCode"]
+
+    assert id_field(Keyed).field_name == "id"

@@ -28,4 +28,5 @@ summary = Summary(name="x")
 reveal_type(summary.id)  # E: Revealed type is "builtins.str"
 book = Book(isbn="9780134494166")
 reveal_type(book.id)  # E: Revealed type is "Any"
+Book(isbn="9780134494166", id="extra")  # E: Unexpected keyword argument "id"
 reveal_type(Base.id)  # E: Revealed type is "Any"

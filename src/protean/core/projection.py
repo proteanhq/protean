@@ -46,6 +46,7 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    deferred_fields,
     fill_time_roles,
     is_rebuilding,
     rebuilding,
@@ -61,6 +62,7 @@ from protean.utils import (
     _reject_invariants,
     id_without_identifier_role_message,
     inflection,
+    refuse_id_without_identifier_role,
 )
 from protean.utils.class_form import ElementModelMetaclass, check_held
 from protean.utils.container import (
@@ -174,6 +176,11 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         cls.__validate_for_basic_field_types()
 
         _refuse_identifier_on_plain_base(cls)
+        refuse_id_without_identifier_role(
+            cls.__name__,
+            {**vars(cls), **deferred_fields(cls)},
+            inspect.get_annotations(cls),
+        )
         # Pydantic builds a model field from the added ``id`` annotation after
         # this hook.
         inject_id_when_undeclared(cls)
@@ -510,7 +517,15 @@ def _refuse_projection_id_without_identifier_role(cls: type) -> None:
     The check covers an abstract projection too.
     """
     id_named = getattr(cls, _FIELDS, {}).get("id")
-    if id_named is not None and not getattr(id_named, "identifier", False):
+    if id_named is None or getattr(id_named, "identifier", False):
+        return
+    # ``Domain.init()`` builds a deferred ``field()`` once its annotation
+    # resolves, so its ``identifier`` option is not on the model field yet.
+    if not any(
+        deferred_fields(klass)["id"].options.get("identifier")
+        for klass in cls.__mro__
+        if "id" in deferred_fields(klass)
+    ):
         raise IncorrectUsageError(id_without_identifier_role_message(cls.__name__))
 
 
@@ -524,12 +539,18 @@ def _refuse_identifier_on_plain_base(cls: type) -> None:
         IncorrectUsageError: A plain base class of *cls* declares a field
             marked ``identifier=True``.
     """
+    # A name that the class or an earlier base declares shadows the base's.
+    shadowed = {*vars(cls), *inspect.get_annotations(cls)}
     for base in cls.__mro__[1:]:
-        if base is object or issubclass(base, BaseModel):
+        if base is object:
             continue
         namespace = vars(base)
         annotations = inspect.get_annotations(base)
-        for name in {**namespace, **annotations}:
+        names = {**namespace, **annotations}.keys() - shadowed
+        shadowed |= names
+        if issubclass(base, BaseModel):
+            continue
+        for name in names:
             if not name.startswith("_") and _declares_identifier(
                 namespace.get(name), annotations.get(name)
             ):
