@@ -4,7 +4,7 @@ default_subscription_type = "stream"
 default_subscription_profile = "production"
 messages_per_tick = 100
 
-# StreamSubscription defaults
+# StreamSubscription example values
 [server.stream_subscription]
 blocking_timeout_ms = 5000
 max_retries = 3
@@ -13,7 +13,7 @@ enable_dlq = true
 circuit_breaker_threshold = 10
 circuit_breaker_reset_seconds = 60
 
-# EventStoreSubscription defaults
+# EventStoreSubscription example values
 [server.event_store_subscription]
 position_update_interval = 10
 max_retries = 3
@@ -23,7 +23,7 @@ recovery_interval_seconds = 30
 gap_timeout_seconds = 5  # $all subscriptions: hold at a global_position gap this long before abandoning it
 max_tick_interval = 1  # longest idle wait between reads; 0 turns the idle backoff off
 
-# BrokerSubscription defaults
+# BrokerSubscription example values
 [server.broker_subscription]
 max_retries = 3
 retry_delay_seconds = 1

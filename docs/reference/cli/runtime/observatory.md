@@ -106,7 +106,7 @@ for how to use them.
 | `GET /handlers`     | Registered handlers view                                |
 | `GET /processes`    | Process manager instances view                          |
 | `GET /infrastructure` | Infrastructure status view                            |
-| `GET /stream`       | SSE real-time trace events                              |
+| `GET /messages`     | Failed and dead-letter queue messages, with Failed and DLQ tabs |
 
 ### API
 
@@ -117,7 +117,7 @@ JSON endpoints, all mounted under `/api`.
 | `GET /api/health`                                    | Infrastructure health checks                 |
 | `GET /api/outbox`                                    | Outbox status per domain                     |
 | `GET /api/streams`                                   | Redis stream information                     |
-| `GET /api/stats`                                     | Throughput and error rate statistics         |
+| `GET /api/stats`                                     | Outbox status, stream message counts and stream names |
 | `GET /api/domain/ir`                                 | Domain IR transformed into a D3 graph (nodes, links, clusters, flows, stats) |
 | `GET /api/timeline/events`                           | Paginated, filterable event list from `$all` |
 | `GET /api/timeline/events/{message_id}`              | Single event with full payload and metadata  |
@@ -126,7 +126,15 @@ JSON endpoints, all mounted under `/api`.
 | `GET /api/timeline/aggregate/{stream_category}/{aggregate_id}` | Full event history for one aggregate instance |
 | `GET /api/timeline/traces/recent`                    | Most recent correlation chains               |
 | `GET /api/timeline/traces/search`                    | Search chains by aggregate / event / command / stream |
-| `GET /metrics`                                       | Prometheus text exposition metrics           |
+
+### Root endpoints
+
+Mounted at the root, outside `/api`.
+
+| Endpoint       | Description                              |
+|----------------|------------------------------------------|
+| `GET /stream`  | Server-Sent Events (SSE) stream of real-time trace events |
+| `GET /metrics` | Prometheus text exposition metrics       |
 
 ## Security
 

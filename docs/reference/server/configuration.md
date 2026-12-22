@@ -8,10 +8,10 @@ hierarchy, with more specific settings overriding general ones.
 
 Configuration is resolved using this priority order (highest to lowest):
 
-1. **Handler Meta `subscription_config`**: Explicit configuration dict on
+1. **Handler class keyword `subscription_config`**: Explicit configuration dict on
    handler
-2. **Handler Meta `subscription_type`**: Type specified on handler
-3. **Handler Meta `subscription_profile`**: Profile specified on handler
+2. **Handler class keyword `subscription_type`**: Type specified on handler
+3. **Handler class keyword `subscription_profile`**: Profile specified on handler
 4. **Server config handler-specific**: `server.subscriptions.HandlerName`
 5. **Server config defaults**: `server.default_subscription_*`
 6. **Profile defaults**: Defaults from the resolved profile
@@ -19,8 +19,8 @@ Configuration is resolved using this priority order (highest to lowest):
 
 ```mermaid
 flowchart TD
-    A[Handler Meta subscription_config] --> B[Handler Meta subscription_type]
-    B --> C[Handler Meta subscription_profile]
+    A[Handler class keyword subscription_config] --> B[Handler class keyword subscription_type]
+    B --> C[Handler class keyword subscription_profile]
     C --> D[Server subscriptions.HandlerName]
     D --> E[Server default_subscription_*]
     E --> F[Profile Defaults]
@@ -98,7 +98,7 @@ When the built-in profiles don't match your workload, define your own named
 profiles under `[server.profiles.<name>]` in `domain.toml`. A custom profile is a
 set of subscription config overrides. Once defined, its name is usable anywhere a
 built-in name is: `default_subscription_profile`, a per-handler `profile`, or a
-handler's Meta `subscription_profile`.
+handler's `subscription_profile` class keyword.
 
 ```toml
 --8<-- "reference/server/configuration/custom_profile.toml"
@@ -145,7 +145,7 @@ the fields the server-level defaults leave unset, such as
 hardcoded defaults for those fields, so a built-in profile named there changes
 nothing.
 To apply a whole profile, name it at a higher level: a per-handler `profile`
-(priority 4) or a handler's Meta `subscription_profile` (priority 3). Built-in
+(priority 4) or a handler's `subscription_profile` class keyword (priority 3). Built-in
 and custom profiles behave the same way here.
 
 ## Configuration Options Reference
@@ -168,8 +168,8 @@ a domain resolves to the `event_store` subscription type, and the engine turns
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `blocking_timeout_ms` | int | 100 | Longest wait of an idle blocking read, in milliseconds. Must be positive. The Redis broker waits at most 1000 ms per read. A read returns as soon as a message arrives, so the value does not affect latency. With priority lanes on, the Redis broker waits on the primary and the backfill stream at once, and a message on either one ends the wait |
-| `max_retries` | int | 3 | Retry attempts before moving to DLQ |
-| `retry_delay_seconds` | int | 1 | Delay between retries |
+| `max_retries` | int | 3 | Attempts before moving to DLQ, the first included |
+| `retry_delay_seconds` | float | 1 | Delay between retries |
 | `enable_dlq` | bool | true | Enable dead letter queue. Always off for an `event_store` subscription |
 | `dlq_retention_hours` | int \| None | inherit | Override `[server.dlq] retention_hours` (default 168) for this subscription's DLQ stream only |
 | `dlq_alert_threshold` | int \| None | inherit | Override `[server.dlq] alert_threshold` (default 100) for this subscription's DLQ stream only |
