@@ -132,22 +132,6 @@ if TYPE_CHECKING:
 
 logging.getLogger("sqlalchemy").setLevel(logging.ERROR)
 
-
-def _is_value_object_dict(field_obj: typing.Any, value: typing.Any) -> bool:
-    """Return whether ``value`` is a non-empty value-object dict for ``field_obj``.
-
-    A ``Dict(value_type=ValueObject(...))`` field is serialized to plain dicts
-    before storage. An untyped dict fails this check and is stored as-is.
-    """
-    ct = getattr(field_obj, "content_type", None)
-    return (
-        isinstance(value, dict)
-        and bool(value)
-        and isinstance(ct, type)
-        and issubclass(ct, BaseValueObject)
-    )
-
-
 logger = logging.getLogger(__name__)
 
 # The slow-query logger is separate so operators can route its WARNINGs
@@ -890,10 +874,11 @@ def _stores_json_form(column: typing.Any) -> bool:
 
 
 def _utc_items(value: typing.Any) -> typing.Any:
-    """Return ``value`` with each aware datetime in it converted to UTC.
+    """Return a datetime, or a list or tuple of them, with each aware one in UTC.
 
     A save and a filter both apply it, because JSON text compares as text and
-    equal instants need one offset. A naive datetime stays naive.
+    equal instants need one offset. A naive datetime stays naive. A dict comes
+    back unchanged, so a datetime in it keeps its offset.
     """
     if isinstance(value, _datetime):
         return value if value.utcoffset() is None else value.astimezone(UTC)
@@ -2852,12 +2837,9 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
             if _is_native_array(columns.get(key)):
                 continue
             if (isinstance(attr_obj, ValueObjectList) and value) or (
-                hasattr(attr_obj, "as_dict") and isinstance(value, (list, tuple))
+                hasattr(attr_obj, "as_dict") and isinstance(value, (list, tuple, dict))
             ):
                 item_dict[key] = attr_obj.as_dict(_utc_items(value))
-            elif _is_value_object_dict(attr_obj, value):
-                # A dict of value objects is stored as plain dicts.
-                item_dict[key] = attr_obj.as_dict(value)
 
         return cls(**item_dict)
 

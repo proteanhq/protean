@@ -123,23 +123,3 @@ def test_that_a_persisted_dict_of_value_objects_can_be_updated(test_domain):
 def test_that_value_type_must_be_a_value_object():
     with pytest.raises(ValidationError):
         Dict(value_type=String())
-
-
-def test_is_value_object_dict_helper():
-    # The SQLAlchemy adapter serializes a dict field before storage when this predicate is True.
-    from protean.adapters.database.sqlalchemy import _is_value_object_dict
-    from protean.utils.reflection import fields
-
-    vo_dict_field = fields(Customer)["addresses"]
-    home = Address(street="1 A St", city="Town")
-
-    assert _is_value_object_dict(vo_dict_field, {"home": home}) is True
-    assert _is_value_object_dict(vo_dict_field, {}) is False
-    assert _is_value_object_dict(vo_dict_field, [home]) is False
-    # The name field has no content type.
-    assert _is_value_object_dict(fields(Customer)["name"], {"x": 1}) is False
-
-    class _StrTyped:
-        content_type = str
-
-    assert _is_value_object_dict(_StrTyped(), {"a": 1}) is False
