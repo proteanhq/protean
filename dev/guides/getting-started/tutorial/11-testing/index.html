@@ -2787,16 +2787,22 @@ wrote: invariants, state transitions, command flows, and event reactions.
 For a deeper discussion, see <a href="../../../testing/">Testing</a>.</p>
 </div>
 <h2 id="setting-up-tests">Setting Up Tests</h2>
+<p>Install pytest, and httpx, which FastAPI's <code>TestClient</code> needs:</p>
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>pytest<span class="w"> </span>httpx
+</code></pre></div>
 <p>Protean ships with a pytest plugin and <code>DomainFixture</code> that handles
 initialization, context management, and cleanup. Create a <code>conftest.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainFixture</span>
 
 
 <span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"session"</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">app_fixture</span><span class="p">():</span>
+    <span class="c1"># pytest loads this file before the Protean plugin sets PROTEAN_ENV, so the</span>
+    <span class="c1"># domain is imported here, after the plugin has run.</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>  <span class="c1"># noqa: PLC0415</span>
+
     <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 
@@ -2943,7 +2949,10 @@ custom logic:</p>
 <h2 id="testing-api-endpoints">Testing API Endpoints</h2>
 <p>Test the FastAPI endpoints using <code>TestClient</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf.api</span><span class="w"> </span><span class="kn">import</span> <span class="n">app</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">Book</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi.testclient</span><span class="w"> </span><span class="kn">import</span> <span class="n">TestClient</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
 
 <span class="n">client</span> <span class="o">=</span> <span class="n">TestClient</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
 
@@ -2958,7 +2967,9 @@ custom logic:</p>
         <span class="p">},</span>
     <span class="p">)</span>
     <span class="k">assert</span> <span class="n">response</span><span class="o">.</span><span class="n">status_code</span> <span class="o">==</span> <span class="mi">200</span>
-    <span class="k">assert</span> <span class="s2">"book_id"</span> <span class="ow">in</span> <span class="n">response</span><span class="o">.</span><span class="n">json</span><span class="p">()</span>
+
+    <span class="n">book</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Book</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">json</span><span class="p">()[</span><span class="s2">"book_id"</span><span class="p">])</span>
+    <span class="k">assert</span> <span class="n">book</span><span class="o">.</span><span class="n">title</span> <span class="o">==</span> <span class="s2">"The Great Gatsby"</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">test_browse_catalog</span><span class="p">():</span>
@@ -3020,8 +3031,10 @@ path. Add this to <code>pyproject.toml</code>:</p>
 <p>Then run the tests from the project folder:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>pytest<span class="w"> </span>-v
 </code></pre></div>
-<p>All tests use in-memory adapters by default, no Docker, no database setup, no
-manual cleanup. For testing against real infrastructure, see the <a href="../../../testing/">Testing
+<p>The pytest plugin sets <code>PROTEAN_ENV</code> to <code>test</code>, so Protean applies the
+<code>[test]</code> section of the <code>domain.toml</code> from Chapter 9. The tests use the
+in-memory database, and PostgreSQL does not need to run. For testing against
+real infrastructure, see the <a href="../../../testing/">Testing
 guide</a> and the <a href="../../../../patterns/dual-mode-testing/">Dual-Mode
 Testing</a> pattern.</p>
 <h2 id="what-we-built">What We Built</h2>

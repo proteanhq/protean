@@ -1235,6 +1235,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#introducing-the-bug" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Introducing the Bug
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#discovering-the-problem" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2451,6 +2462,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#introducing-the-bug" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Introducing the Bug
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#discovering-the-problem" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2615,62 +2637,90 @@
 
 
 <h1 id="chapter-17-handling-failures-with-dead-letter-queues">Chapter 17: Handling Failures with Dead Letter Queues</h1>
-<p>A deployment introduced a bug in the <code>BookReportHandler</code>. It crashes on books
-without an ISBN (the field is optional). The server retries the message three
-times, then moves it to the <strong>dead-letter queue</strong> (DLQ). Meanwhile, new books
-are being added but the marketing dashboard is not updating.</p>
+<p>The marketing team wants every ISBN in the report in upper case. A developer
+changes <code>BookReportHandler</code> and drops the <code>or ""</code> default on the way. The
+change crashes on every book without an ISBN, and the server moves those
+messages to the <strong>dead-letter queue</strong> (DLQ). Meanwhile, new books are being
+added but the marketing dashboard is not updating.</p>
 <h2 id="how-the-dlq-works">How the DLQ Works</h2>
 <p>When a handler fails to process a message:</p>
 <ol>
-<li>The message is retried (up to <code>max_retries</code> times, with exponential
-   backoff).</li>
-<li>After all retries are exhausted, the message is moved to the DLQ.</li>
+<li>The server runs the handler again after <code>retry_delay_seconds</code>, a fixed
+   delay. <code>max_retries</code> counts every attempt, the first one included, so
+   <code>max_retries = 3</code> runs the handler three times.</li>
+<li>After the last attempt fails, the server moves the message to the DLQ.</li>
 <li>The handler continues processing subsequent messages. One failure does not
-   block the stream.</li>
+   block the stream. The exception is a handler that orders messages with
+   <code>sequential_by</code>: a failed message stops its partition and stays out of the
+   DLQ, as "Halt on poison" in
+   <a href="../../../../reference/server/sequential-by/#how-the-consumer-enforces-ordering">How the consumer enforces ordering</a>
+   describes.</li>
 </ol>
+<h2 id="introducing-the-bug">Introducing the Bug</h2>
+<p>Make the same change in <code>bookshelf/handlers.py</code>. In <code>on_book_fact</code>, replace
+both <code>event.isbn or ""</code> expressions with <code>event.isbn.upper()</code>. Then restart the
+server and add a book that has no ISBN:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/books<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"title": "Brave New World", "author": "Aldous Huxley", "price_amount": 14.99}'</span>
+</code></pre></div>
+<p>The fact event for this book reaches <code>on_book_fact</code> with <code>isbn</code> set to
+<code>None</code>, and <code>None.upper()</code> raises <code>AttributeError</code>. The server logs an
+<code>access.handler_failed</code> line for each of the three attempts, with the exception
+in <code>error_type</code> and <code>error_message</code>:</p>
+<div class="highlight"><pre><span></span><code>2026-12-22T03:37:42.756696Z [error    ] access.handler_failed          [protean.access] aggregate=Book ... error_message="'NoneType' object has no attribute 'upper'" error_type=AttributeError ... handler=BookReportHandler.on_book_fact kind=event ...
+</code></pre></div>
 <h2 id="discovering-the-problem">Discovering the Problem</h2>
 <p>List DLQ entries:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> </span>--domain<span class="w"> </span>bookshelf
-Dead<span class="w"> </span>Letter<span class="w"> </span>Queue:
-<span class="w">  </span>ID<span class="w">          </span>Stream<span class="w">                </span>Handler<span class="w">              </span>Error<span class="w">                  </span>Time
-<span class="w">  </span>msg-001<span class="w">     </span>bookshelf::book-fact<span class="w">  </span>BookReportHandler<span class="w">     </span>KeyError:<span class="w"> </span><span class="s1">'isbn'</span><span class="w">      </span><span class="m">2024</span>-03-15<span class="w"> </span><span class="m">10</span>:23:45
-<span class="w">  </span>msg-002<span class="w">     </span>bookshelf::book-fact<span class="w">  </span>BookReportHandler<span class="w">     </span>KeyError:<span class="w"> </span><span class="s1">'isbn'</span><span class="w">      </span><span class="m">2024</span>-03-15<span class="w"> </span><span class="m">10</span>:24:12
+┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
+┃<span class="w"> </span>DLQ<span class="w"> </span>ID<span class="w">          </span>┃<span class="w"> </span>Subscription<span class="w">    </span>┃<span class="w"> </span>Consumer<span class="w"> </span>Group<span class="w">                    </span>┃<span class="w"> </span>Failure<span class="w"> </span>Reason<span class="w"> </span>┃<span class="w"> </span>Failed<span class="w"> </span>At<span class="w">           </span>┃<span class="w"> </span>Retries<span class="w"> </span>┃
+┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
+│<span class="w"> </span><span class="m">1797910664780</span>-0<span class="w"> </span>│<span class="w"> </span>bookshelf::book<span class="w"> </span>│<span class="w"> </span>bookshelf.handlers.BookReportH...<span class="w"> </span>│<span class="w"> </span>unknown<span class="w">        </span>│<span class="w"> </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:37:44<span class="w"> </span>│<span class="w">       </span><span class="m">3</span><span class="w"> </span>│
+└─────────────────┴─────────────────┴───────────────────────────────────┴────────────────┴─────────────────────┴─────────┘
+
+<span class="m">1</span><span class="w"> </span>DLQ<span class="w"> </span>message<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>found.
 </code></pre></div>
+<p>The Failure Reason column reads <code>unknown</code>. A stream subscription writes no
+reason into the DLQ entry. The exception text is in the server's
+<code>access.handler_failed</code> log line above.</p>
 <h2 id="inspecting-a-failed-message">Inspecting a Failed Message</h2>
 <p>Get the full details of a failed message:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>inspect<span class="w"> </span>msg-001<span class="w"> </span>--domain<span class="w"> </span>bookshelf
-Message<span class="w"> </span>ID:<span class="w"> </span>msg-001
-Stream:<span class="w"> </span>bookshelf::book-fact
-Handler:<span class="w"> </span>BookReportHandler
-Error:<span class="w"> </span>KeyError:<span class="w"> </span><span class="s1">'isbn'</span>
-Traceback:
-<span class="w">  </span>File<span class="w"> </span><span class="s2">"bookshelf/handlers.py"</span>,<span class="w"> </span>line<span class="w"> </span><span class="m">42</span>,<span class="w"> </span><span class="k">in</span><span class="w"> </span>on_book_fact
-<span class="w">    </span>report.isbn<span class="w"> </span><span class="o">=</span><span class="w"> </span>event.isbn<span class="w">  </span><span class="c1"># isbn is None for this book!</span>
-<span class="w">    </span>...
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>inspect<span class="w"> </span><span class="m">1797910664780</span>-0<span class="w"> </span>--domain<span class="w"> </span>bookshelf
+DLQ<span class="w"> </span>ID:<span class="w">          </span><span class="m">1797910664780</span>-0
+Original<span class="w"> </span>ID:<span class="w">     </span><span class="m">1797910662719</span>-0
+Stream:<span class="w">          </span>bookshelf::book
+Consumer<span class="w"> </span>Group:<span class="w">  </span>bookshelf.handlers.BookReportHandler
+DLQ<span class="w"> </span>Stream:<span class="w">      </span>bookshelf::book:dlq
+Failure<span class="w"> </span>Reason:<span class="w">  </span>unknown
+Failed<span class="w"> </span>At:<span class="w">       </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:37:44
+Retry<span class="w"> </span>Count:<span class="w">     </span><span class="m">3</span>
+
 Payload:
-<span class="w">  </span><span class="o">{</span><span class="s2">"id"</span>:<span class="w"> </span><span class="s2">"abc-123"</span>,<span class="w"> </span><span class="s2">"title"</span>:<span class="w"> </span><span class="s2">"Brave New World"</span>,<span class="w"> </span><span class="s2">"author"</span>:<span class="w"> </span><span class="s2">"Aldous Huxley"</span>,<span class="w"> </span><span class="s2">"isbn"</span>:<span class="w"> </span>null,<span class="w"> </span>...<span class="o">}</span>
-Retries:<span class="w"> </span><span class="m">3</span>/3
-First<span class="w"> </span>failure:<span class="w"> </span><span class="m">2024</span>-03-15<span class="w"> </span><span class="m">10</span>:23:45
-Last<span class="w"> </span>failure:<span class="w"> </span><span class="m">2024</span>-03-15<span class="w"> </span><span class="m">10</span>:23:52
+<span class="o">{</span>
+<span class="w">  </span><span class="s2">"data"</span>:<span class="w"> </span><span class="o">{</span>
+<span class="w">    </span><span class="s2">"title"</span>:<span class="w"> </span><span class="s2">"Brave New World"</span>,
+<span class="w">    </span><span class="s2">"author"</span>:<span class="w"> </span><span class="s2">"Aldous Huxley"</span>,
+<span class="w">    </span><span class="s2">"isbn"</span>:<span class="w"> </span>null,
+<span class="w">    </span>...
+<span class="w">  </span><span class="o">}</span>,
+<span class="w">  </span><span class="s2">"metadata"</span>:<span class="w"> </span><span class="o">{</span>
+<span class="w">    </span><span class="s2">"headers"</span>:<span class="w"> </span><span class="o">{</span>
+<span class="w">      </span><span class="s2">"type"</span>:<span class="w"> </span><span class="s2">"Bookshelf.BookFactEvent.v1"</span>,
+<span class="w">      </span>...
+<span class="w">    </span><span class="o">}</span>,
+<span class="w">    </span>...
+<span class="w">  </span><span class="o">}</span>
+<span class="o">}</span>
 </code></pre></div>
-<p>Now we can see the issue: the handler assumes <code>isbn</code> is always present.</p>
+<p>The payload shows the cause: the fact event carries <code>"isbn": null</code>.</p>
 <h2 id="the-fix-and-replay-cycle">The Fix-and-Replay Cycle</h2>
 <ol>
-<li><strong>Fix the bug</strong>: Change the handler to store an empty string when <code>isbn</code> is
-   <code>None</code>:</li>
-</ol>
+<li>
+<p><strong>Fix the bug</strong>: Put the default back, so a book without an ISBN stores an
+   empty string:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">BookReportHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Consumes fact events to maintain the BookReport projection.</span>
-
-<span class="sd">    Each fact event contains the complete current state, so we simply</span>
-<span class="sd">    overwrite the projection entry: no need to apply deltas.</span>
-
-<span class="sd">    When running with async event processing (``protean server``), this</span>
-<span class="sd">    handler is automatically subscribed to the ``&lt;domain&gt;::book-fact``</span>
-<span class="sd">    stream and invoked for every fact event.</span>
-<span class="sd">    """</span>
-
     <span class="nd">@handle</span><span class="p">(</span><span class="s2">"$any"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_book_fact</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span>
         <span class="c1"># Only process fact events (ignore delta events like BookAdded)</span>
@@ -2684,42 +2734,46 @@ Last<span class="w"> </span>failure:<span class="w"> </span><span class="m">2024
             <span class="n">report</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">title</span>
             <span class="n">report</span><span class="o">.</span><span class="n">author</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">author</span>
             <span class="n">report</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">price</span>
-            <span class="n">report</span><span class="o">.</span><span class="n">isbn</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">isbn</span> <span class="ow">or</span> <span class="s2">""</span>  <span class="c1"># isbn is optional</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">isbn</span> <span class="o">=</span> <span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">isbn</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span>  <span class="c1"># isbn is optional</span>
         <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
             <span class="n">report</span> <span class="o">=</span> <span class="n">BookReport</span><span class="p">(</span>
                 <span class="n">book_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
                 <span class="n">title</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
                 <span class="n">author</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">author</span><span class="p">,</span>
                 <span class="n">price</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">price</span><span class="p">,</span>
-                <span class="n">isbn</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">isbn</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>  <span class="c1"># isbn is optional</span>
+                <span class="n">isbn</span><span class="o">=</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">isbn</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">upper</span><span class="p">(),</span>  <span class="c1"># isbn is optional</span>
             <span class="p">)</span>
 
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">report</span><span class="p">)</span>
 </code></pre></div>
-<ol>
+</li>
 <li>
 <p><strong>Deploy the fix</strong> and restart the server.</p>
 </li>
 <li>
 <p><strong>Replay the failed messages</strong>:</p>
-</li>
-</ol>
 <div class="highlight"><pre><span></span><code><span class="c1"># Replay a single message</span>
-$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>replay<span class="w"> </span>msg-001<span class="w"> </span>--domain<span class="w"> </span>bookshelf
+$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>replay<span class="w"> </span><span class="m">1797910664780</span>-0<span class="w"> </span>--domain<span class="w"> </span>bookshelf
+Replayed<span class="w"> </span>message<span class="w"> </span><span class="s1">'1797910664780-0'</span><span class="w"> </span>to<span class="w"> </span>stream<span class="w"> </span><span class="s1">'bookshelf::book'</span>.
 
-<span class="c1"># Or replay all failed messages</span>
-$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>replay-all<span class="w"> </span>--domain<span class="w"> </span>bookshelf
-Replayed<span class="w"> </span><span class="m">2</span><span class="w"> </span>messages.<span class="w"> </span><span class="m">0</span><span class="w"> </span>failures.
+<span class="c1"># Or replay every failed message of one subscription</span>
+$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>replay-all<span class="w"> </span>--subscription<span class="w"> </span>bookshelf::book<span class="w"> </span>--domain<span class="w"> </span>bookshelf<span class="w"> </span>--yes
+Replayed<span class="w"> </span><span class="m">1</span><span class="w"> </span>message<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>to<span class="w"> </span>stream<span class="w"> </span><span class="s1">'bookshelf::book'</span>.
 </code></pre></div>
-<ol>
-<li><strong>Verify</strong> the marketing dashboard now shows all books.</li>
+<p><code>replay-all</code> and <code>purge</code> need <code>--subscription</code>. Without <code>--yes</code>, each
+asks for confirmation first.</p>
+</li>
+<li>
+<p><strong>Verify</strong> the marketing dashboard now shows all books.</p>
+</li>
 </ol>
 <h2 id="purging-abandoned-messages">Purging Abandoned Messages</h2>
 <p>If a message is truly unrecoverable (bad data that will never process
 successfully), purge it:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>purge<span class="w"> </span>--domain<span class="w"> </span>bookshelf
-Purged<span class="w"> </span><span class="m">0</span><span class="w"> </span>messages<span class="w"> </span>from<span class="w"> </span>DLQ.
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>purge<span class="w"> </span>--subscription<span class="w"> </span>bookshelf::book<span class="w"> </span>--domain<span class="w"> </span>bookshelf<span class="w"> </span>--yes
+Purged<span class="w"> </span><span class="m">0</span><span class="w"> </span>message<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>from<span class="w"> </span>DLQ.
 </code></pre></div>
+<p>The replay above emptied the DLQ, so there is nothing left to purge.</p>
 <h2 id="dlq-configuration">DLQ Configuration</h2>
 <p>The DLQ behavior is configured in <code>domain.toml</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.stream_subscription]</span>
@@ -2728,9 +2782,9 @@ Purged<span class="w"> </span><span class="m">0</span><span class="w"> </span>me
 <span class="n">enable_dlq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 </code></pre></div>
 <ul>
-<li><strong><code>max_retries</code></strong>: How many times to retry before moving to DLQ.</li>
-<li><strong><code>retry_delay_seconds</code></strong>: Base delay between retries (exponential
-  backoff is applied).</li>
+<li><strong><code>max_retries</code></strong>: How many times the server runs the handler in all, the
+  first attempt included, before it moves the message to the DLQ.</li>
+<li><strong><code>retry_delay_seconds</code></strong>: The fixed delay between attempts.</li>
 <li><strong><code>enable_dlq</code></strong>: Set to <code>false</code> to disable DLQ (failed messages
   are dropped instead).</li>
 </ul>
@@ -2738,7 +2792,7 @@ Purged<span class="w"> </span><span class="m">0</span><span class="w"> </span>me
 <ul>
 <li>Understanding of the <strong>fix-and-replay cycle</strong>: discover, inspect, fix,
   replay, verify.</li>
-<li>Using <code>protean dlq list</code>, <code>inspect</code>, <code>replay</code>, and <code>purge</code>.</li>
+<li>Using <code>protean dlq list</code>, <code>inspect</code>, <code>replay</code>, <code>replay-all</code>, and <code>purge</code>.</li>
 <li>Configuring retry behavior and DLQ settings.</li>
 </ul>
 <p>In the next chapter, we will set up monitoring so the team knows about

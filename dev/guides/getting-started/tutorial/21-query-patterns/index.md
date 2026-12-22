@@ -4,7 +4,7 @@ The storefront needs rich browsing capabilities: filter books by author, sort by
 
 ## ReadOnlyQuerySet in detail
 
-`domain.view_for()` returns a `ReadView`. Its `query` property gives you a `ReadOnlyQuerySet`. The examples below query the `StorefrontView` projection that we build later in this chapter. Each one is a small function. The first one gets the view with `domain.view_for(StorefrontView)`, and the rest take that view as `catalog`. The `ReadOnlyQuerySet` supports:
+`domain.view_for()` returns a `ReadView`. Its `query` property gives you a `ReadOnlyQuerySet`. The examples below query the `StorefrontView` projection that we build later in this chapter. Each one is a small function. The first one gets the view with `domain.view_for(StorefrontView)`, and the rest take that view as `catalog`. To try them, put them in a new module, `bookshelf/queries.py`. The `ReadOnlyQuerySet` supports:
 
 ### Filtering
 
@@ -114,6 +114,8 @@ The storefront needs a unified view showing books *with their stock levels*, dat
 
 ### The StorefrontView Projection
 
+Add the projection to `bookshelf/projections.py`:
+
 ```
 # fragment
 class StorefrontView(Projection):
@@ -128,6 +130,8 @@ class StorefrontView(Projection):
 ```
 
 ### The StorefrontProjector
+
+The projector goes in `bookshelf/projections.py` too. The `BookAdded` event in `bookshelf/events.py` names the price field `price_amount`, so read `event.price_amount` in place of `event.price` in `on_book_added`:
 
 ```
 # fragment
@@ -166,7 +170,7 @@ The projector subscribes to events from *both* Book and Inventory aggregates. It
 
 ## Enhanced API Endpoints
 
-Update the API with rich query support:
+Add a storefront endpoint to `bookshelf/api.py`. The snippet leaves the `@app.get("/storefront")` decorator commented out so the tests can call the function directly. Remove the `#` in your module:
 
 ```
 # fragment
@@ -233,7 +237,7 @@ In the final chapter, we will step back and look at the complete architecture.
 
 ## Full Source
 
-ch21.py, 223 lines
+bookshelf.py after chapter 21
 
 ```
 from protean import Aggregate, Domain, Event, Projection, Projector

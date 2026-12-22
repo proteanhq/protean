@@ -15,6 +15,8 @@ Event handlers trust the data because it comes from our own aggregates. Subscrib
 
 ## Defining the Subscriber
 
+Create a new module, `bookshelf/subscribers.py`:
+
 ```
 # fragment
 class BookSupplyWebhookSubscriber(Subscriber, stream="book_supply"):
@@ -47,7 +49,7 @@ The subscriber listens to the `"book_supply"` stream. When a message arrives, `_
 
 ## The RestockInventory Command
 
-We need a new command and handler for restocking:
+We need a new command and handler for restocking. The command goes in `bookshelf/commands.py`:
 
 ```
 # fragment
@@ -56,13 +58,15 @@ class RestockInventory(Command, part_of=Inventory):
     quantity: Integer(required=True)
 ```
 
+Add the `restock` method to the `InventoryCommandHandler` in `bookshelf/handlers.py`, next to `reserve` from Chapter 13. Do not define a second `InventoryCommandHandler`:
+
 ```
 # fragment
 class InventoryCommandHandler(CommandHandler, part_of=Inventory):
     @handle(RestockInventory)
     def restock(self, command: RestockInventory) -> None:
         repo = current_domain.repository_for(Inventory)
-        inventory = repo.get(command.book_id)
+        inventory = repo.find_by(book_id=command.book_id)
         inventory.adjust_stock(command.quantity)
         repo.add(inventory)
 ```
@@ -91,7 +95,11 @@ External System           Protean
 
 The subscriber acts as an **anti-corruption layer** (ACL). It prevents external data formats from leaking into the domain. If BookSupply changes their payload format, only the subscriber needs to change.
 
+`book_id` in the message is the book's id. `Inventory` has an id of its own and keeps the book's id in its `book_id` field, so the handler loads the record with `find_by(book_id=...)`.
+
 ## Testing the Subscriber
+
+Add the test to a new file, `tests/test_subscribers.py`:
 
 ```
 # fragment
@@ -114,6 +122,21 @@ def test_new_book_available_webhook():
     # Verify the book was created
     books = current_domain.repository_for(Book).query.all()
     assert books.total >= 1
+
+
+def test_stock_replenished_webhook():
+    """External 'stock_replenished' message restocks the book's inventory."""
+    inventory_repo = current_domain.repository_for(Inventory)
+    # Chapter 6's BookEventHandler creates this record when a book is added
+    inventory = Inventory(book_id="book-42", title="War and Peace", quantity=10)
+    inventory_repo.add(inventory)
+
+    subscriber = BookSupplyWebhookSubscriber()
+    subscriber(
+        {"event_type": "stock_replenished", "book_id": "book-42", "quantity": 15}
+    )
+
+    assert inventory_repo.get(inventory.id).quantity == 25
 ```
 
 ## What We Built
@@ -126,7 +149,7 @@ In the next chapter, we will enable fact events so the marketing team can get co
 
 ## Full Source
 
-ch14.py, 129 lines
+bookshelf.py after chapter 14
 
 ```
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
@@ -184,7 +207,7 @@ class InventoryCommandHandler(CommandHandler, part_of=Inventory):
     @handle(RestockInventory)
     def restock(self, command: RestockInventory) -> None:
         repo = current_domain.repository_for(Inventory)
-        inventory = repo.get(command.book_id)
+        inventory = repo.find_by(book_id=command.book_id)
         inventory.adjust_stock(command.quantity)
         repo.add(inventory)
 
@@ -241,6 +264,21 @@ def test_new_book_available_webhook():
     # Verify the book was created
     books = current_domain.repository_for(Book).query.all()
     assert books.total >= 1
+
+
+def test_stock_replenished_webhook():
+    """External 'stock_replenished' message restocks the book's inventory."""
+    inventory_repo = current_domain.repository_for(Inventory)
+    # Chapter 6's BookEventHandler creates this record when a book is added
+    inventory = Inventory(book_id="book-42", title="War and Peace", quantity=10)
+    inventory_repo.add(inventory)
+
+    subscriber = BookSupplyWebhookSubscriber()
+    subscriber(
+        {"event_type": "stock_replenished", "book_id": "book-42", "quantity": 15}
+    )
+
+    assert inventory_repo.get(inventory.id).quantity == 25
 ```
 
 ## Next

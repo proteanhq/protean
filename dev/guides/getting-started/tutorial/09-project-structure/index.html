@@ -1279,6 +1279,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#deleting-bookshelfpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deleting bookshelf.py
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1311,6 +1322,17 @@
     <span class="md-ellipsis">
       
         Using CLI Tools
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#recreating-the-tables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recreating the Tables
       
     </span>
   </a>
@@ -2706,6 +2728,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#deleting-bookshelfpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deleting bookshelf.py
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2738,6 +2771,17 @@
     <span class="md-ellipsis">
       
         Using CLI Tools
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#recreating-the-tables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recreating the Tables
       
     </span>
   </a>
@@ -2911,7 +2955,7 @@ tests/
     <span class="n">OrderConfirmed</span><span class="p">,</span>
     <span class="n">OrderShipped</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Entity</span><span class="p">,</span> <span class="n">ValueObject</span><span class="p">,</span> <span class="n">invariant</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Entity</span><span class="p">,</span> <span class="n">Index</span><span class="p">,</span> <span class="n">ValueObject</span><span class="p">,</span> <span class="n">invariant</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">HasMany</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">String</span><span class="p">,</span> <span class="n">Text</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>
@@ -2942,7 +2986,13 @@ tests/
     <span class="n">SHIPPED</span> <span class="o">=</span> <span class="s2">"SHIPPED"</span>
 
 
-<span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span>
+    <span class="n">Aggregate</span><span class="p">,</span>
+    <span class="n">indexes</span><span class="o">=</span><span class="p">[</span>
+        <span class="n">Index</span><span class="p">(</span><span class="s2">"author"</span><span class="p">),</span>
+        <span class="n">Index</span><span class="p">(</span><span class="s2">"isbn"</span><span class="p">,</span> <span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="p">],</span>
+<span class="p">):</span>
     <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">isbn</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
@@ -3076,6 +3126,7 @@ tests/
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">AddBook</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">isbn</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
@@ -3083,10 +3134,13 @@ tests/
     <span class="n">description</span><span class="p">:</span> <span class="n">Text</span><span class="p">()</span>
 
 
+
+
 <span class="n">domain</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">AddBook</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">customer_name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">book_title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -3125,6 +3179,7 @@ tests/
     <span class="nd">@handle</span><span class="p">(</span><span class="n">AddBook</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">add_book</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">AddBook</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Identifier</span><span class="p">:</span>
         <span class="n">book</span> <span class="o">=</span> <span class="n">Book</span><span class="p">(</span>
+            <span class="nb">id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span>
             <span class="n">title</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
             <span class="n">author</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">author</span><span class="p">,</span>
             <span class="n">isbn</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">isbn</span><span class="p">,</span>
@@ -3143,6 +3198,7 @@ tests/
     <span class="nd">@handle</span><span class="p">(</span><span class="n">PlaceOrder</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">PlaceOrder</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Identifier</span><span class="p">:</span>
         <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span>
+            <span class="nb">id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
             <span class="n">customer_name</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">customer_name</span><span class="p">,</span>
             <span class="n">items</span><span class="o">=</span><span class="p">[</span>
                 <span class="n">OrderItem</span><span class="p">(</span>
@@ -3248,6 +3304,11 @@ tests/
 
 <span class="n">domain</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">BookCatalogProjector</span><span class="p">)</span>
 </code></pre></div>
+<h3 id="deleting-bookshelfpy">Deleting <code>bookshelf.py</code></h3>
+<p>The package replaces <code>bookshelf.py</code>. Delete the file, so the name <code>bookshelf</code>
+refers only to the package:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>rm<span class="w"> </span>bookshelf.py
+</code></pre></div>
 <h2 id="domain-auto-discovery">Domain Auto-Discovery</h2>
 <p>With a package structure, Protean discovers all domain elements
 by scanning the package.</p>
@@ -3260,35 +3321,66 @@ next chapter, that is the API module:</p>
 <p><code>domain.init()</code> finds every <code>Aggregate</code>, <code>Command</code>, <code>Event</code> and other element
 class declared in any module of the <code>bookshelf/</code> package.</p>
 <h2 id="the-configuration-file">The Configuration File</h2>
-<p>Move <code>domain.toml</code> to the project root (next to the <code>bookshelf/</code>
-package):</p>
-<div class="highlight"><pre><span></span><code><span class="n">debug</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
-<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<p>Keep <code>domain.toml</code> in the project root, next to the <code>bookshelf/</code> package.
+Read the database URL from an environment variable, and add a <code>[test]</code>
+section:</p>
+<div class="highlight"><pre><span></span><code><span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 <span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 
 <span class="k">[databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${DATABASE_URL|postgresql://postgres:postgres@localhost:5432/bookshelf}"</span>
+
+<span class="k">[test]</span>
+<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+
+<span class="k">[test.databases.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
 </code></pre></div>
+<p>Protean applies the <code>[test]</code> section when the <code>PROTEAN_ENV</code> environment
+variable is <code>test</code>. The pytest plugin sets it, so the tests in Chapter 11 use
+the in-memory database and leave the PostgreSQL tables untouched.</p>
 <h2 id="using-cli-tools">Using CLI Tools</h2>
 <p>With a package structure, Protean CLI tools need to know which package defines
-the domain. Use the <code>--domain</code> flag:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>shell<span class="w"> </span>--domain<span class="w"> </span>bookshelf
-&gt;&gt;&gt;<span class="w"> </span>from<span class="w"> </span>bookshelf.models<span class="w"> </span>import<span class="w"> </span>Book
-&gt;&gt;&gt;<span class="w"> </span>domain.repository_for<span class="o">(</span>Book<span class="o">)</span>.query.all<span class="o">()</span>.total
-<span class="m">3</span>
-</code></pre></div>
-<p>Or set the <code>PROTEAN_DOMAIN</code> environment variable so you don't have to
-pass <code>--domain</code> every time:</p>
+the domain. Pass the <code>--domain</code> flag, or set the <code>PROTEAN_DOMAIN</code> environment
+variable so you don't have to pass <code>--domain</code> every time:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="nv">PROTEAN_DOMAIN</span><span class="o">=</span>bookshelf
-$<span class="w"> </span>protean<span class="w"> </span>shell
-$<span class="w"> </span>protean<span class="w"> </span>db<span class="w"> </span>setup
+$<span class="w"> </span>protean<span class="w"> </span>shell<span class="w"> </span>--traverse
+</code></pre></div>
+<p><code>protean shell</code> imports only <code>bookshelf/__init__.py</code> unless you pass
+<code>--traverse</code>. With the flag, it imports every module of the package and puts
+each domain element in the shell's namespace. The <code>protean db</code> commands always
+import every module.</p>
+<h2 id="recreating-the-tables">Recreating the Tables</h2>
+<p>The package stores the <code>Book</code> price as a <code>Money</code> value object, and declares
+<code>Order</code>, <code>OrderItem</code> and <code>Inventory</code>. The chapter 8 <code>book</code> table has a single
+<code>price</code> column, and the other tables do not exist yet. Drop the two chapter 8
+tables, then create every table:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>bookshelf-db<span class="w"> </span>psql<span class="w"> </span>-U<span class="w"> </span>postgres<span class="w"> </span>-d<span class="w"> </span>bookshelf<span class="w"> </span>-c<span class="w"> </span><span class="s2">"DROP TABLE book, book_catalog;"</span>
+DROP<span class="w"> </span>TABLE
+$<span class="w"> </span>protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> </span>--domain<span class="w"> </span>bookshelf
+Database<span class="w"> </span>tables<span class="w"> </span>created<span class="w"> </span>successfully.
 </code></pre></div>
 <h2 id="verifying-the-structure">Verifying the Structure</h2>
-<p>Run the application to make sure everything still works:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">"from bookshelf import domain; domain.init(); print('Domain initialized with', len(domain.registry._elements), 'elements')"</span>
+<p>Open the shell:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>shell<span class="w"> </span>--domain<span class="w"> </span>bookshelf<span class="w"> </span>--traverse
 </code></pre></div>
-<p>All domain elements should be discovered and registered just as before.</p>
+<p>Add a book through the <code>AddBook</code> command, then load the book and count the
+inventory records that the event handler created:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="n">book_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">AddBook</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Dune"</span><span class="p">,</span> <span class="n">author</span><span class="o">=</span><span class="s2">"Frank Herbert"</span><span class="p">,</span> <span class="n">price_amount</span><span class="o">=</span><span class="mf">9.99</span><span class="p">)</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Book</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">book_id</span><span class="p">)</span><span class="o">.</span><span class="n">title</span>
+<span class="go">'Dune'</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">total</span>
+<span class="go">1</span>
+</code></pre></div>
+<p>Exit the shell, then delete the test data so Chapter 10 starts with empty
+tables:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>db<span class="w"> </span>truncate<span class="w"> </span>--domain<span class="w"> </span>bookshelf<span class="w"> </span>--yes
+All<span class="w"> </span>table<span class="w"> </span>data<span class="w"> </span>deleted<span class="w"> </span>successfully.
+</code></pre></div>
 <h2 id="what-we-built">What We Built</h2>
 <ul>
 <li>A proper <strong>Python package</strong> with separate modules for models, commands,

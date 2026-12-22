@@ -2680,7 +2680,8 @@ parent.</p>
             <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  - </span><span class="si">{</span><span class="n">item</span><span class="o">.</span><span class="n">book_title</span><span class="si">}</span><span class="s2"> x</span><span class="si">{</span><span class="n">item</span><span class="o">.</span><span class="n">quantity</span><span class="si">}</span><span class="s2"> @ $</span><span class="si">{</span><span class="n">item</span><span class="o">.</span><span class="n">unit_price</span><span class="o">.</span><span class="n">amount</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
             <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"    Item ID: </span><span class="si">{</span><span class="n">item</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div>
-<p>Run it:</p>
+<p>Replace <code>bookshelf.py</code> with the Full Source at the end of this page, then run
+it:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>bookshelf.py
 Order<span class="w"> </span><span class="k">for</span>:<span class="w"> </span>Alice<span class="w"> </span>Johnson
 Status:<span class="w"> </span>PENDING
@@ -2735,8 +2736,10 @@ All checks passed!
 chapter, we will add business rules that keep these aggregates in a
 valid state.</p>
 <h2 id="full-source">Full Source</h2>
+<p>Each chapter's Full Source is a complete file. Replace <code>bookshelf.py</code> with it
+before you run the chapter.</p>
 <details class="example">
-<summary>ch03.py, 148 lines</summary>
+<summary>bookshelf.py after chapter 3</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span><span class="p">,</span> <span class="n">ValueObject</span>

@@ -2692,6 +2692,7 @@ reaction can happen after the fact.</p>
 Reserving the stock changes a second aggregate, Inventory, so it happens in its
 own transaction, through an event and a command.</p>
 <h2 id="the-fulfillment-service">The Fulfillment Service</h2>
+<p>Create a new module, <code>bookshelf/services.py</code>, for the domain service:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderFulfillmentService</span><span class="p">(</span><span class="n">DomainService</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="p">[</span><span class="n">Order</span><span class="p">,</span> <span class="n">Inventory</span><span class="p">]):</span>
 <span class="w">    </span><span class="sd">"""Validates inventory availability before confirming an order."""</span>
@@ -2760,7 +2761,9 @@ own transaction, through an event and a command.</p>
 </ol>
 <h2 id="updating-the-command-handler">Updating the Command Handler</h2>
 <p>The <code>ConfirmOrder</code> handler now loads inventory records and delegates to
-the domain service:</p>
+the domain service. In <code>bookshelf/handlers.py</code>, replace the <code>confirm_order</code>
+method of <code>OrderCommandHandler</code> and keep its <code>place_order</code> and <code>ship_order</code>
+handlers:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
     <span class="nd">@handle</span><span class="p">(</span><span class="n">ConfirmOrder</span><span class="p">)</span>
@@ -2806,7 +2809,8 @@ below fails with <code>TooManyObjectsError</code> after the order is saved.</p>
 <h2 id="reserving-the-stock">Reserving the Stock</h2>
 <p><code>OrderConfirmed</code> lists each title once, with its total quantity. An event
 handler in Order's cluster reacts to it and sends one <code>ReserveInventory</code>
-command per title. Inventory's command handler does the reservation:</p>
+command per title. Inventory's command handler does the reservation. Both
+handlers go in <code>bookshelf/handlers.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderEventHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
     <span class="nd">@handle</span><span class="p">(</span><span class="n">OrderConfirmed</span><span class="p">)</span>
@@ -2839,6 +2843,11 @@ command per title. Inventory's command handler does the reservation:</p>
         <span class="n">inventory</span><span class="o">.</span><span class="n">reserve</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="n">command</span><span class="o">.</span><span class="n">quantity</span><span class="p">)</span>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">inventory</span><span class="p">)</span>
 </code></pre></div>
+<p>The <code>ReserveInventory</code> command goes in <code>bookshelf/commands.py</code>, and the
+<code>items</code> field of <code>OrderConfirmed</code> in <code>bookshelf/events.py</code>. In
+<code>bookshelf/models.py</code>, <code>Inventory</code> gets the <code>reserved_order_ids</code> field and the
+<code>reserve()</code> method. <code>Order</code> gets <code>quantities_by_title()</code>, and <code>Order.confirm()</code>
+fills <code>items</code> on the event it raises. The Full Source below has every change.</p>
 <p>The event handler is part of Order's cluster because Order owns
 <code>OrderConfirmed</code>. It does not change Inventory itself. It hands the change to
 Inventory as a command. <code>reserve_inventory</code> belongs in the <code>OrderEventHandler</code>
@@ -2870,7 +2879,8 @@ it describes how to add one.</p>
 <code>"sync"</code>, so the whole chain runs before <code>domain.process()</code> returns. With
 asynchronous processing, the reservation runs shortly after, in the server.</p>
 <h2 id="testing-the-domain-service">Testing the Domain Service</h2>
-<p>Test both the happy path and the out-of-stock scenario:</p>
+<p>Test both the happy path and the out-of-stock scenario in a new file,
+<code>tests/test_domain_services.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># tests/test_domain_services.py (example tests)</span>
 
@@ -2933,7 +2943,7 @@ alone: the stock is still 10 after the order is confirmed.</p>
 using a subscriber.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch13.py, 253 lines</summary>
+<summary>bookshelf.py after chapter 13</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">Aggregate</span><span class="p">,</span>
     <span class="n">Command</span><span class="p">,</span>

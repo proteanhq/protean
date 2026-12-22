@@ -1093,10 +1093,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#pre-invariants-guarding-transitions" class="md-nav__link">
+  <a href="#aggregate-methods" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Pre-Invariants: Guarding Transitions
+        Aggregate Methods
       
     </span>
   </a>
@@ -1104,10 +1104,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#aggregate-methods" class="md-nav__link">
+  <a href="#pre-invariants-guarding-transitions" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Aggregate Methods
+        Pre-Invariants: Guarding Transitions
       
     </span>
   </a>
@@ -2440,10 +2440,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#pre-invariants-guarding-transitions" class="md-nav__link">
+  <a href="#aggregate-methods" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Pre-Invariants: Guarding Transitions
+        Aggregate Methods
       
     </span>
   </a>
@@ -2451,10 +2451,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#aggregate-methods" class="md-nav__link">
+  <a href="#pre-invariants-guarding-transitions" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Aggregate Methods
+        Pre-Invariants: Guarding Transitions
       
     </span>
   </a>
@@ -2656,23 +2656,6 @@ or modified. If the items list is empty, it rejects the change:</p>
 </code></pre></div>
 <p>Notice that the invariant runs automatically. We don't call it ourselves.
 Protean guarantees that the aggregate is always in a valid state.</p>
-<h2 id="pre-invariants-guarding-transitions">Pre-Invariants: Guarding Transitions</h2>
-<p>A <strong>pre-invariant</strong> is checked <em>before</em> state changes are applied. We
-use it to prevent invalid operations:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-    <span class="nd">@invariant</span><span class="o">.</span><span class="n">pre</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">cannot_modify_shipped_order</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span><span class="o">.</span><span class="n">value</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
-                <span class="p">{</span><span class="s2">"_entity"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Cannot modify an order that has been shipped"</span><span class="p">]}</span>
-            <span class="p">)</span>
-</code></pre></div>
-<p>The pre-invariant rejects any change to an order once the order has been
-shipped:</p>
-<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="n">order</span><span class="o">.</span><span class="n">ship</span><span class="p">()</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">order</span><span class="o">.</span><span class="n">customer_name</span> <span class="o">=</span> <span class="s2">"Bob"</span>
-<span class="go">ValidationError: {'_entity': ['Cannot modify an order that has been shipped']}</span>
-</code></pre></div>
 <h2 id="aggregate-methods">Aggregate Methods</h2>
 <p>Rather than mutating aggregate fields directly, we encapsulate behavior
 in methods:</p>
@@ -2698,6 +2681,23 @@ in methods:</p>
 <p>Methods become the <strong>public API</strong> of the aggregate. External code calls
 <code>order.confirm()</code> rather than <code>order.status = "CONFIRMED"</code>. This keeps
 business logic inside the aggregate where invariants can enforce it.</p>
+<h2 id="pre-invariants-guarding-transitions">Pre-Invariants: Guarding Transitions</h2>
+<p>A <strong>pre-invariant</strong> is checked <em>before</em> state changes are applied. We
+use it to prevent invalid operations:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+    <span class="nd">@invariant</span><span class="o">.</span><span class="n">pre</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">cannot_modify_shipped_order</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span><span class="o">.</span><span class="n">value</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
+                <span class="p">{</span><span class="s2">"_entity"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Cannot modify an order that has been shipped"</span><span class="p">]}</span>
+            <span class="p">)</span>
+</code></pre></div>
+<p>The pre-invariant rejects any change to an order once the order has been
+shipped:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="n">order</span><span class="o">.</span><span class="n">ship</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">order</span><span class="o">.</span><span class="n">customer_name</span> <span class="o">=</span> <span class="s2">"Bob"</span>
+<span class="go">ValidationError: {'_entity': ['Cannot modify an order that has been shipped']}</span>
+</code></pre></div>
 <h2 id="putting-it-together">Putting It Together</h2>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
@@ -2758,7 +2758,8 @@ business logic inside the aggregate where invariants can enforce it.</p>
 
         <span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">All checks passed!"</span><span class="p">)</span>
 </code></pre></div>
-<p>Run it:</p>
+<p>Replace <code>bookshelf.py</code> with the Full Source at the end of this page, then run
+it:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>bookshelf.py
 <span class="o">===</span><span class="w"> </span>Field<span class="w"> </span><span class="nv">Validation</span><span class="w"> </span><span class="o">===</span>
 Caught:<span class="w"> </span><span class="o">{</span><span class="s1">'customer_name'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]}</span>
@@ -2804,8 +2805,10 @@ That guide shows you how to wire use cases. See the
 Projections for separate read models.</p>
 </div>
 <h2 id="full-source">Full Source</h2>
+<p>Each chapter's Full Source is a complete file. Replace <code>bookshelf.py</code> with it
+before you run the chapter.</p>
 <details class="example">
-<summary>ch04.py, 151 lines</summary>
+<summary>bookshelf.py after chapter 4</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span><span class="p">,</span> <span class="n">ValueObject</span><span class="p">,</span> <span class="n">invariant</span>

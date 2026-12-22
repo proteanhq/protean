@@ -1038,6 +1038,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#the-money-value-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Money Value Object
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-new-book-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The New Book Fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#constraining-with-choices" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1050,17 +1072,6 @@
         
       </ul>
     </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#from-float-to-money" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        From Float to Money
-      
-    </span>
-  </a>
   
 </li>
       
@@ -2469,6 +2480,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#the-money-value-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Money Value Object
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-new-book-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The New Book Fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#constraining-with-choices" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2481,17 +2514,6 @@
         
       </ul>
     </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#from-float-to-money" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        From Float to Money
-      
-    </span>
-  </a>
   
 </li>
       
@@ -2654,7 +2676,8 @@
 currency.</p>
 <h2 id="enriching-the-book-aggregate">Enriching the Book Aggregate</h2>
 <p>Our Book currently has just <code>title</code>, <code>author</code>, <code>isbn</code>, and <code>price</code>. A real
-bookstore needs more. Let's add several new fields:</p>
+bookstore needs more fields, and a price needs a currency. Start with the
+imports and a <code>Genre</code> enum:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
@@ -2674,6 +2697,23 @@ bookstore needs more. Let's add several new fields:</p>
     <span class="n">FANTASY</span> <span class="o">=</span> <span class="s2">"FANTASY"</span>
     <span class="n">MYSTERY</span> <span class="o">=</span> <span class="s2">"MYSTERY"</span>
 </code></pre></div>
+<p><code>protean</code> exports the <code>ValueObject</code> base class, and <code>protean.fields</code> exports a
+<code>ValueObject</code> field class with the same name, so the code imports the field
+class as <code>ValueObjectField</code>.</p>
+<h3 id="the-money-value-object">The Money Value Object</h3>
+<p>A <code>Float</code> stores only a number, but a price also has a currency. Let's
+create a <code>Money</code> value object to capture both. A value object is an
+immutable object defined by its attributes, with no identity of its own
+(see <a href="../../../../concepts/building-blocks/value-objects/">Value Objects</a>
+for more).</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Money</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
+    <span class="n">currency</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>
+    <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<h3 id="the-new-book-fields">The New Book Fields</h3>
+<p>Now declare <code>Book</code> with the new fields, and embed <code>Money</code> with a
+<code>ValueObjectField</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -2689,6 +2729,7 @@ bookstore needs more. Let's add several new fields:</p>
 </code></pre></div>
 <p>We have added:</p>
 <ul>
+<li><strong><code>ValueObjectField(Money)</code></strong> for <code>price</code>, in place of <code>Float()</code>.</li>
 <li><strong><code>Text</code></strong> for <code>description</code>. Long-form text, unlike <code>String</code> which has a
   <code>max_length</code> cap.</li>
 <li><strong><code>Date</code></strong> for <code>publication_date</code>, a date without time.</li>
@@ -2699,42 +2740,7 @@ bookstore needs more. Let's add several new fields:</p>
 </ul>
 <p>For the complete list of field types and options, see the
 <a href="../../../../reference/fields/">Fields reference</a>.</p>
-<h3 id="constraining-with-choices">Constraining with Choices</h3>
-<p>The <code>genre</code> field uses a Python <code>Enum</code> to restrict valid values.
-Attempting to create a book with an invalid genre raises a <code>ValidationError</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="n">Book</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Test"</span><span class="p">,</span> <span class="n">author</span><span class="o">=</span><span class="s2">"Test"</span><span class="p">,</span> <span class="n">genre</span><span class="o">=</span><span class="s2">"ROMANCE"</span><span class="p">)</span>
-<span class="go">ValidationError: {'genre': ["Value 'ROMANCE' is not a valid choice. ..."]}</span>
-</code></pre></div>
-<p>Protean checks field values when you create or change the aggregate. It
-raises an error on an invalid value, so your domain never holds an invalid
-aggregate.</p>
-<h2 id="from-float-to-money">From Float to Money</h2>
-<p>A <code>Float</code> stores only a number, but a price also has a currency. Let's
-create a <code>Money</code> value object to capture both. A value object is an
-immutable object defined by its attributes, with no identity of its own
-(see <a href="../../../../concepts/building-blocks/value-objects/">Value Objects</a>
-for more).</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">Money</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
-    <span class="n">currency</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>
-    <span class="n">amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</code></pre></div>
-<p>Now embed it in the <code>Book</code> aggregate using a <code>ValueObject</code> field:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">author</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">isbn</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
-    <span class="n">price</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Money</span><span class="p">)</span>
-    <span class="n">description</span><span class="p">:</span> <span class="n">Text</span><span class="p">()</span>
-    <span class="n">publication_date</span><span class="p">:</span> <span class="n">Date</span><span class="p">()</span>
-    <span class="n">page_count</span><span class="p">:</span> <span class="n">Integer</span><span class="p">()</span>
-    <span class="n">in_print</span><span class="p">:</span> <span class="n">Boolean</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">genre</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">choices</span><span class="o">=</span><span class="n">Genre</span><span class="p">)</span>
-    <span class="n">tags</span><span class="p">:</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">String</span><span class="p">)</span>
-</code></pre></div>
-<p>Notice that <code>price</code> is now declared with <code>ValueObject(Money)</code> instead of
-<code>Float()</code>. When we create a book, we pass a <code>Money</code> instance:</p>
+<p>When we create a book, we pass a <code>Money</code> instance:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">price_a_book</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Book</span><span class="p">:</span>
     <span class="n">book</span> <span class="o">=</span> <span class="n">Book</span><span class="p">(</span>
@@ -2749,6 +2755,15 @@ for more).</p>
 <p>The currency defaults to <code>"USD"</code> because we set <code>default="USD"</code> on the
 field. The <code>price</code> field now holds both the amount and the currency in one
 <code>Money</code> value object.</p>
+<h3 id="constraining-with-choices">Constraining with Choices</h3>
+<p>The <code>genre</code> field uses a Python <code>Enum</code> to restrict valid values.
+Attempting to create a book with an invalid genre raises a <code>ValidationError</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="n">Book</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Test"</span><span class="p">,</span> <span class="n">author</span><span class="o">=</span><span class="s2">"Test"</span><span class="p">,</span> <span class="n">genre</span><span class="o">=</span><span class="s2">"ROMANCE"</span><span class="p">)</span>
+<span class="go">ValidationError: {'genre': ["Value 'ROMANCE' is not a valid choice. ..."]}</span>
+</code></pre></div>
+<p>Protean checks field values when you create or change the aggregate. It
+raises an error on an invalid value, so your domain never holds an invalid
+aggregate.</p>
 <h2 id="value-equality">Value Equality</h2>
 <p>Two value objects with the same attributes are considered equal. Identity does
 not matter, only the values:</p>
@@ -2829,7 +2844,8 @@ not matter, only the values:</p>
         <span class="k">assert</span> <span class="n">shipping</span><span class="o">.</span><span class="n">country</span> <span class="o">==</span> <span class="s2">"US"</span>
         <span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">All checks passed!"</span><span class="p">)</span>
 </code></pre></div>
-<p>Run it:</p>
+<p>Replace <code>bookshelf.py</code> with the Full Source at the end of this page, then run
+it:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>bookshelf.py
 Book:<span class="w"> </span>The<span class="w"> </span>Great<span class="w"> </span>Gatsby
 Price:<span class="w"> </span><span class="nv">$12</span>.99<span class="w"> </span>USD
@@ -2861,8 +2877,10 @@ write no extra persistence code for a value object.</p>
 currency. In the next chapter, we will build the <code>Order</code> aggregate with child
 entities.</p>
 <h2 id="full-source">Full Source</h2>
+<p>Each chapter's Full Source is a complete file. Replace <code>bookshelf.py</code> with it
+before you run the chapter.</p>
 <details class="example">
-<summary>ch02.py, 157 lines</summary>
+<summary>bookshelf.py after chapter 2</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span>

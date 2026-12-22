@@ -95,7 +95,7 @@ Let's create an order with items and a shipping address:
             print(f"    Item ID: {item.id}")
 ```
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run it:
 
 ```
 $ python bookshelf.py
@@ -157,7 +157,9 @@ Our domain now has two aggregates: `Book` and `Order`. In the next chapter, we w
 
 ## Full Source
 
-ch03.py, 148 lines
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it before you run the chapter.
+
+bookshelf.py after chapter 3
 
 ```
 from enum import Enum

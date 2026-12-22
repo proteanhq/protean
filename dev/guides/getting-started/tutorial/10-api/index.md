@@ -18,6 +18,8 @@ Create `bookshelf/api.py`:
 
 ```
 # fragment
+from uuid import uuid4
+
 from fastapi import FastAPI
 from pydantic import BaseModel
 
@@ -65,8 +67,10 @@ class PlaceOrderRequest(BaseModel):
 
 @app.post("/books")
 def add_book(request: AddBookRequest):
-    book_id = domain.process(
+    book_id = str(uuid4())
+    domain.process(
         AddBook(
+            book_id=book_id,
             title=request.title,
             author=request.author,
             isbn=request.isbn,
@@ -74,20 +78,22 @@ def add_book(request: AddBookRequest):
             description=request.description,
         )
     )
-    return {"book_id": str(book_id)}
+    return {"book_id": book_id}
 
 
 @app.post("/orders")
 def place_order(request: PlaceOrderRequest):
-    order_id = domain.process(
+    order_id = str(uuid4())
+    domain.process(
         PlaceOrder(
+            order_id=order_id,
             customer_name=request.customer_name,
             book_title=request.book_title,
             quantity=request.quantity,
             unit_price_amount=request.unit_price_amount,
         )
     )
-    return {"order_id": str(order_id)}
+    return {"order_id": order_id}
 
 
 @app.post("/orders/{order_id}/confirm")
@@ -102,12 +108,28 @@ def ship_order(order_id: str):
     return {"status": "shipped"}
 ```
 
-The pattern is always the same:
+Each endpoint that creates an aggregate follows the same steps:
 
 1. Accept a Pydantic request model.
-1. Build a domain command from the request data.
+1. Generate the id of the new aggregate with `uuid4()`.
+1. Build a domain command from the request data and the id.
 1. Call `domain.process(command)`.
-1. Return the result.
+1. Return the id.
+
+`AddBook` declares `book_id` as its identifier field, and `PlaceOrder` declares `order_id`:
+
+```
+# fragment
+class AddBook(Command, part_of=Book):
+    book_id: Identifier(identifier=True)
+    title: String(max_length=200, required=True)
+    author: String(max_length=150, required=True)
+    isbn: String(max_length=13)
+    price_amount: Float(required=True)
+    description: Text()
+```
+
+The command handlers create the `Book` and the `Order` with the id the command carries, so the endpoint returns the id it generated. When commands run in the background (Chapter 12), `domain.process()` returns the command's position in the event store or `None`, and the endpoint still returns the id of the new aggregate.
 
 ## Read Endpoints: Querying Projections
 
@@ -192,9 +214,11 @@ In the next chapter, we will add tests for everything we have built so far, doma
 
 ## Full Source
 
-api.py, 116 lines
+bookshelf/api.py after chapter 10
 
 ```
+from uuid import uuid4
+
 from fastapi import FastAPI
 from pydantic import BaseModel
 
@@ -234,8 +258,10 @@ class PlaceOrderRequest(BaseModel):
 
 @app.post("/books")
 def add_book(request: AddBookRequest):
-    book_id = domain.process(
+    book_id = str(uuid4())
+    domain.process(
         AddBook(
+            book_id=book_id,
             title=request.title,
             author=request.author,
             isbn=request.isbn,
@@ -243,20 +269,22 @@ def add_book(request: AddBookRequest):
             description=request.description,
         )
     )
-    return {"book_id": str(book_id)}
+    return {"book_id": book_id}
 
 
 @app.post("/orders")
 def place_order(request: PlaceOrderRequest):
-    order_id = domain.process(
+    order_id = str(uuid4())
+    domain.process(
         PlaceOrder(
+            order_id=order_id,
             customer_name=request.customer_name,
             book_title=request.book_title,
             quantity=request.quantity,
             unit_price_amount=request.unit_price_amount,
         )
     )
-    return {"order_id": str(order_id)}
+    return {"order_id": order_id}
 
 
 @app.post("/orders/{order_id}/confirm")

@@ -26,7 +26,7 @@ We have built a complete online bookstore from scratch. Let's step back and see 
            │  (Book,  │
            │  Order,  │
            │Inventory,│
-           │Shipping) │
+           │Shipment) │
            └────┬─────┘
                 │ raise_() events
            ┌────▼─────┐
@@ -46,7 +46,7 @@ We have built a complete online bookstore from scratch. Let's step back and see 
 
 | Element          | Count | Examples                                                                                 |
 | ---------------- | ----- | ---------------------------------------------------------------------------------------- |
-| Aggregates       | 4     | Book, Order, Inventory, Shipping                                                         |
+| Aggregates       | 4     | Book, Order, Inventory, Shipment                                                         |
 | Entities         | 1     | OrderItem                                                                                |
 | Value Objects    | 2     | Money, Address                                                                           |
 | Commands         | 8+    | AddBook, PlaceOrder, ConfirmOrder, ShipOrder, ReserveInventory, CreateShipment, ...      |
@@ -70,20 +70,21 @@ Each step changes one aggregate.
 
 ### CLI Commands Used
 
-| Command                        | Purpose                        | Chapter |
-| ------------------------------ | ------------------------------ | ------- |
-| `protean shell`                | Interactive exploration        | 1       |
-| `protean db setup`             | Create database tables         | 8       |
-| `protean db drop`              | Drop database tables           | 8       |
-| `protean db truncate`          | Clear all data                 | 8       |
-| `protean server`               | Start async processing engine  | 12      |
-| `protean events trace`         | Trace message causation chains | 16      |
-| `protean dlq list`             | List dead-letter queue entries | 17      |
-| `protean dlq inspect`          | Inspect a failed message       | 17      |
-| `protean dlq replay`           | Replay a failed message        | 17      |
-| `protean dlq purge`            | Remove unrecoverable messages  | 17      |
-| `protean subscriptions status` | Check handler health           | 18      |
-| `protean observatory`          | Real-time monitoring dashboard | 18      |
+| Command                        | Purpose                                       | Chapter |
+| ------------------------------ | --------------------------------------------- | ------- |
+| `protean shell`                | Interactive exploration                       | 1       |
+| `protean db setup`             | Create database tables                        | 8       |
+| `protean db drop`              | Drop database tables                          | 8       |
+| `protean db truncate`          | Clear all data                                | 8       |
+| `protean server`               | Start async processing engine                 | 12      |
+| `protean events trace`         | Trace message causation chains                | 16      |
+| `protean dlq list`             | List dead-letter queue entries                | 17      |
+| `protean dlq inspect`          | Inspect a failed message                      | 17      |
+| `protean dlq replay`           | Replay a failed message                       | 17      |
+| `protean dlq replay-all`       | Replay every failed message of a subscription | 17      |
+| `protean dlq purge`            | Remove unrecoverable messages                 | 17      |
+| `protean subscriptions status` | Check handler health                          | 18      |
+| `protean observatory`          | Real-time monitoring dashboard                | 18      |
 
 ### CQRS Patterns Applied
 
@@ -101,23 +102,23 @@ Each step changes one aggregate.
 
 ## Production Configuration Reference
 
-A complete `domain.toml` for production:
+A complete `domain.toml` for production. It reads every connection string from the environment and adds priority lanes to the Chapter 12 configuration:
 
 ```
+event_processing = "async"
+command_processing = "sync"
+
 [databases.default]
 provider = "postgresql"
 database_uri = "${DATABASE_URL}"
 
 [brokers.default]
 provider = "redis"
-url = "${REDIS_URL}"
-
-event_processing = "async"
-command_processing = "async"
-enable_outbox = true
+URI = "${REDIS_URL}"
 
 [event_store]
-provider = "memory"
+provider = "message_db"
+database_uri = "${MESSAGE_DB_URL}"
 
 [server]
 default_subscription_type = "stream"
@@ -139,19 +140,25 @@ enable_dlq = true
 # 1. Start infrastructure
 docker run -d --name bookshelf-db -e POSTGRES_DB=bookshelf -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:15
 docker run -d --name bookshelf-redis -p 6379:6379 redis:7-alpine
+docker run -d --name bookshelf-message-db -p 127.0.0.1:5433:5432 \
+  -e POSTGRES_HOST_AUTH_METHOD=trust ethangarofolo/message-db:1.3.1
 
-# 2. Set up the database
-export PROTEAN_DOMAIN=bookshelf
-protean db setup
+# 2. Point the domain at the services
+export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/bookshelf
+export REDIS_URL=redis://localhost:6379/0
+export MESSAGE_DB_URL=postgresql://message_store@localhost:5433/message_store
 
-# 3. Start the async processing server
-protean server &
+# 3. Set up the database
+protean db setup --domain bookshelf
 
-# 4. Start the API
-uvicorn bookshelf.api:app --host 0.0.0.0 --port 8000 &
+# 4. Start the async processing server
+protean server --domain bookshelf &
 
-# 5. Start the observatory (optional)
-protean observatory --port 9000 &
+# 5. Start the API
+uvicorn bookshelf.api:app --port 8000 &
+
+# 6. Start the observatory (optional)
+protean observatory --domain bookshelf --port 9000 &
 ```
 
 ## Where to Go from Here

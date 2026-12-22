@@ -4,7 +4,7 @@ We enrich our `Book` aggregate with more field types and replace the plain `Floa
 
 ## Enriching the Book Aggregate
 
-Our Book currently has just `title`, `author`, `isbn`, and `price`. A real bookstore needs more. Let's add several new fields:
+Our Book currently has just `title`, `author`, `isbn`, and `price`. A real bookstore needs more fields, and a price needs a currency. Start with the imports and a `Genre` enum:
 
 ```
 # fragment
@@ -29,6 +29,23 @@ class Genre(Enum):
     MYSTERY = "MYSTERY"
 ```
 
+`protean` exports the `ValueObject` base class, and `protean.fields` exports a `ValueObject` field class with the same name, so the code imports the field class as `ValueObjectField`.
+
+### The Money Value Object
+
+A `Float` stores only a number, but a price also has a currency. Let's create a `Money` value object to capture both. A value object is an immutable object defined by its attributes, with no identity of its own (see [Value Objects](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md) for more).
+
+```
+# fragment
+class Money(ValueObject):
+    currency: String(max_length=3, default="USD")
+    amount: Float(required=True)
+```
+
+### The New Book Fields
+
+Now declare `Book` with the new fields, and embed `Money` with a `ValueObjectField`:
+
 ```
 # fragment
 class Book(Aggregate):
@@ -46,6 +63,7 @@ class Book(Aggregate):
 
 We have added:
 
+- **`ValueObjectField(Money)`** for `price`, in place of `Float()`.
 - **`Text`** for `description`. Long-form text, unlike `String` which has a `max_length` cap.
 - **`Date`** for `publication_date`, a date without time.
 - **`Integer`** for `page_count`, whole numbers.
@@ -55,46 +73,7 @@ We have added:
 
 For the complete list of field types and options, see the [Fields reference](https://docs.proteanhq.com/dev/reference/fields/index.md).
 
-### Constraining with Choices
-
-The `genre` field uses a Python `Enum` to restrict valid values. Attempting to create a book with an invalid genre raises a `ValidationError`:
-
-```
->>> Book(title="Test", author="Test", genre="ROMANCE")
-ValidationError: {'genre': ["Value 'ROMANCE' is not a valid choice. ..."]}
-```
-
-Protean checks field values when you create or change the aggregate. It raises an error on an invalid value, so your domain never holds an invalid aggregate.
-
-## From Float to Money
-
-A `Float` stores only a number, but a price also has a currency. Let's create a `Money` value object to capture both. A value object is an immutable object defined by its attributes, with no identity of its own (see [Value Objects](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md) for more).
-
-```
-# fragment
-class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
-```
-
-Now embed it in the `Book` aggregate using a `ValueObject` field:
-
-```
-# fragment
-class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price = ValueObjectField(Money)
-    description: Text()
-    publication_date: Date()
-    page_count: Integer()
-    in_print: Boolean(default=True)
-    genre: String(max_length=20, choices=Genre)
-    tags: List(content_type=String)
-```
-
-Notice that `price` is now declared with `ValueObject(Money)` instead of `Float()`. When we create a book, we pass a `Money` instance:
+When we create a book, we pass a `Money` instance:
 
 ```
 # fragment
@@ -110,6 +89,17 @@ def price_a_book() -> Book:
 ```
 
 The currency defaults to `"USD"` because we set `default="USD"` on the field. The `price` field now holds both the amount and the currency in one `Money` value object.
+
+### Constraining with Choices
+
+The `genre` field uses a Python `Enum` to restrict valid values. Attempting to create a book with an invalid genre raises a `ValidationError`:
+
+```
+>>> Book(title="Test", author="Test", genre="ROMANCE")
+ValidationError: {'genre': ["Value 'ROMANCE' is not a valid choice. ..."]}
+```
+
+Protean checks field values when you create or change the aggregate. It raises an error on an invalid value, so your domain never holds an invalid aggregate.
 
 ## Value Equality
 
@@ -202,7 +192,7 @@ if __name__ == "__main__":
         print("\nAll checks passed!")
 ```
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run it:
 
 ```
 $ python bookshelf.py
@@ -235,7 +225,9 @@ Our Book aggregate now has more field types and a price that carries its currenc
 
 ## Full Source
 
-ch02.py, 157 lines
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it before you run the chapter.
+
+bookshelf.py after chapter 2
 
 ```
 from enum import Enum

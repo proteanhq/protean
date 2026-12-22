@@ -2661,7 +2661,7 @@ state</em> of the aggregate after each change:</p>
 <p>Every time a Book is persisted, Protean automatically generates a fact
 event with the full state.</p>
 <h2 id="enabling-fact-events">Enabling Fact Events</h2>
-<p>Add <code>fact_events=True</code> to the Book aggregate:</p>
+<p>Add <code>fact_events=True</code> to the <code>Book</code> class in <code>bookshelf/models.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">fact_events</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
     <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -2695,7 +2695,7 @@ event with the full state.</p>
 whenever a Book is persisted.</p>
 <h2 id="building-a-report-projection">Building a Report Projection</h2>
 <p>The marketing dashboard needs a <code>BookReport</code> projection populated from
-fact events:</p>
+fact events. Add it to <code>bookshelf/projections.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">BookReport</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Marketing dashboard projection: populated from fact events.</span>
 
@@ -2710,18 +2710,21 @@ fact events:</p>
     <span class="n">isbn</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="consuming-fact-events">Consuming Fact Events</h2>
-<p>Fact events flow through a separate stream, <code>&lt;domain&gt;::book-fact</code> instead of <code>&lt;domain&gt;::book</code>. An event
-handler subscribed to the aggregate will receive both delta and fact events.
-When running the async server (<code>protean server</code>), the handler is invoked automatically:</p>
+<p>Protean writes each fact event to its own event store stream,
+<code>bookshelf::book-fact-&lt;id&gt;</code>, beside the book's delta events in
+<code>bookshelf::book-&lt;id&gt;</code>. The server delivers both kinds on the <code>bookshelf::book</code>
+stream category, so an event handler that is part of <code>Book</code> receives delta
+events and fact events. The handler below skips the delta events. Add it to
+<code>bookshelf/handlers.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">BookReportHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Consumes fact events to maintain the BookReport projection.</span>
 
 <span class="sd">    Each fact event contains the complete current state, so we simply</span>
 <span class="sd">    overwrite the projection entry: no need to apply deltas.</span>
 
-<span class="sd">    When running with async event processing (``protean server``), this</span>
-<span class="sd">    handler is automatically subscribed to the ``&lt;domain&gt;::book-fact``</span>
-<span class="sd">    stream and invoked for every fact event.</span>
+<span class="sd">    With async event processing, ``protean server`` delivers delta events</span>
+<span class="sd">    and fact events to this handler on the ``&lt;domain&gt;::book`` stream</span>
+<span class="sd">    category.</span>
 <span class="sd">    """</span>
 
     <span class="nd">@handle</span><span class="p">(</span><span class="s2">"$any"</span><span class="p">)</span>
@@ -2752,6 +2755,7 @@ When running the async server (<code>protean server</code>), the handler is invo
 <p>The handler receives the complete state and can overwrite the projection. It
 does not need to track deltas.</p>
 <h2 id="verifying">Verifying</h2>
+<p>The Full Source runs this check when you run it as a script:</p>
 <div class="highlight"><pre><span></span><code><span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
     <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
         <span class="n">book_repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Book</span><span class="p">)</span>
@@ -2802,14 +2806,15 @@ feeds a marketing dashboard. In the next chapter, we will enter
 production operations, starting with message tracing.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch15.py, 159 lines</summary>
+<summary>bookshelf.py after chapter 15</summary>
 <div class="highlight"><pre><span></span><code><span class="sd">"""Chapter 15: Fact Events and the Reporting Pipeline</span>
 
 <span class="sd">Demonstrates how fact events provide a snapshot of aggregate state after every</span>
 <span class="sd">change.  Fact events are auto-generated when an aggregate is configured with</span>
-<span class="sd">``fact_events=True``.  They flow through a separate ``&lt;aggregate&gt;-fact``</span>
-<span class="sd">stream, making them ideal for building projections that only need the latest</span>
-<span class="sd">state rather than reconstructing it from individual domain events.</span>
+<span class="sd">``fact_events=True``.  The event store keeps them in a separate</span>
+<span class="sd">``&lt;aggregate&gt;-fact-&lt;id&gt;`` stream, making them ideal for building projections</span>
+<span class="sd">that only need the latest state rather than reconstructing it from individual</span>
+<span class="sd">domain events.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">EventHandler</span><span class="p">,</span> <span class="n">Projection</span><span class="p">,</span> <span class="n">handle</span>
@@ -2881,9 +2886,9 @@ production operations, starting with message tracing.</p>
 <span class="sd">    Each fact event contains the complete current state, so we simply</span>
 <span class="sd">    overwrite the projection entry: no need to apply deltas.</span>
 
-<span class="sd">    When running with async event processing (``protean server``), this</span>
-<span class="sd">    handler is automatically subscribed to the ``&lt;domain&gt;::book-fact``</span>
-<span class="sd">    stream and invoked for every fact event.</span>
+<span class="sd">    With async event processing, ``protean server`` delivers delta events</span>
+<span class="sd">    and fact events to this handler on the ``&lt;domain&gt;::book`` stream</span>
+<span class="sd">    category.</span>
 <span class="sd">    """</span>
 
     <span class="nd">@handle</span><span class="p">(</span><span class="s2">"$any"</span><span class="p">)</span>

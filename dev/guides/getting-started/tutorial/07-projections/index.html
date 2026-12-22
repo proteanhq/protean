@@ -1135,6 +1135,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#recording-price-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recording Price Changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#defining-a-projection" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2524,6 +2535,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#recording-price-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recording Price Changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#defining-a-projection" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2690,6 +2712,35 @@ write needs diverge.</p>
 <p>Our aggregates enforce business rules, but for listing books in a catalog we
 want flat, fast data with no nested value objects and no business logic.
 Projections give us that.</p>
+<h2 id="recording-price-changes">Recording Price Changes</h2>
+<p>The projection needs an event for each change to a book. The chapter's
+<code>BookAdded</code> event carries the catalog fields, and a new <code>BookPriceUpdated</code>
+event records a price change:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">BookAdded</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">author</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">price</span><span class="p">:</span> <span class="n">Float</span><span class="p">()</span>
+    <span class="n">isbn</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">BookPriceUpdated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">new_price</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p>Add an <code>update_price</code> method to <code>Book</code> that changes the price and raises the
+event:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">update_price</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">new_price</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">new_price</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
+            <span class="n">BookPriceUpdated</span><span class="p">(</span>
+                <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">new_price</span><span class="o">=</span><span class="n">new_price</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+</code></pre></div>
 <h2 id="defining-a-projection">Defining a Projection</h2>
 <p>A projection is a flat data structure optimized for queries:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -2798,7 +2849,8 @@ read-only methods: <code>get()</code> for a single record, <code>query</code> fo
 criteria-based lookup, <code>count()</code>, and <code>exists()</code>. All mutation
 operations are blocked. This enforces the CQRS principle: projections are
 read-only.</p>
-<p>Run it:</p>
+<p>Replace <code>bookshelf.py</code> with the Full Source at the end of this page, then run
+it:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>bookshelf.py
 <span class="o">===</span><span class="w"> </span>Adding<span class="w"> </span><span class="nv">Books</span><span class="w"> </span><span class="o">===</span>
 
@@ -2829,8 +2881,10 @@ latest state of the Book aggregate.</p>
 <p>In the next chapter, we will switch from in-memory storage to a real
 PostgreSQL database.</p>
 <h2 id="full-source">Full Source</h2>
+<p>Each chapter's Full Source is a complete file. Replace <code>bookshelf.py</code> with it
+before you run the chapter.</p>
 <details class="example">
-<summary>ch07.py, 164 lines</summary>
+<summary>bookshelf.py after chapter 7</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">Projection</span><span class="p">,</span> <span class="n">Projector</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.core.projector</span><span class="w"> </span><span class="kn">import</span> <span class="n">on</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">String</span><span class="p">,</span> <span class="n">Text</span>
@@ -2876,6 +2930,7 @@ PostgreSQL database.</p>
                 <span class="n">new_price</span><span class="o">=</span><span class="n">new_price</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
+
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">BookAdded</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>

@@ -2685,7 +2685,10 @@ compensation logic.</p>
 </tbody>
 </table>
 <h2 id="the-shipping-aggregate">The Shipping Aggregate</h2>
-<p>First, we need a Shipping aggregate to represent shipments:</p>
+<p>First, we need a <code>Shipment</code> aggregate to represent shipments. Add it to
+<code>bookshelf/models.py</code>, its <code>ShipmentCreated</code> and <code>ShipmentFailed</code> events to
+<code>bookshelf/events.py</code>, and the <code>CreateShipment</code> command to
+<code>bookshelf/commands.py</code>. The Full Source below has the events and commands:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Shipment</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -2725,7 +2728,8 @@ the second command, so the stock is still reserved once.
 manager a title is reserved. Inventory's command handler also skips an order in
 <code>released_order_ids</code>, so a reservation that arrives after compensation has
 released the order takes no stock.</p>
-<p>The <code>OrderFulfillmentPM</code> coordinates the fulfillment workflow:</p>
+<p>The <code>OrderFulfillmentPM</code> coordinates the fulfillment workflow. Create a new
+module, <code>bookshelf/process_managers.py</code>, for it:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderFulfillmentPM</span><span class="p">(</span>
     <span class="n">ProcessManager</span><span class="p">,</span>
@@ -2854,6 +2858,7 @@ returns nothing, and the reservation that follows is skipped.</p>
 command: reserving and releasing stock, creating the shipment, and completing
 or cancelling the order.</p>
 <h2 id="testing-the-process-manager">Testing the Process Manager</h2>
+<p>Add the test to a new file, <code>tests/test_process_managers.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># tests/test_process_managers.py (example)</span>
 
@@ -2916,7 +2921,7 @@ then checks the final state of the order and the stock.</p>
 building a rich storefront.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch20.py, 352 lines</summary>
+<summary>bookshelf.py after chapter 20</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">Aggregate</span><span class="p">,</span>
     <span class="n">Command</span><span class="p">,</span>

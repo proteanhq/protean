@@ -2693,6 +2693,8 @@ All business logic stays in the domain layer.</p>
 </code></pre></div>
 <p>Create <code>bookshelf/api.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">uuid4</span>
+
 <span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastAPI</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span>
 
@@ -2739,8 +2741,10 @@ dispatches it:</p>
 
 <span class="nd">@app</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/books"</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">add_book</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">AddBookRequest</span><span class="p">):</span>
-    <span class="n">book_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+    <span class="n">book_id</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">uuid4</span><span class="p">())</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
         <span class="n">AddBook</span><span class="p">(</span>
+            <span class="n">book_id</span><span class="o">=</span><span class="n">book_id</span><span class="p">,</span>
             <span class="n">title</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
             <span class="n">author</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">author</span><span class="p">,</span>
             <span class="n">isbn</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">isbn</span><span class="p">,</span>
@@ -2748,20 +2752,22 @@ dispatches it:</p>
             <span class="n">description</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">description</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="p">)</span>
-    <span class="k">return</span> <span class="p">{</span><span class="s2">"book_id"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">book_id</span><span class="p">)}</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"book_id"</span><span class="p">:</span> <span class="n">book_id</span><span class="p">}</span>
 
 
 <span class="nd">@app</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/orders"</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">PlaceOrderRequest</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+    <span class="n">order_id</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">uuid4</span><span class="p">())</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
         <span class="n">PlaceOrder</span><span class="p">(</span>
+            <span class="n">order_id</span><span class="o">=</span><span class="n">order_id</span><span class="p">,</span>
             <span class="n">customer_name</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">customer_name</span><span class="p">,</span>
             <span class="n">book_title</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">book_title</span><span class="p">,</span>
             <span class="n">quantity</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">quantity</span><span class="p">,</span>
             <span class="n">unit_price_amount</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">unit_price_amount</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="p">)</span>
-    <span class="k">return</span> <span class="p">{</span><span class="s2">"order_id"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">order_id</span><span class="p">)}</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"order_id"</span><span class="p">:</span> <span class="n">order_id</span><span class="p">}</span>
 
 
 <span class="nd">@app</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/orders/</span><span class="si">{order_id}</span><span class="s2">/confirm"</span><span class="p">)</span>
@@ -2775,13 +2781,30 @@ dispatches it:</p>
     <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">ShipOrder</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="n">order_id</span><span class="p">))</span>
     <span class="k">return</span> <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"shipped"</span><span class="p">}</span>
 </code></pre></div>
-<p>The pattern is always the same:</p>
+<p>Each endpoint that creates an aggregate follows the same steps:</p>
 <ol>
 <li>Accept a Pydantic request model.</li>
-<li>Build a domain command from the request data.</li>
+<li>Generate the id of the new aggregate with <code>uuid4()</code>.</li>
+<li>Build a domain command from the request data and the id.</li>
 <li>Call <code>domain.process(command)</code>.</li>
-<li>Return the result.</li>
+<li>Return the id.</li>
 </ol>
+<p><code>AddBook</code> declares <code>book_id</code> as its identifier field, and <code>PlaceOrder</code>
+declares <code>order_id</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AddBook</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">author</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">isbn</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">)</span>
+    <span class="n">price_amount</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">description</span><span class="p">:</span> <span class="n">Text</span><span class="p">()</span>
+</code></pre></div>
+<p>The command handlers create the <code>Book</code> and the <code>Order</code> with the id the command
+carries, so the endpoint returns the id it generated. When commands run in the
+background (Chapter 12), <code>domain.process()</code> returns the command's position in
+the event store or <code>None</code>, and the endpoint still returns the id of the new
+aggregate.</p>
 <h2 id="read-endpoints-querying-projections">Read Endpoints: Querying Projections</h2>
 <p>Read endpoints query projections using <code>domain.view_for()</code>, which returns a
 <code>ReadView</code>. The read-side entry point for projections:</p>
@@ -2858,8 +2881,10 @@ documentation that FastAPI generates automatically.</p>
 far, domain logic, command flows, and API endpoints.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>api.py, 116 lines</summary>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastAPI</span>
+<summary>bookshelf/api.py after chapter 10</summary>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">uuid4</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastAPI</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
@@ -2898,8 +2923,10 @@ far, domain logic, command flows, and API endpoints.</p>
 
 <span class="nd">@app</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/books"</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">add_book</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">AddBookRequest</span><span class="p">):</span>
-    <span class="n">book_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+    <span class="n">book_id</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">uuid4</span><span class="p">())</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
         <span class="n">AddBook</span><span class="p">(</span>
+            <span class="n">book_id</span><span class="o">=</span><span class="n">book_id</span><span class="p">,</span>
             <span class="n">title</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
             <span class="n">author</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">author</span><span class="p">,</span>
             <span class="n">isbn</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">isbn</span><span class="p">,</span>
@@ -2907,20 +2934,22 @@ far, domain logic, command flows, and API endpoints.</p>
             <span class="n">description</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">description</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="p">)</span>
-    <span class="k">return</span> <span class="p">{</span><span class="s2">"book_id"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">book_id</span><span class="p">)}</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"book_id"</span><span class="p">:</span> <span class="n">book_id</span><span class="p">}</span>
 
 
 <span class="nd">@app</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/orders"</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">PlaceOrderRequest</span><span class="p">):</span>
-    <span class="n">order_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+    <span class="n">order_id</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">uuid4</span><span class="p">())</span>
+    <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
         <span class="n">PlaceOrder</span><span class="p">(</span>
+            <span class="n">order_id</span><span class="o">=</span><span class="n">order_id</span><span class="p">,</span>
             <span class="n">customer_name</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">customer_name</span><span class="p">,</span>
             <span class="n">book_title</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">book_title</span><span class="p">,</span>
             <span class="n">quantity</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">quantity</span><span class="p">,</span>
             <span class="n">unit_price_amount</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">unit_price_amount</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="p">)</span>
-    <span class="k">return</span> <span class="p">{</span><span class="s2">"order_id"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">order_id</span><span class="p">)}</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"order_id"</span><span class="p">:</span> <span class="n">order_id</span><span class="p">}</span>
 
 
 <span class="nd">@app</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/orders/</span><span class="si">{order_id}</span><span class="s2">/confirm"</span><span class="p">)</span>

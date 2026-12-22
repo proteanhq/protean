@@ -271,7 +271,7 @@ if __name__ == "__main__":
         print("\nAll checks passed!")
 ```
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run it:
 
 ```
 $ python bookshelf.py
@@ -303,7 +303,9 @@ In the next chapter, we will build a read-optimized projection for browsing the 
 
 ## Full Source
 
-ch06.py, 301 lines
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it before you run the chapter.
+
+bookshelf.py after chapter 6
 
 ```
 from enum import Enum

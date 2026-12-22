@@ -1198,10 +1198,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#sending-commands-asynchronously" class="md-nav__link">
+  <a href="#queuing-a-command" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Sending Commands Asynchronously
+        Queuing a Command
       
     </span>
   </a>
@@ -2528,10 +2528,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#sending-commands-asynchronously" class="md-nav__link">
+  <a href="#queuing-a-command" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Sending Commands Asynchronously
+        Queuing a Command
       
     </span>
   </a>
@@ -2662,29 +2662,31 @@
 <p>Processing everything synchronously was fine for development. But a
 customer placing an order should not wait while the system updates the
 catalog projection, stocks inventory, and sends notifications. Now we configure
-Redis as the message broker, enable the outbox pattern for reliable delivery,
-and start the Protean server for asynchronous event and command processing.</p>
+Redis as the message broker, Message DB as the event store and the outbox
+pattern for reliable delivery. Then we start the Protean server, which runs the
+event handlers and projectors in their own process.</p>
 <h2 id="the-outbox-pattern">The Outbox Pattern</h2>
 <p>When an aggregate raises events, they need to reach event handlers and
 projectors reliably. Protean uses the <strong>outbox pattern</strong>:</p>
 <ol>
-<li>When the Unit of Work commits, events are written to both the
-   <strong>event store</strong> and an <strong>outbox table</strong> atomically.</li>
-<li>The <strong>outbox processor</strong> reads from the outbox table and publishes
-   events to Redis Streams.</li>
+<li>When the Unit of Work commits, it writes each event to the <strong>outbox
+   table</strong> in the same database transaction as the aggregate.</li>
+<li>The <strong>outbox processor</strong> in the server reads from the outbox table and
+   publishes the events to Redis Streams.</li>
 <li><strong>StreamSubscriptions</strong> consume from Redis Streams and dispatch to
    handlers.</li>
 </ol>
 <p>This guarantees <strong>at-least-once delivery</strong>. Events are never lost, even if
 Redis is temporarily unavailable.</p>
 <h2 id="installing-the-adapters">Installing the Adapters</h2>
-<p>This chapter uses PostgreSQL for storage and Redis as the message broker.
-Install both extras:</p>
-<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"protean[shell,postgresql,redis,server]"</span>
+<p>This chapter uses PostgreSQL for storage, Redis as the message broker and
+Message DB as the event store. Install the extras:</p>
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"protean[shell,postgresql,redis,server,message-db]"</span>
 </code></pre></div>
 <h2 id="configuration">Configuration</h2>
-<p>Update <code>domain.toml</code> to add a broker and switch to async processing:</p>
-<div class="highlight"><pre><span></span><code><span class="n">debug</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<p>Replace <code>domain.toml</code> in the project root with this file:</p>
+<div class="highlight"><pre><span></span><code><span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"async"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 
 <span class="k">[databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
@@ -2692,14 +2694,11 @@ Install both extras:</p>
 
 <span class="k">[brokers.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
-<span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${REDIS_URL|redis://localhost:6379/0}"</span>
-
-<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"async"</span>
-<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"async"</span>
-<span class="n">enable_outbox</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${REDIS_URL|redis://localhost:6379/0}"</span>
 
 <span class="k">[event_store]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"message_db"</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${MESSAGE_DB_URL|postgresql://message_store@localhost:5433/message_store}"</span>
 
 <span class="k">[server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
@@ -2710,36 +2709,73 @@ Install both extras:</p>
 <span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
 <span class="n">retry_delay_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
 <span class="n">enable_dlq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+
+<span class="k">[test]</span>
+<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+
+<span class="k">[test.databases.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
+
+<span class="k">[test.event_store]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
+
+<span class="k">[test.brokers.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"inline"</span>
 </code></pre></div>
+<p><code>event_processing</code> and <code>command_processing</code> sit above the first table header.
+TOML puts every key after a header into that table, so the domain reads these
+two only at the top of the file.</p>
 <p>Key settings:</p>
 <ul>
-<li><strong><code>brokers.default.provider = "redis"</code></strong>: Use Redis as the message
-  broker.</li>
 <li><strong><code>event_processing = "async"</code></strong>: Events flow through the broker
   instead of being processed inline.</li>
-<li><strong><code>enable_outbox = true</code></strong>: Reliable delivery via the outbox pattern.</li>
+<li><strong><code>command_processing = "sync"</code></strong>: The process that calls
+  <code>domain.process()</code> runs the command handler. See
+  <a href="#queuing-a-command">Queuing a Command</a>.</li>
+<li><strong><code>brokers.default.provider = "redis"</code></strong>: Use Redis as the message
+  broker. The Redis broker reads its connection string from <code>URI</code>.</li>
+<li><strong><code>event_store.provider = "message_db"</code></strong>: The server and the CLI run in
+  their own processes, and they read the same events from Message DB. An
+  in-memory event store holds events in one process only.</li>
 <li><strong><code>default_subscription_type = "stream"</code></strong>: Use <code>StreamSubscription</code>
-  (Redis Streams with consumer groups) for all handlers.</li>
+  (Redis Streams with consumer groups) for all handlers. This setting also
+  turns on the outbox.</li>
+<li><strong><code>max_retries = 3</code></strong>: The server runs a failing handler three times in
+  all, <code>retry_delay_seconds</code> apart, before it gives up on the message.</li>
 <li><strong><code>enable_dlq = true</code></strong>: Failed messages go to a dead-letter queue
   instead of being lost.</li>
+<li><strong><code>[test]</code></strong>: Protean's pytest plugin sets <code>PROTEAN_ENV=test</code> unless the
+  variable is already set, so the domain applies this section when the tests
+  run. The tests then process
+  everything synchronously with in-memory adapters and need no running
+  services.</li>
 </ul>
 <h2 id="starting-docker-services">Starting Docker Services</h2>
-<p>You need Redis running alongside PostgreSQL:</p>
+<p>You need Redis and Message DB running alongside PostgreSQL:</p>
 <div class="highlight"><pre><span></span><code>docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--name<span class="w"> </span>bookshelf-redis<span class="w"> </span>-p<span class="w"> </span><span class="m">6379</span>:6379<span class="w"> </span>redis:7-alpine
+docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--name<span class="w"> </span>bookshelf-message-db<span class="w"> </span>-p<span class="w"> </span><span class="m">127</span>.0.0.1:5433:5432<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-e<span class="w"> </span><span class="nv">POSTGRES_HOST_AUTH_METHOD</span><span class="o">=</span>trust<span class="w"> </span>ethangarofolo/message-db:1.3.1
+</code></pre></div>
+<p>The outbox needs a table in the database. Run the setup command again to
+create it:</p>
+<div class="highlight"><pre><span></span><code>protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> </span>--domain<span class="w"> </span>bookshelf
 </code></pre></div>
 <h2 id="starting-the-server">Starting the Server</h2>
 <p>The Protean server is a long-running process that polls Redis Streams
-and dispatches messages to handlers:</p>
+and dispatches messages to handlers. At start it logs one line for each
+subscription, one for the outbox processor and one when the engine is running:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="w"> </span>bookshelf
-Starting<span class="w"> </span>Protean<span class="w"> </span>Engine...
-Registered<span class="w"> </span>subscriptions:
-<span class="w">  </span>BookCommandHandler<span class="w"> </span>-&gt;<span class="w"> </span>bookshelf::book:command<span class="w"> </span><span class="o">(</span>StreamSubscription<span class="o">)</span>
-<span class="w">  </span>OrderCommandHandler<span class="w"> </span>-&gt;<span class="w"> </span>bookshelf::order:command<span class="w"> </span><span class="o">(</span>StreamSubscription<span class="o">)</span>
-<span class="w">  </span>BookEventHandler<span class="w"> </span>-&gt;<span class="w"> </span>bookshelf::book<span class="w"> </span><span class="o">(</span>StreamSubscription<span class="o">)</span>
-<span class="w">  </span>OrderEventHandler<span class="w"> </span>-&gt;<span class="w"> </span>bookshelf::order<span class="w"> </span><span class="o">(</span>StreamSubscription<span class="o">)</span>
-<span class="w">  </span>BookCatalogProjector<span class="w"> </span>-&gt;<span class="w"> </span>bookshelf::book<span class="w"> </span><span class="o">(</span>StreamSubscription<span class="o">)</span>
-Engine<span class="w"> </span>running.<span class="w"> </span>Press<span class="w"> </span>Ctrl+C<span class="w"> </span>to<span class="w"> </span>stop.
+<span class="m">2026</span>-12-22T03:37:13.233088Z<span class="w"> </span><span class="o">[</span>info<span class="w">     </span><span class="o">]</span><span class="w"> </span>engine.subscription_started<span class="w">    </span><span class="o">[</span>protean.server.engine<span class="o">]</span><span class="w"> </span><span class="nv">causation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">correlation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">subscription</span><span class="o">=</span>bookshelf.handlers.BookEventHandler
+<span class="m">2026</span>-12-22T03:37:13.233182Z<span class="w"> </span><span class="o">[</span>info<span class="w">     </span><span class="o">]</span><span class="w"> </span>engine.subscription_started<span class="w">    </span><span class="o">[</span>protean.server.engine<span class="o">]</span><span class="w"> </span><span class="nv">causation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">correlation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">subscription</span><span class="o">=</span>bookshelf.handlers.OrderEventHandler
+<span class="m">2026</span>-12-22T03:37:13.233232Z<span class="w"> </span><span class="o">[</span>info<span class="w">     </span><span class="o">]</span><span class="w"> </span>engine.subscription_started<span class="w">    </span><span class="o">[</span>protean.server.engine<span class="o">]</span><span class="w"> </span><span class="nv">causation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">correlation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">subscription</span><span class="o">=</span>commands:bookshelf::book:command
+<span class="m">2026</span>-12-22T03:37:13.233272Z<span class="w"> </span><span class="o">[</span>info<span class="w">     </span><span class="o">]</span><span class="w"> </span>engine.subscription_started<span class="w">    </span><span class="o">[</span>protean.server.engine<span class="o">]</span><span class="w"> </span><span class="nv">causation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">correlation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">subscription</span><span class="o">=</span>commands:bookshelf::order:command
+<span class="m">2026</span>-12-22T03:37:13.233308Z<span class="w"> </span><span class="o">[</span>info<span class="w">     </span><span class="o">]</span><span class="w"> </span>engine.subscription_started<span class="w">    </span><span class="o">[</span>protean.server.engine<span class="o">]</span><span class="w"> </span><span class="nv">causation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">correlation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">subscription</span><span class="o">=</span>bookshelf.projections.BookCatalogProjector-bookshelf::book
+<span class="m">2026</span>-12-22T03:37:13.233346Z<span class="w"> </span><span class="o">[</span>info<span class="w">     </span><span class="o">]</span><span class="w"> </span>engine.outbox_processor_started<span class="w"> </span><span class="o">[</span>protean.server.engine<span class="o">]</span><span class="w"> </span><span class="nv">causation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">correlation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">processor</span><span class="o">=</span>outbox-processor-default-to-default
+<span class="m">2026</span>-12-22T03:37:13.233382Z<span class="w"> </span><span class="o">[</span>info<span class="w">     </span><span class="o">]</span><span class="w"> </span>engine.started<span class="w">                 </span><span class="o">[</span>protean.server.engine<span class="o">]</span><span class="w"> </span><span class="nv">broker_subscription_count</span><span class="o">=</span><span class="m">0</span><span class="w"> </span><span class="nv">causation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">correlation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">outbox_enabled</span><span class="o">=</span>True<span class="w"> </span><span class="nv">subscription_count</span><span class="o">=</span><span class="m">5</span>
 </code></pre></div>
+<p>Each subscription then logs a <code>subscription.started</code> line, and the health
+check server logs the address it listens on.</p>
 <p>Each handler gets its own <strong>consumer group</strong> in Redis. This means:</p>
 <ul>
 <li>Each handler maintains its own read position.</li>
@@ -2755,42 +2791,49 @@ Engine<span class="w"> </span>running.<span class="w"> </span>Press<span class="
               └─────┬────┘
                     │ domain.process(command)
               ┌─────▼────┐
+              │ Command  │
+              │ Handler  │
+              └─────┬────┘
+                    │ (same transaction as the aggregate)
+              ┌─────▼────┐
               │  Outbox  │
               └─────┬────┘
                     │ (outbox processor publishes)
               ┌─────▼────┐
               │  Redis   │
               │ Streams  │
-              └──┬──┬──┬─┘
-                 │  │  │ (consumer groups)
-         ┌───────┘  │  └───────┐
-   ┌─────▼─────┐ ┌──▼──────┐ ┌▼──────────┐
-   │ Command   │ │ Event   │ │ Projector │
-   │ Handler   │ │ Handler │ │           │
-   └───────────┘ └─────────┘ └───────────┘
+              └───┬───┬──┘
+                  │   │ (consumer groups)
+         ┌────────┘   └────────┐
+   ┌─────▼─────┐         ┌─────▼─────┐
+   │  Event    │         │ Projector │
+   │  Handler  │         │           │
+   └───────────┘         └───────────┘
 </code></pre></div>
-<p>The API returns as soon as the command is stored. The server processes it
-later.</p>
-<h2 id="sending-commands-asynchronously">Sending Commands Asynchronously</h2>
-<p>With async processing enabled, <code>domain.process()</code> does not run the handler.
-It stores the command in the event store, in the aggregate's command stream,
-and returns:</p>
+<p>The API returns once the command handler commits. The server runs the event
+handlers and the projector later.</p>
+<h2 id="queuing-a-command">Queuing a Command</h2>
+<p>With <code>command_processing = "async"</code>, <code>domain.process()</code> stores the command and
+returns without running the handler:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">queue_book</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="c1"># This returns immediately: the command is queued</span>
+    <span class="c1"># With command_processing = "async", this stores the command and returns</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">AddBook</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Gatsby"</span><span class="p">,</span> <span class="n">author</span><span class="o">=</span><span class="s2">"Fitzgerald"</span><span class="p">,</span> <span class="n">price_amount</span><span class="o">=</span><span class="mf">12.99</span><span class="p">))</span>
 </code></pre></div>
-<p>The server reads the stored command and dispatches it to the command
-handler.</p>
+<p>Protean stores a queued command in the event store, in the aggregate's command
+stream. With <code>default_subscription_type = "stream"</code>, the server reads commands
+from Redis Streams, and nothing publishes a queued command there. The server
+therefore never runs a command queued with this configuration, so this
+tutorial keeps <code>command_processing = "sync"</code>.</p>
 <h2 id="verifying-async-processing">Verifying Async Processing</h2>
 <p>Start the server in one terminal and the API in another:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Terminal 1 — start the server</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># Terminal 1: start the server</span>
 $<span class="w"> </span>protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="w"> </span>bookshelf
 
-<span class="c1"># Terminal 2 — start the API</span>
+<span class="c1"># Terminal 2: start the API</span>
 $<span class="w"> </span>uvicorn<span class="w"> </span>bookshelf.api:app<span class="w"> </span>--reload
 
-<span class="c1"># Terminal 3 — add a book</span>
+<span class="c1"># Terminal 3: add a book</span>
 $<span class="w"> </span>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/books<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"title": "Dune", "author": "Frank Herbert", "price_amount": 15.99}'</span>
@@ -2802,21 +2845,22 @@ $<span class="w"> </span>curl<span class="w"> </span>http://localhost:8000/catal
 and the projector updates the projection, all asynchronously.</p>
 <div class="admonition tip">
 <p class="admonition-title">Testing with Sync Processing</p>
-<p>For tests, override processing to sync mode in your <code>conftest.py</code>
-(as we did in Chapter 11). This ensures events and commands are
-processed immediately without needing Redis or the server running.</p>
+<p>The <code>[test]</code> section in <code>domain.toml</code> sets both processing modes to
+<code>"sync"</code> and uses the in-memory database, event store and broker, so the
+tests from Chapter 11 run without Redis, Message DB or the server.</p>
 </div>
 <h2 id="what-we-built">What We Built</h2>
 <ul>
-<li><strong>Redis</strong> as the message broker with <code>domain.toml</code> configuration.</li>
+<li><strong>Redis</strong> as the message broker and <strong>Message DB</strong> as the event store,
+  configured in <code>domain.toml</code>.</li>
 <li>The <strong>outbox pattern</strong> for reliable event delivery.</li>
 <li><strong>StreamSubscription</strong> with consumer groups, retries, and DLQ.</li>
 <li>The <strong>Protean server</strong> (<code>protean server</code>) for async processing.</li>
 <li>An understanding of how events flow from the aggregate through the
   outbox to Redis Streams to handlers.</li>
 </ul>
-<p>The system is now truly asynchronous. In the next chapter, we will add
-a domain service to validate inventory before confirming orders.</p>
+<p>The event handlers and projectors now run in the server. In the next chapter,
+we will add a domain service to validate inventory before confirming orders.</p>
 <h2 id="next">Next</h2>
 <p><a href="../13-domain-services/">Chapter 13: Checking Before You Ship with Domain Services →</a></p>
 

@@ -67,28 +67,6 @@ ValidationError: {'_entity': ['An order must contain at least one item']}
 
 Notice that the invariant runs automatically. We don't call it ourselves. Protean guarantees that the aggregate is always in a valid state.
 
-## Pre-Invariants: Guarding Transitions
-
-A **pre-invariant** is checked *before* state changes are applied. We use it to prevent invalid operations:
-
-```
-# fragment
-    @invariant.pre
-    def cannot_modify_shipped_order(self):
-        if self.status == OrderStatus.SHIPPED.value:
-            raise ValidationError(
-                {"_entity": ["Cannot modify an order that has been shipped"]}
-            )
-```
-
-The pre-invariant rejects any change to an order once the order has been shipped:
-
-```
->>> order.ship()
->>> order.customer_name = "Bob"
-ValidationError: {'_entity': ['Cannot modify an order that has been shipped']}
-```
-
 ## Aggregate Methods
 
 Rather than mutating aggregate fields directly, we encapsulate behavior in methods:
@@ -115,6 +93,28 @@ Rather than mutating aggregate fields directly, we encapsulate behavior in metho
 ```
 
 Methods become the **public API** of the aggregate. External code calls `order.confirm()` rather than `order.status = "CONFIRMED"`. This keeps business logic inside the aggregate where invariants can enforce it.
+
+## Pre-Invariants: Guarding Transitions
+
+A **pre-invariant** is checked *before* state changes are applied. We use it to prevent invalid operations:
+
+```
+# fragment
+    @invariant.pre
+    def cannot_modify_shipped_order(self):
+        if self.status == OrderStatus.SHIPPED.value:
+            raise ValidationError(
+                {"_entity": ["Cannot modify an order that has been shipped"]}
+            )
+```
+
+The pre-invariant rejects any change to an order once the order has been shipped:
+
+```
+>>> order.ship()
+>>> order.customer_name = "Bob"
+ValidationError: {'_entity': ['Cannot modify an order that has been shipped']}
+```
 
 ## Putting It Together
 
@@ -179,7 +179,7 @@ if __name__ == "__main__":
         print("\nAll checks passed!")
 ```
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run it:
 
 ```
 $ python bookshelf.py
@@ -222,7 +222,9 @@ The remaining chapters send requests through Commands and add Projections for se
 
 ## Full Source
 
-ch04.py, 151 lines
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it before you run the chapter.
+
+bookshelf.py after chapter 4
 
 ```
 from enum import Enum

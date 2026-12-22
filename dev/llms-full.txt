@@ -29307,23 +29307,23 @@ We build **Bookshelf**, a complete online bookstore, with Protean. By the end, w
 - **Async processing** with the Protean server and Redis
 - **Domain services** for cross-aggregate business logic
 - **External integrations** via subscribers
-- **Production operations**: Monitoring, tracing, dead-letter queues, and bulk imports
+- **Production operations**: Message tracing, dead-letter queues, monitoring, and priority lanes
 
 ## The five parts
 
-The tutorial is divided into five parts. Each chapter builds on the previous one, growing the Bookshelf application step by step.
+The tutorial has five parts. Read the chapters in order, because each chapter uses the concepts of the chapters before it.
 
 | Part                          | Chapters | What We Build                                                                               |
 | ----------------------------- | -------- | ------------------------------------------------------------------------------------------- |
 | **I. Building the Domain**    | 1–4      | Aggregates, fields, value objects, entities, and business rules                             |
 | **II. Making It Real**        | 5–11     | Commands, events, projections, a real database, project structure, API endpoints, and tests |
 | **III. Growing the System**   | 12–15    | Async processing, domain services, external integrations, and fact events                   |
-| **IV. Production Operations** | 16–19    | Message tracing, dead-letter queues, monitoring, and bulk imports                           |
+| **IV. Production Operations** | 16–19    | Message tracing, dead-letter queues, monitoring, and priority lanes                         |
 | **V. System Mastery**         | 20–22    | Process managers, advanced queries, and the complete architecture                           |
 
-Cumulative Codebase
+Full Source
 
-Each chapter builds on the previous one. The code you write in Chapter 1 grows throughout the tutorial into a complete application. Follow along in order for the best experience.
+In Chapters 1 to 7, each chapter's Full Source is a complete file. Replace `bookshelf.py` with it before you run the chapter.
 
 Which pathway does this tutorial follow?
 
@@ -29332,9 +29332,13 @@ Chapters 1–4 build the **domain model**, which every pathway shares. Chapters 
 ## Prerequisites
 
 - **Python 3.12+**
-- **Protean installed**: See [Installation](https://docs.proteanhq.com/dev/guides/getting-started/installation/index.md)
-- **Familiarity with [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md)**: The tutorial assumes you've seen a basic Protean domain (the [Quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md) is also recommended)
 - **Docker** (from Chapter 8 onward), for PostgreSQL, Redis, and other services
+
+Finish these pages first, in this order:
+
+1. [Installation](https://docs.proteanhq.com/dev/guides/getting-started/installation/index.md)
+1. [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md)
+1. [Quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md)
 
 ## Start here
 
@@ -29435,7 +29439,7 @@ Notice that the ID is a UUID generated automatically. Every aggregate instance g
 
 ## Persisting and Retrieving
 
-Creating a `Book` object gives you an in-memory instance, but it is not persisted yet. To save and retrieve books, use a **repository**:
+Creating a `Book` object gives you an in-memory instance, but it is not persisted yet. To save and retrieve books, use a **repository**. Replace the `__main__` block at the bottom of `bookshelf.py` with this final version:
 
 ```
 # fragment
@@ -29470,9 +29474,12 @@ if __name__ == "__main__":
 - **`repo.add(book)`** persists the book. In the default in-memory adapter, this stores the object in a dictionary. With a real database, this would insert a row.
 - **`repo.get(book.id)`** retrieves the book by its identifier.
 
-The output should look like:
+Run it again:
 
 ```
+$ python bookshelf.py
+Created: The Great Gatsby by F. Scott Fitzgerald
+ID: 5eb04301-f191-4bca-9e49-8e5a948f07f6
 Retrieved: The Great Gatsby ($12.99)
 All checks passed!
 ```
@@ -29511,7 +29518,9 @@ All of this ran in-memory with no infrastructure. In the next chapter, we will a
 
 ## Full Source
 
-ch01.py, 57 lines
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it before you run the chapter.
+
+bookshelf.py after chapter 1
 
 ```
 from protean import Aggregate, Domain
@@ -29570,7 +29579,7 @@ We enrich our `Book` aggregate with more field types and replace the plain `Floa
 
 ## Enriching the Book Aggregate
 
-Our Book currently has just `title`, `author`, `isbn`, and `price`. A real bookstore needs more. Let's add several new fields:
+Our Book currently has just `title`, `author`, `isbn`, and `price`. A real bookstore needs more fields, and a price needs a currency. Start with the imports and a `Genre` enum:
 
 ```
 # fragment
@@ -29595,6 +29604,23 @@ class Genre(Enum):
     MYSTERY = "MYSTERY"
 ```
 
+`protean` exports the `ValueObject` base class, and `protean.fields` exports a `ValueObject` field class with the same name, so the code imports the field class as `ValueObjectField`.
+
+### The Money Value Object
+
+A `Float` stores only a number, but a price also has a currency. Let's create a `Money` value object to capture both. A value object is an immutable object defined by its attributes, with no identity of its own (see [Value Objects](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md) for more).
+
+```
+# fragment
+class Money(ValueObject):
+    currency: String(max_length=3, default="USD")
+    amount: Float(required=True)
+```
+
+### The New Book Fields
+
+Now declare `Book` with the new fields, and embed `Money` with a `ValueObjectField`:
+
 ```
 # fragment
 class Book(Aggregate):
@@ -29612,6 +29638,7 @@ class Book(Aggregate):
 
 We have added:
 
+- **`ValueObjectField(Money)`** for `price`, in place of `Float()`.
 - **`Text`** for `description`. Long-form text, unlike `String` which has a `max_length` cap.
 - **`Date`** for `publication_date`, a date without time.
 - **`Integer`** for `page_count`, whole numbers.
@@ -29621,46 +29648,7 @@ We have added:
 
 For the complete list of field types and options, see the [Fields reference](https://docs.proteanhq.com/dev/reference/fields/index.md).
 
-### Constraining with Choices
-
-The `genre` field uses a Python `Enum` to restrict valid values. Attempting to create a book with an invalid genre raises a `ValidationError`:
-
-```
->>> Book(title="Test", author="Test", genre="ROMANCE")
-ValidationError: {'genre': ["Value 'ROMANCE' is not a valid choice. ..."]}
-```
-
-Protean checks field values when you create or change the aggregate. It raises an error on an invalid value, so your domain never holds an invalid aggregate.
-
-## From Float to Money
-
-A `Float` stores only a number, but a price also has a currency. Let's create a `Money` value object to capture both. A value object is an immutable object defined by its attributes, with no identity of its own (see [Value Objects](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md) for more).
-
-```
-# fragment
-class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
-```
-
-Now embed it in the `Book` aggregate using a `ValueObject` field:
-
-```
-# fragment
-class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price = ValueObjectField(Money)
-    description: Text()
-    publication_date: Date()
-    page_count: Integer()
-    in_print: Boolean(default=True)
-    genre: String(max_length=20, choices=Genre)
-    tags: List(content_type=String)
-```
-
-Notice that `price` is now declared with `ValueObject(Money)` instead of `Float()`. When we create a book, we pass a `Money` instance:
+When we create a book, we pass a `Money` instance:
 
 ```
 # fragment
@@ -29676,6 +29664,17 @@ def price_a_book() -> Book:
 ```
 
 The currency defaults to `"USD"` because we set `default="USD"` on the field. The `price` field now holds both the amount and the currency in one `Money` value object.
+
+### Constraining with Choices
+
+The `genre` field uses a Python `Enum` to restrict valid values. Attempting to create a book with an invalid genre raises a `ValidationError`:
+
+```
+>>> Book(title="Test", author="Test", genre="ROMANCE")
+ValidationError: {'genre': ["Value 'ROMANCE' is not a valid choice. ..."]}
+```
+
+Protean checks field values when you create or change the aggregate. It raises an error on an invalid value, so your domain never holds an invalid aggregate.
 
 ## Value Equality
 
@@ -29768,7 +29767,7 @@ if __name__ == "__main__":
         print("\nAll checks passed!")
 ```
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run it:
 
 ```
 $ python bookshelf.py
@@ -29801,7 +29800,9 @@ Our Book aggregate now has more field types and a price that carries its currenc
 
 ## Full Source
 
-ch02.py, 157 lines
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it before you run the chapter.
+
+bookshelf.py after chapter 2
 
 ```
 from enum import Enum
@@ -30037,7 +30038,7 @@ Let's create an order with items and a shipping address:
             print(f"    Item ID: {item.id}")
 ```
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run it:
 
 ```
 $ python bookshelf.py
@@ -30099,7 +30100,9 @@ Our domain now has two aggregates: `Book` and `Order`. In the next chapter, we w
 
 ## Full Source
 
-ch03.py, 148 lines
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it before you run the chapter.
+
+bookshelf.py after chapter 3
 
 ```
 from enum import Enum
@@ -30300,28 +30303,6 @@ ValidationError: {'_entity': ['An order must contain at least one item']}
 
 Notice that the invariant runs automatically. We don't call it ourselves. Protean guarantees that the aggregate is always in a valid state.
 
-## Pre-Invariants: Guarding Transitions
-
-A **pre-invariant** is checked *before* state changes are applied. We use it to prevent invalid operations:
-
-```
-# fragment
-    @invariant.pre
-    def cannot_modify_shipped_order(self):
-        if self.status == OrderStatus.SHIPPED.value:
-            raise ValidationError(
-                {"_entity": ["Cannot modify an order that has been shipped"]}
-            )
-```
-
-The pre-invariant rejects any change to an order once the order has been shipped:
-
-```
->>> order.ship()
->>> order.customer_name = "Bob"
-ValidationError: {'_entity': ['Cannot modify an order that has been shipped']}
-```
-
 ## Aggregate Methods
 
 Rather than mutating aggregate fields directly, we encapsulate behavior in methods:
@@ -30348,6 +30329,28 @@ Rather than mutating aggregate fields directly, we encapsulate behavior in metho
 ```
 
 Methods become the **public API** of the aggregate. External code calls `order.confirm()` rather than `order.status = "CONFIRMED"`. This keeps business logic inside the aggregate where invariants can enforce it.
+
+## Pre-Invariants: Guarding Transitions
+
+A **pre-invariant** is checked *before* state changes are applied. We use it to prevent invalid operations:
+
+```
+# fragment
+    @invariant.pre
+    def cannot_modify_shipped_order(self):
+        if self.status == OrderStatus.SHIPPED.value:
+            raise ValidationError(
+                {"_entity": ["Cannot modify an order that has been shipped"]}
+            )
+```
+
+The pre-invariant rejects any change to an order once the order has been shipped:
+
+```
+>>> order.ship()
+>>> order.customer_name = "Bob"
+ValidationError: {'_entity': ['Cannot modify an order that has been shipped']}
+```
 
 ## Putting It Together
 
@@ -30412,7 +30415,7 @@ if __name__ == "__main__":
         print("\nAll checks passed!")
 ```
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run it:
 
 ```
 $ python bookshelf.py
@@ -30455,7 +30458,9 @@ The remaining chapters send requests through Commands and add Projections for se
 
 ## Full Source
 
-ch04.py, 151 lines
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it before you run the chapter.
+
+bookshelf.py after chapter 4
 
 ```
 from enum import Enum
@@ -30704,7 +30709,7 @@ if __name__ == "__main__":
 
 We set `command_processing = "sync"` so commands are processed immediately and `domain.process()` returns the handler's result.
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run it:
 
 ```
 $ python bookshelf.py
@@ -30731,7 +30736,9 @@ In the next chapter, we will add domain events and event handlers so the system 
 
 ## Full Source
 
-ch05.py, 104 lines
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it before you run the chapter.
+
+bookshelf.py after chapter 5
 
 ```
 from protean import Aggregate, Command, CommandHandler, Domain, ValueObject, handle
@@ -31108,7 +31115,7 @@ if __name__ == "__main__":
         print("\nAll checks passed!")
 ```
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run it:
 
 ```
 $ python bookshelf.py
@@ -31140,7 +31147,9 @@ In the next chapter, we will build a read-optimized projection for browsing the 
 
 ## Full Source
 
-ch06.py, 301 lines
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it before you run the chapter.
+
+bookshelf.py after chapter 6
 
 ```
 from enum import Enum
@@ -31425,6 +31434,39 @@ Projections are a **CQRS** pattern. They separate your read model from your writ
 
 Our aggregates enforce business rules, but for listing books in a catalog we want flat, fast data with no nested value objects and no business logic. Projections give us that.
 
+## Recording Price Changes
+
+The projection needs an event for each change to a book. The chapter's `BookAdded` event carries the catalog fields, and a new `BookPriceUpdated` event records a price change:
+
+```
+# fragment
+class BookAdded(Event, part_of=Book):
+    book_id: Identifier(required=True)
+    title: String(max_length=200, required=True)
+    author: String(max_length=150, required=True)
+    price: Float()
+    isbn: String(max_length=13)
+
+
+class BookPriceUpdated(Event, part_of=Book):
+    book_id: Identifier(required=True)
+    new_price: Float(required=True)
+```
+
+Add an `update_price` method to `Book` that changes the price and raises the event:
+
+```
+# fragment
+    def update_price(self, new_price: float):
+        self.price = new_price
+        self.raise_(
+            BookPriceUpdated(
+                book_id=self.id,
+                new_price=new_price,
+            )
+        )
+```
+
 ## Defining a Projection
 
 A projection is a flat data structure optimized for queries:
@@ -31535,7 +31577,7 @@ if __name__ == "__main__":
 
 `domain.view_for(BookCatalog)` returns a `ReadView` with typed read-only methods: `get()` for a single record, `query` for a `ReadOnlyQuerySet` (filtering, sorting, pagination), `find_by()` for criteria-based lookup, `count()`, and `exists()`. All mutation operations are blocked. This enforces the CQRS principle: projections are read-only.
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run it:
 
 ```
 $ python bookshelf.py
@@ -31566,7 +31608,9 @@ In the next chapter, we will switch from in-memory storage to a real PostgreSQL 
 
 ## Full Source
 
-ch07.py, 164 lines
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it before you run the chapter.
+
+bookshelf.py after chapter 7
 
 ```
 from protean import Aggregate, Domain, Event, Projection, Projector
@@ -31614,6 +31658,7 @@ class Book(Aggregate):
                 new_price=new_price,
             )
         )
+
 
 
 class BookAdded(Event, part_of=Book):
@@ -31728,7 +31773,7 @@ if __name__ == "__main__":
 
 # Chapter 8: Connecting a Real Database
 
-We switch Bookshelf from in-memory storage to PostgreSQL, with only a configuration change. Our domain code stays exactly the same.
+We switch Bookshelf from in-memory storage to PostgreSQL with a configuration file, then declare two indexes and create the tables. The domain logic stays the same.
 
 ## Installing the PostgreSQL Adapter
 
@@ -31743,7 +31788,6 @@ pip install "protean[shell,postgresql]"
 Create a `domain.toml` file in your project directory:
 
 ```
-debug = true
 event_processing = "sync"
 command_processing = "sync"
 
@@ -31752,7 +31796,7 @@ provider = "postgresql"
 database_uri = "postgresql://postgres:postgres@localhost:5432/bookshelf"
 ```
 
-Adding `domain.toml` is the only change needed. Every aggregate, command, event, and projection we have built will now persist to PostgreSQL instead of memory.
+The domain logic stays the same. Every aggregate, command, event, and projection we have built persists to PostgreSQL instead of memory once the tables exist.
 
 ## Starting PostgreSQL
 
@@ -31766,36 +31810,9 @@ docker run -d --name bookshelf-db \
   postgres:15
 ```
 
-## Running the Application
-
-Run the same code we have been running throughout the tutorial:
-
-```
-$ python bookshelf.py
-```
-
-The output should look the same as before, but now the data is stored in PostgreSQL. Protean creates the necessary tables automatically on first run.
-
-## Managing the Database Schema
-
-Protean provides CLI commands to manage your database schema explicitly. These are essential for production deployments where you want full control over when tables are created or dropped:
-
-```
-# Create all tables (aggregates, entities, projections)
-$ protean db setup --domain bookshelf
-
-# Drop all tables (use with care!)
-$ protean db drop --domain bookshelf
-
-# Delete all data but keep the schema intact
-$ protean db truncate --domain bookshelf
-```
-
-In development, Protean creates tables automatically. In production, use `protean db setup` as part of your deployment process.
-
 ## Indexing for Performance
 
-Now that the data is stored in a real database, queries that aren't simple identifier lookups need indexes to stay fast. The catalog is browsed by `category` and looked up by `isbn`, so declare indexes for those paths on the `Book` aggregate:
+In a real database, queries that are not identifier lookups need indexes to stay fast. The catalog is browsed by `author` and looked up by `isbn`, so declare indexes for those fields in the class header of `Book`. The fields stay as they are:
 
 ```
 # fragment
@@ -31805,16 +31822,46 @@ from protean import Index
 class Book(
     Aggregate,
     indexes=[
+        Index("author"),
         Index("isbn", unique=True),
-        Index("category"),
     ],
 ):
-    isbn: String(max_length=20, required=True)
-    title: String(max_length=255, required=True)
-    category: String(max_length=64)
 ```
 
 `protean db setup` creates these indexes alongside the table. The same declaration works unchanged on every SQL backend. The in-memory provider you used in earlier chapters has no indexes to create, but it still rejects a second book with the same `isbn`. See [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) for composite, descending, and partial indexes.
+
+## Creating the Tables
+
+Protean does not create tables when the application starts. Create them with the `protean db setup` command:
+
+```
+$ protean db setup --domain bookshelf
+Database tables created successfully.
+```
+
+## Running the Application
+
+Run the chapter 7 code:
+
+```
+$ python bookshelf.py
+```
+
+The output is the same as in chapter 7, but now the data is stored in PostgreSQL. Each run adds the same three books, and the unique index on `isbn` rejects them on a second run. Run `protean db truncate --domain bookshelf --yes` before you run the script again.
+
+## Managing the Database Schema
+
+Protean provides CLI commands to manage your database schema:
+
+```
+# Create all tables (aggregates, entities, projections)
+$ protean db setup --domain bookshelf
+
+# Delete all data but keep the schema intact
+$ protean db truncate --domain bookshelf
+```
+
+In production, run `protean db setup` as part of your deployment process.
 
 ## Verifying Persistence
 
@@ -31841,8 +31888,9 @@ For production, use environment variables instead of hardcoded credentials: `dat
 ## What We Built
 
 - A **`domain.toml`** configuration file that switches the database from memory to PostgreSQL.
-- **Zero code changes**: The same domain logic runs against any database adapter.
-- **`protean db setup/drop/truncate`**: CLI commands for schema management.
+- **Indexes** on `author` and `isbn`, which `protean db setup` creates with the table.
+- **The same domain logic** running against a different database adapter.
+- **`protean db setup` and `protean db truncate`**: CLI commands for schema management.
 
 Our domain logic is now decoupled from storage. In the next chapter, we will organize the growing codebase into a proper project structure.
 
@@ -31908,7 +31956,7 @@ from bookshelf.events import (
     OrderConfirmed,
     OrderShipped,
 )
-from protean import Aggregate, Entity, ValueObject, invariant
+from protean import Aggregate, Entity, Index, ValueObject, invariant
 from protean.exceptions import ValidationError
 from protean.fields import Float, HasMany, Identifier, Integer, String, Text
 from protean.fields import ValueObject as ValueObjectField
@@ -31939,7 +31987,13 @@ class OrderStatus(Enum):
     SHIPPED = "SHIPPED"
 
 
-class Book(Aggregate):
+class Book(
+    Aggregate,
+    indexes=[
+        Index("author"),
+        Index("isbn", unique=True),
+    ],
+):
     title: String(max_length=200, required=True)
     author: String(max_length=150, required=True)
     isbn: String(max_length=13)
@@ -32081,6 +32135,7 @@ from protean.fields import Float, Identifier, Integer, String, Text
 
 
 class AddBook(Command, part_of=Book):
+    book_id: Identifier(identifier=True)
     title: String(max_length=200, required=True)
     author: String(max_length=150, required=True)
     isbn: String(max_length=13)
@@ -32088,10 +32143,13 @@ class AddBook(Command, part_of=Book):
     description: Text()
 
 
+
+
 domain.register(AddBook)
 
 
 class PlaceOrder(Command, part_of=Order):
+    order_id: Identifier(identifier=True)
     customer_name: String(max_length=150, required=True)
     book_title: String(max_length=200, required=True)
     quantity: Integer(required=True)
@@ -32134,6 +32192,7 @@ class BookCommandHandler(CommandHandler, part_of=Book):
     @handle(AddBook)
     def add_book(self, command: AddBook) -> Identifier:
         book = Book(
+            id=command.book_id,
             title=command.title,
             author=command.author,
             isbn=command.isbn,
@@ -32152,6 +32211,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder) -> Identifier:
         order = Order(
+            id=command.order_id,
             customer_name=command.customer_name,
             items=[
                 OrderItem(
@@ -32262,6 +32322,14 @@ class BookCatalogProjector(Projector, projector_for=BookCatalog, aggregates=[Boo
 domain.register(BookCatalogProjector)
 ```
 
+### Deleting `bookshelf.py`
+
+The package replaces `bookshelf.py`. Delete the file, so the name `bookshelf` refers only to the package:
+
+```
+$ rm bookshelf.py
+```
+
 ## Domain Auto-Discovery
 
 With a package structure, Protean discovers all domain elements by scanning the package.
@@ -32277,46 +32345,74 @@ domain.init()  # traverse=True by default: scans bookshelf/ for elements
 
 ## The Configuration File
 
-Move `domain.toml` to the project root (next to the `bookshelf/` package):
+Keep `domain.toml` in the project root, next to the `bookshelf/` package. Read the database URL from an environment variable, and add a `[test]` section:
 
 ```
-debug = true
 event_processing = "sync"
 command_processing = "sync"
 
 [databases.default]
 provider = "postgresql"
 database_uri = "${DATABASE_URL|postgresql://postgres:postgres@localhost:5432/bookshelf}"
+
+[test]
+event_processing = "sync"
+command_processing = "sync"
+
+[test.databases.default]
+provider = "memory"
 ```
+
+Protean applies the `[test]` section when the `PROTEAN_ENV` environment variable is `test`. The pytest plugin sets it, so the tests in Chapter 11 use the in-memory database and leave the PostgreSQL tables untouched.
 
 ## Using CLI Tools
 
-With a package structure, Protean CLI tools need to know which package defines the domain. Use the `--domain` flag:
-
-```
-$ protean shell --domain bookshelf
->>> from bookshelf.models import Book
->>> domain.repository_for(Book).query.all().total
-3
-```
-
-Or set the `PROTEAN_DOMAIN` environment variable so you don't have to pass `--domain` every time:
+With a package structure, Protean CLI tools need to know which package defines the domain. Pass the `--domain` flag, or set the `PROTEAN_DOMAIN` environment variable so you don't have to pass `--domain` every time:
 
 ```
 $ export PROTEAN_DOMAIN=bookshelf
-$ protean shell
-$ protean db setup
+$ protean shell --traverse
+```
+
+`protean shell` imports only `bookshelf/__init__.py` unless you pass `--traverse`. With the flag, it imports every module of the package and puts each domain element in the shell's namespace. The `protean db` commands always import every module.
+
+## Recreating the Tables
+
+The package stores the `Book` price as a `Money` value object, and declares `Order`, `OrderItem` and `Inventory`. The chapter 8 `book` table has a single `price` column, and the other tables do not exist yet. Drop the two chapter 8 tables, then create every table:
+
+```
+$ docker exec bookshelf-db psql -U postgres -d bookshelf -c "DROP TABLE book, book_catalog;"
+DROP TABLE
+$ protean db setup --domain bookshelf
+Database tables created successfully.
 ```
 
 ## Verifying the Structure
 
-Run the application to make sure everything still works:
+Open the shell:
 
 ```
-$ python -c "from bookshelf import domain; domain.init(); print('Domain initialized with', len(domain.registry._elements), 'elements')"
+$ protean shell --domain bookshelf --traverse
 ```
 
-All domain elements should be discovered and registered just as before.
+Add a book through the `AddBook` command, then load the book and count the inventory records that the event handler created:
+
+```
+>>> book_id = domain.process(
+...     AddBook(title="Dune", author="Frank Herbert", price_amount=9.99)
+... )
+>>> domain.repository_for(Book).get(book_id).title
+'Dune'
+>>> domain.repository_for(Inventory).query.all().total
+1
+```
+
+Exit the shell, then delete the test data so Chapter 10 starts with empty tables:
+
+```
+$ protean db truncate --domain bookshelf --yes
+All table data deleted successfully.
+```
 
 ## What We Built
 
@@ -32351,6 +32447,8 @@ Create `bookshelf/api.py`:
 
 ```
 # fragment
+from uuid import uuid4
+
 from fastapi import FastAPI
 from pydantic import BaseModel
 
@@ -32398,8 +32496,10 @@ class PlaceOrderRequest(BaseModel):
 
 @app.post("/books")
 def add_book(request: AddBookRequest):
-    book_id = domain.process(
+    book_id = str(uuid4())
+    domain.process(
         AddBook(
+            book_id=book_id,
             title=request.title,
             author=request.author,
             isbn=request.isbn,
@@ -32407,20 +32507,22 @@ def add_book(request: AddBookRequest):
             description=request.description,
         )
     )
-    return {"book_id": str(book_id)}
+    return {"book_id": book_id}
 
 
 @app.post("/orders")
 def place_order(request: PlaceOrderRequest):
-    order_id = domain.process(
+    order_id = str(uuid4())
+    domain.process(
         PlaceOrder(
+            order_id=order_id,
             customer_name=request.customer_name,
             book_title=request.book_title,
             quantity=request.quantity,
             unit_price_amount=request.unit_price_amount,
         )
     )
-    return {"order_id": str(order_id)}
+    return {"order_id": order_id}
 
 
 @app.post("/orders/{order_id}/confirm")
@@ -32435,12 +32537,28 @@ def ship_order(order_id: str):
     return {"status": "shipped"}
 ```
 
-The pattern is always the same:
+Each endpoint that creates an aggregate follows the same steps:
 
 1. Accept a Pydantic request model.
-1. Build a domain command from the request data.
+1. Generate the id of the new aggregate with `uuid4()`.
+1. Build a domain command from the request data and the id.
 1. Call `domain.process(command)`.
-1. Return the result.
+1. Return the id.
+
+`AddBook` declares `book_id` as its identifier field, and `PlaceOrder` declares `order_id`:
+
+```
+# fragment
+class AddBook(Command, part_of=Book):
+    book_id: Identifier(identifier=True)
+    title: String(max_length=200, required=True)
+    author: String(max_length=150, required=True)
+    isbn: String(max_length=13)
+    price_amount: Float(required=True)
+    description: Text()
+```
+
+The command handlers create the `Book` and the `Order` with the id the command carries, so the endpoint returns the id it generated. When commands run in the background (Chapter 12), `domain.process()` returns the command's position in the event store or `None`, and the endpoint still returns the id of the new aggregate.
 
 ## Read Endpoints: Querying Projections
 
@@ -32525,9 +32643,11 @@ In the next chapter, we will add tests for everything we have built so far, doma
 
 ## Full Source
 
-api.py, 116 lines
+bookshelf/api.py after chapter 10
 
 ```
+from uuid import uuid4
+
 from fastapi import FastAPI
 from pydantic import BaseModel
 
@@ -32567,8 +32687,10 @@ class PlaceOrderRequest(BaseModel):
 
 @app.post("/books")
 def add_book(request: AddBookRequest):
-    book_id = domain.process(
+    book_id = str(uuid4())
+    domain.process(
         AddBook(
+            book_id=book_id,
             title=request.title,
             author=request.author,
             isbn=request.isbn,
@@ -32576,20 +32698,22 @@ def add_book(request: AddBookRequest):
             description=request.description,
         )
     )
-    return {"book_id": str(book_id)}
+    return {"book_id": book_id}
 
 
 @app.post("/orders")
 def place_order(request: PlaceOrderRequest):
-    order_id = domain.process(
+    order_id = str(uuid4())
+    domain.process(
         PlaceOrder(
+            order_id=order_id,
             customer_name=request.customer_name,
             book_title=request.book_title,
             quantity=request.quantity,
             unit_price_amount=request.unit_price_amount,
         )
     )
-    return {"order_id": str(order_id)}
+    return {"order_id": order_id}
 
 
 @app.post("/orders/{order_id}/confirm")
@@ -32650,17 +32774,26 @@ Protean validates fields, enforces immutability, and wires domain elements toget
 
 ## Setting Up Tests
 
+Install pytest, and httpx, which FastAPI's `TestClient` needs:
+
+```
+pip install pytest httpx
+```
+
 Protean ships with a pytest plugin and `DomainFixture` that handles initialization, context management, and cleanup. Create a `conftest.py`:
 
 ```
 import pytest
-from bookshelf import domain
 
 from protean.integrations.pytest import DomainFixture
 
 
 @pytest.fixture(scope="session")
 def app_fixture():
+    # pytest loads this file before the Protean plugin sets PROTEAN_ENV, so the
+    # domain is imported here, after the plugin has run.
+    from bookshelf import domain  # noqa: PLC0415
+
     domain.config["event_processing"] = "sync"
     domain.config["command_processing"] = "sync"
 
@@ -32824,7 +32957,10 @@ Test the FastAPI endpoints using `TestClient`:
 
 ```
 from bookshelf.api import app
+from bookshelf.models import Book
 from fastapi.testclient import TestClient
+
+from protean.utils.globals import current_domain
 
 client = TestClient(app)
 
@@ -32839,7 +32975,9 @@ def test_add_book_endpoint():
         },
     )
     assert response.status_code == 200
-    assert "book_id" in response.json()
+
+    book = current_domain.repository_for(Book).get(response.json()["book_id"])
+    assert book.title == "The Great Gatsby"
 
 
 def test_browse_catalog():
@@ -32912,7 +33050,7 @@ Then run the tests from the project folder:
 $ pytest -v
 ```
 
-All tests use in-memory adapters by default, no Docker, no database setup, no manual cleanup. For testing against real infrastructure, see the [Testing guide](https://docs.proteanhq.com/dev/guides/testing/index.md) and the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern.
+The pytest plugin sets `PROTEAN_ENV` to `test`, so Protean applies the `[test]` section of the `domain.toml` from Chapter 9. The tests use the in-memory database, and PostgreSQL does not need to run. For testing against real infrastructure, see the [Testing guide](https://docs.proteanhq.com/dev/guides/testing/index.md) and the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern.
 
 ## What We Built
 
@@ -32932,32 +33070,33 @@ That completes Part II. We have a fully tested bookstore with a web API, a real 
 
 # Chapter 12: Going Async with the Server
 
-Processing everything synchronously was fine for development. But a customer placing an order should not wait while the system updates the catalog projection, stocks inventory, and sends notifications. Now we configure Redis as the message broker, enable the outbox pattern for reliable delivery, and start the Protean server for asynchronous event and command processing.
+Processing everything synchronously was fine for development. But a customer placing an order should not wait while the system updates the catalog projection, stocks inventory, and sends notifications. Now we configure Redis as the message broker, Message DB as the event store and the outbox pattern for reliable delivery. Then we start the Protean server, which runs the event handlers and projectors in their own process.
 
 ## The Outbox Pattern
 
 When an aggregate raises events, they need to reach event handlers and projectors reliably. Protean uses the **outbox pattern**:
 
-1. When the Unit of Work commits, events are written to both the **event store** and an **outbox table** atomically.
-1. The **outbox processor** reads from the outbox table and publishes events to Redis Streams.
+1. When the Unit of Work commits, it writes each event to the **outbox table** in the same database transaction as the aggregate.
+1. The **outbox processor** in the server reads from the outbox table and publishes the events to Redis Streams.
 1. **StreamSubscriptions** consume from Redis Streams and dispatch to handlers.
 
 This guarantees **at-least-once delivery**. Events are never lost, even if Redis is temporarily unavailable.
 
 ## Installing the Adapters
 
-This chapter uses PostgreSQL for storage and Redis as the message broker. Install both extras:
+This chapter uses PostgreSQL for storage, Redis as the message broker and Message DB as the event store. Install the extras:
 
 ```
-pip install "protean[shell,postgresql,redis,server]"
+pip install "protean[shell,postgresql,redis,server,message-db]"
 ```
 
 ## Configuration
 
-Update `domain.toml` to add a broker and switch to async processing:
+Replace `domain.toml` in the project root with this file:
 
 ```
-debug = true
+event_processing = "async"
+command_processing = "sync"
 
 [databases.default]
 provider = "postgresql"
@@ -32965,14 +33104,11 @@ database_uri = "${DATABASE_URL|postgresql://postgres:postgres@localhost:5432/boo
 
 [brokers.default]
 provider = "redis"
-url = "${REDIS_URL|redis://localhost:6379/0}"
-
-event_processing = "async"
-command_processing = "async"
-enable_outbox = true
+URI = "${REDIS_URL|redis://localhost:6379/0}"
 
 [event_store]
-provider = "memory"
+provider = "message_db"
+database_uri = "${MESSAGE_DB_URL|postgresql://message_store@localhost:5433/message_store}"
 
 [server]
 default_subscription_type = "stream"
@@ -32983,39 +33119,66 @@ blocking_timeout_ms = 100
 max_retries = 3
 retry_delay_seconds = 1
 enable_dlq = true
+
+[test]
+event_processing = "sync"
+command_processing = "sync"
+
+[test.databases.default]
+provider = "memory"
+
+[test.event_store]
+provider = "memory"
+
+[test.brokers.default]
+provider = "inline"
 ```
+
+`event_processing` and `command_processing` sit above the first table header. TOML puts every key after a header into that table, so the domain reads these two only at the top of the file.
 
 Key settings:
 
-- **`brokers.default.provider = "redis"`**: Use Redis as the message broker.
 - **`event_processing = "async"`**: Events flow through the broker instead of being processed inline.
-- **`enable_outbox = true`**: Reliable delivery via the outbox pattern.
-- **`default_subscription_type = "stream"`**: Use `StreamSubscription` (Redis Streams with consumer groups) for all handlers.
+- **`command_processing = "sync"`**: The process that calls `domain.process()` runs the command handler. See [Queuing a Command](#queuing-a-command).
+- **`brokers.default.provider = "redis"`**: Use Redis as the message broker. The Redis broker reads its connection string from `URI`.
+- **`event_store.provider = "message_db"`**: The server and the CLI run in their own processes, and they read the same events from Message DB. An in-memory event store holds events in one process only.
+- **`default_subscription_type = "stream"`**: Use `StreamSubscription` (Redis Streams with consumer groups) for all handlers. This setting also turns on the outbox.
+- **`max_retries = 3`**: The server runs a failing handler three times in all, `retry_delay_seconds` apart, before it gives up on the message.
 - **`enable_dlq = true`**: Failed messages go to a dead-letter queue instead of being lost.
+- **`[test]`**: Protean's pytest plugin sets `PROTEAN_ENV=test` unless the variable is already set, so the domain applies this section when the tests run. The tests then process everything synchronously with in-memory adapters and need no running services.
 
 ## Starting Docker Services
 
-You need Redis running alongside PostgreSQL:
+You need Redis and Message DB running alongside PostgreSQL:
 
 ```
 docker run -d --name bookshelf-redis -p 6379:6379 redis:7-alpine
+docker run -d --name bookshelf-message-db -p 127.0.0.1:5433:5432 \
+  -e POSTGRES_HOST_AUTH_METHOD=trust ethangarofolo/message-db:1.3.1
+```
+
+The outbox needs a table in the database. Run the setup command again to create it:
+
+```
+protean db setup --domain bookshelf
 ```
 
 ## Starting the Server
 
-The Protean server is a long-running process that polls Redis Streams and dispatches messages to handlers:
+The Protean server is a long-running process that polls Redis Streams and dispatches messages to handlers. At start it logs one line for each subscription, one for the outbox processor and one when the engine is running:
 
 ```
 $ protean server --domain bookshelf
-Starting Protean Engine...
-Registered subscriptions:
-  BookCommandHandler -> bookshelf::book:command (StreamSubscription)
-  OrderCommandHandler -> bookshelf::order:command (StreamSubscription)
-  BookEventHandler -> bookshelf::book (StreamSubscription)
-  OrderEventHandler -> bookshelf::order (StreamSubscription)
-  BookCatalogProjector -> bookshelf::book (StreamSubscription)
-Engine running. Press Ctrl+C to stop.
+2026-12-22T03:37:13.233088Z [info     ] engine.subscription_started    [protean.server.engine] causation_id= correlation_id= subscription=bookshelf.handlers.BookEventHandler
+2026-12-22T03:37:13.233182Z [info     ] engine.subscription_started    [protean.server.engine] causation_id= correlation_id= subscription=bookshelf.handlers.OrderEventHandler
+2026-12-22T03:37:13.233232Z [info     ] engine.subscription_started    [protean.server.engine] causation_id= correlation_id= subscription=commands:bookshelf::book:command
+2026-12-22T03:37:13.233272Z [info     ] engine.subscription_started    [protean.server.engine] causation_id= correlation_id= subscription=commands:bookshelf::order:command
+2026-12-22T03:37:13.233308Z [info     ] engine.subscription_started    [protean.server.engine] causation_id= correlation_id= subscription=bookshelf.projections.BookCatalogProjector-bookshelf::book
+2026-12-22T03:37:13.233346Z [info     ] engine.outbox_processor_started [protean.server.engine] causation_id= correlation_id= processor=outbox-processor-default-to-default
+2026-12-22T03:37:13.233382Z [info     ] engine.started                 [protean.server.engine] broker_subscription_count=0 causation_id= correlation_id= outbox_enabled=True subscription_count=5
 ```
+
+Each subscription then logs a `subscription.started` line, and the health check server logs the address it listens on.
 
 Each handler gets its own **consumer group** in Redis. This means:
 
@@ -33033,48 +33196,53 @@ Each handler gets its own **consumer group** in Redis. This means:
               └─────┬────┘
                     │ domain.process(command)
               ┌─────▼────┐
+              │ Command  │
+              │ Handler  │
+              └─────┬────┘
+                    │ (same transaction as the aggregate)
+              ┌─────▼────┐
               │  Outbox  │
               └─────┬────┘
                     │ (outbox processor publishes)
               ┌─────▼────┐
               │  Redis   │
               │ Streams  │
-              └──┬──┬──┬─┘
-                 │  │  │ (consumer groups)
-         ┌───────┘  │  └───────┐
-   ┌─────▼─────┐ ┌──▼──────┐ ┌▼──────────┐
-   │ Command   │ │ Event   │ │ Projector │
-   │ Handler   │ │ Handler │ │           │
-   └───────────┘ └─────────┘ └───────────┘
+              └───┬───┬──┘
+                  │   │ (consumer groups)
+         ┌────────┘   └────────┐
+   ┌─────▼─────┐         ┌─────▼─────┐
+   │  Event    │         │ Projector │
+   │  Handler  │         │           │
+   └───────────┘         └───────────┘
 ```
 
-The API returns as soon as the command is stored. The server processes it later.
+The API returns once the command handler commits. The server runs the event handlers and the projector later.
 
-## Sending Commands Asynchronously
+## Queuing a Command
 
-With async processing enabled, `domain.process()` does not run the handler. It stores the command in the event store, in the aggregate's command stream, and returns:
+With `command_processing = "async"`, `domain.process()` stores the command and returns without running the handler:
 
 ```
 # fragment
 def queue_book() -> None:
-    # This returns immediately: the command is queued
+    # With command_processing = "async", this stores the command and returns
     domain.process(AddBook(title="Gatsby", author="Fitzgerald", price_amount=12.99))
 ```
 
-The server reads the stored command and dispatches it to the command handler.
+Protean stores a queued command in the event store, in the aggregate's command stream. With `default_subscription_type = "stream"`, the server reads commands from Redis Streams, and nothing publishes a queued command there. The server therefore never runs a command queued with this configuration, so this tutorial keeps `command_processing = "sync"`.
 
 ## Verifying Async Processing
 
 Start the server in one terminal and the API in another:
 
 ```
-# Terminal 1 — start the server
+# Terminal 1: start the server
 $ protean server --domain bookshelf
 
-# Terminal 2 — start the API
+# Terminal 2: start the API
 $ uvicorn bookshelf.api:app --reload
 
-# Terminal 3 — add a book
+# Terminal 3: add a book
 $ curl -X POST http://localhost:8000/books \
   -H "Content-Type: application/json" \
   -d '{"title": "Dune", "author": "Frank Herbert", "price_amount": 15.99}'
@@ -33087,17 +33255,17 @@ The book appears in the catalog after the server processes the event and the pro
 
 Testing with Sync Processing
 
-For tests, override processing to sync mode in your `conftest.py` (as we did in Chapter 11). This ensures events and commands are processed immediately without needing Redis or the server running.
+The `[test]` section in `domain.toml` sets both processing modes to `"sync"` and uses the in-memory database, event store and broker, so the tests from Chapter 11 run without Redis, Message DB or the server.
 
 ## What We Built
 
-- **Redis** as the message broker with `domain.toml` configuration.
+- **Redis** as the message broker and **Message DB** as the event store, configured in `domain.toml`.
 - The **outbox pattern** for reliable event delivery.
 - **StreamSubscription** with consumer groups, retries, and DLQ.
 - The **Protean server** (`protean server`) for async processing.
 - An understanding of how events flow from the aggregate through the outbox to Redis Streams to handlers.
 
-The system is now truly asynchronous. In the next chapter, we will add a domain service to validate inventory before confirming orders.
+The event handlers and projectors now run in the server. In the next chapter, we will add a domain service to validate inventory before confirming orders.
 
 ## Next
 
@@ -33130,6 +33298,8 @@ Use a domain service when the business rule says "this must not happen", like co
 This chapter uses both. The domain service checks stock and confirms the order. Reserving the stock changes a second aggregate, Inventory, so it happens in its own transaction, through an event and a command.
 
 ## The Fulfillment Service
+
+Create a new module, `bookshelf/services.py`, for the domain service:
 
 ```
 # fragment
@@ -33179,7 +33349,7 @@ Let's break down how this works:
 
 ## Updating the Command Handler
 
-The `ConfirmOrder` handler now loads inventory records and delegates to the domain service:
+The `ConfirmOrder` handler now loads inventory records and delegates to the domain service. In `bookshelf/handlers.py`, replace the `confirm_order` method of `OrderCommandHandler` and keep its `place_order` and `ship_order` handlers:
 
 ```
 # fragment
@@ -33223,7 +33393,7 @@ The handlers find a book's stock by its title, so the tutorial assumes each titl
 
 ## Reserving the Stock
 
-`OrderConfirmed` lists each title once, with its total quantity. An event handler in Order's cluster reacts to it and sends one `ReserveInventory` command per title. Inventory's command handler does the reservation:
+`OrderConfirmed` lists each title once, with its total quantity. An event handler in Order's cluster reacts to it and sends one `ReserveInventory` command per title. Inventory's command handler does the reservation. Both handlers go in `bookshelf/handlers.py`:
 
 ```
 # fragment
@@ -33259,6 +33429,8 @@ class InventoryCommandHandler(CommandHandler, part_of=Inventory):
         repo.add(inventory)
 ```
 
+The `ReserveInventory` command goes in `bookshelf/commands.py`, and the `items` field of `OrderConfirmed` in `bookshelf/events.py`. In `bookshelf/models.py`, `Inventory` gets the `reserved_order_ids` field and the `reserve()` method. `Order` gets `quantities_by_title()`, and `Order.confirm()` fills `items` on the event it raises. The Full Source below has every change.
+
 The event handler is part of Order's cluster because Order owns `OrderConfirmed`. It does not change Inventory itself. It hands the change to Inventory as a command. `reserve_inventory` belongs in the `OrderEventHandler` from Chapter 6, next to its `on_order_confirmed` notification. Add the method to that class; do not define a second `OrderEventHandler`. One handler can have several methods for the same event, and each one runs.
 
 Events can be delivered more than once, so the command handler checks `reserved_order_ids` first and skips an order it has already reserved for. Without that check, a redelivered `OrderConfirmed` would reserve the stock twice. The check works because an order reserves each book once: two lines for the same book arrive as one command with the summed quantity. The list grows by one id for every order that reserves the book. The repository loads the list every time it loads the inventory record.
@@ -33271,7 +33443,7 @@ This chapter's domain sets `command_processing` and `event_processing` to `"sync
 
 ## Testing the Domain Service
 
-Test both the happy path and the out-of-stock scenario:
+Test both the happy path and the out-of-stock scenario in a new file, `tests/test_domain_services.py`:
 
 ```
 # fragment
@@ -33329,7 +33501,7 @@ In the next chapter, we will integrate with an external book supplier using a su
 
 ## Full Source
 
-ch13.py, 253 lines
+bookshelf.py after chapter 13
 
 ```
 from protean import (
@@ -33591,6 +33763,8 @@ Event handlers trust the data because it comes from our own aggregates. Subscrib
 
 ## Defining the Subscriber
 
+Create a new module, `bookshelf/subscribers.py`:
+
 ```
 # fragment
 class BookSupplyWebhookSubscriber(Subscriber, stream="book_supply"):
@@ -33623,7 +33797,7 @@ The subscriber listens to the `"book_supply"` stream. When a message arrives, `_
 
 ## The RestockInventory Command
 
-We need a new command and handler for restocking:
+We need a new command and handler for restocking. The command goes in `bookshelf/commands.py`:
 
 ```
 # fragment
@@ -33632,13 +33806,15 @@ class RestockInventory(Command, part_of=Inventory):
     quantity: Integer(required=True)
 ```
 
+Add the `restock` method to the `InventoryCommandHandler` in `bookshelf/handlers.py`, next to `reserve` from Chapter 13. Do not define a second `InventoryCommandHandler`:
+
 ```
 # fragment
 class InventoryCommandHandler(CommandHandler, part_of=Inventory):
     @handle(RestockInventory)
     def restock(self, command: RestockInventory) -> None:
         repo = current_domain.repository_for(Inventory)
-        inventory = repo.get(command.book_id)
+        inventory = repo.find_by(book_id=command.book_id)
         inventory.adjust_stock(command.quantity)
         repo.add(inventory)
 ```
@@ -33667,7 +33843,11 @@ External System           Protean
 
 The subscriber acts as an **anti-corruption layer** (ACL). It prevents external data formats from leaking into the domain. If BookSupply changes their payload format, only the subscriber needs to change.
 
+`book_id` in the message is the book's id. `Inventory` has an id of its own and keeps the book's id in its `book_id` field, so the handler loads the record with `find_by(book_id=...)`.
+
 ## Testing the Subscriber
+
+Add the test to a new file, `tests/test_subscribers.py`:
 
 ```
 # fragment
@@ -33690,6 +33870,21 @@ def test_new_book_available_webhook():
     # Verify the book was created
     books = current_domain.repository_for(Book).query.all()
     assert books.total >= 1
+
+
+def test_stock_replenished_webhook():
+    """External 'stock_replenished' message restocks the book's inventory."""
+    inventory_repo = current_domain.repository_for(Inventory)
+    # Chapter 6's BookEventHandler creates this record when a book is added
+    inventory = Inventory(book_id="book-42", title="War and Peace", quantity=10)
+    inventory_repo.add(inventory)
+
+    subscriber = BookSupplyWebhookSubscriber()
+    subscriber(
+        {"event_type": "stock_replenished", "book_id": "book-42", "quantity": 15}
+    )
+
+    assert inventory_repo.get(inventory.id).quantity == 25
 ```
 
 ## What We Built
@@ -33702,7 +33897,7 @@ In the next chapter, we will enable fact events so the marketing team can get co
 
 ## Full Source
 
-ch14.py, 129 lines
+bookshelf.py after chapter 14
 
 ```
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
@@ -33760,7 +33955,7 @@ class InventoryCommandHandler(CommandHandler, part_of=Inventory):
     @handle(RestockInventory)
     def restock(self, command: RestockInventory) -> None:
         repo = current_domain.repository_for(Inventory)
-        inventory = repo.get(command.book_id)
+        inventory = repo.find_by(book_id=command.book_id)
         inventory.adjust_stock(command.quantity)
         repo.add(inventory)
 
@@ -33817,6 +34012,21 @@ def test_new_book_available_webhook():
     # Verify the book was created
     books = current_domain.repository_for(Book).query.all()
     assert books.total >= 1
+
+
+def test_stock_replenished_webhook():
+    """External 'stock_replenished' message restocks the book's inventory."""
+    inventory_repo = current_domain.repository_for(Inventory)
+    # Chapter 6's BookEventHandler creates this record when a book is added
+    inventory = Inventory(book_id="book-42", title="War and Peace", quantity=10)
+    inventory_repo.add(inventory)
+
+    subscriber = BookSupplyWebhookSubscriber()
+    subscriber(
+        {"event_type": "stock_replenished", "book_id": "book-42", "quantity": 15}
+    )
+
+    assert inventory_repo.get(inventory.id).quantity == 25
 ```
 
 ## Next
@@ -33848,7 +34058,7 @@ Every time a Book is persisted, Protean automatically generates a fact event wit
 
 ## Enabling Fact Events
 
-Add `fact_events=True` to the Book aggregate:
+Add `fact_events=True` to the `Book` class in `bookshelf/models.py`:
 
 ```
 class Book(Aggregate, fact_events=True):
@@ -33885,7 +34095,7 @@ You need no other change. Protean now generates a `BookFactEvent` automatically 
 
 ## Building a Report Projection
 
-The marketing dashboard needs a `BookReport` projection populated from fact events:
+The marketing dashboard needs a `BookReport` projection populated from fact events. Add it to `bookshelf/projections.py`:
 
 ```
 class BookReport(Projection):
@@ -33904,7 +34114,7 @@ class BookReport(Projection):
 
 ## Consuming Fact Events
 
-Fact events flow through a separate stream, `<domain>::book-fact` instead of `<domain>::book`. An event handler subscribed to the aggregate will receive both delta and fact events. When running the async server (`protean server`), the handler is invoked automatically:
+Protean writes each fact event to its own event store stream, `bookshelf::book-fact-<id>`, beside the book's delta events in `bookshelf::book-<id>`. The server delivers both kinds on the `bookshelf::book` stream category, so an event handler that is part of `Book` receives delta events and fact events. The handler below skips the delta events. Add it to `bookshelf/handlers.py`:
 
 ```
 class BookReportHandler(EventHandler, part_of=Book):
@@ -33913,9 +34123,9 @@ class BookReportHandler(EventHandler, part_of=Book):
     Each fact event contains the complete current state, so we simply
     overwrite the projection entry: no need to apply deltas.
 
-    When running with async event processing (``protean server``), this
-    handler is automatically subscribed to the ``<domain>::book-fact``
-    stream and invoked for every fact event.
+    With async event processing, ``protean server`` delivers delta events
+    and fact events to this handler on the ``<domain>::book`` stream
+    category.
     """
 
     @handle("$any")
@@ -33947,6 +34157,8 @@ class BookReportHandler(EventHandler, part_of=Book):
 The handler receives the complete state and can overwrite the projection. It does not need to track deltas.
 
 ## Verifying
+
+The Full Source runs this check when you run it as a script:
 
 ```
 if __name__ == "__main__":
@@ -33997,16 +34209,17 @@ That completes Part III. The bookstore now runs asynchronously, validates invent
 
 ## Full Source
 
-ch15.py, 159 lines
+bookshelf.py after chapter 15
 
 ```
 """Chapter 15: Fact Events and the Reporting Pipeline
 
 Demonstrates how fact events provide a snapshot of aggregate state after every
 change.  Fact events are auto-generated when an aggregate is configured with
-``fact_events=True``.  They flow through a separate ``<aggregate>-fact``
-stream, making them ideal for building projections that only need the latest
-state rather than reconstructing it from individual domain events.
+``fact_events=True``.  The event store keeps them in a separate
+``<aggregate>-fact-<id>`` stream, making them ideal for building projections
+that only need the latest state rather than reconstructing it from individual
+domain events.
 """
 
 from protean import Aggregate, Domain, Event, EventHandler, Projection, handle
@@ -34078,9 +34291,9 @@ class BookReportHandler(EventHandler, part_of=Book):
     Each fact event contains the complete current state, so we simply
     overwrite the projection entry: no need to apply deltas.
 
-    When running with async event processing (``protean server``), this
-    handler is automatically subscribed to the ``<domain>::book-fact``
-    stream and invoked for every fact event.
+    With async event processing, ``protean server`` delivers delta events
+    and fact events to this handler on the ``<domain>::book`` stream
+    category.
     """
 
     @handle("$any")
@@ -34161,25 +34374,34 @@ A customer reports that their order was confirmed but inventory was never update
 
 Every message in Protean carries two tracing identifiers:
 
-- **Correlation ID**: Shared by all messages in the same causal chain. When you dispatch a command with a correlation ID, every event and handler invocation in the chain inherits it.
+- **Correlation ID**: Shared by all messages in the same causal chain. When you dispatch a command with a correlation ID, every command and event in the chain carries it.
 - **Causation ID**: Points to the immediate parent message. If Event B was caused by Command A, then B's causation ID is A's message ID.
 
-Together, they form a tree:
+Together, they form a tree. For a book added with the correlation ID `a8fa675f-e3c2-4305-87bc-8880e0e12f2c`, the tree has three messages:
 
 ```
-AddBook (command)         ← correlation_id = "abc-123"
-  └─ BookAdded (event)   ← causation_id = AddBook.id
-       ├─ Inventory created (handler)
-       └─ Catalog updated (projector)
+AddBook (command)            ← correlation_id = "a8fa675f-e3c2-4305-87bc-8880e0e12f2c"
+  ├─ BookAdded (event)       ← causation_id = AddBook's message ID
+  └─ BookFactEvent (event)   ← causation_id = AddBook's message ID
 ```
+
+`BookFactEvent` is the fact event from Chapter 15. Protean raises it with `BookAdded` because `Book` has `fact_events=True`.
+
+The handlers that react to `BookAdded` do not appear in the tree. A handler adds a node only when it sends a command or raises an event.
 
 ## Setting Correlation IDs
 
-Pass a `correlation_id` when dispatching commands to make tracing easier:
+Create `trace_book.py` in the project root, next to `domain.toml`:
 
 ```
-# fragment
 import uuid
+
+from bookshelf import domain
+from bookshelf.commands import AddBook
+
+from protean.infra import CausationNode
+from protean.utils.globals import current_domain
+
 
 def add_traced_book() -> str:
     trace_id = str(uuid.uuid4())
@@ -34188,35 +34410,6 @@ def add_traced_book() -> str:
         correlation_id=trace_id,
     )
     return trace_id
-```
-
-All downstream events and handler invocations inherit this correlation ID automatically.
-
-## Tracing with the CLI
-
-Use the `protean events trace` command to visualize the causal chain:
-
-```
-$ protean events trace --domain bookshelf --correlation-id abc-123
-Trace for correlation abc-123:
-  ├─ AddBook (command) → BookCommandHandler
-  │   ├─ BookAdded (event) → BookEventHandler
-  │   │   └─ Inventory created
-  │   └─ BookAdded (event) → BookCatalogProjector
-  │       └─ BookCatalog updated
-  └─ Complete ✓
-```
-
-If a handler failed or did not run, the trace shows which step is missing.
-
-## Programmatic Tracing
-
-You can also trace programmatically. The event store's `build_causation_tree()` returns the tree for a correlation ID, starting at the first command:
-
-```
-# fragment
-from protean.infra import CausationNode
-from protean.utils.globals import current_domain
 
 
 def print_trace(correlation_id: str) -> CausationNode | None:
@@ -34232,14 +34425,42 @@ def print_trace(correlation_id: str) -> CausationNode | None:
     if tree is not None:
         show(tree)
     return tree
+
+
+if __name__ == "__main__":
+    domain.init()
+    with domain.domain_context():
+        trace_id = add_traced_book()
+        print(f"Correlation ID: {trace_id}")
+        print_trace(trace_id)
 ```
 
-For the book added above, this prints:
+`add_traced_book()` passes a `correlation_id` to `domain.process()`. Every event the command raises inherits it. `print_trace()` asks the event store's `build_causation_tree()` for the tree of a correlation ID, which starts at the first command, and prints one line for each message.
+
+Run the script:
 
 ```
+$ python trace_book.py
+Correlation ID: a8fa675f-e3c2-4305-87bc-8880e0e12f2c
 Bookshelf.AddBook.v1 (COMMAND)
   Bookshelf.BookAdded.v1 (EVENT)
+  Bookshelf.BookFactEvent.v1 (EVENT)
 ```
+
+## Tracing with the CLI
+
+`protean events trace` prints the same tree from the command line. Pass the correlation ID that the script printed:
+
+```
+$ protean events trace a8fa675f-e3c2-4305-87bc-8880e0e12f2c --domain bookshelf
+CMD Bookshelf.AddBook.v1 (592b7113-ebbf-43dd-85ed-4449a66751e9) @ 2026-12-22 03:37:18
+├── EVT Bookshelf.BookAdded.v1 (bookshelf::book-855b710a-3d3f-49b3-8044-...) @ 2026-12-22 03:37:18
+└── EVT Bookshelf.BookFactEvent.v1 (bookshelf::book-fact-855b710a-3d3f-49b3-...) @ 2026-12-22 03:37:18
+
+Causation tree: 3 message(s) for correlation ID 'a8fa675f-e3c2-4305-87bc-8880e0e12f2c'
+```
+
+For a correlation ID with no messages, the command prints `No events found for correlation ID '<id>'`. `--flat` prints the messages as a table in place of the tree.
 
 ## Debugging the Customer's Issue
 
@@ -34247,8 +34468,7 @@ With the order's correlation ID, the support team can:
 
 1. Find the `ConfirmOrder` command in the trace.
 1. See if it produced an `OrderConfirmed` event.
-1. Check if the `OrderEventHandler` processed it.
-1. Identify the exact point of failure.
+1. See if a `ReserveInventory` command follows `OrderConfirmed`. If it is missing, the `OrderEventHandler` method that sends it failed or did not run, and the server log holds the handler's error line.
 
 ## What We Built
 
@@ -34264,15 +34484,31 @@ In the next chapter, we will handle the case where a handler fails entirely, dea
 
 # Chapter 17: Handling Failures with Dead Letter Queues
 
-A deployment introduced a bug in the `BookReportHandler`. It crashes on books without an ISBN (the field is optional). The server retries the message three times, then moves it to the **dead-letter queue** (DLQ). Meanwhile, new books are being added but the marketing dashboard is not updating.
+The marketing team wants every ISBN in the report in upper case. A developer changes `BookReportHandler` and drops the `or ""` default on the way. The change crashes on every book without an ISBN, and the server moves those messages to the **dead-letter queue** (DLQ). Meanwhile, new books are being added but the marketing dashboard is not updating.
 
 ## How the DLQ Works
 
 When a handler fails to process a message:
 
-1. The message is retried (up to `max_retries` times, with exponential backoff).
-1. After all retries are exhausted, the message is moved to the DLQ.
-1. The handler continues processing subsequent messages. One failure does not block the stream.
+1. The server runs the handler again after `retry_delay_seconds`, a fixed delay. `max_retries` counts every attempt, the first one included, so `max_retries = 3` runs the handler three times.
+1. After the last attempt fails, the server moves the message to the DLQ.
+1. The handler continues processing subsequent messages. One failure does not block the stream. The exception is a handler that orders messages with `sequential_by`: a failed message stops its partition and stays out of the DLQ, as "Halt on poison" in [How the consumer enforces ordering](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-consumer-enforces-ordering) describes.
+
+## Introducing the Bug
+
+Make the same change in `bookshelf/handlers.py`. In `on_book_fact`, replace both `event.isbn or ""` expressions with `event.isbn.upper()`. Then restart the server and add a book that has no ISBN:
+
+```
+$ curl -X POST http://localhost:8000/books \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Brave New World", "author": "Aldous Huxley", "price_amount": 14.99}'
+```
+
+The fact event for this book reaches `on_book_fact` with `isbn` set to `None`, and `None.upper()` raises `AttributeError`. The server logs an `access.handler_failed` line for each of the three attempts, with the exception in `error_type` and `error_message`:
+
+```
+2026-12-22T03:37:42.756696Z [error    ] access.handler_failed          [protean.access] aggregate=Book ... error_message="'NoneType' object has no attribute 'upper'" error_type=AttributeError ... handler=BookReportHandler.on_book_fact kind=event ...
+```
 
 ## Discovering the Problem
 
@@ -34280,89 +34516,100 @@ List DLQ entries:
 
 ```
 $ protean dlq list --domain bookshelf
-Dead Letter Queue:
-  ID          Stream                Handler              Error                  Time
-  msg-001     bookshelf::book-fact  BookReportHandler     KeyError: 'isbn'      2024-03-15 10:23:45
-  msg-002     bookshelf::book-fact  BookReportHandler     KeyError: 'isbn'      2024-03-15 10:24:12
+┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
+┃ DLQ ID          ┃ Subscription    ┃ Consumer Group                    ┃ Failure Reason ┃ Failed At           ┃ Retries ┃
+┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
+│ 1797910664780-0 │ bookshelf::book │ bookshelf.handlers.BookReportH... │ unknown        │ 2026-12-22 03:37:44 │       3 │
+└─────────────────┴─────────────────┴───────────────────────────────────┴────────────────┴─────────────────────┴─────────┘
+
+1 DLQ message(s) found.
 ```
+
+The Failure Reason column reads `unknown`. A stream subscription writes no reason into the DLQ entry. The exception text is in the server's `access.handler_failed` log line above.
 
 ## Inspecting a Failed Message
 
 Get the full details of a failed message:
 
 ```
-$ protean dlq inspect msg-001 --domain bookshelf
-Message ID: msg-001
-Stream: bookshelf::book-fact
-Handler: BookReportHandler
-Error: KeyError: 'isbn'
-Traceback:
-  File "bookshelf/handlers.py", line 42, in on_book_fact
-    report.isbn = event.isbn  # isbn is None for this book!
-    ...
+$ protean dlq inspect 1797910664780-0 --domain bookshelf
+DLQ ID:          1797910664780-0
+Original ID:     1797910662719-0
+Stream:          bookshelf::book
+Consumer Group:  bookshelf.handlers.BookReportHandler
+DLQ Stream:      bookshelf::book:dlq
+Failure Reason:  unknown
+Failed At:       2026-12-22 03:37:44
+Retry Count:     3
+
 Payload:
-  {"id": "abc-123", "title": "Brave New World", "author": "Aldous Huxley", "isbn": null, ...}
-Retries: 3/3
-First failure: 2024-03-15 10:23:45
-Last failure: 2024-03-15 10:23:52
+{
+  "data": {
+    "title": "Brave New World",
+    "author": "Aldous Huxley",
+    "isbn": null,
+    ...
+  },
+  "metadata": {
+    "headers": {
+      "type": "Bookshelf.BookFactEvent.v1",
+      ...
+    },
+    ...
+  }
+}
 ```
 
-Now we can see the issue: the handler assumes `isbn` is always present.
+The payload shows the cause: the fact event carries `"isbn": null`.
 
 ## The Fix-and-Replay Cycle
 
-1. **Fix the bug**: Change the handler to store an empty string when `isbn` is `None`:
+1. **Fix the bug**: Put the default back, so a book without an ISBN stores an empty string:
 
-```
-# fragment
-class BookReportHandler(EventHandler, part_of=Book):
-    """Consumes fact events to maintain the BookReport projection.
+   ```
+   # fragment
+   class BookReportHandler(EventHandler, part_of=Book):
+       @handle("$any")
+       def on_book_fact(self, event):
+           # Only process fact events (ignore delta events like BookAdded)
+           if not event.__class__.__name__.endswith("FactEvent"):
+               return
 
-    Each fact event contains the complete current state, so we simply
-    overwrite the projection entry: no need to apply deltas.
+           repo = current_domain.repository_for(BookReport)
 
-    When running with async event processing (``protean server``), this
-    handler is automatically subscribed to the ``<domain>::book-fact``
-    stream and invoked for every fact event.
-    """
+           try:
+               report = repo.get(event.id)
+               report.title = event.title
+               report.author = event.author
+               report.price = event.price
+               report.isbn = (event.isbn or "").upper()  # isbn is optional
+           except Exception:
+               report = BookReport(
+                   book_id=event.id,
+                   title=event.title,
+                   author=event.author,
+                   price=event.price,
+                   isbn=(event.isbn or "").upper(),  # isbn is optional
+               )
 
-    @handle("$any")
-    def on_book_fact(self, event):
-        # Only process fact events (ignore delta events like BookAdded)
-        if not event.__class__.__name__.endswith("FactEvent"):
-            return
-
-        repo = current_domain.repository_for(BookReport)
-
-        try:
-            report = repo.get(event.id)
-            report.title = event.title
-            report.author = event.author
-            report.price = event.price
-            report.isbn = event.isbn or ""  # isbn is optional
-        except Exception:
-            report = BookReport(
-                book_id=event.id,
-                title=event.title,
-                author=event.author,
-                price=event.price,
-                isbn=event.isbn or "",  # isbn is optional
-            )
-
-        repo.add(report)
-```
+           repo.add(report)
+   ```
 
 1. **Deploy the fix** and restart the server.
+
 1. **Replay the failed messages**:
 
-```
-# Replay a single message
-$ protean dlq replay msg-001 --domain bookshelf
+   ```
+   # Replay a single message
+   $ protean dlq replay 1797910664780-0 --domain bookshelf
+   Replayed message '1797910664780-0' to stream 'bookshelf::book'.
 
-# Or replay all failed messages
-$ protean dlq replay-all --domain bookshelf
-Replayed 2 messages. 0 failures.
-```
+   # Or replay every failed message of one subscription
+   $ protean dlq replay-all --subscription bookshelf::book --domain bookshelf --yes
+   Replayed 1 message(s) to stream 'bookshelf::book'.
+   ```
+
+   `replay-all` and `purge` need `--subscription`. Without `--yes`, each asks for confirmation first.
 
 1. **Verify** the marketing dashboard now shows all books.
 
@@ -34371,9 +34618,11 @@ Replayed 2 messages. 0 failures.
 If a message is truly unrecoverable (bad data that will never process successfully), purge it:
 
 ```
-$ protean dlq purge --domain bookshelf
-Purged 0 messages from DLQ.
+$ protean dlq purge --subscription bookshelf::book --domain bookshelf --yes
+Purged 0 message(s) from DLQ.
 ```
+
+The replay above emptied the DLQ, so there is nothing left to purge.
 
 ## DLQ Configuration
 
@@ -34386,14 +34635,14 @@ retry_delay_seconds = 1
 enable_dlq = true
 ```
 
-- **`max_retries`**: How many times to retry before moving to DLQ.
-- **`retry_delay_seconds`**: Base delay between retries (exponential backoff is applied).
+- **`max_retries`**: How many times the server runs the handler in all, the first attempt included, before it moves the message to the DLQ.
+- **`retry_delay_seconds`**: The fixed delay between attempts.
 - **`enable_dlq`**: Set to `false` to disable DLQ (failed messages are dropped instead).
 
 ## What We Built
 
 - Understanding of the **fix-and-replay cycle**: discover, inspect, fix, replay, verify.
-- Using `protean dlq list`, `inspect`, `replay`, and `purge`.
+- Using `protean dlq list`, `inspect`, `replay`, `replay-all`, and `purge`.
 - Configuring retry behavior and DLQ settings.
 
 In the next chapter, we will set up monitoring so the team knows about problems before customers report them.
@@ -34408,34 +34657,49 @@ After the DLQ incident in Chapter 17, the team realizes they need to know about 
 
 ## Checking Subscription Status
 
-The quickest way to check health is the CLI:
+The quickest way to check health is the CLI. Run it while the bug from Chapter 17 still has a message in the DLQ:
 
 ```
 $ protean subscriptions status --domain bookshelf
-Subscription                  Stream                    Lag    Pending  DLQ
-BookCommandHandler            bookshelf::book:command   0      0        0
-OrderCommandHandler           bookshelf::order:command  0      0        0
-BookEventHandler              bookshelf::book           0      0        0
-OrderEventHandler             bookshelf::order          2      1        0
-BookCatalogProjector          bookshelf::book           0      0        0
-BookReportHandler             bookshelf::book-fact      0      0        3
+                                            Subscriptions: bookshelf
+┏━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━┓
+┃ Handler              ┃ Type   ┃ Stream                   ┃ Lag ┃ Lag (s) ┃ Pending ┃ DLQ ┃ Consumers ┃ Status ┃
+┡━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━┩
+│ BookEventHandler     │ stream │ bookshelf::book          │   0 │       - │       0 │   1 │         2 │ ok     │
+│ OrderEventHandler    │ stream │ bookshelf::order         │   0 │       - │       0 │   - │         2 │ ok     │
+│ BookReportHandler    │ stream │ bookshelf::book          │   0 │       - │       0 │   1 │         1 │ ok     │
+│ BookCommandHandler   │ stream │ bookshelf::book:command  │   0 │       - │       0 │   - │         2 │ ok     │
+│ OrderCommandHandler  │ stream │ bookshelf::order:command │   0 │       - │       0 │   - │         2 │ ok     │
+│ BookCatalogProjector │ stream │ bookshelf::book          │   0 │       - │       0 │   1 │         2 │ ok     │
+│ OutboxProcessor      │ outbox │ default → default        │   0 │       - │       0 │   - │         - │ ok     │
+└──────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴────────┘
+
+7 subscription(s), 7 ok
 ```
 
 Key metrics:
 
-- **Lag**: Messages waiting to be processed. High lag means the handler is falling behind.
-- **Pending**: Messages currently being processed (acknowledged but not yet completed).
-- **DLQ**: Messages that failed all retries.
+- **Lag**: Messages in the stream that the handler's consumer group has not read yet. High lag means the handler is falling behind. For the `OutboxProcessor` row, Lag counts outbox rows not yet published.
+- **Lag (s)**: Filled for event-store subscriptions only: `0` when caught up, otherwise the seconds since the last position the subscription processed. Stream subscriptions show `-`.
+- **Pending**: Messages delivered to a consumer and not yet acknowledged. A message stays pending while its handler runs, and also when a consumer stops before it acknowledges.
+- **DLQ**: Messages in the stream's dead-letter queue. The count is per stream, so every handler on `bookshelf::book` shows the one failed message.
+- **Consumers**: Consumers in the handler's consumer group. Redis keeps a consumer from an earlier server run in the group, so the count grows when the server restarts.
+- **Status**: `ok`, `lagging` or `unknown`.
 
 ## The Observatory Dashboard
 
 For real-time monitoring, use the Observatory:
 
 ```
-$ protean observatory --domain bookshelf --host 0.0.0.0 --port 9000
-Observatory running at http://0.0.0.0:9000
-Monitoring domains: bookshelf
+$ protean observatory --domain bookshelf --port 9000
+2026-12-22T03:44:31.174878Z [info     ] Starting Protean Observatory on 127.0.0.1:9000 [protean.server.observatory] causation_id= correlation_id=
+INFO:     Started server process [45676]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:9000 (Press CTRL+C to quit)
 ```
+
+The Observatory has no authentication, and it binds to `127.0.0.1` by default, so only your own machine can reach it.
 
 Open `http://localhost:9000` in your browser to see:
 
@@ -34444,14 +34708,7 @@ Open `http://localhost:9000` in your browser to see:
 - **Error rates**: Recent failures and their handlers.
 - **Live trace stream**: Server-sent events showing message processing in real time.
 
-The Observatory can monitor multiple domains simultaneously:
-
-```
-$ protean observatory \
-  --domain bookshelf \
-  --domain inventory_service \
-  --host 0.0.0.0 --port 9000
-```
+To watch several domains from one Observatory, pass `--domain` once for each domain.
 
 ## Metrics Endpoint
 
@@ -34461,8 +34718,10 @@ The Observatory exposes a `/metrics` endpoint in Prometheus format:
 $ curl http://localhost:9000/metrics
 # HELP protean_subscription_consumer_lag Messages behind stream head
 # TYPE protean_subscription_consumer_lag gauge
+...
 protean_subscription_consumer_lag{domain="bookshelf",handler="BookEventHandler",stream="bookshelf::book",type="stream"} 0
-protean_subscription_consumer_lag{domain="bookshelf",handler="OrderEventHandler",stream="bookshelf::order",type="stream"} 2
+...
+protean_subscription_consumer_lag{domain="bookshelf",handler="OrderEventHandler",stream="bookshelf::order",type="stream"} 0
 ...
 ```
 
@@ -34504,18 +34763,20 @@ Bookshelf has acquired the catalog of **Vintage Press**, 50,000 books that need 
 
 ## Priority Lanes
 
-Protean supports **priority lanes**, two separate processing streams:
+Protean supports **priority lanes**, two Redis streams for each stream category:
 
 | Lane         | Purpose                     | Priority Levels        |
 | ------------ | --------------------------- | ---------------------- |
 | **Primary**  | Normal production traffic   | NORMAL, HIGH, CRITICAL |
 | **Backfill** | Bulk operations, migrations | BULK, LOW              |
 
-The server always drains the primary lane first. Backfill messages are only processed when the primary lane is empty. This guarantees that production traffic is never delayed by bulk operations.
+The outbox processor publishes each event to the lane that its priority selects. On each turn, a stream subscription reads the primary lane first. It reads the backfill lane only when that read finds the primary lane empty, and then it reads both lanes together. The priority holds per batch: a production event that arrives while a backfill batch runs waits for that batch to finish.
+
+Lanes apply only to messages that a stream subscription reads, so they need `default_subscription_type = "stream"`, as configured in Chapter 12.
 
 ## Configuration
 
-Enable priority lanes in `domain.toml`:
+Enable priority lanes in `domain.toml`. Add the table after `[server]`:
 
 ```
 [server.priority_lanes]
@@ -34524,38 +34785,56 @@ enabled = true
 
 ## The Import Script
 
+Vintage Press sends the catalog as a CSV file with a header row. This sample, `vintage_press.csv`, has three of the 50,000 rows:
+
 ```
-# fragment
-# import_vintage_press.py
-def import_catalog(csv_path: str):
+title,author,isbn,price
+Homage to Catalonia,George Orwell,9780141183053,22.50
+Down and Out in Paris and London,George Orwell,,11.00
+The Road to Wigan Pier,George Orwell,9780141185293,12.99
+```
+
+Create `import_vintage_press.py` in the project root, next to `domain.toml`:
+
+```
+import csv
+import sys
+
+from bookshelf import domain
+from bookshelf.commands import AddBook
+
+from protean.utils.processing import Priority, processing_priority
+
+
+def import_catalog(csv_path: str) -> int:
     """Import the Vintage Press catalog with BULK priority."""
+    count = 0
     with domain.domain_context(), processing_priority(Priority.BULK):
-        with open(csv_path) as f:
-            reader = csv.DictReader(f)
-            for i, row in enumerate(reader, 1):
+        with open(csv_path, newline="", encoding="utf-8") as f:
+            for count, row in enumerate(csv.DictReader(f), 1):
                 domain.process(
                     AddBook(
                         title=row["title"],
                         author=row["author"],
-                        isbn=row.get("isbn", ""),
+                        isbn=row["isbn"] or None,
                         price_amount=float(row["price"]),
                     )
                 )
-                if i % 10000 == 0:
-                    print(f"Progress: {i:,} books imported...")
+                if count % 10000 == 0:
+                    print(f"Progress: {count:,} books imported...")
 
-        print(f"Import complete: {i:,} books imported with BULK priority.")
+    print(f"Import complete: {count:,} books imported with BULK priority.")
+    return count
 
 
 if __name__ == "__main__":
-    import sys
-
+    domain.init()
     import_catalog(sys.argv[1])
 ```
 
-The `processing_priority(Priority.BULK)` context manager tags all commands dispatched within it as bulk priority. These flow to the backfill stream instead of the primary stream.
+The `processing_priority(Priority.BULK)` context manager gives every command processed inside it, and every event those commands raise, the `BULK` priority. The outbox processor publishes these events to the backfill lane in place of the primary lane.
 
-You can also set priority per command:
+You can also set priority on one `domain.process()` call:
 
 ```
 # fragment
@@ -34571,33 +34850,46 @@ def add_bulk_book() -> None:
 Start the import in one terminal while the server processes both lanes:
 
 ```
-# Terminal 1 — server (processes both lanes)
+# Terminal 1: server (processes both lanes)
 $ protean server --domain bookshelf
 
-# Terminal 2 — run the bulk import
+# Terminal 2: run the bulk import
 $ python import_vintage_press.py vintage_press.csv
-Progress: 10,000 books imported...
-Progress: 20,000 books imported...
-...
-Import complete: 50,000 books imported with BULK priority.
+Import complete: 3 books imported with BULK priority.
 
-# Terminal 3 — production traffic continues normally
-$ curl -X POST http://localhost:8000/orders ...   # instant response
+# Terminal 3: production traffic continues normally
+$ curl -X POST http://localhost:8000/orders ...
 ```
+
+The script prints a progress line after every 10,000 books, so the full catalog prints `Progress: 10,000 books imported...` through `Progress: 50,000 books imported...` before the last line.
 
 ## Monitoring the Import
 
-Check the backfill lane progress:
+Check the subscriptions while the import runs. This status comes from an import of 3,000 books:
 
 ```
 $ protean subscriptions status --domain bookshelf
-Subscription              Stream                    Lag (primary)  Lag (backfill)
-BookCommandHandler        bookshelf::book:command   0              32,451
-BookCatalogProjector      bookshelf::book           0              28,109
-...
+                                             Subscriptions: bookshelf
+┏━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━━┓
+┃ Handler              ┃ Type   ┃ Stream                   ┃ Lag ┃ Lag (s) ┃ Pending ┃ DLQ ┃ Consumers ┃ Status  ┃
+┡━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━━┩
+│ BookEventHandler     │ stream │ bookshelf::book          │   0 │       - │       0 │   - │         4 │ ok      │
+│ OrderEventHandler    │ stream │ bookshelf::order         │   0 │       - │       0 │   - │         4 │ ok      │
+│ BookReportHandler    │ stream │ bookshelf::book          │   0 │       - │       0 │   - │         3 │ ok      │
+│ BookCommandHandler   │ stream │ bookshelf::book:command  │   0 │       - │       0 │   - │         4 │ ok      │
+│ OrderCommandHandler  │ stream │ bookshelf::order:command │   0 │       - │       0 │   - │         4 │ ok      │
+│ BookCatalogProjector │ stream │ bookshelf::book          │   0 │       - │       0 │   - │         4 │ ok      │
+│ OutboxProcessor      │ outbox │ default → default        │ 626 │       - │     626 │   - │         - │ lagging │
+└──────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴─────────┘
+
+7 subscription(s), 6 ok, 1 lagging, total lag: 626
 ```
 
-The primary lane stays at zero lag. Production traffic is unaffected. The backfill lane processes the import at its own pace.
+The Lag column of a handler counts the primary lane only. A lag of zero means that the handler has read every message in the primary lane. Production events that still wait in the outbox, or that arrive during a backfill batch, can still wait. The `OutboxProcessor` row counts the import's events that wait in the outbox. The event handlers and the projector on `bookshelf::book` consume the backfill lane, `bookshelf::book:backfill`, at their own pace. The `lag` field of each consumer group shows how far each one is behind on that lane:
+
+```
+$ redis-cli XINFO GROUPS bookshelf::book:backfill
+```
 
 ## Priority Levels
 
@@ -34613,13 +34905,13 @@ The primary lane stays at zero lag. Production traffic is unaffected. The backfi
 
 - **Priority lanes** for isolating bulk operations from production traffic.
 - A **bulk import script** using `processing_priority(Priority.BULK)`.
-- Understanding of how the server prioritizes primary over backfill lanes.
+- Understanding of how a stream subscription reads the primary lane before the backfill lane.
 
 That completes Part IV. The bookstore now has full production operations: message tracing, dead-letter queue management, monitoring, and bulk import support. In the next chapter, we will tackle advanced patterns starting with process managers.
 
 ## Full Source
 
-ch19.py, 88 lines
+bookshelf.py after chapter 19
 
 ```
 import csv
@@ -34725,7 +35017,7 @@ A **domain service** (Chapter 13) handles synchronous, single-step cross-aggrega
 
 ## The Shipping Aggregate
 
-First, we need a Shipping aggregate to represent shipments:
+First, we need a `Shipment` aggregate to represent shipments. Add it to `bookshelf/models.py`, its `ShipmentCreated` and `ShipmentFailed` events to `bookshelf/events.py`, and the `CreateShipment` command to `bookshelf/commands.py`. The Full Source below has the events and commands:
 
 ```
 # fragment
@@ -34757,7 +35049,7 @@ The `create_shipment` method validates the address and raises either `ShipmentCr
 
 In Chapter 13, the `reserve_inventory` method on `OrderEventHandler` sent a `ReserveInventory` command for each title in `OrderConfirmed`. The process manager now sends those commands, so remove `reserve_inventory` from `OrderEventHandler`. Then only the process manager starts the reservation, and it also releases the stock if a later step fails. If both stay, Inventory's command handler finds the order in `reserved_order_ids` and skips the second command, so the stock is still reserved once. `OrderConfirmed` and `ReserveInventory` stay as Chapter 13 defined them. `Inventory.reserve()` now also records the quantity it took for the order in `reserved_quantities` and raises `InventoryReserved`, which tells the process manager a title is reserved. Inventory's command handler also skips an order in `released_order_ids`, so a reservation that arrives after compensation has released the order takes no stock.
 
-The `OrderFulfillmentPM` coordinates the fulfillment workflow:
+The `OrderFulfillmentPM` coordinates the fulfillment workflow. Create a new module, `bookshelf/process_managers.py`, for it:
 
 ```
 # fragment
@@ -34867,6 +35159,8 @@ The full source below also has the command handlers that carry out each command:
 
 ## Testing the Process Manager
 
+Add the test to a new file, `tests/test_process_managers.py`:
+
 ```
 # fragment
 # tests/test_process_managers.py (example)
@@ -34925,7 +35219,7 @@ In the next chapter, we will explore advanced query patterns for building a rich
 
 ## Full Source
 
-ch20.py, 352 lines
+bookshelf.py after chapter 20
 
 ```
 from protean import (
@@ -35269,7 +35563,7 @@ The storefront needs rich browsing capabilities: filter books by author, sort by
 
 ## ReadOnlyQuerySet in detail
 
-`domain.view_for()` returns a `ReadView`. Its `query` property gives you a `ReadOnlyQuerySet`. The examples below query the `StorefrontView` projection that we build later in this chapter. Each one is a small function. The first one gets the view with `domain.view_for(StorefrontView)`, and the rest take that view as `catalog`. The `ReadOnlyQuerySet` supports:
+`domain.view_for()` returns a `ReadView`. Its `query` property gives you a `ReadOnlyQuerySet`. The examples below query the `StorefrontView` projection that we build later in this chapter. Each one is a small function. The first one gets the view with `domain.view_for(StorefrontView)`, and the rest take that view as `catalog`. To try them, put them in a new module, `bookshelf/queries.py`. The `ReadOnlyQuerySet` supports:
 
 ### Filtering
 
@@ -35379,6 +35673,8 @@ The storefront needs a unified view showing books *with their stock levels*, dat
 
 ### The StorefrontView Projection
 
+Add the projection to `bookshelf/projections.py`:
+
 ```
 # fragment
 class StorefrontView(Projection):
@@ -35393,6 +35689,8 @@ class StorefrontView(Projection):
 ```
 
 ### The StorefrontProjector
+
+The projector goes in `bookshelf/projections.py` too. The `BookAdded` event in `bookshelf/events.py` names the price field `price_amount`, so read `event.price_amount` in place of `event.price` in `on_book_added`:
 
 ```
 # fragment
@@ -35431,7 +35729,7 @@ The projector subscribes to events from *both* Book and Inventory aggregates. It
 
 ## Enhanced API Endpoints
 
-Update the API with rich query support:
+Add a storefront endpoint to `bookshelf/api.py`. The snippet leaves the `@app.get("/storefront")` decorator commented out so the tests can call the function directly. Remove the `#` in your module:
 
 ```
 # fragment
@@ -35498,7 +35796,7 @@ In the final chapter, we will step back and look at the complete architecture.
 
 ## Full Source
 
-ch21.py, 223 lines
+bookshelf.py after chapter 21
 
 ```
 from protean import Aggregate, Domain, Event, Projection, Projector
@@ -35733,7 +36031,7 @@ We have built a complete online bookstore from scratch. Let's step back and see 
            │  (Book,  │
            │  Order,  │
            │Inventory,│
-           │Shipping) │
+           │Shipment) │
            └────┬─────┘
                 │ raise_() events
            ┌────▼─────┐
@@ -35753,7 +36051,7 @@ We have built a complete online bookstore from scratch. Let's step back and see 
 
 | Element          | Count | Examples                                                                                 |
 | ---------------- | ----- | ---------------------------------------------------------------------------------------- |
-| Aggregates       | 4     | Book, Order, Inventory, Shipping                                                         |
+| Aggregates       | 4     | Book, Order, Inventory, Shipment                                                         |
 | Entities         | 1     | OrderItem                                                                                |
 | Value Objects    | 2     | Money, Address                                                                           |
 | Commands         | 8+    | AddBook, PlaceOrder, ConfirmOrder, ShipOrder, ReserveInventory, CreateShipment, ...      |
@@ -35777,20 +36075,21 @@ Each step changes one aggregate.
 
 ### CLI Commands Used
 
-| Command                        | Purpose                        | Chapter |
-| ------------------------------ | ------------------------------ | ------- |
-| `protean shell`                | Interactive exploration        | 1       |
-| `protean db setup`             | Create database tables         | 8       |
-| `protean db drop`              | Drop database tables           | 8       |
-| `protean db truncate`          | Clear all data                 | 8       |
-| `protean server`               | Start async processing engine  | 12      |
-| `protean events trace`         | Trace message causation chains | 16      |
-| `protean dlq list`             | List dead-letter queue entries | 17      |
-| `protean dlq inspect`          | Inspect a failed message       | 17      |
-| `protean dlq replay`           | Replay a failed message        | 17      |
-| `protean dlq purge`            | Remove unrecoverable messages  | 17      |
-| `protean subscriptions status` | Check handler health           | 18      |
-| `protean observatory`          | Real-time monitoring dashboard | 18      |
+| Command                        | Purpose                                       | Chapter |
+| ------------------------------ | --------------------------------------------- | ------- |
+| `protean shell`                | Interactive exploration                       | 1       |
+| `protean db setup`             | Create database tables                        | 8       |
+| `protean db drop`              | Drop database tables                          | 8       |
+| `protean db truncate`          | Clear all data                                | 8       |
+| `protean server`               | Start async processing engine                 | 12      |
+| `protean events trace`         | Trace message causation chains                | 16      |
+| `protean dlq list`             | List dead-letter queue entries                | 17      |
+| `protean dlq inspect`          | Inspect a failed message                      | 17      |
+| `protean dlq replay`           | Replay a failed message                       | 17      |
+| `protean dlq replay-all`       | Replay every failed message of a subscription | 17      |
+| `protean dlq purge`            | Remove unrecoverable messages                 | 17      |
+| `protean subscriptions status` | Check handler health                          | 18      |
+| `protean observatory`          | Real-time monitoring dashboard                | 18      |
 
 ### CQRS Patterns Applied
 
@@ -35808,23 +36107,23 @@ Each step changes one aggregate.
 
 ## Production Configuration Reference
 
-A complete `domain.toml` for production:
+A complete `domain.toml` for production. It reads every connection string from the environment and adds priority lanes to the Chapter 12 configuration:
 
 ```
+event_processing = "async"
+command_processing = "sync"
+
 [databases.default]
 provider = "postgresql"
 database_uri = "${DATABASE_URL}"
 
 [brokers.default]
 provider = "redis"
-url = "${REDIS_URL}"
-
-event_processing = "async"
-command_processing = "async"
-enable_outbox = true
+URI = "${REDIS_URL}"
 
 [event_store]
-provider = "memory"
+provider = "message_db"
+database_uri = "${MESSAGE_DB_URL}"
 
 [server]
 default_subscription_type = "stream"
@@ -35846,19 +36145,25 @@ enable_dlq = true
 # 1. Start infrastructure
 docker run -d --name bookshelf-db -e POSTGRES_DB=bookshelf -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:15
 docker run -d --name bookshelf-redis -p 6379:6379 redis:7-alpine
+docker run -d --name bookshelf-message-db -p 127.0.0.1:5433:5432 \
+  -e POSTGRES_HOST_AUTH_METHOD=trust ethangarofolo/message-db:1.3.1
 
-# 2. Set up the database
-export PROTEAN_DOMAIN=bookshelf
-protean db setup
+# 2. Point the domain at the services
+export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/bookshelf
+export REDIS_URL=redis://localhost:6379/0
+export MESSAGE_DB_URL=postgresql://message_store@localhost:5433/message_store
 
-# 3. Start the async processing server
-protean server &
+# 3. Set up the database
+protean db setup --domain bookshelf
 
-# 4. Start the API
-uvicorn bookshelf.api:app --host 0.0.0.0 --port 8000 &
+# 4. Start the async processing server
+protean server --domain bookshelf &
 
-# 5. Start the observatory (optional)
-protean observatory --port 9000 &
+# 5. Start the API
+uvicorn bookshelf.api:app --port 8000 &
+
+# 6. Start the observatory (optional)
+protean observatory --domain bookshelf --port 9000 &
 ```
 
 ## Where to Go from Here

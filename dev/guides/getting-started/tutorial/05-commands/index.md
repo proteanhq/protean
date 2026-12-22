@@ -97,7 +97,7 @@ if __name__ == "__main__":
 
 We set `command_processing = "sync"` so commands are processed immediately and `domain.process()` returns the handler's result.
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run it:
 
 ```
 $ python bookshelf.py
@@ -124,7 +124,9 @@ In the next chapter, we will add domain events and event handlers so the system 
 
 ## Full Source
 
-ch05.py, 104 lines
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it before you run the chapter.
+
+bookshelf.py after chapter 5
 
 ```
 from protean import Aggregate, Command, CommandHandler, Domain, ValueObject, handle

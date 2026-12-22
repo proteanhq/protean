@@ -1185,6 +1185,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#indexing-for-performance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Indexing for Performance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#creating-the-tables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Creating the Tables
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#running-the-application" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1200,17 +1222,6 @@
     <span class="md-ellipsis">
       
         Managing the Database Schema
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#indexing-for-performance" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Indexing for Performance
       
     </span>
   </a>
@@ -2568,6 +2579,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#indexing-for-performance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Indexing for Performance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#creating-the-tables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Creating the Tables
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#running-the-application" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2583,17 +2616,6 @@
     <span class="md-ellipsis">
       
         Managing the Database Schema
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#indexing-for-performance" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Indexing for Performance
       
     </span>
   </a>
@@ -2721,25 +2743,25 @@
 
 
 <h1 id="chapter-8-connecting-a-real-database">Chapter 8: Connecting a Real Database</h1>
-<p>We switch Bookshelf from in-memory storage to PostgreSQL, with only a
-configuration change. Our domain code stays exactly the same.</p>
+<p>We switch Bookshelf from in-memory storage to PostgreSQL with a configuration
+file, then declare two indexes and create the tables. The domain logic stays
+the same.</p>
 <h2 id="installing-the-postgresql-adapter">Installing the PostgreSQL Adapter</h2>
 <p>The PostgreSQL adapter comes with the <code>postgresql</code> extra:</p>
 <div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"protean[shell,postgresql]"</span>
 </code></pre></div>
 <h2 id="creating-the-configuration-file">Creating the Configuration File</h2>
 <p>Create a <code>domain.toml</code> file in your project directory:</p>
-<div class="highlight"><pre><span></span><code><span class="n">debug</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
-<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<div class="highlight"><pre><span></span><code><span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 <span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 
 <span class="k">[databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://postgres:postgres@localhost:5432/bookshelf"</span>
 </code></pre></div>
-<p>Adding <code>domain.toml</code> is the only change needed. Every aggregate, command,
-event, and projection we have built will now persist to PostgreSQL instead of
-memory.</p>
+<p>The domain logic stays the same. Every aggregate, command, event, and
+projection we have built persists to PostgreSQL instead of memory once the
+tables exist.</p>
 <h2 id="starting-postgresql">Starting PostgreSQL</h2>
 <p>Start a PostgreSQL instance with Docker:</p>
 <div class="highlight"><pre><span></span><code>docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--name<span class="w"> </span>bookshelf-db<span class="w"> </span><span class="se">\</span>
@@ -2748,32 +2770,11 @@ memory.</p>
 <span class="w">  </span>-p<span class="w"> </span><span class="m">5432</span>:5432<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>postgres:15
 </code></pre></div>
-<h2 id="running-the-application">Running the Application</h2>
-<p>Run the same code we have been running throughout the tutorial:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>bookshelf.py
-</code></pre></div>
-<p>The output should look the same as before, but now the data is stored in
-PostgreSQL. Protean creates the necessary tables automatically on first run.</p>
-<h2 id="managing-the-database-schema">Managing the Database Schema</h2>
-<p>Protean provides CLI commands to manage your database schema explicitly.
-These are essential for production deployments where you want full
-control over when tables are created or dropped:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Create all tables (aggregates, entities, projections)</span>
-$<span class="w"> </span>protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> </span>--domain<span class="w"> </span>bookshelf
-
-<span class="c1"># Drop all tables (use with care!)</span>
-$<span class="w"> </span>protean<span class="w"> </span>db<span class="w"> </span>drop<span class="w"> </span>--domain<span class="w"> </span>bookshelf
-
-<span class="c1"># Delete all data but keep the schema intact</span>
-$<span class="w"> </span>protean<span class="w"> </span>db<span class="w"> </span>truncate<span class="w"> </span>--domain<span class="w"> </span>bookshelf
-</code></pre></div>
-<p>In development, Protean creates tables automatically. In production,
-use <code>protean db setup</code> as part of your deployment process.</p>
 <h2 id="indexing-for-performance">Indexing for Performance</h2>
-<p>Now that the data is stored in a real database, queries that aren't simple
-identifier lookups need indexes to stay fast. The catalog is browsed by
-<code>category</code> and looked up by <code>isbn</code>, so declare indexes for those paths on the
-<code>Book</code> aggregate:</p>
+<p>In a real database, queries that are not identifier lookups need indexes to
+stay fast. The catalog is browsed by
+<code>author</code> and looked up by <code>isbn</code>, so declare indexes for those fields in the
+class header of <code>Book</code>. The fields stay as they are:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Index</span>
 
@@ -2781,13 +2782,10 @@ identifier lookups need indexes to stay fast. The catalog is browsed by
 <span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span>
     <span class="n">Aggregate</span><span class="p">,</span>
     <span class="n">indexes</span><span class="o">=</span><span class="p">[</span>
+        <span class="n">Index</span><span class="p">(</span><span class="s2">"author"</span><span class="p">),</span>
         <span class="n">Index</span><span class="p">(</span><span class="s2">"isbn"</span><span class="p">,</span> <span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
-        <span class="n">Index</span><span class="p">(</span><span class="s2">"category"</span><span class="p">),</span>
     <span class="p">],</span>
 <span class="p">):</span>
-    <span class="n">isbn</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">255</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">category</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">64</span><span class="p">)</span>
 </code></pre></div>
 <p><code>protean db setup</code> creates these indexes alongside the table. The same
 declaration works unchanged on every SQL backend. The in-memory provider you
@@ -2795,6 +2793,29 @@ used in earlier chapters has no indexes to create, but it still rejects a
 second book with the same <code>isbn</code>. See <a href="../../../domain-definition/indexes/">Declaring
 Indexes</a> for composite, descending, and
 partial indexes.</p>
+<h2 id="creating-the-tables">Creating the Tables</h2>
+<p>Protean does not create tables when the application starts. Create them with
+the <code>protean db setup</code> command:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> </span>--domain<span class="w"> </span>bookshelf
+Database<span class="w"> </span>tables<span class="w"> </span>created<span class="w"> </span>successfully.
+</code></pre></div>
+<h2 id="running-the-application">Running the Application</h2>
+<p>Run the chapter 7 code:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>bookshelf.py
+</code></pre></div>
+<p>The output is the same as in chapter 7, but now the data is stored in
+PostgreSQL. Each run adds the same three books, and the unique index on <code>isbn</code>
+rejects them on a second run. Run <code>protean db truncate --domain bookshelf --yes</code>
+before you run the script again.</p>
+<h2 id="managing-the-database-schema">Managing the Database Schema</h2>
+<p>Protean provides CLI commands to manage your database schema:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Create all tables (aggregates, entities, projections)</span>
+$<span class="w"> </span>protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> </span>--domain<span class="w"> </span>bookshelf
+
+<span class="c1"># Delete all data but keep the schema intact</span>
+$<span class="w"> </span>protean<span class="w"> </span>db<span class="w"> </span>truncate<span class="w"> </span>--domain<span class="w"> </span>bookshelf
+</code></pre></div>
+<p>In production, run <code>protean db setup</code> as part of your deployment process.</p>
 <h2 id="verifying-persistence">Verifying Persistence</h2>
 <p>To confirm data is in the database, use the Protean shell:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>shell<span class="w"> </span>--domain<span class="w"> </span>bookshelf
@@ -2818,9 +2839,10 @@ settings.</p>
 <ul>
 <li>A <strong><code>domain.toml</code></strong> configuration file that switches the database
   from memory to PostgreSQL.</li>
-<li><strong>Zero code changes</strong>: The same domain logic runs against any
-  database adapter.</li>
-<li><strong><code>protean db setup/drop/truncate</code></strong>: CLI commands for schema
+<li><strong>Indexes</strong> on <code>author</code> and <code>isbn</code>, which <code>protean db setup</code> creates with
+  the table.</li>
+<li><strong>The same domain logic</strong> running against a different database adapter.</li>
+<li><strong><code>protean db setup</code> and <code>protean db truncate</code></strong>: CLI commands for schema
   management.</li>
 </ul>
 <p>Our domain logic is now decoupled from storage. In the next chapter,

@@ -93,7 +93,7 @@ Notice that the ID is a UUID generated automatically. Every aggregate instance g
 
 ## Persisting and Retrieving
 
-Creating a `Book` object gives you an in-memory instance, but it is not persisted yet. To save and retrieve books, use a **repository**:
+Creating a `Book` object gives you an in-memory instance, but it is not persisted yet. To save and retrieve books, use a **repository**. Replace the `__main__` block at the bottom of `bookshelf.py` with this final version:
 
 ```
 # fragment
@@ -128,9 +128,12 @@ if __name__ == "__main__":
 - **`repo.add(book)`** persists the book. In the default in-memory adapter, this stores the object in a dictionary. With a real database, this would insert a row.
 - **`repo.get(book.id)`** retrieves the book by its identifier.
 
-The output should look like:
+Run it again:
 
 ```
+$ python bookshelf.py
+Created: The Great Gatsby by F. Scott Fitzgerald
+ID: 5eb04301-f191-4bca-9e49-8e5a948f07f6
 Retrieved: The Great Gatsby ($12.99)
 All checks passed!
 ```
@@ -169,7 +172,9 @@ All of this ran in-memory with no infrastructure. In the next chapter, we will a
 
 ## Full Source
 
-ch01.py, 57 lines
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it before you run the chapter.
+
+bookshelf.py after chapter 1
 
 ```
 from protean import Aggregate, Domain

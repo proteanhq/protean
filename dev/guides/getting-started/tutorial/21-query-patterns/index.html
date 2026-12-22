@@ -2752,7 +2752,8 @@ alongside book information. Now we explore the full range of
 you a <code>ReadOnlyQuerySet</code>. The examples below query the <code>StorefrontView</code>
 projection that we build later in this chapter. Each one is a small function.
 The first one gets the view with <code>domain.view_for(StorefrontView)</code>, and the
-rest take that view as <code>catalog</code>. The <code>ReadOnlyQuerySet</code> supports:</p>
+rest take that view as <code>catalog</code>. To try them, put them in a new module,
+<code>bookshelf/queries.py</code>. The <code>ReadOnlyQuerySet</code> supports:</p>
 <h3 id="filtering">Filtering</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">filter_books</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ResultSet</span><span class="p">,</span> <span class="n">ResultSet</span><span class="p">]:</span>
@@ -2840,6 +2841,7 @@ sending commands to the write side.</p>
 <p>The storefront needs a unified view showing books <em>with their stock
 levels</em>, data from two aggregates (Book and Inventory).</p>
 <h3 id="the-storefrontview-projection">The StorefrontView Projection</h3>
+<p>Add the projection to <code>bookshelf/projections.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">StorefrontView</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Cross-aggregate projection combining Book and Inventory data."""</span>
@@ -2852,6 +2854,9 @@ levels</em>, data from two aggregates (Book and Inventory).</p>
     <span class="n">in_stock</span><span class="p">:</span> <span class="n">Boolean</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 </code></pre></div>
 <h3 id="the-storefrontprojector">The StorefrontProjector</h3>
+<p>The projector goes in <code>bookshelf/projections.py</code> too. The <code>BookAdded</code> event
+in <code>bookshelf/events.py</code> names the price field <code>price_amount</code>, so read
+<code>event.price_amount</code> in place of <code>event.price</code> in <code>on_book_added</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">StorefrontProjector</span><span class="p">(</span>
     <span class="n">Projector</span><span class="p">,</span>
@@ -2887,7 +2892,9 @@ levels</em>, data from two aggregates (Book and Inventory).</p>
 aggregates. It maintains a single denormalized view that the storefront
 can query directly.</p>
 <h2 id="enhanced-api-endpoints">Enhanced API Endpoints</h2>
-<p>Update the API with rich query support:</p>
+<p>Add a storefront endpoint to <code>bookshelf/api.py</code>. The snippet leaves the
+<code>@app.get("/storefront")</code> decorator commented out so the tests can call the
+function directly. Remove the <code>#</code> in your module:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># bookshelf/api.py: enhanced storefront endpoint</span>
 
@@ -2950,7 +2957,7 @@ $<span class="w"> </span>curl<span class="w"> </span><span class="s2">"http://lo
 architecture.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch21.py, 223 lines</summary>
+<summary>bookshelf.py after chapter 21</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">Projection</span><span class="p">,</span> <span class="n">Projector</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.core.projector</span><span class="w"> </span><span class="kn">import</span> <span class="n">on</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.core.queryset</span><span class="w"> </span><span class="kn">import</span> <span class="n">ResultSet</span>

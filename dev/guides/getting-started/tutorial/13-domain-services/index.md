@@ -26,6 +26,8 @@ This chapter uses both. The domain service checks stock and confirms the order. 
 
 ## The Fulfillment Service
 
+Create a new module, `bookshelf/services.py`, for the domain service:
+
 ```
 # fragment
 class OrderFulfillmentService(DomainService, part_of=[Order, Inventory]):
@@ -74,7 +76,7 @@ Let's break down how this works:
 
 ## Updating the Command Handler
 
-The `ConfirmOrder` handler now loads inventory records and delegates to the domain service:
+The `ConfirmOrder` handler now loads inventory records and delegates to the domain service. In `bookshelf/handlers.py`, replace the `confirm_order` method of `OrderCommandHandler` and keep its `place_order` and `ship_order` handlers:
 
 ```
 # fragment
@@ -118,7 +120,7 @@ The handlers find a book's stock by its title, so the tutorial assumes each titl
 
 ## Reserving the Stock
 
-`OrderConfirmed` lists each title once, with its total quantity. An event handler in Order's cluster reacts to it and sends one `ReserveInventory` command per title. Inventory's command handler does the reservation:
+`OrderConfirmed` lists each title once, with its total quantity. An event handler in Order's cluster reacts to it and sends one `ReserveInventory` command per title. Inventory's command handler does the reservation. Both handlers go in `bookshelf/handlers.py`:
 
 ```
 # fragment
@@ -154,6 +156,8 @@ class InventoryCommandHandler(CommandHandler, part_of=Inventory):
         repo.add(inventory)
 ```
 
+The `ReserveInventory` command goes in `bookshelf/commands.py`, and the `items` field of `OrderConfirmed` in `bookshelf/events.py`. In `bookshelf/models.py`, `Inventory` gets the `reserved_order_ids` field and the `reserve()` method. `Order` gets `quantities_by_title()`, and `Order.confirm()` fills `items` on the event it raises. The Full Source below has every change.
+
 The event handler is part of Order's cluster because Order owns `OrderConfirmed`. It does not change Inventory itself. It hands the change to Inventory as a command. `reserve_inventory` belongs in the `OrderEventHandler` from Chapter 6, next to its `on_order_confirmed` notification. Add the method to that class; do not define a second `OrderEventHandler`. One handler can have several methods for the same event, and each one runs.
 
 Events can be delivered more than once, so the command handler checks `reserved_order_ids` first and skips an order it has already reserved for. Without that check, a redelivered `OrderConfirmed` would reserve the stock twice. The check works because an order reserves each book once: two lines for the same book arrive as one command with the summed quantity. The list grows by one id for every order that reserves the book. The repository loads the list every time it loads the inventory record.
@@ -166,7 +170,7 @@ This chapter's domain sets `command_processing` and `event_processing` to `"sync
 
 ## Testing the Domain Service
 
-Test both the happy path and the out-of-stock scenario:
+Test both the happy path and the out-of-stock scenario in a new file, `tests/test_domain_services.py`:
 
 ```
 # fragment
@@ -224,7 +228,7 @@ In the next chapter, we will integrate with an external book supplier using a su
 
 ## Full Source
 
-ch13.py, 253 lines
+bookshelf.py after chapter 13
 
 ```
 from protean import (

@@ -15,7 +15,7 @@ A **domain service** (Chapter 13) handles synchronous, single-step cross-aggrega
 
 ## The Shipping Aggregate
 
-First, we need a Shipping aggregate to represent shipments:
+First, we need a `Shipment` aggregate to represent shipments. Add it to `bookshelf/models.py`, its `ShipmentCreated` and `ShipmentFailed` events to `bookshelf/events.py`, and the `CreateShipment` command to `bookshelf/commands.py`. The Full Source below has the events and commands:
 
 ```
 # fragment
@@ -47,7 +47,7 @@ The `create_shipment` method validates the address and raises either `ShipmentCr
 
 In Chapter 13, the `reserve_inventory` method on `OrderEventHandler` sent a `ReserveInventory` command for each title in `OrderConfirmed`. The process manager now sends those commands, so remove `reserve_inventory` from `OrderEventHandler`. Then only the process manager starts the reservation, and it also releases the stock if a later step fails. If both stay, Inventory's command handler finds the order in `reserved_order_ids` and skips the second command, so the stock is still reserved once. `OrderConfirmed` and `ReserveInventory` stay as Chapter 13 defined them. `Inventory.reserve()` now also records the quantity it took for the order in `reserved_quantities` and raises `InventoryReserved`, which tells the process manager a title is reserved. Inventory's command handler also skips an order in `released_order_ids`, so a reservation that arrives after compensation has released the order takes no stock.
 
-The `OrderFulfillmentPM` coordinates the fulfillment workflow:
+The `OrderFulfillmentPM` coordinates the fulfillment workflow. Create a new module, `bookshelf/process_managers.py`, for it:
 
 ```
 # fragment
@@ -157,6 +157,8 @@ The full source below also has the command handlers that carry out each command:
 
 ## Testing the Process Manager
 
+Add the test to a new file, `tests/test_process_managers.py`:
+
 ```
 # fragment
 # tests/test_process_managers.py (example)
@@ -215,7 +217,7 @@ In the next chapter, we will explore advanced query patterns for building a rich
 
 ## Full Source
 
-ch20.py, 352 lines
+bookshelf.py after chapter 20
 
 ```
 from protean import (

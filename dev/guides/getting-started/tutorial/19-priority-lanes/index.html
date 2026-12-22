@@ -2642,7 +2642,8 @@ to be imported. Running 50,000 <code>AddBook</code> commands through the normal 
 flood the Redis streams and starve real-time orders and browsing. We need a way
 to run the import without delaying production traffic.</p>
 <h2 id="priority-lanes">Priority Lanes</h2>
-<p>Protean supports <strong>priority lanes</strong>, two separate processing streams:</p>
+<p>Protean supports <strong>priority lanes</strong>, two Redis streams for each stream
+category:</p>
 <table>
 <thead>
 <tr>
@@ -2664,46 +2665,66 @@ to run the import without delaying production traffic.</p>
 </tr>
 </tbody>
 </table>
-<p>The server always drains the primary lane first. Backfill messages are
-only processed when the primary lane is empty. This guarantees that
-production traffic is never delayed by bulk operations.</p>
+<p>The outbox processor publishes each event to the lane that its priority
+selects. On each turn, a stream subscription reads the primary lane first. It
+reads the backfill lane only when that read finds the primary lane empty, and
+then it reads both lanes together. The priority holds per batch: a production
+event that arrives while a backfill batch runs waits for that batch to finish.</p>
+<p>Lanes apply only to messages that a stream subscription reads, so they need
+<code>default_subscription_type = "stream"</code>, as configured in Chapter 12.</p>
 <h2 id="configuration">Configuration</h2>
-<p>Enable priority lanes in <code>domain.toml</code>:</p>
+<p>Enable priority lanes in <code>domain.toml</code>. Add the table after <code>[server]</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.priority_lanes]</span>
 <span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 </code></pre></div>
 <h2 id="the-import-script">The Import Script</h2>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># import_vintage_press.py</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">import_catalog</span><span class="p">(</span><span class="n">csv_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+<p>Vintage Press sends the catalog as a CSV file with a header row. This sample,
+<code>vintage_press.csv</code>, has three of the 50,000 rows:</p>
+<div class="highlight"><pre><span></span><code>title,author,isbn,price
+Homage to Catalonia,George Orwell,9780141183053,22.50
+Down and Out in Paris and London,George Orwell,,11.00
+The Road to Wigan Pier,George Orwell,9780141185293,12.99
+</code></pre></div>
+<p>Create <code>import_vintage_press.py</code> in the project root, next to <code>domain.toml</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">csv</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf.commands</span><span class="w"> </span><span class="kn">import</span> <span class="n">AddBook</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.processing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Priority</span><span class="p">,</span> <span class="n">processing_priority</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">import_catalog</span><span class="p">(</span><span class="n">csv_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Import the Vintage Press catalog with BULK priority."""</span>
+    <span class="n">count</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">(),</span> <span class="n">processing_priority</span><span class="p">(</span><span class="n">Priority</span><span class="o">.</span><span class="n">BULK</span><span class="p">):</span>
-        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">csv_path</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-            <span class="n">reader</span> <span class="o">=</span> <span class="n">csv</span><span class="o">.</span><span class="n">DictReader</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
-            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">row</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span> <span class="mi">1</span><span class="p">):</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">csv_path</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">count</span><span class="p">,</span> <span class="n">row</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">csv</span><span class="o">.</span><span class="n">DictReader</span><span class="p">(</span><span class="n">f</span><span class="p">),</span> <span class="mi">1</span><span class="p">):</span>
                 <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
                     <span class="n">AddBook</span><span class="p">(</span>
                         <span class="n">title</span><span class="o">=</span><span class="n">row</span><span class="p">[</span><span class="s2">"title"</span><span class="p">],</span>
                         <span class="n">author</span><span class="o">=</span><span class="n">row</span><span class="p">[</span><span class="s2">"author"</span><span class="p">],</span>
-                        <span class="n">isbn</span><span class="o">=</span><span class="n">row</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"isbn"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
+                        <span class="n">isbn</span><span class="o">=</span><span class="n">row</span><span class="p">[</span><span class="s2">"isbn"</span><span class="p">]</span> <span class="ow">or</span> <span class="kc">None</span><span class="p">,</span>
                         <span class="n">price_amount</span><span class="o">=</span><span class="nb">float</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s2">"price"</span><span class="p">]),</span>
                     <span class="p">)</span>
                 <span class="p">)</span>
-                <span class="k">if</span> <span class="n">i</span> <span class="o">%</span> <span class="mi">10000</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-                    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Progress: </span><span class="si">{</span><span class="n">i</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> books imported..."</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">count</span> <span class="o">%</span> <span class="mi">10000</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Progress: </span><span class="si">{</span><span class="n">count</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> books imported..."</span><span class="p">)</span>
 
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Import complete: </span><span class="si">{</span><span class="n">i</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> books imported with BULK priority."</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Import complete: </span><span class="si">{</span><span class="n">count</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> books imported with BULK priority."</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">count</span>
 
 
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
-
+    <span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
     <span class="n">import_catalog</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
 </code></pre></div>
-<p>The <code>processing_priority(Priority.BULK)</code> context manager tags all
-commands dispatched within it as bulk priority. These flow to the
-backfill stream instead of the primary stream.</p>
-<p>You can also set priority per command:</p>
+<p>The <code>processing_priority(Priority.BULK)</code> context manager gives every command
+processed inside it, and every event those commands raise, the <code>BULK</code>
+priority. The outbox processor publishes these events to the backfill lane
+in place of the primary lane.</p>
+<p>You can also set priority on one <code>domain.process()</code> call:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">add_bulk_book</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
@@ -2713,29 +2734,47 @@ backfill stream instead of the primary stream.</p>
 </code></pre></div>
 <h2 id="running-the-import">Running the Import</h2>
 <p>Start the import in one terminal while the server processes both lanes:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Terminal 1 — server (processes both lanes)</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># Terminal 1: server (processes both lanes)</span>
 $<span class="w"> </span>protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="w"> </span>bookshelf
 
-<span class="c1"># Terminal 2 — run the bulk import</span>
+<span class="c1"># Terminal 2: run the bulk import</span>
 $<span class="w"> </span>python<span class="w"> </span>import_vintage_press.py<span class="w"> </span>vintage_press.csv
-Progress:<span class="w"> </span><span class="m">10</span>,000<span class="w"> </span>books<span class="w"> </span>imported...
-Progress:<span class="w"> </span><span class="m">20</span>,000<span class="w"> </span>books<span class="w"> </span>imported...
-...
-Import<span class="w"> </span>complete:<span class="w"> </span><span class="m">50</span>,000<span class="w"> </span>books<span class="w"> </span>imported<span class="w"> </span>with<span class="w"> </span>BULK<span class="w"> </span>priority.
+Import<span class="w"> </span>complete:<span class="w"> </span><span class="m">3</span><span class="w"> </span>books<span class="w"> </span>imported<span class="w"> </span>with<span class="w"> </span>BULK<span class="w"> </span>priority.
 
-<span class="c1"># Terminal 3 — production traffic continues normally</span>
-$<span class="w"> </span>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/orders<span class="w"> </span>...<span class="w">   </span><span class="c1"># instant response</span>
+<span class="c1"># Terminal 3: production traffic continues normally</span>
+$<span class="w"> </span>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:8000/orders<span class="w"> </span>...
 </code></pre></div>
+<p>The script prints a progress line after every 10,000 books, so the full
+catalog prints <code>Progress: 10,000 books imported...</code> through
+<code>Progress: 50,000 books imported...</code> before the last line.</p>
 <h2 id="monitoring-the-import">Monitoring the Import</h2>
-<p>Check the backfill lane progress:</p>
+<p>Check the subscriptions while the import runs. This status comes from an
+import of 3,000 books:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>subscriptions<span class="w"> </span>status<span class="w"> </span>--domain<span class="w"> </span>bookshelf
-Subscription<span class="w">              </span>Stream<span class="w">                    </span>Lag<span class="w"> </span><span class="o">(</span>primary<span class="o">)</span><span class="w">  </span>Lag<span class="w"> </span><span class="o">(</span>backfill<span class="o">)</span>
-BookCommandHandler<span class="w">        </span>bookshelf::book:command<span class="w">   </span><span class="m">0</span><span class="w">              </span><span class="m">32</span>,451
-BookCatalogProjector<span class="w">      </span>bookshelf::book<span class="w">           </span><span class="m">0</span><span class="w">              </span><span class="m">28</span>,109
-...
+<span class="w">                                             </span>Subscriptions:<span class="w"> </span>bookshelf
+┏━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━━┓
+┃<span class="w"> </span>Handler<span class="w">              </span>┃<span class="w"> </span>Type<span class="w">   </span>┃<span class="w"> </span>Stream<span class="w">                   </span>┃<span class="w"> </span>Lag<span class="w"> </span>┃<span class="w"> </span>Lag<span class="w"> </span><span class="o">(</span>s<span class="o">)</span><span class="w"> </span>┃<span class="w"> </span>Pending<span class="w"> </span>┃<span class="w"> </span>DLQ<span class="w"> </span>┃<span class="w"> </span>Consumers<span class="w"> </span>┃<span class="w"> </span>Status<span class="w">  </span>┃
+┡━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━━┩
+│<span class="w"> </span>BookEventHandler<span class="w">     </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>bookshelf::book<span class="w">          </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span><span class="m">4</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">      </span>│
+│<span class="w"> </span>OrderEventHandler<span class="w">    </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>bookshelf::order<span class="w">         </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span><span class="m">4</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">      </span>│
+│<span class="w"> </span>BookReportHandler<span class="w">    </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>bookshelf::book<span class="w">          </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span><span class="m">3</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">      </span>│
+│<span class="w"> </span>BookCommandHandler<span class="w">   </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>bookshelf::book:command<span class="w">  </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span><span class="m">4</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">      </span>│
+│<span class="w"> </span>OrderCommandHandler<span class="w">  </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>bookshelf::order:command<span class="w"> </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span><span class="m">4</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">      </span>│
+│<span class="w"> </span>BookCatalogProjector<span class="w"> </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>bookshelf::book<span class="w">          </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span><span class="m">4</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">      </span>│
+│<span class="w"> </span>OutboxProcessor<span class="w">      </span>│<span class="w"> </span>outbox<span class="w"> </span>│<span class="w"> </span>default<span class="w"> </span>→<span class="w"> </span>default<span class="w">        </span>│<span class="w"> </span><span class="m">626</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">     </span><span class="m">626</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span>-<span class="w"> </span>│<span class="w"> </span>lagging<span class="w"> </span>│
+└──────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴─────────┘
+
+<span class="m">7</span><span class="w"> </span>subscription<span class="o">(</span>s<span class="o">)</span>,<span class="w"> </span><span class="m">6</span><span class="w"> </span>ok,<span class="w"> </span><span class="m">1</span><span class="w"> </span>lagging,<span class="w"> </span>total<span class="w"> </span>lag:<span class="w"> </span><span class="m">626</span>
 </code></pre></div>
-<p>The primary lane stays at zero lag. Production traffic is unaffected. The
-backfill lane processes the import at its own pace.</p>
+<p>The Lag column of a handler counts the primary lane only. A lag of zero means
+that the handler has read every message in the primary lane. Production events
+that still wait in the outbox, or that arrive during a backfill batch, can
+still wait. The <code>OutboxProcessor</code> row counts the import's events that wait in
+the outbox. The event handlers and the projector on <code>bookshelf::book</code> consume
+the backfill lane, <code>bookshelf::book:backfill</code>, at their own pace. The <code>lag</code>
+field of each consumer group shows how far each one is behind on that lane:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>redis-cli<span class="w"> </span>XINFO<span class="w"> </span>GROUPS<span class="w"> </span>bookshelf::book:backfill
+</code></pre></div>
 <h2 id="priority-levels">Priority Levels</h2>
 <table>
 <thead>
@@ -2778,8 +2817,8 @@ backfill lane processes the import at its own pace.</p>
 <li><strong>Priority lanes</strong> for isolating bulk operations from production
   traffic.</li>
 <li>A <strong>bulk import script</strong> using <code>processing_priority(Priority.BULK)</code>.</li>
-<li>Understanding of how the server prioritizes primary over backfill
-  lanes.</li>
+<li>Understanding of how a stream subscription reads the primary lane
+  before the backfill lane.</li>
 </ul>
 <p>That completes Part IV. The bookstore now has full production operations:
 message tracing, dead-letter queue management, monitoring, and bulk
@@ -2787,7 +2826,7 @@ import support. In the next chapter, we will tackle advanced patterns
 starting with process managers.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch19.py, 88 lines</summary>
+<summary>bookshelf.py after chapter 19</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">csv</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span><span class="p">,</span> <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">handle</span>

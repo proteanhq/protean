@@ -23,7 +23,7 @@ Every time a Book is persisted, Protean automatically generates a fact event wit
 
 ## Enabling Fact Events
 
-Add `fact_events=True` to the Book aggregate:
+Add `fact_events=True` to the `Book` class in `bookshelf/models.py`:
 
 ```
 class Book(Aggregate, fact_events=True):
@@ -60,7 +60,7 @@ You need no other change. Protean now generates a `BookFactEvent` automatically 
 
 ## Building a Report Projection
 
-The marketing dashboard needs a `BookReport` projection populated from fact events:
+The marketing dashboard needs a `BookReport` projection populated from fact events. Add it to `bookshelf/projections.py`:
 
 ```
 class BookReport(Projection):
@@ -79,7 +79,7 @@ class BookReport(Projection):
 
 ## Consuming Fact Events
 
-Fact events flow through a separate stream, `<domain>::book-fact` instead of `<domain>::book`. An event handler subscribed to the aggregate will receive both delta and fact events. When running the async server (`protean server`), the handler is invoked automatically:
+Protean writes each fact event to its own event store stream, `bookshelf::book-fact-<id>`, beside the book's delta events in `bookshelf::book-<id>`. The server delivers both kinds on the `bookshelf::book` stream category, so an event handler that is part of `Book` receives delta events and fact events. The handler below skips the delta events. Add it to `bookshelf/handlers.py`:
 
 ```
 class BookReportHandler(EventHandler, part_of=Book):
@@ -88,9 +88,9 @@ class BookReportHandler(EventHandler, part_of=Book):
     Each fact event contains the complete current state, so we simply
     overwrite the projection entry: no need to apply deltas.
 
-    When running with async event processing (``protean server``), this
-    handler is automatically subscribed to the ``<domain>::book-fact``
-    stream and invoked for every fact event.
+    With async event processing, ``protean server`` delivers delta events
+    and fact events to this handler on the ``<domain>::book`` stream
+    category.
     """
 
     @handle("$any")
@@ -122,6 +122,8 @@ class BookReportHandler(EventHandler, part_of=Book):
 The handler receives the complete state and can overwrite the projection. It does not need to track deltas.
 
 ## Verifying
+
+The Full Source runs this check when you run it as a script:
 
 ```
 if __name__ == "__main__":
@@ -172,16 +174,17 @@ That completes Part III. The bookstore now runs asynchronously, validates invent
 
 ## Full Source
 
-ch15.py, 159 lines
+bookshelf.py after chapter 15
 
 ```
 """Chapter 15: Fact Events and the Reporting Pipeline
 
 Demonstrates how fact events provide a snapshot of aggregate state after every
 change.  Fact events are auto-generated when an aggregate is configured with
-``fact_events=True``.  They flow through a separate ``<aggregate>-fact``
-stream, making them ideal for building projections that only need the latest
-state rather than reconstructing it from individual domain events.
+``fact_events=True``.  The event store keeps them in a separate
+``<aggregate>-fact-<id>`` stream, making them ideal for building projections
+that only need the latest state rather than reconstructing it from individual
+domain events.
 """
 
 from protean import Aggregate, Domain, Event, EventHandler, Projection, handle
@@ -253,9 +256,9 @@ class BookReportHandler(EventHandler, part_of=Book):
     Each fact event contains the complete current state, so we simply
     overwrite the projection entry: no need to apply deltas.
 
-    When running with async event processing (``protean server``), this
-    handler is automatically subscribed to the ``<domain>::book-fact``
-    stream and invoked for every fact event.
+    With async event processing, ``protean server`` delivers delta events
+    and fact events to this handler on the ``<domain>::book`` stream
+    category.
     """
 
     @handle("$any")

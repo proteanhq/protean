@@ -2973,7 +2973,8 @@ with <code>domain.process()</code>:</p>
 
         <span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">All checks passed!"</span><span class="p">)</span>
 </code></pre></div>
-<p>Run it:</p>
+<p>Replace <code>bookshelf.py</code> with the Full Source at the end of this page, then run
+it:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>bookshelf.py
 Adding<span class="w"> </span>book<span class="w"> </span>to<span class="w"> </span>catalog...
 <span class="w">  </span><span class="o">[</span>Inventory<span class="o">]</span><span class="w"> </span>Stocked<span class="w"> </span><span class="m">10</span><span class="w"> </span>copies<span class="w"> </span>of<span class="w"> </span><span class="s1">'The Great Gatsby'</span>
@@ -3005,8 +3006,10 @@ decoupling. As in Chapter 5, every operation runs as an explicit command.</p>
 <p>In the next chapter, we will build a read-optimized projection for browsing the
 book catalog. The read side of CQRS.</p>
 <h2 id="full-source">Full Source</h2>
+<p>Each chapter's Full Source is a complete file. Replace <code>bookshelf.py</code> with it
+before you run the chapter.</p>
 <details class="example">
-<summary>ch06.py, 301 lines</summary>
+<summary>bookshelf.py after chapter 6</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>

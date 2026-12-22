@@ -2575,30 +2575,53 @@
 know about problems <em>before</em> customers call support. We need proactive
 monitoring of the message processing pipeline.</p>
 <h2 id="checking-subscription-status">Checking Subscription Status</h2>
-<p>The quickest way to check health is the CLI:</p>
+<p>The quickest way to check health is the CLI. Run it while the bug from
+Chapter 17 still has a message in the DLQ:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>subscriptions<span class="w"> </span>status<span class="w"> </span>--domain<span class="w"> </span>bookshelf
-Subscription<span class="w">                  </span>Stream<span class="w">                    </span>Lag<span class="w">    </span>Pending<span class="w">  </span>DLQ
-BookCommandHandler<span class="w">            </span>bookshelf::book:command<span class="w">   </span><span class="m">0</span><span class="w">      </span><span class="m">0</span><span class="w">        </span><span class="m">0</span>
-OrderCommandHandler<span class="w">           </span>bookshelf::order:command<span class="w">  </span><span class="m">0</span><span class="w">      </span><span class="m">0</span><span class="w">        </span><span class="m">0</span>
-BookEventHandler<span class="w">              </span>bookshelf::book<span class="w">           </span><span class="m">0</span><span class="w">      </span><span class="m">0</span><span class="w">        </span><span class="m">0</span>
-OrderEventHandler<span class="w">             </span>bookshelf::order<span class="w">          </span><span class="m">2</span><span class="w">      </span><span class="m">1</span><span class="w">        </span><span class="m">0</span>
-BookCatalogProjector<span class="w">          </span>bookshelf::book<span class="w">           </span><span class="m">0</span><span class="w">      </span><span class="m">0</span><span class="w">        </span><span class="m">0</span>
-BookReportHandler<span class="w">             </span>bookshelf::book-fact<span class="w">      </span><span class="m">0</span><span class="w">      </span><span class="m">0</span><span class="w">        </span><span class="m">3</span>
+<span class="w">                                            </span>Subscriptions:<span class="w"> </span>bookshelf
+┏━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━┓
+┃<span class="w"> </span>Handler<span class="w">              </span>┃<span class="w"> </span>Type<span class="w">   </span>┃<span class="w"> </span>Stream<span class="w">                   </span>┃<span class="w"> </span>Lag<span class="w"> </span>┃<span class="w"> </span>Lag<span class="w"> </span><span class="o">(</span>s<span class="o">)</span><span class="w"> </span>┃<span class="w"> </span>Pending<span class="w"> </span>┃<span class="w"> </span>DLQ<span class="w"> </span>┃<span class="w"> </span>Consumers<span class="w"> </span>┃<span class="w"> </span>Status<span class="w"> </span>┃
+┡━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━┩
+│<span class="w"> </span>BookEventHandler<span class="w">     </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>bookshelf::book<span class="w">          </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span><span class="m">1</span><span class="w"> </span>│<span class="w">         </span><span class="m">2</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">     </span>│
+│<span class="w"> </span>OrderEventHandler<span class="w">    </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>bookshelf::order<span class="w">         </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span><span class="m">2</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">     </span>│
+│<span class="w"> </span>BookReportHandler<span class="w">    </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>bookshelf::book<span class="w">          </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span><span class="m">1</span><span class="w"> </span>│<span class="w">         </span><span class="m">1</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">     </span>│
+│<span class="w"> </span>BookCommandHandler<span class="w">   </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>bookshelf::book:command<span class="w">  </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span><span class="m">2</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">     </span>│
+│<span class="w"> </span>OrderCommandHandler<span class="w">  </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>bookshelf::order:command<span class="w"> </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span><span class="m">2</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">     </span>│
+│<span class="w"> </span>BookCatalogProjector<span class="w"> </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>bookshelf::book<span class="w">          </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span><span class="m">1</span><span class="w"> </span>│<span class="w">         </span><span class="m">2</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">     </span>│
+│<span class="w"> </span>OutboxProcessor<span class="w">      </span>│<span class="w"> </span>outbox<span class="w"> </span>│<span class="w"> </span>default<span class="w"> </span>→<span class="w"> </span>default<span class="w">        </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span>-<span class="w"> </span>│<span class="w"> </span>ok<span class="w">     </span>│
+└──────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴────────┘
+
+<span class="m">7</span><span class="w"> </span>subscription<span class="o">(</span>s<span class="o">)</span>,<span class="w"> </span><span class="m">7</span><span class="w"> </span>ok
 </code></pre></div>
 <p>Key metrics:</p>
 <ul>
-<li><strong>Lag</strong>: Messages waiting to be processed. High lag means the handler
-  is falling behind.</li>
-<li><strong>Pending</strong>: Messages currently being processed (acknowledged but not
-  yet completed).</li>
-<li><strong>DLQ</strong>: Messages that failed all retries.</li>
+<li><strong>Lag</strong>: Messages in the stream that the handler's consumer group has not
+  read yet. High lag means the handler is falling behind. For the
+  <code>OutboxProcessor</code> row, Lag counts outbox rows not yet published.</li>
+<li><strong>Lag (s)</strong>: Filled for event-store subscriptions only: <code>0</code> when caught
+  up, otherwise the seconds since the last position the subscription
+  processed. Stream subscriptions show <code>-</code>.</li>
+<li><strong>Pending</strong>: Messages delivered to a consumer and not yet acknowledged.
+  A message stays pending while its handler runs, and also when a consumer
+  stops before it acknowledges.</li>
+<li><strong>DLQ</strong>: Messages in the stream's dead-letter queue. The count is per
+  stream, so every handler on <code>bookshelf::book</code> shows the one failed message.</li>
+<li><strong>Consumers</strong>: Consumers in the handler's consumer group. Redis keeps a
+  consumer from an earlier server run in the group, so the count grows when
+  the server restarts.</li>
+<li><strong>Status</strong>: <code>ok</code>, <code>lagging</code> or <code>unknown</code>.</li>
 </ul>
 <h2 id="the-observatory-dashboard">The Observatory Dashboard</h2>
 <p>For real-time monitoring, use the Observatory:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>observatory<span class="w"> </span>--domain<span class="w"> </span>bookshelf<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--port<span class="w"> </span><span class="m">9000</span>
-Observatory<span class="w"> </span>running<span class="w"> </span>at<span class="w"> </span>http://0.0.0.0:9000
-Monitoring<span class="w"> </span>domains:<span class="w"> </span>bookshelf
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>observatory<span class="w"> </span>--domain<span class="w"> </span>bookshelf<span class="w"> </span>--port<span class="w"> </span><span class="m">9000</span>
+<span class="m">2026</span>-12-22T03:44:31.174878Z<span class="w"> </span><span class="o">[</span>info<span class="w">     </span><span class="o">]</span><span class="w"> </span>Starting<span class="w"> </span>Protean<span class="w"> </span>Observatory<span class="w"> </span>on<span class="w"> </span><span class="m">127</span>.0.0.1:9000<span class="w"> </span><span class="o">[</span>protean.server.observatory<span class="o">]</span><span class="w"> </span><span class="nv">causation_id</span><span class="o">=</span><span class="w"> </span><span class="nv">correlation_id</span><span class="o">=</span>
+INFO:<span class="w">     </span>Started<span class="w"> </span>server<span class="w"> </span>process<span class="w"> </span><span class="o">[</span><span class="m">45676</span><span class="o">]</span>
+INFO:<span class="w">     </span>Waiting<span class="w"> </span><span class="k">for</span><span class="w"> </span>application<span class="w"> </span>startup.
+INFO:<span class="w">     </span>Application<span class="w"> </span>startup<span class="w"> </span>complete.
+INFO:<span class="w">     </span>Uvicorn<span class="w"> </span>running<span class="w"> </span>on<span class="w"> </span>http://127.0.0.1:9000<span class="w"> </span><span class="o">(</span>Press<span class="w"> </span>CTRL+C<span class="w"> </span>to<span class="w"> </span>quit<span class="o">)</span>
 </code></pre></div>
+<p>The Observatory has no authentication, and it binds to <code>127.0.0.1</code> by
+default, so only your own machine can reach it.</p>
 <p>Open <code>http://localhost:9000</code> in your browser to see:</p>
 <ul>
 <li><strong>Subscription status</strong>: Lag, pending, and DLQ counts for every
@@ -2608,19 +2631,17 @@ Monitoring<span class="w"> </span>domains:<span class="w"> </span>bookshelf
 <li><strong>Live trace stream</strong>: Server-sent events showing message processing
   in real time.</li>
 </ul>
-<p>The Observatory can monitor multiple domains simultaneously:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>observatory<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--domain<span class="w"> </span>bookshelf<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--domain<span class="w"> </span>inventory_service<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--port<span class="w"> </span><span class="m">9000</span>
-</code></pre></div>
+<p>To watch several domains from one Observatory, pass <code>--domain</code> once for each
+domain.</p>
 <h2 id="metrics-endpoint">Metrics Endpoint</h2>
 <p>The Observatory exposes a <code>/metrics</code> endpoint in Prometheus format:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>curl<span class="w"> </span>http://localhost:9000/metrics
 <span class="c1"># HELP protean_subscription_consumer_lag Messages behind stream head</span>
 <span class="c1"># TYPE protean_subscription_consumer_lag gauge</span>
+...
 protean_subscription_consumer_lag<span class="o">{</span><span class="nv">domain</span><span class="o">=</span><span class="s2">"bookshelf"</span>,handler<span class="o">=</span><span class="s2">"BookEventHandler"</span>,stream<span class="o">=</span><span class="s2">"bookshelf::book"</span>,type<span class="o">=</span><span class="s2">"stream"</span><span class="o">}</span><span class="w"> </span><span class="m">0</span>
-protean_subscription_consumer_lag<span class="o">{</span><span class="nv">domain</span><span class="o">=</span><span class="s2">"bookshelf"</span>,handler<span class="o">=</span><span class="s2">"OrderEventHandler"</span>,stream<span class="o">=</span><span class="s2">"bookshelf::order"</span>,type<span class="o">=</span><span class="s2">"stream"</span><span class="o">}</span><span class="w"> </span><span class="m">2</span>
+...
+protean_subscription_consumer_lag<span class="o">{</span><span class="nv">domain</span><span class="o">=</span><span class="s2">"bookshelf"</span>,handler<span class="o">=</span><span class="s2">"OrderEventHandler"</span>,stream<span class="o">=</span><span class="s2">"bookshelf::order"</span>,type<span class="o">=</span><span class="s2">"stream"</span><span class="o">}</span><span class="w"> </span><span class="m">0</span>
 ...
 </code></pre></div>
 <p>Connect this to Prometheus and Grafana for production dashboards and

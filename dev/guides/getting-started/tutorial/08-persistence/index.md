@@ -1,6 +1,6 @@
 # Chapter 8: Connecting a Real Database
 
-We switch Bookshelf from in-memory storage to PostgreSQL, with only a configuration change. Our domain code stays exactly the same.
+We switch Bookshelf from in-memory storage to PostgreSQL with a configuration file, then declare two indexes and create the tables. The domain logic stays the same.
 
 ## Installing the PostgreSQL Adapter
 
@@ -15,7 +15,6 @@ pip install "protean[shell,postgresql]"
 Create a `domain.toml` file in your project directory:
 
 ```
-debug = true
 event_processing = "sync"
 command_processing = "sync"
 
@@ -24,7 +23,7 @@ provider = "postgresql"
 database_uri = "postgresql://postgres:postgres@localhost:5432/bookshelf"
 ```
 
-Adding `domain.toml` is the only change needed. Every aggregate, command, event, and projection we have built will now persist to PostgreSQL instead of memory.
+The domain logic stays the same. Every aggregate, command, event, and projection we have built persists to PostgreSQL instead of memory once the tables exist.
 
 ## Starting PostgreSQL
 
@@ -38,36 +37,9 @@ docker run -d --name bookshelf-db \
   postgres:15
 ```
 
-## Running the Application
-
-Run the same code we have been running throughout the tutorial:
-
-```
-$ python bookshelf.py
-```
-
-The output should look the same as before, but now the data is stored in PostgreSQL. Protean creates the necessary tables automatically on first run.
-
-## Managing the Database Schema
-
-Protean provides CLI commands to manage your database schema explicitly. These are essential for production deployments where you want full control over when tables are created or dropped:
-
-```
-# Create all tables (aggregates, entities, projections)
-$ protean db setup --domain bookshelf
-
-# Drop all tables (use with care!)
-$ protean db drop --domain bookshelf
-
-# Delete all data but keep the schema intact
-$ protean db truncate --domain bookshelf
-```
-
-In development, Protean creates tables automatically. In production, use `protean db setup` as part of your deployment process.
-
 ## Indexing for Performance
 
-Now that the data is stored in a real database, queries that aren't simple identifier lookups need indexes to stay fast. The catalog is browsed by `category` and looked up by `isbn`, so declare indexes for those paths on the `Book` aggregate:
+In a real database, queries that are not identifier lookups need indexes to stay fast. The catalog is browsed by `author` and looked up by `isbn`, so declare indexes for those fields in the class header of `Book`. The fields stay as they are:
 
 ```
 # fragment
@@ -77,16 +49,46 @@ from protean import Index
 class Book(
     Aggregate,
     indexes=[
+        Index("author"),
         Index("isbn", unique=True),
-        Index("category"),
     ],
 ):
-    isbn: String(max_length=20, required=True)
-    title: String(max_length=255, required=True)
-    category: String(max_length=64)
 ```
 
 `protean db setup` creates these indexes alongside the table. The same declaration works unchanged on every SQL backend. The in-memory provider you used in earlier chapters has no indexes to create, but it still rejects a second book with the same `isbn`. See [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) for composite, descending, and partial indexes.
+
+## Creating the Tables
+
+Protean does not create tables when the application starts. Create them with the `protean db setup` command:
+
+```
+$ protean db setup --domain bookshelf
+Database tables created successfully.
+```
+
+## Running the Application
+
+Run the chapter 7 code:
+
+```
+$ python bookshelf.py
+```
+
+The output is the same as in chapter 7, but now the data is stored in PostgreSQL. Each run adds the same three books, and the unique index on `isbn` rejects them on a second run. Run `protean db truncate --domain bookshelf --yes` before you run the script again.
+
+## Managing the Database Schema
+
+Protean provides CLI commands to manage your database schema:
+
+```
+# Create all tables (aggregates, entities, projections)
+$ protean db setup --domain bookshelf
+
+# Delete all data but keep the schema intact
+$ protean db truncate --domain bookshelf
+```
+
+In production, run `protean db setup` as part of your deployment process.
 
 ## Verifying Persistence
 
@@ -113,8 +115,9 @@ For production, use environment variables instead of hardcoded credentials: `dat
 ## What We Built
 
 - A **`domain.toml`** configuration file that switches the database from memory to PostgreSQL.
-- **Zero code changes**: The same domain logic runs against any database adapter.
-- **`protean db setup/drop/truncate`**: CLI commands for schema management.
+- **Indexes** on `author` and `isbn`, which `protean db setup` creates with the table.
+- **The same domain logic** running against a different database adapter.
+- **`protean db setup` and `protean db truncate`**: CLI commands for schema management.
 
 Our domain logic is now decoupled from storage. In the next chapter, we will organize the growing codebase into a proper project structure.
 

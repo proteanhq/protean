@@ -2748,7 +2748,8 @@ the result. Each handler method runs in a transaction automatically.</p>
 </code></pre></div>
 <p>We set <code>command_processing = "sync"</code> so commands are processed
 immediately and <code>domain.process()</code> returns the handler's result.</p>
-<p>Run it:</p>
+<p>Replace <code>bookshelf.py</code> with the Full Source at the end of this page, then run
+it:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>bookshelf.py
 Book<span class="w"> </span>added<span class="w"> </span>with<span class="w"> </span>ID:<span class="w"> </span>a3b2c1d0-...
 Retrieved:<span class="w"> </span>The<span class="w"> </span>Great<span class="w"> </span>Gatsby<span class="w"> </span>by<span class="w"> </span>F.<span class="w"> </span>Scott<span class="w"> </span>Fitzgerald
@@ -2774,8 +2775,10 @@ background server can later process the same command asynchronously (Chapter
 <p>In the next chapter, we will add domain events and event handlers so the
 system can react automatically when things happen.</p>
 <h2 id="full-source">Full Source</h2>
+<p>Each chapter's Full Source is a complete file. Replace <code>bookshelf.py</code> with it
+before you run the chapter.</p>
 <details class="example">
-<summary>ch05.py, 104 lines</summary>
+<summary>bookshelf.py after chapter 5</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span><span class="p">,</span> <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span><span class="p">,</span> <span class="n">handle</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">String</span><span class="p">,</span> <span class="n">Text</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>

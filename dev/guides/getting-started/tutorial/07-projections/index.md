@@ -10,6 +10,39 @@ Projections are a **CQRS** pattern. They separate your read model from your writ
 
 Our aggregates enforce business rules, but for listing books in a catalog we want flat, fast data with no nested value objects and no business logic. Projections give us that.
 
+## Recording Price Changes
+
+The projection needs an event for each change to a book. The chapter's `BookAdded` event carries the catalog fields, and a new `BookPriceUpdated` event records a price change:
+
+```
+# fragment
+class BookAdded(Event, part_of=Book):
+    book_id: Identifier(required=True)
+    title: String(max_length=200, required=True)
+    author: String(max_length=150, required=True)
+    price: Float()
+    isbn: String(max_length=13)
+
+
+class BookPriceUpdated(Event, part_of=Book):
+    book_id: Identifier(required=True)
+    new_price: Float(required=True)
+```
+
+Add an `update_price` method to `Book` that changes the price and raises the event:
+
+```
+# fragment
+    def update_price(self, new_price: float):
+        self.price = new_price
+        self.raise_(
+            BookPriceUpdated(
+                book_id=self.id,
+                new_price=new_price,
+            )
+        )
+```
+
 ## Defining a Projection
 
 A projection is a flat data structure optimized for queries:
@@ -120,7 +153,7 @@ if __name__ == "__main__":
 
 `domain.view_for(BookCatalog)` returns a `ReadView` with typed read-only methods: `get()` for a single record, `query` for a `ReadOnlyQuerySet` (filtering, sorting, pagination), `find_by()` for criteria-based lookup, `count()`, and `exists()`. All mutation operations are blocked. This enforces the CQRS principle: projections are read-only.
 
-Run it:
+Replace `bookshelf.py` with the Full Source at the end of this page, then run it:
 
 ```
 $ python bookshelf.py
@@ -151,7 +184,9 @@ In the next chapter, we will switch from in-memory storage to a real PostgreSQL 
 
 ## Full Source
 
-ch07.py, 164 lines
+Each chapter's Full Source is a complete file. Replace `bookshelf.py` with it before you run the chapter.
+
+bookshelf.py after chapter 7
 
 ```
 from protean import Aggregate, Domain, Event, Projection, Projector
@@ -199,6 +234,7 @@ class Book(Aggregate):
                 new_price=new_price,
             )
         )
+
 
 
 class BookAdded(Event, part_of=Book):

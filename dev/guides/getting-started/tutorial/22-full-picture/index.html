@@ -2724,7 +2724,7 @@ to go from here.</p>
            │  (Book,  │
            │  Order,  │
            │Inventory,│
-           │Shipping) │
+           │Shipment) │
            └────┬─────┘
                 │ raise_() events
            ┌────▼─────┐
@@ -2751,7 +2751,7 @@ to go from here.</p>
 <tr>
 <td>Aggregates</td>
 <td>4</td>
-<td>Book, Order, Inventory, Shipping</td>
+<td>Book, Order, Inventory, Shipment</td>
 </tr>
 <tr>
 <td>Entities</td>
@@ -2882,6 +2882,11 @@ to go from here.</p>
 <td>17</td>
 </tr>
 <tr>
+<td><code>protean dlq replay-all</code></td>
+<td>Replay every failed message of a subscription</td>
+<td>17</td>
+</tr>
+<tr>
 <td><code>protean dlq purge</code></td>
 <td>Remove unrecoverable messages</td>
 <td>17</td>
@@ -2946,21 +2951,22 @@ to go from here.</p>
 </tbody>
 </table>
 <h2 id="production-configuration-reference">Production Configuration Reference</h2>
-<p>A complete <code>domain.toml</code> for production:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[databases.default]</span>
+<p>A complete <code>domain.toml</code> for production. It reads every connection string
+from the environment and adds priority lanes to the Chapter 12 configuration:</p>
+<div class="highlight"><pre><span></span><code><span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"async"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+
+<span class="k">[databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${DATABASE_URL}"</span>
 
 <span class="k">[brokers.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redis"</span>
-<span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${REDIS_URL}"</span>
-
-<span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"async"</span>
-<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"async"</span>
-<span class="n">enable_outbox</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="n">URI</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${REDIS_URL}"</span>
 
 <span class="k">[event_store]</span>
-<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"message_db"</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${MESSAGE_DB_URL}"</span>
 
 <span class="k">[server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span>
@@ -2979,19 +2985,25 @@ to go from here.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># 1. Start infrastructure</span>
 docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--name<span class="w"> </span>bookshelf-db<span class="w"> </span>-e<span class="w"> </span><span class="nv">POSTGRES_DB</span><span class="o">=</span>bookshelf<span class="w"> </span>-e<span class="w"> </span><span class="nv">POSTGRES_PASSWORD</span><span class="o">=</span>postgres<span class="w"> </span>-p<span class="w"> </span><span class="m">5432</span>:5432<span class="w"> </span>postgres:15
 docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--name<span class="w"> </span>bookshelf-redis<span class="w"> </span>-p<span class="w"> </span><span class="m">6379</span>:6379<span class="w"> </span>redis:7-alpine
+docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--name<span class="w"> </span>bookshelf-message-db<span class="w"> </span>-p<span class="w"> </span><span class="m">127</span>.0.0.1:5433:5432<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-e<span class="w"> </span><span class="nv">POSTGRES_HOST_AUTH_METHOD</span><span class="o">=</span>trust<span class="w"> </span>ethangarofolo/message-db:1.3.1
 
-<span class="c1"># 2. Set up the database</span>
-<span class="nb">export</span><span class="w"> </span><span class="nv">PROTEAN_DOMAIN</span><span class="o">=</span>bookshelf
-protean<span class="w"> </span>db<span class="w"> </span>setup
+<span class="c1"># 2. Point the domain at the services</span>
+<span class="nb">export</span><span class="w"> </span><span class="nv">DATABASE_URL</span><span class="o">=</span>postgresql://postgres:postgres@localhost:5432/bookshelf
+<span class="nb">export</span><span class="w"> </span><span class="nv">REDIS_URL</span><span class="o">=</span>redis://localhost:6379/0
+<span class="nb">export</span><span class="w"> </span><span class="nv">MESSAGE_DB_URL</span><span class="o">=</span>postgresql://message_store@localhost:5433/message_store
 
-<span class="c1"># 3. Start the async processing server</span>
-protean<span class="w"> </span>server<span class="w"> </span><span class="p">&amp;</span>
+<span class="c1"># 3. Set up the database</span>
+protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> </span>--domain<span class="w"> </span>bookshelf
 
-<span class="c1"># 4. Start the API</span>
-uvicorn<span class="w"> </span>bookshelf.api:app<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="c1"># 4. Start the async processing server</span>
+protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="w"> </span>bookshelf<span class="w"> </span><span class="p">&amp;</span>
 
-<span class="c1"># 5. Start the observatory (optional)</span>
-protean<span class="w"> </span>observatory<span class="w"> </span>--port<span class="w"> </span><span class="m">9000</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="c1"># 5. Start the API</span>
+uvicorn<span class="w"> </span>bookshelf.api:app<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span><span class="w"> </span><span class="p">&amp;</span>
+
+<span class="c1"># 6. Start the observatory (optional)</span>
+protean<span class="w"> </span>observatory<span class="w"> </span>--domain<span class="w"> </span>bookshelf<span class="w"> </span>--port<span class="w"> </span><span class="m">9000</span><span class="w"> </span><span class="p">&amp;</span>
 </code></pre></div>
 <h2 id="where-to-go-from-here">Where to Go from Here</h2>
 <h3 id="event-sourcing">Event Sourcing</h3>

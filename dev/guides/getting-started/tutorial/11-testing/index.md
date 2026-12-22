@@ -8,17 +8,26 @@ Protean validates fields, enforces immutability, and wires domain elements toget
 
 ## Setting Up Tests
 
+Install pytest, and httpx, which FastAPI's `TestClient` needs:
+
+```
+pip install pytest httpx
+```
+
 Protean ships with a pytest plugin and `DomainFixture` that handles initialization, context management, and cleanup. Create a `conftest.py`:
 
 ```
 import pytest
-from bookshelf import domain
 
 from protean.integrations.pytest import DomainFixture
 
 
 @pytest.fixture(scope="session")
 def app_fixture():
+    # pytest loads this file before the Protean plugin sets PROTEAN_ENV, so the
+    # domain is imported here, after the plugin has run.
+    from bookshelf import domain  # noqa: PLC0415
+
     domain.config["event_processing"] = "sync"
     domain.config["command_processing"] = "sync"
 
@@ -182,7 +191,10 @@ Test the FastAPI endpoints using `TestClient`:
 
 ```
 from bookshelf.api import app
+from bookshelf.models import Book
 from fastapi.testclient import TestClient
+
+from protean.utils.globals import current_domain
 
 client = TestClient(app)
 
@@ -197,7 +209,9 @@ def test_add_book_endpoint():
         },
     )
     assert response.status_code == 200
-    assert "book_id" in response.json()
+
+    book = current_domain.repository_for(Book).get(response.json()["book_id"])
+    assert book.title == "The Great Gatsby"
 
 
 def test_browse_catalog():
@@ -270,7 +284,7 @@ Then run the tests from the project folder:
 $ pytest -v
 ```
 
-All tests use in-memory adapters by default, no Docker, no database setup, no manual cleanup. For testing against real infrastructure, see the [Testing guide](https://docs.proteanhq.com/dev/guides/testing/index.md) and the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern.
+The pytest plugin sets `PROTEAN_ENV` to `test`, so Protean applies the `[test]` section of the `domain.toml` from Chapter 9. The tests use the in-memory database, and PostgreSQL does not need to run. For testing against real infrastructure, see the [Testing guide](https://docs.proteanhq.com/dev/guides/testing/index.md) and the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern.
 
 ## What We Built
 

@@ -2314,12 +2314,12 @@ tooling, and tests.</p>
 <li><strong>Async processing</strong> with the Protean server and Redis</li>
 <li><strong>Domain services</strong> for cross-aggregate business logic</li>
 <li><strong>External integrations</strong> via subscribers</li>
-<li><strong>Production operations</strong>: Monitoring, tracing, dead-letter queues,
-  and bulk imports</li>
+<li><strong>Production operations</strong>: Message tracing, dead-letter queues,
+  monitoring, and priority lanes</li>
 </ul>
 <h2 id="the-five-parts">The five parts</h2>
-<p>The tutorial is divided into five parts. Each chapter builds on the
-previous one, growing the Bookshelf application step by step.</p>
+<p>The tutorial has five parts. Read the chapters in order, because each chapter
+uses the concepts of the chapters before it.</p>
 <table>
 <thead>
 <tr>
@@ -2347,7 +2347,7 @@ previous one, growing the Bookshelf application step by step.</p>
 <tr>
 <td><strong>IV. Production Operations</strong></td>
 <td>16–19</td>
-<td>Message tracing, dead-letter queues, monitoring, and bulk imports</td>
+<td>Message tracing, dead-letter queues, monitoring, and priority lanes</td>
 </tr>
 <tr>
 <td><strong>V. System Mastery</strong></td>
@@ -2357,10 +2357,9 @@ previous one, growing the Bookshelf application step by step.</p>
 </tbody>
 </table>
 <div class="admonition tip">
-<p class="admonition-title">Cumulative Codebase</p>
-<p>Each chapter builds on the previous one. The code you write in Chapter 1
-grows throughout the tutorial into a complete application. Follow along
-in order for the best experience.</p>
+<p class="admonition-title">Full Source</p>
+<p>In Chapters 1 to 7, each chapter's Full Source is a complete file. Replace
+<code>bookshelf.py</code> with it before you run the chapter.</p>
 </div>
 <div class="admonition info">
 <p class="admonition-title">Which pathway does this tutorial follow?</p>
@@ -2375,13 +2374,15 @@ Application Services instead, read Chapters 1–4 and then follow the
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
 <li><strong>Python 3.12+</strong></li>
-<li><strong>Protean installed</strong>: See <a href="../installation/">Installation</a></li>
-<li><strong>Familiarity with <a href="../hello/">Hello, Protean!</a></strong>: The tutorial
-  assumes you've seen a basic Protean domain (the
-  <a href="../quickstart/">Quickstart</a> is also recommended)</li>
 <li><strong>Docker</strong> (from Chapter 8 onward), for PostgreSQL, Redis, and other
   services</li>
 </ul>
+<p>Finish these pages first, in this order:</p>
+<ol>
+<li><a href="../installation/">Installation</a></li>
+<li><a href="../hello/">Hello, Protean!</a></li>
+<li><a href="../quickstart/">Quickstart</a></li>
+</ol>
 <h2 id="start-here">Start here</h2>
 <p>Start with <strong><a href="01-your-first-aggregate/">Chapter 1: Your First Aggregate</a></strong>
 and build your bookstore from the ground up.</p>

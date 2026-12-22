@@ -2655,6 +2655,7 @@ We need to consume them and translate them into our domain language.</p>
 Subscribers do <strong>not</strong> trust the data. They validate, translate, and map it
 into domain operations.</p>
 <h2 id="defining-the-subscriber">Defining the Subscriber</h2>
+<p>Create a new module, <code>bookshelf/subscribers.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">BookSupplyWebhookSubscriber</span><span class="p">(</span><span class="n">Subscriber</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="s2">"book_supply"</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Consumes messages from the BookSupply distributor and translates</span>
@@ -2685,18 +2686,22 @@ into domain operations.</p>
 arrives, <code>__call__</code> receives the raw dict payload. We inspect the
 <code>event_type</code> field and dispatch to the appropriate domain command.</p>
 <h2 id="the-restockinventory-command">The RestockInventory Command</h2>
-<p>We need a new command and handler for restocking:</p>
+<p>We need a new command and handler for restocking. The command goes in
+<code>bookshelf/commands.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">RestockInventory</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Inventory</span><span class="p">):</span>
     <span class="n">book_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="n">Integer</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
+<p>Add the <code>restock</code> method to the <code>InventoryCommandHandler</code> in
+<code>bookshelf/handlers.py</code>, next to <code>reserve</code> from Chapter 13. Do not define a
+second <code>InventoryCommandHandler</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">InventoryCommandHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Inventory</span><span class="p">):</span>
     <span class="nd">@handle</span><span class="p">(</span><span class="n">RestockInventory</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">restock</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">RestockInventory</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span>
-        <span class="n">inventory</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">book_id</span><span class="p">)</span>
+        <span class="n">inventory</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">find_by</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">book_id</span><span class="p">)</span>
         <span class="n">inventory</span><span class="o">.</span><span class="n">adjust_stock</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">quantity</span><span class="p">)</span>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">inventory</span><span class="p">)</span>
 </code></pre></div>
@@ -2722,7 +2727,11 @@ arrives, <code>__call__</code> receives the raw dict payload. We inspect the
 <p>The subscriber acts as an <strong>anti-corruption layer</strong> (ACL). It prevents external
 data formats from leaking into the domain. If BookSupply changes their payload
 format, only the subscriber needs to change.</p>
+<p><code>book_id</code> in the message is the book's id. <code>Inventory</code> has an id of its own
+and keeps the book's id in its <code>book_id</code> field, so the handler loads the record
+with <code>find_by(book_id=...)</code>.</p>
 <h2 id="testing-the-subscriber">Testing the Subscriber</h2>
+<p>Add the test to a new file, <code>tests/test_subscribers.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># tests/test_subscribers.py (example tests)</span>
 
@@ -2743,6 +2752,21 @@ format, only the subscriber needs to change.</p>
     <span class="c1"># Verify the book was created</span>
     <span class="n">books</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Book</span><span class="p">)</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
     <span class="k">assert</span> <span class="n">books</span><span class="o">.</span><span class="n">total</span> <span class="o">&gt;=</span> <span class="mi">1</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">test_stock_replenished_webhook</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">"""External 'stock_replenished' message restocks the book's inventory."""</span>
+    <span class="n">inventory_repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span>
+    <span class="c1"># Chapter 6's BookEventHandler creates this record when a book is added</span>
+    <span class="n">inventory</span> <span class="o">=</span> <span class="n">Inventory</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="s2">"book-42"</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="s2">"War and Peace"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+    <span class="n">inventory_repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">inventory</span><span class="p">)</span>
+
+    <span class="n">subscriber</span> <span class="o">=</span> <span class="n">BookSupplyWebhookSubscriber</span><span class="p">()</span>
+    <span class="n">subscriber</span><span class="p">(</span>
+        <span class="p">{</span><span class="s2">"event_type"</span><span class="p">:</span> <span class="s2">"stock_replenished"</span><span class="p">,</span> <span class="s2">"book_id"</span><span class="p">:</span> <span class="s2">"book-42"</span><span class="p">,</span> <span class="s2">"quantity"</span><span class="p">:</span> <span class="mi">15</span><span class="p">}</span>
+    <span class="p">)</span>
+
+    <span class="k">assert</span> <span class="n">inventory_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">inventory</span><span class="o">.</span><span class="n">id</span><span class="p">)</span><span class="o">.</span><span class="n">quantity</span> <span class="o">==</span> <span class="mi">25</span>
 </code></pre></div>
 <h2 id="what-we-built">What We Built</h2>
 <ul>
@@ -2756,7 +2780,7 @@ format, only the subscriber needs to change.</p>
 can get complete state snapshots for their analytics dashboard.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch14.py, 129 lines</summary>
+<summary>bookshelf.py after chapter 14</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span><span class="p">,</span> <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Subscriber</span><span class="p">,</span> <span class="n">handle</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Float</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">String</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
@@ -2812,7 +2836,7 @@ can get complete state snapshots for their analytics dashboard.</p>
     <span class="nd">@handle</span><span class="p">(</span><span class="n">RestockInventory</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">restock</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">RestockInventory</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span>
-        <span class="n">inventory</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">book_id</span><span class="p">)</span>
+        <span class="n">inventory</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">find_by</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">book_id</span><span class="p">)</span>
         <span class="n">inventory</span><span class="o">.</span><span class="n">adjust_stock</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">quantity</span><span class="p">)</span>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">inventory</span><span class="p">)</span>
 
@@ -2869,6 +2893,21 @@ can get complete state snapshots for their analytics dashboard.</p>
     <span class="c1"># Verify the book was created</span>
     <span class="n">books</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Book</span><span class="p">)</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
     <span class="k">assert</span> <span class="n">books</span><span class="o">.</span><span class="n">total</span> <span class="o">&gt;=</span> <span class="mi">1</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">test_stock_replenished_webhook</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">"""External 'stock_replenished' message restocks the book's inventory."""</span>
+    <span class="n">inventory_repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Inventory</span><span class="p">)</span>
+    <span class="c1"># Chapter 6's BookEventHandler creates this record when a book is added</span>
+    <span class="n">inventory</span> <span class="o">=</span> <span class="n">Inventory</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="s2">"book-42"</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="s2">"War and Peace"</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+    <span class="n">inventory_repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">inventory</span><span class="p">)</span>
+
+    <span class="n">subscriber</span> <span class="o">=</span> <span class="n">BookSupplyWebhookSubscriber</span><span class="p">()</span>
+    <span class="n">subscriber</span><span class="p">(</span>
+        <span class="p">{</span><span class="s2">"event_type"</span><span class="p">:</span> <span class="s2">"stock_replenished"</span><span class="p">,</span> <span class="s2">"book_id"</span><span class="p">:</span> <span class="s2">"book-42"</span><span class="p">,</span> <span class="s2">"quantity"</span><span class="p">:</span> <span class="mi">15</span><span class="p">}</span>
+    <span class="p">)</span>
+
+    <span class="k">assert</span> <span class="n">inventory_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">inventory</span><span class="o">.</span><span class="n">id</span><span class="p">)</span><span class="o">.</span><span class="n">quantity</span> <span class="o">==</span> <span class="mi">25</span>
 </code></pre></div>
 </details>
 <h2 id="next">Next</h2>
