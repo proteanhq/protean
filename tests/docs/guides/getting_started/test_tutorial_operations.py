@@ -148,6 +148,30 @@ class TestGoingAsync:
         assert result.exit_code == 0
 
 
+class TestSubscribers:
+    def test_stock_replenished_webhook_restocks_by_book_id(self):
+        ch14 = load_example("guides/getting-started/tutorial/ch14/domain.py")
+        with ch14.domain.domain_context():
+            ch14.test_stock_replenished_webhook()
+
+    def test_restock_finds_the_inventory_of_an_added_book(self):
+        ch14 = load_example("guides/getting-started/tutorial/ch14/domain.py")
+        with ch14.domain.domain_context():
+            ch14.domain.process(
+                ch14.AddBook(title="Dune", author="Frank Herbert", price_amount=15.99)
+            )
+            book = ch14.domain.repository_for(ch14.Book).query.all().first
+            inventory = ch14.Inventory(book_id=book.id, title=book.title, quantity=10)
+            ch14.domain.repository_for(ch14.Inventory).add(inventory)
+
+            ch14.BookSupplyWebhookSubscriber()(
+                {"event_type": "stock_replenished", "book_id": book.id, "quantity": 5}
+            )
+
+            restocked = ch14.domain.repository_for(ch14.Inventory).get(inventory.id)
+            assert restocked.quantity == 15
+
+
 class TestMessageTracing:
     def test_trace_script_and_cli_print_the_same_chain(
         self, project, monkeypatch, capsys

@@ -20,6 +20,8 @@ into domain operations.
 
 ## Defining the Subscriber
 
+Create a new module, `bookshelf/subscribers.py`:
+
 ```python
 # fragment
 --8<-- "guides/getting-started/tutorial/ch14/domain.py:subscriber"
@@ -31,12 +33,15 @@ arrives, `__call__` receives the raw dict payload. We inspect the
 
 ## The RestockInventory Command
 
-We need a new command and handler for restocking:
+We need a new command and handler for restocking. The command goes in
+`bookshelf/commands.py`:
 
 ```python
 # fragment
 --8<-- "guides/getting-started/tutorial/ch14/domain.py:restock_command"
 ```
+
+The handler goes in `bookshelf/handlers.py`:
 
 ```python
 # fragment
@@ -69,7 +74,13 @@ The subscriber acts as an **anti-corruption layer** (ACL). It prevents external
 data formats from leaking into the domain. If BookSupply changes their payload
 format, only the subscriber needs to change.
 
+`book_id` in the message is the book's id. `Inventory` has an id of its own
+and keeps the book's id in its `book_id` field, so the handler loads the record
+with `find_by(book_id=...)`.
+
 ## Testing the Subscriber
+
+Add the test to a new file, `tests/test_subscribers.py`:
 
 ```python
 # fragment
@@ -89,7 +100,7 @@ can get complete state snapshots for their analytics dashboard.
 
 ## Full Source
 
-??? example "ch14.py, 129 lines"
+??? example "bookshelf.py after chapter 14"
 
     ```python
     --8<-- "guides/getting-started/tutorial/ch14/domain.py:full"
