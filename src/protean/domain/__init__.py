@@ -1389,7 +1389,15 @@ class Domain:
         ):
             self._file_database_model(new_cls)
 
+        held = self._domain_registry._elements[new_cls.element_type.value].get(
+            fqn(new_cls)
+        )
+        replaced = None if held is None or held.cls is new_cls else held.cls
         self._domain_registry.register_element(new_cls, internal, auto_generated)
+        if replaced is not None:
+            # Resolving a reference of the replaced class would write it back
+            # into the record.
+            _forget_pending_resolutions(self._pending_class_resolutions, replaced)
         if new_cls is not element_cls and snapshot is not None:
             # The factory built a new class. Its values after the factory are
             # the earliest ones it has.
@@ -3263,6 +3271,42 @@ def _record_pending_field_resolutions(
             pending[ct.value_object_cls].append(
                 ("ContainerValueObject", (ct, new_cls, field_name))
             )
+
+
+def _pending_owner(resolution_type: str, params: Any) -> Any:
+    """Return the class whose field or option recorded a pending entry."""
+    match resolution_type:
+        case (
+            "Association"
+            | "ValueObject"
+            | "ContainerValueObject"
+            | "ValueObjectName"
+            | "ValueObjectAnnotation"
+            | "ElementAnnotation"
+        ):
+            return params[1]
+        case (
+            "AggregateCls"
+            | "ProjectionCls"
+            | "QueryProjectionCls"
+            | "QueryHandlerProjectionCls"
+        ):
+            return params
+    raise NotSupportedError(f"Resolution Type {resolution_type} not supported")
+
+
+def _forget_pending_resolutions(
+    pending: defaultdict[str, list[Any]], owner_cls: type
+) -> None:
+    """Remove from ``pending`` every entry that ``owner_cls`` recorded."""
+    for name in list(pending.keys()):
+        kept = [
+            entry for entry in pending[name] if _pending_owner(*entry) is not owner_cls
+        ]
+        if kept:
+            pending[name] = kept
+        else:
+            del pending[name]
 
 
 def _record_pending_meta_resolutions(
