@@ -300,6 +300,13 @@ When an exception is raised inside a UoW block:
   that were gathered but not yet committed are discarded. The identity map
   and message queue are cleared.
 
+- **Saved objects**: After a rollback, the saved aggregate and its child
+  entities return to their state before the save, so the same object can be
+  added again. The save's fact event is removed from the aggregate. This holds
+  on a provider with transactions or simulated transactions. On a provider
+  without them, the write has already landed, and the objects keep the state
+  the save gave them.
+
 ```python
 --8<-- "guides/change-state/unit-of-work/002/domain.py:rollback"
 ```

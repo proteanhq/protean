@@ -16,7 +16,9 @@ The write operations keep these guarantees:
   While a Unit of Work is active, a saved or created aggregate enters its
   identity map as saved, unless the write runs through that standalone `DAO`.
   A pending ``Auto(increment=True)`` key is flushed and copied back onto the
-  entity before the save returns.
+  entity before the save returns. A rollback puts back the new, changed and
+  destroyed flags that a ``save`` or ``delete`` set, when the provider undoes
+  the write.
 - Pre-persist hooks. The save stamps ``auto_now``, ``auto_now_add`` and
   ``timestamp(on="save")`` fields first, then runs the domain's aggregate
   enrichers. The enrichers skip the framework's internal aggregates.
@@ -346,7 +348,14 @@ def apply_pre_persist_hooks(dao: DAO, entity_obj: Any) -> None:
 
 def save(dao: DAO, entity_obj: Any, *, apply_hooks: bool = True) -> Any:
     """Persist ``entity_obj`` as `DAO.save` states."""
+    _record_state(dao, entity_obj)
     return _save(dao, entity_obj, apply_hooks=apply_hooks, if_absent=False)
+
+
+def _record_state(dao: DAO, entity_obj: Any) -> None:
+    """Let the Unit of Work keep the flags of ``entity_obj`` before a write changes them."""
+    if not dao.is_standalone:
+        current_uow._state_undo.record_flags(dao.provider.name, entity_obj)
 
 
 def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> Any:
@@ -755,6 +764,7 @@ def delete(dao: DAO, entity_obj: Any) -> Any:
     """Delete ``entity_obj``'s row and mark it destroyed, unless it already is."""
     try:
         if not entity_obj.state_.is_destroyed:
+            _record_state(dao, entity_obj)
             model_obj = dao.database_model_cls.from_entity(entity_obj)
             with dao._write_scope() as session:
                 dao._adapter.delete(session, model_obj)

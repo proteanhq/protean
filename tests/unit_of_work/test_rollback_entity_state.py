@@ -1,0 +1,519 @@
+"""A rollback puts back the state each save in the Unit of Work changed on the saved objects (#2595)."""
+
+from unittest.mock import PropertyMock, patch
+
+import pytest
+
+from protean import Aggregate, Entity
+from protean.adapters.database.memory import MemorySession
+from protean.core.unit_of_work import UnitOfWork
+from protean.fields import HasMany, HasOne, String
+from protean.port.database import DatabaseCapabilities
+from protean.utils.globals import current_domain
+
+_MODULE = "tests.unit_of_work.test_rollback_entity_state"
+
+
+class Order(Aggregate):
+    name: String(default="o")
+    lines = HasMany(f"{_MODULE}.Line")
+    note = HasOne(f"{_MODULE}.Note")
+
+
+class Line(Entity, part_of=Order):
+    name: String(default="l")
+    parts = HasMany(f"{_MODULE}.Part")
+
+
+class Part(Entity, part_of=Line):
+    name: String(default="p")
+
+
+class Note(Entity, part_of=Order):
+    text: String(default="n")
+
+
+class Ticket(Aggregate, fact_events=True):
+    title: String(default="t")
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    test_domain.register(Order)
+    test_domain.register(Line)
+    test_domain.register(Part)
+    test_domain.register(Note)
+    test_domain.register(Ticket)
+    test_domain.init(traverse=False)
+
+
+def _stored(cls):
+    return current_domain.repository_for(cls)._dao.query.all().items
+
+
+def _stored_names(cls):
+    return {item.name for item in _stored(cls)}
+
+
+def _add(order):
+    current_domain.repository_for(order.__class__).add(order)
+
+
+def _add_and_roll_back(order):
+    with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+        _add(order)
+        raise RuntimeError("abort")
+
+
+def _stored_order():
+    """Store an order with lines ``a`` (holding part ``x``) and ``b`` and note ``n1``, and load it."""
+    order = Order(
+        lines=[Line(name="a", parts=[Part(name="x")]), Line(name="b")],
+        note=Note(text="n1"),
+    )
+    _add(order)
+    return current_domain.repository_for(Order).get(order.id)
+
+
+def _line(order, name):
+    [line] = [line for line in order.lines if line.name == name]
+    return line
+
+
+def _flags(entity):
+    state = entity.state_
+    return state.is_new, state.is_changed, state.is_destroyed
+
+
+def _remove_line_a(order):
+    order.remove_lines(_line(order, "a"))
+
+
+def _unset_note(order):
+    order.note = None
+
+
+def _replace_note(order):
+    order.note = Note(text="n2")
+
+
+def _remove_part_x(order):
+    line_a = _line(order, "a")
+    line_a.remove_parts(line_a.parts[0])
+
+
+def _assert_line_a_removed():
+    assert _stored_names(Line) == {"b"}
+    assert _stored(Part) == []
+
+
+def _assert_note_removed():
+    assert _stored(Note) == []
+
+
+def _assert_note_replaced():
+    assert {note.text for note in _stored(Note)} == {"n2"}
+
+
+def _assert_part_x_removed():
+    assert _stored(Part) == []
+    assert _stored_names(Line) == {"a", "b"}
+
+
+class TestRetryAfterRollback:
+    def test_removed_line_and_its_part_are_deleted(self):
+        order = _stored_order()
+        _remove_line_a(order)
+
+        _add_and_roll_back(order)
+        _add(order)
+
+        _assert_line_a_removed()
+
+    def test_unset_note_is_deleted(self):
+        order = _stored_order()
+        _unset_note(order)
+
+        _add_and_roll_back(order)
+        _add(order)
+
+        _assert_note_removed()
+
+    def test_replaced_note_is_swapped(self):
+        order = _stored_order()
+        _replace_note(order)
+
+        _add_and_roll_back(order)
+        _add(order)
+
+        _assert_note_replaced()
+
+    def test_removed_part_is_deleted_and_lines_stay(self):
+        order = _stored_order()
+        _remove_part_x(order)
+
+        _add_and_roll_back(order)
+        _add(order)
+
+        _assert_part_x_removed()
+
+    def test_new_order_is_new_again_and_stored_on_retry(self):
+        order = Order(name="fresh", lines=[Line(name="a"), Line(name="b")])
+
+        _add_and_roll_back(order)
+
+        assert order.state_.is_new
+        assert len(order.lines) == 2
+        assert all(line.state_.is_new for line in order.lines)
+
+        _add(order)
+
+        assert [stored.name for stored in _stored(Order)] == ["fresh"]
+        assert _stored_names(Line) == {"a", "b"}
+
+    def test_changed_name_is_stored(self):
+        order = _stored_order()
+        order.name = "changed"
+
+        _add_and_roll_back(order)
+        _add(order)
+
+        assert current_domain.repository_for(Order).get(order.id).name == "changed"
+
+    def test_fact_event_is_removed_and_raised_once_on_retry(self, test_domain):
+        ticket = Ticket()
+
+        _add_and_roll_back(ticket)
+
+        assert ticket._events == []
+
+        with UnitOfWork():
+            _add(ticket)
+
+        stream = f"{Ticket.meta_.stream_category}-fact-{ticket.id}"
+        assert len(test_domain.event_store.read(stream)) == 1
+
+    def test_event_raised_after_the_save_stays(self):
+        ticket = Ticket()
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            _add(ticket)
+            [fact_event] = ticket._events
+            ticket._events.append("raised later")
+            raise RuntimeError("abort")
+
+        assert fact_event not in ticket._events
+        assert ticket._events == ["raised later"]
+
+    def test_line_added_after_the_save_is_kept(self):
+        order = _stored_order()
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            _remove_line_a(order)
+            _add(order)
+            order.add_lines(Line(name="c"))
+            raise RuntimeError("abort")
+
+        _add(order)
+
+        assert _stored_names(Line) == {"b", "c"}
+        assert _stored(Part) == []
+
+    def test_line_added_and_removed_between_two_saves_is_never_stored(self):
+        order = _stored_order()
+        line_c = Line(name="c")
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            order.add_lines(line_c)
+            _add(order)
+            order.remove_lines(line_c)
+            _add(order)
+            raise RuntimeError("abort")
+
+        assert line_c.state_.is_new
+        _add(order)
+
+        assert _stored_names(Line) == {"a", "b"}
+
+    def test_line_added_by_a_second_save_is_stored(self):
+        order = _stored_order()
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            _remove_line_a(order)
+            _add(order)
+            order.add_lines(Line(name="c"))
+            _add(order)
+            raise RuntimeError("abort")
+
+        _add(order)
+
+        assert _stored_names(Line) == {"b", "c"}
+
+    def test_line_added_removed_and_added_again_is_stored_once(self):
+        order = _stored_order()
+        line_c = Line(name="c")
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            order.add_lines(line_c)
+            _add(order)
+            order.remove_lines(line_c)
+            order.add_lines(line_c)
+            raise RuntimeError("abort")
+
+        _add(order)
+
+        assert sorted(line.name for line in _stored(Line)) == ["a", "b", "c"]
+
+    def test_part_moved_to_another_line_and_removed_there_is_deleted(self):
+        order = _stored_order()
+        line_a, line_b = _line(order, "a"), _line(order, "b")
+        part_x = line_a.parts[0]
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            line_a.remove_parts(part_x)
+            line_b.add_parts(part_x)
+            _add(order)
+            line_b.remove_parts(part_x)
+            raise RuntimeError("abort")
+
+        assert part_x.state_.is_persisted
+        assert part_x.id in line_b._temp_cache["parts"].removed
+        _add(order)
+
+        assert _stored(Part) == []
+
+    def test_second_save_keeps_the_flags_from_before_the_first(self):
+        order = _stored_order()
+        line_b = _line(order, "b")
+        line_b.name = "b2"
+        assert _flags(line_b) == (False, True, False)
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            _add(order)
+            line_b.name = "b3"
+            _add(order)
+            raise RuntimeError("abort")
+
+        assert _flags(line_b) == (False, True, False)
+        _add(order)
+        assert _stored_names(Line) == {"a", "b3"}
+
+
+class TestNoteMerge:
+    def test_note_unset_after_its_replacement_was_saved_is_deleted(self):
+        order = _stored_order()
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            _replace_note(order)
+            _add(order)
+            order.note = None
+            raise RuntimeError("abort")
+
+        _add(order)
+
+        assert _stored(Note) == []
+
+    def test_note_replaced_twice_keeps_the_last(self):
+        order = _stored_order()
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            _replace_note(order)
+            _add(order)
+            order.note = Note(text="n3")
+            raise RuntimeError("abort")
+
+        _add(order)
+
+        assert {note.text for note in _stored(Note)} == {"n3"}
+
+    def test_stored_note_assigned_back_stays(self):
+        order = _stored_order()
+        note_n1 = order.note
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            _replace_note(order)
+            _add(order)
+            order.note = note_n1
+            raise RuntimeError("abort")
+
+        _add(order)
+
+        assert {note.text for note in _stored(Note)} == {"n1"}
+
+    def test_added_note_unset_after_the_save_is_never_stored(self):
+        order = Order(name="o")
+        _add(order)
+        order = current_domain.repository_for(Order).get(order.id)
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            order.note = Note(text="n2")
+            _add(order)
+            order.note = None
+            raise RuntimeError("abort")
+
+        _add(order)
+
+        assert _stored(Note) == []
+
+    def test_added_note_replaced_after_the_save_stores_the_last(self):
+        order = Order(name="o")
+        _add(order)
+        order = current_domain.repository_for(Order).get(order.id)
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            order.note = Note(text="n2")
+            _add(order)
+            order.note = Note(text="n3")
+            raise RuntimeError("abort")
+
+        _add(order)
+
+        assert {note.text for note in _stored(Note)} == {"n3"}
+
+    def test_stored_note_edited_then_unset_is_deleted(self):
+        order = _stored_order()
+        note_n1 = order.note
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            _edit_and_save_twice(order, note_n1, "edited")
+            order.note = None
+            raise RuntimeError("abort")
+
+        _add(order)
+
+        assert _stored(Note) == []
+
+    def test_stored_note_edited_twice_stores_the_last_edit(self):
+        order = _stored_order()
+        note_n1 = order.note
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            _edit_and_save_twice(order, note_n1, "e1")
+            note_n1.text = "e2"
+            order.note = note_n1
+            raise RuntimeError("abort")
+
+        _add(order)
+
+        assert {note.text for note in _stored(Note)} == {"e2"}
+
+
+def _edit_and_save_twice(order, note, text):
+    """Edit the stored ``note`` in place, assign it back, and save the order twice.
+
+    The second save writes the note from its change record and clears that record.
+    """
+    note.text = text
+    order.note = note
+    _add(order)
+    assert order._temp_cache["note"].change == "UPDATED"
+    _add(order)
+    assert order._temp_cache["note"].change is None
+
+
+class TestNoRestore:
+    def test_commit_keeps_the_saved_state(self):
+        order = _stored_order()
+        _remove_line_a(order)
+        line_a = order._temp_cache["lines"].removed.copy().popitem()[1]
+
+        with UnitOfWork():
+            _add(order)
+
+        assert line_a.state_.is_destroyed
+        assert not order._temp_cache["lines"].removed
+        _assert_line_a_removed()
+
+    def test_provider_without_transactions_keeps_the_flags_the_save_set(
+        self, test_domain
+    ):
+        order = _stored_order()
+        line_a = _line(order, "a")
+        _remove_line_a(order)
+        order.name = "changed"
+        provider_cls = type(test_domain.databases["default"])
+
+        # Committing on rollback makes the memory session behave like a store
+        # without transactions, where the write has already landed.
+        with (
+            patch.object(
+                provider_cls,
+                "capabilities",
+                new_callable=PropertyMock,
+                return_value=DatabaseCapabilities.BASIC_STORAGE,
+            ),
+            patch.object(MemorySession, "rollback", MemorySession.commit),
+        ):
+            _add_and_roll_back(order)
+
+        assert _flags(order) == (False, False, False)
+        assert _flags(line_a) == (False, False, True)
+        assert not order._temp_cache["lines"].removed
+
+    def test_provider_without_transactions_keeps_the_fact_event(self, test_domain):
+        ticket = Ticket()
+        provider_cls = type(test_domain.databases["default"])
+
+        with (
+            patch.object(
+                provider_cls,
+                "capabilities",
+                new_callable=PropertyMock,
+                return_value=DatabaseCapabilities.BASIC_STORAGE,
+            ),
+            patch.object(MemorySession, "rollback", MemorySession.commit),
+        ):
+            _add_and_roll_back(ticket)
+
+        assert len(ticket._events) == 1
+        assert ticket.state_.is_persisted
+
+    def test_nested_rollback_leaves_the_restore_to_the_outermost(self):
+        order = _stored_order()
+        _remove_line_a(order)
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            with pytest.raises(RuntimeError, match="inner"), UnitOfWork():
+                _add(order)
+                raise RuntimeError("inner")
+            assert not order._temp_cache["lines"].removed
+            raise RuntimeError("abort")
+
+        _add(order)
+
+        _assert_line_a_removed()
+
+
+@pytest.mark.database
+@pytest.mark.transactional
+class TestRetryAfterRollbackOnDatabase:
+    @pytest.mark.parametrize(
+        ("change", "check"),
+        [
+            (_remove_line_a, _assert_line_a_removed),
+            (_unset_note, _assert_note_removed),
+            (_replace_note, _assert_note_replaced),
+            (_remove_part_x, _assert_part_x_removed),
+        ],
+    )
+    def test_retry_writes_the_change(self, change, check):
+        order = _stored_order()
+        change(order)
+
+        _add_and_roll_back(order)
+        _add(order)
+
+        check()
+
+    def test_new_order_is_stored_on_retry(self):
+        order = Order(name="fresh", lines=[Line(name="a"), Line(name="b")])
+
+        _add_and_roll_back(order)
+
+        assert order.state_.is_new
+        assert all(line.state_.is_new for line in order.lines)
+
+        _add(order)
+
+        assert [stored.name for stored in _stored(Order)] == ["fresh"]
+        assert _stored_names(Line) == {"a", "b"}

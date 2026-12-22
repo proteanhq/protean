@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from protean.utils.reflection import _ID_FIELD_NAME
+
 
 class HasManyChanges:
     """Track a HasMany field's pending child changes.
@@ -65,6 +67,67 @@ class HasOneChanges:
         other.change = self.change
         other.old_value = self.old_value
         return other
+
+
+def _merge_has_many(older: HasManyChanges, newer: HasManyChanges) -> HasManyChanges:
+    """Return one tracker that holds the changes of ``older`` and then ``newer``.
+
+    Each child entity must carry the flags it had before ``older`` was saved.
+    A child that ``older`` added and ``newer`` removed is then new again, so
+    the result neither adds nor deletes it.
+    """
+    merged = HasManyChanges()
+    merged.added = {**older.added, **newer.added}
+    merged.removed = {**older.removed, **newer.removed}
+    merged.updated = {
+        identity: item
+        for identity, item in {**older.updated, **newer.updated}.items()
+        if identity not in newer.removed and identity not in merged.added
+    }
+    for identity in newer.removed.keys() & older.added.keys():
+        if identity not in newer.added:
+            del merged.added[identity]
+        if not merged.removed[identity].state_.is_persisted:
+            del merged.removed[identity]
+    return merged
+
+
+def _merge_has_one(
+    older: HasOneChanges, newer: HasOneChanges, value: Any
+) -> HasOneChanges:
+    """Return one tracker that holds the change of ``older`` and then ``newer``.
+
+    ``value`` is the child the field holds now. Each child must carry the
+    flags it had before ``older`` was saved, so the stored child is the first
+    old value that is still persisted.
+    """
+    if newer.change is None:
+        return older.copy()
+
+    merged = HasOneChanges()
+    stored = next(
+        (
+            child
+            for child in (older.old_value, newer.old_value)
+            if child is not None and child.state_.is_persisted
+        ),
+        None,
+    )
+    if value is None:
+        merged.change = "DELETED" if stored is not None else None
+        merged.old_value = stored
+    elif stored is not None and _identity(stored) == _identity(value):
+        merged.change = "UPDATED" if value.state_.is_changed else None
+    elif stored is not None:
+        merged.change = "UPDATED"
+        merged.old_value = stored
+    else:
+        merged.change = "UPDATED" if value.state_.is_persisted else "ADDED"
+    return merged
+
+
+def _identity(entity: Any) -> Any:
+    return getattr(entity, getattr(entity, _ID_FIELD_NAME))
 
 
 class AssociationCache(dict[str, HasManyChanges | HasOneChanges]):
