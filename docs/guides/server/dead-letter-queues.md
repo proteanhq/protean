@@ -17,8 +17,8 @@ A message is routed to the DLQ when:
 
 - A handler fails `max_retries` attempts in a row. The count includes the
   first attempt, so `max_retries = 3` runs the handler three times.
-- A message cannot be deserialized. This applies to stream subscriptions
-  only, and the subscription skips the retries.
+- A message cannot be deserialized. This applies to unpartitioned stream
+  subscriptions only, and the subscription skips the retries.
 
 The handler keeps processing the messages that follow, so one failing message
 does not block the stream. A partitioned stream is the exception. When the
@@ -200,7 +200,7 @@ DLQ behavior is configured per subscription type in `domain.toml`:
 ```toml
 [server.stream_subscription]
 max_retries = 3              # Attempts in total, the first included
-retry_delay_seconds = 1      # Fixed delay between attempts
+retry_delay_seconds = 1      # Wait before requesting redelivery
 enable_dlq = true            # Set false to discard messages instead
 
 [server.broker_subscription]
@@ -283,7 +283,7 @@ For the full option reference, see
 
 | Condition | Behavior |
 |---|---|
-| Broker doesn't support DLQ | `inspect`, `replay`, and `purge` abort with "does not support dead letter queues". Only the inline and Redis Streams brokers implement the DLQ contract and support these commands. |
+| Broker doesn't support DLQ | `inspect`, `replay`, and `purge` abort with "does not support dead letter queues". Only the inline and Redis Streams brokers implement the DLQ contract. The inline broker keeps its DLQ in memory in its own process, so a separate `protean dlq` process cannot see a running worker's entries. |
 | Subscription not found | Aborts with "No subscription found for stream category". Check the `--subscription` value against `protean subscriptions status`. |
 | DLQ message not found | `inspect` and `replay` abort with "not found", usually because the ID was already replayed or purged. Re-run `list` to get current IDs. |
 | No DLQ messages | `list` prints "No DLQ messages found", nothing to do. |

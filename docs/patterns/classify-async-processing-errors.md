@@ -108,7 +108,9 @@ The engine processes a failure in these steps:
    subscription retries it after `retry_delay_seconds`. An event-store
    subscription reads on past it and retries it on a later recovery pass.
    When the attempts run out, the message goes to the DLQ, or the event-store
-   subscription records its position as exhausted.
+   subscription records its position as exhausted. A partitioned stream halts
+   the partition instead, and `enable_dlq = false` or `enable_recovery = false`
+   discards the message.
 
 This means `handle_error` is your **classification hook**. It runs after the
 failure is already recorded in traces and logs. Its job is to decide what

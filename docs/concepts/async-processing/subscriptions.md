@@ -231,16 +231,21 @@ When a handler raises an exception:
 
 ### Subscription Errors
 
-When the subscription cannot read from its broker or event store (a network
-error, for example), it backs off exponentially between reads, up to 30
-seconds.
+When a read raises an exception that reaches the subscription's poll loop (a
+network error, for example), the subscription backs off exponentially, up to 30
+seconds. Event-store and broker subscriptions raise read errors to the poll
+loop. A stream subscription logs a failed broker read, treats it as an empty
+batch, and reads again.
 
 When a handler fails on a message, a stream or broker subscription retries it
 after a fixed `retry_delay_seconds`, up to `max_retries` attempts, and then
 moves it to a dead letter queue. An event-store subscription moves its read
 position past the message and retries it on later recovery passes, every
 `recovery_interval_seconds`. When those retries run out, it records the
-position as exhausted in the event store.
+position as exhausted in the event store. With `enable_dlq = false` or
+`enable_recovery = false`, the subscription discards the message instead. A
+partitioned stream halts the partition and leaves the message pending. See
+[Error Handling](../../guides/server/error-handling.md).
 
 ### Fatal Errors
 

@@ -55,8 +55,9 @@ message pending for an operator. Nothing moves to the DLQ, and the other
 partitions keep running. See [Halt on
 poison](../../reference/server/sequential-by.md#how-the-consumer-enforces-ordering).
 
-**Deserialization errors** skip the retry pipeline, because retrying a
-malformed message cannot succeed. With the DLQ on, the subscription publishes
+**Deserialization errors** skip the retry pipeline in an unpartitioned stream,
+because retrying a malformed message cannot succeed. A partitioned stream
+counts them as failed attempts and halts. With the DLQ on, the subscription publishes
 the message to the DLQ and acks it. With the DLQ off, the subscription logs
 an error and acks the message, so the message is dropped. When the DLQ
 publish fails, the subscription waits `retry_delay_seconds` and nacks the
@@ -139,7 +140,7 @@ Messages enter the DLQ when:
 
 - A handler or subscriber fails `max_retries` attempts in a row, the first
   attempt included.
-- A message cannot be deserialized (stream subscriptions only).
+- A message cannot be deserialized (unpartitioned stream subscriptions only).
 
 Each DLQ message preserves the original payload and adds a
 `_dlq_metadata` dict:

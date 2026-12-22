@@ -180,7 +180,9 @@ Messages are moved to the DLQ when they fail processing after exhausting
 all retry attempts. Both **StreamSubscription** and **BrokerSubscription**
 track retry counts per message and route failed messages to
 `{stream_category}:dlq` streams after `max_retries` failed attempts. The
-count includes the first attempt.
+count includes the first attempt. A partitioned stream halts the partition
+instead and leaves the message pending. See [Halt on
+poison](../../server/sequential-by.md#how-the-consumer-enforces-ordering).
 
 DLQ behavior is configured per subscription type in `domain.toml`:
 
