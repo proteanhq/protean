@@ -75,7 +75,7 @@ integrations.
 
 ## Full Source
 
-??? example "ch10.py, 332 lines"
+??? example "fidelis.py after chapter 10"
 
     ```python
     --8<-- "guides/getting-started/es-tutorial/ch10/domain.py:full"

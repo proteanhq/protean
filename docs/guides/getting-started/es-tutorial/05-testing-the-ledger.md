@@ -7,11 +7,19 @@ command."
 
 ## The Testing DSL
 
-Protean provides a `given()` function that starts a test sentence:
+This chapter's tests use pytest. Install it:
+
+```shell
+pip install pytest
+```
+
+The tests live in `fidelis.py`, below the domain elements. Protean's
+`given()` function starts a test sentence. The top of `fidelis.py` imports
+it, with `pytest` and `DomainFixture`:
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch05/domain.py:given_import"
+--8<-- "guides/getting-started/es-tutorial/ch05/domain.py:imports"
 ```
 
 The DSL chains three concepts:
@@ -22,15 +30,15 @@ The DSL chains three concepts:
 
 ## Setting Up Tests
 
-Create a `conftest.py` that sets up the domain once with `DomainFixture` and
-opens a domain context for each test:
+Add two fixtures to `fidelis.py`. The first sets up the domain once with
+`DomainFixture`, and the second opens a domain context for each test:
 
 ```python
 # fragment
 --8<-- "guides/getting-started/es-tutorial/ch05/domain.py:conftest"
 ```
 
-And create reusable event fixtures:
+Then add reusable event fixtures to `fidelis.py`:
 
 ```python
 # fragment
@@ -39,8 +47,8 @@ And create reusable event fixtures:
 
 ## Testing Account Creation
 
-When no prior events exist, use `given(Account)` with no event
-arguments:
+Add each test in this chapter to `fidelis.py`. When no prior events exist,
+use `given(Account)` with no event arguments:
 
 ```python
 # fragment
@@ -112,14 +120,14 @@ Verify that the "cannot close with balance" invariant works:
 ## Running the Tests
 
 ```shell
-$ pytest test_fidelis.py -v
-test_fidelis.py::test_open_account PASSED
-test_fidelis.py::test_deposit_increases_balance PASSED
-test_fidelis.py::test_overdraft_is_rejected PASSED
-test_fidelis.py::test_full_account_lifecycle PASSED
-test_fidelis.py::test_cannot_close_with_balance PASSED
+$ pytest fidelis.py -v
+fidelis.py::test_open_account PASSED
+fidelis.py::test_deposit_increases_balance PASSED
+fidelis.py::test_overdraft_is_rejected PASSED
+fidelis.py::test_full_account_lifecycle PASSED
+fidelis.py::test_cannot_close_with_balance PASSED
 
-5 passed in 0.12s
+5 passed in 0.37s
 ```
 
 ## Why Integration Tests?
@@ -152,7 +160,7 @@ coordination.
 
 ## Full Source
 
-??? example "ch05.py, 295 lines"
+??? example "fidelis.py after chapter 5"
 
     ```python
     --8<-- "guides/getting-started/es-tutorial/ch05/domain.py:full"

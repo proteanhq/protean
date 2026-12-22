@@ -48,10 +48,12 @@ previous one, growing the Fidelis platform step by step.
 | **IV. Production Operations** | 15–19 | Fact events, message tracing, DLQ management, monitoring, and migrations |
 | **V. Mastery** | 20–22 | Projection rebuilding, event store exploration, and the full architecture |
 
-!!! tip "Cumulative Codebase"
-    Each chapter builds on the previous one. The code you write in Chapter 1
-    grows throughout the tutorial into a complete platform. Follow along
-    in order for the best experience.
+!!! tip "One file per chapter"
+    You build Fidelis in one file, `fidelis.py`. Each chapter's **Full
+    Source** is a complete `fidelis.py` that runs on its own. Replace your
+    file with it to start the next chapter from the same code as the
+    tutorial. Some chapters leave out code from earlier chapters that they
+    do not use.
 
 !!! info "Which pathway does this tutorial follow?"
     This tutorial follows the **Event Sourcing** path. In this path, aggregates
@@ -66,7 +68,9 @@ previous one, growing the Fidelis platform step by step.
 - **Familiarity with the [Bookshelf tutorial](../tutorial/index.md)**:
   this tutorial assumes you understand aggregates, fields, commands, and
   events. We build on those concepts with Event Sourcing specifics.
-- **Docker** (from Chapter 8 onward), for Redis and other services
+- **Docker** (from Chapter 8 onward), to run Redis and Message DB.
+  [Chapter 8](08-going-async.md#starting-docker-services) gives the
+  `docker run` commands.
 
 ## Start here
 

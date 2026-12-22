@@ -245,9 +245,10 @@ class AccountSummaryProjector(
 
 
 # --8<-- [end:projector]
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 # --8<-- [start:usage]

@@ -92,8 +92,12 @@ For now we configure synchronous processing:
 --8<-- "guides/getting-started/es-tutorial/ch03/domain.py:sync_config"
 ```
 
-In Chapter 8, we will switch to asynchronous processing where commands
-flow through a message broker.
+The `logging` line sets Protean's log level to `WARNING` before
+`domain.init()` configures logging. Protean then prints only warnings and
+errors, and the script's output shows only what the script prints.
+
+In Chapter 8, we will switch to asynchronous processing, where the Protean
+server handles commands and events in a separate process.
 
 ## Stream Categories
 
@@ -125,7 +129,7 @@ protect the aggregate from invalid state transitions.
 
 ## Full Source
 
-??? example "ch03.py, 194 lines"
+??? example "fidelis.py after chapter 3"
 
     ```python
     --8<-- "guides/getting-started/es-tutorial/ch03/domain.py:full"

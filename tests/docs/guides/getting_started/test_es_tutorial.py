@@ -6,7 +6,9 @@ same logic as the chapter's ``if __name__ == "__main__"`` block.
 """
 
 import shutil
+import subprocess
 import sys
+import tomllib
 import types
 from datetime import UTC, datetime
 
@@ -14,9 +16,11 @@ import pytest
 
 from protean.exceptions import ObjectNotFoundError, ValidationError
 from tests.docs.support import (
+    DOCS,
     DOCS_SRC,
     added_example_modules,
     close_examples,
+    domain_from_config,
     load_example,
     outcome_counts,
     run_example_tests,
@@ -34,6 +38,9 @@ ch05 = load_example("guides/getting-started/es-tutorial/ch05/domain.py")
 ch06 = load_example("guides/getting-started/es-tutorial/ch06/domain.py")
 ch07 = load_example("guides/getting-started/es-tutorial/ch07/domain.py")
 ch08 = load_example("guides/getting-started/es-tutorial/ch08/domain.py")
+# Chapter 8 initialises its domain in the demo block, after domain.toml has set
+# the adapters.
+ch08.domain.init()
 ch09 = load_example("guides/getting-started/es-tutorial/ch09/domain.py")
 ch10 = load_example("guides/getting-started/es-tutorial/ch10/domain.py")
 ch11 = load_example("guides/getting-started/es-tutorial/ch11/domain.py")
@@ -379,70 +386,170 @@ class TestESTutorialCh08(_ESTutorialBase):
             assert summary.balance == 1500.00
             assert summary.transaction_count == 2
 
-    def test_async_deposit_is_queued_and_not_handled(self):
+    def test_async_command_is_stored_and_not_handled(self):
         domain = ch08.domain
         with domain.domain_context():
-            account_id = domain.process(
-                ch08.OpenAccount(
-                    account_number="ACC-001",
-                    holder_name="Alice Johnson",
-                    opening_deposit=1000.00,
-                )
-            )
             domain.config["command_processing"] = "async"
             try:
-                ch08.queue_deposit(account_id)
+                position = domain.process(
+                    ch08.OpenAccount(
+                        account_number="ACC-001",
+                        holder_name="Alice Johnson",
+                        opening_deposit=1000.00,
+                    )
+                )
             finally:
                 domain.config["command_processing"] = "sync"
 
-            account = domain.repository_for(ch08.Account).get(account_id)
-            assert account.balance == 1000.00
-
+            assert position == 0
             category = f"{ch08.Account.meta_.stream_category}:command"
-            queued = [
-                message["data"]
-                for message in domain.event_store._adapter.get_category_messages(
-                    category
-                )
-                if message["type"].endswith(".MakeDeposit.v1")
-            ]
-            assert queued == [
-                {"account_id": account_id, "amount": 500.0, "reference": "paycheck"}
-            ]
+            stored = domain.event_store._adapter.get_category_messages(category)
+            assert [message["type"] for message in stored] == ["Fidelis.OpenAccount.v1"]
+            assert domain.repository_for(ch08.AccountSummary).query.all().items == []
+
+    def test_command_handler_reads_commands_from_the_event_store(self):
+        assert ch08.AccountCommandHandler.meta_.subscription_type == "event_store"
+        assert ch08.NotificationHandler.meta_.subscription_type is None
+
+
+CH08_TOML = "guides/getting-started/es-tutorial/ch08/project/domain.toml"
+
+
+def test_ch08_domain_toml_configures_the_async_stack(tmp_path):
+    raw = tomllib.loads((DOCS_SRC / CH08_TOML).read_text(encoding="utf-8"))
+    assert raw["event_processing"] == "async"
+    assert raw["command_processing"] == "async"
+    assert "enable_outbox" not in raw
+
+    domain = domain_from_config(CH08_TOML, tmp_path)
+    assert domain.config["event_processing"] == "async"
+    assert domain.config["command_processing"] == "async"
+    assert domain.config["brokers"]["default"] == {
+        "provider": "redis",
+        "URI": "redis://localhost:6379/0",
+    }
+    assert domain.config["event_store"] == {
+        "provider": "message_db",
+        "database_uri": "postgresql://message_store@localhost:5433/message_store",
+    }
+    assert domain.config["databases"]["default"]["provider"] == "sqlite"
+    assert domain.has_outbox
 
 
 @pytest.mark.no_test_domain
 class TestESTutorialCh09(_ESTutorialBase):
     _chapter_mod = ch09
 
-    def test_transferring_funds(self):
+    @staticmethod
+    def _open(domain, number: str, holder: str, deposit: float) -> str:
+        return domain.process(
+            ch09.OpenAccount(
+                account_number=number, holder_name=holder, opening_deposit=deposit
+            )
+        )
+
+    @staticmethod
+    def _transfer(domain, source_id: str, destination_id: str, amount: float):
+        transfer_id = domain.process(
+            ch09.InitiateTransfer(
+                source_account_id=source_id,
+                destination_account_id=destination_id,
+                amount=amount,
+            )
+        )
+        return domain.repository_for(ch09.Transfer).get(transfer_id)
+
+    def test_transfer_moves_funds_and_completes(self):
         domain = ch09.domain
         with domain.domain_context():
-            alice_id = domain.process(
-                ch09.OpenAccount(
-                    account_number="ACC-001",
-                    holder_name="Alice Johnson",
-                    opening_deposit=10000.00,
-                )
-            )
-            bob_id = domain.process(
-                ch09.OpenAccount(
-                    account_number="ACC-002",
-                    holder_name="Bob Smith",
-                    opening_deposit=5000.00,
-                )
-            )
+            alice_id = self._open(domain, "ACC-001", "Alice Johnson", 10000.00)
+            bob_id = self._open(domain, "ACC-002", "Bob Smith", 5000.00)
 
-            transfer_id = domain.process(
-                ch09.InitiateTransfer(
-                    source_account_id=alice_id,
-                    destination_account_id=bob_id,
-                    amount=3000.00,
-                )
-            )
+            transfer = self._transfer(domain, alice_id, bob_id, 3000.00)
 
-            transfer = domain.repository_for(ch09.Transfer).get(transfer_id)
-            assert transfer.status == "INITIATED"
+            accounts = domain.repository_for(ch09.Account)
+            assert transfer.status == "COMPLETED"
+            assert accounts.get(alice_id).balance == 7000.00
+            assert accounts.get(bob_id).balance == 8000.00
+
+    def test_declined_deposit_reverses_the_withdrawal(self):
+        domain = ch09.domain
+        with domain.domain_context():
+            alice_id = self._open(domain, "ACC-001", "Alice Johnson", 10000.00)
+            carol_id = self._open(domain, "ACC-003", "Carol Davis", 0.00)
+            domain.process(ch09.CloseAccount(account_id=carol_id))
+
+            transfer = self._transfer(domain, alice_id, carol_id, 500.00)
+
+            assert transfer.status == "FAILED"
+            assert domain.repository_for(ch09.Account).get(alice_id).balance == 10000.00
+            stream = f"{ch09.Account.meta_.stream_category}-{alice_id}"
+            alice_events = [
+                (
+                    message["type"],
+                    message["data"]["amount"],
+                    message["data"]["reference"],
+                )
+                for message in domain.event_store._adapter.get_stream_messages(stream)
+                if message["type"] != "Fidelis.AccountOpened.v1"
+            ]
+            assert alice_events == [
+                ("Fidelis.WithdrawalMade.v1", 500.00, f"transfer:{transfer.id}"),
+                ("Fidelis.DepositMade.v1", 500.00, f"reversal:{transfer.id}"),
+            ]
+
+    def test_declined_withdrawal_fails_the_transfer(self):
+        domain = ch09.domain
+        with domain.domain_context():
+            alice_id = self._open(domain, "ACC-001", "Alice Johnson", 100.00)
+            bob_id = self._open(domain, "ACC-002", "Bob Smith", 5000.00)
+
+            transfer = self._transfer(domain, alice_id, bob_id, 500.00)
+
+            accounts = domain.repository_for(ch09.Account)
+            assert transfer.status == "FAILED"
+            assert accounts.get(alice_id).balance == 100.00
+            assert accounts.get(bob_id).balance == 5000.00
+
+    def test_transfer_of_a_non_positive_amount_is_rejected(self):
+        domain = ch09.domain
+        with domain.domain_context():
+            alice_id = self._open(domain, "ACC-001", "Alice Johnson", 100.00)
+            bob_id = self._open(domain, "ACC-002", "Bob Smith", 100.00)
+
+            with pytest.raises(ValidationError, match="must be positive"):
+                self._transfer(domain, alice_id, bob_id, 0.00)
+
+    def test_script_prints_the_page_output(self, tmp_path):
+        script = tmp_path / "fidelis.py"
+        shutil.copy(
+            DOCS_SRC / "guides/getting-started/es-tutorial/ch09/domain.py", script
+        )
+        run = subprocess.run(
+            [sys.executable, str(script)],
+            check=False,
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert run.returncode == 0, run.stderr
+        assert run.stderr == ""
+
+        page = (
+            DOCS / "guides/getting-started/es-tutorial/09-transferring-funds.md"
+        ).read_text(encoding="utf-8")
+        block = page.split("$ python fidelis.py\n", 1)[1].split("```", 1)[0]
+        assert run.stdout == block
+
+    def test_direct_deposit_into_a_closed_account_is_rejected(self):
+        domain = ch09.domain
+        with domain.domain_context():
+            carol_id = self._open(domain, "ACC-003", "Carol Davis", 0.00)
+            domain.process(ch09.CloseAccount(account_id=carol_id))
+
+            with pytest.raises(ValidationError, match="Account is closed"):
+                domain.process(ch09.MakeDeposit(account_id=carol_id, amount=50.00))
 
 
 @pytest.mark.no_test_domain
