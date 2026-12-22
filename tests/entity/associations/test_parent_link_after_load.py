@@ -8,6 +8,8 @@ from protean.utils.query import Q
 
 seen_parents: list = []
 
+REFUSED_WRITER_ID = "refused-writer"
+
 
 class Post(Aggregate):
     title = String(required=True)
@@ -78,6 +80,22 @@ class Part(Entity, part_of=Line):
         seen_parents.append(self.line)
 
 
+class Writer(Aggregate):
+    id = String(identifier=True)
+    name = String(required=True)
+    articles = HasMany("Article")
+
+
+class Article(Entity, part_of=Writer):
+    title = String(required=True)
+    writer_id = String(max_length=20)
+
+    @invariant.post
+    def writer_is_not_refused(self):
+        if self.writer_id == REFUSED_WRITER_ID:
+            raise ValidationError({"writer_id": ["refused writer"]})
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
@@ -91,6 +109,8 @@ def register_elements(test_domain):
     test_domain.register(Product)
     test_domain.register(Review)
     test_domain.register(Manual)
+    test_domain.register(Writer)
+    test_domain.register(Article)
     test_domain.init(traverse=False)
 
 
@@ -238,6 +258,22 @@ def test_a_loaded_child_with_a_via_attribute_links_to_the_loaded_parent(
     assert loaded.manual.product is loaded
 
 
+def test_a_new_via_identifier_on_a_loaded_child_drops_the_link(test_domain):
+    board = Board(name="b", pins=[Pin(label="p")])
+    other = Board(name="other")
+    test_domain.repository_for(Board).add(board)
+    test_domain.repository_for(Board).add(other)
+    loaded = test_domain.repository_for(Board).get(board.id)
+    pin = loaded.pins[0]
+    assert pin.board is loaded
+
+    pin.parent_id = other.id
+
+    assert pin.board is not loaded
+    assert pin.board.id == other.id
+    assert pin.board.name == "other"
+
+
 def test_a_new_identifier_on_a_loaded_child_drops_the_link(test_domain, loaded):
     other = Post(title="other")
     test_domain.repository_for(Post).add(other)
@@ -247,6 +283,64 @@ def test_a_new_identifier_on_a_loaded_child_drops_the_link(test_domain, loaded):
 
     assert comment.post is not loaded
     assert comment.post.id == other.id
+
+
+class TestDeclaredForeignKeyChange:
+    @pytest.fixture
+    def loaded_writer(self, test_domain):
+        writer = Writer(id="w-1", name="first", articles=[Article(title="a")])
+        test_domain.repository_for(Writer).add(writer)
+        return test_domain.repository_for(Writer).get("w-1")
+
+    @pytest.fixture
+    def other_writer(self, test_domain):
+        other = Writer(id="w-2", name="second")
+        test_domain.repository_for(Writer).add(other)
+        return other
+
+    def test_a_new_declared_foreign_key_drops_the_link(
+        self, loaded_writer, other_writer
+    ):
+        article = loaded_writer.articles[0]
+        assert article.writer is loaded_writer
+
+        article.writer_id = other_writer.id
+
+        assert article.writer is not loaded_writer
+        assert article.writer.id == "w-2"
+        assert article.writer.name == "second"
+
+    def test_the_same_foreign_key_keeps_the_link(self, loaded_writer):
+        article = loaded_writer.articles[0]
+
+        article.writer_id = loaded_writer.id
+
+        assert article.writer is loaded_writer
+
+    def test_a_failed_post_check_keeps_the_link(self, test_domain, loaded_writer):
+        test_domain.repository_for(Writer).add(
+            Writer(id=REFUSED_WRITER_ID, name="refused")
+        )
+        article = loaded_writer.articles[0]
+
+        with pytest.raises(ValidationError) as exc:
+            article.writer_id = REFUSED_WRITER_ID
+
+        assert exc.value.messages == {"writer_id": ["refused writer"]}
+        assert article.writer_id == "w-1"
+        assert article.writer is loaded_writer
+        assert article.writer.id == "w-1"
+
+    def test_a_rejected_value_resolves_the_link_from_the_kept_identifier(
+        self, loaded_writer
+    ):
+        article = loaded_writer.articles[0]
+
+        with pytest.raises(ValidationError):
+            article.writer_id = "w" * 30
+
+        assert article.writer_id == "w-1"
+        assert article.writer.id == "w-1"
 
 
 class TestLoadingOwnerMatch:

@@ -1177,6 +1177,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 _note_apply_assignment(self, name)
                 return
             target, snapshots = _precheck_model_field(self, name, value)
+            # The snapshot holds the link, so a failed post-check restores it.
+            # The drop compares the stored identifier, so it precedes the write.
+            _drop_stale_links(self, name, value)
 
             try:
                 super().__setattr__(name, value)
@@ -2056,14 +2059,19 @@ def _is_shadow_field_write(entity: BaseEntity, name: str) -> bool:
     )
 
 
+def _drop_stale_links(entity: BaseEntity, name: str, value: Any) -> None:
+    """Drop each linked object whose foreign key ``name`` changes to ``value``."""
+    for reference in reference_fields(entity).values():
+        if reference.get_attribute_name() == name:
+            cast(Reference, reference).drop_stale_link(entity, value)
+
+
 def _set_shadow_field(entity: BaseEntity, name: str, value: Any) -> None:
     """Write a shadow field straight into ``__dict__`` and mark ``entity`` changed.
 
     Writing to ``__dict__`` bypasses Pydantic's ``validate_assignment``.
     """
-    for reference in reference_fields(entity).values():
-        if reference.get_attribute_name() == name:
-            cast(Reference, reference).drop_stale_link(entity, value)
+    _drop_stale_links(entity, name, value)
     entity.__dict__[name] = value  # pyright: ignore[reportIndexIssue]
     if hasattr(entity, "_state"):
         entity._state.mark_changed()
