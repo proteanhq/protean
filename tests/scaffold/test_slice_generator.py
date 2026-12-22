@@ -1407,8 +1407,8 @@ def test_element_clashing_with_the_generated_handler_name_raises():
 def test_mismatched_kind_and_type_raises(ir_field):
     """Under the event model grammar (ADR-0041), each type pairs with one kind.
 
-    The generator reads both. A mismatched pair renders a field the fragment does not
-    describe.
+    Every supported type pairs with ``standard``, so the generator refuses any other
+    kind.
     """
     fragment = _fragment_with(aggregate=SliceElement("Order", {"ref": ir_field}))
 

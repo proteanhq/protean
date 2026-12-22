@@ -635,8 +635,9 @@ def _validate_surfaced_id(aggregate: _Block, event: _Block) -> str:
         )
     entry = event.fields[expected]
     if (entry.get("kind"), entry.get("type")) != _SURFACED_ID_SHAPE:
+        declared = _REVERSE_TYPE_TABLE.get((entry.get("kind"), entry.get("type")))
         raise ModelParseError(
-            f"the surfaced id {expected!r} must be a string, not a {entry.get('type')}",
+            f"the surfaced id {expected!r} must be a string, not {declared}",
             event.field_lines[expected],
         )
     return expected
@@ -1184,9 +1185,7 @@ def _emit_field(name: str, entry: dict[str, Any], in_projection: bool) -> str:
     # bound too. ``min_length=0`` on a required field accepts the empty string,
     # and the parsed field would forbid it. Every field at this line carries the
     # implicit bound of 1. A required field carries it, and so does an identity
-    # key. The IR never records ``required`` on an ``identifier`` entry.
-    # ``Identifier(required=True)`` and ``Identifier(min_length=1)`` produce the
-    # same entry. The check above has refused every optional non-identifier field.
+    # key. The check above has refused every optional field that is not a key.
     # The emitter drops a bound of exactly 1, and promotion re-derives it. It
     # refuses any other value as authored.
     min_length = entry.get("min_length")

@@ -346,7 +346,8 @@ A field can carry both constraints, as in `string(key, max_length=36)`.
 
 The event carries the aggregate's id in a `string` field named after the
 aggregate, here `item_id`. The projection's `key` field has the same name. A
-`max_length` on that field must be 36 or more, because the id is a UUID string.
+`max_length` on the event's `item_id` or on the projection's key must be 36 or
+more, because the id is a UUID string.
 The `projection` and `projector` blocks are optional, and a model has both or
 neither.
 
@@ -375,4 +376,6 @@ Unlike a plain `protean new`, this path does not run the post-generation setup
 (`uv sync`, git init, pre-commit). It composes create, generate, apply, and
 verify only. See
 [ADR-0041](../../../adr/0041-textual-event-model-grammar-over-ir.md) for the
-model grammar.
+design of the model grammar, and
+[ADR-0050](../../../adr/0050-annotation-states-the-type-field-states-the-rules.md)
+for the removal of the `text` and `identifier` types.

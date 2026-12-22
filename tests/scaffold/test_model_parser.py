@@ -269,7 +269,7 @@ class TestParseRemovedTypes:
         message = str(exc.value)
         assert "'identifier'" in message
         assert "'string'" in message
-        assert "key" in message
+        assert "'string(key)'" in message
 
     def test_identifier_on_the_event_raises(self):
         model = (
@@ -522,7 +522,9 @@ class TestParseRejections:
         with pytest.raises(ModelParseError) as exc:
             parse_model(model)
         assert exc.value.line == 8
-        assert "the surfaced id 'order_id' must be a string" in str(exc.value)
+        assert str(exc.value).endswith(
+            "the surfaced id 'order_id' must be a string, not integer"
+        )
 
     def test_surfaced_id_may_be_a_string(self):
         model = (
@@ -947,6 +949,13 @@ class TestEmitter:
         text = emit_model(_synthetic_ir(projections=read_side), "m.Order")
 
         assert "    field order_id: string(max_length=36, key)" in text.splitlines()
+        key = parse_model(text)["projection"]["fields"]["order_id"]
+        assert key == {
+            "kind": "standard",
+            "type": "String",
+            "identifier": True,
+            "max_length": 36,
+        }
 
     @pytest.mark.parametrize(
         "entry",
@@ -961,6 +970,15 @@ class TestEmitter:
         with pytest.raises(ModelEmitError) as exc:
             emit_model(ir, "m.Order")
         assert "field 'note'" in str(exc.value)
+        assert "which the grammar cannot express" in str(exc.value)
+
+    def test_a_removed_kind_on_the_projection_key_raises(self):
+        read_side = _order_read_side(
+            key_extra={"kind": "identifier", "type": "Identifier"}
+        )
+        with pytest.raises(ModelEmitError) as exc:
+            emit_model(_synthetic_ir(projections=read_side), "m.Order")
+        assert "field 'order_id'" in str(exc.value)
         assert "which the grammar cannot express" in str(exc.value)
 
     def test_a_required_key_flag_on_the_aggregate_raises(self):

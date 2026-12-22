@@ -82,9 +82,8 @@ _HANDLER_LOCAL = "repo"
 _DOMAIN_PROXY = "current_domain"
 
 
-# Each IR field ``type`` pairs with exactly one ``kind`` (ADR-0041). The generator
-# reads both. It would render a mismatched pair without an error, as something the
-# fragment does not say.
+# Each IR field ``type`` pairs with exactly one ``kind`` (ADR-0041). Every supported
+# type pairs with ``standard``, so the validator refuses any other kind.
 _KIND_FOR_TYPE: dict[str, str] = {
     "String": "standard",
     "Integer": "standard",
@@ -94,8 +93,8 @@ _KIND_FOR_TYPE: dict[str, str] = {
     "DateTime": "standard",
 }
 
-# ``max_length`` applies to ``String`` only (ADR-0041). The renderers drop it on
-# any other type.
+# ``max_length`` applies to ``String`` only (ADR-0050, decision 15). The renderers
+# drop it on any other type.
 _BOUNDED_TYPES = frozenset({"String"})
 
 # An authored ``id`` on the aggregate may take only this ``(kind, type)`` pair.
@@ -754,7 +753,7 @@ def _validate_field_flags(
 def _validate_field_type(
     field_name: str, ir_field: IRField, element: SliceElement
 ) -> None:
-    """Reject a field type, kind or ``max_length`` outside ADR-0041."""
+    """Reject a field type, kind or ``max_length`` the generator does not render."""
     # ``IRField`` does not enforce its annotations, so the type can be unhashable.
     # The string check runs first, so the lookup never raises ``TypeError``.
     if not isinstance(ir_field.type, str) or ir_field.type not in _BASE_ANNOTATION:
@@ -769,8 +768,7 @@ def _validate_field_type(
             f"Field {field_name!r} on {element.name!r} pairs kind "
             f"{ir_field.kind!r} with type {ir_field.type!r}. ADR-0041 pairs "
             f"{ir_field.type!r} with kind {expected_kind!r}, and the "
-            "generator reads both, so the pair would render a field the "
-            "fragment does not describe."
+            "generator renders no other kind."
         )
     if ir_field.max_length is not None and ir_field.type not in _BOUNDED_TYPES:
         raise SliceGeneratorError(
@@ -966,8 +964,8 @@ def _field_level_names(fields: Mapping[str, IRField]) -> frozenset[str]:
 def _create_parameter_names(fields: Mapping[str, IRField]) -> frozenset[str]:
     """Return the annotations the generated ``create`` factory's parameters read.
 
-    The factory takes every field as a plain value with its base annotation. A
-    bounded ``String`` field, for example, declares ``String(...)`` but arrives as
+    The factory takes every field as a plain value with its base annotation. An
+    authored ``id``, for example, declares ``String(identifier=True)`` but arrives as
     ``str``.
     """
     return frozenset(_BASE_ANNOTATION[ir_field.type] for ir_field in fields.values())
