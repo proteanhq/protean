@@ -169,4 +169,4 @@ See `TEMPLATE.md` in the `adr/` directory for the ADR template.
 | [0050](0050-annotation-states-the-type-field-states-the-rules.md) | The annotation states a field's type, and `field()` states its constraints and roles |
 | [0051](0051-declare-an-element-with-a-class-statement.md) | Declare an element with a class statement that names its base |
 | [0052](0052-track-in-place-changes-to-list-and-dict-fields.md) | Track in-place changes to list and dict fields |
-| [0053](0053-run-each-sync-event-handler-under-its-event.md) | Run each synchronous event handler with its event as the current message |
+| [0053](0053-run-each-sync-event-handler-under-its-event.md) | Run each synchronous handler with its event as the current message |

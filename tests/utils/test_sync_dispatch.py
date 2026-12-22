@@ -1,5 +1,5 @@
 # Synchronous dispatch runs breadth-first. An architecture decision record
-# (ADR-0016) records this order.
+# (ADR-0053) records this order.
 
 import logging
 
@@ -8,7 +8,7 @@ import pytest
 from protean import Aggregate, Event
 from protean.exceptions import ExpectedVersionError
 from protean.fields import String
-from protean.utils.eventing import Message
+from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
 from protean.utils.globals import g
 from protean.utils.sync_dispatch import (
     _carry_discarded_failures,
@@ -648,3 +648,66 @@ def test_a_log_call_that_fails_is_reported_on_stderr(capsys):
         "Warning: could not log 1 discarded handler failures: "
         "RuntimeError: filter broke\n"
     )
+
+
+class BellRang(Event):
+    """An event that another domain owns, so it has no ``part_of``."""
+
+    name: String()
+
+
+def _bell_rang(test_domain) -> BellRang:
+    test_domain.register_external_event(BellRang, "Belfry.BellRang.v1")
+    return BellRang._rebuild_from_values(
+        name="noon",
+        _metadata=Metadata(
+            headers=MessageHeaders(id="bell-1", type="Belfry.BellRang.v1"),
+            domain=DomainMeta(
+                kind="EVENT", correlation_id="corr-1", causation_id="cause-1"
+            ),
+        ),
+    )
+
+
+def test_an_external_event_runs_under_a_message_with_its_own_ids(test_domain):
+    with test_domain.domain_context():
+        g.message_in_context = Message.from_domain_object(_tick("root"))
+        event = _bell_rang(test_domain)
+        seen = []
+
+        class Handler:
+            @classmethod
+            def _handle(cls, event):
+                seen.append(g.get("message_in_context"))
+
+        dispatch_events_sync([event], lambda _event: [Handler])
+
+        assert len(seen) == 1
+        message = seen[0]
+        assert message.metadata.headers.id == "bell-1"
+        assert message.metadata.domain.correlation_id == "corr-1"
+        assert message.metadata.domain.causation_id == "cause-1"
+        assert message.data == event.payload
+
+
+def test_a_handler_change_to_an_external_event_message_stays_with_that_handler(
+    test_domain,
+):
+    with test_domain.domain_context():
+        event = _bell_rang(test_domain)
+        seen = []
+
+        class Writer:
+            @classmethod
+            def _handle(cls, event):
+                g.message_in_context.metadata.extensions["written"] = True
+
+        class Reader:
+            @classmethod
+            def _handle(cls, event):
+                seen.append(dict(g.message_in_context.metadata.extensions))
+
+        dispatch_events_sync([event], lambda _event: [Writer, Reader])
+
+        assert seen == [{}]
+        assert "written" not in event._metadata.extensions

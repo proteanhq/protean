@@ -298,13 +298,16 @@ your business, alert on that metric.
 
 ### Propagation through the causal chain
 
-When a handler dispatches a downstream command, that command inherits the
-deadline of the message currently being processed. The whole causal chain is
-bound by the original deadline unless a downstream call overrides it:
+When a command handler dispatches a downstream command, that command inherits
+the deadline of the command being processed. A downstream call can set its own
+deadline instead:
 
 ```python
 --8<-- "guides/change-state/commands/003/domain.py:propagation"
 ```
+
+An event carries no deadline. A command that an event handler dispatches
+starts with no deadline, in sync and in async processing.
 
 ### Default deadlines
 

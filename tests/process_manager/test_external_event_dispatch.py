@@ -178,8 +178,8 @@ class TestSyncDispatchWithExternalEvents:
         assert transition.state["status"] == "awaiting_reservation"
 
     def test_given_feeds_an_external_event_through_the_sync_drain(self, test_domain):
-        # The drain sets each event as the current message. An external event has
-        # no ``part_of``, and the drain still runs the process manager under it.
+        # An external event has no ``part_of``. The drain builds its current
+        # message from the event's own metadata, so the process manager still runs.
         order_id = str(uuid4())
         result = given(
             CrossDomainPM,

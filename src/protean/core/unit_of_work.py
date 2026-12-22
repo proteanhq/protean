@@ -737,7 +737,7 @@ class UnitOfWork:
         # then commits fully before the next handler runs. A handler that
         # raises more events commits a nested UnitOfWork, which adds them to
         # the same chain-scoped queue. Only the outermost dispatch loop runs
-        # them (ADR-0016).
+        # them (ADR-0053).
         if current_domain.config["event_processing"] == Processing.SYNC.value:
             try:
                 dispatch_events_sync(

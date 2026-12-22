@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
-from protean.utils.eventing import Message
+from protean.utils.eventing import Message, Metadata
 from protean.utils.globals import g
 from protean.utils.telemetry import describe_exception
 
@@ -38,7 +38,7 @@ def dispatch_events_sync(
     cannot load its own saved state for the next step. The saga then stalls silently
     after step 1. Depth-first dispatch can also run the projector for a nested event
     before the projector for the original event. A create-then-update read model
-    then raises ``ObjectNotFoundError`` on the update. See ADR-0016.
+    then raises ``ObjectNotFoundError`` on the update. See ADR-0053.
 
     Every synchronous dispatch site should call this function. A site that enqueues
     and drains by hand can leave out the drain. Its events then never run. A site
@@ -97,8 +97,9 @@ def drain_sync_dispatch() -> None:
             try:
                 with _message_in_context(_message_for(event)):
                     handler_cls._handle(event)
-            # Catch `Exception` only, so an interrupt or a cancellation still
-            # stops the drain where it is raised. `ExceptionGroup` below also
+            # A failure to build the event's message also counts as a failure
+            # of this handler class. Catch `Exception` only, so an interrupt or a
+            # cancellation still stops the drain where it is raised. `ExceptionGroup` below also
             # rejects a bare `BaseException` as a member.
             except Exception as exc:  # noqa: BLE001 - collected and re-raised below
                 failures.append(exc)
@@ -162,14 +163,20 @@ def _carry_discarded_failures(
 
 
 def _message_for(event: Any) -> Message:
-    """Return the message that ``event`` runs its handlers under."""
+    """Return the message that one handler of ``event`` runs under.
+
+    Each call builds a new message, so a handler that changes its message leaves
+    the next handler's message as it was. The async engine also gives each
+    handler class its own copy.
+    """
     if event.meta_.part_of:
         return Message.from_domain_object(event)
 
     # An external event belongs to another domain's aggregate, and
     # ``from_domain_object`` refuses an event with no ``part_of``. The event's
-    # own metadata carries the ids that the handler's messages need.
-    return Message(data=event.payload, metadata=event._metadata)
+    # own metadata carries the ids that the handler's messages need. The copy
+    # keeps a handler's change to the message off the event itself.
+    return Message(data=event.payload, metadata=Metadata(**event._metadata.to_dict()))
 
 
 @contextmanager

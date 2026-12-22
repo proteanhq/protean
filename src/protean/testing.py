@@ -434,7 +434,7 @@ class AggregateResult:
 
         # ``dispatch_events_sync`` handles events breadth-first. When a seeded
         # event starts a multi-step process manager, ``dispatch_events_sync`` runs
-        # every step of it (ADR-0016).
+        # every step of it (ADR-0053).
         if domain.config["event_processing"] == Processing.SYNC.value:
             dispatch_events_sync(enriched_events, domain.handlers_for)
 
@@ -672,7 +672,7 @@ class EventSequence:
         """Run the events through their handlers and load the projection record.
 
         Each event goes to its registered projectors and event handlers,
-        breadth-first (ADR-0016).
+        breadth-first (ADR-0053).
 
         Args:
             projection_cls: The projection class to query.
@@ -777,7 +777,7 @@ class ProcessManagerResult:
 
         ``dispatch_events_sync`` handles events breadth-first, so a multi-step
         process manager runs to completion under synchronous processing
-        (ADR-0016).
+        (ADR-0053).
         """
         dispatch_events_sync(self._events, lambda _event: [self._pm_cls])
         self._processed = True

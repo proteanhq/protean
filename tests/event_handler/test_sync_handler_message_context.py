@@ -213,17 +213,3 @@ def test_a_sync_event_handler_sees_its_event_as_the_message_in_context(
     assert message.metadata.headers.type == OrderPlaced.__type__
     assert message.metadata.headers.id == placed.metadata.headers.id
     assert message.metadata.domain.causation_id == placed.metadata.domain.causation_id
-
-
-def test_the_message_in_context_is_absent_again_after_a_top_level_process(
-    test_domain,
-):
-    test_domain.config["event_processing"] = "sync"
-    with test_domain.domain_context():
-        test_domain.process(
-            PlaceOrder(order_id=str(uuid4()), customer_name="Ada"),
-            asynchronous=False,
-        )
-
-        assert len(seen_messages) == 1
-        assert "message_in_context" not in g

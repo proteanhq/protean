@@ -307,6 +307,36 @@ class TestComplementaryAttributes:
             },
         }
 
+    def test_only_the_event_handler_commit_names_the_command_as_its_cause(
+        self, test_domain, span_exporter
+    ):
+        test_domain.process(
+            RegisterCustomer(customer_id=str(uuid4()), name="Lin", email="l@test.com"),
+            asynchronous=False,
+        )
+
+        spans = span_exporter.get_finished_spans()
+        handler_span_ids = {
+            _label(span): span.context.span_id
+            for span in _spans_by_name(spans, "protean.handler.execute")
+        }
+        commits = {
+            span.parent.span_id: span
+            for span in _spans_by_name(spans, "protean.uow.commit")
+        }
+        event_commit = commits[
+            handler_span_ids["protean.handler.execute[CustomerEventHandler]"]
+        ]
+        command_commit = commits[
+            handler_span_ids["protean.handler.execute[CustomerCommandHandler]"]
+        ]
+
+        [process_span] = _spans_by_name(spans, "protean.command.process")
+        command_id = process_span.attributes["protean.command.id"]
+        assert command_id
+        assert event_commit.attributes["protean.causation_id"] == command_id
+        assert "protean.causation_id" not in command_commit.attributes
+
     def test_event_store_span_attributes(self, test_domain, span_exporter):
         test_domain.process(
             RegisterCustomer(customer_id=str(uuid4()), name="ES", email="e@test.com"),

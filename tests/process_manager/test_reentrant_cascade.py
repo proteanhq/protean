@@ -1,4 +1,4 @@
-"""A process manager advances through a re-entrant cascade under synchronous processing (ADR-0016).
+"""A process manager advances through a re-entrant cascade under synchronous processing (ADR-0053).
 
 Under ``event_processing = "sync"``, a handler can dispatch the next command
 with ``current_domain.process(..., asynchronous=False)``. The process manager
