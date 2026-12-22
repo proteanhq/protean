@@ -113,7 +113,8 @@ projector recorded:
 
 With the two `"sync"` lines, `domain.process()` runs the command handler, the
 event handlers and the projector before it returns. The default is `"async"`.
-In async mode, Protean stores the command in the event store, and the
+In async mode, Protean stores the command in the
+[event store](../../glossary.md#event-store), and the
 [Protean server](../../concepts/async-processing/index.md) handles it later.
 This script runs no server. Without the two lines, the command handler never
 runs, and `repository_for(Post).get()` raises `ObjectNotFoundError`.
@@ -180,6 +181,9 @@ Here is the complete example in a single file:
 
 Run `cd ..` to leave the `blog` folder before you start another sample.
 
+- [Bookshelf tutorial](tutorial/index.md): build Bookshelf, an online
+  bookstore, step by step, with persistence, an API, async processing and
+  tests.
 - [Reference application](https://github.com/proteanhq/protean/tree/main/examples/reference_app):
   the same blog domain running behind a FastAPI app. Clone it and run it to
   see the pieces wired together.
