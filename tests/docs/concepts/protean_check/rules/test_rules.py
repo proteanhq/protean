@@ -1,6 +1,6 @@
 import pytest
 
-from tests.docs.support import load_example
+from tests.docs.support import DOCS_SRC, load_example
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -130,3 +130,37 @@ def test_suppress_checks_silences_the_enum_comparison():
     )
 
     assert _findings(example, "ENUM_COMPARED_WITH_RAW_VALUE") == []
+
+
+def _load_variant(tmp_path, path, old, new):
+    """Load the example at ``path`` with ``old`` replaced by ``new`` in its source."""
+    source = (DOCS_SRC / path).read_text()
+    assert old in source
+    target = tmp_path / path
+    target.parent.mkdir(parents=True)
+    target.write_text(source.replace(old, new))
+    return load_example(path, root=tmp_path)
+
+
+def test_the_compliant_example_with_a_text_is_flagged(tmp_path):
+    """Control for the compliant example: its comparison is what keeps it clean."""
+    example = _load_variant(
+        tmp_path,
+        "concepts/protean-check/rules/enum-compared-with-raw-value/002/domain.py",
+        "self.status == OrderStatus.SHIPPED",
+        'self.status == "shipped"',
+    )
+
+    assert len(_findings(example, "ENUM_COMPARED_WITH_RAW_VALUE")) == 1
+
+
+def test_the_suppressed_example_without_suppression_is_flagged(tmp_path):
+    """Control for the suppressed example: its comparison gives a finding."""
+    example = _load_variant(
+        tmp_path,
+        "concepts/protean-check/rules/enum-compared-with-raw-value/003/domain.py",
+        ', suppress_checks=["ENUM_COMPARED_WITH_RAW_VALUE"]',
+        "",
+    )
+
+    assert len(_findings(example, "ENUM_COMPARED_WITH_RAW_VALUE")) == 1

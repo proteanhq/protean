@@ -645,6 +645,7 @@ class TestComparisonFacts:
 
         assert fact.operator == operator
         assert sorted(fact.operands) == ["a", "b"]
+        assert fact.complete is True
 
     def test_a_mixed_container_keeps_text_int_and_value_items(self, tmp_path):
         fact = _only(
@@ -655,6 +656,33 @@ class TestComparisonFacts:
         )
 
         assert fact.operands == ("a", 1, ValueRef("pkg.mod.OrderStatus.SHIPPED"))
+        assert fact.complete is False
+
+    def test_a_starred_item_makes_the_container_incomplete(self, tmp_path):
+        fact = _only(_comparisons(tmp_path, 'return self.status in ("a", *a)'))
+
+        assert fact.operands == ("a",)
+        assert fact.complete is False
+
+    def test_a_negative_int_literal_is_an_operand(self, tmp_path):
+        fact = _only(_comparisons(tmp_path, "return self.priority == -1"))
+
+        assert fact.operands == (-1,)
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            'return self.status == -"x"',
+            "return self.flag == -True",
+            "return self.status == +1",
+            "return self.status == make().MEMBER.value",
+        ],
+    )
+    def test_other_expressions_are_no_operand(self, tmp_path, body):
+        assert _comparisons(tmp_path, body) == ()
+
+    def test_a_container_on_the_left_of_in_gives_no_fact(self, tmp_path):
+        assert _comparisons(tmp_path, 'return ("a",) in self.status') == ()
 
     def test_a_container_with_no_recognized_item_gives_no_fact(self, tmp_path):
         assert _comparisons(tmp_path, "return self.status in (a, 1.5)") == ()

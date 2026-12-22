@@ -14,19 +14,25 @@ annotated with an Enum class, such as `status: OrderStatus`, holds an
 member with a text. A plain Enum member never equals its value, so the test is
 always false.
 
-The rule reads `==`, `!=`, `in` and `not in`, with the field on either side.
-The other operand is one of these:
+The rule reads `==` and `!=` with the field on either side, and `in` and
+`not in` with the field on the left. The other operand is one of these:
 
-- a text or `int` literal, such as `"shipped"` or `2`.
+- a text or `int` literal, such as `"shipped"`, `2` or `-1`.
 - a `<Enum>.<MEMBER>.value` expression, such as `OrderStatus.SHIPPED.value`.
 - a list, tuple or set literal that holds at least one of the above, for `in`
   and `not in`.
 
-The rule reports one finding for each comparison. The message names the member
-that holds each value, such as `OrderStatus.SHIPPED` for `"shipped"`. For a
-value that no member holds, the message says so and lists the members of the
-Enum. The finding's suggestion rewrites the comparison with the members when a
-member holds every value.
+The rule reports one finding for each comparison. A chain such as
+`"draft" == self.status == "shipped"` gives one finding for each adjacent pair.
+The message names the member that holds each value, such as
+`OrderStatus.SHIPPED` for `"shipped"`. For a value that no member holds, the
+message says so and lists the members of the Enum.
+
+The finding's suggestion rewrites the comparison with the members. The rule
+gives it only when a member holds every value and the rule reads every item of
+the list, tuple or set. Otherwise the suggestion states the general fix. The
+suggestion names the Enum by its class name, such as `OrderStatus`, even where
+the module imports the Enum under another name.
 
 The rule reports a `StrEnum` or `IntEnum` field too. Such a member does equal
 its value, so the comparison works. The rule still reports it, so that every
@@ -46,13 +52,16 @@ the element class. It skips these cases and reports nothing for them:
 - A field declared with `Status(OrderStatus)` or `String(choices=OrderStatus)`.
   Such a field holds text.
 - A `<Name>.<MEMBER>.value` expression whose `<Name>.<MEMBER>` resolves to no
-  Enum member in an imported module.
+  Enum member in an imported module, or to a member whose value is no text or
+  `int`.
 - An element with no fields, such as a command handler or a repository, and a
   name that is no field, such as a property.
 - A comparison inside a nested function or a lambda.
+- A comparison in a method the element inherits from a mixin or another class
+  that is not registered with the domain.
 
-A value matches a member only when the types match too. `"2"` matches no member
-of an Enum whose values are `int`.
+A text never equals an `int`, so `"2"` matches no member of an Enum whose
+values are `int`.
 
 ## Example
 

@@ -6,6 +6,7 @@ a method by the method name in its message. ``SpecialOrder``, ``LineItem`` and
 hold the cases that give no finding.
 """
 
+import datetime
 from enum import Enum, IntEnum, StrEnum
 
 from protean import (
@@ -31,6 +32,16 @@ class OrderStatus(Enum):
 class Priority(Enum):
     LOW = 1
     HIGH = 2
+    UNSET = -1
+
+
+class Stamp(Enum):
+    EPOCH = datetime.date(1970, 1, 1)
+
+
+class Shelving:
+    class Shelf(Enum):
+        TOP = "top"
 
 
 class Channel(StrEnum):
@@ -50,6 +61,7 @@ class Order(Aggregate):
     priority: Priority
     channel: Channel
     size: Size
+    shelf: Shelving.Shelf
     note = String(max_length=50)
     quantity = Integer()
 
@@ -102,6 +114,24 @@ class Order(Aggregate):
     def text_on_int_enum(self):
         return self.priority == "2"
 
+    def int_negative(self):
+        return self.priority == -1
+
+    def in_member_and_text(self):
+        return self.status in (OrderStatus.DRAFT, "shipped")
+
+    def in_text_and_name(self):
+        return self.status in ("shipped", self.note)
+
+    def in_repeated_text(self):
+        return self.status in ("shipped", OrderStatus.SHIPPED.value, "shipped")
+
+    def nested_enum(self):
+        return self.shelf == "top"
+
+    def non_ascii_text(self):
+        return self.status == "café"
+
     def own_value(self):
         return self.status.value == "shipped"
 
@@ -116,6 +146,18 @@ class Order(Aggregate):
 
     def no_member_value(self):
         return self.status == config.Defaults.DEFAULT.value
+
+    def raising_metaclass(self):
+        return self.status == config.Lazy.BROKEN.value
+
+    def raising_module_getattr(self):
+        return self.status == config.LAZY.MEMBER.value
+
+    def date_member_value(self):
+        return self.status == Stamp.EPOCH.value
+
+    def container_on_the_left(self):
+        return ("shipped",) in self.status
 
     def local_construction(self):
         order = Order(status=OrderStatus.DRAFT)

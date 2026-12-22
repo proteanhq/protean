@@ -40,10 +40,11 @@ def _build(name: str, *elements: type, lint: dict | None = None) -> dict:
         domain.config["lint"] = lint
     for element in elements:
         domain.register(element)
-    domain.init(traverse=False)
-    ir = IRBuilder(domain).build()
-    domain.close()
-    return ir
+    try:
+        domain.init(traverse=False)
+        return IRBuilder(domain).build()
+    finally:
+        domain.close()
 
 
 def _flagged(ir: dict) -> list[dict]:
@@ -120,10 +121,17 @@ class TestReportedComparisons:
         assert finding["suggestion"] == "self.status not in (OrderStatus.DRAFT,)"
 
     def test_mixed_membership_names_the_member_and_the_unheld_text(self, corpus_ir):
-        message = _one(corpus_ir, "in_set_mixed")["message"]
+
+        finding = _one(corpus_ir, "in_set_mixed")
+        message = finding["message"]
 
         assert "`OrderStatus.SHIPPED`" in message
         assert 'no member of `OrderStatus` holds `"lost"`' in message
+        assert (
+            "The members of `OrderStatus` are `OrderStatus.DRAFT`, "
+            "`OrderStatus.PLACED`, `OrderStatus.SHIPPED`." in message
+        )
+        assert finding["suggestion"] == REGISTRY[CODE].fix
 
     def test_optional_enum_field_is_reported(self, corpus_ir):
         assert _one(corpus_ir, "optional_field")["field"] == "previous_status"
@@ -168,6 +176,39 @@ class TestReportedComparisons:
 
         assert 'no member of `Priority` holds `"2"`' in message
 
+    def test_negative_int_literal_names_the_member_that_holds_it(self, corpus_ir):
+        finding = _one(corpus_ir, "int_negative")
+
+        assert "`-1` is the value of `Priority.UNSET`" in finding["message"]
+        assert finding["suggestion"] == "self.priority == Priority.UNSET"
+
+    @pytest.mark.parametrize("method", ["in_member_and_text", "in_text_and_name"])
+    def test_membership_with_an_unrecognized_item_gives_no_suggestion(
+        self, corpus_ir, method
+    ):
+        """A suggestion rebuilt from the recognized items alone would drop the rest."""
+        finding = _one(corpus_ir, method)
+
+        assert "`OrderStatus.SHIPPED`" in finding["message"]
+        assert finding["suggestion"] == REGISTRY[CODE].fix
+
+    def test_a_repeated_value_is_named_once(self, corpus_ir):
+        finding = _one(corpus_ir, "in_repeated_text")
+
+        assert finding["message"].count("`OrderStatus.SHIPPED`") == 1
+        assert finding["suggestion"] == "self.status in (OrderStatus.SHIPPED,)"
+
+    def test_nested_enum_is_named_by_its_class_path(self, corpus_ir):
+        finding = _one(corpus_ir, "nested_enum")
+
+        assert "`Shelving.Shelf.TOP`" in finding["message"]
+        assert finding["suggestion"] == "self.shelf == Shelving.Shelf.TOP"
+
+    def test_non_ascii_text_is_shown_as_written(self, corpus_ir):
+        message = _one(corpus_ir, "non_ascii_text")["message"]
+
+        assert 'no member of `OrderStatus` holds `"café"`' in message
+
     def test_inherited_field_in_a_subclass_method_is_reported(self, corpus_ir):
         finding = _one(corpus_ir, "inherited_field", cls="SpecialOrder")
 
@@ -194,6 +235,10 @@ class TestComparisonsNotReported:
             "local_construction",
             "member_compared",
             "nested_function",
+            "raising_metaclass",
+            "raising_module_getattr",
+            "date_member_value",
+            "container_on_the_left",
         ],
     )
     def test_order_method_is_not_reported(self, corpus_ir, method):
@@ -229,6 +274,12 @@ class TestComparisonsNotReported:
                 "int_unheld",
                 "int_reversed",
                 "text_on_int_enum",
+                "int_negative",
+                "in_member_and_text",
+                "in_text_and_name",
+                "in_repeated_text",
+                "nested_enum",
+                "non_ascii_text",
             )
         } | {
             ("SpecialOrder", "inherited_field"),
@@ -261,8 +312,13 @@ class TestSuppression:
 
 class TestIRUnchanged:
     def test_field_entry_is_the_same_without_the_comparison(self):
-        """The rule reads the live class and adds nothing to the field's IR entry."""
-        with_comparison = _build("EnumWith", catalog.SuppressedOrder)
+        """The rule adds nothing to the field's IR entry.
+
+        The rule writes no IR data today. The test guards against a later
+        change that does.
+        """
+        with_comparison = _build("EnumWith", catalog.Order)
+        assert ("Order", "eq_text") in _by_method(with_comparison)
         without = _build("EnumWithout", catalog.PlainOrder)
 
         def status_entry(ir: dict) -> dict:

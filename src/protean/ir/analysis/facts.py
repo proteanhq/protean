@@ -3,8 +3,8 @@
 :class:`FactCatalog` reads one method body through the parsed trees of
 :class:`~protean.ir.analysis.source_provider.SourceProvider`, the class index of
 :class:`~protean.ir.analysis.element_index.ElementIndex` and the name resolver
-:class:`~protean.ir.analysis.symbols.SymbolResolver`. It reports the four kinds
-of fact a behavioral rule of ``protean check`` needs:
+:class:`~protean.ir.analysis.symbols.SymbolResolver`. It reports these kinds of
+fact for the behavioral rules of ``protean check``:
 
 - A call fact is a call site. It carries the callee's fully qualified name (FQN)
   where the name resolves, the keyword field names the call passes, and the
@@ -17,9 +17,9 @@ of fact a behavioral rule of ``protean check`` needs:
   element, such as ``Order(...)``. A rule uses it to find where a method builds
   an aggregate.
 - A comparison fact is an ``==``, ``!=``, ``in`` or ``not in`` test of an
-  attribute against a ``str`` or ``int`` literal, a ``<Name>.<MEMBER>.value``
-  expression, or a list, tuple or set literal of those, such as
-  ``self.status == "shipped"``.
+  attribute against a ``str`` or ``int`` literal, the ``.value`` of a dotted
+  name such as ``Status.SHIPPED.value``, or a list, tuple or set literal of
+  those, such as ``self.status == "shipped"``.
 
 Nothing here is re-exported from ``protean`` or ``protean.ir``.
 
@@ -252,10 +252,10 @@ class ConstructionFact:
 
 @dataclass(frozen=True, slots=True)
 class ValueRef:
-    """A ``<Name>.<MEMBER>.value`` operand of a comparison."""
+    """The ``.value`` of a dotted name, such as ``Status.SHIPPED.value``, in a comparison."""
 
-    #: FQN the method scope resolves for ``<Name>.<MEMBER>``, or ``None`` when
-    #: the name does not resolve.
+    #: FQN the method scope resolves for the dotted name before ``.value``, or
+    #: ``None`` when the name does not resolve.
     fqn: str | None
 
 
@@ -265,11 +265,13 @@ class ComparisonFact:
 
     The catalog records a fact for each adjacent pair of a comparison chain that
     has an attribute on one side and a recognized operand on the other. For
-    ``==`` and ``!=`` the operand is a ``str`` or ``int`` literal or a
-    :class:`ValueRef`. For ``in`` and ``not in`` it is a list, tuple or set
-    literal, and :attr:`operands` keeps the items of those kinds. A pair with any
-    other operand, such as ``self.status == self.kind``, gives no fact. A
-    ``bool`` is no ``int`` literal here.
+    ``==`` and ``!=`` the attribute may sit on either side, and the operand is a
+    ``str`` or ``int`` literal, a negated ``int`` literal or a
+    :class:`ValueRef`. For ``in`` and ``not in`` the attribute sits on the left,
+    the operand is a list, tuple or set literal, and :attr:`operands` keeps the
+    items of those kinds. A pair with any other operand, such as
+    ``self.status == self.kind``, gives no fact. A ``bool`` is no ``int``
+    literal here.
     """
 
     #: Attribute name, such as ``status`` for ``self.status``.
@@ -282,6 +284,9 @@ class ComparisonFact:
     #: The compared values in source order. Never empty.
     operands: tuple[str | int | ValueRef, ...]
     location: SourceLocation
+    #: ``False`` when a container operand holds an item that is not recognized,
+    #: so :attr:`operands` leaves part of the container out.
+    complete: bool = True
 
     @override
     def __repr__(self) -> str:
@@ -654,14 +659,16 @@ def _comparison_fact(
 ) -> ComparisonFact | None:
     """Return the fact for one pair, or ``None`` when the pair is not recognized.
 
-    The attribute may sit on either side. The left side is tried first, so in
-    ``self.status == Status.SHIPPED.value`` the ``.value`` expression on the
-    right is the operand.
+    For ``==`` and ``!=`` the attribute may sit on either side, and the left side
+    is tried first. For ``in`` and ``not in`` it must sit on the left.
     """
-    for attribute, other in ((left, right), (right, left)):
+    sides = [(left, right)]
+    if operator not in _MEMBERSHIP_OPERATORS:
+        sides.append((right, left))
+    for attribute, other in sides:
         if not isinstance(attribute, ast.Attribute):
             continue
-        operands = _comparison_operands(scope, operator, other)
+        operands, complete = _comparison_operands(scope, operator, other)
         if operands:
             receiver = (
                 attribute.value.id if isinstance(attribute.value, ast.Name) else None
@@ -672,38 +679,62 @@ def _comparison_fact(
                 operator,
                 operands,
                 _location(path, attribute),
+                complete,
             )
     return None
 
 
 def _comparison_operands(
     scope: MethodScope, operator: str, node: ast.expr
-) -> tuple[str | int | ValueRef, ...]:
-    """Return the recognized values of an operand, or an empty tuple."""
+) -> tuple[tuple[str | int | ValueRef, ...], bool]:
+    """Return the recognized values of an operand and whether every item is recognized."""
     if operator not in _MEMBERSHIP_OPERATORS:
         value = _scalar_operand(scope, node)
-        return () if value is None else (value,)
+        return ((), False) if value is None else ((value,), True)
     if not isinstance(node, ast.List | ast.Tuple | ast.Set):
-        return ()
-    items = (_scalar_operand(scope, item) for item in node.elts)
-    return tuple(item for item in items if item is not None)
+        return (), False
+    items = [_scalar_operand(scope, item) for item in node.elts]
+    operands = tuple(item for item in items if item is not None)
+    return operands, len(operands) == len(items)
 
 
 def _scalar_operand(scope: MethodScope, node: ast.expr) -> str | int | ValueRef | None:
-    """Return a ``str`` or ``int`` literal or a ``.value`` reference, or ``None``."""
+    """Return a ``str`` or ``int`` literal or a ``.value`` reference, or ``None``.
+
+    A ``-`` before an ``int`` literal gives the negative ``int``.
+    """
+    if (
+        isinstance(node, ast.UnaryOp)
+        and isinstance(node.op, ast.USub)
+        and isinstance(node.operand, ast.Constant)
+    ):
+        value = _literal(node.operand)
+        return -value if isinstance(value, int) else None
     if isinstance(node, ast.Constant):
-        value = node.value
-        # ``True`` is an ``int``, so ``bool`` is excluded first.
-        if isinstance(value, bool) or not isinstance(value, str | int):
-            return None
-        return value
+        return _literal(node)
     if (
         isinstance(node, ast.Attribute)
         and node.attr == "value"
         and isinstance(node.value, ast.Attribute)
+        and _is_dotted_name(node.value)
     ):
         return ValueRef(scope.resolve(node.value))
     return None
+
+
+def _literal(node: ast.Constant) -> str | int | None:
+    value = node.value
+    # ``True`` is an ``int``, so ``bool`` is excluded first.
+    if isinstance(value, bool) or not isinstance(value, str | int):
+        return None
+    return value
+
+
+def _is_dotted_name(node: ast.expr) -> bool:
+    """Return whether ``node`` is a name or a chain of attributes on a name."""
+    while isinstance(node, ast.Attribute):
+        node = node.value
+    return isinstance(node, ast.Name)
 
 
 def _keyword_fields(node: ast.Call) -> tuple[tuple[str, ...], bool]:

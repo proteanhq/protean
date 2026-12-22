@@ -183,29 +183,6 @@ the collection onto the containing entity or aggregate. If the values form a
 concept with its own identity, model them as an entity referenced by the
 aggregate instead.
 
-### ENUM_COMPARED_WITH_RAW_VALUE { #enum-compared-with-raw-value }
-
-| | |
-|---|---|
-| **Category** | `aggregate_design` |
-| **Level** | `warning` |
-
-**Why.** A field annotated with an Enum class holds an Enum member. A plain Enum
-member never equals its value, so `self.status == "shipped"` is always false. A
-`StrEnum` or `IntEnum` member equals its value, and the check reports it too, so
-every Enum field is compared in one form.
-
-**Fix.** Compare the field with the Enum member, such as
-`self.status == OrderStatus.SHIPPED`. When no member holds the value, add the
-member or correct the value.
-
-The check reads `==`, `!=`, `in` and `not in` tests of `self.<field>` in an
-element's own methods. The other operand is a text or `int` literal, a
-`<Enum>.<MEMBER>.value` expression, or a list, tuple or set literal of those.
-
-See the [ENUM_COMPARED_WITH_RAW_VALUE reference](../concepts/protean-check/rules/enum-compared-with-raw-value.md)
-for the exact scope and the cases the check skips.
-
 ### POST_INIT_NEVER_CALLED { #post-init-never-called }
 
 | | |
@@ -261,6 +238,29 @@ override that calls `super().model_post_init(context)` and then
 element. Add `POST_INIT_NEVER_CALLED` to the element's `suppress_checks` option
 in that case. The option does not pass from an abstract base to its subclasses,
 so set it on each concrete element.
+
+### ENUM_COMPARED_WITH_RAW_VALUE { #enum-compared-with-raw-value }
+
+| | |
+|---|---|
+| **Category** | `aggregate_design` |
+| **Level** | `warning` |
+
+**Why.** A field annotated with an Enum class holds an Enum member. A plain Enum
+member never equals its value, so `self.status == "shipped"` is always false. A
+`StrEnum` or `IntEnum` member equals its value, and the check reports it too, so
+every Enum field is compared in one form.
+
+**Fix.** Compare the field with the Enum member, such as
+`self.status == OrderStatus.SHIPPED`. When no member holds the value, add the
+member or correct the value.
+
+The check reads `==`, `!=`, `in` and `not in` tests of `self.<field>` in an
+element's own methods. The other operand is a text or `int` literal, a
+`<Enum>.<MEMBER>.value` expression, or a list, tuple or set literal of those.
+
+See the [ENUM_COMPARED_WITH_RAW_VALUE reference](../concepts/protean-check/rules/enum-compared-with-raw-value.md)
+for the exact scope and the cases the check skips.
 
 ### AGGREGATE_TOO_LARGE { #aggregate-too-large }
 
