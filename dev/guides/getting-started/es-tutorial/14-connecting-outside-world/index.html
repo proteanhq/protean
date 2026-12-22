@@ -2790,7 +2790,7 @@ we tackle production operations, the daily reality of running an event-sourced
 system.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch14.py, 340 lines</summary>
+<summary>fidelis.py after chapter 14</summary>
 <div class="highlight"><pre><span></span><code><span class="sd">"""Chapter 14: Connecting to the Outside World</span>
 
 <span class="sd">Demonstrates how to integrate external systems with your domain using</span>
@@ -3056,9 +3056,10 @@ system.</p>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[Audit] Deposit for tenant </span><span class="si">{</span><span class="n">tenant_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
 
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>

@@ -23,13 +23,13 @@ Snapshots are written to a separate stream in the event store:
 
 ## Configuring the Threshold
 
-Add to your `domain.toml`:
+Add `snapshot_threshold` to your `domain.toml`. It is a top-level key, so put it above the first table:
 
 ```
 snapshot_threshold = 50
 ```
 
-With this setting, Protean automatically creates a snapshot when `load_aggregate()` finds more than 50 events since the last snapshot.
+With this setting, Protean creates a snapshot when `load_aggregate()` finds that the aggregate has reached 50 events since the last snapshot.
 
 For development, keep the threshold low (10–50). For production, set it based on your aggregate's event rate and acceptable load latency.
 
@@ -52,20 +52,42 @@ def snapshot_accounts(account_id: str) -> tuple[bool, int]:
 
 ## CLI Commands
 
+Save the Full Source below as `fidelis.py` and run it. It opens one account:
+
 ```
-# Snapshot a specific account
-$ protean snapshot create --aggregate=Account --identifier=acc-corporate-001 --domain=fidelis
-Snapshot created for Account(acc-corporate-001).
+$ python fidelis.py
+Account opened: 1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776
+Made 7 deposits of $100 each
 
-# Snapshot all accounts
+Snapshot created: True
+
+Account holder: Alice Johnson
+Balance: $1700.00
+Version: 7
+
+All checks passed!
+```
+
+Snapshot that account by its ID. Use the ID your run printed:
+
+```
+$ protean snapshot create --aggregate=Account --identifier=1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776 --domain=fidelis
+Snapshot created for Account with identifier 1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776.
+```
+
+Snapshot every account:
+
+```
 $ protean snapshot create --aggregate=Account --domain=fidelis
-Created 47 snapshot(s) for Account.
+Created 1 snapshot(s) for Account.
+```
 
-# Snapshot all aggregates in the domain
+Snapshot every event-sourced aggregate in the domain:
+
+```
 $ protean snapshot create --domain=fidelis
-  Account: 47 snapshot(s)
-  Transfer: 12 snapshot(s)
-Created 59 snapshot(s) across 2 aggregate(s).
+  Account: 1 snapshot(s)
+Created 1 snapshot(s) across 1 aggregate(s).
 ```
 
 ## What Happens During Load
@@ -76,7 +98,7 @@ When `repo.get(account_id)` is called:
 1. If found, deserialize the snapshot into an aggregate instance
 1. Read events **after** the snapshot's version from the event stream
 1. Replay only those new events through `@apply` handlers
-1. If the number of new events exceeds `snapshot_threshold`, create a fresh snapshot
+1. If the number of new events reaches `snapshot_threshold`, create a fresh snapshot
 
 If no snapshot exists, Protean replays all events from the beginning, as it does for an aggregate without snapshots.
 
@@ -111,7 +133,7 @@ In the next chapter, a regulatory inquiry arrives that requires looking at the p
 
 ## Full Source
 
-ch12.py, 257 lines
+fidelis.py after chapter 12
 
 ```
 """Chapter 12: Snapshots
@@ -281,24 +303,25 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         repo.add(account)
 
 
-# Snapshot threshold is configured in domain.toml or pyproject.toml:
+# The snapshot threshold is a top-level key in domain.toml, above the
+# first table. The default is 10:
 #
-#   [tool.protean]
 #   snapshot_threshold = 10
 #
-# This means a snapshot is automatically considered after every 10 events.
-# You can also trigger snapshots programmatically or via the CLI:
+# A load writes a snapshot when the aggregate has 10 or more events since the
+# last one. You can also create snapshots from the CLI or from code:
 #
 #   CLI:
-#     protean snapshot --domain path.to.domain --aggregate Account
+#     protean snapshot create --aggregate=Account --domain=fidelis
 #
 #   Programmatic:
 #     domain.create_snapshot(Account, account_id)     # Single aggregate
 #     domain.create_snapshots(Account)                 # All instances
 #     domain.create_all_snapshots()                    # All aggregates
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 # Set a low snapshot threshold for demonstration
 domain.config["snapshot_threshold"] = 5

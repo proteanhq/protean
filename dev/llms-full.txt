@@ -24613,13 +24613,13 @@ Snapshots are written to a separate stream in the event store:
 
 ## Configuring the Threshold
 
-Add to your `domain.toml`:
+Add `snapshot_threshold` to your `domain.toml`. It is a top-level key, so put it above the first table:
 
 ```
 snapshot_threshold = 50
 ```
 
-With this setting, Protean automatically creates a snapshot when `load_aggregate()` finds more than 50 events since the last snapshot.
+With this setting, Protean creates a snapshot when `load_aggregate()` finds that the aggregate has reached 50 events since the last snapshot.
 
 For development, keep the threshold low (10–50). For production, set it based on your aggregate's event rate and acceptable load latency.
 
@@ -24642,20 +24642,42 @@ def snapshot_accounts(account_id: str) -> tuple[bool, int]:
 
 ## CLI Commands
 
+Save the Full Source below as `fidelis.py` and run it. It opens one account:
+
 ```
-# Snapshot a specific account
-$ protean snapshot create --aggregate=Account --identifier=acc-corporate-001 --domain=fidelis
-Snapshot created for Account(acc-corporate-001).
+$ python fidelis.py
+Account opened: 1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776
+Made 7 deposits of $100 each
 
-# Snapshot all accounts
+Snapshot created: True
+
+Account holder: Alice Johnson
+Balance: $1700.00
+Version: 7
+
+All checks passed!
+```
+
+Snapshot that account by its ID. Use the ID your run printed:
+
+```
+$ protean snapshot create --aggregate=Account --identifier=1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776 --domain=fidelis
+Snapshot created for Account with identifier 1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776.
+```
+
+Snapshot every account:
+
+```
 $ protean snapshot create --aggregate=Account --domain=fidelis
-Created 47 snapshot(s) for Account.
+Created 1 snapshot(s) for Account.
+```
 
-# Snapshot all aggregates in the domain
+Snapshot every event-sourced aggregate in the domain:
+
+```
 $ protean snapshot create --domain=fidelis
-  Account: 47 snapshot(s)
-  Transfer: 12 snapshot(s)
-Created 59 snapshot(s) across 2 aggregate(s).
+  Account: 1 snapshot(s)
+Created 1 snapshot(s) across 1 aggregate(s).
 ```
 
 ## What Happens During Load
@@ -24666,7 +24688,7 @@ When `repo.get(account_id)` is called:
 1. If found, deserialize the snapshot into an aggregate instance
 1. Read events **after** the snapshot's version from the event stream
 1. Replay only those new events through `@apply` handlers
-1. If the number of new events exceeds `snapshot_threshold`, create a fresh snapshot
+1. If the number of new events reaches `snapshot_threshold`, create a fresh snapshot
 
 If no snapshot exists, Protean replays all events from the beginning, as it does for an aggregate without snapshots.
 
@@ -24701,7 +24723,7 @@ In the next chapter, a regulatory inquiry arrives that requires looking at the p
 
 ## Full Source
 
-ch12.py, 257 lines
+fidelis.py after chapter 12
 
 ```
 """Chapter 12: Snapshots
@@ -24871,24 +24893,25 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         repo.add(account)
 
 
-# Snapshot threshold is configured in domain.toml or pyproject.toml:
+# The snapshot threshold is a top-level key in domain.toml, above the
+# first table. The default is 10:
 #
-#   [tool.protean]
 #   snapshot_threshold = 10
 #
-# This means a snapshot is automatically considered after every 10 events.
-# You can also trigger snapshots programmatically or via the CLI:
+# A load writes a snapshot when the aggregate has 10 or more events since the
+# last one. You can also create snapshots from the CLI or from code:
 #
 #   CLI:
-#     protean snapshot --domain path.to.domain --aggregate Account
+#     protean snapshot create --aggregate=Account --domain=fidelis
 #
 #   Programmatic:
 #     domain.create_snapshot(Account, account_id)     # Single aggregate
 #     domain.create_snapshots(Account)                 # All instances
 #     domain.create_all_snapshots()                    # All aggregates
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 # Set a low snapshot threshold for demonstration
 domain.config["snapshot_threshold"] = 5
@@ -25026,24 +25049,91 @@ Temporal queries work with snapshots:
 
 ## Exploring Event History with the CLI
 
-The `protean events history` command shows the complete timeline for an aggregate:
+Save the Full Source below as `fidelis.py` and run it. It opens an account, makes four transactions and queries the account's past:
 
 ```
-$ protean events history --aggregate=Account --id=acc-7742 --domain=fidelis
-                        Account (acc-7742)
- Version  Type                      Time
- 0        AccountOpened              2025-01-10 09:15:00
- 1        DepositMade                2025-01-10 10:30:00
- 2        DepositMade                2025-02-01 14:00:00
- 3        WithdrawalMade             2025-03-01 09:00:00
- 4        DepositMade                2025-03-15 11:30:00
- ...
+$ python fidelis.py
+Account opened: 8f89ac8a-6282-4e51-b95c-b78cfb27234f
+
+Current balance: $1500.00 (version 4)
+Balance at version 2: $1700.00
+Balance on December 22: $1700.00
+Cannot raise events on a temporally-loaded aggregate. Temporal aggregates are read-only.
+
+All checks passed!
 ```
 
-Add `--data` to see full event payloads:
+The `protean events history` command shows the timeline of that account. Use the account ID your run printed:
 
 ```
-$ protean events history --aggregate=Account --id=acc-7742 --data --domain=fidelis
+$ protean events history --aggregate=Account --id=8f89ac8a-6282-4e51-b95c-b78cfb27234f --domain=fidelis
+                           Account (8f89ac8a-6282-4e51-b95c-b78cfb27234f)
+┏━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Version ┃ Type                      ┃ Time                ┃ Data Keys                            ┃
+┡━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│       0 │ Fidelis.AccountOpened.v1  │ 2026-12-22 03:44:05 │ account_id, holder_name,             │
+│         │                           │                     │ account_number, opening_deposit      │
+│       1 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:44:05 │ amount, reference, account_id        │
+│       2 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:44:05 │ amount, reference, account_id        │
+│       3 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:44:05 │ amount, reference, account_id        │
+│       4 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:44:05 │ amount, reference, account_id        │
+└─────────┴───────────────────────────┴─────────────────────┴──────────────────────────────────────┘
+
+Account (8f89ac8a-6282-4e51-b95c-b78cfb27234f): 5 event(s), current version: 4
+```
+
+Add `--data` to print each event's payload after the table:
+
+```
+$ protean events history --aggregate=Account --id=8f89ac8a-6282-4e51-b95c-b78cfb27234f --data --domain=fidelis
+       Account (8f89ac8a-6282-4e51-b95c-b78cfb27234f)
+┏━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┓
+┃ Version ┃ Type                      ┃ Time                ┃
+┡━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━┩
+│       0 │ Fidelis.AccountOpened.v1  │ 2026-12-22 03:44:05 │
+│       1 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:44:05 │
+│       2 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:44:05 │
+│       3 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:44:05 │
+│       4 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:44:05 │
+└─────────┴───────────────────────────┴─────────────────────┘
+
+Event 0 (Fidelis.AccountOpened.v1):
+{
+  "account_id": "8f89ac8a-6282-4e51-b95c-b78cfb27234f",
+  "holder_name": "Alice Johnson",
+  "account_number": "ACC-001",
+  "opening_deposit": 1000.0
+}
+
+Event 1 (Fidelis.DepositMade.v1):
+{
+  "amount": 500.0,
+  "reference": "paycheck",
+  "account_id": "8f89ac8a-6282-4e51-b95c-b78cfb27234f"
+}
+
+Event 2 (Fidelis.DepositMade.v1):
+{
+  "amount": 200.0,
+  "reference": "refund",
+  "account_id": "8f89ac8a-6282-4e51-b95c-b78cfb27234f"
+}
+
+Event 3 (Fidelis.WithdrawalMade.v1):
+{
+  "amount": 500.0,
+  "reference": "rent",
+  "account_id": "8f89ac8a-6282-4e51-b95c-b78cfb27234f"
+}
+
+Event 4 (Fidelis.DepositMade.v1):
+{
+  "amount": 300.0,
+  "reference": "freelance",
+  "account_id": "8f89ac8a-6282-4e51-b95c-b78cfb27234f"
+}
+
+Account (8f89ac8a-6282-4e51-b95c-b78cfb27234f): 5 event(s), current version: 4
 ```
 
 This history helps with debugging. You can see exactly what happened to an aggregate and when.
@@ -25059,7 +25149,7 @@ Temporal queries are a capability unique to Event Sourcing. Traditional CRUD sys
 
 ## Full Source
 
-ch13.py, 286 lines
+fidelis.py after chapter 13
 
 ```
 """Chapter 13: Temporal Queries
@@ -25240,9 +25330,10 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         repo.add(account)
 
 
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 def account_at_version(account_id: str, version: int) -> Account:
@@ -25493,7 +25584,7 @@ That completes Part III. We have evolved the system with schema changes (upcasti
 
 ## Full Source
 
-ch14.py, 340 lines
+fidelis.py after chapter 14
 
 ```
 """Chapter 14: Connecting to the Outside World
@@ -25761,9 +25852,10 @@ class DepositAuditHandler(EventHandler, part_of=Account):
         print(f"[Audit] Deposit for tenant {tenant_id}")
 
 
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 if __name__ == "__main__":
@@ -25941,7 +26033,7 @@ In the next chapter, an auditor asks to trace the complete chain of events trigg
 
 ## Full Source
 
-ch15.py, 275 lines
+fidelis.py after chapter 15
 
 ```
 """Chapter 15: Fact Events
@@ -26151,9 +26243,10 @@ class AccountReportHandler(
         repo.add(report)
 
 
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 if __name__ == "__main__":
@@ -26219,9 +26312,9 @@ if __name__ == "__main__":
 
 # Chapter 16: Following the Trail with Message Tracing
 
-An auditor asks: "Show me every system action triggered by deposit DEP-9921." This deposit was over $10,000. It triggered a compliance alert. The alert generated an investigation. The investigation led to an account hold.
+An auditor asks: "Show me every message that deposit DEP-9921 produced." The deposit was over $10,000, so the compliance handler printed an alert for it.
 
-To answer this, we need to trace the complete **causal chain** from the original command through every downstream event and reaction.
+To answer, we trace the **causal chain** from the original command through every message that followed from it.
 
 ## Correlation and Causation IDs
 
@@ -26234,11 +26327,10 @@ Every message in Protean carries two tracing identifiers:
 correlation_id: "audit-trail-dep-9921" (same for all)
 
 MakeDeposit (causation_id: null)
-  └── DepositMade (causation_id: MakeDeposit.id)
-        ├── AccountSummary updated (causation_id: DepositMade.id)
-        └── ComplianceAlert created (causation_id: DepositMade.id)
-              └── AccountHoldPlaced (causation_id: ComplianceAlert.id)
+  └── DepositMade (causation_id: the MakeDeposit message ID)
 ```
+
+If a handler reacting to `DepositMade` issued a command, that command would join the chain with `DepositMade` as its cause. The `ComplianceAlertHandler` in this chapter prints an alert and writes no message, so the chain ends at `DepositMade`.
 
 ## Setting the Correlation ID
 
@@ -26261,40 +26353,83 @@ If you do not set a correlation ID, Protean generates one automatically.
 
 ## Tracing with the CLI
 
-The `protean events trace` command visualizes the causal tree:
+Save the Full Source below as `fidelis.py` and run it. It opens an account and makes the DEP-9921 deposit with the correlation ID `audit-trail-dep-9921`:
+
+```
+$ python fidelis.py
+Account opened: d253f45c-e86f-44f8-a658-32a0e49779a9
+  [COMPLIANCE] Large deposit alert: $15000.00 into account d253f45c-e86f-44f8-a658-32a0e49779a9
+Deposit of $15,000.00 made
+
+=== Causation Tree ===
+Root: Fidelis.MakeDeposit.v1 (COMMAND)
+  Stream: fidelis::account:command-ca824de2-f790-43ee-9a3f-343f99094e54
+  -> Fidelis.DepositMade.v1 (EVENT)
+     Stream: fidelis::account-d253f45c-e86f-44f8-a658-32a0e49779a9
+
+Chain to root: ['Fidelis.MakeDeposit.v1']
+Effects: ['Fidelis.DepositMade.v1']
+
+Final balance: $20000.00
+
+All checks passed!
+```
+
+The `protean events trace` command prints the causal tree:
 
 ```
 $ protean events trace audit-trail-dep-9921 --domain=fidelis
-CMD MakeDeposit (...) @ 2025-06-15 10:30:00
-├── EVT DepositMade (...) @ 2025-06-15 10:30:00
-│   ├── EVT AccountFactEvent (...) @ 2025-06-15 10:30:00
-│   └── CMD CreateComplianceAlert (...) @ 2025-06-15 10:30:01
-│       └── EVT ComplianceAlertCreated (...) @ 2025-06-15 10:30:01
-│           └── CMD PlaceAccountHold (...) @ 2025-06-15 10:30:02
-│               └── EVT AccountHoldPlaced (...) @ 2025-06-15 10:30:02
+CMD Fidelis.MakeDeposit.v1 (28ea4998-7612-4e0e-be08-ded205c2c3a7) @ 2026-12-22 03:44:36
+└── EVT Fidelis.DepositMade.v1 (fidelis::account-d253f45c-e86f-44f8-a658...) @ 2026-12-22 03:44:36
 
-Causation tree: 7 message(s) for correlation 'audit-trail-dep-9921'
+Causation tree: 2 message(s) for correlation ID 'audit-trail-dep-9921'
 ```
 
 For a flat, chronological view:
 
 ```
 $ protean events trace audit-trail-dep-9921 --flat --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                   ┃ Stream                   ┃ Time                ┃ Correlation ID ┃ Causation ID             ┃ Data Keys                ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│        0 │          3 │ Fidelis.MakeDeposit.v1 │ fidelis::account:comman… │ 2026-12-22 03:44:36 │ audit-tr...    │                          │ amount, reference,       │
+│          │            │                        │                          │                     │                │                          │ account_id               │
+│        1 │          4 │ Fidelis.DepositMade.v1 │ fidelis::account-d253f4… │ 2026-12-22 03:44:36 │ audit-tr...    │ 28ea4998-7612-4e0e-be08… │ amount, reference,       │
+│          │            │                        │                          │                     │                │                          │ account_id               │
+└──────────┴────────────┴────────────────────────┴──────────────────────────┴─────────────────────┴────────────────┴──────────────────────────┴──────────────────────────┘
+
+Found 2 event(s) for correlation ID 'audit-trail-dep-9921'
 ```
 
 ## Tracing Events with Metadata
 
-Add `--trace` to event CLI commands to see correlation and causation IDs:
+Add `--trace` to event CLI commands to see correlation and causation IDs. Use the account ID your run printed:
 
 ```
-$ protean events read "fidelis::account-acc-7742" --trace --domain=fidelis
- Pos  Type          Time                 Correlation ID     Causation ID
- 15   DepositMade   2025-06-15 10:30     audit-trail-d...   fidelis::ac...
- ...
+$ protean events read "fidelis::account-d253f45c-e86f-44f8-a658-32a0e49779a9" --trace --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                     ┃ Time                ┃ Correlation ID ┃ Causation ID                         ┃ Data Keys                             ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│        0 │          2 │ Fidelis.AccountOpened.v1 │ 2026-12-22 03:44:36 │ 8ceeaf60...    │ f0235fcb-982d-47a1-98fd-dcf768a7e167 │ account_id, holder_name,              │
+│          │            │                          │                     │                │                                      │ account_number, opening_deposit       │
+│        1 │          4 │ Fidelis.DepositMade.v1   │ 2026-12-22 03:44:36 │ audit-tr...    │ 28ea4998-7612-4e0e-be08-ded205c2c3a7 │ amount, reference, account_id         │
+└──────────┴────────────┴──────────────────────────┴─────────────────────┴────────────────┴──────────────────────────────────────┴───────────────────────────────────────┘
+
+Showing 2 event(s) from position 0
 ```
+
+The account opening has a correlation ID that Protean generated, because the `OpenAccount` command did not set one.
 
 ```
 $ protean events search --type=DepositMade --trace --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                   ┃ Stream                   ┃ Time                ┃ Correlation ID ┃ Causation ID             ┃ Data Keys                ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│        1 │          4 │ Fidelis.DepositMade.v1 │ fidelis::account-d253f4… │ 2026-12-22 03:44:36 │ audit-tr...    │ 28ea4998-7612-4e0e-be08… │ amount, reference,       │
+│          │            │                        │                          │                     │                │                          │ account_id               │
+└──────────┴────────────┴────────────────────────┴──────────────────────────┴─────────────────────┴────────────────┴──────────────────────────┴──────────────────────────┘
+
+Found 1 event(s) matching type 'DepositMade'
 ```
 
 ## Programmatic Tracing
@@ -26355,7 +26490,7 @@ Message tracing is essential for debugging, auditing, and understanding the beha
 
 ## Full Source
 
-ch16.py, 266 lines
+fidelis.py after chapter 16
 
 ```
 """Chapter 16: Message Tracing
@@ -26534,9 +26669,10 @@ class ComplianceAlertHandler(EventHandler, part_of=Account):
             )
 
 
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 def make_large_deposit(account_id: str) -> None:
@@ -26569,18 +26705,16 @@ def trace(
 
 if __name__ == "__main__":
     with domain.domain_context():
-        # Open an account with an explicit correlation_id for tracing
         account_id = domain.process(
             OpenAccount(
                 account_number="ACC-001",
                 holder_name="Alice Johnson",
                 opening_deposit=5000.00,
-            ),
-            correlation_id="audit-trail-dep-9921",
+            )
         )
         print(f"Account opened: {account_id}")
 
-        # Make a large deposit using the same correlation_id
+        # The deposit carries the correlation ID the auditor traces
         make_large_deposit(account_id)
         print("Deposit of $15,000.00 made")
 
@@ -26601,7 +26735,7 @@ if __name__ == "__main__":
 
             print_children(tree)
 
-            # Walk up and down from the opening command
+            # Walk up and down from the deposit command
             chain, effects, _ = trace(tree.message_id)
             print(f"\nChain to root: {[m.metadata.headers.type for m in chain]}")
             print(f"Effects: {[m.metadata.headers.type for m in effects]}")
@@ -26621,32 +26755,84 @@ if __name__ == "__main__":
 
 # Chapter 17: Handling Failures with Dead Letter Queues
 
-A production bug in the `ComplianceAlertHandler` causes it to crash with a `TypeError` on deposits where `source_type` is `None`, a pre-upcasting edge case. The handler exhausts its retry attempts and messages pile up in the **dead-letter queue**.
+A production bug in the `ComplianceAlertHandler` makes it crash with an `AttributeError` on deposits that carry no `reference`. The handler checks `event.reference.startswith("WIRE-")`, and `reference` is `None` on those deposits. The handler exhausts its retry attempts and the messages pile up in the **dead-letter queue** (DLQ).
 
 When a handler keeps failing, Protean moves the message to a dead letter queue. Now we walk through the workflow around that: finding those messages, working out what went wrong, and getting them processed.
 
 ## How DLQ Works
 
-When a `StreamSubscription` handler throws an exception:
+When a `StreamSubscription` handler raises an exception:
 
-1. The message is retried up to `max_retries` times (default: 3)
-1. Each retry uses exponential backoff (`retry_delay_seconds * 2^N`)
-1. After exhausting retries, the message moves to the **DLQ stream**
-1. The subscription continues processing the next message
+1. The subscription tries the message up to `max_retries` times in total, counting the first attempt (default: 3)
+1. It waits `retry_delay_seconds` between attempts (default: 1 second)
+1. After the last failed attempt, the message moves to the **DLQ stream**
+1. The subscription goes on to the next message
 
-The DLQ preserves the original payload, the failure reason, the retry count, and the timestamp. Nothing is lost.
+A handler that sets `sequential_by` is the exception to step 4. There a failing message halts its partition, and an operator skips it or moves it to the DLQ by hand. See the "Halt on poison" guarantee in [How the consumer enforces ordering](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-consumer-enforces-ordering).
+
+The DLQ keeps the original payload, the consumer group, the retry count, and the time of the failure.
+
+## Reproducing the Failure
+
+The `ComplianceAlertHandler` in this chapter's code carries the bug:
+
+```
+# fragment
+class ComplianceAlertHandler(EventHandler, part_of=Account):
+    @handle(DepositMade)
+    def on_large_deposit(self, event: DepositMade):
+        # The bug: ``reference`` is None on a deposit made without one.
+        if event.reference.startswith("WIRE-") and event.amount >= 10000:
+            print(f"  [COMPLIANCE] Large wire: ${event.amount:.2f}")
+```
+
+Save the Full Source below as `fidelis.py`. It opens an account and makes two deposits without a reference:
+
+```
+$ python fidelis.py
+Account opened: 2a7ed6ae-4b22-4d72-a466-8727b116c1af
+Deposit of $12000.00 made
+Deposit of $15000.00 made
+```
+
+Start the server. It hands both `DepositMade` events to the `ComplianceAlertHandler`, which fails on each:
+
+```
+$ protean server --domain=fidelis
+```
+
+The server's log holds the handler's exception for each attempt:
+
+```
+  File "fidelis.py", line 168, in on_large_deposit
+    if event.reference.startswith("WIRE-") and event.amount >= 10000:
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'startswith'
+```
+
+After the third attempt it logs that it moved the message to the DLQ:
+
+```
+[warning  ] Message 1797911146711-0 exhausted retries (3 attempts), moving to DLQ
+```
 
 ## Discovering the Problem
 
+In another terminal:
+
 ```
 $ protean dlq list --domain=fidelis
- DLQ ID              Subscription       Failure Reason           Failed At            Retries
- 1719234567890-0     fidelis::account   TypeError: 'NoneT...    2025-06-16 14:22:00  3
- 1719234568123-0     fidelis::account   TypeError: 'NoneT...    2025-06-16 14:22:01  3
- 1719234569456-0     fidelis::account   TypeError: 'NoneT...    2025-06-16 14:23:15  3
+┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
+┃ DLQ ID          ┃ Subscription     ┃ Consumer Group                 ┃ Failure Reason ┃ Failed At           ┃ Retries ┃
+┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
+│ 1797911146744-0 │ fidelis::account │ fidelis.ComplianceAlertHandler │ unknown        │ 2026-12-22 03:45:46 │       3 │
+│ 1797911146741-0 │ fidelis::account │ fidelis.ComplianceAlertHandler │ unknown        │ 2026-12-22 03:45:46 │       3 │
+└─────────────────┴──────────────────┴────────────────────────────────┴────────────────┴─────────────────────┴─────────┘
 
-3 DLQ message(s) found.
+2 DLQ message(s) found.
 ```
+
+The Failure Reason column reads `unknown` because a stream subscription does not record the exception in the DLQ entry. The exception text is in the server's log, as shown above.
 
 You can filter by subscription:
 
@@ -26656,56 +26842,101 @@ $ protean dlq list --subscription=fidelis::account --domain=fidelis
 
 ## Inspecting a Failed Message
 
+Use a DLQ ID from your own list:
+
 ```
-$ protean dlq inspect 1719234567890-0 --domain=fidelis
-DLQ ID:          1719234567890-0
+$ protean dlq inspect 1797911146741-0 --domain=fidelis
+DLQ ID:          1797911146741-0
+Original ID:     1797911146711-0
 Stream:          fidelis::account
-Failure Reason:  TypeError: 'NoneType' object has no attribute 'startswith'
-Failed At:       2025-06-16 14:22:00
+Consumer Group:  fidelis.ComplianceAlertHandler
+DLQ Stream:      fidelis::account:dlq
+Failure Reason:  unknown
+Failed At:       2026-12-22 03:45:46
 Retry Count:     3
 
 Payload:
 {
-  "type": "Fidelis.DepositMade.v1",
   "data": {
-    "account_id": "acc-7742",
     "amount": 12000.0,
-    "reference": "DEP-8834"
+    "reference": null,
+    "account_id": "2a7ed6ae-4b22-4d72-a466-8727b116c1af"
+  },
+  "metadata": {
+    "headers": {
+      "id": "fidelis::account-2a7ed6ae-4b22-4d72-a466-8727b116c1af-1",
+      "time": "2026-12-22T03:45:45.854155+00:00",
+      "type": "Fidelis.DepositMade.v1",
+      "stream": "fidelis::account-2a7ed6ae-4b22-4d72-a466-8727b116c1af",
+      "traceparent": null,
+      "idempotency_key": null,
+      "deadline": null
+    },
+    "envelope": {
+      "specversion": "1.0",
+      "checksum": "13b8b39a100eabcf82fec312afa249ab3eeb857e0a0f9cb4d8c6b85c7322ffbf"
+    },
+    "domain": {
+      "fqn": "__main__.DepositMade",
+      "kind": "EVENT",
+      "origin_stream": null,
+      "stream_category": "fidelis::account",
+      "version": 1,
+      "sequence_id": "1",
+      "asynchronous": true,
+      "expected_version": 0,
+      "priority": 0,
+      "correlation_id": "8e6109abecfc48c0b4bfb0078ebd7f05",
+      "causation_id": "e30c66ab-8bd4-4074-8b17-db5b96c901ba"
+    },
+    "event_store": {
+      "global_position": 4,
+      "position": 1
+    },
+    "extensions": {}
   }
 }
 ```
 
-The inspection shows everything needed to diagnose the issue:
+The inspection and the server's log together diagnose the issue:
 
-- The **failure reason** (`TypeError`) tells you what went wrong.
-- The **payload** shows the exact message that caused the failure.
-- The **type** (`Fidelis.DepositMade.v1`) reveals it was a v1 event. The `source_type` field is missing because the upcaster has not run yet at the handler level.
+- The server's log names the exception (`AttributeError`) and the line that raised it.
+- The **Consumer Group** (`fidelis.ComplianceAlertHandler`) names the handler that failed.
+- The **payload** shows the exact message: `"reference": null`.
 
 ## Fixing and Replaying
 
-After fixing the handler code (adding a `None` check for `source_type`) and redeploying:
+Fix the handler so it accepts a deposit without a reference:
+
+```
+# fragment
+if (event.reference or "").startswith("WIRE-") and event.amount >= 10000:
+    print(f"  [COMPLIANCE] Large wire: ${event.amount:.2f}")
+```
+
+Restart the server so it loads the fixed code. Then replay the messages:
 
 ```
 # Replay a single message
-$ protean dlq replay 1719234567890-0 --domain=fidelis
-Replayed message 1719234567890-0 to stream 'fidelis::account'.
+$ protean dlq replay 1797911146741-0 --domain=fidelis
+Replayed message '1797911146741-0' to stream 'fidelis::account'.
 
 # Replay all failed messages for a subscription
 $ protean dlq replay-all --subscription=fidelis::account --domain=fidelis
 Replay all DLQ messages for subscription 'fidelis::account'? [y/N]: y
-Replayed 3 message(s) to stream 'fidelis::account'.
+Replayed 1 message(s) to stream 'fidelis::account'.
 ```
 
 Replaying puts the message back on the original stream. The handler (now fixed) processes it normally.
 
 ## Purging Unrecoverable Messages
 
-If messages cannot be fixed (e.g., they reference deleted data):
+If messages cannot be fixed (e.g., they reference deleted data), purge them instead of replaying them:
 
 ```
 $ protean dlq purge --subscription=fidelis::account --domain=fidelis
-Purge all DLQ messages for subscription 'fidelis::account'? [y/N]: y
-Purged 3 message(s) from DLQ.
+Purge all DLQ messages for subscription 'fidelis::account'? This cannot be undone. [y/N]: y
+Purged 2 message(s) from DLQ.
 ```
 
 Warning
@@ -26735,8 +26966,8 @@ The DLQ is configured in `domain.toml`:
 
 ```
 [server.stream_subscription]
-max_retries = 3          # Retry before DLQ
-retry_delay_seconds = 1  # Base delay (exponential backoff)
+max_retries = 3          # Attempts in total, counting the first
+retry_delay_seconds = 1  # Fixed delay between attempts
 enable_dlq = true        # Enable dead-letter queue
 ```
 
@@ -26749,29 +26980,26 @@ Setting `enable_dlq = false` means failed messages are dropped after exhausting 
 - **`protean dlq inspect`**: Diagnose the root cause.
 - **`protean dlq replay`** and **`replay-all`** reprocess messages after you fix the cause.
 - **`protean dlq purge`**: Discard unrecoverable messages.
-- DLQ configuration for retries and backoff.
+- DLQ configuration for retries and the delay between them.
 
 Next, we set up proactive monitoring to catch problems before they fill the DLQ.
 
 ## Full Source
 
-ch17.py, 162 lines
+fidelis.py after chapter 17
 
 ```
 """Chapter 17: Dead Letter Queues
 
-Demonstrates the domain setup for dead letter queue management.  When an event
-handler or projector fails repeatedly, the failing message is moved to a dead
-letter queue (DLQ).  Protean provides CLI commands to inspect, replay, and
-purge these messages:
+``ComplianceAlertHandler`` fails on a deposit that has no reference. When the
+server runs it, the stream subscription retries the deposit and then moves it
+to the dead letter queue (DLQ). The ``protean dlq`` commands list, inspect,
+replay and purge the messages in the DLQ:
 
-    protean dlq list --domain fidelis.domain
-    protean dlq inspect <message-id> --domain fidelis.domain
-    protean dlq replay <message-id> --domain fidelis.domain
-    protean dlq purge --domain fidelis.domain
-
-This chapter is primarily about CLI workflows; the Python source only needs to
-set up the domain so the CLI can operate on it.
+    protean dlq list --domain=fidelis
+    protean dlq inspect <dlq-id> --domain=fidelis
+    protean dlq replay <dlq-id> --domain=fidelis
+    protean dlq purge --subscription=fidelis::account --domain=fidelis
 """
 
 from protean import (
@@ -26780,6 +27008,7 @@ from protean import (
     CommandHandler,
     Domain,
     Event,
+    EventHandler,
     apply,
     handle,
     invariant,
@@ -26917,6 +27146,41 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         account = repo.get(command.account_id)
         account.withdraw(command.amount, reference=command.reference)
         repo.add(account)
+
+
+class ComplianceAlertHandler(EventHandler, part_of=Account):
+    @handle(DepositMade)
+    def on_large_deposit(self, event: DepositMade):
+        # The bug: ``reference`` is None on a deposit made without one.
+        if event.reference.startswith("WIRE-") and event.amount >= 10000:
+            print(f"  [COMPLIANCE] Large wire: ${event.amount:.2f}")
+
+
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
+
+
+if __name__ == "__main__":
+    with domain.domain_context():
+        # Handle the commands now, so the account exists before the deposit.
+        # The server handles the events.
+        account_id = domain.process(
+            OpenAccount(
+                account_number="ACC-7742",
+                holder_name="Alice Johnson",
+                opening_deposit=1000.00,
+            ),
+            asynchronous=False,
+        )
+        print(f"Account opened: {account_id}")
+
+        # Neither deposit carries a reference
+        for amount in (12000.00, 15000.00):
+            domain.process(
+                MakeDeposit(account_id=account_id, amount=amount),
+                asynchronous=False,
+            )
+            print(f"Deposit of ${amount:.2f} made")
 ```
 
 ## Next
@@ -26929,28 +27193,57 @@ After the DLQ incident, the team realizes they need **proactive monitoring**. Th
 
 ## Checking Subscription Status
 
+Save the Full Source below as `fidelis.py` and run it. It opens an account and makes two deposits:
+
+```
+$ python fidelis.py
+Account opened: b5f28d9d-ec59-4c2c-8edb-ac0b27c953a0
+Deposit of $500.00 made
+Deposit of $12000.00 made
+```
+
 The `protean subscriptions status` command gives a dashboard of all subscriptions:
 
 ```
 $ protean subscriptions status --domain=fidelis
-                    Subscriptions - Fidelis
- Handler                     Type    Stream                Lag  Pending  DLQ  Status
- AccountCommandHandler       stream  fidelis::account:cmd    0        0    -  ok
- AccountSummaryProjector     stream  fidelis::account        2        0    -  ok
- ComplianceAlertHandler      stream  fidelis::account        0        0    3  lagging
- NotificationHandler         stream  fidelis::account        0        0    -  ok
- AccountReportProjector      stream  fidelis::account-fact   0        0    -  ok
- FundsTransferPM             stream  fidelis::transfer       0        0    -  ok
+                                               Subscriptions: fidelis
+┏━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━━┓
+┃ Handler                 ┃ Type   ┃ Stream                   ┃ Lag ┃ Lag (s) ┃ Pending ┃ DLQ ┃ Consumers ┃ Status  ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━━┩
+│ ComplianceAlertHandler  │ stream │ fidelis::account         │   - │       - │       0 │   - │         - │ unknown │
+│ AccountCommandHandler   │ stream │ fidelis::account:command │   - │       - │       0 │   - │         - │ unknown │
+│ AccountSummaryProjector │ stream │ fidelis::account         │   - │       - │       0 │   - │         - │ unknown │
+│ OutboxProcessor         │ outbox │ default → default        │   0 │       - │       0 │   - │         - │ ok      │
+└─────────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴─────────┘
 
-6 subscription(s), 5 ok, 1 lagging, total lag: 2
+4 subscription(s), 1 ok, 3 unknown
+```
+
+On a fresh Redis, the stream subscriptions show `unknown` because the server has not started yet, so their consumer groups do not exist. Start the server with `protean server --domain=fidelis`, let it process the messages, and check again:
+
+```
+$ protean subscriptions status --domain=fidelis
+                                               Subscriptions: fidelis
+┏━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━┓
+┃ Handler                 ┃ Type   ┃ Stream                   ┃ Lag ┃ Lag (s) ┃ Pending ┃ DLQ ┃ Consumers ┃ Status ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━┩
+│ ComplianceAlertHandler  │ stream │ fidelis::account         │   0 │       - │       0 │   - │         1 │ ok     │
+│ AccountCommandHandler   │ stream │ fidelis::account:command │   0 │       - │       0 │   - │         1 │ ok     │
+│ AccountSummaryProjector │ stream │ fidelis::account         │   0 │       - │       0 │   - │         1 │ ok     │
+│ OutboxProcessor         │ outbox │ default → default        │   0 │       - │       0 │   - │         - │ ok     │
+└─────────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴────────┘
+
+4 subscription(s), 4 ok
 ```
 
 Key metrics:
 
-- **Lag**: How many messages the handler has not yet processed. High lag means the handler is falling behind.
-- **Pending**: Messages currently being processed (claimed but not acknowledged).
+- **Lag**: How many messages the handler has not yet read. High lag means the handler is falling behind.
+- **Lag (s)**: Seconds behind the stream head. Only event-store subscriptions report it, so stream subscriptions show `-`.
+- **Pending**: Messages delivered to a consumer and not yet acknowledged.
 - **DLQ**: Number of messages in the dead-letter queue.
-- **Status**: `ok`, `lagging`, or `unknown`.
+- **Consumers**: Number of consumers in the handler's consumer group.
+- **Status**: `ok` when lag and pending are both 0, `lagging` when either is above 0, and `unknown` when the lag cannot be read.
 
 For machine-readable output:
 
@@ -26965,7 +27258,10 @@ For real-time monitoring, launch the **Observatory**, Protean's built-in observa
 ```
 $ pip install "protean[shell,redis,message-db,server]"
 $ protean observatory --domain=fidelis --port=9000
-Observatory running at http://0.0.0.0:9000
+INFO:     Started server process [57175]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:9000 (Press CTRL+C to quit)
 ```
 
 The Observatory provides:
@@ -26990,21 +27286,16 @@ The Observatory provides:
 
 ## Prometheus Metrics
 
-The Observatory exposes Prometheus-compatible metrics at `/metrics`:
+The Observatory exposes Prometheus-compatible metrics at `/metrics`. These are the lines for the `ComplianceAlertHandler` after the server has processed the deposits:
 
 ```
-# HELP protean_subscription_consumer_lag Messages behind stream head
-# TYPE protean_subscription_consumer_lag gauge
-protean_subscription_consumer_lag{domain="fidelis",handler="AccountSummaryProjector",stream="fidelis::account",type="stream"} 2
-
-# HELP protean_subscription_dlq_depth Dead letter queue depth
-# TYPE protean_subscription_dlq_depth gauge
-protean_subscription_dlq_depth{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 3
-
-# HELP protean_subscription_status Subscription health (1=ok, 0=not ok)
-# TYPE protean_subscription_status gauge
-protean_subscription_status{domain="fidelis",handler="AccountCommandHandler",stream="fidelis::account:command",type="stream"} 1
+protean_subscription_consumer_lag{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 0
+protean_subscription_pending_messages{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 0
+protean_subscription_dlq_depth{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 0
+protean_subscription_status{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 1
 ```
+
+`protean_subscription_status` is 1 when the subscription is `ok` and 0 otherwise.
 
 These metrics can be scraped by Grafana, Datadog, or any Prometheus- compatible monitoring tool. Set alerts on:
 
@@ -27013,18 +27304,7 @@ These metrics can be scraped by Grafana, Datadog, or any Prometheus- compatible 
 
 ## Trace Events
 
-The engine emits structured trace events for every message processed:
-
-- `handler.started`: Handler began processing a message
-- `handler.completed`: Handler finished successfully
-- `handler.failed`: Handler threw an exception
-- `message.acked`: Message acknowledged (removed from pending)
-- `message.nacked`: Message negatively acknowledged (will retry)
-- `message.dlq`: Message moved to dead-letter queue
-- `outbox.published`: Outbox processor published a message to broker
-- `outbox.failed`: Outbox processor failed to publish
-
-These events flow to the Observatory via Redis Pub/Sub in real-time. When no client is subscribed, the emitter skips publishing and adds zero overhead.
+The engine emits a structured trace event at each stage of message processing: when a handler starts, completes or fails, when a message is acknowledged, returned for retry or moved to the DLQ, and when the outbox publishes a message or fails to publish it. The [Observability reference](https://docs.proteanhq.com/dev/reference/server/observability/#event-types) lists every event type. The Observatory's live view and trace history read these events.
 
 ## What We Built
 
@@ -27037,20 +27317,16 @@ With monitoring in place, we can detect problems early. In the next chapter, a b
 
 ## Full Source
 
-ch18.py, 215 lines
+fidelis.py after chapter 18
 
 ```
 """Chapter 18: Monitoring Health
 
-Demonstrates the domain setup for health monitoring with the Observatory
-dashboard and Prometheus metrics.  Protean provides CLI commands to inspect
-subscription lag, handler throughput, and system health:
+The domain the monitoring commands inspect. Run the script, then:
 
-    protean observatory --domain fidelis.domain
-    protean server --domain fidelis.domain --prometheus-port 9090
-
-This chapter is primarily about operational tooling and CLI workflows; the
-Python source only needs to set up the domain so the tools can operate on it.
+    protean subscriptions status --domain=fidelis
+    protean server --domain=fidelis
+    protean observatory --domain=fidelis
 """
 
 from protean import (
@@ -27256,6 +27532,31 @@ class AccountSummaryProjector(
         summary.transaction_count += 1
         summary.last_transaction_at = event._metadata.headers.time
         repo.add(summary)
+
+
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
+
+
+if __name__ == "__main__":
+    with domain.domain_context():
+        # Handle the commands now. The server handles the events.
+        account_id = domain.process(
+            OpenAccount(
+                account_number="ACC-7742",
+                holder_name="Alice Johnson",
+                opening_deposit=1000.00,
+            ),
+            asynchronous=False,
+        )
+        print(f"Account opened: {account_id}")
+
+        for amount in (500.00, 12000.00):
+            domain.process(
+                MakeDeposit(account_id=account_id, amount=amount),
+                asynchronous=False,
+            )
+            print(f"Deposit of ${amount:.2f} made")
 ```
 
 ## Next
@@ -27264,7 +27565,7 @@ class AccountSummaryProjector(
 
 # Chapter 19: The Great Migration, Run on Priority Lanes
 
-Fidelis acquires another bank and must migrate 2 million historical accounts. Running all 2 million `OpenAccount` commands through the normal pipeline would starve real-time production traffic: deposits and withdrawals from existing customers would queue behind millions of migration events.
+Fidelis acquires another bank and must migrate 2 million historical accounts. Running the migration through the normal pipeline would starve real-time production traffic: the events from existing customers' deposits and withdrawals would queue behind millions of migration events.
 
 **Priority lanes** solve this by separating production traffic from bulk operations.
 
@@ -27277,7 +27578,7 @@ Redis Stream (fidelis::account):
   [migration] [migration] [migration] [deposit] [migration] [migration] ...
 ```
 
-A customer trying to deposit money waits behind thousands of migration commands. Response times spike. The support team gets angry calls.
+A customer's deposit waits behind thousands of migration events. Response times spike. The support team gets angry calls.
 
 ## Configuring Priority Lanes
 
@@ -27296,6 +27597,31 @@ With this configuration, Protean creates **two streams** per category:
 - **Backfill**: `fidelis::account:backfill`, bulk/migration traffic
 
 The `StreamSubscription` always drains the primary stream first. Backfill events are processed only when the primary is empty.
+
+Priority lanes route events that a stream subscription reads. The outbox records each event's priority and publishes the event to the matching stream. Commands do not go through the outbox, so they have no lane. The chapter's code processes commands synchronously and leaves events asynchronous, with these lines before `domain.init()`:
+
+```
+# fragment
+# Commands run inline, so domain.process() returns after the handler.
+# Events go through the outbox to the server, which reads them by lane.
+domain.config["command_processing"] = "sync"
+```
+
+The outbox lives in the default database. The in-memory database loses the outbox when `python fidelis.py` exits. The server then rebuilds the missing rows from the event store with the default priority, and every event lands on the primary stream. Give the outbox a database the server can read. Add this table to `domain.toml`:
+
+```
+[databases.default]
+provider = "sqlite"
+database_uri = "sqlite:///fidelis.db"
+```
+
+Install the SQLite adapter and create the tables:
+
+```
+$ pip install "protean[sqlite]"
+$ protean db setup --domain=fidelis
+Database tables created successfully.
+```
 
 ## The Priority Enum
 
@@ -27334,7 +27660,7 @@ def migrate_legacy_accounts(legacy_accounts: list[dict]) -> None:
     print(f"Migration complete: {len(legacy_accounts):,} accounts queued.")
 ```
 
-All commands within the `processing_priority(Priority.BULK)` context are routed to the backfill stream. Production traffic continues flowing through the primary stream at full speed.
+Every event raised by a command within the `processing_priority(Priority.BULK)` context carries the `BULK` priority, and the outbox publishes it to the backfill stream. The server reads production messages from the primary stream first.
 
 ## Nested Priorities
 
@@ -27384,18 +27710,65 @@ def open_migrated_account() -> str:
 
 ## Monitoring the Migration
 
-Track backfill progress with the CLI:
+Save the Full Source below as `fidelis.py` and run it. It opens an account, makes one production deposit and three migration deposits:
+
+```
+$ python fidelis.py
+[NORMAL] Account opened: 6ac53a94-8297-4338-bbd8-ccebff4239be
+[NORMAL] Deposit of $1,000.00 made
+[BULK] Deposit of $100.00 made
+[BULK] Deposit of $200.00 made
+[BULK] Deposit of $150.00 made
+
+Final balance: $6450.00
+
+All checks passed!
+```
+
+Start the server with `protean server --domain=fidelis`. The `NotificationHandler` prints each deposit it receives:
+
+```
+  [NOTIFY] Deposit of $1000.00 (paycheck)
+  [NOTIFY] Deposit of $100.00 (migration-batch-001)
+  [NOTIFY] Deposit of $200.00 (migration-batch-002)
+  [NOTIFY] Deposit of $150.00 (migration-batch-003)
+```
+
+`protean subscriptions status` reports the primary streams:
 
 ```
 $ protean subscriptions status --domain=fidelis
- Handler                     Type    Stream                Lag     Pending  DLQ  Status
- AccountCommandHandler       stream  fidelis::account:cmd      0        0    -  ok
- AccountCommandHandler       stream  fidelis::...:backfill   450K       10    -  ok
- AccountSummaryProjector     stream  fidelis::account          0        0    -  ok
- AccountSummaryProjector     stream  fidelis::...:backfill   450K        0    -  ok
+                                              Subscriptions: fidelis
+┏━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━┓
+┃ Handler               ┃ Type   ┃ Stream                   ┃ Lag ┃ Lag (s) ┃ Pending ┃ DLQ ┃ Consumers ┃ Status ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━┩
+│ NotificationHandler   │ stream │ fidelis::account         │   0 │       - │       0 │   - │         1 │ ok     │
+│ AccountCommandHandler │ stream │ fidelis::account:command │   0 │       - │       0 │   - │         1 │ ok     │
+│ OutboxProcessor       │ outbox │ default → default        │   0 │       - │       0 │   - │         - │ ok     │
+└───────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴────────┘
+
+3 subscription(s), 3 ok
 ```
 
-The backfill lag decreases over hours as the server processes migration events during quiet periods.
+Track the backfill stream with Redis. The `lag` field counts the migration events the handler has not yet received:
+
+```
+$ docker exec fidelis-redis redis-cli XINFO GROUPS fidelis::account:backfill
+name
+fidelis.NotificationHandler
+consumers
+1
+pending
+0
+last-delivered-id
+1797911281857-0
+entries-read
+3
+lag
+0
+```
+
+During a real migration the backfill lag falls over hours, as the server processes migration events whenever the primary stream is empty.
 
 ## How the Engine Processes
 
@@ -27420,7 +27793,7 @@ That completes Part IV. The platform now has fact events, message tracing, DLQ m
 
 ## Full Source
 
-ch19.py, 278 lines
+fidelis.py after chapter 19
 
 ```
 """Chapter 19: Priority Lanes
@@ -27440,6 +27813,7 @@ from protean import (
     CommandHandler,
     Domain,
     Event,
+    EventHandler,
     apply,
     handle,
     invariant,
@@ -27587,9 +27961,17 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         repo.add(account)
 
 
-domain.init()
-domain.config["event_processing"] = "sync"
+class NotificationHandler(EventHandler, part_of=Account):
+    @handle(DepositMade)
+    def on_deposit_made(self, event: DepositMade):
+        print(f"  [NOTIFY] Deposit of ${event.amount:.2f} ({event.reference})")
+
+
+# Commands run inline, so domain.process() returns after the handler.
+# Events go through the outbox to the server, which reads them by lane.
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 def migrate_legacy_accounts(legacy_accounts: list[dict]) -> None:
@@ -27732,22 +28114,49 @@ The `RebuildResult` contains:
 
 ## Rebuilding via CLI
 
-```
-# Rebuild a specific projection
-$ protean projection rebuild --projection=AccountSummary --domain=fidelis
-Rebuilt projection 'AccountSummary': 245000 events processed through 1 projector(s) across 1 category/categories.
-  (12 events skipped)
+Save the Full Source below as `fidelis.py` and run it. It opens an account with three transactions and rebuilds the projection in code:
 
-# Rebuild all projections
+```
+$ python fidelis.py
+Account b3db2c90-9b0f-46bf-a502-66b7e66e5035 created with 3 transactions
+Before rebuild - Balance: $1300.00, Transactions: 3
+Rebuilt 'AccountSummary': 3 events processed, 0 skipped
+
+=== Rebuild Result ===
+Projection: AccountSummary
+Projectors processed: 1
+Categories processed: 1
+Events dispatched: 3
+Events skipped: 0
+Success: True
+
+After rebuild - Balance: $1300.00, Transactions: 3
+
+All checks passed!
+```
+
+If you added the SQLite database in Chapter 19, run `protean db setup --domain=fidelis` before the script, so that the `AccountSummary` table exists.
+
+Rebuild a specific projection from the CLI:
+
+```
+$ protean projection rebuild --projection=AccountSummary --domain=fidelis
+Rebuilt projection 'AccountSummary': 3 events processed through 1 projector(s) across 1 category/categories.
+```
+
+Rebuild all projections:
+
+```
 $ protean projection rebuild --domain=fidelis
-  AccountSummary: 245000 events processed
-Rebuilt 1 projection(s), 245000 total events processed.
+  AccountSummary: 3 events processed
+Rebuilt 1 projection(s), 3 total events processed.
 ```
 
 Use `--batch-size` to control memory usage for large replays:
 
 ```
 $ protean projection rebuild --projection=AccountSummary --batch-size=1000 --domain=fidelis
+Rebuilt projection 'AccountSummary': 3 events processed through 1 projector(s) across 1 category/categories.
 ```
 
 ## Upcasters Apply Automatically
@@ -27788,7 +28197,7 @@ This is a fundamental advantage of Event Sourcing: the event store is the source
 
 ## Full Source
 
-ch20.py, 285 lines
+fidelis.py after chapter 20
 
 ```
 """Chapter 20: Rebuilding Projections
@@ -28003,9 +28412,10 @@ class AccountSummaryProjector(
         repo.add(summary)
 
 
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 def rebuild_account_summaries() -> RebuildResult:
@@ -28087,29 +28497,79 @@ We have been working with events through aggregates, projections, and handlers f
 
 ## Reading Events from a Stream
 
-View events for a specific account:
+Save the Full Source below as `fidelis.py` and run it. It opens two accounts, each with a deposit and a withdrawal:
 
 ```
-$ protean events read "fidelis::account-acc-001" --domain=fidelis
- Position  Global Pos  Type              Time                Data Keys
- 0         1           AccountOpened      2025-01-10 09:15   account_id, account_number, holder_name, opening_deposit
- 1         5           DepositMade        2025-01-10 10:30   account_id, amount, source_type, reference
- 2         12          DepositMade        2025-02-01 14:00   account_id, amount, source_type, reference
- 3         18          WithdrawalMade     2025-03-01 09:00   account_id, amount, reference
+$ python fidelis.py
+Account ACC-001 opened: a39bd011-6447-4650-b061-6da8e4163c96
+Account ACC-002 opened: fae6acb0-c3e8-4d1d-af2e-34cb07b340f1
+```
 
-Showing 4 event(s) from position 0
+View the events of the first account. Use the account ID your run printed:
+
+```
+$ protean events read "fidelis::account-a39bd011-6447-4650-b061-6da8e4163c96" --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                      ┃ Time                ┃ Data Keys                                  ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│        0 │          2 │ Fidelis.AccountOpened.v1  │ 2026-12-22 03:39:37 │ account_id, holder_name, account_number,   │
+│          │            │                           │                     │ opening_deposit                            │
+│        1 │          4 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:39:37 │ amount, reference, account_id              │
+│        2 │          6 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:39:37 │ amount, reference, account_id              │
+└──────────┴────────────┴───────────────────────────┴─────────────────────┴────────────────────────────────────────────┘
+
+Showing 3 event(s) from position 0
 ```
 
 Add `--data` to see full payloads:
 
 ```
-$ protean events read "fidelis::account-acc-001" --data --domain=fidelis
+$ protean events read "fidelis::account-a39bd011-6447-4650-b061-6da8e4163c96" --data --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                      ┃ Time                ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━┩
+│        0 │          2 │ Fidelis.AccountOpened.v1  │ 2026-12-22 03:39:37 │
+│        1 │          4 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:39:37 │
+│        2 │          6 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:39:37 │
+└──────────┴────────────┴───────────────────────────┴─────────────────────┘
+
+Event 0 (Fidelis.AccountOpened.v1):
+{
+  "account_id": "a39bd011-6447-4650-b061-6da8e4163c96",
+  "holder_name": "Alice Johnson",
+  "account_number": "ACC-001",
+  "opening_deposit": 1000.0
+}
+
+Event 1 (Fidelis.DepositMade.v1):
+{
+  "amount": 500.0,
+  "reference": "paycheck",
+  "account_id": "a39bd011-6447-4650-b061-6da8e4163c96"
+}
+
+Event 2 (Fidelis.WithdrawalMade.v1):
+{
+  "amount": 200.0,
+  "reference": "rent",
+  "account_id": "a39bd011-6447-4650-b061-6da8e4163c96"
+}
+
+Showing 3 event(s) from position 0
 ```
 
 Use `--from` and `--limit` for pagination:
 
 ```
-$ protean events read "fidelis::account-acc-001" --from=10 --limit=5 --domain=fidelis
+$ protean events read "fidelis::account-a39bd011-6447-4650-b061-6da8e4163c96" --from=1 --limit=2 --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                      ┃ Time                ┃ Data Keys                     ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│        1 │          4 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:39:37 │ amount, reference, account_id │
+│        2 │          6 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:39:37 │ amount, reference, account_id │
+└──────────┴────────────┴───────────────────────────┴─────────────────────┴───────────────────────────────┘
+
+Showing 2 event(s) from position 1
 ```
 
 ## Reading Category Streams
@@ -28118,6 +28578,20 @@ Omit the instance ID to read across all accounts:
 
 ```
 $ protean events read "fidelis::account" --limit=10 --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                      ┃ Time                ┃ Data Keys                                  ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│        0 │          2 │ Fidelis.AccountOpened.v1  │ 2026-12-22 03:39:37 │ account_id, holder_name, account_number,   │
+│          │            │                           │                     │ opening_deposit                            │
+│        1 │          4 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:39:37 │ amount, reference, account_id              │
+│        2 │          6 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:39:37 │ amount, reference, account_id              │
+│        0 │          8 │ Fidelis.AccountOpened.v1  │ 2026-12-22 03:39:37 │ account_id, holder_name, account_number,   │
+│          │            │                           │                     │ opening_deposit                            │
+│        1 │         10 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:39:37 │ amount, reference, account_id              │
+│        2 │         12 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:39:37 │ amount, reference, account_id              │
+└──────────┴────────────┴───────────────────────────┴─────────────────────┴────────────────────────────────────────────┘
+
+Showing 6 event(s) from position 0
 ```
 
 This returns events from all account instances, ordered by `global_position`.
@@ -28138,14 +28612,18 @@ The stream category is derived from the aggregate's class name (lowercased, unde
 
 ```
 $ protean events stats --domain=fidelis
- Aggregate   Stream Category      ES?  Instances  Events  Latest Type         Latest Time
- Account     fidelis::account     Yes     1,247  245,891  DepositMade         2025-06-16 15:30
- Transfer    fidelis::transfer    Yes       312    1,248  TransferCompleted   2025-06-16 14:55
+┏━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┓
+┃ Aggregate     ┃ Stream Category         ┃ ES? ┃ Instances ┃ Events ┃ Latest Type               ┃ Latest Time         ┃
+┡━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━┩
+│ Account       │ fidelis::account        │ Yes │         2 │      6 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:39:37 │
+│ DefaultOutbox │ fidelis::default_outbox │ No  │         0 │      0 │ -                         │ -                   │
+│ MemoryOutbox  │ fidelis::memory_outbox  │ No  │         0 │      0 │ -                         │ -                   │
+└───────────────┴─────────────────────────┴─────┴───────────┴────────┴───────────────────────────┴─────────────────────┘
 
-Total: 247,139 event(s) across 1,559 aggregate instance(s)
+Total: 6 event(s) across 2 aggregate instance(s)
 ```
 
-This gives you a high-level view of the entire event store: how many aggregates, how many events, and the latest activity.
+This gives you a high-level view of the event store: the aggregates, their event counts, and the latest activity. The `DefaultOutbox` and `MemoryOutbox` rows are the outbox aggregates Protean registers for itself. They hold no events.
 
 ## Searching by Event Type
 
@@ -28153,18 +28631,36 @@ Find all events of a specific type:
 
 ```
 $ protean events search --type=DepositMade --domain=fidelis
- Position  Global Pos  Type         Stream                        Time
- 1         5           DepositMade  fidelis::account-acc-001      2025-01-10 10:30
- 2         12          DepositMade  fidelis::account-acc-001      2025-02-01 14:00
- ...
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                  ┃ Stream                 ┃ Time                ┃ Data Keys             ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━┩
+│        1 │          4 │ Fidelis.DepositMade.… │ fidelis::account-a39b… │ 2026-12-22 03:39:37 │ amount, reference,    │
+│          │            │                       │                        │                     │ account_id            │
+│        1 │         10 │ Fidelis.DepositMade.… │ fidelis::account-fae6… │ 2026-12-22 03:39:37 │ amount, reference,    │
+│          │            │                       │                        │                     │ account_id            │
+└──────────┴────────────┴───────────────────────┴────────────────────────┴─────────────────────┴───────────────────────┘
 
-Found 89,234 event(s) matching type 'DepositMade' (showing first 20)
+Found 2 event(s) matching type 'DepositMade'
 ```
 
-Searches support partial matching and are case-insensitive:
+Searches support partial matching and are case-insensitive. A search for `deposit` also finds the `MakeDeposit` commands in the command streams:
 
 ```
 $ protean events search --type=deposit --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                  ┃ Stream                 ┃ Time                ┃ Data Keys             ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━┩
+│        0 │          3 │ Fidelis.MakeDeposit.… │ fidelis::account:comm… │ 2026-12-22 03:39:37 │ amount, reference,    │
+│          │            │                       │                        │                     │ account_id            │
+│        1 │          4 │ Fidelis.DepositMade.… │ fidelis::account-a39b… │ 2026-12-22 03:39:37 │ amount, reference,    │
+│          │            │                       │                        │                     │ account_id            │
+│        0 │          9 │ Fidelis.MakeDeposit.… │ fidelis::account:comm… │ 2026-12-22 03:39:37 │ amount, reference,    │
+│          │            │                       │                        │                     │ account_id            │
+│        1 │         10 │ Fidelis.DepositMade.… │ fidelis::account-fae6… │ 2026-12-22 03:39:37 │ amount, reference,    │
+│          │            │                       │                        │                     │ account_id            │
+└──────────┴────────────┴───────────────────────┴────────────────────────┴─────────────────────┴───────────────────────┘
+
+Found 4 event(s) matching type 'deposit'
 ```
 
 ## Event Store Positions
@@ -28178,21 +28674,18 @@ Global position is critical for projection rebuilding (events must be replayed i
 
 ## Memory vs. MessageDB
 
+The memory event store keeps events inside one process and loses them when the process exits. It suits tests. Each `protean events` command reads the event store from a new process, so these commands need a persistent event store such as **MessageDB**, a PostgreSQL-based event store.
+
 The MessageDB event store comes with the `message-db` extra:
 
 ```
 pip install "protean[shell,redis,message-db]"
 ```
 
-Throughout this tutorial we used the **memory event store**, great for development and testing, but not persistent across restarts.
-
-For production, use **MessageDB**. A PostgreSQL-based event store:
-
 ```
-# domain.toml (production)
 [event_store]
 provider = "message_db"
-database_uri = "${MESSAGE_DB_URL|postgresql://message_store@localhost:5432/message_store}"
+database_uri = "${MESSAGE_DB_URL|postgresql://message_store@localhost:5433/message_store}"
 ```
 
 MessageDB provides:
@@ -28217,21 +28710,16 @@ The event store is not just an implementation detail. It is a database of facts 
 
 ## Full Source
 
-ch21.py, 160 lines
+fidelis.py after chapter 21
 
 ```
 """Chapter 21: Event Store as a Database
 
-Demonstrates the domain setup for using the event store as the primary source
-of truth.  Protean provides CLI commands to inspect, query, and manage event
-store data directly:
+The script opens two accounts. Then inspect the event store with:
 
-    protean events list --domain fidelis.domain --stream <stream-name>
-    protean events read --domain fidelis.domain --stream <stream-name>
-    protean events stats --domain fidelis.domain
-
-This chapter is entirely about CLI workflows for inspecting the event store;
-the Python source only needs to set up the domain so the CLI can operate on it.
+    protean events read "fidelis::account-<account-id>" --domain=fidelis
+    protean events stats --domain=fidelis
+    protean events search --type=DepositMade --domain=fidelis
 """
 
 from protean import (
@@ -28377,6 +28865,32 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         account = repo.get(command.account_id)
         account.withdraw(command.amount, reference=command.reference)
         repo.add(account)
+
+
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
+
+
+if __name__ == "__main__":
+    with domain.domain_context():
+        for number, holder in (("ACC-001", "Alice Johnson"), ("ACC-002", "Bob Smith")):
+            account_id = domain.process(
+                OpenAccount(
+                    account_number=number,
+                    holder_name=holder,
+                    opening_deposit=1000.00,
+                ),
+                asynchronous=False,
+            )
+            domain.process(
+                MakeDeposit(account_id=account_id, amount=500.00, reference="paycheck"),
+                asynchronous=False,
+            )
+            domain.process(
+                MakeWithdrawal(account_id=account_id, amount=200.00, reference="rent"),
+                asynchronous=False,
+            )
+            print(f"Account {number} opened: {account_id}")
 ```
 
 ## Next
@@ -28464,6 +28978,9 @@ pip install "protean[shell,postgresql,redis,message-db,server]"
 
 ```
 # domain.toml (production)
+event_processing = "async"
+command_processing = "async"
+snapshot_threshold = 100
 
 [databases.default]
 provider = "postgresql"
@@ -28471,16 +28988,11 @@ database_uri = "${DATABASE_URL}"
 
 [brokers.default]
 provider = "redis"
-url = "${REDIS_URL}"
+URI = "${REDIS_URL}"
 
 [event_store]
 provider = "message_db"
 database_uri = "${MESSAGE_DB_URL}"
-
-event_processing = "async"
-command_processing = "async"
-enable_outbox = true
-snapshot_threshold = 100
 
 [server]
 default_subscription_type = "stream"
@@ -28625,7 +29137,7 @@ This configuration uses:
 
 ## Continue Learning
 
-- **[Guides](https://docs.proteanhq.com/dev/guides/compose-a-domain/index.md)**: Each concept in detail concept
+- **[Guides](https://docs.proteanhq.com/dev/guides/compose-a-domain/index.md)**: Each concept in detail
 - **[Architecture](https://docs.proteanhq.com/dev/concepts/architecture/event-sourcing/index.md)**: event sourcing theory and internals
 - **[Patterns](https://docs.proteanhq.com/dev/patterns/index.md)**: Aggregate design, idempotent handlers, event versioning
 - **[Adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md)**: Database, broker, cache, and event store adapters
@@ -28634,7 +29146,7 @@ This configuration uses:
 
 ## Full Source
 
-ch22.py, 666 lines
+fidelis.py after chapter 22
 
 ```
 """Chapter 22: The Full Picture
@@ -28681,12 +29193,28 @@ class DepositMade(Event, part_of="Account"):
     account_id: Identifier(required=True)
     amount: Float(required=True)
     reference: String()
+    transfer_id: Identifier()
 
 
 class WithdrawalMade(Event, part_of="Account"):
     account_id: Identifier(required=True)
     amount: Float(required=True)
     reference: String()
+    transfer_id: Identifier()
+
+
+class WithdrawalDeclined(Event, part_of="Account"):
+    account_id: Identifier(required=True)
+    amount: Float(required=True)
+    transfer_id: Identifier(required=True)
+    reason: String(required=True)
+
+
+class DepositDeclined(Event, part_of="Account"):
+    account_id: Identifier(required=True)
+    amount: Float(required=True)
+    transfer_id: Identifier(required=True)
+    reason: String(required=True)
 
 
 class AccountClosed(Event, part_of="Account"):
@@ -28727,25 +29255,59 @@ class Account(Aggregate, event_sourced=True, fact_events=True):
         )
         return account
 
-    def deposit(self, amount: float, reference: str | None = None) -> None:
+    def deposit(
+        self,
+        amount: float,
+        reference: str | None = None,
+        transfer_id: str | None = None,
+    ) -> None:
         if amount <= 0:
             raise ValidationError({"amount": ["Deposit amount must be positive"]})
+        if self.status == "CLOSED":
+            if transfer_id is None:
+                raise ValidationError({"status": ["Account is closed"]})
+            self.raise_(
+                DepositDeclined(
+                    account_id=str(self.id),
+                    amount=amount,
+                    transfer_id=transfer_id,
+                    reason="Account is closed",
+                )
+            )
+            return
         self.raise_(
             DepositMade(
                 account_id=str(self.id),
                 amount=amount,
                 reference=reference,
+                transfer_id=transfer_id,
             )
         )
 
-    def withdraw(self, amount: float, reference: str | None = None) -> None:
+    def withdraw(
+        self,
+        amount: float,
+        reference: str | None = None,
+        transfer_id: str | None = None,
+    ) -> None:
         if amount <= 0:
             raise ValidationError({"amount": ["Withdrawal amount must be positive"]})
+        if transfer_id is not None and amount > self.balance:
+            self.raise_(
+                WithdrawalDeclined(
+                    account_id=str(self.id),
+                    amount=amount,
+                    transfer_id=transfer_id,
+                    reason="Insufficient funds",
+                )
+            )
+            return
         self.raise_(
             WithdrawalMade(
                 account_id=str(self.id),
                 amount=amount,
                 reference=reference,
+                transfer_id=transfer_id,
             )
         )
 
@@ -28774,6 +29336,14 @@ class Account(Aggregate, event_sourced=True, fact_events=True):
         self.balance -= event.amount
 
     @apply
+    def on_withdrawal_declined(self, event: WithdrawalDeclined):
+        pass  # A declined withdrawal leaves the balance unchanged
+
+    @apply
+    def on_deposit_declined(self, event: DepositDeclined):
+        pass  # A declined deposit leaves the balance unchanged
+
+    @apply
     def on_account_closed(self, event: AccountClosed):
         self.status = "CLOSED"
 
@@ -28788,12 +29358,14 @@ class MakeDeposit(Command, part_of=Account):
     account_id: Identifier(required=True)
     amount: Float(required=True)
     reference: String()
+    transfer_id: Identifier()
 
 
 class MakeWithdrawal(Command, part_of=Account):
     account_id: Identifier(required=True)
     amount: Float(required=True)
     reference: String()
+    transfer_id: Identifier()
 
 
 class CloseAccount(Command, part_of=Account):
@@ -28816,14 +29388,22 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
     def handle_make_deposit(self, command: MakeDeposit):
         repo = current_domain.repository_for(Account)
         account = repo.get(command.account_id)
-        account.deposit(command.amount, reference=command.reference)
+        account.deposit(
+            command.amount,
+            reference=command.reference,
+            transfer_id=command.transfer_id,
+        )
         repo.add(account)
 
     @handle(MakeWithdrawal)
     def handle_make_withdrawal(self, command: MakeWithdrawal):
         repo = current_domain.repository_for(Account)
         account = repo.get(command.account_id)
-        account.withdraw(command.amount, reference=command.reference)
+        account.withdraw(
+            command.amount,
+            reference=command.reference,
+            transfer_id=command.transfer_id,
+        )
         repo.add(account)
 
     @handle(CloseAccount)
@@ -28866,6 +29446,8 @@ class Transfer(Aggregate, event_sourced=True):
         destination_account_id: str,
         amount: float,
     ):
+        if amount <= 0:
+            raise ValidationError({"amount": ["Transfer amount must be positive"]})
         transfer = cls._create_new()
         transfer.raise_(
             TransferInitiated(
@@ -29151,13 +29733,14 @@ class FundsTransferPM(
 
         current_domain.process(
             MakeWithdrawal(
-                account_id=event.source_account_id,
-                amount=event.amount,
-                reference=f"transfer:{event.transfer_id}",
+                account_id=self.source_account_id,
+                amount=self.amount,
+                reference=f"transfer:{self.transfer_id}",
+                transfer_id=self.transfer_id,
             )
         )
 
-    @handle(WithdrawalMade, correlate="account_id")
+    @handle(WithdrawalMade, correlate="transfer_id")
     def on_withdrawal_made(self, event: WithdrawalMade) -> None:
         self.status = "depositing"
 
@@ -29166,14 +29749,31 @@ class FundsTransferPM(
                 account_id=self.destination_account_id,
                 amount=self.amount,
                 reference=f"transfer:{self.transfer_id}",
+                transfer_id=self.transfer_id,
             )
         )
 
-    @handle(DepositMade, correlate="account_id")
+    @handle(WithdrawalDeclined, correlate="transfer_id")
+    def on_withdrawal_declined(self, event: WithdrawalDeclined) -> None:
+        self.status = "failing"
+
+        current_domain.process(
+            FailTransfer(transfer_id=self.transfer_id, reason=event.reason)
+        )
+
+    @handle(DepositMade, correlate="transfer_id")
     def on_deposit_made(self, event: DepositMade) -> None:
         self.status = "completing"
 
         current_domain.process(CompleteTransfer(transfer_id=self.transfer_id))
+
+    @handle(DepositDeclined, correlate="transfer_id")
+    def on_deposit_declined(self, event: DepositDeclined) -> None:
+        self.status = "reversing"
+
+        current_domain.process(
+            FailTransfer(transfer_id=self.transfer_id, reason=event.reason)
+        )
 
     @handle(TransferCompleted, correlate="transfer_id")
     def on_transfer_completed(self, event: TransferCompleted) -> None:
@@ -29182,37 +29782,25 @@ class FundsTransferPM(
 
     @handle(TransferFailed, correlate="transfer_id", end=True)
     def on_transfer_failed(self, event: TransferFailed) -> None:
+        if self.status == "reversing":
+            # Return the withdrawn amount to the source account. The deposit
+            # carries no transfer_id, so this process manager ignores it.
+            current_domain.process(
+                MakeDeposit(
+                    account_id=self.source_account_id,
+                    amount=self.amount,
+                    reference=f"reversal:{self.transfer_id}",
+                )
+            )
         self.status = "failed"
 
 
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
-PRODUCTION_DOMAIN_TOML = """\
-# domain.toml — Fidelis production configuration
-# Place this file alongside your domain module.
-
-[event_store]
-provider = "message_db"
-database_uri = "postgresql://message_store@localhost:5433/message_store"
-
-[broker]
-provider = "redis"
-redis_url = "redis://localhost:6379/0"
-
-[databases.default]
-provider = "postgresql"
-database_uri = "postgresql://postgres:postgres@localhost:5432/fidelis"
-
-[server]
-workers = 4
-
-[server.priority_lanes]
-enabled = true
-threshold = 0
-"""
 if __name__ == "__main__":
     with domain.domain_context():
         # Open two accounts
@@ -29267,8 +29855,8 @@ if __name__ == "__main__":
             f"Status: {last_fact.status}"
         )
 
-        # Initiate a transfer (process manager will coordinate the full
-        # flow when running with `protean server` in async mode)
+        # Transfer funds. FundsTransferPM runs the withdrawal, the deposit
+        # and the completion.
         transfer_id = domain.process(
             InitiateTransfer(
                 source_account_id=alice_id,
@@ -29281,6 +29869,10 @@ if __name__ == "__main__":
         transfer_repo = current_domain.repository_for(Transfer)
         transfer = transfer_repo.get(transfer_id)
         print(f"Transfer status: {transfer.status}")
+        alice_after = account_repo.get(alice_id)
+        bob_after = account_repo.get(bob_id)
+        print(f"Alice's balance: ${alice_after.balance:.2f}")  # 12000 - 3000
+        print(f"Bob's balance: ${bob_after.balance:.2f}")  # 5000 + 3000
 
         assert alice.balance == 12000.00  # 10000 + 2000
         assert bob.balance == 5000.00
@@ -29288,7 +29880,9 @@ if __name__ == "__main__":
         assert alice_summary.transaction_count == 2  # open + deposit
         assert last_fact.balance == 12000.00
         assert len(fact_messages) == 2  # one per state change (open + deposit)
-        assert transfer.status == "INITIATED"
+        assert transfer.status == "COMPLETED"
+        assert alice_after.balance == 9000.00
+        assert bob_after.balance == 8000.00
         print("\nAll checks passed!")
 ```
 

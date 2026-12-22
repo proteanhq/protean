@@ -2682,11 +2682,12 @@ With snapshot:    load snapshot + replay e50001 → e50002 (2 events)
 <li>Snapshot: <code>fidelis::account:snapshot-{id}</code></li>
 </ul>
 <h2 id="configuring-the-threshold">Configuring the Threshold</h2>
-<p>Add to your <code>domain.toml</code>:</p>
+<p>Add <code>snapshot_threshold</code> to your <code>domain.toml</code>. It is a top-level key, so
+put it above the first table:</p>
 <div class="highlight"><pre><span></span><code><span class="n">snapshot_threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">50</span>
 </code></pre></div>
-<p>With this setting, Protean automatically creates a snapshot when
-<code>load_aggregate()</code> finds more than 50 events since the last snapshot.</p>
+<p>With this setting, Protean creates a snapshot when <code>load_aggregate()</code> finds
+that the aggregate has reached 50 events since the last snapshot.</p>
 <p>For development, keep the threshold low (10–50). For production, set it
 based on your aggregate's event rate and acceptable load latency.</p>
 <h2 id="manual-snapshot-creation">Manual Snapshot Creation</h2>
@@ -2704,19 +2705,31 @@ or to optimize specific aggregates:</p>
     <span class="k">return</span> <span class="n">created</span><span class="p">,</span> <span class="n">count</span>
 </code></pre></div>
 <h2 id="cli-commands">CLI Commands</h2>
-<div class="highlight"><pre><span></span><code><span class="c1"># Snapshot a specific account</span>
-$<span class="w"> </span>protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class="w"> </span>--aggregate<span class="o">=</span>Account<span class="w"> </span>--identifier<span class="o">=</span>acc-corporate-001<span class="w"> </span>--domain<span class="o">=</span>fidelis
-Snapshot<span class="w"> </span>created<span class="w"> </span><span class="k">for</span><span class="w"> </span>Account<span class="o">(</span>acc-corporate-001<span class="o">)</span>.
+<p>Save the Full Source below as <code>fidelis.py</code> and run it. It opens one account:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>fidelis.py
+Account<span class="w"> </span>opened:<span class="w"> </span>1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776
+Made<span class="w"> </span><span class="m">7</span><span class="w"> </span>deposits<span class="w"> </span>of<span class="w"> </span><span class="nv">$100</span><span class="w"> </span>each
 
-<span class="c1"># Snapshot all accounts</span>
-$<span class="w"> </span>protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class="w"> </span>--aggregate<span class="o">=</span>Account<span class="w"> </span>--domain<span class="o">=</span>fidelis
-Created<span class="w"> </span><span class="m">47</span><span class="w"> </span>snapshot<span class="o">(</span>s<span class="o">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span>Account.
+Snapshot<span class="w"> </span>created:<span class="w"> </span>True
 
-<span class="c1"># Snapshot all aggregates in the domain</span>
-$<span class="w"> </span>protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class="w"> </span>--domain<span class="o">=</span>fidelis
-<span class="w">  </span>Account:<span class="w"> </span><span class="m">47</span><span class="w"> </span>snapshot<span class="o">(</span>s<span class="o">)</span>
-<span class="w">  </span>Transfer:<span class="w"> </span><span class="m">12</span><span class="w"> </span>snapshot<span class="o">(</span>s<span class="o">)</span>
-Created<span class="w"> </span><span class="m">59</span><span class="w"> </span>snapshot<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>across<span class="w"> </span><span class="m">2</span><span class="w"> </span>aggregate<span class="o">(</span>s<span class="o">)</span>.
+Account<span class="w"> </span>holder:<span class="w"> </span>Alice<span class="w"> </span>Johnson
+Balance:<span class="w"> </span><span class="nv">$1700</span>.00
+Version:<span class="w"> </span><span class="m">7</span>
+
+All<span class="w"> </span>checks<span class="w"> </span>passed!
+</code></pre></div>
+<p>Snapshot that account by its ID. Use the ID your run printed:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class="w"> </span>--aggregate<span class="o">=</span>Account<span class="w"> </span>--identifier<span class="o">=</span>1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776<span class="w"> </span>--domain<span class="o">=</span>fidelis
+Snapshot<span class="w"> </span>created<span class="w"> </span><span class="k">for</span><span class="w"> </span>Account<span class="w"> </span>with<span class="w"> </span>identifier<span class="w"> </span>1ff2e7bd-dcd5-4c3c-87ee-dd71fde9b776.
+</code></pre></div>
+<p>Snapshot every account:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class="w"> </span>--aggregate<span class="o">=</span>Account<span class="w"> </span>--domain<span class="o">=</span>fidelis
+Created<span class="w"> </span><span class="m">1</span><span class="w"> </span>snapshot<span class="o">(</span>s<span class="o">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span>Account.
+</code></pre></div>
+<p>Snapshot every event-sourced aggregate in the domain:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class="w"> </span>--domain<span class="o">=</span>fidelis
+<span class="w">  </span>Account:<span class="w"> </span><span class="m">1</span><span class="w"> </span>snapshot<span class="o">(</span>s<span class="o">)</span>
+Created<span class="w"> </span><span class="m">1</span><span class="w"> </span>snapshot<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>across<span class="w"> </span><span class="m">1</span><span class="w"> </span>aggregate<span class="o">(</span>s<span class="o">)</span>.
 </code></pre></div>
 <h2 id="what-happens-during-load">What Happens During Load</h2>
 <p>When <code>repo.get(account_id)</code> is called:</p>
@@ -2725,7 +2738,7 @@ Created<span class="w"> </span><span class="m">59</span><span class="w"> </span>
 <li>If found, deserialize the snapshot into an aggregate instance</li>
 <li>Read events <strong>after</strong> the snapshot's version from the event stream</li>
 <li>Replay only those new events through <code>@apply</code> handlers</li>
-<li>If the number of new events exceeds <code>snapshot_threshold</code>, create a
+<li>If the number of new events reaches <code>snapshot_threshold</code>, create a
    fresh snapshot</li>
 </ol>
 <p>If no snapshot exists, Protean replays all events from the beginning, as it
@@ -2785,7 +2798,7 @@ past. We will use temporal queries to reconstruct the account at any historical
 point.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch12.py, 257 lines</summary>
+<summary>fidelis.py after chapter 12</summary>
 <div class="highlight"><pre><span></span><code><span class="sd">"""Chapter 12: Snapshots</span>
 
 <span class="sd">Demonstrates how snapshots optimize event-sourced aggregate loading.</span>
@@ -2953,24 +2966,25 @@ point.</p>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
 
 
-<span class="c1"># Snapshot threshold is configured in domain.toml or pyproject.toml:</span>
+<span class="c1"># The snapshot threshold is a top-level key in domain.toml, above the</span>
+<span class="c1"># first table. The default is 10:</span>
 <span class="c1">#</span>
-<span class="c1">#   [tool.protean]</span>
 <span class="c1">#   snapshot_threshold = 10</span>
 <span class="c1">#</span>
-<span class="c1"># This means a snapshot is automatically considered after every 10 events.</span>
-<span class="c1"># You can also trigger snapshots programmatically or via the CLI:</span>
+<span class="c1"># A load writes a snapshot when the aggregate has 10 or more events since the</span>
+<span class="c1"># last one. You can also create snapshots from the CLI or from code:</span>
 <span class="c1">#</span>
 <span class="c1">#   CLI:</span>
-<span class="c1">#     protean snapshot --domain path.to.domain --aggregate Account</span>
+<span class="c1">#     protean snapshot create --aggregate=Account --domain=fidelis</span>
 <span class="c1">#</span>
 <span class="c1">#   Programmatic:</span>
 <span class="c1">#     domain.create_snapshot(Account, account_id)     # Single aggregate</span>
 <span class="c1">#     domain.create_snapshots(Account)                 # All instances</span>
 <span class="c1">#     domain.create_all_snapshots()                    # All aggregates</span>
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 <span class="c1"># Set a low snapshot threshold for demonstration</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"snapshot_threshold"</span><span class="p">]</span> <span class="o">=</span> <span class="mi">5</span>

@@ -4,28 +4,57 @@ After the DLQ incident, the team realizes they need **proactive monitoring**. Th
 
 ## Checking Subscription Status
 
+Save the Full Source below as `fidelis.py` and run it. It opens an account and makes two deposits:
+
+```
+$ python fidelis.py
+Account opened: b5f28d9d-ec59-4c2c-8edb-ac0b27c953a0
+Deposit of $500.00 made
+Deposit of $12000.00 made
+```
+
 The `protean subscriptions status` command gives a dashboard of all subscriptions:
 
 ```
 $ protean subscriptions status --domain=fidelis
-                    Subscriptions - Fidelis
- Handler                     Type    Stream                Lag  Pending  DLQ  Status
- AccountCommandHandler       stream  fidelis::account:cmd    0        0    -  ok
- AccountSummaryProjector     stream  fidelis::account        2        0    -  ok
- ComplianceAlertHandler      stream  fidelis::account        0        0    3  lagging
- NotificationHandler         stream  fidelis::account        0        0    -  ok
- AccountReportProjector      stream  fidelis::account-fact   0        0    -  ok
- FundsTransferPM             stream  fidelis::transfer       0        0    -  ok
+                                               Subscriptions: fidelis
+┏━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━━┓
+┃ Handler                 ┃ Type   ┃ Stream                   ┃ Lag ┃ Lag (s) ┃ Pending ┃ DLQ ┃ Consumers ┃ Status  ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━━┩
+│ ComplianceAlertHandler  │ stream │ fidelis::account         │   - │       - │       0 │   - │         - │ unknown │
+│ AccountCommandHandler   │ stream │ fidelis::account:command │   - │       - │       0 │   - │         - │ unknown │
+│ AccountSummaryProjector │ stream │ fidelis::account         │   - │       - │       0 │   - │         - │ unknown │
+│ OutboxProcessor         │ outbox │ default → default        │   0 │       - │       0 │   - │         - │ ok      │
+└─────────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴─────────┘
 
-6 subscription(s), 5 ok, 1 lagging, total lag: 2
+4 subscription(s), 1 ok, 3 unknown
+```
+
+On a fresh Redis, the stream subscriptions show `unknown` because the server has not started yet, so their consumer groups do not exist. Start the server with `protean server --domain=fidelis`, let it process the messages, and check again:
+
+```
+$ protean subscriptions status --domain=fidelis
+                                               Subscriptions: fidelis
+┏━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━┓
+┃ Handler                 ┃ Type   ┃ Stream                   ┃ Lag ┃ Lag (s) ┃ Pending ┃ DLQ ┃ Consumers ┃ Status ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━┩
+│ ComplianceAlertHandler  │ stream │ fidelis::account         │   0 │       - │       0 │   - │         1 │ ok     │
+│ AccountCommandHandler   │ stream │ fidelis::account:command │   0 │       - │       0 │   - │         1 │ ok     │
+│ AccountSummaryProjector │ stream │ fidelis::account         │   0 │       - │       0 │   - │         1 │ ok     │
+│ OutboxProcessor         │ outbox │ default → default        │   0 │       - │       0 │   - │         - │ ok     │
+└─────────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴────────┘
+
+4 subscription(s), 4 ok
 ```
 
 Key metrics:
 
-- **Lag**: How many messages the handler has not yet processed. High lag means the handler is falling behind.
-- **Pending**: Messages currently being processed (claimed but not acknowledged).
+- **Lag**: How many messages the handler has not yet read. High lag means the handler is falling behind.
+- **Lag (s)**: Seconds behind the stream head. Only event-store subscriptions report it, so stream subscriptions show `-`.
+- **Pending**: Messages delivered to a consumer and not yet acknowledged.
 - **DLQ**: Number of messages in the dead-letter queue.
-- **Status**: `ok`, `lagging`, or `unknown`.
+- **Consumers**: Number of consumers in the handler's consumer group.
+- **Status**: `ok` when lag and pending are both 0, `lagging` when either is above 0, and `unknown` when the lag cannot be read.
 
 For machine-readable output:
 
@@ -40,7 +69,10 @@ For real-time monitoring, launch the **Observatory**, Protean's built-in observa
 ```
 $ pip install "protean[shell,redis,message-db,server]"
 $ protean observatory --domain=fidelis --port=9000
-Observatory running at http://0.0.0.0:9000
+INFO:     Started server process [57175]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:9000 (Press CTRL+C to quit)
 ```
 
 The Observatory provides:
@@ -65,21 +97,16 @@ The Observatory provides:
 
 ## Prometheus Metrics
 
-The Observatory exposes Prometheus-compatible metrics at `/metrics`:
+The Observatory exposes Prometheus-compatible metrics at `/metrics`. These are the lines for the `ComplianceAlertHandler` after the server has processed the deposits:
 
 ```
-# HELP protean_subscription_consumer_lag Messages behind stream head
-# TYPE protean_subscription_consumer_lag gauge
-protean_subscription_consumer_lag{domain="fidelis",handler="AccountSummaryProjector",stream="fidelis::account",type="stream"} 2
-
-# HELP protean_subscription_dlq_depth Dead letter queue depth
-# TYPE protean_subscription_dlq_depth gauge
-protean_subscription_dlq_depth{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 3
-
-# HELP protean_subscription_status Subscription health (1=ok, 0=not ok)
-# TYPE protean_subscription_status gauge
-protean_subscription_status{domain="fidelis",handler="AccountCommandHandler",stream="fidelis::account:command",type="stream"} 1
+protean_subscription_consumer_lag{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 0
+protean_subscription_pending_messages{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 0
+protean_subscription_dlq_depth{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 0
+protean_subscription_status{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 1
 ```
+
+`protean_subscription_status` is 1 when the subscription is `ok` and 0 otherwise.
 
 These metrics can be scraped by Grafana, Datadog, or any Prometheus- compatible monitoring tool. Set alerts on:
 
@@ -88,18 +115,7 @@ These metrics can be scraped by Grafana, Datadog, or any Prometheus- compatible 
 
 ## Trace Events
 
-The engine emits structured trace events for every message processed:
-
-- `handler.started`: Handler began processing a message
-- `handler.completed`: Handler finished successfully
-- `handler.failed`: Handler threw an exception
-- `message.acked`: Message acknowledged (removed from pending)
-- `message.nacked`: Message negatively acknowledged (will retry)
-- `message.dlq`: Message moved to dead-letter queue
-- `outbox.published`: Outbox processor published a message to broker
-- `outbox.failed`: Outbox processor failed to publish
-
-These events flow to the Observatory via Redis Pub/Sub in real-time. When no client is subscribed, the emitter skips publishing and adds zero overhead.
+The engine emits a structured trace event at each stage of message processing: when a handler starts, completes or fails, when a message is acknowledged, returned for retry or moved to the DLQ, and when the outbox publishes a message or fails to publish it. The [Observability reference](https://docs.proteanhq.com/dev/reference/server/observability/#event-types) lists every event type. The Observatory's live view and trace history read these events.
 
 ## What We Built
 
@@ -112,20 +128,16 @@ With monitoring in place, we can detect problems early. In the next chapter, a b
 
 ## Full Source
 
-ch18.py, 215 lines
+fidelis.py after chapter 18
 
 ```
 """Chapter 18: Monitoring Health
 
-Demonstrates the domain setup for health monitoring with the Observatory
-dashboard and Prometheus metrics.  Protean provides CLI commands to inspect
-subscription lag, handler throughput, and system health:
+The domain the monitoring commands inspect. Run the script, then:
 
-    protean observatory --domain fidelis.domain
-    protean server --domain fidelis.domain --prometheus-port 9090
-
-This chapter is primarily about operational tooling and CLI workflows; the
-Python source only needs to set up the domain so the tools can operate on it.
+    protean subscriptions status --domain=fidelis
+    protean server --domain=fidelis
+    protean observatory --domain=fidelis
 """
 
 from protean import (
@@ -331,6 +343,31 @@ class AccountSummaryProjector(
         summary.transaction_count += 1
         summary.last_transaction_at = event._metadata.headers.time
         repo.add(summary)
+
+
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
+
+
+if __name__ == "__main__":
+    with domain.domain_context():
+        # Handle the commands now. The server handles the events.
+        account_id = domain.process(
+            OpenAccount(
+                account_number="ACC-7742",
+                holder_name="Alice Johnson",
+                opening_deposit=1000.00,
+            ),
+            asynchronous=False,
+        )
+        print(f"Account opened: {account_id}")
+
+        for amount in (500.00, 12000.00):
+            domain.process(
+                MakeDeposit(account_id=account_id, amount=amount),
+                asynchronous=False,
+            )
+            print(f"Deposit of ${amount:.2f} made")
 ```
 
 ## Next

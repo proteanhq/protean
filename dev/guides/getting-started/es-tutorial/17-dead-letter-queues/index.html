@@ -1677,6 +1677,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reproducing-the-failure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reproducing the Failure
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#discovering-the-problem" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2512,6 +2523,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reproducing-the-failure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reproducing the Failure
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#discovering-the-problem" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2709,80 +2731,163 @@
 
 
 <h1 id="chapter-17-handling-failures-with-dead-letter-queues">Chapter 17: Handling Failures with Dead Letter Queues</h1>
-<p>A production bug in the <code>ComplianceAlertHandler</code> causes it to crash with a
-<code>TypeError</code> on deposits where <code>source_type</code> is <code>None</code>, a pre-upcasting edge
-case. The handler exhausts its retry attempts and messages pile up in the
-<strong>dead-letter queue</strong>.</p>
+<p>A production bug in the <code>ComplianceAlertHandler</code> makes it crash with an
+<code>AttributeError</code> on deposits that carry no <code>reference</code>. The handler checks
+<code>event.reference.startswith("WIRE-")</code>, and <code>reference</code> is <code>None</code> on those
+deposits. The handler exhausts its retry attempts and the messages pile up in
+the <strong>dead-letter queue</strong> (DLQ).</p>
 <p>When a handler keeps failing, Protean moves the message to a dead letter queue.
 Now we walk through the workflow around that: finding those messages, working
 out what went wrong, and getting them processed.</p>
 <h2 id="how-dlq-works">How DLQ Works</h2>
-<p>When a <code>StreamSubscription</code> handler throws an exception:</p>
+<p>When a <code>StreamSubscription</code> handler raises an exception:</p>
 <ol>
-<li>The message is retried up to <code>max_retries</code> times (default: 3)</li>
-<li>Each retry uses exponential backoff (<code>retry_delay_seconds * 2^N</code>)</li>
-<li>After exhausting retries, the message moves to the <strong>DLQ stream</strong></li>
-<li>The subscription continues processing the next message</li>
+<li>The subscription tries the message up to <code>max_retries</code> times in total,
+   counting the first attempt (default: 3)</li>
+<li>It waits <code>retry_delay_seconds</code> between attempts (default: 1 second)</li>
+<li>After the last failed attempt, the message moves to the <strong>DLQ stream</strong></li>
+<li>The subscription goes on to the next message</li>
 </ol>
-<p>The DLQ preserves the original payload, the failure reason, the retry
-count, and the timestamp. Nothing is lost.</p>
-<h2 id="discovering-the-problem">Discovering the Problem</h2>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> </span>--domain<span class="o">=</span>fidelis
-<span class="w"> </span>DLQ<span class="w"> </span>ID<span class="w">              </span>Subscription<span class="w">       </span>Failure<span class="w"> </span>Reason<span class="w">           </span>Failed<span class="w"> </span>At<span class="w">            </span>Retries
-<span class="w"> </span><span class="m">1719234567890</span>-0<span class="w">     </span>fidelis::account<span class="w">   </span>TypeError:<span class="w"> </span><span class="s1">'NoneT...    2025-06-16 14:22:00  3</span>
-<span class="s1"> 1719234568123-0     fidelis::account   TypeError: '</span>NoneT...<span class="w">    </span><span class="m">2025</span>-06-16<span class="w"> </span><span class="m">14</span>:22:01<span class="w">  </span><span class="m">3</span>
-<span class="w"> </span><span class="m">1719234569456</span>-0<span class="w">     </span>fidelis::account<span class="w">   </span>TypeError:<span class="w"> </span><span class="err">'</span>NoneT...<span class="w">    </span><span class="m">2025</span>-06-16<span class="w"> </span><span class="m">14</span>:23:15<span class="w">  </span><span class="m">3</span>
-
-<span class="m">3</span><span class="w"> </span>DLQ<span class="w"> </span>message<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>found.
+<p>A handler that sets <code>sequential_by</code> is the exception to step 4. There a
+failing message halts its partition, and an operator skips it or moves it to
+the DLQ by hand. See the "Halt on poison" guarantee in
+<a href="../../../../reference/server/sequential-by/#how-the-consumer-enforces-ordering">How the consumer enforces ordering</a>.</p>
+<p>The DLQ keeps the original payload, the consumer group, the retry count, and
+the time of the failure.</p>
+<h2 id="reproducing-the-failure">Reproducing the Failure</h2>
+<p>The <code>ComplianceAlertHandler</code> in this chapter's code carries the bug:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">ComplianceAlertHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">DepositMade</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_large_deposit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">DepositMade</span><span class="p">):</span>
+        <span class="c1"># The bug: ``reference`` is None on a deposit made without one.</span>
+        <span class="k">if</span> <span class="n">event</span><span class="o">.</span><span class="n">reference</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"WIRE-"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">event</span><span class="o">.</span><span class="n">amount</span> <span class="o">&gt;=</span> <span class="mi">10000</span><span class="p">:</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  [COMPLIANCE] Large wire: $</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">amount</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div>
+<p>Save the Full Source below as <code>fidelis.py</code>. It opens an account and makes two
+deposits without a reference:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>fidelis.py
+Account<span class="w"> </span>opened:<span class="w"> </span>2a7ed6ae-4b22-4d72-a466-8727b116c1af
+Deposit<span class="w"> </span>of<span class="w"> </span><span class="nv">$12000</span>.00<span class="w"> </span>made
+Deposit<span class="w"> </span>of<span class="w"> </span><span class="nv">$15000</span>.00<span class="w"> </span>made
+</code></pre></div>
+<p>Start the server. It hands both <code>DepositMade</code> events to the
+<code>ComplianceAlertHandler</code>, which fails on each:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="o">=</span>fidelis
+</code></pre></div>
+<p>The server's log holds the handler's exception for each attempt:</p>
+<div class="highlight"><pre><span></span><code>  File "fidelis.py", line 168, in on_large_deposit
+    if event.reference.startswith("WIRE-") and event.amount &gt;= 10000:
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'startswith'
+</code></pre></div>
+<p>After the third attempt it logs that it moved the message to the DLQ:</p>
+<div class="highlight"><pre><span></span><code>[warning  ] Message 1797911146711-0 exhausted retries (3 attempts), moving to DLQ
+</code></pre></div>
+<h2 id="discovering-the-problem">Discovering the Problem</h2>
+<p>In another terminal:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> </span>--domain<span class="o">=</span>fidelis
+┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
+┃<span class="w"> </span>DLQ<span class="w"> </span>ID<span class="w">          </span>┃<span class="w"> </span>Subscription<span class="w">     </span>┃<span class="w"> </span>Consumer<span class="w"> </span>Group<span class="w">                 </span>┃<span class="w"> </span>Failure<span class="w"> </span>Reason<span class="w"> </span>┃<span class="w"> </span>Failed<span class="w"> </span>At<span class="w">           </span>┃<span class="w"> </span>Retries<span class="w"> </span>┃
+┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
+│<span class="w"> </span><span class="m">1797911146744</span>-0<span class="w"> </span>│<span class="w"> </span>fidelis::account<span class="w"> </span>│<span class="w"> </span>fidelis.ComplianceAlertHandler<span class="w"> </span>│<span class="w"> </span>unknown<span class="w">        </span>│<span class="w"> </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:45:46<span class="w"> </span>│<span class="w">       </span><span class="m">3</span><span class="w"> </span>│
+│<span class="w"> </span><span class="m">1797911146741</span>-0<span class="w"> </span>│<span class="w"> </span>fidelis::account<span class="w"> </span>│<span class="w"> </span>fidelis.ComplianceAlertHandler<span class="w"> </span>│<span class="w"> </span>unknown<span class="w">        </span>│<span class="w"> </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:45:46<span class="w"> </span>│<span class="w">       </span><span class="m">3</span><span class="w"> </span>│
+└─────────────────┴──────────────────┴────────────────────────────────┴────────────────┴─────────────────────┴─────────┘
+
+<span class="m">2</span><span class="w"> </span>DLQ<span class="w"> </span>message<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>found.
+</code></pre></div>
+<p>The Failure Reason column reads <code>unknown</code> because a stream subscription does
+not record the exception in the DLQ entry. The exception text is in the
+server's log, as shown above.</p>
 <p>You can filter by subscription:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> </span>--subscription<span class="o">=</span>fidelis::account<span class="w"> </span>--domain<span class="o">=</span>fidelis
 </code></pre></div>
 <h2 id="inspecting-a-failed-message">Inspecting a Failed Message</h2>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>inspect<span class="w"> </span><span class="m">1719234567890</span>-0<span class="w"> </span>--domain<span class="o">=</span>fidelis
-DLQ<span class="w"> </span>ID:<span class="w">          </span><span class="m">1719234567890</span>-0
+<p>Use a DLQ ID from your own list:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>inspect<span class="w"> </span><span class="m">1797911146741</span>-0<span class="w"> </span>--domain<span class="o">=</span>fidelis
+DLQ<span class="w"> </span>ID:<span class="w">          </span><span class="m">1797911146741</span>-0
+Original<span class="w"> </span>ID:<span class="w">     </span><span class="m">1797911146711</span>-0
 Stream:<span class="w">          </span>fidelis::account
-Failure<span class="w"> </span>Reason:<span class="w">  </span>TypeError:<span class="w"> </span><span class="s1">'NoneType'</span><span class="w"> </span>object<span class="w"> </span>has<span class="w"> </span>no<span class="w"> </span>attribute<span class="w"> </span><span class="s1">'startswith'</span>
-Failed<span class="w"> </span>At:<span class="w">       </span><span class="m">2025</span>-06-16<span class="w"> </span><span class="m">14</span>:22:00
+Consumer<span class="w"> </span>Group:<span class="w">  </span>fidelis.ComplianceAlertHandler
+DLQ<span class="w"> </span>Stream:<span class="w">      </span>fidelis::account:dlq
+Failure<span class="w"> </span>Reason:<span class="w">  </span>unknown
+Failed<span class="w"> </span>At:<span class="w">       </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:45:46
 Retry<span class="w"> </span>Count:<span class="w">     </span><span class="m">3</span>
 
 Payload:
 <span class="o">{</span>
-<span class="w">  </span><span class="s2">"type"</span>:<span class="w"> </span><span class="s2">"Fidelis.DepositMade.v1"</span>,
 <span class="w">  </span><span class="s2">"data"</span>:<span class="w"> </span><span class="o">{</span>
-<span class="w">    </span><span class="s2">"account_id"</span>:<span class="w"> </span><span class="s2">"acc-7742"</span>,
 <span class="w">    </span><span class="s2">"amount"</span>:<span class="w"> </span><span class="m">12000</span>.0,
-<span class="w">    </span><span class="s2">"reference"</span>:<span class="w"> </span><span class="s2">"DEP-8834"</span>
+<span class="w">    </span><span class="s2">"reference"</span>:<span class="w"> </span>null,
+<span class="w">    </span><span class="s2">"account_id"</span>:<span class="w"> </span><span class="s2">"2a7ed6ae-4b22-4d72-a466-8727b116c1af"</span>
+<span class="w">  </span><span class="o">}</span>,
+<span class="w">  </span><span class="s2">"metadata"</span>:<span class="w"> </span><span class="o">{</span>
+<span class="w">    </span><span class="s2">"headers"</span>:<span class="w"> </span><span class="o">{</span>
+<span class="w">      </span><span class="s2">"id"</span>:<span class="w"> </span><span class="s2">"fidelis::account-2a7ed6ae-4b22-4d72-a466-8727b116c1af-1"</span>,
+<span class="w">      </span><span class="s2">"time"</span>:<span class="w"> </span><span class="s2">"2026-12-22T03:45:45.854155+00:00"</span>,
+<span class="w">      </span><span class="s2">"type"</span>:<span class="w"> </span><span class="s2">"Fidelis.DepositMade.v1"</span>,
+<span class="w">      </span><span class="s2">"stream"</span>:<span class="w"> </span><span class="s2">"fidelis::account-2a7ed6ae-4b22-4d72-a466-8727b116c1af"</span>,
+<span class="w">      </span><span class="s2">"traceparent"</span>:<span class="w"> </span>null,
+<span class="w">      </span><span class="s2">"idempotency_key"</span>:<span class="w"> </span>null,
+<span class="w">      </span><span class="s2">"deadline"</span>:<span class="w"> </span>null
+<span class="w">    </span><span class="o">}</span>,
+<span class="w">    </span><span class="s2">"envelope"</span>:<span class="w"> </span><span class="o">{</span>
+<span class="w">      </span><span class="s2">"specversion"</span>:<span class="w"> </span><span class="s2">"1.0"</span>,
+<span class="w">      </span><span class="s2">"checksum"</span>:<span class="w"> </span><span class="s2">"13b8b39a100eabcf82fec312afa249ab3eeb857e0a0f9cb4d8c6b85c7322ffbf"</span>
+<span class="w">    </span><span class="o">}</span>,
+<span class="w">    </span><span class="s2">"domain"</span>:<span class="w"> </span><span class="o">{</span>
+<span class="w">      </span><span class="s2">"fqn"</span>:<span class="w"> </span><span class="s2">"__main__.DepositMade"</span>,
+<span class="w">      </span><span class="s2">"kind"</span>:<span class="w"> </span><span class="s2">"EVENT"</span>,
+<span class="w">      </span><span class="s2">"origin_stream"</span>:<span class="w"> </span>null,
+<span class="w">      </span><span class="s2">"stream_category"</span>:<span class="w"> </span><span class="s2">"fidelis::account"</span>,
+<span class="w">      </span><span class="s2">"version"</span>:<span class="w"> </span><span class="m">1</span>,
+<span class="w">      </span><span class="s2">"sequence_id"</span>:<span class="w"> </span><span class="s2">"1"</span>,
+<span class="w">      </span><span class="s2">"asynchronous"</span>:<span class="w"> </span>true,
+<span class="w">      </span><span class="s2">"expected_version"</span>:<span class="w"> </span><span class="m">0</span>,
+<span class="w">      </span><span class="s2">"priority"</span>:<span class="w"> </span><span class="m">0</span>,
+<span class="w">      </span><span class="s2">"correlation_id"</span>:<span class="w"> </span><span class="s2">"8e6109abecfc48c0b4bfb0078ebd7f05"</span>,
+<span class="w">      </span><span class="s2">"causation_id"</span>:<span class="w"> </span><span class="s2">"e30c66ab-8bd4-4074-8b17-db5b96c901ba"</span>
+<span class="w">    </span><span class="o">}</span>,
+<span class="w">    </span><span class="s2">"event_store"</span>:<span class="w"> </span><span class="o">{</span>
+<span class="w">      </span><span class="s2">"global_position"</span>:<span class="w"> </span><span class="m">4</span>,
+<span class="w">      </span><span class="s2">"position"</span>:<span class="w"> </span><span class="m">1</span>
+<span class="w">    </span><span class="o">}</span>,
+<span class="w">    </span><span class="s2">"extensions"</span>:<span class="w"> </span><span class="o">{}</span>
 <span class="w">  </span><span class="o">}</span>
 <span class="o">}</span>
 </code></pre></div>
-<p>The inspection shows everything needed to diagnose the issue:</p>
+<p>The inspection and the server's log together diagnose the issue:</p>
 <ul>
-<li>The <strong>failure reason</strong> (<code>TypeError</code>) tells you what went wrong.</li>
-<li>The <strong>payload</strong> shows the exact message that caused the failure.</li>
-<li>The <strong>type</strong> (<code>Fidelis.DepositMade.v1</code>) reveals it was a v1 event. The
-  <code>source_type</code> field is missing because the upcaster has not run yet at the
-  handler level.</li>
+<li>The server's log names the exception (<code>AttributeError</code>) and the line that
+  raised it.</li>
+<li>The <strong>Consumer Group</strong> (<code>fidelis.ComplianceAlertHandler</code>) names the handler
+  that failed.</li>
+<li>The <strong>payload</strong> shows the exact message: <code>"reference": null</code>.</li>
 </ul>
 <h2 id="fixing-and-replaying">Fixing and Replaying</h2>
-<p>After fixing the handler code (adding a <code>None</code> check for
-<code>source_type</code>) and redeploying:</p>
+<p>Fix the handler so it accepts a deposit without a reference:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">if</span> <span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">reference</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"WIRE-"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">event</span><span class="o">.</span><span class="n">amount</span> <span class="o">&gt;=</span> <span class="mi">10000</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  [COMPLIANCE] Large wire: $</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">amount</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+<p>Restart the server so it loads the fixed code. Then replay the messages:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Replay a single message</span>
-$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>replay<span class="w"> </span><span class="m">1719234567890</span>-0<span class="w"> </span>--domain<span class="o">=</span>fidelis
-Replayed<span class="w"> </span>message<span class="w"> </span><span class="m">1719234567890</span>-0<span class="w"> </span>to<span class="w"> </span>stream<span class="w"> </span><span class="s1">'fidelis::account'</span>.
+$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>replay<span class="w"> </span><span class="m">1797911146741</span>-0<span class="w"> </span>--domain<span class="o">=</span>fidelis
+Replayed<span class="w"> </span>message<span class="w"> </span><span class="s1">'1797911146741-0'</span><span class="w"> </span>to<span class="w"> </span>stream<span class="w"> </span><span class="s1">'fidelis::account'</span>.
 
 <span class="c1"># Replay all failed messages for a subscription</span>
 $<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>replay-all<span class="w"> </span>--subscription<span class="o">=</span>fidelis::account<span class="w"> </span>--domain<span class="o">=</span>fidelis
 Replay<span class="w"> </span>all<span class="w"> </span>DLQ<span class="w"> </span>messages<span class="w"> </span><span class="k">for</span><span class="w"> </span>subscription<span class="w"> </span><span class="s1">'fidelis::account'</span>?<span class="w"> </span><span class="o">[</span>y/N<span class="o">]</span>:<span class="w"> </span>y
-Replayed<span class="w"> </span><span class="m">3</span><span class="w"> </span>message<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>to<span class="w"> </span>stream<span class="w"> </span><span class="s1">'fidelis::account'</span>.
+Replayed<span class="w"> </span><span class="m">1</span><span class="w"> </span>message<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>to<span class="w"> </span>stream<span class="w"> </span><span class="s1">'fidelis::account'</span>.
 </code></pre></div>
 <p>Replaying puts the message back on the original stream. The handler
 (now fixed) processes it normally.</p>
 <h2 id="purging-unrecoverable-messages">Purging Unrecoverable Messages</h2>
-<p>If messages cannot be fixed (e.g., they reference deleted data):</p>
+<p>If messages cannot be fixed (e.g., they reference deleted data), purge them
+instead of replaying them:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>dlq<span class="w"> </span>purge<span class="w"> </span>--subscription<span class="o">=</span>fidelis::account<span class="w"> </span>--domain<span class="o">=</span>fidelis
-Purge<span class="w"> </span>all<span class="w"> </span>DLQ<span class="w"> </span>messages<span class="w"> </span><span class="k">for</span><span class="w"> </span>subscription<span class="w"> </span><span class="s1">'fidelis::account'</span>?<span class="w"> </span><span class="o">[</span>y/N<span class="o">]</span>:<span class="w"> </span>y
-Purged<span class="w"> </span><span class="m">3</span><span class="w"> </span>message<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>from<span class="w"> </span>DLQ.
+Purge<span class="w"> </span>all<span class="w"> </span>DLQ<span class="w"> </span>messages<span class="w"> </span><span class="k">for</span><span class="w"> </span>subscription<span class="w"> </span><span class="s1">'fidelis::account'</span>?<span class="w"> </span>This<span class="w"> </span>cannot<span class="w"> </span>be<span class="w"> </span>undone.<span class="w"> </span><span class="o">[</span>y/N<span class="o">]</span>:<span class="w"> </span>y
+Purged<span class="w"> </span><span class="m">2</span><span class="w"> </span>message<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>from<span class="w"> </span>DLQ.
 </code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
@@ -2805,8 +2910,8 @@ No<span class="w"> </span>DLQ<span class="w"> </span>messages<span class="w"> </
 <h2 id="dlq-configuration">DLQ Configuration</h2>
 <p>The DLQ is configured in <code>domain.toml</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.stream_subscription]</span>
-<span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="w">          </span><span class="c1"># Retry before DLQ</span>
-<span class="n">retry_delay_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w">  </span><span class="c1"># Base delay (exponential backoff)</span>
+<span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="w">          </span><span class="c1"># Attempts in total, counting the first</span>
+<span class="n">retry_delay_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w">  </span><span class="c1"># Fixed delay between attempts</span>
 <span class="n">enable_dlq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">        </span><span class="c1"># Enable dead-letter queue</span>
 </code></pre></div>
 <p>Setting <code>enable_dlq = false</code> means failed messages are dropped after
@@ -2818,27 +2923,24 @@ exhausting retries. This is almost never what you want in production.</p>
 <li><strong><code>protean dlq inspect</code></strong>: Diagnose the root cause.</li>
 <li><strong><code>protean dlq replay</code></strong> and <strong><code>replay-all</code></strong> reprocess messages after you fix the cause.</li>
 <li><strong><code>protean dlq purge</code></strong>: Discard unrecoverable messages.</li>
-<li>DLQ configuration for retries and backoff.</li>
+<li>DLQ configuration for retries and the delay between them.</li>
 </ul>
 <p>Next, we set up proactive monitoring to catch problems before they
 fill the DLQ.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch17.py, 162 lines</summary>
+<summary>fidelis.py after chapter 17</summary>
 <div class="highlight"><pre><span></span><code><span class="sd">"""Chapter 17: Dead Letter Queues</span>
 
-<span class="sd">Demonstrates the domain setup for dead letter queue management.  When an event</span>
-<span class="sd">handler or projector fails repeatedly, the failing message is moved to a dead</span>
-<span class="sd">letter queue (DLQ).  Protean provides CLI commands to inspect, replay, and</span>
-<span class="sd">purge these messages:</span>
+<span class="sd">``ComplianceAlertHandler`` fails on a deposit that has no reference. When the</span>
+<span class="sd">server runs it, the stream subscription retries the deposit and then moves it</span>
+<span class="sd">to the dead letter queue (DLQ). The ``protean dlq`` commands list, inspect,</span>
+<span class="sd">replay and purge the messages in the DLQ:</span>
 
-<span class="sd">    protean dlq list --domain fidelis.domain</span>
-<span class="sd">    protean dlq inspect &lt;message-id&gt; --domain fidelis.domain</span>
-<span class="sd">    protean dlq replay &lt;message-id&gt; --domain fidelis.domain</span>
-<span class="sd">    protean dlq purge --domain fidelis.domain</span>
-
-<span class="sd">This chapter is primarily about CLI workflows; the Python source only needs to</span>
-<span class="sd">set up the domain so the CLI can operate on it.</span>
+<span class="sd">    protean dlq list --domain=fidelis</span>
+<span class="sd">    protean dlq inspect &lt;dlq-id&gt; --domain=fidelis</span>
+<span class="sd">    protean dlq replay &lt;dlq-id&gt; --domain=fidelis</span>
+<span class="sd">    protean dlq purge --subscription=fidelis::account --domain=fidelis</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -2847,6 +2949,7 @@ fill the DLQ.</p>
     <span class="n">CommandHandler</span><span class="p">,</span>
     <span class="n">Domain</span><span class="p">,</span>
     <span class="n">Event</span><span class="p">,</span>
+    <span class="n">EventHandler</span><span class="p">,</span>
     <span class="n">apply</span><span class="p">,</span>
     <span class="n">handle</span><span class="p">,</span>
     <span class="n">invariant</span><span class="p">,</span>
@@ -2984,6 +3087,41 @@ fill the DLQ.</p>
         <span class="n">account</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">account_id</span><span class="p">)</span>
         <span class="n">account</span><span class="o">.</span><span class="n">withdraw</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">amount</span><span class="p">,</span> <span class="n">reference</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">reference</span><span class="p">)</span>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">ComplianceAlertHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">DepositMade</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_large_deposit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">DepositMade</span><span class="p">):</span>
+        <span class="c1"># The bug: ``reference`` is None on a deposit made without one.</span>
+        <span class="k">if</span> <span class="n">event</span><span class="o">.</span><span class="n">reference</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"WIRE-"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">event</span><span class="o">.</span><span class="n">amount</span> <span class="o">&gt;=</span> <span class="mi">10000</span><span class="p">:</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  [COMPLIANCE] Large wire: $</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">amount</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
+        <span class="c1"># Handle the commands now, so the account exists before the deposit.</span>
+        <span class="c1"># The server handles the events.</span>
+        <span class="n">account_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+            <span class="n">OpenAccount</span><span class="p">(</span>
+                <span class="n">account_number</span><span class="o">=</span><span class="s2">"ACC-7742"</span><span class="p">,</span>
+                <span class="n">holder_name</span><span class="o">=</span><span class="s2">"Alice Johnson"</span><span class="p">,</span>
+                <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">1000.00</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">asynchronous</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Account opened: </span><span class="si">{</span><span class="n">account_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+        <span class="c1"># Neither deposit carries a reference</span>
+        <span class="k">for</span> <span class="n">amount</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">12000.00</span><span class="p">,</span> <span class="mf">15000.00</span><span class="p">):</span>
+            <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+                <span class="n">MakeDeposit</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="n">account_id</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">),</span>
+                <span class="n">asynchronous</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Deposit of $</span><span class="si">{</span><span class="n">amount</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> made"</span><span class="p">)</span>
 </code></pre></div>
 </details>
 <h2 id="next">Next</h2>

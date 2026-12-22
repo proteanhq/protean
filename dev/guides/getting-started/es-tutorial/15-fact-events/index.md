@@ -118,7 +118,7 @@ In the next chapter, an auditor asks to trace the complete chain of events trigg
 
 ## Full Source
 
-ch15.py, 275 lines
+fidelis.py after chapter 15
 
 ```
 """Chapter 15: Fact Events
@@ -328,9 +328,10 @@ class AccountReportHandler(
         repo.add(report)
 
 
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 if __name__ == "__main__":

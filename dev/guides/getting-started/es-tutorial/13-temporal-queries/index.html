@@ -2682,20 +2682,85 @@ is a safety mechanism. You should never raise new events on a historical view.</
   kept event written by the target time, as <code>at_version</code> does.</li>
 </ul>
 <h2 id="exploring-event-history-with-the-cli">Exploring Event History with the CLI</h2>
-<p>The <code>protean events history</code> command shows the complete timeline for
-an aggregate:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>events<span class="w"> </span><span class="nb">history</span><span class="w"> </span>--aggregate<span class="o">=</span>Account<span class="w"> </span>--id<span class="o">=</span>acc-7742<span class="w"> </span>--domain<span class="o">=</span>fidelis
-<span class="w">                        </span>Account<span class="w"> </span><span class="o">(</span>acc-7742<span class="o">)</span>
-<span class="w"> </span>Version<span class="w">  </span>Type<span class="w">                      </span>Time
-<span class="w"> </span><span class="m">0</span><span class="w">        </span>AccountOpened<span class="w">              </span><span class="m">2025</span>-01-10<span class="w"> </span><span class="m">09</span>:15:00
-<span class="w"> </span><span class="m">1</span><span class="w">        </span>DepositMade<span class="w">                </span><span class="m">2025</span>-01-10<span class="w"> </span><span class="m">10</span>:30:00
-<span class="w"> </span><span class="m">2</span><span class="w">        </span>DepositMade<span class="w">                </span><span class="m">2025</span>-02-01<span class="w"> </span><span class="m">14</span>:00:00
-<span class="w"> </span><span class="m">3</span><span class="w">        </span>WithdrawalMade<span class="w">             </span><span class="m">2025</span>-03-01<span class="w"> </span><span class="m">09</span>:00:00
-<span class="w"> </span><span class="m">4</span><span class="w">        </span>DepositMade<span class="w">                </span><span class="m">2025</span>-03-15<span class="w"> </span><span class="m">11</span>:30:00
-<span class="w"> </span>...
+<p>Save the Full Source below as <code>fidelis.py</code> and run it. It opens an account,
+makes four transactions and queries the account's past:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>fidelis.py
+Account<span class="w"> </span>opened:<span class="w"> </span>8f89ac8a-6282-4e51-b95c-b78cfb27234f
+
+Current<span class="w"> </span>balance:<span class="w"> </span><span class="nv">$1500</span>.00<span class="w"> </span><span class="o">(</span>version<span class="w"> </span><span class="m">4</span><span class="o">)</span>
+Balance<span class="w"> </span>at<span class="w"> </span>version<span class="w"> </span><span class="m">2</span>:<span class="w"> </span><span class="nv">$1700</span>.00
+Balance<span class="w"> </span>on<span class="w"> </span>December<span class="w"> </span><span class="m">22</span>:<span class="w"> </span><span class="nv">$1700</span>.00
+Cannot<span class="w"> </span>raise<span class="w"> </span>events<span class="w"> </span>on<span class="w"> </span>a<span class="w"> </span>temporally-loaded<span class="w"> </span>aggregate.<span class="w"> </span>Temporal<span class="w"> </span>aggregates<span class="w"> </span>are<span class="w"> </span>read-only.
+
+All<span class="w"> </span>checks<span class="w"> </span>passed!
 </code></pre></div>
-<p>Add <code>--data</code> to see full event payloads:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>events<span class="w"> </span><span class="nb">history</span><span class="w"> </span>--aggregate<span class="o">=</span>Account<span class="w"> </span>--id<span class="o">=</span>acc-7742<span class="w"> </span>--data<span class="w"> </span>--domain<span class="o">=</span>fidelis
+<p>The <code>protean events history</code> command shows the timeline of that account. Use
+the account ID your run printed:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>events<span class="w"> </span><span class="nb">history</span><span class="w"> </span>--aggregate<span class="o">=</span>Account<span class="w"> </span>--id<span class="o">=</span>8f89ac8a-6282-4e51-b95c-b78cfb27234f<span class="w"> </span>--domain<span class="o">=</span>fidelis
+<span class="w">                           </span>Account<span class="w"> </span><span class="o">(</span>8f89ac8a-6282-4e51-b95c-b78cfb27234f<span class="o">)</span>
+┏━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃<span class="w"> </span>Version<span class="w"> </span>┃<span class="w"> </span>Type<span class="w">                      </span>┃<span class="w"> </span>Time<span class="w">                </span>┃<span class="w"> </span>Data<span class="w"> </span>Keys<span class="w">                            </span>┃
+┡━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w"> </span>Fidelis.AccountOpened.v1<span class="w">  </span>│<span class="w"> </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:44:05<span class="w"> </span>│<span class="w"> </span>account_id,<span class="w"> </span>holder_name,<span class="w">             </span>│
+│<span class="w">         </span>│<span class="w">                           </span>│<span class="w">                     </span>│<span class="w"> </span>account_number,<span class="w"> </span>opening_deposit<span class="w">      </span>│
+│<span class="w">       </span><span class="m">1</span><span class="w"> </span>│<span class="w"> </span>Fidelis.DepositMade.v1<span class="w">    </span>│<span class="w"> </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:44:05<span class="w"> </span>│<span class="w"> </span>amount,<span class="w"> </span>reference,<span class="w"> </span>account_id<span class="w">        </span>│
+│<span class="w">       </span><span class="m">2</span><span class="w"> </span>│<span class="w"> </span>Fidelis.DepositMade.v1<span class="w">    </span>│<span class="w"> </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:44:05<span class="w"> </span>│<span class="w"> </span>amount,<span class="w"> </span>reference,<span class="w"> </span>account_id<span class="w">        </span>│
+│<span class="w">       </span><span class="m">3</span><span class="w"> </span>│<span class="w"> </span>Fidelis.WithdrawalMade.v1<span class="w"> </span>│<span class="w"> </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:44:05<span class="w"> </span>│<span class="w"> </span>amount,<span class="w"> </span>reference,<span class="w"> </span>account_id<span class="w">        </span>│
+│<span class="w">       </span><span class="m">4</span><span class="w"> </span>│<span class="w"> </span>Fidelis.DepositMade.v1<span class="w">    </span>│<span class="w"> </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:44:05<span class="w"> </span>│<span class="w"> </span>amount,<span class="w"> </span>reference,<span class="w"> </span>account_id<span class="w">        </span>│
+└─────────┴───────────────────────────┴─────────────────────┴──────────────────────────────────────┘
+
+Account<span class="w"> </span><span class="o">(</span>8f89ac8a-6282-4e51-b95c-b78cfb27234f<span class="o">)</span>:<span class="w"> </span><span class="m">5</span><span class="w"> </span>event<span class="o">(</span>s<span class="o">)</span>,<span class="w"> </span>current<span class="w"> </span>version:<span class="w"> </span><span class="m">4</span>
+</code></pre></div>
+<p>Add <code>--data</code> to print each event's payload after the table:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>events<span class="w"> </span><span class="nb">history</span><span class="w"> </span>--aggregate<span class="o">=</span>Account<span class="w"> </span>--id<span class="o">=</span>8f89ac8a-6282-4e51-b95c-b78cfb27234f<span class="w"> </span>--data<span class="w"> </span>--domain<span class="o">=</span>fidelis
+<span class="w">       </span>Account<span class="w"> </span><span class="o">(</span>8f89ac8a-6282-4e51-b95c-b78cfb27234f<span class="o">)</span>
+┏━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┓
+┃<span class="w"> </span>Version<span class="w"> </span>┃<span class="w"> </span>Type<span class="w">                      </span>┃<span class="w"> </span>Time<span class="w">                </span>┃
+┡━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━┩
+│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w"> </span>Fidelis.AccountOpened.v1<span class="w">  </span>│<span class="w"> </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:44:05<span class="w"> </span>│
+│<span class="w">       </span><span class="m">1</span><span class="w"> </span>│<span class="w"> </span>Fidelis.DepositMade.v1<span class="w">    </span>│<span class="w"> </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:44:05<span class="w"> </span>│
+│<span class="w">       </span><span class="m">2</span><span class="w"> </span>│<span class="w"> </span>Fidelis.DepositMade.v1<span class="w">    </span>│<span class="w"> </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:44:05<span class="w"> </span>│
+│<span class="w">       </span><span class="m">3</span><span class="w"> </span>│<span class="w"> </span>Fidelis.WithdrawalMade.v1<span class="w"> </span>│<span class="w"> </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:44:05<span class="w"> </span>│
+│<span class="w">       </span><span class="m">4</span><span class="w"> </span>│<span class="w"> </span>Fidelis.DepositMade.v1<span class="w">    </span>│<span class="w"> </span><span class="m">2026</span>-12-22<span class="w"> </span><span class="m">03</span>:44:05<span class="w"> </span>│
+└─────────┴───────────────────────────┴─────────────────────┘
+
+Event<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="o">(</span>Fidelis.AccountOpened.v1<span class="o">)</span>:
+<span class="o">{</span>
+<span class="w">  </span><span class="s2">"account_id"</span>:<span class="w"> </span><span class="s2">"8f89ac8a-6282-4e51-b95c-b78cfb27234f"</span>,
+<span class="w">  </span><span class="s2">"holder_name"</span>:<span class="w"> </span><span class="s2">"Alice Johnson"</span>,
+<span class="w">  </span><span class="s2">"account_number"</span>:<span class="w"> </span><span class="s2">"ACC-001"</span>,
+<span class="w">  </span><span class="s2">"opening_deposit"</span>:<span class="w"> </span><span class="m">1000</span>.0
+<span class="o">}</span>
+
+Event<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="o">(</span>Fidelis.DepositMade.v1<span class="o">)</span>:
+<span class="o">{</span>
+<span class="w">  </span><span class="s2">"amount"</span>:<span class="w"> </span><span class="m">500</span>.0,
+<span class="w">  </span><span class="s2">"reference"</span>:<span class="w"> </span><span class="s2">"paycheck"</span>,
+<span class="w">  </span><span class="s2">"account_id"</span>:<span class="w"> </span><span class="s2">"8f89ac8a-6282-4e51-b95c-b78cfb27234f"</span>
+<span class="o">}</span>
+
+Event<span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="o">(</span>Fidelis.DepositMade.v1<span class="o">)</span>:
+<span class="o">{</span>
+<span class="w">  </span><span class="s2">"amount"</span>:<span class="w"> </span><span class="m">200</span>.0,
+<span class="w">  </span><span class="s2">"reference"</span>:<span class="w"> </span><span class="s2">"refund"</span>,
+<span class="w">  </span><span class="s2">"account_id"</span>:<span class="w"> </span><span class="s2">"8f89ac8a-6282-4e51-b95c-b78cfb27234f"</span>
+<span class="o">}</span>
+
+Event<span class="w"> </span><span class="m">3</span><span class="w"> </span><span class="o">(</span>Fidelis.WithdrawalMade.v1<span class="o">)</span>:
+<span class="o">{</span>
+<span class="w">  </span><span class="s2">"amount"</span>:<span class="w"> </span><span class="m">500</span>.0,
+<span class="w">  </span><span class="s2">"reference"</span>:<span class="w"> </span><span class="s2">"rent"</span>,
+<span class="w">  </span><span class="s2">"account_id"</span>:<span class="w"> </span><span class="s2">"8f89ac8a-6282-4e51-b95c-b78cfb27234f"</span>
+<span class="o">}</span>
+
+Event<span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="o">(</span>Fidelis.DepositMade.v1<span class="o">)</span>:
+<span class="o">{</span>
+<span class="w">  </span><span class="s2">"amount"</span>:<span class="w"> </span><span class="m">300</span>.0,
+<span class="w">  </span><span class="s2">"reference"</span>:<span class="w"> </span><span class="s2">"freelance"</span>,
+<span class="w">  </span><span class="s2">"account_id"</span>:<span class="w"> </span><span class="s2">"8f89ac8a-6282-4e51-b95c-b78cfb27234f"</span>
+<span class="o">}</span>
+
+Account<span class="w"> </span><span class="o">(</span>8f89ac8a-6282-4e51-b95c-b78cfb27234f<span class="o">)</span>:<span class="w"> </span><span class="m">5</span><span class="w"> </span>event<span class="o">(</span>s<span class="o">)</span>,<span class="w"> </span>current<span class="w"> </span>version:<span class="w"> </span><span class="m">4</span>
 </code></pre></div>
 <p>This history helps with debugging. You can see exactly what happened to an
 aggregate and when.</p>
@@ -2713,7 +2778,7 @@ complex auditing infrastructure. With Event Sourcing, it is a one-line
 query.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch13.py, 286 lines</summary>
+<summary>fidelis.py after chapter 13</summary>
 <div class="highlight"><pre><span></span><code><span class="sd">"""Chapter 13: Temporal Queries</span>
 
 <span class="sd">Demonstrates how to load an event-sourced aggregate at a specific point</span>
@@ -2892,9 +2957,10 @@ query.</p>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
 
 
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">account_at_version</span><span class="p">(</span><span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">version</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Account</span><span class="p">:</span>

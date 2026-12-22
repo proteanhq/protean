@@ -2659,28 +2659,56 @@
 They should know when a handler is falling behind or accumulating failures, not
 discover it from a customer complaint.</p>
 <h2 id="checking-subscription-status">Checking Subscription Status</h2>
+<p>Save the Full Source below as <code>fidelis.py</code> and run it. It opens an account and
+makes two deposits:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>fidelis.py
+Account<span class="w"> </span>opened:<span class="w"> </span>b5f28d9d-ec59-4c2c-8edb-ac0b27c953a0
+Deposit<span class="w"> </span>of<span class="w"> </span><span class="nv">$500</span>.00<span class="w"> </span>made
+Deposit<span class="w"> </span>of<span class="w"> </span><span class="nv">$12000</span>.00<span class="w"> </span>made
+</code></pre></div>
 <p>The <code>protean subscriptions status</code> command gives a dashboard of all
 subscriptions:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>subscriptions<span class="w"> </span>status<span class="w"> </span>--domain<span class="o">=</span>fidelis
-<span class="w">                    </span>Subscriptions<span class="w"> </span>-<span class="w"> </span>Fidelis
-<span class="w"> </span>Handler<span class="w">                     </span>Type<span class="w">    </span>Stream<span class="w">                </span>Lag<span class="w">  </span>Pending<span class="w">  </span>DLQ<span class="w">  </span>Status
-<span class="w"> </span>AccountCommandHandler<span class="w">       </span>stream<span class="w">  </span>fidelis::account:cmd<span class="w">    </span><span class="m">0</span><span class="w">        </span><span class="m">0</span><span class="w">    </span>-<span class="w">  </span>ok
-<span class="w"> </span>AccountSummaryProjector<span class="w">     </span>stream<span class="w">  </span>fidelis::account<span class="w">        </span><span class="m">2</span><span class="w">        </span><span class="m">0</span><span class="w">    </span>-<span class="w">  </span>ok
-<span class="w"> </span>ComplianceAlertHandler<span class="w">      </span>stream<span class="w">  </span>fidelis::account<span class="w">        </span><span class="m">0</span><span class="w">        </span><span class="m">0</span><span class="w">    </span><span class="m">3</span><span class="w">  </span>lagging
-<span class="w"> </span>NotificationHandler<span class="w">         </span>stream<span class="w">  </span>fidelis::account<span class="w">        </span><span class="m">0</span><span class="w">        </span><span class="m">0</span><span class="w">    </span>-<span class="w">  </span>ok
-<span class="w"> </span>AccountReportProjector<span class="w">      </span>stream<span class="w">  </span>fidelis::account-fact<span class="w">   </span><span class="m">0</span><span class="w">        </span><span class="m">0</span><span class="w">    </span>-<span class="w">  </span>ok
-<span class="w"> </span>FundsTransferPM<span class="w">             </span>stream<span class="w">  </span>fidelis::transfer<span class="w">       </span><span class="m">0</span><span class="w">        </span><span class="m">0</span><span class="w">    </span>-<span class="w">  </span>ok
+<span class="w">                                               </span>Subscriptions:<span class="w"> </span>fidelis
+┏━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━━┓
+┃<span class="w"> </span>Handler<span class="w">                 </span>┃<span class="w"> </span>Type<span class="w">   </span>┃<span class="w"> </span>Stream<span class="w">                   </span>┃<span class="w"> </span>Lag<span class="w"> </span>┃<span class="w"> </span>Lag<span class="w"> </span><span class="o">(</span>s<span class="o">)</span><span class="w"> </span>┃<span class="w"> </span>Pending<span class="w"> </span>┃<span class="w"> </span>DLQ<span class="w"> </span>┃<span class="w"> </span>Consumers<span class="w"> </span>┃<span class="w"> </span>Status<span class="w">  </span>┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━━┩
+│<span class="w"> </span>ComplianceAlertHandler<span class="w">  </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>fidelis::account<span class="w">         </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span>-<span class="w"> </span>│<span class="w"> </span>unknown<span class="w"> </span>│
+│<span class="w"> </span>AccountCommandHandler<span class="w">   </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>fidelis::account:command<span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span>-<span class="w"> </span>│<span class="w"> </span>unknown<span class="w"> </span>│
+│<span class="w"> </span>AccountSummaryProjector<span class="w"> </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>fidelis::account<span class="w">         </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span>-<span class="w"> </span>│<span class="w"> </span>unknown<span class="w"> </span>│
+│<span class="w"> </span>OutboxProcessor<span class="w">         </span>│<span class="w"> </span>outbox<span class="w"> </span>│<span class="w"> </span>default<span class="w"> </span>→<span class="w"> </span>default<span class="w">        </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span>-<span class="w"> </span>│<span class="w"> </span>ok<span class="w">      </span>│
+└─────────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴─────────┘
 
-<span class="m">6</span><span class="w"> </span>subscription<span class="o">(</span>s<span class="o">)</span>,<span class="w"> </span><span class="m">5</span><span class="w"> </span>ok,<span class="w"> </span><span class="m">1</span><span class="w"> </span>lagging,<span class="w"> </span>total<span class="w"> </span>lag:<span class="w"> </span><span class="m">2</span>
+<span class="m">4</span><span class="w"> </span>subscription<span class="o">(</span>s<span class="o">)</span>,<span class="w"> </span><span class="m">1</span><span class="w"> </span>ok,<span class="w"> </span><span class="m">3</span><span class="w"> </span>unknown
+</code></pre></div>
+<p>On a fresh Redis, the stream subscriptions show <code>unknown</code> because the server
+has not started yet, so their consumer groups do not exist. Start the server with
+<code>protean server --domain=fidelis</code>, let it process the messages, and check
+again:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>subscriptions<span class="w"> </span>status<span class="w"> </span>--domain<span class="o">=</span>fidelis
+<span class="w">                                               </span>Subscriptions:<span class="w"> </span>fidelis
+┏━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━┓
+┃<span class="w"> </span>Handler<span class="w">                 </span>┃<span class="w"> </span>Type<span class="w">   </span>┃<span class="w"> </span>Stream<span class="w">                   </span>┃<span class="w"> </span>Lag<span class="w"> </span>┃<span class="w"> </span>Lag<span class="w"> </span><span class="o">(</span>s<span class="o">)</span><span class="w"> </span>┃<span class="w"> </span>Pending<span class="w"> </span>┃<span class="w"> </span>DLQ<span class="w"> </span>┃<span class="w"> </span>Consumers<span class="w"> </span>┃<span class="w"> </span>Status<span class="w"> </span>┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━┩
+│<span class="w"> </span>ComplianceAlertHandler<span class="w">  </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>fidelis::account<span class="w">         </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span><span class="m">1</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">     </span>│
+│<span class="w"> </span>AccountCommandHandler<span class="w">   </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>fidelis::account:command<span class="w"> </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span><span class="m">1</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">     </span>│
+│<span class="w"> </span>AccountSummaryProjector<span class="w"> </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>fidelis::account<span class="w">         </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span><span class="m">1</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">     </span>│
+│<span class="w"> </span>OutboxProcessor<span class="w">         </span>│<span class="w"> </span>outbox<span class="w"> </span>│<span class="w"> </span>default<span class="w"> </span>→<span class="w"> </span>default<span class="w">        </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span>-<span class="w"> </span>│<span class="w"> </span>ok<span class="w">     </span>│
+└─────────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴────────┘
+
+<span class="m">4</span><span class="w"> </span>subscription<span class="o">(</span>s<span class="o">)</span>,<span class="w"> </span><span class="m">4</span><span class="w"> </span>ok
 </code></pre></div>
 <p>Key metrics:</p>
 <ul>
-<li><strong>Lag</strong>: How many messages the handler has not yet processed. High
+<li><strong>Lag</strong>: How many messages the handler has not yet read. High
   lag means the handler is falling behind.</li>
-<li><strong>Pending</strong>: Messages currently being processed (claimed but not
-  acknowledged).</li>
+<li><strong>Lag (s)</strong>: Seconds behind the stream head. Only event-store subscriptions
+  report it, so stream subscriptions show <code>-</code>.</li>
+<li><strong>Pending</strong>: Messages delivered to a consumer and not yet acknowledged.</li>
 <li><strong>DLQ</strong>: Number of messages in the dead-letter queue.</li>
-<li><strong>Status</strong>: <code>ok</code>, <code>lagging</code>, or <code>unknown</code>.</li>
+<li><strong>Consumers</strong>: Number of consumers in the handler's consumer group.</li>
+<li><strong>Status</strong>: <code>ok</code> when lag and pending are both 0, <code>lagging</code> when either is
+  above 0, and <code>unknown</code> when the lag cannot be read.</li>
 </ul>
 <p>For machine-readable output:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>subscriptions<span class="w"> </span>status<span class="w"> </span>--domain<span class="o">=</span>fidelis<span class="w"> </span>--json
@@ -2691,7 +2719,10 @@ observability dashboard. It runs on FastAPI and Uvicorn, which come with the
 <code>server</code> extra:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"protean[shell,redis,message-db,server]"</span>
 $<span class="w"> </span>protean<span class="w"> </span>observatory<span class="w"> </span>--domain<span class="o">=</span>fidelis<span class="w"> </span>--port<span class="o">=</span><span class="m">9000</span>
-Observatory<span class="w"> </span>running<span class="w"> </span>at<span class="w"> </span>http://0.0.0.0:9000
+INFO:<span class="w">     </span>Started<span class="w"> </span>server<span class="w"> </span>process<span class="w"> </span><span class="o">[</span><span class="m">57175</span><span class="o">]</span>
+INFO:<span class="w">     </span>Waiting<span class="w"> </span><span class="k">for</span><span class="w"> </span>application<span class="w"> </span>startup.
+INFO:<span class="w">     </span>Application<span class="w"> </span>startup<span class="w"> </span>complete.
+INFO:<span class="w">     </span>Uvicorn<span class="w"> </span>running<span class="w"> </span>on<span class="w"> </span>http://127.0.0.1:9000<span class="w"> </span><span class="o">(</span>Press<span class="w"> </span>CTRL+C<span class="w"> </span>to<span class="w"> </span>quit<span class="o">)</span>
 </code></pre></div>
 <p>The Observatory provides:</p>
 <ul>
@@ -2748,19 +2779,16 @@ Observatory<span class="w"> </span>running<span class="w"> </span>at<span class=
 </tbody>
 </table>
 <h2 id="prometheus-metrics">Prometheus Metrics</h2>
-<p>The Observatory exposes Prometheus-compatible metrics at <code>/metrics</code>:</p>
-<div class="highlight"><pre><span></span><code># HELP protean_subscription_consumer_lag Messages behind stream head
-# TYPE protean_subscription_consumer_lag gauge
-protean_subscription_consumer_lag{domain="fidelis",handler="AccountSummaryProjector",stream="fidelis::account",type="stream"} 2
-
-# HELP protean_subscription_dlq_depth Dead letter queue depth
-# TYPE protean_subscription_dlq_depth gauge
-protean_subscription_dlq_depth{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 3
-
-# HELP protean_subscription_status Subscription health (1=ok, 0=not ok)
-# TYPE protean_subscription_status gauge
-protean_subscription_status{domain="fidelis",handler="AccountCommandHandler",stream="fidelis::account:command",type="stream"} 1
+<p>The Observatory exposes Prometheus-compatible metrics at <code>/metrics</code>. These are
+the lines for the <code>ComplianceAlertHandler</code> after the server has processed the
+deposits:</p>
+<div class="highlight"><pre><span></span><code>protean_subscription_consumer_lag{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 0
+protean_subscription_pending_messages{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 0
+protean_subscription_dlq_depth{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 0
+protean_subscription_status{domain="fidelis",handler="ComplianceAlertHandler",stream="fidelis::account",type="stream"} 1
 </code></pre></div>
+<p><code>protean_subscription_status</code> is 1 when the subscription is <code>ok</code> and 0
+otherwise.</p>
 <p>These metrics can be scraped by Grafana, Datadog, or any Prometheus-
 compatible monitoring tool. Set alerts on:</p>
 <ul>
@@ -2768,20 +2796,13 @@ compatible monitoring tool. Set alerts on:</p>
 <li><code>protean_subscription_dlq_depth &gt; 0</code>: Failed messages accumulating</li>
 </ul>
 <h2 id="trace-events">Trace Events</h2>
-<p>The engine emits structured trace events for every message processed:</p>
-<ul>
-<li><code>handler.started</code>: Handler began processing a message</li>
-<li><code>handler.completed</code>: Handler finished successfully</li>
-<li><code>handler.failed</code>: Handler threw an exception</li>
-<li><code>message.acked</code>: Message acknowledged (removed from pending)</li>
-<li><code>message.nacked</code>: Message negatively acknowledged (will retry)</li>
-<li><code>message.dlq</code>: Message moved to dead-letter queue</li>
-<li><code>outbox.published</code>: Outbox processor published a message to broker</li>
-<li><code>outbox.failed</code>: Outbox processor failed to publish</li>
-</ul>
-<p>These events flow to the Observatory via Redis Pub/Sub in real-time.
-When no client is subscribed, the emitter skips publishing and adds zero
-overhead.</p>
+<p>The engine emits a structured trace event at each stage of message
+processing: when a handler starts, completes or fails, when a message is
+acknowledged, returned for retry or moved to the DLQ, and when the outbox
+publishes a message or fails to publish it. The
+<a href="../../../../reference/server/observability/#event-types">Observability reference</a>
+lists every event type. The Observatory's live view and trace history read
+these events.</p>
 <h2 id="what-we-built">What We Built</h2>
 <ul>
 <li><strong><code>protean subscriptions status</code></strong> for quick health checks.</li>
@@ -2794,18 +2815,14 @@ bank acquisition triggers a large migration. We learn how to run that migration
 without disrupting production.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch18.py, 215 lines</summary>
+<summary>fidelis.py after chapter 18</summary>
 <div class="highlight"><pre><span></span><code><span class="sd">"""Chapter 18: Monitoring Health</span>
 
-<span class="sd">Demonstrates the domain setup for health monitoring with the Observatory</span>
-<span class="sd">dashboard and Prometheus metrics.  Protean provides CLI commands to inspect</span>
-<span class="sd">subscription lag, handler throughput, and system health:</span>
+<span class="sd">The domain the monitoring commands inspect. Run the script, then:</span>
 
-<span class="sd">    protean observatory --domain fidelis.domain</span>
-<span class="sd">    protean server --domain fidelis.domain --prometheus-port 9090</span>
-
-<span class="sd">This chapter is primarily about operational tooling and CLI workflows; the</span>
-<span class="sd">Python source only needs to set up the domain so the tools can operate on it.</span>
+<span class="sd">    protean subscriptions status --domain=fidelis</span>
+<span class="sd">    protean server --domain=fidelis</span>
+<span class="sd">    protean observatory --domain=fidelis</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -3011,6 +3028,31 @@ without disrupting production.</p>
         <span class="n">summary</span><span class="o">.</span><span class="n">transaction_count</span> <span class="o">+=</span> <span class="mi">1</span>
         <span class="n">summary</span><span class="o">.</span><span class="n">last_transaction_at</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">_metadata</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">time</span>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">summary</span><span class="p">)</span>
+
+
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
+        <span class="c1"># Handle the commands now. The server handles the events.</span>
+        <span class="n">account_id</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+            <span class="n">OpenAccount</span><span class="p">(</span>
+                <span class="n">account_number</span><span class="o">=</span><span class="s2">"ACC-7742"</span><span class="p">,</span>
+                <span class="n">holder_name</span><span class="o">=</span><span class="s2">"Alice Johnson"</span><span class="p">,</span>
+                <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">1000.00</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">asynchronous</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Account opened: </span><span class="si">{</span><span class="n">account_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+        <span class="k">for</span> <span class="n">amount</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">500.00</span><span class="p">,</span> <span class="mf">12000.00</span><span class="p">):</span>
+            <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
+                <span class="n">MakeDeposit</span><span class="p">(</span><span class="n">account_id</span><span class="o">=</span><span class="n">account_id</span><span class="p">,</span> <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">),</span>
+                <span class="n">asynchronous</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Deposit of $</span><span class="si">{</span><span class="n">amount</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> made"</span><span class="p">)</span>
 </code></pre></div>
 </details>
 <h2 id="next">Next</h2>

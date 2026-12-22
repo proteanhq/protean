@@ -2710,9 +2710,9 @@
 
 <h1 id="chapter-19-the-great-migration-run-on-priority-lanes">Chapter 19: The Great Migration, Run on Priority Lanes</h1>
 <p>Fidelis acquires another bank and must migrate 2 million historical
-accounts. Running all 2 million <code>OpenAccount</code> commands through the normal
-pipeline would starve real-time production traffic: deposits and withdrawals
-from existing customers would queue behind millions of migration events.</p>
+accounts. Running the migration through the normal pipeline would starve
+real-time production traffic: the events from existing customers' deposits and
+withdrawals would queue behind millions of migration events.</p>
 <p><strong>Priority lanes</strong> solve this by separating production traffic from bulk
 operations.</p>
 <h2 id="the-problem">The Problem</h2>
@@ -2720,8 +2720,7 @@ operations.</p>
 <div class="highlight"><pre><span></span><code>Redis Stream (fidelis::account):
   [migration] [migration] [migration] [deposit] [migration] [migration] ...
 </code></pre></div>
-<p>A customer trying to deposit money waits behind thousands of migration
-commands. Response times spike. The support team gets angry calls.</p>
+<p>A customer's deposit waits behind thousands of migration events. Response times spike. The support team gets angry calls.</p>
 <h2 id="configuring-priority-lanes">Configuring Priority Lanes</h2>
 <p>Add to <code>domain.toml</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.priority_lanes]</span>
@@ -2736,6 +2735,30 @@ commands. Response times spike. The support team gets angry calls.</p>
 </ul>
 <p>The <code>StreamSubscription</code> always drains the primary stream first. Backfill
 events are processed only when the primary is empty.</p>
+<p>Priority lanes route events that a stream subscription reads. The outbox
+records each event's priority and publishes the event to the matching stream.
+Commands do not go through the outbox, so they have no lane. The chapter's code
+processes commands synchronously and leaves events asynchronous, with these lines
+before <code>domain.init()</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Commands run inline, so domain.process() returns after the handler.</span>
+<span class="c1"># Events go through the outbox to the server, which reads them by lane.</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+</code></pre></div>
+<p>The outbox lives in the default database. The in-memory database loses the
+outbox when <code>python fidelis.py</code> exits. The server then rebuilds the missing
+rows from the event store with the default priority, and every event lands on
+the primary stream. Give the outbox a database the server can read. Add this
+table to <code>domain.toml</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[databases.default]</span>
+<span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sqlite"</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sqlite:///fidelis.db"</span>
+</code></pre></div>
+<p>Install the SQLite adapter and create the tables:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"protean[sqlite]"</span>
+$<span class="w"> </span>protean<span class="w"> </span>db<span class="w"> </span>setup<span class="w"> </span>--domain<span class="o">=</span>fidelis
+Database<span class="w"> </span>tables<span class="w"> </span>created<span class="w"> </span>successfully.
+</code></pre></div>
 <h2 id="the-priority-enum">The Priority Enum</h2>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.processing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Priority</span><span class="p">,</span> <span class="n">processing_priority</span>
@@ -2766,9 +2789,10 @@ the backfill stream. Everything else goes to the primary stream.</p>
 
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Migration complete: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">legacy_accounts</span><span class="p">)</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> accounts queued."</span><span class="p">)</span>
 </code></pre></div>
-<p>All commands within the <code>processing_priority(Priority.BULK)</code> context
-are routed to the backfill stream. Production traffic continues flowing
-through the primary stream at full speed.</p>
+<p>Every event raised by a command within the <code>processing_priority(Priority.BULK)</code>
+context carries the <code>BULK</code> priority, and the outbox publishes it to the
+backfill stream. The server reads production messages from the primary stream
+first.</p>
 <h2 id="nested-priorities">Nested Priorities</h2>
 <p>Contexts nest. The innermost wins:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -2808,16 +2832,57 @@ through the primary stream at full speed.</p>
     <span class="p">)</span>
 </code></pre></div>
 <h2 id="monitoring-the-migration">Monitoring the Migration</h2>
-<p>Track backfill progress with the CLI:</p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>subscriptions<span class="w"> </span>status<span class="w"> </span>--domain<span class="o">=</span>fidelis
-<span class="w"> </span>Handler<span class="w">                     </span>Type<span class="w">    </span>Stream<span class="w">                </span>Lag<span class="w">     </span>Pending<span class="w">  </span>DLQ<span class="w">  </span>Status
-<span class="w"> </span>AccountCommandHandler<span class="w">       </span>stream<span class="w">  </span>fidelis::account:cmd<span class="w">      </span><span class="m">0</span><span class="w">        </span><span class="m">0</span><span class="w">    </span>-<span class="w">  </span>ok
-<span class="w"> </span>AccountCommandHandler<span class="w">       </span>stream<span class="w">  </span>fidelis::...:backfill<span class="w">   </span>450K<span class="w">       </span><span class="m">10</span><span class="w">    </span>-<span class="w">  </span>ok
-<span class="w"> </span>AccountSummaryProjector<span class="w">     </span>stream<span class="w">  </span>fidelis::account<span class="w">          </span><span class="m">0</span><span class="w">        </span><span class="m">0</span><span class="w">    </span>-<span class="w">  </span>ok
-<span class="w"> </span>AccountSummaryProjector<span class="w">     </span>stream<span class="w">  </span>fidelis::...:backfill<span class="w">   </span>450K<span class="w">        </span><span class="m">0</span><span class="w">    </span>-<span class="w">  </span>ok
+<p>Save the Full Source below as <code>fidelis.py</code> and run it. It opens an account,
+makes one production deposit and three migration deposits:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>fidelis.py
+<span class="o">[</span>NORMAL<span class="o">]</span><span class="w"> </span>Account<span class="w"> </span>opened:<span class="w"> </span>6ac53a94-8297-4338-bbd8-ccebff4239be
+<span class="o">[</span>NORMAL<span class="o">]</span><span class="w"> </span>Deposit<span class="w"> </span>of<span class="w"> </span><span class="nv">$1</span>,000.00<span class="w"> </span>made
+<span class="o">[</span>BULK<span class="o">]</span><span class="w"> </span>Deposit<span class="w"> </span>of<span class="w"> </span><span class="nv">$100</span>.00<span class="w"> </span>made
+<span class="o">[</span>BULK<span class="o">]</span><span class="w"> </span>Deposit<span class="w"> </span>of<span class="w"> </span><span class="nv">$200</span>.00<span class="w"> </span>made
+<span class="o">[</span>BULK<span class="o">]</span><span class="w"> </span>Deposit<span class="w"> </span>of<span class="w"> </span><span class="nv">$150</span>.00<span class="w"> </span>made
+
+Final<span class="w"> </span>balance:<span class="w"> </span><span class="nv">$6450</span>.00
+
+All<span class="w"> </span>checks<span class="w"> </span>passed!
 </code></pre></div>
-<p>The backfill lag decreases over hours as the server processes migration
-events during quiet periods.</p>
+<p>Start the server with <code>protean server --domain=fidelis</code>. The
+<code>NotificationHandler</code> prints each deposit it receives:</p>
+<div class="highlight"><pre><span></span><code>  [NOTIFY] Deposit of $1000.00 (paycheck)
+  [NOTIFY] Deposit of $100.00 (migration-batch-001)
+  [NOTIFY] Deposit of $200.00 (migration-batch-002)
+  [NOTIFY] Deposit of $150.00 (migration-batch-003)
+</code></pre></div>
+<p><code>protean subscriptions status</code> reports the primary streams:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>subscriptions<span class="w"> </span>status<span class="w"> </span>--domain<span class="o">=</span>fidelis
+<span class="w">                                              </span>Subscriptions:<span class="w"> </span>fidelis
+┏━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━┓
+┃<span class="w"> </span>Handler<span class="w">               </span>┃<span class="w"> </span>Type<span class="w">   </span>┃<span class="w"> </span>Stream<span class="w">                   </span>┃<span class="w"> </span>Lag<span class="w"> </span>┃<span class="w"> </span>Lag<span class="w"> </span><span class="o">(</span>s<span class="o">)</span><span class="w"> </span>┃<span class="w"> </span>Pending<span class="w"> </span>┃<span class="w"> </span>DLQ<span class="w"> </span>┃<span class="w"> </span>Consumers<span class="w"> </span>┃<span class="w"> </span>Status<span class="w"> </span>┃
+┡━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━┩
+│<span class="w"> </span>NotificationHandler<span class="w">   </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>fidelis::account<span class="w">         </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span><span class="m">1</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">     </span>│
+│<span class="w"> </span>AccountCommandHandler<span class="w"> </span>│<span class="w"> </span>stream<span class="w"> </span>│<span class="w"> </span>fidelis::account:command<span class="w"> </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span><span class="m">1</span><span class="w"> </span>│<span class="w"> </span>ok<span class="w">     </span>│
+│<span class="w"> </span>OutboxProcessor<span class="w">       </span>│<span class="w"> </span>outbox<span class="w"> </span>│<span class="w"> </span>default<span class="w"> </span>→<span class="w"> </span>default<span class="w">        </span>│<span class="w">   </span><span class="m">0</span><span class="w"> </span>│<span class="w">       </span>-<span class="w"> </span>│<span class="w">       </span><span class="m">0</span><span class="w"> </span>│<span class="w">   </span>-<span class="w"> </span>│<span class="w">         </span>-<span class="w"> </span>│<span class="w"> </span>ok<span class="w">     </span>│
+└───────────────────────┴────────┴──────────────────────────┴─────┴─────────┴─────────┴─────┴───────────┴────────┘
+
+<span class="m">3</span><span class="w"> </span>subscription<span class="o">(</span>s<span class="o">)</span>,<span class="w"> </span><span class="m">3</span><span class="w"> </span>ok
+</code></pre></div>
+<p>Track the backfill stream with Redis. The <code>lag</code> field counts the migration
+events the handler has not yet received:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>fidelis-redis<span class="w"> </span>redis-cli<span class="w"> </span>XINFO<span class="w"> </span>GROUPS<span class="w"> </span>fidelis::account:backfill
+name
+fidelis.NotificationHandler
+consumers
+<span class="m">1</span>
+pending
+<span class="m">0</span>
+last-delivered-id
+<span class="m">1797911281857</span>-0
+entries-read
+<span class="m">3</span>
+lag
+<span class="m">0</span>
+</code></pre></div>
+<p>During a real migration the backfill lag falls over hours, as the server
+processes migration events whenever the primary stream is empty.</p>
 <h2 id="how-the-engine-processes">How the Engine Processes</h2>
 <p>The <code>StreamSubscription</code> polling cycle:</p>
 <ol>
@@ -2844,7 +2909,7 @@ events, message tracing, DLQ management, monitoring, and priority lanes.
 In Part V, we learn to operate the complete system.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch19.py, 278 lines</summary>
+<summary>fidelis.py after chapter 19</summary>
 <div class="highlight"><pre><span></span><code><span class="sd">"""Chapter 19: Priority Lanes</span>
 
 <span class="sd">Demonstrates how to use priority lanes to separate production traffic from</span>
@@ -2862,6 +2927,7 @@ In Part V, we learn to operate the complete system.</p>
     <span class="n">CommandHandler</span><span class="p">,</span>
     <span class="n">Domain</span><span class="p">,</span>
     <span class="n">Event</span><span class="p">,</span>
+    <span class="n">EventHandler</span><span class="p">,</span>
     <span class="n">apply</span><span class="p">,</span>
     <span class="n">handle</span><span class="p">,</span>
     <span class="n">invariant</span><span class="p">,</span>
@@ -3009,9 +3075,17 @@ In Part V, we learn to operate the complete system.</p>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
 
 
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
-<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">NotificationHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">DepositMade</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">on_deposit_made</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">DepositMade</span><span class="p">):</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  [NOTIFY] Deposit of $</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">amount</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">reference</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+
+
+<span class="c1"># Commands run inline, so domain.process() returns after the handler.</span>
+<span class="c1"># Events go through the outbox to the server, which reads them by lane.</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">migrate_legacy_accounts</span><span class="p">(</span><span class="n">legacy_accounts</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>

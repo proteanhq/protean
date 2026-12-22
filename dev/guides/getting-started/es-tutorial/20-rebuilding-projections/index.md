@@ -34,22 +34,49 @@ The `RebuildResult` contains:
 
 ## Rebuilding via CLI
 
-```
-# Rebuild a specific projection
-$ protean projection rebuild --projection=AccountSummary --domain=fidelis
-Rebuilt projection 'AccountSummary': 245000 events processed through 1 projector(s) across 1 category/categories.
-  (12 events skipped)
+Save the Full Source below as `fidelis.py` and run it. It opens an account with three transactions and rebuilds the projection in code:
 
-# Rebuild all projections
+```
+$ python fidelis.py
+Account b3db2c90-9b0f-46bf-a502-66b7e66e5035 created with 3 transactions
+Before rebuild - Balance: $1300.00, Transactions: 3
+Rebuilt 'AccountSummary': 3 events processed, 0 skipped
+
+=== Rebuild Result ===
+Projection: AccountSummary
+Projectors processed: 1
+Categories processed: 1
+Events dispatched: 3
+Events skipped: 0
+Success: True
+
+After rebuild - Balance: $1300.00, Transactions: 3
+
+All checks passed!
+```
+
+If you added the SQLite database in Chapter 19, run `protean db setup --domain=fidelis` before the script, so that the `AccountSummary` table exists.
+
+Rebuild a specific projection from the CLI:
+
+```
+$ protean projection rebuild --projection=AccountSummary --domain=fidelis
+Rebuilt projection 'AccountSummary': 3 events processed through 1 projector(s) across 1 category/categories.
+```
+
+Rebuild all projections:
+
+```
 $ protean projection rebuild --domain=fidelis
-  AccountSummary: 245000 events processed
-Rebuilt 1 projection(s), 245000 total events processed.
+  AccountSummary: 3 events processed
+Rebuilt 1 projection(s), 3 total events processed.
 ```
 
 Use `--batch-size` to control memory usage for large replays:
 
 ```
 $ protean projection rebuild --projection=AccountSummary --batch-size=1000 --domain=fidelis
+Rebuilt projection 'AccountSummary': 3 events processed through 1 projector(s) across 1 category/categories.
 ```
 
 ## Upcasters Apply Automatically
@@ -90,7 +117,7 @@ This is a fundamental advantage of Event Sourcing: the event store is the source
 
 ## Full Source
 
-ch20.py, 285 lines
+fidelis.py after chapter 20
 
 ```
 """Chapter 20: Rebuilding Projections
@@ -305,9 +332,10 @@ class AccountSummaryProjector(
         repo.add(summary)
 
 
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 def rebuild_account_summaries() -> RebuildResult:

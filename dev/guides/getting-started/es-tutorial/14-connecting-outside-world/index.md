@@ -153,7 +153,7 @@ That completes Part III. We have evolved the system with schema changes (upcasti
 
 ## Full Source
 
-ch14.py, 340 lines
+fidelis.py after chapter 14
 
 ```
 """Chapter 14: Connecting to the Outside World
@@ -421,9 +421,10 @@ class DepositAuditHandler(EventHandler, part_of=Account):
         print(f"[Audit] Deposit for tenant {tenant_id}")
 
 
-domain.init()
 domain.config["event_processing"] = "sync"
 domain.config["command_processing"] = "sync"
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
 
 
 if __name__ == "__main__":

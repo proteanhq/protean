@@ -2666,18 +2666,40 @@ materializes automatically.</p>
 <li><code>errors</code>: Any exceptions during processing</li>
 </ul>
 <h2 id="rebuilding-via-cli">Rebuilding via CLI</h2>
-<div class="highlight"><pre><span></span><code><span class="c1"># Rebuild a specific projection</span>
-$<span class="w"> </span>protean<span class="w"> </span>projection<span class="w"> </span>rebuild<span class="w"> </span>--projection<span class="o">=</span>AccountSummary<span class="w"> </span>--domain<span class="o">=</span>fidelis
-Rebuilt<span class="w"> </span>projection<span class="w"> </span><span class="s1">'AccountSummary'</span>:<span class="w"> </span><span class="m">245000</span><span class="w"> </span>events<span class="w"> </span>processed<span class="w"> </span>through<span class="w"> </span><span class="m">1</span><span class="w"> </span>projector<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>across<span class="w"> </span><span class="m">1</span><span class="w"> </span>category/categories.
-<span class="w">  </span><span class="o">(</span><span class="m">12</span><span class="w"> </span>events<span class="w"> </span>skipped<span class="o">)</span>
+<p>Save the Full Source below as <code>fidelis.py</code> and run it. It opens an account with
+three transactions and rebuilds the projection in code:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>python<span class="w"> </span>fidelis.py
+Account<span class="w"> </span>b3db2c90-9b0f-46bf-a502-66b7e66e5035<span class="w"> </span>created<span class="w"> </span>with<span class="w"> </span><span class="m">3</span><span class="w"> </span>transactions
+Before<span class="w"> </span>rebuild<span class="w"> </span>-<span class="w"> </span>Balance:<span class="w"> </span><span class="nv">$1300</span>.00,<span class="w"> </span>Transactions:<span class="w"> </span><span class="m">3</span>
+Rebuilt<span class="w"> </span><span class="s1">'AccountSummary'</span>:<span class="w"> </span><span class="m">3</span><span class="w"> </span>events<span class="w"> </span>processed,<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="nv">skipped</span>
 
-<span class="c1"># Rebuild all projections</span>
-$<span class="w"> </span>protean<span class="w"> </span>projection<span class="w"> </span>rebuild<span class="w"> </span>--domain<span class="o">=</span>fidelis
-<span class="w">  </span>AccountSummary:<span class="w"> </span><span class="m">245000</span><span class="w"> </span>events<span class="w"> </span>processed
-Rebuilt<span class="w"> </span><span class="m">1</span><span class="w"> </span>projection<span class="o">(</span>s<span class="o">)</span>,<span class="w"> </span><span class="m">245000</span><span class="w"> </span>total<span class="w"> </span>events<span class="w"> </span>processed.
+<span class="o">===</span><span class="w"> </span>Rebuild<span class="w"> </span><span class="nv">Result</span><span class="w"> </span><span class="o">===</span>
+Projection:<span class="w"> </span>AccountSummary
+Projectors<span class="w"> </span>processed:<span class="w"> </span><span class="m">1</span>
+Categories<span class="w"> </span>processed:<span class="w"> </span><span class="m">1</span>
+Events<span class="w"> </span>dispatched:<span class="w"> </span><span class="m">3</span>
+Events<span class="w"> </span>skipped:<span class="w"> </span><span class="m">0</span>
+Success:<span class="w"> </span>True
+
+After<span class="w"> </span>rebuild<span class="w"> </span>-<span class="w"> </span>Balance:<span class="w"> </span><span class="nv">$1300</span>.00,<span class="w"> </span>Transactions:<span class="w"> </span><span class="m">3</span>
+
+All<span class="w"> </span>checks<span class="w"> </span>passed!
+</code></pre></div>
+<p>If you added the SQLite database in Chapter 19, run
+<code>protean db setup --domain=fidelis</code> before the script, so that the
+<code>AccountSummary</code> table exists.</p>
+<p>Rebuild a specific projection from the CLI:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>projection<span class="w"> </span>rebuild<span class="w"> </span>--projection<span class="o">=</span>AccountSummary<span class="w"> </span>--domain<span class="o">=</span>fidelis
+Rebuilt<span class="w"> </span>projection<span class="w"> </span><span class="s1">'AccountSummary'</span>:<span class="w"> </span><span class="m">3</span><span class="w"> </span>events<span class="w"> </span>processed<span class="w"> </span>through<span class="w"> </span><span class="m">1</span><span class="w"> </span>projector<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>across<span class="w"> </span><span class="m">1</span><span class="w"> </span>category/categories.
+</code></pre></div>
+<p>Rebuild all projections:</p>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>projection<span class="w"> </span>rebuild<span class="w"> </span>--domain<span class="o">=</span>fidelis
+<span class="w">  </span>AccountSummary:<span class="w"> </span><span class="m">3</span><span class="w"> </span>events<span class="w"> </span>processed
+Rebuilt<span class="w"> </span><span class="m">1</span><span class="w"> </span>projection<span class="o">(</span>s<span class="o">)</span>,<span class="w"> </span><span class="m">3</span><span class="w"> </span>total<span class="w"> </span>events<span class="w"> </span>processed.
 </code></pre></div>
 <p>Use <code>--batch-size</code> to control memory usage for large replays:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>projection<span class="w"> </span>rebuild<span class="w"> </span>--projection<span class="o">=</span>AccountSummary<span class="w"> </span>--batch-size<span class="o">=</span><span class="m">1000</span><span class="w"> </span>--domain<span class="o">=</span>fidelis
+Rebuilt<span class="w"> </span>projection<span class="w"> </span><span class="s1">'AccountSummary'</span>:<span class="w"> </span><span class="m">3</span><span class="w"> </span>events<span class="w"> </span>processed<span class="w"> </span>through<span class="w"> </span><span class="m">1</span><span class="w"> </span>projector<span class="o">(</span>s<span class="o">)</span><span class="w"> </span>across<span class="w"> </span><span class="m">1</span><span class="w"> </span>category/categories.
 </code></pre></div>
 <h2 id="upcasters-apply-automatically">Upcasters Apply Automatically</h2>
 <p>Events stored as v1 are automatically upcasted during replay. The
@@ -2743,7 +2765,7 @@ the source of truth, and all read models can be rebuilt from it at any
 time.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch20.py, 285 lines</summary>
+<summary>fidelis.py after chapter 20</summary>
 <div class="highlight"><pre><span></span><code><span class="sd">"""Chapter 20: Rebuilding Projections</span>
 
 <span class="sd">Demonstrates how to rebuild a projection by replaying events from the event</span>
@@ -2956,9 +2978,10 @@ time.</p>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">summary</span><span class="p">)</span>
 
 
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">rebuild_account_summaries</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">RebuildResult</span><span class="p">:</span>

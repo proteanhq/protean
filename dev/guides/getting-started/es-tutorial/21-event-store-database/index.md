@@ -4,29 +4,79 @@ We have been working with events through aggregates, projections, and handlers f
 
 ## Reading Events from a Stream
 
-View events for a specific account:
+Save the Full Source below as `fidelis.py` and run it. It opens two accounts, each with a deposit and a withdrawal:
 
 ```
-$ protean events read "fidelis::account-acc-001" --domain=fidelis
- Position  Global Pos  Type              Time                Data Keys
- 0         1           AccountOpened      2025-01-10 09:15   account_id, account_number, holder_name, opening_deposit
- 1         5           DepositMade        2025-01-10 10:30   account_id, amount, source_type, reference
- 2         12          DepositMade        2025-02-01 14:00   account_id, amount, source_type, reference
- 3         18          WithdrawalMade     2025-03-01 09:00   account_id, amount, reference
+$ python fidelis.py
+Account ACC-001 opened: a39bd011-6447-4650-b061-6da8e4163c96
+Account ACC-002 opened: fae6acb0-c3e8-4d1d-af2e-34cb07b340f1
+```
 
-Showing 4 event(s) from position 0
+View the events of the first account. Use the account ID your run printed:
+
+```
+$ protean events read "fidelis::account-a39bd011-6447-4650-b061-6da8e4163c96" --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                      ┃ Time                ┃ Data Keys                                  ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│        0 │          2 │ Fidelis.AccountOpened.v1  │ 2026-12-22 03:39:37 │ account_id, holder_name, account_number,   │
+│          │            │                           │                     │ opening_deposit                            │
+│        1 │          4 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:39:37 │ amount, reference, account_id              │
+│        2 │          6 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:39:37 │ amount, reference, account_id              │
+└──────────┴────────────┴───────────────────────────┴─────────────────────┴────────────────────────────────────────────┘
+
+Showing 3 event(s) from position 0
 ```
 
 Add `--data` to see full payloads:
 
 ```
-$ protean events read "fidelis::account-acc-001" --data --domain=fidelis
+$ protean events read "fidelis::account-a39bd011-6447-4650-b061-6da8e4163c96" --data --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                      ┃ Time                ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━┩
+│        0 │          2 │ Fidelis.AccountOpened.v1  │ 2026-12-22 03:39:37 │
+│        1 │          4 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:39:37 │
+│        2 │          6 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:39:37 │
+└──────────┴────────────┴───────────────────────────┴─────────────────────┘
+
+Event 0 (Fidelis.AccountOpened.v1):
+{
+  "account_id": "a39bd011-6447-4650-b061-6da8e4163c96",
+  "holder_name": "Alice Johnson",
+  "account_number": "ACC-001",
+  "opening_deposit": 1000.0
+}
+
+Event 1 (Fidelis.DepositMade.v1):
+{
+  "amount": 500.0,
+  "reference": "paycheck",
+  "account_id": "a39bd011-6447-4650-b061-6da8e4163c96"
+}
+
+Event 2 (Fidelis.WithdrawalMade.v1):
+{
+  "amount": 200.0,
+  "reference": "rent",
+  "account_id": "a39bd011-6447-4650-b061-6da8e4163c96"
+}
+
+Showing 3 event(s) from position 0
 ```
 
 Use `--from` and `--limit` for pagination:
 
 ```
-$ protean events read "fidelis::account-acc-001" --from=10 --limit=5 --domain=fidelis
+$ protean events read "fidelis::account-a39bd011-6447-4650-b061-6da8e4163c96" --from=1 --limit=2 --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                      ┃ Time                ┃ Data Keys                     ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│        1 │          4 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:39:37 │ amount, reference, account_id │
+│        2 │          6 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:39:37 │ amount, reference, account_id │
+└──────────┴────────────┴───────────────────────────┴─────────────────────┴───────────────────────────────┘
+
+Showing 2 event(s) from position 1
 ```
 
 ## Reading Category Streams
@@ -35,6 +85,20 @@ Omit the instance ID to read across all accounts:
 
 ```
 $ protean events read "fidelis::account" --limit=10 --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                      ┃ Time                ┃ Data Keys                                  ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│        0 │          2 │ Fidelis.AccountOpened.v1  │ 2026-12-22 03:39:37 │ account_id, holder_name, account_number,   │
+│          │            │                           │                     │ opening_deposit                            │
+│        1 │          4 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:39:37 │ amount, reference, account_id              │
+│        2 │          6 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:39:37 │ amount, reference, account_id              │
+│        0 │          8 │ Fidelis.AccountOpened.v1  │ 2026-12-22 03:39:37 │ account_id, holder_name, account_number,   │
+│          │            │                           │                     │ opening_deposit                            │
+│        1 │         10 │ Fidelis.DepositMade.v1    │ 2026-12-22 03:39:37 │ amount, reference, account_id              │
+│        2 │         12 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:39:37 │ amount, reference, account_id              │
+└──────────┴────────────┴───────────────────────────┴─────────────────────┴────────────────────────────────────────────┘
+
+Showing 6 event(s) from position 0
 ```
 
 This returns events from all account instances, ordered by `global_position`.
@@ -55,14 +119,18 @@ The stream category is derived from the aggregate's class name (lowercased, unde
 
 ```
 $ protean events stats --domain=fidelis
- Aggregate   Stream Category      ES?  Instances  Events  Latest Type         Latest Time
- Account     fidelis::account     Yes     1,247  245,891  DepositMade         2025-06-16 15:30
- Transfer    fidelis::transfer    Yes       312    1,248  TransferCompleted   2025-06-16 14:55
+┏━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━┳━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┓
+┃ Aggregate     ┃ Stream Category         ┃ ES? ┃ Instances ┃ Events ┃ Latest Type               ┃ Latest Time         ┃
+┡━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━╇━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━┩
+│ Account       │ fidelis::account        │ Yes │         2 │      6 │ Fidelis.WithdrawalMade.v1 │ 2026-12-22 03:39:37 │
+│ DefaultOutbox │ fidelis::default_outbox │ No  │         0 │      0 │ -                         │ -                   │
+│ MemoryOutbox  │ fidelis::memory_outbox  │ No  │         0 │      0 │ -                         │ -                   │
+└───────────────┴─────────────────────────┴─────┴───────────┴────────┴───────────────────────────┴─────────────────────┘
 
-Total: 247,139 event(s) across 1,559 aggregate instance(s)
+Total: 6 event(s) across 2 aggregate instance(s)
 ```
 
-This gives you a high-level view of the entire event store: how many aggregates, how many events, and the latest activity.
+This gives you a high-level view of the event store: the aggregates, their event counts, and the latest activity. The `DefaultOutbox` and `MemoryOutbox` rows are the outbox aggregates Protean registers for itself. They hold no events.
 
 ## Searching by Event Type
 
@@ -70,18 +138,36 @@ Find all events of a specific type:
 
 ```
 $ protean events search --type=DepositMade --domain=fidelis
- Position  Global Pos  Type         Stream                        Time
- 1         5           DepositMade  fidelis::account-acc-001      2025-01-10 10:30
- 2         12          DepositMade  fidelis::account-acc-001      2025-02-01 14:00
- ...
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                  ┃ Stream                 ┃ Time                ┃ Data Keys             ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━┩
+│        1 │          4 │ Fidelis.DepositMade.… │ fidelis::account-a39b… │ 2026-12-22 03:39:37 │ amount, reference,    │
+│          │            │                       │                        │                     │ account_id            │
+│        1 │         10 │ Fidelis.DepositMade.… │ fidelis::account-fae6… │ 2026-12-22 03:39:37 │ amount, reference,    │
+│          │            │                       │                        │                     │ account_id            │
+└──────────┴────────────┴───────────────────────┴────────────────────────┴─────────────────────┴───────────────────────┘
 
-Found 89,234 event(s) matching type 'DepositMade' (showing first 20)
+Found 2 event(s) matching type 'DepositMade'
 ```
 
-Searches support partial matching and are case-insensitive:
+Searches support partial matching and are case-insensitive. A search for `deposit` also finds the `MakeDeposit` commands in the command streams:
 
 ```
 $ protean events search --type=deposit --domain=fidelis
+┏━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Position ┃ Global Pos ┃ Type                  ┃ Stream                 ┃ Time                ┃ Data Keys             ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━┩
+│        0 │          3 │ Fidelis.MakeDeposit.… │ fidelis::account:comm… │ 2026-12-22 03:39:37 │ amount, reference,    │
+│          │            │                       │                        │                     │ account_id            │
+│        1 │          4 │ Fidelis.DepositMade.… │ fidelis::account-a39b… │ 2026-12-22 03:39:37 │ amount, reference,    │
+│          │            │                       │                        │                     │ account_id            │
+│        0 │          9 │ Fidelis.MakeDeposit.… │ fidelis::account:comm… │ 2026-12-22 03:39:37 │ amount, reference,    │
+│          │            │                       │                        │                     │ account_id            │
+│        1 │         10 │ Fidelis.DepositMade.… │ fidelis::account-fae6… │ 2026-12-22 03:39:37 │ amount, reference,    │
+│          │            │                       │                        │                     │ account_id            │
+└──────────┴────────────┴───────────────────────┴────────────────────────┴─────────────────────┴───────────────────────┘
+
+Found 4 event(s) matching type 'deposit'
 ```
 
 ## Event Store Positions
@@ -95,21 +181,18 @@ Global position is critical for projection rebuilding (events must be replayed i
 
 ## Memory vs. MessageDB
 
+The memory event store keeps events inside one process and loses them when the process exits. It suits tests. Each `protean events` command reads the event store from a new process, so these commands need a persistent event store such as **MessageDB**, a PostgreSQL-based event store.
+
 The MessageDB event store comes with the `message-db` extra:
 
 ```
 pip install "protean[shell,redis,message-db]"
 ```
 
-Throughout this tutorial we used the **memory event store**, great for development and testing, but not persistent across restarts.
-
-For production, use **MessageDB**. A PostgreSQL-based event store:
-
 ```
-# domain.toml (production)
 [event_store]
 provider = "message_db"
-database_uri = "${MESSAGE_DB_URL|postgresql://message_store@localhost:5432/message_store}"
+database_uri = "${MESSAGE_DB_URL|postgresql://message_store@localhost:5433/message_store}"
 ```
 
 MessageDB provides:
@@ -134,21 +217,16 @@ The event store is not just an implementation detail. It is a database of facts 
 
 ## Full Source
 
-ch21.py, 160 lines
+fidelis.py after chapter 21
 
 ```
 """Chapter 21: Event Store as a Database
 
-Demonstrates the domain setup for using the event store as the primary source
-of truth.  Protean provides CLI commands to inspect, query, and manage event
-store data directly:
+The script opens two accounts. Then inspect the event store with:
 
-    protean events list --domain fidelis.domain --stream <stream-name>
-    protean events read --domain fidelis.domain --stream <stream-name>
-    protean events stats --domain fidelis.domain
-
-This chapter is entirely about CLI workflows for inspecting the event store;
-the Python source only needs to set up the domain so the CLI can operate on it.
+    protean events read "fidelis::account-<account-id>" --domain=fidelis
+    protean events stats --domain=fidelis
+    protean events search --type=DepositMade --domain=fidelis
 """
 
 from protean import (
@@ -294,6 +372,32 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         account = repo.get(command.account_id)
         account.withdraw(command.amount, reference=command.reference)
         repo.add(account)
+
+
+domain.config["logging"]["level"] = "WARNING"
+domain.init()
+
+
+if __name__ == "__main__":
+    with domain.domain_context():
+        for number, holder in (("ACC-001", "Alice Johnson"), ("ACC-002", "Bob Smith")):
+            account_id = domain.process(
+                OpenAccount(
+                    account_number=number,
+                    holder_name=holder,
+                    opening_deposit=1000.00,
+                ),
+                asynchronous=False,
+            )
+            domain.process(
+                MakeDeposit(account_id=account_id, amount=500.00, reference="paycheck"),
+                asynchronous=False,
+            )
+            domain.process(
+                MakeWithdrawal(account_id=account_id, amount=200.00, reference="rent"),
+                asynchronous=False,
+            )
+            print(f"Account {number} opened: {account_id}")
 ```
 
 ## Next

@@ -2765,7 +2765,7 @@ delta events, because every fact event is a complete state snapshot:</p>
 events triggered by a suspicious deposit.</p>
 <h2 id="full-source">Full Source</h2>
 <details class="example">
-<summary>ch15.py, 275 lines</summary>
+<summary>fidelis.py after chapter 15</summary>
 <div class="highlight"><pre><span></span><code><span class="sd">"""Chapter 15: Fact Events</span>
 
 <span class="sd">Demonstrates how fact events provide a snapshot of aggregate state after every</span>
@@ -2973,9 +2973,10 @@ events triggered by a suspicious deposit.</p>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">report</span><span class="p">)</span>
 
 
-<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"command_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"logging"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"WARNING"</span>
+<span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
 
 
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
