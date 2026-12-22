@@ -131,7 +131,7 @@ batch it claims, each message it publishes and a summary of the batch:
 
 ```
 [debug    ] outbox.batch_fetched           [protean.server.outbox_processor] count=1
-[debug    ] outbox.broker_published        [protean.server.outbox_processor] broker_message_id=d3f5fe24-208b-4188-b321-7f0b808fbd7c message_id=myapp::o
+[debug    ] outbox.broker_published        [protean.server.outbox_processor] broker_message_id=1766360113428-0 message_id=myapp::o
 [debug    ] outbox.message_published       [protean.server.outbox_processor] message_id=myapp::o stream=myapp::order-order-1
 [info     ] outbox.batch_completed         [protean.server.outbox_processor] failed=0 released=0 successful=1 total=1
 ```

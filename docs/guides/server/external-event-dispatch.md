@@ -111,11 +111,11 @@ event appears twice:
 
 ```
 [debug    ] outbox.batch_fetched           [protean.server.outbox_processor] count=1
-[debug    ] outbox.broker_published        [protean.server.outbox_processor] broker_message_id=f96fe7d1-9fa2-42ec-91df-821681ed117e message_id=myapp::o
+[debug    ] outbox.broker_published        [protean.server.outbox_processor] broker_message_id=1766360113428-0 message_id=myapp::o
 [debug    ] outbox.message_published       [protean.server.outbox_processor] message_id=myapp::o stream=myapp::order-5df966ff-6756-47d3-841e-233bf694a6fd
 [info     ] outbox.batch_completed         [protean.server.outbox_processor] failed=0 released=0 successful=1 total=1
 [debug    ] outbox.batch_fetched           [protean.server.outbox_processor] count=1
-[debug    ] outbox.broker_published        [protean.server.outbox_processor] broker_message_id=d00ea59a-ef46-4aed-8fba-c89ed87931c3 message_id=myapp::o
+[debug    ] outbox.broker_published        [protean.server.outbox_processor] broker_message_id=1766360113431-0 message_id=myapp::o
 [debug    ] outbox.message_published       [protean.server.outbox_processor] message_id=myapp::o stream=myapp::order-5df966ff-6756-47d3-841e-233bf694a6fd
 [info     ] outbox.batch_completed         [protean.server.outbox_processor] failed=0 released=0 successful=1 total=1
 ```
