@@ -73,9 +73,10 @@ checks `unique=True` and skips the identifier.
 
 Protean stores a UUID it generates as text in a `VARCHAR(36)` column, so a
 value over 36 characters for that identifier raises `ValidationError`. This
-applies to the added `id` and to an `auto()`, `Auto()` or `Identifier()`
-identifier with no `max_length` on a `uuid` strategy and `string` identity
-type. A row loaded from the database skips this check. On the `function`
+applies to an identifier with no `max_length` on the `uuid` strategy. The
+added `id` and an `Auto()` or `Identifier()` identifier need the `string`
+identity type. An `auto()` identifier annotated `str` needs no particular
+identity type. A row loaded from the database skips this check. On the `function`
 strategy with the `string` identity type, only the identity function knows the
 length of its values. `Domain.init()` raises `ConfigurationError` for an
 aggregate, entity or database-backed projection that relies on the added

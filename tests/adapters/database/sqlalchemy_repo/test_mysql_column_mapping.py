@@ -418,8 +418,8 @@ class PricedByDecimal(Aggregate, indexes=[Index("slug", "amount", name="ix_price
     amount = ProteanDecimal(precision=10, scale=2)
 
 
-# The domain's identity_type sets the width of the identifier, whatever its
-# max_length. A string identity is VARCHAR(255), which takes 1020 bytes.
+# The domain's identity_type sets the column type of the added identifier. On
+# the uuid strategy a string identity is VARCHAR(36), which takes 144 bytes.
 class KeyedByString(Aggregate, indexes=[Index("id", "slug", name="ix_str_id")]):
     slug: String(max_length=740)
 
@@ -433,7 +433,7 @@ def keyed(max_length):
     return Keyed
 
 
-# CHAR(32) takes 128 bytes, where a string identity's VARCHAR(255) takes 1020
+# CHAR(32) takes 128 bytes, where a string identity's VARCHAR(36) takes 144
 # bytes.
 class KeyedByUuid(Aggregate, indexes=[Index("id", "slug", name="ix_uuid_id")]):
     slug: String(max_length=600)

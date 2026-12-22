@@ -165,8 +165,9 @@ Default: `string`
     loads back as a string. The rule does not apply to either provider.
 
     On an `integer` domain, an `Auto` identifier that sets
-    `identity_type="string"` or `"uuid"` itself gets a `VARCHAR(255)` or UUID
-    column.
+    `identity_type="uuid"` itself gets a UUID column. One that sets
+    `identity_type="string"` gets `VARCHAR(36)` on the `uuid` strategy and
+    `VARCHAR(255)` on the `function` strategy.
 
 ### `command_processing`
 
