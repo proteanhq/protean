@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 import warnings
 from pathlib import Path
 from types import ModuleType
@@ -157,7 +158,7 @@ def _refuse_old_references(current: list[type], old: set[type]) -> None:
 
 
 def _refuse_old_imports(domain: Domain, old: set[type]) -> None:
-    """Raise when a module that was not reloaded holds an old class or domain.
+    """Raise when a module that was not reloaded holds an old class, domain or module.
 
     A function body can use such a class, and a class can be registered with such
     a domain. ``sys.modules`` can hold an earlier load of a file under another
@@ -188,8 +189,9 @@ def _old_values(
 ) -> list[type | ModuleType | Domain]:
     """Return what *module* holds of an earlier load.
 
-    That is each class in *old*, each domain that *domain* replaced, and each module
-    that another load of its file replaced and that holds such a class or domain.
+    That is each class in *old*, each domain that *domain* replaced, unless
+    *module* is the domain's own file, and each module from an earlier load that
+    holds such a class or domain, directly or through another such module.
     """
     is_domain_file = folders.real_file(module.__file__) == Path(domain._created_in)
     return [
@@ -202,15 +204,40 @@ def _old_values(
 
 
 def _is_old_module(
-    value: object, domain: Domain, old: set[type]
+    value: object, domain: Domain, old: set[type], visited: set[int] | None = None
 ) -> TypeGuard[ModuleType]:
+    if not isinstance(value, ModuleType) or not _is_earlier_load(value):
+        return False
+    visited = set() if visited is None else visited
+    if id(value) in visited:
+        return False
+    visited.add(id(value))
+    return any(
+        (isinstance(held, type) and held in old)
+        or _is_replaced_by(held, domain)
+        or _is_old_module(held, domain, old, visited)
+        for held in list(vars(value).values())
+    )
+
+
+def _is_earlier_load(module: ModuleType) -> bool:
+    """Return whether another module is the latest load of the file of *module*.
+
+    A file that created no class and no domain has no recorded load, so another
+    module of the same file under the name of *module* in ``sys.modules`` counts
+    too. A module with no spec, as ``runpy`` and IPython's ``%run`` give, has no
+    name to look up.
+    """
+    if folders.is_replaced(module):
+        return True
+    if getattr(module, "__spec__", None) is None:
+        return False
+    latest = sys.modules.get(module.__name__)
+    file = folders.real_module_file(module)
     return (
-        isinstance(value, ModuleType)
-        and folders.is_replaced(value)
-        and any(
-            (isinstance(held, type) and held in old) or _is_replaced_by(held, domain)
-            for held in vars(value).values()
-        )
+        latest is not module
+        and file is not None
+        and folders.real_module_file(latest) == file
     )
 
 

@@ -706,6 +706,89 @@ def test_a_module_that_holds_the_current_module_of_the_domain_file_raises_nothin
     assert shop.cls("product", "Product") in _records(domain)
 
 
+def test_a_module_that_holds_the_old_module_of_a_file_that_reexports_the_domain(
+    shop,
+):
+    shop.write("core", "domain_reexport")
+    shop.write("helpers", "functions_by_reexport_module")
+    first = shop.first_load()
+    sys.modules.pop("fa_shop.domain")
+    old_core = sys.modules.pop("fa_shop.core")
+    importlib.import_module("fa_shop.core")
+    assert sys.modules["fa_shop.helpers"].core is old_core
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        shop.load().init()
+
+    assert sys.modules["fa_shop.helpers"].current() is first
+    assert _message(exc) == (
+        "Module `fa_shop.helpers` refers to module `fa_shop.core` from an earlier "
+        "load. Reload `fa_shop.helpers` too, or restart the process."
+    )
+
+
+def test_a_module_that_holds_the_old_package_of_the_domain_file_raises(shop):
+    shop.write("helpers", "functions_by_package")
+    first = shop.first_load()
+    old_package = sys.modules.pop("fa_shop")
+    sys.modules.pop("fa_shop.domain")
+    importlib.import_module("fa_shop.domain")
+    assert sys.modules["fa_shop.helpers"].fa_shop is old_package
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        shop.load().init()
+
+    assert sys.modules["fa_shop.helpers"].current() is first
+    assert _message(exc) == (
+        "Module `fa_shop.helpers` refers to module `fa_shop` from an earlier "
+        "load. Reload `fa_shop.helpers` too, or restart the process."
+    )
+
+
+def test_an_old_module_that_holds_the_current_domain_raises_nothing(shop, monkeypatch):
+    shop.write("helpers", "functions_by_domain_module")
+    shop.first_load()
+    old_domain_file = sys.modules.pop("fa_shop.domain")
+    importlib.import_module("fa_shop.domain")
+    domain = shop.load()
+    monkeypatch.setattr(old_domain_file, "domain", domain)
+
+    domain.init()
+
+    assert sys.modules["fa_shop.helpers"].current() is domain
+
+
+def test_an_old_module_that_holds_an_earlier_domain_that_is_open_raises_nothing(
+    shop,
+):
+    shop.write("helpers", "functions_by_domain_module")
+    importlib.import_module("fa_shop.helpers")
+    first = sys.modules["fa_shop.domain"].domain
+    shop.trees.domains.append(first)
+    sys.modules.pop("fa_shop.domain")
+    importlib.import_module("fa_shop.domain")
+
+    domain = shop.load()
+    domain.init()
+
+    assert not first._closed
+    assert sys.modules["fa_shop.helpers"].current() is first
+
+
+def test_a_module_reloaded_before_the_domain_file_keeps_the_old_domain(shop):
+    # The guide states this limit: ``init()`` cannot tell the module of the
+    # domain file that the reload bound from a name the file no longer binds.
+    shop.write("helpers", "functions_by_domain_module")
+    first = shop.first_load()
+    shop.reload("helpers")
+    sys.modules.pop("fa_shop.domain")
+    importlib.import_module("fa_shop.domain")
+
+    shop.load().init()
+
+    assert sys.modules["fa_shop.helpers"].current() is first
+
+
 def test_the_file_of_a_module_resolves_links_in_its_name_and_folder(tmp_path):
     real = tmp_path / "real"
     real.mkdir()

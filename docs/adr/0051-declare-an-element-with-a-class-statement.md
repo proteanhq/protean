@@ -124,8 +124,9 @@ registry maps it.
       class was created, as `importlib.reload()` does, and emits one
       `RuntimeWarning` that names the modules. `init()` raises when the domain
       still holds a class of the earlier load, or when a module in the folder
-      that was not reloaded refers to such a class or to the earlier domain
-      object. The message says what to reload.
+      that was not reloaded refers to such a class, to the closed earlier
+      domain object, or to a module of the earlier load that holds either.
+      The message says what to reload.
     - `init()` never imports the file that created the domain, because that
       file has already run.
 

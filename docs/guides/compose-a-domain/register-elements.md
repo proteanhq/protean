@@ -174,15 +174,20 @@ module in the folder was not reloaded and still refers to an old class:
 Reload `shop.model` too, or restart the process.
 ```
 
-It raises too when such a module holds the old domain object. It also raises
-when such a module holds a module from the earlier load, such as the module of
-the file that creates the domain, and that module holds an old class or the old
-domain. It raises when the domain that calls `init()` holds an old class.
+It raises too when such a module holds the old domain object and that domain is
+closed. It also raises when such a module holds a module from the earlier load
+that holds an old class or the closed old domain. That module can be the module
+of the file that creates the domain, a module that imports the domain, or their
+package. `init()` follows such a module into each module from the earlier load
+that it holds. It also raises when the domain that calls `init()` holds an old
+class.
 
 `init()` does not detect one file that two module names load at the same time,
 such as `shop.product` and `product`. The classes of both loads register. It
-also does not detect a function that uses an old class when its module was
-reloaded before the module it imports.
+also does not detect a function that uses an old class or the old domain when
+its module was reloaded before the module it imports. `init()` reads only the
+top-level names of a module, so it does not detect an old object that a module
+keeps in a dictionary or a list.
 
 ## Explicit registration
 
