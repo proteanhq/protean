@@ -13,9 +13,10 @@ three field definition styles.
 
 ## FieldSpec: the translation layer
 
-Every Protean field function (`String`, `Integer`, `Float`, `Boolean`, `Date`,
-`DateTime`, `Text`, `Identifier`, `List`, `Dict`) returns a `FieldSpec`
-instance. A FieldSpec is a plain Python object that carries four things:
+Every Protean field function (`String`, `Integer`, `Float`, `Decimal`,
+`Boolean`, `Date`, `DateTime`, `Text`, `Identifier`, `Auto`, `Status`,
+`Custom`, `List`, `Dict`) returns a `FieldSpec` instance. A FieldSpec is a
+plain Python object that carries four things:
 
 1. **The base Python type**: `str`, `int`, `float`, `bool`, `datetime.date`,
    `datetime.datetime`, `list[T]`, etc.
@@ -226,7 +227,7 @@ resolution, they benefit from Pydantic's core machinery:
 
 If the user writes `String(required=True, default="hello")`, the field has a
 default value and is effectively optional from Pydantic's perspective. Protean
-honors the default and logs a warning about the contradiction. The safe
+honors the default and emits a `UserWarning` about the contradiction. The safe
 behavior is to give the default precedence. The field can always be
 constructed.
 
@@ -374,6 +375,6 @@ layer and leaves them out of validation. The metaclass intercepts them, removes
 them from the class before Pydantic processes it, and stores them separately
 in `__protean_associations__`.
 
-This means associations do not appear in JSON Schema output or
-serialization. They are resolved when aggregates are loaded from or
-persisted to a repository.
+This means associations do not appear in JSON Schema output. `to_dict()` still
+includes the values of `HasMany` and `HasOne` fields. Associations are
+resolved when aggregates are loaded from or persisted to a repository.

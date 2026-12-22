@@ -14,8 +14,18 @@ adapters to provide additional context to a field.
 
 ## `required`
 
-Indicates if the field is required (must have a value). If `True`, the field
-is not allowed to be blank. Default is `False`.
+A field-function argument. Field functions such as `String()` and `Integer()`
+take `required`, and `field()` raises `TypeError` for it.
+
+With `required=True`, the field refuses a missing or blank value. A field
+function leaves the field optional unless it sets `required=True` or
+`identifier=True`. An `Auto` field and an `Identifier(identifier=True)` field
+generate their value, so they stay optional.
+
+A field annotated with a Python type, such as `name: str` or
+`name: str = field()`, is required unless it has a default or is declared with
+`auto()`.
+[Plain type style](./defining-fields.md#plain-type-style) lists the cases.
 
 ```python hl_lines="8"
 --8<-- "guides/domain-definition/fields/options/001/domain.py:full"
@@ -63,10 +73,14 @@ default behavior or the name of the field.
 Alternatively, you can use [`Identifier`](./simple-fields.md#identifier) field type for
 primary identifier fields.
 
-By default, Protean dynamically generates UUIDs as values of identifier fields
-unless explicitly provided. You can customize the type of value accepted with
-`identity-strategy` config parameter. More details are in
-[Configuration](../configuration/index.md) section.
+Protean generates a value for the added `id`, an `auto()` field, an `Auto`
+field and an `Identifier(identifier=True)` field when the caller passes none.
+An `Auto(increment=True)` field gets its value from the database at the first
+save. Any other identifier field, such as `email` above, is required. The
+[`identity_strategy`](../configuration/index.md#identity_strategy) setting
+picks how Protean generates the value, and
+[`identity_type`](../configuration/index.md#identity_type) picks its type.
+With the default settings, the value is a UUID string.
 
 ## `default`
 
@@ -257,6 +271,9 @@ exactly. `field()`, `List()` and `Dict()` each refuse it:
 
 ## `referenced_as`
 
+A field-function argument. Field functions such as `String()` take
+`referenced_as`, and `field()` raises `TypeError` for it.
+
 The name of the field as referenced in the database or external systems.
 Defaults to the field's name.
 
@@ -282,10 +299,7 @@ Additional validators to apply to the field value.
 
 Validators are
 [callable `Class` instances](https://docs.python.org/3/reference/datamodel.html#class-instances)
-that are invoked whenever a field's value is changed. Protean's `String` field,
-for example, has two default validators: `MinLengthValidator` and
-`MaxLengthValidator` classes associated with `min_length` and `max_length`
-attributes.
+that are invoked whenever a field's value is changed.
 
 ```python hl_lines="10-17 21"
 --8<-- "guides/domain-definition/fields/options/010/domain.py:full"
@@ -548,8 +562,8 @@ its only default is `None`. `via` names the link on the child. Any other
 keyword set to a value other than its default, such as `unique=True`, raises
 `IncorrectUsageError`. See
 [Child entity annotations](association-fields.md#child-entity-annotations).
-`field()` accepts no keyword outside this page. A Pydantic name such
-as `max_digits` raises `TypeError`.
+`field()` raises `TypeError` for `required`, `referenced_as` and any keyword
+outside this page, such as the Pydantic name `max_digits`.
 
 ### `max_length` and `min_length`
 

@@ -175,9 +175,11 @@ changing the domain.
 !!! note "Validation"
 
     Index declarations are checked when the domain initializes. `Domain.init()`
-    raises an error when an index references a field that does not exist, or a
-    `desc`/`include` field outside the index, so you see the mistake at
-    startup.
+    raises `IncorrectUsageError` when a name in `fields` or `include` is neither
+    a field nor a stored attribute of the element, and when a `desc` entry is
+    not in `fields`. The
+    [Indexes reference](../../reference/domain-elements/indexes.md#validation)
+    lists every check.
 
 ---
 

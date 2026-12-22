@@ -3,9 +3,9 @@ import uuid
 
 import pytest
 
-from protean import Aggregate
+from protean import Aggregate, Domain
 from protean.exceptions import NotSupportedError
-from protean.fields import Auto, Identifier
+from protean.fields import Auto, Identifier, String
 from protean.utils.reflection import attributes, declared_fields, id_field
 from tests.docs.support import load_example
 
@@ -48,6 +48,32 @@ def test_an_id_field_is_added_when_none_is_declared():
         person = example.Person(name="John Doe")
 
     assert uuid.UUID(person.id)
+
+
+@pytest.mark.parametrize(
+    ("identity_type", "passed", "expected"),
+    [
+        ("uuid", "9cf4ddc4-2919-4021-bd1a-c8083b5fdda7", uuid.UUID),
+        ("string", uuid.uuid4(), str),
+        ("integer", 42, int),
+    ],
+)
+def test_a_passed_id_takes_the_form_of_the_identity_type(
+    identity_type, passed, expected
+):
+    domain = Domain(name="People", config={"identity_type": identity_type})
+
+    class Person(Aggregate):
+        name: String(max_length=50)
+
+    domain.register(Person)
+    domain.init(traverse=False)
+
+    with domain.domain_context():
+        person = Person(id=passed, name="John Doe")
+
+    assert type(person.id) is expected
+    assert str(person.id) == str(passed)
 
 
 def test_two_identifier_fields_are_rejected():
