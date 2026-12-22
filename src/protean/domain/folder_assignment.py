@@ -188,24 +188,29 @@ def _old_values(
 ) -> list[type | ModuleType | Domain]:
     """Return what *module* holds of an earlier load.
 
-    That is each class in *old*, each module that another load of its file replaced
-    and that holds such a class, and each domain that *domain* replaced.
+    That is each class in *old*, each domain that *domain* replaced, and each module
+    that another load of its file replaced and that holds such a class or domain.
     """
     is_domain_file = folders.real_file(module.__file__) == Path(domain._created_in)
     return [
         value
         for value in list(vars(module).values())
         if (isinstance(value, type) and value in old)
-        or _is_old_module(value, old)
+        or _is_old_module(value, domain, old)
         or (not is_domain_file and _is_replaced_by(value, domain))
     ]
 
 
-def _is_old_module(value: object, old: set[type]) -> TypeGuard[ModuleType]:
+def _is_old_module(
+    value: object, domain: Domain, old: set[type]
+) -> TypeGuard[ModuleType]:
     return (
         isinstance(value, ModuleType)
         and folders.is_replaced(value)
-        and any(isinstance(held, type) and held in old for held in vars(value).values())
+        and any(
+            (isinstance(held, type) and held in old) or _is_replaced_by(held, domain)
+            for held in vars(value).values()
+        )
     )
 
 

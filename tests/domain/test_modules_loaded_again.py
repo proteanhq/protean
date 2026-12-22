@@ -670,6 +670,42 @@ def test_a_module_that_holds_the_module_of_an_old_class_raises(shop):
         shop.load().init()
 
 
+def test_a_module_that_holds_the_old_module_of_the_domain_file_raises(shop):
+    shop.write("helpers", "functions_by_domain_module")
+    shop.first_load()
+    old_domain_file = sys.modules.pop("fa_shop.domain")
+    importlib.import_module("fa_shop.domain")
+    assert sys.modules["fa_shop.helpers"].domain is old_domain_file
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        shop.load().init()
+
+    assert _message(exc) == (
+        "Module `fa_shop.helpers` refers to module `fa_shop.domain` from an earlier "
+        "load. Reload `fa_shop.helpers` too, or restart the process."
+    )
+
+    shop.reload("helpers")
+    domain = shop.load()
+    domain.init()
+    assert sys.modules["fa_shop.helpers"].current() is domain
+
+
+def test_a_module_that_holds_the_current_module_of_the_domain_file_raises_nothing(
+    shop,
+):
+    shop.first_load()
+    shop.reload("domain")
+    shop.write("helpers", "functions_by_domain_module")
+    importlib.import_module("fa_shop.helpers")
+
+    domain = shop.load()
+    domain.init()
+
+    assert sys.modules["fa_shop.helpers"].current() is domain
+    assert shop.cls("product", "Product") in _records(domain)
+
+
 def test_the_file_of_a_module_resolves_links_in_its_name_and_folder(tmp_path):
     real = tmp_path / "real"
     real.mkdir()
