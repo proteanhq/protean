@@ -14,7 +14,9 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.fields import Float, HasMany, Identifier, String, auto, field
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import FieldSpec
+from protean.utils.reflection import _FIELDS, id_field
 
 
 class AggregateWithId(Aggregate):
@@ -96,6 +98,8 @@ class TestLegalIdentifierAnnotations:
         test_domain.register(Order)
 
         assert Order(order_id=value).order_id == value
+        assert id_field(Order).field_name == "order_id"
+        assert "id" not in getattr(Order, _FIELDS)
 
     @pytest.mark.parametrize("annotation", [str, int, UUID])
     def test_a_missing_value_raises_naming_the_field(self, test_domain, annotation):
@@ -175,7 +179,10 @@ class TestRefusedIdentifierAnnotations:
             class Order:
                 ref: Decimal = field(identifier=True)
 
-        assert "annotation is `Decimal`" in str(exc.value)
+        assert str(exc.value) == (
+            "Field `Order.ref` is the identifier, and its annotation is "
+            "`Decimal`. An identifier is annotated `str`, `int` or `uuid.UUID`."
+        )
 
     def test_a_str_subclass_raises(self):
         with pytest.raises(IncorrectUsageError) as exc:
@@ -189,9 +196,24 @@ class TestRefusedIdentifierAnnotations:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Order(Aggregate):
-                ref: float = auto(identifier=True)
+                code: float = auto(identifier=True)
 
-        assert "its annotation is `float`" in str(exc.value)
+        assert str(exc.value) == (
+            "Field `Order.code` is the identifier, and its annotation is "
+            "`float`. An identifier is annotated `str`, `int` or `uuid.UUID`."
+        )
+
+    def test_an_optional_float_raises_the_type_error(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Order(Aggregate):
+                ref: float | None = field(identifier=True)
+
+        assert str(exc.value) == (
+            "Field `Order.ref` is the identifier, and its annotation is "
+            "`float | None`. An identifier is annotated `str`, `int` or "
+            "`uuid.UUID`."
+        )
 
     @pytest.mark.parametrize(
         "annotation",
@@ -229,6 +251,7 @@ class TestRefusedIdentifierAnnotations:
 
         test_domain.register(Order)
 
+        assert id_field(Order).field_name == "ref"
         assert Order(ref="abc").ref == "abc"
         with pytest.raises(ValidationError):
             Order(ref="abcdefghi")
@@ -279,10 +302,32 @@ class TestMissingIdentifierValue:
             CancelOrder()
 
         assert exc.value.messages == {"order_id": ["is required"]}
+        assert CancelOrder(order_id="A-1").order_id == "A-1"
+
+
+class TestValueObjectWithNoIdentifier:
+    def test_an_aggregate_gets_the_added_id_and_holds_the_value_object(
+        self, test_domain
+    ):
+        class Site(Aggregate):
+            address = ValueObjectField(Address)
+
+        test_domain.register(Site)
+        test_domain.init(traverse=False)
+
+        site = Site(address=Address(street="1 Main St"))
+
+        assert id_field(Site).field_name == "id"
+        assert site.address == Address(street="1 Main St")
 
 
 class TestOldFactoryForms:
     def test_a_float_identifier_builds(self, test_domain):
+        """``Float(identifier=True)`` builds with a given value, as on ``main``.
+
+        On ``main`` and here, building it with no value raises "is required".
+        """
+
         class Reading(Aggregate):
             ref = Float(identifier=True)
 

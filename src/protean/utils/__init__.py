@@ -666,9 +666,21 @@ def _string_annotation_is_identifier(annotation: Any) -> bool:
 
 
 def _annotated_is_identifier(annotation: Any) -> bool:
+    """Return whether ``Annotated[...]`` metadata marks the field as the identifier.
+
+    ``Annotated[str, field(identifier=True)]`` counts, so Protean adds no
+    ``id`` over it, and class creation raises that form's own error.
+    """
+    from protean.fields.spec import FieldSpec, _FieldDeclaration  # noqa: PLC0415
+
     if get_origin(annotation) is not Annotated:
         return False
-    return any(_field_info_is_identifier(arg) for arg in get_args(annotation)[1:])
+    return any(
+        _field_info_is_identifier(arg)
+        or (isinstance(arg, FieldSpec) and arg.identifier)
+        or (isinstance(arg, _FieldDeclaration) and arg.options.get("identifier"))
+        for arg in get_args(annotation)[1:]
+    )
 
 
 def _namespace_declares_identifier(
@@ -733,6 +745,8 @@ def refuse_id_without_identifier_role(
 
     value = namespace.get("id")
     annotation = annotations.get("id")
+    if _is_class_var(annotation):
+        return
     if "id" not in annotations and not isinstance(
         value, (FieldSpec, _FieldDeclaration, FieldInfo)
     ):
@@ -740,6 +754,12 @@ def refuse_id_without_identifier_role(
     if _declares_identifier(value, annotation):
         return
     raise IncorrectUsageError(id_without_identifier_role_message(owner))
+
+
+def _is_class_var(annotation: Any) -> bool:
+    if isinstance(annotation, str):
+        return re.match(r"\s*(typing\.)?ClassVar\b", annotation) is not None
+    return annotation is ClassVar or get_origin(annotation) is ClassVar
 
 
 def id_without_identifier_role_message(owner: str) -> str:

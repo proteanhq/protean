@@ -2711,14 +2711,21 @@ def _check_identifier_annotation(
     """Raise when an identifier declared with ``field()`` or ``auto()`` breaks an identifier rule.
 
     Raises:
-        IncorrectUsageError: The annotation accepts ``None``, a ``field()``
-            declaration sets a ``default``, or the annotated type is not
-            exactly ``str``, ``int`` or ``uuid.UUID``.
+        IncorrectUsageError: The annotated type is not exactly ``str``,
+            ``int`` or ``uuid.UUID``, the annotation accepts ``None``, or a
+            ``field()`` declaration sets a ``default``.
     """
     if not declaration.options.get("identifier"):
         return
     declares = f"Field `{owner}.{name}` is the identifier"
     python_type, accepts_none = _split_optional(annotation)
+    # The type check comes first, so the optional error never advises an
+    # annotation that the type check refuses.
+    if not any(python_type is legal for legal in _IDENTIFIER_TYPES):
+        raise IncorrectUsageError(
+            f"{declares}, and its annotation is `{_type_name(annotation)}`. "
+            f"An identifier is annotated `str`, `int` or `uuid.UUID`."
+        )
     if accepts_none:
         raise IncorrectUsageError(
             f"{declares}, and its annotation `{_type_name(python_type)} | None` "
@@ -2730,11 +2737,6 @@ def _check_identifier_annotation(
             f"{declares}, and it has a `default`. A default gives every object "
             f"the same identity. Remove the `default`, or pass a function that "
             f"returns a new identity as `default_factory`."
-        )
-    if not any(python_type is legal for legal in _IDENTIFIER_TYPES):
-        raise IncorrectUsageError(
-            f"{declares}, and its annotation is `{_type_name(annotation)}`. "
-            f"An identifier is annotated `str`, `int` or `uuid.UUID`."
         )
 
 

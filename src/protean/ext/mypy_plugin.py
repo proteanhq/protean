@@ -582,9 +582,11 @@ def _is_subclass(info: TypeInfo, base_info: TypeInfo) -> bool:
 def _maybe_inject_auto_id(
     ctx: ClassDefContext, info: TypeInfo, decorator_name: str
 ) -> None:
-    """Declare ``id`` on an aggregate, entity or projection that does not declare it.
+    """Declare ``id`` on an aggregate, entity or projection that declares neither ``id`` nor an identifier.
 
-    ``_prepare_pydantic_namespace()`` adds the field at runtime.
+    ``_prepare_pydantic_namespace()`` adds the field at runtime. A decorator
+    call that passes ``abstract=True`` or ``auto_add_id_field=False`` gets no
+    ``id``.
     """
     if decorator_name not in _AUTO_ID_DECORATORS:
         return
@@ -594,6 +596,8 @@ def _maybe_inject_auto_id(
     if (
         "id" in info.names
         or _body_declares(ctx, "id")
+        or _body_declares_identifier(ctx)
+        or _decorator_skips_auto_id(ctx)
         or any(
             "id" in entry.names
             for entry in info.mro[1:]
@@ -626,6 +630,29 @@ def _body_declares(ctx: ClassDefContext, name: str) -> bool:
             for lvalue in stmt.lvalues
         )
         for stmt in ctx.cls.defs.body
+    )
+
+
+def _body_declares_identifier(ctx: ClassDefContext) -> bool:
+    """Check whether the class body assigns a call that passes ``identifier=True``."""
+    return any(
+        isinstance(stmt, AssignmentStmt)
+        and isinstance(stmt.rvalue, CallExpr)
+        and _get_call_kwarg_bool(stmt.rvalue, "identifier", default=False)
+        for stmt in ctx.cls.defs.body
+    )
+
+
+def _decorator_skips_auto_id(ctx: ClassDefContext) -> bool:
+    """Tell whether a Protean decorator call passes ``abstract=True`` or ``auto_add_id_field=False``."""
+    return any(
+        isinstance(decorator, CallExpr)
+        and _extract_decorator_name_from_expr(decorator) is not None
+        and (
+            _get_call_kwarg_bool(decorator, "abstract", default=False)
+            or not _get_call_kwarg_bool(decorator, "auto_add_id_field", default=True)
+        )
+        for decorator in ctx.cls.decorators
     )
 
 

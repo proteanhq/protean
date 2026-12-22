@@ -105,9 +105,9 @@ _BOUNDED_TYPES = frozenset({"String", "Text"})
 
 # An authored ``id`` on the aggregate may take only these ``(kind, type)`` pairs.
 # The generated base declares an authored ``id`` as ``<type>(identifier=True)``, and
-# the registered subclass in ``aggregate.py`` inherits it. An identifier holds a
-# string, an integer or a UUID. An ``id`` of any other type renders a create factory
-# whose ``id`` parameter the aggregate rejects at runtime.
+# the registered subclass in ``aggregate.py`` inherits it. The create factory passes
+# that ``id`` to the event, and the event field holds a string. Only a text ``id``
+# reaches the event as the value the aggregate holds.
 #
 # ``Integer`` is left out, although the identity field holds an integer. The create
 # factory passes the id into the event's surfaced ``<slug>_id``. The v1 string-id
@@ -806,7 +806,7 @@ def _validate_aggregate_id(fragment: SliceFragment, slug: str, id_name: str) -> 
             f"The aggregate {fragment.aggregate.name!r} declares {id_name!r}, which "
             "is the name the event uses for the aggregate's own id. The generated "
             f"create factory raises the event with {id_name}={slug}.id, so the "
-            "authored field's value would be dropped without a word. Rename the "
+            "authored field's value would be dropped with no error. Rename the "
             "field, or drop it and let the framework identity stand."
         )
 
@@ -817,18 +817,17 @@ def _validate_aggregate_id(fragment: SliceFragment, slug: str, id_name: str) -> 
                 f"The aggregate {fragment.aggregate.name!r} declares 'id' as a "
                 f"{aggregate_id.type}. 'id' is the aggregate's own identity, and the "
                 "generated create factory passes it straight to the event's "
-                f"{id_name!r}, which holds a string (ADR-0041). A Date or a Float id "
-                "is rejected when the aggregate is built, an Integer one does not "
-                "reach the event as the integer it asks for, and any other shape is "
-                "dropped without a word. Declare 'id' as a String or an Identifier, "
+                f"{id_name!r}, which holds a string (ADR-0041). A Date, Float or "
+                "Integer id does not reach the event as the value the aggregate "
+                "holds. Declare 'id' as a String or an Identifier, "
                 "or drop it and let the framework identity stand."
             )
         if aggregate_id.max_length is not None:
             raise SliceGeneratorError(
                 f"The aggregate {fragment.aggregate.name!r} bounds its 'id' field at "
                 f"{aggregate_id.max_length}. The generated base declares 'id' as the "
-                "identifier with no bound, so the bound would be dropped without a "
-                "word. Drop the bound."
+                "identifier with no bound, so the bound would be dropped with no "
+                "error. Drop the bound."
             )
 
 
@@ -1276,8 +1275,8 @@ def _validate_projection_key(projection: SliceElement, id_name: str) -> None:
         raise SliceGeneratorError(
             f"The projection {projection.name!r} must mark exactly one identity key, "
             f"its {id_name!r} field, but {found}. The framework adds an 'id' key to a "
-            "projection that marks none, and that key or any other key reads the "
-            "projection on the wrong field."
+            "projection that marks none. The framework then reads the projection "
+            "by that 'id' or by the other key, which is the wrong field."
         )
 
     key_field = projection.fields[id_name]

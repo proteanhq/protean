@@ -1,3 +1,5 @@
+from typing import Annotated, ClassVar
+
 import pytest
 
 from protean import Aggregate, Command, Entity, Event, Projection
@@ -24,18 +26,20 @@ class TestSubclassPath:
 
         assert str(exc.value) == _message("Order")
 
-    def test_a_bare_id_annotation_raises(self):
+    @pytest.mark.parametrize("base", [Aggregate, Entity])
+    def test_a_bare_id_annotation_raises(self, base):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Order(Aggregate):
+            class Order(base):
                 id: str
 
         assert str(exc.value) == _message("Order")
 
-    def test_an_id_declared_with_a_field_class_raises(self):
+    @pytest.mark.parametrize("base", [Aggregate, Entity])
+    def test_an_id_declared_with_a_field_class_raises(self, base):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Order(Aggregate):
+            class Order(base):
                 id = String(max_length=20)
 
         assert str(exc.value) == _message("Order")
@@ -57,12 +61,13 @@ class TestSubclassPath:
 
         assert str(exc.value) == _message("Order")
 
-    def test_an_id_beside_another_identifier_raises(self):
+    @pytest.mark.parametrize("base", [Aggregate, Entity])
+    def test_an_id_beside_another_identifier_raises(self, base):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Book(Aggregate):
-                isbn: str = field(identifier=True)
-                id: str = field()
+            class Book(base):
+                isbn: str = field(identifier=True, max_length=13)
+                id: str = field(max_length=20)
 
         assert str(exc.value) == _message("Book")
 
@@ -89,6 +94,16 @@ class TestSubclassPath:
             id: str = field(identifier=True)
 
         assert getattr(Base, _FIELDS)["id"].identifier is True
+
+    def test_a_class_var_named_id_builds(self, test_domain):
+        class Order(Aggregate):
+            id: ClassVar[str] = "order"
+            name: str
+
+        test_domain.register(Order)
+
+        assert Order.id == "order"
+        assert "id" not in getattr(Order, _FIELDS)
 
     def test_an_id_marked_as_the_identifier_keeps_its_options(self, test_domain):
         class Order(Aggregate):
@@ -125,19 +140,27 @@ class TestDecoratorPath:
 
         assert str(exc.value) == _message("Order")
 
-    def test_a_bare_id_annotation_raises(self, test_domain):
+    @pytest.mark.parametrize("kind", ["aggregate", "entity"])
+    def test_a_bare_id_annotation_raises(self, test_domain, kind):
+        decorator = getattr(test_domain, kind)
+        options = {"part_of": "Basket"} if kind == "entity" else {}
+
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @test_domain.aggregate
+            @decorator(**options)
             class Order:
                 id: str
 
         assert str(exc.value) == _message("Order")
 
-    def test_an_id_declared_with_a_field_class_raises(self, test_domain):
+    @pytest.mark.parametrize("kind", ["aggregate", "entity"])
+    def test_an_id_declared_with_a_field_class_raises(self, test_domain, kind):
+        decorator = getattr(test_domain, kind)
+        options = {"part_of": "Basket"} if kind == "entity" else {}
+
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @test_domain.aggregate
+            @decorator(**options)
             class Order:
                 id = String(max_length=20)
 
@@ -165,13 +188,17 @@ class TestDecoratorPath:
 
         assert str(exc.value) == _message("Order")
 
-    def test_an_id_beside_another_identifier_raises(self, test_domain):
+    @pytest.mark.parametrize("kind", ["aggregate", "entity"])
+    def test_an_id_beside_another_identifier_raises(self, test_domain, kind):
+        decorator = getattr(test_domain, kind)
+        options = {"part_of": "Basket"} if kind == "entity" else {}
+
         with pytest.raises(IncorrectUsageError) as exc:
 
-            @test_domain.aggregate
+            @decorator(**options)
             class Book:
-                isbn: str = field(identifier=True)
-                id: str = field()
+                isbn: str = field(identifier=True, max_length=13)
+                id: str = field(max_length=20)
 
         assert str(exc.value) == _message("Book")
 
@@ -184,6 +211,17 @@ class TestDecoratorPath:
                 id: str = field()
 
         assert str(exc.value) == _message("Summary")
+
+    def test_an_annotated_id_marked_as_the_identifier_gets_the_annotated_error(
+        self, test_domain
+    ):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @test_domain.aggregate
+            class Order:
+                id: Annotated[str, field(identifier=True)]
+
+        assert "holds a `field()` call in `Annotated[...]`" in str(exc.value)
 
     def test_an_id_marked_as_the_identifier_keeps_its_options(self, test_domain):
         @test_domain.aggregate

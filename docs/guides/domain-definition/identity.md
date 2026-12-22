@@ -174,8 +174,8 @@ field by its own type and mark it `identifier=True`:
 --8<-- "guides/domain-definition/identity/006/domain.py:aggregate"
 ```
 
-Nothing generates a value for that field. If you construct a `User` without an
-`email`, Protean raises `ValidationError`:
+The constructor generates no value for that field. If you construct a `User`
+without an `email`, Protean raises `ValidationError`:
 
 ```shell
 In [1]: User(name="John Doe")
@@ -190,9 +190,13 @@ Do not use `Identifier(identifier=True)` for a natural key. That field behaves
 like `Auto`: leave the value out and Protean generates one with the configured
 identity generator, a UUID by default.
 
+`User._create_new()` still generates an `email` with the configured identity
+generator when it gets none. Declare the key with `field()` when the factory
+must refuse a missing value as well.
+
 ### Declare the identifier with `field()`
 
-The annotation form declares the same identifier with `field(identifier=True)`.
+The annotation form declares the identifier with `field(identifier=True)`.
 Annotate the field `str`, `int` or `uuid.UUID`. With no `default_factory`, the
 caller gives the value. With a `default_factory`, Protean calls the function
 for each new object that gets no value:
@@ -286,8 +290,8 @@ the aggregate during that save.
 
 | Exception | When it occurs |
 |---|---|
-| `NotSupportedError` | Two or more fields on the same aggregate are declared `identifier=True`, or a projection declares an identifier under a base that holds the added `id`. Protean doesn't support composite keys, use a value object for multi-attribute uniqueness. |
-| `ValidationError` | An identity field that generates nothing (for example `String(identifier=True, required=True)`) is left empty. The caller must supply a value. |
+| `NotSupportedError` | Two or more fields on the same aggregate are declared `identifier=True`, or a projection declares an identifier under a base that holds the added `id`. Protean supports one identifier field per element. Enforce uniqueness across several attributes in the repository or a domain service. |
+| `ValidationError` | The constructor gets no value for an identifier that generates none, such as `String(identifier=True, required=True)` or `field(identifier=True)` with no `default_factory`. `_create_new()` raises it for the `field()` form only. |
 | `IncorrectUsageError` | A `field(identifier=True)` identifier is annotated with a type other than `str`, `int` or `uuid.UUID`, accepts `None`, or sets a `default`. Raised when the class is created. |
 | `IncorrectUsageError` | An aggregate, an entity or a projection declares a field named `id` without `identifier=True`. Mark `id` with `identifier=True`, or rename the field. Raised when the class is created. |
 | `InvalidOperationError` | An aggregate with `increment=True` on its identifier raises an event before its first save. An event-sourced aggregate with `increment=True` raises it whenever no id was passed to the constructor. |

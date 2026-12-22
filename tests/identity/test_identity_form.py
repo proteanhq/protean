@@ -73,7 +73,7 @@ class Made(Event):
 
 
 class Stamp(Aggregate):
-    ref: UUID = field(identifier=True, default_factory=uuid4)
+    ref: UUID = auto(identifier=True)
 
     @classmethod
     def make(cls) -> "Stamp":
@@ -83,6 +83,24 @@ class Stamp(Aggregate):
 
     @apply
     def made(self, event: Made) -> None:
+        self.ref = event.ref
+
+
+class Minted(Event):
+    ref = Identifier()
+
+
+class FactoryStamp(Aggregate):
+    ref: UUID = field(identifier=True, default_factory=uuid4)
+
+    @classmethod
+    def make(cls) -> "FactoryStamp":
+        stamp = cls._create_new()
+        stamp.raise_(Minted(ref=stamp.ref))
+        return stamp
+
+    @apply
+    def minted(self, event: Minted) -> None:
         self.ref = event.ref
 
 
@@ -339,20 +357,20 @@ class TestCreateNewWithADeclaredUUIDIdentifier:
         assert type(stamp.ref) is UUID
 
 
-class TestCreateNewWithADeclaredUUIDIdentifierOnAStringDomain:
+class TestCreateNewWithAUUIDFactoryOnAStringDomain:
     @pytest.fixture(autouse=True)
     def register(self):
         with _domain("string") as domain:
-            domain.register(Stamp, event_sourced=True)
-            domain.register(Made, part_of=Stamp)
+            domain.register(FactoryStamp, event_sourced=True)
+            domain.register(Minted, part_of=FactoryStamp)
             domain.init(traverse=False)
             yield
 
-    def test_a_generated_identity_is_a_uuid(self):
-        assert type(Stamp._create_new().ref) is UUID
+    def test_the_default_factory_identity_is_a_uuid(self):
+        assert type(FactoryStamp._create_new().ref) is UUID
 
     def test_an_apply_handler_sets_the_identity_from_event_text(self):
-        assert type(Stamp.make().ref) is UUID
+        assert type(FactoryStamp.make().ref) is UUID
 
 
 class TestToIdentityForm:

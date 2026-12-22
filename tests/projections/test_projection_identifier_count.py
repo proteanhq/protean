@@ -10,8 +10,12 @@ import pytest
 
 from protean import Projection
 from protean.domain import Domain
-from protean.exceptions import ConfigurationError, NotSupportedError
-from protean.fields import Identifier, Integer, String
+from protean.exceptions import (
+    ConfigurationError,
+    IncorrectUsageError,
+    NotSupportedError,
+)
+from protean.fields import Identifier, Integer, String, field
 from protean.utils.reflection import id_field
 
 
@@ -184,19 +188,20 @@ class TestAddedId:
 
         assert "auto_add_id_field" in str(exc.value)
 
-    def test_a_subclass_of_an_abstract_decorator_base_gets_an_id(self, test_domain):
-        @test_domain.projection(abstract=True)
-        class ScoreBase:
-            points: int = 0
+    def test_a_subclass_of_an_abstract_decorator_base_gets_an_id(self, uuid_domain):
+        @uuid_domain.projection(abstract=True)
+        class Base:
+            age: int = 0
 
-        class Score(ScoreBase):
-            pass
+        class View(Base):
+            name: str
 
-        test_domain.register(Score)
-        test_domain.init(traverse=False)
+        uuid_domain.register(View)
+        uuid_domain.init(traverse=False)
 
-        assert id_field(ScoreBase) is None
-        assert id_field(Score).field_name == "id"
+        assert id_field(Base) is None
+        assert id_field(View).field_name == "id"
+        assert type(View(name="x").id) is UUID
 
     def test_a_subclass_declaring_an_identifier_under_a_base_with_the_added_id_raises(
         self,
@@ -210,3 +215,58 @@ class TestAddedId:
                 pair_id = Identifier(identifier=True)
 
         assert "found in projection Pair: id, pair_id." in str(exc.value)
+
+    def test_a_decorated_subclass_declaring_an_identifier_under_a_registered_abstract_base_raises(
+        self, test_domain
+    ):
+        class Base(Projection):
+            name: str
+
+        test_domain.register(Base, abstract=True)
+
+        with pytest.raises(NotSupportedError) as exc:
+
+            @test_domain.projection
+            class Pair(Base):
+                pair_id: str = field(identifier=True)
+
+        assert "found in projection Pair: id, pair_id." in str(exc.value)
+
+
+class KeyMixin:
+    code: str = field(identifier=True)
+
+
+class TestIdentifierOnAPlainBase:
+    def test_a_decorated_projection_raises(self, test_domain):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            @test_domain.projection
+            class Prices(KeyMixin):
+                name: str
+
+        assert str(exc.value) == (
+            "Projection `Prices` inherits the identifier `code` from `KeyMixin`, "
+            "which is not a projection. Protean reads fields only from projection "
+            "classes. Declare `code` on `Prices` or on an abstract projection base."
+        )
+
+    def test_a_subclass_path_projection_raises(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Prices(KeyMixin, Projection):
+                name: str
+
+        assert "inherits the identifier `code` from `KeyMixin`" in str(exc.value)
+
+    def test_a_plain_base_with_no_identifier_builds(self, test_domain):
+        class NameMixin:
+            label = "x"
+
+        @test_domain.projection
+        class Prices(NameMixin):
+            name: str
+
+        test_domain.init(traverse=False)
+
+        assert id_field(Prices).field_name == "id"

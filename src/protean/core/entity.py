@@ -1502,6 +1502,9 @@ def inject_id_when_undeclared(cls: type[BaseModel]) -> None:
     if (
         _class_attrs_declare_identifier(cls)
         or any(_annotation_declares_identifier(a) for a in own_annots.values())
+        # ``Domain.init()`` builds a deferred ``field()`` once its annotation
+        # resolves, so its ``identifier`` option is not on a model field yet.
+        or any(d.options.get("identifier") for d in deferred_fields(cls).values())
         or _ancestors_declare_identifier(cls)
     ):
         return
