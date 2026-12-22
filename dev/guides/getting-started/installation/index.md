@@ -55,7 +55,7 @@ Protean ships some features as install extras so the core stays small (see [ADR-
 | `cli`      | `pip install "protean[cli]"`      | the full interactive CLI (`shell` + `scaffold`)                               |
 | `all`      | `pip install "protean[all]"`      | all of the above                                                              |
 
-Adapters are extras too, for example `pip install "protean[postgresql]"` or `pip install "protean[redis]"`. You can combine extras: `pip install "protean[server,postgresql]"`.
+Adapters are extras too, for example `pip install "protean[postgresql]"` or `pip install "protean[redis]"`. You can combine extras: `pip install "protean[server,postgresql]"`. The [adapter reference](https://docs.proteanhq.com/dev/reference/adapters/index.md) lists every adapter, and each adapter's page gives its installation steps.
 
 If you run a command without its extra, Protean tells you which one to install rather than failing with a raw import error.
 
@@ -65,7 +65,7 @@ Use the `protean` CLI to verify the installation:
 
 ```
 $ protean --version
-Protean 0.18.0
+Protean 0.x.y
 ```
 
 To verify that Protean can be seen by your current installation of Python, try importing Protean from a `python` shell:
@@ -74,7 +74,7 @@ To verify that Protean can be seen by your current installation of Python, try i
 $ python
 >>> import protean
 >>> protean.get_version()
-'0.18.0'
+'0.x.y'
 ```
 
 ## Upgrading an existing project?
@@ -89,6 +89,6 @@ $ protean upgrade --check . --domain=my_app
 
 The upgrade check inspects your domain, and your live schema when it can reach the database. It reports what needs attention, with the SQL to apply. It is read-only: nothing is changed for you.
 
-______________________________________________________________________
+## Next step
 
-That is all you need. The tutorial is a good next step.
+Define, save and load a first aggregate in [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md).

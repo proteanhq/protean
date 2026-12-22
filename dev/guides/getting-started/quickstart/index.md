@@ -155,7 +155,7 @@ if __name__ == "__main__":
             print(f"  - {entry.title}")
 ```
 
-With the two `"sync"` lines, `domain.process()` runs the command handler, the event handlers and the projector before it returns. The default is `"async"`. In async mode, Protean stores the command in the event store, and the [Protean server](https://docs.proteanhq.com/dev/concepts/async-processing/index.md) handles it later. This script runs no server. Without the two lines, the command handler never runs, and `repository_for(Post).get()` raises `ObjectNotFoundError`.
+With the two `"sync"` lines, `domain.process()` runs the command handler, the event handlers and the projector before it returns. The default is `"async"`. In async mode, Protean stores the command in the [event store](https://docs.proteanhq.com/dev/glossary/#event-store), and the [Protean server](https://docs.proteanhq.com/dev/concepts/async-processing/index.md) handles it later. This script runs no server. Without the two lines, the command handler never runs, and `repository_for(Post).get()` raises `ObjectNotFoundError`.
 
 The `logging` line sets the log level to `WARNING`. Protean logs one access line per handler call at `INFO`, and the higher level hides those lines.
 
@@ -284,6 +284,7 @@ if __name__ == "__main__":
 
 Run `cd ..` to leave the `blog` folder before you start another sample.
 
+- [Bookshelf tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md): build Bookshelf, an online bookstore, step by step, with persistence, an API, async processing and tests.
 - [Reference application](https://github.com/proteanhq/protean/tree/main/examples/reference_app): the same blog domain running behind a FastAPI app. Clone it and run it to see the pieces wired together.
 - [ShopStream](https://github.com/proteanhq/shopstream): a larger, multi-context example built with Protean.
 - [Set Up the Domain](https://docs.proteanhq.com/dev/guides/compose-a-domain/index.md): Learn about domain registration, initialization, and activation in depth.

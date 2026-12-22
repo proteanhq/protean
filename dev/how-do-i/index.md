@@ -4,13 +4,15 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 
 ## Get Started
 
-| I want to...                                                  | Guide                                                                                    |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Decide whether Protean is a good fit for my system            | [Applicability Charter](https://docs.proteanhq.com/dev/reference/applicability/index.md) |
-| Compare Protean with FastAPI, `eventsourcing`, Axon or Marten | [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md)              |
-| See Protean working in under 20 lines                         | [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md)  |
-| Build a full domain in 5 minutes                              | [Quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md)  |
-| Follow a guided tutorial from scratch                         | [Tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md)      |
+| I want to...                                                  | Guide                                                                                          |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Decide whether Protean is a good fit for my system            | [Applicability Charter](https://docs.proteanhq.com/dev/reference/applicability/index.md)       |
+| Install Protean and its extras                                | [Installation](https://docs.proteanhq.com/dev/guides/getting-started/installation/index.md)    |
+| Compare Protean with FastAPI, `eventsourcing`, Axon or Marten | [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md)                    |
+| See Protean working in under 20 lines                         | [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md)        |
+| Build a full domain in 5 minutes                              | [Quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md)        |
+| Follow a guided tutorial from scratch                         | [Tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md)            |
+| Build an event-sourced application step by step               | [Fidelis tutorial](https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/index.md) |
 
 ## Model My Domain
 

@@ -2639,7 +2639,8 @@ projector recorded:</p>
 </code></pre></div>
 <p>With the two <code>"sync"</code> lines, <code>domain.process()</code> runs the command handler, the
 event handlers and the projector before it returns. The default is <code>"async"</code>.
-In async mode, Protean stores the command in the event store, and the
+In async mode, Protean stores the command in the
+<a href="../../../glossary/#event-store">event store</a>, and the
 <a href="../../../concepts/async-processing/">Protean server</a> handles it later.
 This script runs no server. Without the two lines, the command handler never
 runs, and <code>repository_for(Post).get()</code> raises <code>ObjectNotFoundError</code>.</p>
@@ -2767,6 +2768,9 @@ When you are ready for production, swap in real adapters with
 <h2 id="where-to-go-next">Where to go next</h2>
 <p>Run <code>cd ..</code> to leave the <code>blog</code> folder before you start another sample.</p>
 <ul>
+<li><a href="../tutorial/">Bookshelf tutorial</a>: build Bookshelf, an online
+  bookstore, step by step, with persistence, an API, async processing and
+  tests.</li>
 <li><a href="https://github.com/proteanhq/protean/tree/main/examples/reference_app">Reference application</a>:
   the same blog domain running behind a FastAPI app. Clone it and run it to
   see the pieces wired together.</li>

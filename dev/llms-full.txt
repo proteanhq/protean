@@ -10,7 +10,7 @@ Protean
 
 # Domain-Driven Design in Python
 
-Protean is an opinionated Python framework for building event-driven applications with Domain-Driven Design. You declare aggregates, commands, events and handlers as Python classes. Protean checks your business rules on every change. The same code runs on in-memory adapters or on PostgreSQL, Redis, Elasticsearch and MessageDB.
+Protean is an opinionated Python framework for building event-driven applications with Domain-Driven Design. You declare aggregates, commands, events and handlers as Python classes. Protean checks your business rules on every change. The same code runs on in-memory adapters or on the [production adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md) for databases, brokers, caches and event stores.
 
 Each aggregate can use CQRS or event sourcing on its own, so you add them where you need them.
 
@@ -84,7 +84,10 @@ ______________________________________________________________________
 
   ______________________________________________________________________
 
-  [Install Protean](https://docs.proteanhq.com/dev/guides/getting-started/installation/index.md) first. Then work through the [quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md) and the [Bookshelf tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md). Start with an aggregate, then add commands and handlers. The quickstart and the tutorial both follow that order.
+  1. [Install Protean](https://docs.proteanhq.com/dev/guides/getting-started/installation/index.md).
+  1. Save and load a first aggregate in [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md).
+  1. Build a domain with commands and handlers in the [quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md).
+  1. Work through the [Bookshelf tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md).
 
 - **Coming from another framework**
 
@@ -361,13 +364,15 @@ A task-oriented index into the Protean documentation. Find the guide you need by
 
 ## Get Started
 
-| I want to...                                                  | Guide                                                                                    |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Decide whether Protean is a good fit for my system            | [Applicability Charter](https://docs.proteanhq.com/dev/reference/applicability/index.md) |
-| Compare Protean with FastAPI, `eventsourcing`, Axon or Marten | [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md)              |
-| See Protean working in under 20 lines                         | [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md)  |
-| Build a full domain in 5 minutes                              | [Quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md)  |
-| Follow a guided tutorial from scratch                         | [Tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md)      |
+| I want to...                                                  | Guide                                                                                          |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Decide whether Protean is a good fit for my system            | [Applicability Charter](https://docs.proteanhq.com/dev/reference/applicability/index.md)       |
+| Install Protean and its extras                                | [Installation](https://docs.proteanhq.com/dev/guides/getting-started/installation/index.md)    |
+| Compare Protean with FastAPI, `eventsourcing`, Axon or Marten | [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md)                    |
+| See Protean working in under 20 lines                         | [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md)        |
+| Build a full domain in 5 minutes                              | [Quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md)        |
+| Follow a guided tutorial from scratch                         | [Tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md)            |
+| Build an event-sourced application step by step               | [Fidelis tutorial](https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/index.md) |
 
 ## Model My Domain
 
@@ -19255,7 +19260,7 @@ Protean ships some features as install extras so the core stays small (see [ADR-
 | `cli`      | `pip install "protean[cli]"`      | the full interactive CLI (`shell` + `scaffold`)                               |
 | `all`      | `pip install "protean[all]"`      | all of the above                                                              |
 
-Adapters are extras too, for example `pip install "protean[postgresql]"` or `pip install "protean[redis]"`. You can combine extras: `pip install "protean[server,postgresql]"`.
+Adapters are extras too, for example `pip install "protean[postgresql]"` or `pip install "protean[redis]"`. You can combine extras: `pip install "protean[server,postgresql]"`. The [adapter reference](https://docs.proteanhq.com/dev/reference/adapters/index.md) lists every adapter, and each adapter's page gives its installation steps.
 
 If you run a command without its extra, Protean tells you which one to install rather than failing with a raw import error.
 
@@ -19265,7 +19270,7 @@ Use the `protean` CLI to verify the installation:
 
 ```
 $ protean --version
-Protean 0.18.0
+Protean 0.x.y
 ```
 
 To verify that Protean can be seen by your current installation of Python, try importing Protean from a `python` shell:
@@ -19274,7 +19279,7 @@ To verify that Protean can be seen by your current installation of Python, try i
 $ python
 >>> import protean
 >>> protean.get_version()
-'0.18.0'
+'0.x.y'
 ```
 
 ## Upgrading an existing project?
@@ -19289,9 +19294,9 @@ $ protean upgrade --check . --domain=my_app
 
 The upgrade check inspects your domain, and your live schema when it can reach the database. It reports what needs attention, with the SQL to apply. It is read-only: nothing is changed for you.
 
-______________________________________________________________________
+## Next step
 
-That is all you need. The tutorial is a good next step.
+Define, save and load a first aggregate in [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md).
 
 # Quickstart
 
@@ -19450,7 +19455,7 @@ if __name__ == "__main__":
             print(f"  - {entry.title}")
 ```
 
-With the two `"sync"` lines, `domain.process()` runs the command handler, the event handlers and the projector before it returns. The default is `"async"`. In async mode, Protean stores the command in the event store, and the [Protean server](https://docs.proteanhq.com/dev/concepts/async-processing/index.md) handles it later. This script runs no server. Without the two lines, the command handler never runs, and `repository_for(Post).get()` raises `ObjectNotFoundError`.
+With the two `"sync"` lines, `domain.process()` runs the command handler, the event handlers and the projector before it returns. The default is `"async"`. In async mode, Protean stores the command in the [event store](https://docs.proteanhq.com/dev/glossary/#event-store), and the [Protean server](https://docs.proteanhq.com/dev/concepts/async-processing/index.md) handles it later. This script runs no server. Without the two lines, the command handler never runs, and `repository_for(Post).get()` raises `ObjectNotFoundError`.
 
 The `logging` line sets the log level to `WARNING`. Protean logs one access line per handler call at `INFO`, and the higher level hides those lines.
 
@@ -19579,6 +19584,7 @@ if __name__ == "__main__":
 
 Run `cd ..` to leave the `blog` folder before you start another sample.
 
+- [Bookshelf tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md): build Bookshelf, an online bookstore, step by step, with persistence, an API, async processing and tests.
 - [Reference application](https://github.com/proteanhq/protean/tree/main/examples/reference_app): the same blog domain running behind a FastAPI app. Clone it and run it to see the pieces wired together.
 - [ShopStream](https://github.com/proteanhq/shopstream): a larger, multi-context example built with Protean.
 - [Set Up the Domain](https://docs.proteanhq.com/dev/guides/compose-a-domain/index.md): Learn about domain registration, initialization, and activation in depth.

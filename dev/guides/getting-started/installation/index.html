@@ -840,6 +840,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#next-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Next step
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2381,6 +2392,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#next-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Next step
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2483,20 +2505,22 @@ Install the extra for what you use:</p>
 </table>
 <p>Adapters are extras too, for example <code>pip install "protean[postgresql]"</code> or
 <code>pip install "protean[redis]"</code>. You can combine extras:
-<code>pip install "protean[server,postgresql]"</code>.</p>
+<code>pip install "protean[server,postgresql]"</code>. The
+<a href="../../../reference/adapters/">adapter reference</a> lists every adapter, and
+each adapter's page gives its installation steps.</p>
 <p>If you run a command without its extra, Protean tells you which one to install
 rather than failing with a raw import error.</p>
 <h2 id="verifying">Verifying</h2>
 <p>Use the <code>protean</code> CLI to verify the installation:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>protean<span class="w"> </span>--version
-Protean<span class="w"> </span><span class="m">0</span>.18.0
+Protean<span class="w"> </span><span class="m">0</span>.x.y
 </code></pre></div>
 <p>To verify that Protean can be seen by your current installation of Python,
 try importing Protean from a <code>python</code> shell:</p>
 <div class="highlight"><pre><span></span><code>$<span class="w"> </span>python
 &gt;&gt;&gt;<span class="w"> </span>import<span class="w"> </span>protean
 &gt;&gt;&gt;<span class="w"> </span>protean.get_version<span class="o">()</span>
-<span class="s1">'0.18.0'</span>
+<span class="s1">'0.x.y'</span>
 </code></pre></div>
 <h2 id="upgrading-an-existing-project">Upgrading an existing project?</h2>
 <p>Start with the <a href="../../../reference/migration/">migration guides</a>. Each
@@ -2508,8 +2532,8 @@ guide between your current version and the one you are moving to.</p>
 <p>The upgrade check inspects your domain, and your live schema when it can reach
 the database. It reports what needs attention, with the SQL to apply. It is
 read-only: nothing is changed for you.</p>
-<hr />
-<p>That is all you need. The tutorial is a good next step.</p>
+<h2 id="next-step">Next step</h2>
+<p>Define, save and load a first aggregate in <a href="../hello/">Hello, Protean!</a>.</p>
 
 
 

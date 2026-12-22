@@ -2,7 +2,7 @@ Protean
 
 # Domain-Driven Design in Python
 
-Protean is an opinionated Python framework for building event-driven applications with Domain-Driven Design. You declare aggregates, commands, events and handlers as Python classes. Protean checks your business rules on every change. The same code runs on in-memory adapters or on PostgreSQL, Redis, Elasticsearch and MessageDB.
+Protean is an opinionated Python framework for building event-driven applications with Domain-Driven Design. You declare aggregates, commands, events and handlers as Python classes. Protean checks your business rules on every change. The same code runs on in-memory adapters or on the [production adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md) for databases, brokers, caches and event stores.
 
 Each aggregate can use CQRS or event sourcing on its own, so you add them where you need them.
 
@@ -76,7 +76,10 @@ ______________________________________________________________________
 
   ______________________________________________________________________
 
-  [Install Protean](https://docs.proteanhq.com/dev/guides/getting-started/installation/index.md) first. Then work through the [quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md) and the [Bookshelf tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md). Start with an aggregate, then add commands and handlers. The quickstart and the tutorial both follow that order.
+  1. [Install Protean](https://docs.proteanhq.com/dev/guides/getting-started/installation/index.md).
+  1. Save and load a first aggregate in [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md).
+  1. Build a domain with commands and handlers in the [quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md).
+  1. Work through the [Bookshelf tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md).
 
 - **Coming from another framework**
 
