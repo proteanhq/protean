@@ -388,6 +388,9 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
         # `DAO.apply_pre_persist_hooks` applies here.
         if apply_hooks:
             dao.apply_pre_persist_hooks(entity_obj)
+            # A hook's change is undone with the write, so record it before
+            # ``mark_saved`` clears it.
+            _record_state(dao, entity_obj)
 
         if entity_obj.state_.is_persisted:
             _write_update(dao, entity_obj, expected_version, if_absent)

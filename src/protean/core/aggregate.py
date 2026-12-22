@@ -118,7 +118,7 @@ def _next_event_identity(
 
     On an event-sourced aggregate, a non-fact event first moves ``_version``
     up by one, and both ids come from the new version. Otherwise both ids
-    combine the aggregate version with the event's position in ``_events``.
+    combine the aggregate version with the next event number in ``_events``.
     """
     if aggregate.meta_.is_event_sourced:
         if not event.__class__.meta_.is_fact_event:
@@ -127,11 +127,24 @@ def _next_event_identity(
         return f"{stream}-{aggregate._version}", f"{aggregate._version}"
 
     aggregate_version = max(aggregate._version, aggregate._next_version)
-    event_number = len(aggregate._events) + 1
+    event_number = _next_event_number(aggregate, aggregate_version)
     return (
         f"{stream}-{aggregate_version}.{event_number}",
         f"{aggregate_version}.{event_number}",
     )
+
+
+def _next_event_number(aggregate: "BaseAggregate", aggregate_version: int) -> int:
+    """Return the number after every number ``_events`` holds for ``aggregate_version``."""
+    # A rollback removes a fact event from ``_events``, so the count alone
+    # could give a later event the number of an event raised after the fact
+    # event.
+    numbers = [len(aggregate._events)]
+    for event in aggregate._events:
+        version, _, number = (event._metadata.domain.sequence_id or "").partition(".")
+        if version == str(aggregate_version) and number.isdigit():
+            numbers.append(int(number))
+    return max(numbers) + 1
 
 
 def _recorded_event_headers(

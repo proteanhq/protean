@@ -4,7 +4,7 @@ from unittest.mock import PropertyMock, patch
 
 import pytest
 
-from protean import Aggregate, Entity
+from protean import Aggregate, Entity, Event
 from protean.adapters.database.memory import MemorySession
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
@@ -38,6 +38,10 @@ class Ticket(Aggregate, fact_events=True):
     title: String(default="t")
 
 
+class TicketTouched(Event, part_of=Ticket):
+    title: String()
+
+
 class Cart(Aggregate):
     items = HasMany(f"{_MODULE}.Item")
 
@@ -62,6 +66,7 @@ def register_elements(test_domain):
     test_domain.register(Part)
     test_domain.register(Note)
     test_domain.register(Ticket)
+    test_domain.register(TicketTouched)
     test_domain.register(Cart)
     test_domain.register(Item)
     test_domain.register(Tally)
@@ -225,6 +230,40 @@ class TestRetryAfterRollback:
 
         assert fact_event not in ticket._events
         assert ticket._events == ["raised later"]
+
+    def test_events_raised_around_a_removed_fact_event_keep_distinct_ids(self):
+        ticket = Ticket()
+        with UnitOfWork():
+            _add(ticket)
+        ticket.title = "changed"
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            _add(ticket)
+            ticket.raise_(TicketTouched(title="first"))
+            raise RuntimeError("abort")
+        ticket.raise_(TicketTouched(title="second"))
+
+        ids = [event._metadata.headers.id for event in ticket._events]
+        assert len(ids) == 2
+        assert len(set(ids)) == 2
+
+    def test_name_an_enricher_sets_is_stored_after_its_trigger_is_undone(
+        self, test_domain
+    ):
+        order = _stored_order()
+        test_domain.register_aggregate_enricher(
+            lambda aggregate: setattr(aggregate, "name", "enriched")
+        )
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            _line(order, "b").name = "b2"
+            _add(order)
+            order.remove_lines(_line(order, "b2"))
+            raise RuntimeError("abort")
+        test_domain._aggregate_enrichers.clear()
+        _add(order)
+
+        assert current_domain.repository_for(Order).get(order.id).name == "enriched"
 
     def test_line_added_after_the_save_is_kept(self):
         order = _stored_order()
