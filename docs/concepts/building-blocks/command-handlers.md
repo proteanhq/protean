@@ -87,9 +87,11 @@ by checking the current state before applying changes.
 ### Handle exceptions gracefully. { data-toc-label="Exception Handling" }
 
 When an exception occurs, a command handler lets it propagate. The `@handle`
-method runs inside a Unit of Work, which rolls back every change on the
-exception. With synchronous processing, the exception reaches the caller of
-`domain.process()`.
+method runs inside a Unit of Work, which rolls back its pending changes on the
+exception when the database supports transactions. The
+[Unit of Work](../../guides/change-state/unit-of-work.md#rollback-semantics)
+guide lists the writes a rollback keeps. With synchronous processing, the
+exception reaches the caller of `domain.process()`.
 
 ### Validate commands. { data-toc-label="Validation" }
 

@@ -53,8 +53,8 @@ transaction, when the underlying database supports transactions.
 
 Outside a Unit of Work, `add` commits at once. It stores the events the
 aggregate raised in the event store and clears them from the aggregate. Inside
-an open Unit of Work, `add` writes nothing, and the Unit of Work stores the
-events when it commits. A broker receives the events
+an open Unit of Work, `add` leaves the events on the aggregate, and the Unit of
+Work stores them when it commits. A broker receives the events
 through the outbox when the outbox is on. See the
 [Unit of Work](unit-of-work.md#what-happens-during-commit) guide for each step of
 the commit.
