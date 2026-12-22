@@ -99,6 +99,11 @@ def __init__(self) -> None:
     # rows (in-memory) report drops. Unlike the state above, it outlives
     # the commit, so the caller can read it after the block.
     self._dropped_rows: set[tuple[str, Any]] = set()
+
+    # The entity flags, change trackers and fact events that the saves in
+    # this transaction changed. On a provider that undoes the writes, a
+    # rollback puts them back, so the same objects can be saved again.
+    self._state_undo = _StateUndo()
 ```
 
 ## in_progress
@@ -323,6 +328,7 @@ def rollback(self) -> None:
     self._rollback_cause = None
 
     self._settle_versions_on_rollback()
+    self._state_undo.restore(self._undoes_writes)
 
     try:
         for provider_name, session in self._sessions.items():

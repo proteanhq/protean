@@ -5397,6 +5397,18 @@ adds a state-based aggregate or a projection.</p>
   that were gathered but not yet committed are discarded. The identity map
   and message queue are cleared.</p>
 </li>
+<li>
+<p><strong>Saved objects</strong>: On a provider with transactions or simulated
+  transactions, a rollback puts back what each save in the block changed on
+  the aggregate and its child entities. Their new, changed and destroyed flags
+  and their pending child changes go back to the values from before the first
+  save. The aggregate loses the save's fact event. A <code>repo.add()</code> of the same
+  object then writes every change again. Field values the save wrote stay on
+  the objects: the <code>auto_now</code>, <code>auto_now_add</code> and <code>timestamp(on="save")</code>
+  stamps, the enricher writes and an <code>Auto(increment=True)</code> key the store
+  generated. On a provider without transactions, the write is already stored,
+  and the objects keep the state the save gave them.</p>
+</li>
 </ul>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnitOfWork</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>

@@ -161,6 +161,7 @@ When an exception is raised inside a UoW block:
 - **Context manager form** (`with UnitOfWork()`): The `__exit__` method detects the exception, calls `rollback()`, and re-raises the original exception. No partial state is committed.
 - **If commit itself fails**: The UoW rolls back all sessions and raises a `TransactionError` wrapping the original exception. An event-sourced aggregate's events already stored on their own connection are the exception, as the section on a stored append describes.
 - **Rollback scope**: Rollback reverses the database session changes. Events that were gathered but not yet committed are discarded. The identity map and message queue are cleared.
+- **Saved objects**: On a provider with transactions or simulated transactions, a rollback puts back what each save in the block changed on the aggregate and its child entities. Their new, changed and destroyed flags and their pending child changes go back to the values from before the first save. The aggregate loses the save's fact event. A `repo.add()` of the same object then writes every change again. Field values the save wrote stay on the objects: the `auto_now`, `auto_now_add` and `timestamp(on="save")` stamps, the enricher writes and an `Auto(increment=True)` key the store generated. On a provider without transactions, the write is already stored, and the objects keep the state the save gave them.
 
 ```
 from protean import UnitOfWork
