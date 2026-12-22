@@ -310,6 +310,7 @@ order = repo.find_by(order_id=order_id, tenant_id=g.tenant_id)
 class Order(Aggregate):
     def place(self):
         if g.tenant_id != self.tenant_id:
+            # AuthorizationError is an application-defined exception
             raise AuthorizationError("Wrong tenant")
         ...
 ```

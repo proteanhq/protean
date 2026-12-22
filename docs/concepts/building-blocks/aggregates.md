@@ -37,8 +37,9 @@ first persisted, and increases by one on each subsequent save.
 ### Aggregates have concurrency control. { data-toc-label="Concurrency Control" }
 Aggregates are persisted with optimistic concurrency. If the expected version
 of the aggregate does not match the version in the database, the framework
-raises `ExpectedVersionError`. In async handlers (`@handle`), the framework
-retries this error automatically with exponential backoff. Each retry creates a
+raises `ExpectedVersionError`. In a `@handle` method that is not nested in
+another Unit of Work, the framework retries this error automatically with
+exponential backoff. Each retry creates a
 fresh Unit of Work that re-reads the aggregate at the latest version. See
 [Version conflict auto-retry](../../guides/server/error-handling.md#version-conflict-auto-retry)
 for configuration details and [Optimistic Concurrency as a Design
@@ -104,13 +105,14 @@ aggregate cluster are kept together in the same persistence store.
 
 ### Aggregates have configurable entity limits. { data-toc-label="Limits" }
 
-The object graph under an aggregate is loaded eagerly. By default, queries
-return up to **100** associated entities per collection (configurable via the
-`limit` class keyword on the `Aggregate` or `Entity` base). If you expect a
-collection to routinely exceed this limit, rethink your aggregate boundary. One
-approach is to split the aggregate into multiple aggregates, or to promote the
-underlying entity to an aggregate by itself. You can also set `limit=None` to
-remove the cap entirely.
+The object graph under an aggregate is loaded eagerly. A collection loads
+through a query on its child entity, so the child entity's `limit` class
+keyword caps it, at **100** entities by default. A collection with more rows
+than the cap loads only the first rows up to the cap, and raises no error. If
+you expect a collection to routinely exceed this limit, rethink your aggregate
+boundary. One approach is to split the aggregate into multiple aggregates, or
+to promote the underlying entity to an aggregate by itself. You can also set
+`limit=None` on the child entity to remove the cap entirely.
 
 ---
 

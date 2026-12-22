@@ -48,17 +48,25 @@ consistent snapshot of the aggregate and its children.
 
 ### Repositories operate within Unit of Work transactions. { data-toc-label="Transactions" }
 
-Every repository operation participates in the enclosing Unit of Work. The Unit
-of Work commits added or updated aggregates, raised
-[domain events](./events.md), and any other side effects atomically. If
-something fails, it rolls them all back together.
+Every repository operation participates in the enclosing Unit of Work. On one
+transactional database provider, the Unit of Work commits added or updated
+aggregates and their outbox rows in one transaction, and rolls them back
+together if the commit fails. Each provider commits on its own, and an
+event-store append made on its own connection survives a failed database
+commit. See
+[Multi-provider sessions](../../guides/change-state/unit-of-work.md#multi-provider-sessions)
+for how the Unit of Work commits across providers, and the
+[domain events](./events.md) page for what the events carry.
 
 ### Repositories abstract away storage technology. { data-toc-label="Technology-agnostic" }
 
 The repository interface is the same regardless of which database adapter is
 configured. Switching from PostgreSQL to Elasticsearch, or from a relational
 store to an in-memory adapter during testing, requires no changes to domain
-code.
+code. The consistency guarantees change with the store. Elasticsearch, for
+example, has no transactions, so each write takes effect at once. The
+[consistency guarantees](../../reference/guarantees.md) reference lists them
+for each adapter.
 
 ### Repositories are the only path to persistence. { data-toc-label="Single Gateway" }
 

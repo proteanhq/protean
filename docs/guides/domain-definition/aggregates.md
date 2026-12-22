@@ -196,8 +196,8 @@ pattern for details.
 
 ### `limit`
 
-The maximum number of records returned by default queries (default: `100`).
-Set to `None` or a negative value to remove the limit:
+The maximum number of records a query on this class returns by default
+(default: `100`). Set to `None` or a negative value to remove the limit:
 
 ```python
 --8<-- "guides/domain-definition/aggregates/004/domain.py:aggregates"

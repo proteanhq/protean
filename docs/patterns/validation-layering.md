@@ -57,8 +57,9 @@ Layer 3: Aggregate Invariants     (Business rules, cross-field consistency)
 Layer 4: Handler/Service Guards   (Contextual rules, authorization, state checks)
 ```
 
-Each layer catches errors earlier and more specifically than the next. Errors
-that slip through one layer are caught by the next.
+Each layer checks a different kind of rule. A layer adds the checks that the
+lower-numbered layers don't cover and does not repeat theirs: a Layer 3
+invariant does not re-check a Layer 1 field constraint.
 
 ---
 
@@ -356,7 +357,7 @@ layers so each layer protects its own concerns.
 Each validation layer has a specific scope. Field constraints catch data
 errors. Value objects enforce concept rules. Aggregate invariants guard
 business rules. Handlers check contextual and cross-aggregate conditions. Each
-layer trusts the layers below it and adds what they don't cover.
+layer trusts the lower-numbered layers and adds what they don't cover.
 
 ---
 

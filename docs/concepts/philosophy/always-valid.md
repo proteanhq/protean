@@ -36,9 +36,8 @@ Layer 3: Aggregate Invariants     →  Business rules, cross-field consistency
 Layer 4: Handler/Service Guards   →  Contextual rules, authorization
 ```
 
-Each layer relies on the layers before it and adds the checks they don't cover.
-Together, they form a defense-in-depth strategy where invalid state is caught
-at the earliest possible moment.
+Each layer checks a different kind of rule. A layer relies on the
+lower-numbered layers and adds the checks they don't cover.
 
 Let's build up an Order domain step by step to see each layer in action.
 

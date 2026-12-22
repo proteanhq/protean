@@ -130,7 +130,7 @@ Immediately after an object (aggregate or entity) is initialized, all
 **post-invariant** checks are triggered to ensure the aggregate starts in a
 valid state.
 
-```shell hl_lines="13 15"
+```shell hl_lines="14"
 In [1]: from datetime import date
 
 In [2]: Order(
@@ -143,7 +143,6 @@ In [2]: Order(
    ...:        OrderItem(product_id="2", quantity=3, price=20.0, subtotal=60.0),
    ...:    ],
    ...:)
-ERROR: Error during initialization: {'_entity': ['Total should be sum of item prices']}
 ...
 ValidationError: {'_entity': ['Total should be sum of item prices']}
 ```
