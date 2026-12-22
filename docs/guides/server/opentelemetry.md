@@ -324,9 +324,11 @@ The key functions are in `protean.utils.telemetry`:
     `TraceParent` provides *infrastructure* span lineage (parent-child spans
     in Jaeger/Datadog). Protean's `correlation_id` and `causation_id` provide
     *business* operation lineage (which command caused which event). The two
-    kinds of lineage complement each other. OTel spans carry `correlation_id`
-    as the attribute `protean.correlation_id`, and the `traceparent` header
-    does not carry it. See [Correlation
+    kinds of lineage complement each other. OTel spans record `correlation_id`
+    as the attribute `protean.correlation_id`, and handler, Unit of Work and
+    outbox spans record `causation_id` as `protean.causation_id`. A span leaves
+    an attribute out when it has no ID to record. The `traceparent` header
+    carries neither ID. See [Correlation
     and Causation IDs](../observability/correlation-and-causation.md#relationship-to-opentelemetry)
     for the full picture.
 
@@ -416,12 +418,12 @@ Protean offers two complementary observability paths:
 | **Data model** | Flat `MessageTrace` events in time-ordered stream | Parent-child span trees with context propagation |
 | **Query patterns** | XRANGE by handler/stream/time window | TraceQL/PromQL in external tool |
 | **Real-time** | SSE via Redis Pub/Sub | Not applicable (batch export) |
-| **Install** | `pip install "protean[server,redis]"` (needs Redis broker) | `pip install "protean[telemetry]"` |
+| **Install** | `pip install "protean[server,redis]"` (needs Redis as the default broker) | `pip install "protean[telemetry]"` |
 
 ### When to use which
 
 - **Observatory**: Local development and debugging. Real-time SSE dashboard,
-  REST API for trace history, zero configuration beyond having Redis. The
+  REST API for trace history, zero configuration beyond a Redis default broker. The
   Observatory has no authentication, so it binds to `127.0.0.1` by default.
   See [Security](../../reference/cli/runtime/observatory.md#security) before
   exposing it on a network.

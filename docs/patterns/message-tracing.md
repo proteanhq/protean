@@ -99,12 +99,16 @@ domain-level `correlation_id` and `causation_id` serve a different purpose:
 | **Format** | Flexible strings | W3C 32-hex / 16-hex |
 | **Required** | Always present | Optional integration |
 
-The domain metadata carries `correlation_id`. When OpenTelemetry is enabled,
-Protean's command, handler, Unit of Work and outbox spans carry the same value
-as the attribute `protean.correlation_id`. The `traceparent` header holds a
-trace ID, a parent span ID and a sampled flag, and does not carry
-`correlation_id`. You cannot store `causation_id` in `TraceParent.parent_id`. A
-Protean message ID is a stream-based string or a 36-character UUID4, and
+The domain metadata carries `correlation_id` and `causation_id`. When
+OpenTelemetry is enabled, Protean's command, handler, Unit of Work and outbox
+spans record `correlation_id` as the attribute `protean.correlation_id`.
+Handler, Unit of Work and outbox spans also record `causation_id` as
+`protean.causation_id`. A span leaves an attribute out when it has no ID to
+record, such as when no message is in context or an outbox batch mixes IDs.
+The `traceparent` header holds a trace ID, a parent span ID and a sampled flag,
+and carries neither ID.
+You cannot store `causation_id` in `TraceParent.parent_id`. A Protean message
+ID is a stream-based string or a 36-character UUID4, and
 `TraceParent.parent_id` takes a 16-hex-char span ID.
 
 ## Protean's Implementation

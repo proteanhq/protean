@@ -218,9 +218,8 @@ Django and FastAPI leave them to the operator.
 Every resolved setting comes from one of four places. The precedence,
 from highest to lowest:
 
-1. **Explicit keyword arguments** to `Domain.configure_logging()` or
-   `configure_logging()`. Keyword arguments from the caller override every
-   other source.
+1. **Explicit keyword arguments** to `Domain.configure_logging()`. Keyword
+   arguments from the caller override every other source.
 2. **The `PROTEAN_LOG_LEVEL` environment variable**, for the level only.
    Useful for container orchestration.
 3. **`domain.toml [logging]` section**: The declarative settings that operators
@@ -230,6 +229,10 @@ from highest to lowest:
    JSON, `development` picks DEBUG + console, and `test` picks WARNING +
    console. With no environment variable set, or any other value, Protean
    picks INFO + console.
+
+`protean.utils.logging.configure_logging()`, called directly, does not read
+`domain.toml`. A `dict_config=` argument skips the level and format resolution
+and applies the dict as given.
 
 Precedence table: [logging reference](../../reference/logging.md#precedence).
 

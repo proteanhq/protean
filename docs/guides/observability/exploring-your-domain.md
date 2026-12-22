@@ -69,9 +69,10 @@ correlation graph update live over SSE: new events animate in and the summary
 stat cards refresh without a reload.
 
 !!! tip "Find a request from its correlation ID"
-    When a request runs inside a domain context, its HTTP response carries an
-    `X-Correlation-ID` header. Paste that value into the Traces search (or
-    `?correlation=<id>`) to open the full causal chain for that request.
+    When Protean's FastAPI middleware resolves a domain for a request, the
+    response carries an `X-Correlation-ID` header. Open
+    `/timeline?correlation=<id>` with that value to see the full causal chain
+    for that request.
 
 ---
 
