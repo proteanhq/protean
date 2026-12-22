@@ -7894,6 +7894,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Declare one identifier field built from both values, such as <code>json.dumps([customer_id, product_id])</code>. Keep the two values as plain fields to filter on them.</td>
 </tr>
 <tr>
+<td><strong id="a-field-named-id-must-be-the-identifier">A field named <code>id</code> must be the identifier</strong></td>
+<td>An aggregate, entity or projection that declares a field named <code>id</code> without <code>identifier=True</code> raises <code>IncorrectUsageError</code> when Protean creates or registers the class. The rule covers a field class, an annotation, <code>field()</code> and <code>auto_add_id_field=False</code>. Commands and events are exempt. A projection with no identifier field gets the added <code>id</code> field, the same as an aggregate. A concrete projection that declares its own identifier and subclasses a base projection with no identifier has two identifier fields and raises <code>NotSupportedError</code>.</td>
+<td>Mark <code>id</code> with <code>identifier=True</code> when it holds the identity, or rename the field, such as to <code>legacy_id</code>. Declare a base projection with the class keyword, as in <code>class Base(Projection, abstract=True):</code>, or declare the identifier on the base. Registering a <code>Projection</code> subclass with <code>abstract=True</code> leaves the added <code>id</code> on it.</td>
+</tr>
+<tr>
 <td><strong id="a-process-manager-no-longer-gets-an-id-field">A process manager no longer gets an <code>id</code> field</strong></td>
 <td>A process manager has no <code>id</code> field, and passing <code>auto_add_id_field</code> raises <code>ConfigurationError</code>. Two constructed instances with no correlation value are unequal. <code>protean ir check</code> reports a committed IR as stale for a domain with a process manager.</td>
 <td>Read the correlation field, such as <code>pm.order_id</code>, in place of <code>pm.id</code>, and remove <code>auto_add_id_field</code>. An instance started before 0.19 saved its correlation value under <code>id</code>, and Protean does not rerun its start handler. If that handler did not assign <code>order_id</code>, <code>pm.order_id</code> is <code>None</code> after the upgrade: declare <code>id = Identifier(identifier=True)</code> and keep reading <code>pm.id</code> until every such instance has completed. Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>).</td>
@@ -8004,6 +8009,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td><strong id="list-and-dict-enforce-max_length-and-min_length"><code>List</code> and <code>Dict</code> enforce <code>max_length</code> and <code>min_length</code></strong></td>
 <td>A <code>List</code> or <code>Dict</code> field raises <code>ValidationError</code> on create and on update for a value outside its <code>max_length</code> or <code>min_length</code>. A bound that is not an <code>int</code> of zero or more, or a <code>min_length</code> above <code>max_length</code>, raises <code>IncorrectUsageError</code> when Protean creates the class.</td>
 <td>Raise the bound to the largest count the field must hold, or remove the keyword. Give each bound a whole number of zero or more.</td>
+</tr>
+<tr>
+<td><strong id="an-identifier-declared-with-field-follows-the-identifier-rules">An identifier declared with <code>field()</code> follows the identifier rules</strong></td>
+<td><code>field(identifier=True)</code> raises <code>IncorrectUsageError</code> when Protean creates the class for an annotation other than <code>str</code>, <code>int</code> or <code>uuid.UUID</code>, an annotation that accepts <code>None</code>, or a <code>default</code>. Protean no longer generates its value: constructing the object without it raises <code>ValidationError</code>, such as <code>{'ref': ['is required']}</code>, and so does <code>_create_new()</code>. <code>auto()</code>, <code>Identifier(identifier=True)</code> and the added <code>id</code> still generate a value. <code>String(identifier=True)</code> still gets a generated value from <code>_create_new()</code>.</td>
+<td>Annotate the identifier as <code>str</code>, <code>int</code> or <code>uuid.UUID</code> with no <code>None</code>, and remove the <code>default</code>. Pass the value, or give the field a <code>default_factory</code> that returns a new identity.</td>
 </tr>
 <tr>
 <td><strong id="surrogate-auto-fields-read-the-identity-settings">Surrogate <code>Auto</code> fields read the identity settings</strong></td>

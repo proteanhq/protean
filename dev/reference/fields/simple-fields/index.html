@@ -6857,8 +6857,8 @@ field gets the same type. An <code>Auto</code> field with <code>increment=True</
 </ul>
 <p>The identity params are useful when constructing an entity whose identity
 schema differs from the default.</p>
-<p>An entity or aggregate that declares no identifier gets a field named <code>id</code>
-that holds its unique identifier.</p>
+<p>An aggregate, an entity or a projection that declares no identifier gets a
+field named <code>id</code> that holds its unique identifier.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">String</span>
 

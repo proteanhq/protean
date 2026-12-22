@@ -3678,9 +3678,12 @@ to a cache (such as Redis) for high-speed access. The choice depends on the
 read pattern. Caching suits high-throughput, low-latency lookups, while
 database storage suits complex queries and long-term retention.</p>
 <h3 id="every-projection-has-exactly-one-identifier">Every projection has exactly one identifier.</h3>
-<p>Each projection must define exactly one identifier field. This ensures every
-projection record can be uniquely addressed for retrieval, updating, and
-deletion.</p>
+<p>A projection has exactly one identifier field, so every projection record can
+be uniquely addressed for retrieval, updating, and deletion. A projection
+declares at most one identifier. When a projection declares none, Protean adds
+a field named <code>id</code> as its identifier, the same as on an aggregate. An abstract
+projection declared with the class keyword, as in
+<code>class Base(Projection, abstract=True):</code>, gets no added <code>id</code>.</p>
 <h3 id="projections-are-populated-by-projectors">Projections are populated by projectors.</h3>
 <p>Projections do not decide how they are built; <a href="../projectors/">projectors</a> do.
 Projectors listen to domain events and write or update projection records

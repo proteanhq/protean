@@ -1581,6 +1581,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="identifier">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#identifiers-declared-with-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identifiers declared with field()
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -6015,6 +6032,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="identifier">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#identifiers-declared-with-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identifiers declared with field()
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -6376,11 +6410,16 @@ In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span 
 ...
 <span class="hll">ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'email'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]}</span>
 </span></code></pre></div>
-<p>Aggregates and Entities need at least one field to be marked as an identifier.
-If you don’t specify one, Protean will automatically add a field called <code>id</code>
-to act as the primary identifier. This means that you don’t need to explicitly
-set <code>identifier=True</code> on any of your fields unless you want to override the
-default behavior or the name of the field.</p>
+<p>An aggregate, an entity and a projection each have one identifier. When the
+class declares none, Protean adds a field named <code>id</code> as its identifier. Protean
+adds no <code>id</code> to a class that passes <code>abstract=True</code> in its class statement, as
+in <code>class Base(Projection, abstract=True)</code>, or to an aggregate or entity
+declared with <code>auto_add_id_field=False</code>.</p>
+<p>A field named <code>id</code> on an aggregate, an entity or a projection is always the
+identifier. Declaring <code>id</code> without <code>identifier=True</code> raises
+<code>IncorrectUsageError</code> when the class is created. Mark <code>id</code> with
+<code>identifier=True</code>, or rename the field. Commands and events may declare an
+<code>id</code> field with no role.</p>
 <p>Alternatively, you can use <a href="../simple-fields/#identifier"><code>Identifier</code></a> field type for
 primary identifier fields.</p>
 <p>Protean generates a value for the added <code>id</code>, an <code>auto()</code> field, an <code>Auto</code>
@@ -6391,6 +6430,49 @@ save. Any other identifier field, such as <code>email</code> above, is required.
 picks how Protean generates the value, and
 <a href="../../configuration/#identity_type"><code>identity_type</code></a> picks its type.
 With the default settings, the value is a UUID string.</p>
+<h3 id="identifiers-declared-with-field">Identifiers declared with <code>field()</code></h3>
+<p>Protean checks each identifier declared with <code>field(identifier=True)</code> or
+<code>auto(identifier=True)</code> when the class is created. It raises
+<code>IncorrectUsageError</code> when the declaration breaks one of these rules:</p>
+<ul>
+<li>The annotation is exactly <code>str</code>, <code>int</code> or <code>uuid.UUID</code>. Protean refuses any
+  other type, <code>bool</code>, a <code>StrEnum</code>, a subclass of <code>str</code> and a value object
+  included.</li>
+<li>The annotation does not accept <code>None</code>. Protean refuses <code>str | None</code> and
+  <code>Optional[str]</code>.</li>
+<li>A <code>field(identifier=True)</code> takes no <code>default</code>, and <code>default=None</code> counts as
+  one. A default gives every object the same identity.</li>
+</ul>
+<p><code>auto()</code> takes no <code>default</code> argument. An <code>auto()</code> call that passes one raises
+<code>TypeError</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">itertools</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Sales"</span><span class="p">)</span>
+
+<span class="n">_order_numbers</span> <span class="o">=</span> <span class="n">itertools</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">next_order_id</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"A-</span><span class="si">{</span><span class="nb">next</span><span class="p">(</span><span class="n">_order_numbers</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">254</span><span class="p">)</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">default_factory</span><span class="o">=</span><span class="n">next_order_id</span><span class="p">)</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
+</code></pre></div>
+<p><code>Customer</code> takes its identifier from the caller. A <code>Customer</code> built with no
+<code>email</code> raises <code>ValidationError</code>, and so does <code>Customer._create_new()</code>.
+<code>Order</code> calls <code>next_order_id</code> for each new object that gets no <code>order_id</code>.</p>
+<p><code>String(identifier=True)</code> gets a generated value only from <code>_create_new()</code>,
+and a constructor call with no value raises <code>ValidationError</code>.</p>
 <h2 id="default"><code>default</code></h2>
 <p>The default value for the field if no value is provided.</p>
 <p>This can be a value or a callable object. If callable, the function will be

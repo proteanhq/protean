@@ -77,11 +77,52 @@ In [4]: p = Person(name='John Doe')
 ValidationError: {'email': ['is required']}
 ```
 
-Aggregates and Entities need at least one field to be marked as an identifier. If you don’t specify one, Protean will automatically add a field called `id` to act as the primary identifier. This means that you don’t need to explicitly set `identifier=True` on any of your fields unless you want to override the default behavior or the name of the field.
+An aggregate, an entity and a projection each have one identifier. When the class declares none, Protean adds a field named `id` as its identifier. Protean adds no `id` to a class that passes `abstract=True` in its class statement, as in `class Base(Projection, abstract=True)`, or to an aggregate or entity declared with `auto_add_id_field=False`.
+
+A field named `id` on an aggregate, an entity or a projection is always the identifier. Declaring `id` without `identifier=True` raises `IncorrectUsageError` when the class is created. Mark `id` with `identifier=True`, or rename the field. Commands and events may declare an `id` field with no role.
 
 Alternatively, you can use [`Identifier`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#identifier) field type for primary identifier fields.
 
 Protean generates a value for the added `id`, an `auto()` field, an `Auto` field and an `Identifier(identifier=True)` field when the caller passes none. An `Auto(increment=True)` field gets its value from the database at the first save. Any other identifier field, such as `email` above, is required. The [`identity_strategy`](https://docs.proteanhq.com/dev/reference/configuration/#identity_strategy) setting picks how Protean generates the value, and [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) picks its type. With the default settings, the value is a UUID string.
+
+### Identifiers declared with `field()`
+
+Protean checks each identifier declared with `field(identifier=True)` or `auto(identifier=True)` when the class is created. It raises `IncorrectUsageError` when the declaration breaks one of these rules:
+
+- The annotation is exactly `str`, `int` or `uuid.UUID`. Protean refuses any other type, `bool`, a `StrEnum`, a subclass of `str` and a value object included.
+- The annotation does not accept `None`. Protean refuses `str | None` and `Optional[str]`.
+- A `field(identifier=True)` takes no `default`, and `default=None` counts as one. A default gives every object the same identity.
+
+`auto()` takes no `default` argument. An `auto()` call that passes one raises `TypeError`.
+
+```
+import itertools
+
+from protean import Aggregate, Domain
+from protean.fields import field
+
+domain = Domain(name="Sales")
+
+_order_numbers = itertools.count(1)
+
+
+def next_order_id() -> str:
+    return f"A-{next(_order_numbers)}"
+
+
+class Customer(Aggregate):
+    email: str = field(identifier=True, max_length=254)
+    name: str
+
+
+class Order(Aggregate):
+    order_id: str = field(identifier=True, default_factory=next_order_id)
+    total: float = 0.0
+```
+
+`Customer` takes its identifier from the caller. A `Customer` built with no `email` raises `ValidationError`, and so does `Customer._create_new()`. `Order` calls `next_order_id` for each new object that gets no `order_id`.
+
+`String(identifier=True)` gets a generated value only from `_create_new()`, and a constructor call with no value raises `ValidationError`.
 
 ## `default`
 

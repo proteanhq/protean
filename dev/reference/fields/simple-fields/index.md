@@ -384,7 +384,7 @@ It is necessary for the underlying persistence store to support this `increment`
 
 The identity params are useful when constructing an entity whose identity schema differs from the default.
 
-An entity or aggregate that declares no identifier gets a field named `id` that holds its unique identifier.
+An aggregate, an entity or a projection that declares no identifier gets a field named `id` that holds its unique identifier.
 
 ```
 from protean import Aggregate, Domain
