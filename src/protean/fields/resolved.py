@@ -595,9 +595,9 @@ def literal_value_type(literal: Any) -> type | None:
     types, so ``Literal[True, 1]`` gives ``None``. Each adapter checks the result against the types it maps.
     """
     # Exact type() matching keeps bool apart from int and datetime apart from date.
-    value_types = {
-        enum_value_type(type(v)) or type(v) for v in typing.get_args(literal)
-    }
+    # Each Enum class is resolved once, because the check scans all its members.
+    python_types = {type(v) for v in typing.get_args(literal)}
+    value_types = {enum_value_type(t) or t for t in python_types}
     if len(value_types) == 1:
         (value_type,) = value_types
         return value_type
