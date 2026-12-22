@@ -31,8 +31,9 @@ message says so and lists the members of the Enum.
 The finding's suggestion rewrites the comparison with the members. The rule
 gives it only when a member holds every value and the rule reads every item of
 the list, tuple or set. Otherwise the suggestion states the general fix. The
-suggestion names the Enum by its class name, such as `OrderStatus`, even where
-the module imports the Enum under another name.
+suggestion names the Enum as its own module defines it, such as `OrderStatus`,
+or `Shelving.Shelf` for an Enum nested in a class. It uses that name even where
+the module that compares the field imports the Enum under another name.
 
 The rule reports a `StrEnum` or `IntEnum` field too. Such a member does equal
 its value, so the comparison works. The rule still reports it, so that every
