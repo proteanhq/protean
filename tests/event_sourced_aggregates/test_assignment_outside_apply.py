@@ -57,6 +57,10 @@ class HolderShared(Event, part_of="Account"):
     account_id: Identifier(required=True)
 
 
+class BadgeLent(Event, part_of="Account"):
+    account_id: Identifier(required=True)
+
+
 class BadgeMoved(Event, part_of="Account"):
     account_id: Identifier(required=True)
     holder: String(required=True)
@@ -117,9 +121,16 @@ class Account(Aggregate, event_sourced=True):
         Account(account_id=str(uuid4()), owner="Bob", holders=[self.holders[0]])
 
     @apply
+    def badge_lent(self, event: BadgeLent) -> None:
+        holder = Holder(name="borrower", badges=[self.holders[0].badges[0]])
+        Account(account_id=str(uuid4()), owner="Bob", holders=[holder])
+
+    @apply
     def badge_moved(self, event: BadgeMoved) -> None:
         badge = self.holders[0].badges[0]
-        self.add_holders(Holder(name=event.holder, badges=[badge]))
+        holder = Holder(name=event.holder)
+        self.add_holders(holder)
+        holder.badges = [badge]
 
 
 class Holder(Entity, part_of=Account):
@@ -175,6 +186,7 @@ def register_elements(test_domain):
         FirstHolderRemoved,
         HolderTaken,
         BadgeMoved,
+        BadgeLent,
         HolderShared,
         Vault,
         Slot,
@@ -330,9 +342,10 @@ class TestAWriteOutsideApplyRaises:
             account.raise_(HolderTaken(account_id=account.account_id))
 
         assert str(exc.value) == (
-            "This `Holder` belongs to another `Account`, and an event-sourced "
-            "aggregate cannot take a child from another aggregate. Build a new "
-            "`Holder` from the event's data in the `@apply` method."
+            "This `Holder` belongs to an `Account`, so it can only be linked "
+            "under a parent in that `Account`. In the `@apply` method, add the "
+            "new parent to the aggregate first, or build a new `Holder` from "
+            "the event's data."
         )
 
         assert holder._root is other
@@ -345,7 +358,7 @@ class TestAWriteOutsideApplyRaises:
         TAKEN["holder"] = other.holders[0]
         other.raise_(FirstHolderRemoved(account_id=other.account_id))
 
-        with pytest.raises(IncorrectUsageError, match="belongs to another `Account`"):
+        with pytest.raises(IncorrectUsageError, match="belongs to an `Account`"):
             account.raise_(HolderTaken(account_id=account.account_id))
 
         assert [holder.name for holder in account.holders] == ["Ann"]
@@ -353,15 +366,23 @@ class TestAWriteOutsideApplyRaises:
     def test_an_apply_method_cannot_give_its_child_to_a_new_aggregate(self, account):
         holder = account.holders[0]
 
-        with pytest.raises(IncorrectUsageError, match="belongs to another `Account`"):
+        with pytest.raises(IncorrectUsageError, match="belongs to an `Account`"):
             account.raise_(HolderShared(account_id=account.account_id))
 
         assert holder._root is account
 
+    def test_an_apply_method_cannot_pass_its_child_through_a_new_parent(self, account):
+        badge = account.holders[0].badges[0]
+
+        with pytest.raises(IncorrectUsageError, match="belongs to an `Account`"):
+            account.raise_(BadgeLent(account_id=account.account_id))
+
+        assert badge._root is account
+
     def test_a_new_aggregate_cannot_take_another_aggregates_child(self, account):
         holder = account.holders[0]
 
-        with pytest.raises(IncorrectUsageError, match="belongs to another `Account`"):
+        with pytest.raises(IncorrectUsageError, match="belongs to an `Account`"):
             Account(account_id=str(uuid4()), owner="Bob", holders=[holder])
 
         assert holder._root is account

@@ -35,9 +35,11 @@ refused a few writes: a time field or a frozen field changed outside
    event-sourced aggregate, or of one of its entities, outside an `@apply`
    handler of that aggregate. The rule covers assignment, deletion, an
    in-place change to a `List` or `Dict` field, `model_copy(update=...)`,
-   and the `add_<field>()` and `remove_<field>()` methods. An event-sourced aggregate also refuses a
-   child that another aggregate holds or has removed. An `@apply` handler
-   builds a new child from the event's data, so a replay can build it again.
+   and the `add_<field>()` and `remove_<field>()` methods. A child that an
+   aggregate holds, or has removed, links only under a parent in that
+   aggregate. An `@apply` handler that moves a child adds the new parent to
+   the aggregate first. A handler that needs a child for another aggregate
+   builds a new one from the event's data, so a replay can build it again.
 2. The rule exempts the values passed to the constructor, Protean's own
    initialization, a load from the event store or a snapshot, and Protean's
    own link from a child to its parent. These paths build the aggregate from
@@ -47,8 +49,7 @@ refused a few writes: a time field or a frozen field changed outside
    status-transition checks, so the field keeps its value. The error names
    the fix: raise an event and change the field in its `@apply` method. The
    refusal of a child from another aggregate runs inside the association
-   write, and its error tells the handler to build a new child from the
-   event's data.
+   write, and its error names both ways to fix the handler.
 4. Protean raises with no configuration flag, under the silent-correctness
    exception of the breaking-change policy. The migration guide lists the
    change, and `protean check` reports each such write as

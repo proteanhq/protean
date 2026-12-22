@@ -2406,27 +2406,22 @@ def unset_time_roles(entity_cls: type, values: Mapping[str, Any]) -> list[str]:
 def refuse_moving_child(child: BaseEntity, parent: BaseEntity) -> None:
     """Raise ``IncorrectUsageError`` when ``child`` belongs to another event-sourced aggregate.
 
-    A child with no root, or already under the root of ``parent``, passes. So
-    does a move under an entity with no root yet, inside an ``@apply`` handler
-    of the aggregate that holds the child. A child removed from its aggregate
-    still counts as held by it.
+    A child with no root, or already under the root of ``parent``, passes. A
+    child removed from its aggregate still counts as held by it, and so does a
+    child under an entity that no aggregate holds yet.
     """
     owner = child._root
     if owner is None or owner is parent._root:
         return
-    if (
-        parent._root is None
-        and parent.element_type != DomainObjects.AGGREGATE
-        and _applying_to(child)
-    ):
-        return
     if not _in_event_sourced_cluster(type(child)):
         return
     name = type(child).__name__
+    aggregate = type(owner).__name__
     raise IncorrectUsageError(
-        f"This `{name}` belongs to another `{type(owner).__name__}`, and an "
-        f"event-sourced aggregate cannot take a child from another aggregate. "
-        f"Build a new `{name}` from the event's data in the `@apply` method."
+        f"This `{name}` belongs to an `{aggregate}`, so it can only be linked "
+        f"under a parent in that `{aggregate}`. In the `@apply` method, add "
+        f"the new parent to the aggregate first, or build a new `{name}` from "
+        f"the event's data."
     )
 
 

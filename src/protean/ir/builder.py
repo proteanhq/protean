@@ -664,7 +664,7 @@ def _state_change(
             return fact.name, f"{verb} field `{fact.name}`"
         return None
     name = helpers.get(fact.method or "")
-    if name is None or fact.receiver != receiver or fact.rebound_receiver:
+    if name is None or fact.receiver != receiver:
         return None
     return name, f"calls `{fact.method}`, which changes field `{name}`"
 
@@ -676,9 +676,9 @@ def _in_place_changes(
 
     A change is a call of a list or dict method that changes the value, or an
     item assignment or ``del``, on ``receiver.<field>`` or on an item inside
-    it. A method that rebinds ``receiver`` yields nothing.
+    it.
     """
-    if not containers or receiver in _rebound_names(node):
+    if not containers:
         return
     for child in _body_nodes(node):
         change = _in_place_change(child)
@@ -735,8 +735,11 @@ def _state_changes(
     A field counts once, at its first change in source order. A change is an
     assignment, an augmented assignment or a ``del`` of ``receiver.<field>`` for
     a stored field, a call to ``receiver.<helper>`` for an association helper,
-    or an in-place change to a ``List`` or ``Dict`` field.
+    or an in-place change to a ``List`` or ``Dict`` field. A method that
+    rebinds ``receiver`` changes nothing on it.
     """
+    if receiver in _rebound_names(node):
+        return {}
     found: list[tuple[int, int, str, str]] = []
     written: list[AttributeFact | CallFact] = [*facts.attributes, *facts.calls]
     for fact in written:

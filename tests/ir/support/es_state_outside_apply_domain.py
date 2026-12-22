@@ -209,6 +209,10 @@ class Account(Aggregate, event_sourced=True):
         self = other  # noqa: PLW0642
         self.add_entries(entry)
 
+    def rename_as(self, other: "Account", name: str) -> None:
+        self = other  # noqa: PLW0642
+        self.name = name
+
     def tag_other(self, other: "Account", tag: str) -> None:
         other.tags.append(tag)
 
