@@ -27,8 +27,9 @@ The rule flags a field whose IR type is `String` or `Bytes` and that carries no
   column
 
 `Domain.init()` raises `IncorrectUsageError` for an index key field annotated
-`str` with no `max_length`, such as `name: str` or `name: str | None`. The rule
-never reaches such a field, because `protean check` stops at that error.
+`str` with no `max_length`, such as `name: str` or `name: str | None`.
+`protean check` reports that error and skips the IR rules, so this rule never
+flags such a field.
 
 `String()` defaults to `max_length=255`, so the rule never flags it. The rule
 never flags a field of any other type, such as `Integer`, `Date`, or a `Status`

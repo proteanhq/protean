@@ -3,7 +3,11 @@
 import pytest
 
 from protean import Projection
-from protean.exceptions import ConfigurationError, IncorrectUsageError
+from protean.exceptions import (
+    ConfigurationError,
+    IncorrectUsageError,
+    ValidationError,
+)
 from protean.fields import field
 
 
@@ -45,6 +49,27 @@ class TestDatabaseProjection:
             "id: str = field(identifier=True, max_length=N, default_factory=...)"
             in message
         )
+
+    def test_an_abstract_projection_passes(self, test_domain):
+        @test_domain.projection(abstract=True)
+        class Balance:
+            account: str = field(identifier=True)
+
+        test_domain.init(traverse=False)
+
+    def test_a_37_character_added_id_raises(self, test_domain):
+        class Balance(Projection):
+            total: int = 0
+
+        test_domain.register(Balance)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Balance(id="a" * 37)
+
+        assert exc.value.messages == {
+            "id": ["String should have at most 36 characters"]
+        }
 
 
 class TestCacheProjection:

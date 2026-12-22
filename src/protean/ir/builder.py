@@ -4021,8 +4021,9 @@ class IRBuilder:
 
         The rule checks the aggregate fields a declared index includes. A
         ``"String"`` or ``"Bytes"`` field with no ``max_length`` key is
-        unbounded. ``String(max_length=None)``, ``Text()``, ``Identifier()``
-        and ``bytes`` declare such a field. A plain ``String()`` has
+        unbounded. ``String(max_length=None)``, ``Text()``, ``bytes`` and an
+        ``Identifier()`` that holds no generated UUID text declare such a
+        field. A plain ``String()`` has
         ``max_length=255`` by default. An index on an unbounded field produces
         DDL that fails on SQL Server, needs a prefix length on MySQL, and is
         inefficient on PostgreSQL.

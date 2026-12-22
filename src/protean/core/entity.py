@@ -931,7 +931,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         _write_shadow_values(self, shadow_kwargs)
         failures: list[tuple[str, ValidationError]] = list(ctx.get("failures", ()))
-        overflow = generated_identity_overflow(self)
+        # A stored event replays as it was written, so the 36-character cap
+        # leaves an ``@apply`` handler's identifiers alone.
+        overflow = None if _applying_to(self) else generated_identity_overflow(self)
         if overflow is not None:
             failures.append(overflow)
         field_values, association_values = _split_association_values(

@@ -46,6 +46,7 @@ from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import _ValueObjectFromDict
 from protean.fields.resolved import (
     ResolvedField,
+    generated_identity_overflow,
     identity_value,
     pydantic_errors_and_codes,
 )
@@ -695,6 +696,11 @@ class BaseAggregate(BaseEntity):
 
             order = Order._create_new()
             order.raise_(OrderCreated(order_id=str(order.id), ...))
+
+        Raises:
+            ValidationError: The identity fails the identifier field's
+                validation, or it runs past 36 characters on an identifier
+                that Protean sizes to 36.
         """
         aggregate = cls._create_for_reconstitution()
         aggregate._disable_invariant_checks = False  # A new aggregate runs its checks.
@@ -703,6 +709,9 @@ class BaseAggregate(BaseEntity):
         aggregate.__dict__[id_field_name] = cls._new_identity(  # pyright: ignore[reportIndexIssue]
             id_field_name, identity_kwargs
         )
+        overflow = generated_identity_overflow(aggregate)
+        if overflow is not None:
+            raise overflow[1]
 
         return aggregate
 

@@ -2,12 +2,36 @@
 
 import pytest
 
-from protean import Aggregate, Command, Entity, Event, Index, ValueObject
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate, Command, Domain, Entity, Event, Index, ValueObject
+from protean.core.aggregate import BaseAggregate, apply
 from protean.exceptions import ConfigurationError, IncorrectUsageError, ValidationError
-from protean.fields import HasMany, String, Text, auto, field
+from protean.fields import Auto, HasMany, Identifier, String, Text, auto, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils import fqn
+
+
+class BasketOpened(Event, part_of="Basket"):
+    basket_id: str
+
+
+class ItemAdded(Event, part_of="Basket"):
+    item_id: str
+
+
+class Basket(Aggregate, event_sourced=True):
+    items = HasMany("Item")
+
+    @apply
+    def opened(self, event: BasketOpened) -> None:
+        self.id = event.basket_id
+
+    @apply
+    def item_added(self, event: ItemAdded) -> None:
+        self.add_items(Item(id=event.item_id))
+
+
+class Item(Entity, part_of=Basket):
+    name: str | None = None
 
 
 def use_function_strategy(test_domain, identity_type="string"):
@@ -37,6 +61,30 @@ class TestUniqueStr:
         test_domain.init(traverse=False)
 
         assert Coupon(code="SAVE10").code == "SAVE10"
+
+    def test_a_unique_str_with_choices_raises(self, test_domain):
+        class Coupon(Aggregate):
+            code: str = field(unique=True, choices=["SAVE10", "SAVE20"])
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(Coupon)
+
+        assert "Aggregate `Coupon` declares `code` as unique" in str(exc.value)
+
+    def test_a_unique_str_behind_a_later_alias_raises_at_init(self, test_domain):
+        class Coupon(Aggregate):
+            # ``CouponCode`` is bound only during ``init()``, so the field is deferred.
+            code: "CouponCode" = field(unique=True)  # noqa: F821
+
+        test_domain.register(Coupon)
+        globals()["CouponCode"] = str
+        try:
+            with pytest.raises(IncorrectUsageError) as exc:
+                test_domain.init(traverse=False)
+        finally:
+            del globals()["CouponCode"]
+
+        assert "Aggregate `Coupon` declares `code` as unique" in str(exc.value)
 
     def test_a_unique_text_field_passes(self, test_domain):
         class Article(Aggregate):
@@ -167,6 +215,33 @@ class TestAutoIdentifier:
         assert "`ref` as an identifier" in message
         assert "ref: str = auto(identifier=True, max_length=...)" in message
 
+    def test_the_registering_domain_sets_the_strategy(self, test_domain):
+        class Customer(Aggregate):
+            ref: str = auto(identifier=True)
+
+        other = Domain(name="FunctionDomain")
+        use_function_strategy(other)
+        try:
+            # ``test_domain`` stays the active domain, on the ``uuid`` strategy.
+            with pytest.raises(IncorrectUsageError) as exc:
+                other.register(Customer)
+        finally:
+            other.close()
+
+        assert "`ref` as an identifier" in str(exc.value)
+
+    def test_a_strategy_changed_after_registration_raises_at_init(self, test_domain):
+        class Customer(Aggregate):
+            ref: str = auto(identifier=True)
+
+        test_domain.register(Customer)
+        use_function_strategy(test_domain)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "`ref` as an identifier" in str(exc.value)
+
 
 class TestAddedIdOnTheFunctionStrategy:
     SNIPPET = "id: str = field(identifier=True, max_length=N, default_factory=...)"
@@ -232,6 +307,32 @@ class TestAddedIdOnTheFunctionStrategy:
 
         test_domain.init(traverse=False)
 
+    def test_an_abstract_aggregate_passes(self, test_domain):
+        @test_domain.aggregate(abstract=True)
+        class Party:
+            code: str = field(unique=True)
+
+        use_function_strategy(test_domain)
+
+        test_domain.init(traverse=False)
+
+        assert Party.meta_.abstract is True
+
+    def test_domain_check_reports_it(self, test_domain):
+        class Customer(Aggregate):
+            name: str | None = None
+
+        use_function_strategy(test_domain)
+        test_domain.register(Customer)
+
+        result = test_domain.check(traverse=False)
+
+        assert result["status"] == "fail"
+        assert any(
+            "Aggregate `Customer` gets the added `id`" in str(error)
+            for error in result["errors"]
+        )
+
 
 class TestGeneratedUuidTextLength:
     def test_a_37_character_id_raises(self, test_domain):
@@ -258,15 +359,92 @@ class TestGeneratedUuidTextLength:
         assert Customer(id="a" * 36).id == "a" * 36
 
     def test_a_stored_longer_id_still_loads(self, test_domain):
-        """A row written before the cap holds a 255-character column and still loads."""
+        """A row written before the cap, in a 255-character column, still loads."""
 
         class Customer(Aggregate):
             name: str | None = None
 
         test_domain.register(Customer)
         test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Customer)
+        repo.add(Customer._rebuild_from_values(id="a" * 40, name="Ada"))
 
-        assert Customer._rebuild_from_values(id="a" * 40).id == "a" * 40
+        assert repo.get("a" * 40).name == "Ada"
+
+    @pytest.mark.parametrize(
+        "declaration",
+        [
+            {"ref": Auto(identifier=True)},
+            {"ref": Identifier(identifier=True)},
+            {"__annotations__": {"ref": str}, "ref": auto(identifier=True)},
+        ],
+        ids=["Auto", "Identifier", "auto"],
+    )
+    def test_a_37_character_value_raises_on_each_form(self, test_domain, declaration):
+        Customer = type(
+            "Customer", (Aggregate,), {"__module__": __name__, **declaration}
+        )
+        test_domain.register(Customer)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Customer(ref="a" * 37)
+
+        assert exc.value.messages == {
+            "ref": ["String should have at most 36 characters"]
+        }
+
+    def test_a_declared_max_length_lifts_the_cap(self, test_domain):
+        class Customer(Aggregate):
+            ref: str = auto(identifier=True, max_length=40)
+
+        test_domain.register(Customer)
+        test_domain.init(traverse=False)
+
+        assert Customer(ref="a" * 40).ref == "a" * 40
+
+    def test_a_long_integer_id_raises_on_the_string_type(self, test_domain):
+        class Customer(Aggregate):
+            name: str | None = None
+
+        test_domain.register(Customer)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Customer(id=10**40)
+
+        assert exc.value.messages == {
+            "id": ["String should have at most 36 characters"]
+        }
+
+    def test_create_new_on_an_event_sourced_aggregate_raises(self, test_domain):
+        class Ledger(Aggregate, event_sourced=True):
+            name: str | None = None
+
+        test_domain.register(Ledger)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Ledger._create_new(id="a" * 40)
+
+        assert exc.value.messages == {
+            "id": ["String should have at most 36 characters"]
+        }
+
+    def test_a_replayed_child_id_over_36_characters_loads(self, test_domain):
+        """An event stored before the cap replays with the child id it carries."""
+        test_domain.register(Basket)
+        test_domain.register(Item)
+        test_domain.register(BasketOpened)
+        test_domain.register(ItemAdded)
+        test_domain.init(traverse=False)
+
+        basket = Basket._create_new()
+        basket.raise_(BasketOpened(basket_id=str(basket.id)))
+        basket.raise_(ItemAdded(item_id="i" * 43))
+        rebuilt = Basket.from_events(basket._events)
+
+        assert [item.id for item in rebuilt.items] == ["i" * 43]
 
     def test_an_integer_identity_has_no_cap(self, test_domain):
         class Customer(Aggregate):
@@ -314,9 +492,8 @@ class TestIndexKeyStrings:
             notes: str | None = None
 
         test_domain.register(Customer)
-        test_domain.init(traverse=False)
 
-        assert Customer.meta_.indexes[0].include == ("notes",)
+        test_domain.init(traverse=False)
 
     def test_a_value_object_attribute_names_the_value_object_field(self, test_domain):
         class Address(ValueObject):
@@ -344,6 +521,34 @@ class TestIndexKeyStrings:
 
         test_domain.register(Product)
         test_domain.register(Variant)
+
+        test_domain.init(traverse=False)
+
+    def test_an_auto_identifier_key_passes_on_the_uuid_strategy(self, test_domain):
+        class Customer(Aggregate, indexes=[Index("ref", "name")]):
+            ref: str = auto(identifier=True)
+            name: str | None = field(default=None, max_length=40)
+
+        test_domain.register(Customer)
+
+        test_domain.init(traverse=False)
+
+    def test_an_unbounded_auto_key_names_auto(self, test_domain):
+        class Customer(Aggregate, indexes=[Index("ref", name="ix_ref")]):
+            ref: str = auto()
+
+        test_domain.register(Customer)
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        message = str(exc.value)
+        assert "Index `ix_ref` on Aggregate `Customer` names `ref`" in message
+        assert "`auto(max_length=...)`" in message
+
+    def test_an_abstract_aggregate_index_passes(self, test_domain):
+        @test_domain.aggregate(abstract=True, indexes=[Index("name", name="ix")])
+        class Party:
+            name: str | None = None
 
         test_domain.init(traverse=False)
 

@@ -103,6 +103,11 @@ Protean checks each identifier declared with `field(identifier=True)` or
 - A `field(identifier=True)` takes no `default`, and `default=None` counts as
   one. A default gives every object the same identity.
 
+Registration also raises `IncorrectUsageError` for a `str` identifier with no
+`max_length` on an aggregate, entity or database-backed projection. An
+`auto()` identifier on the `uuid` strategy is exempt. See
+[Defining fields](defining-fields.md) for the full rule.
+
 `auto()` takes no `default` argument. An `auto()` call that passes one raises
 `TypeError`.
 

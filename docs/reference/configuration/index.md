@@ -130,6 +130,12 @@ Supported options are `uuid` and `function`.
 If you set `identity_strategy` to `function`, you must specify
 `identity_function` when you initialize the domain object.
 
+On the `function` strategy with the `string` identity type, `Domain.init()`
+raises `ConfigurationError` for an aggregate, entity or database-backed
+projection that relies on the added `id`. Declare its identifier with a
+length: `id: str = field(identifier=True, max_length=N, default_factory=...)`.
+An `auto()` identifier annotated `str` needs a `max_length` on this strategy.
+
 Default: `uuid`
 
 ### `identity_type`

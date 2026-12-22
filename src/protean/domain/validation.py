@@ -9,6 +9,7 @@ from uuid import UUID
 
 from protean.core.aggregate import refuse_unique_fields_under_event_sourcing
 from protean.core.index import (
+    refuse_unbounded_key_strings,
     refuse_unique_indexes_under_event_sourcing,
     validate_indexes,
 )
@@ -316,6 +317,7 @@ class DomainValidator:
         self._validate_identity_config()
         self._validate_auto_identity_types()
         self._validate_added_identifier_lengths()
+        self._validate_key_string_lengths()
         self._validate_association_fields()
         self._validate_event_sourced_aggregates()
         self._validate_event_sourced_entity_unique_fields()
@@ -352,6 +354,7 @@ class DomainValidator:
             self._validate_identity_config,
             self._validate_auto_identity_types,
             self._validate_added_identifier_lengths,
+            self._validate_key_string_lengths,
             self._validate_association_fields,
             self._validate_event_sourced_aggregates,
             self._validate_event_sourced_entity_unique_fields,
@@ -468,9 +471,10 @@ class DomainValidator:
     def _validate_added_identifier_lengths(self) -> None:
         """Refuse the added ``id`` on the ``function`` strategy with the ``string`` type.
 
-        Its column needs a length, and only the author knows the length of the
-        identity function's text. A projection stored in a cache has no column
-        and passes.
+        The author never declared the added ``id``, so it has no
+        ``max_length``, and the domain's identity function decides the
+        length of its text. A projection stored in a cache passes, because it
+        has no column.
         """
         config = self._domain.config
         if (
@@ -478,6 +482,43 @@ class DomainValidator:
             or config["identity_type"] != self._domain.IdentityType.STRING.value
         ):
             return
+        for element_type, element_cls in self._concrete_stored_elements():
+            if getattr(element_cls.meta_, "cache", None):
+                continue
+            id_fld = id_field(element_cls)
+            if id_fld is None or not getattr(id_fld, "_auto_generated", False):
+                continue
+            raise ConfigurationError(
+                {
+                    "element": (
+                        f"{element_type.title()} `{element_cls.__name__}` "
+                        "gets the added `id`, and the domain generates "
+                        'identities with `identity_strategy = "function"` '
+                        'and `identity_type = "string"`. An identifier string '
+                        "needs a `max_length`, and the added `id` has none. "
+                        "Declare the identifier as `id: str = "
+                        "field(identifier=True, max_length=N, "
+                        "default_factory=...)`."
+                    )
+                }
+            )
+
+    def _validate_key_string_lengths(self) -> None:
+        """Check each concrete element's unique and identifier ``str`` fields again.
+
+        Registration runs the same check, but a field annotated with a name
+        defined later resolves only now, and the identity strategy an
+        ``auto`` identifier reads may have changed since registration.
+        """
+        for _, element_cls in self._concrete_stored_elements():
+            refuse_unbounded_key_strings(
+                element_cls,
+                self._domain,
+                check_identifier=not getattr(element_cls.meta_, "cache", None),
+            )
+
+    def _concrete_stored_elements(self) -> Iterator[tuple[str, Any]]:
+        """Yield each concrete aggregate, entity and projection with its element type."""
         registry = self._domain.registry
         for element_type in (
             DomainObjects.AGGREGATE.value,
@@ -485,27 +526,8 @@ class DomainValidator:
             DomainObjects.PROJECTION.value,
         ):
             for record in registry._elements[element_type].values():
-                element_cls = record.cls
-                meta = element_cls.meta_
-                if meta.abstract or getattr(meta, "cache", None):
-                    continue
-                id_fld = id_field(element_cls)
-                if id_fld is None or not getattr(id_fld, "_auto_generated", False):
-                    continue
-                raise ConfigurationError(
-                    {
-                        "element": (
-                            f"{element_type.title()} `{element_cls.__name__}` "
-                            "gets the added `id`, and the domain generates "
-                            'identities with `identity_strategy = "function"` '
-                            'and `identity_type = "string"`. Its column needs '
-                            "a length that only the identity function sets. "
-                            "Declare the identifier as `id: str = "
-                            "field(identifier=True, max_length=N, "
-                            "default_factory=...)`."
-                        )
-                    }
-                )
+                if not record.cls.meta_.abstract:
+                    yield element_type, record.cls
 
     def _validate_association_fields(self) -> None:
         """Require each ``HasOne`` and ``HasMany`` target to be an entity.
@@ -728,7 +750,7 @@ class DomainValidator:
             DomainObjects.PROJECTION.value,
         ):
             for record in registry._elements[element_type].values():
-                validate_indexes(record.cls)
+                validate_indexes(record.cls, self._domain.config)
 
     def _validate_event_sourced_unique_indexes(self) -> None:
         """Reject a unique ``Index`` on an event-sourced aggregate or its entities.

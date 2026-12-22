@@ -345,16 +345,23 @@ def holds_one_str(field: Any) -> bool:
 def is_unbounded_annotated_str(field: Any) -> typing.TypeGuard[ResolvedField]:
     """Return ``True`` for a ``str`` field declared by its annotation with no ``max_length``.
 
-    The annotation can carry ``field()`` or ``auto()``. ``String()``, ``Text()``,
-    ``Identifier()``, ``Auto()`` and the added ``id`` return ``False``.
+    The annotation can carry ``field()`` or ``auto()``. A ``str`` field with
+    ``choices`` resolves to a ``Literal`` of strings and counts as a ``str``.
+    ``String()``, ``Text()``, ``Identifier()``, ``Auto()`` and the added ``id``
+    return ``False``.
     """
     if not isinstance(field, ResolvedField) or field.max_length is not None:
         return False
     if not field._from_annotation:
         return False
-    if field.field_kind != "standard" and not field._annotated_auto:
+    return holds_one_str(field) or _holds_str_literal(field)
+
+
+def _holds_str_literal(field: ResolvedField) -> bool:
+    python_type = _sole_member(field._python_type)
+    if typing.get_origin(python_type) is not typing.Literal:
         return False
-    return holds_one_str(field)
+    return all(isinstance(value, str) for value in typing.get_args(python_type))
 
 
 def generated_uuid_text_length(
@@ -397,8 +404,10 @@ def generated_uuid_text_length(
 def generated_identity_overflow(element: Any) -> tuple[str, ValidationError] | None:
     """Return the identifier's name and error when its UUID text runs past 36 characters.
 
-    Returns ``None`` outside a domain context, while a repository rebuilds the
-    element, or when the identifier has no generated UUID text length.
+    An integer value counts by the length of its text, which the column
+    stores. Returns ``None`` outside a domain context, while a repository
+    rebuilds the element, or when the identifier has no generated UUID text
+    length.
     """
     # Imported here because ``protean.domain`` imports the fields package.
     from protean.domain.context import has_domain_context  # noqa: PLC0415
@@ -406,6 +415,8 @@ def generated_identity_overflow(element: Any) -> tuple[str, ValidationError] | N
     from protean.utils.globals import current_domain  # noqa: PLC0415
     from protean.utils.reflection import id_field  # noqa: PLC0415
 
+    # An element built outside a domain context has no domain to read the
+    # identity settings from.
     if is_rebuilding() or not has_domain_context():
         return None
     field = id_field(type(element))
@@ -416,6 +427,8 @@ def generated_identity_overflow(element: Any) -> tuple[str, ValidationError] | N
     if name is None or limit is None:
         return None
     value = getattr(element, name, None)
+    if isinstance(value, int) and not isinstance(value, bool):
+        value = str(value)
     if not isinstance(value, str) or len(value) <= limit:
         return None
     message = f"String should have at most {limit} characters"

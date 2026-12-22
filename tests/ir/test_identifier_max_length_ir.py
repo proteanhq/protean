@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 import pytest
 
-from protean import Aggregate, Domain
+from protean import Aggregate, Command, Domain, Event
 from protean.fields import Auto, auto, field
 from protean.ir.builder import IRBuilder
 
@@ -81,3 +82,41 @@ def test_an_auto_identifier_on_the_function_strategy_records_no_max_length():
     )
 
     assert "max_length" not in entry
+
+
+def test_an_auto_uuid_identifier_records_no_max_length():
+    entry = _identifier_entry(
+        "ref",
+        {"__annotations__": {"ref": uuid.UUID}, "ref": auto(identifier=True)},
+        config={"identity_type": "uuid"},
+    )
+
+    assert "max_length" not in entry
+
+
+def test_a_command_and_an_event_auto_identifier_record_no_max_length():
+    domain = Domain(name="Messages")
+    try:
+
+        class Account(Aggregate, domain=domain):
+            balance: int = 0
+
+        class OpenAccount(Command, part_of=Account, domain=domain):
+            ref: str = auto(identifier=True)
+
+        class AccountOpened(Event, part_of=Account, domain=domain):
+            ref: str = auto(identifier=True)
+
+        domain.init(traverse=False)
+        ir = IRBuilder(domain).build()
+    finally:
+        domain.close()
+
+    (cluster,) = ir["clusters"].values()
+    message_entries = [
+        message["fields"]["ref"]
+        for kind in ("commands", "events")
+        for message in cluster[kind].values()
+    ]
+    assert len(message_entries) == 2
+    assert all("max_length" not in entry for entry in message_entries)
