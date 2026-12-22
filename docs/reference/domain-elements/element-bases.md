@@ -127,9 +127,10 @@ A subclass's `meta_` takes no class keywords from its base classes. A subclass
 of an event declared with `part_of=Order` restates `part_of`. A subclass whose
 only class keyword is `domain`, or that has none, raises `IncorrectUsageError`
 when its base class names `part_of`, `projector_for` or `event_type` and the
-subclass gets a domain. One exception: registration sets `__version__` on an
-event or command class declared with `version=`, so a subclass inherits that
-version, and its type string ends in the same `.v<N>`.
+subclass gets a domain. One exception: the class statement of a concrete
+event or command declared with `version=` sets `__version__`, so a subclass
+inherits that version, and its type string ends in the same `.v<N>`. An
+abstract class gets `__version__` from `version=` at registration.
 
 ---
 
@@ -160,6 +161,10 @@ A class statement raises `IncorrectUsageError` when:
 - it declares a concrete class that gets no domain from `domain=`, a base
   class or a class it names, and it runs in the domain's folder after
   `domain.init()`.
+- a concrete event or command has a `version` keyword that is not a
+  positive integer.
+- a concrete event or command has a `version` keyword and declares a
+  `__version__` class attribute.
 
 A class that gets a domain raises `IncorrectUsageError` when it lacks the
 link its kind needs, such as `part_of` on an `Entity` or a `CommandHandler`,

@@ -244,6 +244,30 @@ class TestClosing:
         _deliver(billing, "o-4")
         assert received == ["o-4"]
 
+    def test_a_mapped_event_keeps_its_version_after_the_producer_closes(
+        self,
+    ) -> None:
+        producer = Domain(name="Producer")
+        consumer = Domain(name="Consumer")
+        try:
+
+            class Paid(Event, domain=producer, part_of=Order, version=2):
+                order_id = Identifier()
+
+            producer.register(Order)
+            producer.init(traverse=False)
+            consumer.register_external_event(Paid, "Producer.Paid.v2")
+            consumer.init(traverse=False)
+
+            producer.close()
+
+            with consumer.domain_context():
+                event = Paid(order_id="o-5")
+            assert event._metadata.domain.version == 2
+        finally:
+            producer.close()
+            consumer.close()
+
 
 class TestAHolderThatMapsItsOwnEvent:
     def test_another_domain_maps_it_with_the_holder_s_string(

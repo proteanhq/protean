@@ -2,7 +2,7 @@
 
 import pytest
 
-from protean import Aggregate, Event, Upcaster
+from protean import Aggregate, Domain, Event, Upcaster
 from protean.exceptions import IncorrectUsageError
 from protean.fields import String
 from protean.fields.basic import Identifier
@@ -46,33 +46,8 @@ class OrderPlacedWithVersion6(Event, part_of=Order, version=6):
     order_id = Identifier(identifier=True)
 
 
-class OrderPlacedWithVersionTwice(Event, part_of=Order, version=2):
-    __version__ = 2
-    order_id = Identifier(identifier=True)
-
-
 class OrderPlacedWithoutKeywords(Event):
     __version__ = 2
-    order_id = Identifier(identifier=True)
-
-
-class OrderPlacedWithBooleanVersion(Event, part_of=Order, version=True):
-    order_id = Identifier(identifier=True)
-
-
-class OrderPlacedWithZeroVersion(Event, part_of=Order, version=0):
-    order_id = Identifier(identifier=True)
-
-
-class OrderPlacedWithNegativeVersion(Event, part_of=Order, version=-1):
-    order_id = Identifier(identifier=True)
-
-
-class OrderPlacedWithStringVersion(Event, part_of=Order, version="3"):
-    order_id = Identifier(identifier=True)
-
-
-class OrderPlacedWithFloatVersion(Event, part_of=Order, version=1.0):
     order_id = Identifier(identifier=True)
 
 
@@ -136,31 +111,24 @@ class TestVersionOption:
 
 
 class TestVersionOptionRejected:
-    def test_both_forms_raise(self, test_domain):
+    def test_both_forms_raise_at_the_class_statement(self):
         with pytest.raises(IncorrectUsageError, match="declares its version twice"):
-            test_domain.register(OrderPlacedWithVersionTwice)
+
+            class OrderPlaced(Event, part_of=Order, version=2):
+                __version__ = 3
+                order_id = Identifier(identifier=True)
 
     def test_both_forms_raise_via_register(self, test_domain):
         with pytest.raises(IncorrectUsageError, match="declares its version twice"):
             test_domain.register(OrderPlacedWithoutKeywords, part_of=Order, version=2)
 
-    @pytest.mark.parametrize(
-        "event_cls",
-        [
-            OrderPlacedWithZeroVersion,
-            OrderPlacedWithNegativeVersion,
-            OrderPlacedWithStringVersion,
-            OrderPlacedWithFloatVersion,
-        ],
-    )
-    def test_invalid_version_option_raises(self, test_domain, event_cls):
-        with pytest.raises(IncorrectUsageError, match="must be a positive integer"):
-            test_domain.register(event_cls)
-
-    def test_boolean_version_option_rejected(self, test_domain):
+    @pytest.mark.parametrize("bad", [0, -1, "2", 1.0, True])
+    def test_invalid_version_option_raises_at_the_class_statement(self, bad):
         """`bool` is a subclass of `int` but is never a valid version."""
         with pytest.raises(IncorrectUsageError, match="must be a positive integer"):
-            test_domain.register(OrderPlacedWithBooleanVersion)
+
+            class OrderPlaced(Event, part_of=Order, version=bad):
+                order_id = Identifier(identifier=True)
 
     @pytest.mark.parametrize("bad", [0, -1, True])
     def test_invalid_class_attribute_still_rejected(self, test_domain, bad):
@@ -169,6 +137,101 @@ class TestVersionOptionRejected:
             class OrderPlaced(Event, part_of=Order):
                 __version__ = bad
                 order_id = Identifier(identifier=True)
+
+
+class TestVersionOptionWithoutRegistration:
+    def test_class_statement_sets_version(self):
+        class PaymentReceived(Event, version=2):
+            payment_id = Identifier(identifier=True)
+
+        assert PaymentReceived.__version__ == 2
+
+    def test_mapped_event_carries_version_in_metadata(self, test_domain):
+        class PaymentReceived(Event, version=2):
+            payment_id = Identifier(identifier=True)
+
+        test_domain.register_external_event(
+            PaymentReceived, "Payments.PaymentReceived.v2"
+        )
+        test_domain.init(traverse=False)
+
+        with test_domain.domain_context():
+            event = PaymentReceived(payment_id="p1")
+
+        assert PaymentReceived.__version__ == 2
+        assert event._metadata.domain.version == 2
+
+    def test_subclass_inherits_version_of_unregistered_base(self, test_domain):
+        class PaymentReceivedBase(Event, version=2):
+            payment_id = Identifier(identifier=True)
+
+        class PaymentReceived(PaymentReceivedBase, domain=test_domain, part_of=Order):
+            pass
+
+        test_domain.init(traverse=False)
+
+        assert PaymentReceived.__type__ == "Test.PaymentReceived.v2"
+
+    def test_subclass_inherits_version_of_mapped_base(self, test_domain):
+        class PaymentReceivedBase(Event, version=2):
+            payment_id = Identifier(identifier=True)
+
+        test_domain.register_external_event(
+            PaymentReceivedBase, "Payments.PaymentReceivedBase.v2"
+        )
+
+        class PaymentReceived(PaymentReceivedBase, domain=test_domain, part_of=Order):
+            pass
+
+        test_domain.init(traverse=False)
+
+        assert PaymentReceived.__type__ == "Test.PaymentReceived.v2"
+
+    def test_subclass_version_option_overrides_base(self, test_domain):
+        class PaymentReceivedBase(Event, version=2):
+            payment_id = Identifier(identifier=True)
+
+        class PaymentReceived(
+            PaymentReceivedBase, domain=test_domain, part_of=Order, version=3
+        ):
+            pass
+
+        test_domain.init(traverse=False)
+
+        assert PaymentReceivedBase.__version__ == 2
+        assert PaymentReceived.__type__ == "Test.PaymentReceived.v3"
+
+    def test_abstract_class_keeps_default_version(self, test_domain):
+        """An abstract class resolves `version=` at registration, not at creation."""
+
+        class PaymentReceivedBase(Event, abstract=True, version=2):
+            payment_id = Identifier(identifier=True)
+
+        class PaymentReceived(PaymentReceivedBase, domain=test_domain, part_of=Order):
+            pass
+
+        test_domain.init(traverse=False)
+
+        assert PaymentReceivedBase.__version__ == 1
+        assert PaymentReceived.__type__ == "Test.PaymentReceived.v1"
+
+    def test_class_statement_class_registers_again_after_close(self):
+        """The value written at class creation is no explicit `__version__`."""
+
+        class PaymentReceived(Event, part_of=Order, version=2):
+            payment_id = Identifier(identifier=True)
+
+        first = Domain(name="First")
+        first.register(PaymentReceived)
+        first.close()
+
+        second = Domain(name="Second")
+        try:
+            second.register(PaymentReceived)
+        finally:
+            second.close()
+
+        assert PaymentReceived.__version__ == 2
 
 
 class TestVersionOptionWithUpcaster:

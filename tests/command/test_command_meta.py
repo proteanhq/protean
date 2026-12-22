@@ -182,6 +182,20 @@ def test_aggregate_cluster_of_event(test_domain):
     assert RegisterPartOfUser.meta_.aggregate_cluster == User
 
 
+def test_class_statement_sets_version_without_registration():
+    class Placed(Command, version=2):
+        order_id: Identifier(identifier=True)
+
+    assert Placed.__version__ == 2
+
+
+def test_class_statement_rejects_invalid_version_without_registration():
+    with pytest.raises(IncorrectUsageError, match="must be a positive integer"):
+
+        class Placed(Command, version=0):
+            order_id: Identifier(identifier=True)
+
+
 class TestRemovedPublishedOption:
     def test_class_keyword_raises_for_published(self):
         """The `published` class keyword on a command raises at class creation."""
