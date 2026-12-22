@@ -41,7 +41,8 @@ from protean.exceptions import (
 )
 from protean.fields.child import names_child_entity, replace_with_child_field
 from protean.fields.embedded import ValueObject as ValueObjectField
-from protean.fields.legal_types import check_annotation
+from protean.fields.embedded import _ValueObjectFromDict
+from protean.fields.legal_types import check_annotation, check_element_reference
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
     associated_field_message,
@@ -243,9 +244,11 @@ class ElementResolver:
 
         On an aggregate or entity, an annotation that names a child entity
         becomes a ``HasMany`` or ``HasOne`` field, also when Pydantic
-        resolved the name from the defining function. Any other bare
-        annotation that names a registered entity or aggregate stays as it
-        is, also when the defining module holds the class. A name that
+        resolved the name from the defining function. An annotation that
+        names an aggregate, or an entity on any other kind of element, raises
+        an error. This check also covers a value object, and a name that
+        Pydantic resolved from the defining function. Any other bare
+        annotation that names a registered entity stays as it is. A name that
         matches no class is recorded in ``_pending_class_resolutions``, and a
         name that two registered value objects share in
         ``_ambiguous_class_resolutions``. ``DomainValidator`` reports both.
@@ -254,14 +257,20 @@ class ElementResolver:
             IncorrectUsageError: An annotation does not evaluate to a type, a
                 resolved annotation is not a legal field type, such as a
                 registered event, a deferred ``field()`` declaration names an
-                aggregate, or an entity outside a child entity field, or it
-                or its default fails a check that class creation runs.
+                aggregate, or an entity outside a child entity field, a field
+                names an element its kind refuses, or it or its default fails a
+                check that class creation runs.
         """
         lookup = _NameLookup(self._domain)
         self._forget_ambiguities(lambda entry: entry[0] == "ElementAnnotation")
         for classes in self._domain.registry.elements.values():
             for cls in classes:
-                if not _is_value_object(cls) and hasattr(cls, "model_fields"):
+                if not hasattr(cls, "model_fields"):
+                    continue
+                _check_resolved_references(cls)
+                if _is_value_object(cls):
+                    _check_associated_names(cls, lookup)
+                else:
                     self._resolve_annotations_of(cls, lookup)
 
     def _resolve_annotations_of(self, cls: Any, lookup: _NameLookup) -> None:
@@ -275,17 +284,21 @@ class ElementResolver:
                 continue
             associated = [name for name in names if lookup.is_associated(cls, name)]
             if associated:
-                if self._build_child_field(cls, fname, raw, lookup):
+                annotation = _checked_associated_annotation(cls, fname, raw, lookup)
+                if self._build_child_field(cls, fname, annotation):
                     resolved_any = True
                     continue
                 if fname in deferred_fields(cls):
                     _refuse_associated_field_call(cls, fname, associated)
-                # An entity or aggregate in a bare annotation stays as written.
+                # An entity that the element may name stays as written.
                 continue
             annotation = evaluate_annotation(cls.__name__, fname, raw, namespace)
             if fname in deferred_fields(cls):
                 build_deferred_field(cls, fname, annotation)
             else:
+                check_element_reference(
+                    cls.__name__, cls.element_type, fname, annotation
+                )
                 check_annotation(cls.__name__, fname, annotation)
             resolved_any = True
         if resolved_any:
@@ -318,9 +331,7 @@ class ElementResolver:
             replaced = True
         return replaced
 
-    def _build_child_field(
-        self, cls: Any, fname: str, raw: Any, lookup: _NameLookup
-    ) -> bool:
+    def _build_child_field(self, cls: Any, fname: str, annotation: Any) -> bool:
         """Replace field ``fname`` of an entity or aggregate with its child entity field, and return whether it did.
 
         Raises:
@@ -329,8 +340,6 @@ class ElementResolver:
         """
         if not _holds_child_fields(cls):
             return False
-        namespace = {**lookup.associated_by_name, **lookup.namespace(cls)}
-        annotation = evaluate_annotation(cls.__name__, fname, raw, namespace)
         if not names_child_entity(annotation):
             return False
         replace_with_child_field(self._domain, cls, fname, annotation)
@@ -795,6 +804,66 @@ class _NameLookup:
             **self.unique,
             **_parent_namespace(cls),
         }
+
+
+def _checked_associated_annotation(
+    cls: Any, fname: str, raw: Any, lookup: _NameLookup
+) -> Any:
+    """Return the annotation of field ``fname`` evaluated with the registered entities and aggregates.
+
+    Raises:
+        IncorrectUsageError: The annotation does not evaluate, or it names an
+            entity or aggregate ``cls`` cannot hold.
+    """
+    namespace = {**lookup.associated_by_name, **lookup.namespace(cls)}
+    annotation = evaluate_annotation(cls.__name__, fname, raw, namespace)
+    check_element_reference(cls.__name__, cls.element_type, fname, annotation)
+    return annotation
+
+
+def _check_associated_names(cls: Any, lookup: _NameLookup) -> None:
+    """Raise when a value object's quoted annotation names a registered entity or aggregate.
+
+    A value object resolves its names from the registered value objects, so
+    such a name never resolves there. Each name is checked alone, so a name
+    in the same annotation that matches no class stays for
+    ``rebuild_value_objects`` to record.
+
+    Raises:
+        IncorrectUsageError: As ``check_element_reference`` raises.
+    """
+    namespace = {**lookup.associated_by_name, **lookup.namespace(cls)}
+    for fname, raw in _named_annotations(cls).items():
+        for name in _names_in(raw):
+            if lookup.is_associated(cls, name):
+                check_element_reference(
+                    cls.__name__, cls.element_type, fname, namespace.get(name)
+                )
+
+
+def _check_resolved_references(cls: Any) -> None:
+    """Raise when a field annotation that holds no name names an entity or aggregate ``cls`` cannot hold.
+
+    The class creation check passes a quoted name it cannot resolve. Pydantic
+    can resolve that name from the function that defines ``cls``, and a value
+    object resolves its names when it rebuilds, so this check reads the
+    resolved field annotations.
+
+    Raises:
+        IncorrectUsageError: As ``check_element_reference`` raises.
+    """
+    for fname, finfo in cls.model_fields.items():
+        # A ``ValueObject(...)`` descriptor writes this marker, and domain
+        # validation refuses its target when it is not a value object.
+        if any(isinstance(item, _ValueObjectFromDict) for item in finfo.metadata):
+            continue
+        if not holds_forward_reference(finfo.annotation):
+            check_element_reference(
+                cls.__name__,
+                getattr(cls, "element_type", None),
+                fname,
+                finfo.annotation,
+            )
 
 
 def _holds_child_fields(cls: Any) -> bool:

@@ -92,7 +92,7 @@ class CreateAccount(Command, part_of=Profiled):
 def test_commands_cannot_hold_associations():
     with pytest.raises(
         IncorrectUsageError,
-        match="Commands and Events can only contain basic field types",
+        match="Field `account` of `Register` is a `HasOne` field of `Account`. A command holds no entity or aggregate.",
     ):
 
         class Register(Command):

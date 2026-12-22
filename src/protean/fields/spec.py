@@ -65,6 +65,7 @@ from pydantic_core import PydanticCustomError, PydanticKnownError, PydanticUndef
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.exceptions import ValidationError as ProteanValidationError
 from protean.fields import ir_mapping
+from protean.fields.association import Association, Reference
 from protean.fields.base import (
     EMPTY_VALUES,
     FieldBase,
@@ -76,6 +77,8 @@ from protean.fields.legal_types import (
     _is_json_list,
     _is_json_union,
     check_annotation,
+    check_element_reference,
+    refuse_association_field,
     refuse_pydantic_default,
 )
 from protean.fields.tracked import is_dict, is_list
@@ -2833,6 +2836,7 @@ def build_deferred_field(cls: type, name: str, annotation: Any) -> FieldSpec:
             ``resolve_fieldspecs`` runs on a ``field()`` call.
     """
     owner = cls.__name__
+    check_element_reference(owner, getattr(cls, "element_type", None), name, annotation)
     check_annotation(owner, name, annotation)
     declaration = vars(cls)[DEFERRED_FIELDS][name]
     spec = _spec_from_declaration(owner, name, declaration, annotation)
@@ -3839,19 +3843,57 @@ def _check_each_annotation(
             (vars(held)[name] for held in cls.__mro__ if name in vars(held)), _UNSET
         )
         if _skips_legal_check(name, annotation, default):
+            refuse_association_field(
+                owner.__name__, getattr(cls, "element_type", None), name, annotation
+            )
             # A ``Field(...)`` default on a field declaration annotation, such as
             # ``name: String() = Field(alias="n")``, still reaches Pydantic.
             if isinstance(annotation, (FieldSpec, FieldBase)) and isinstance(
                 default, FieldInfo
             ):
                 refuse_pydantic_default(owner.__name__, name, annotation)
+            if _states_a_field_type(name, annotation, default):
+                _check_element_reference(cls, owner, name, annotation, reader)
             continue
-        # A quoted item, such as ``list["Item"]``, is judged once it resolves.
-        resolved = _resolve_strings(annotation, reader)
-        checked = annotation if resolved is _UNRESOLVED else resolved
+        checked = _check_element_reference(cls, owner, name, annotation, reader)
         check_annotation(owner.__name__, name, checked)
         if isinstance(default, FieldInfo):
             refuse_pydantic_default(owner.__name__, name, annotation)
+
+
+def _check_element_reference(
+    cls: type, owner: type, name: str, annotation: Any, reader: _AnnotationReader
+) -> Any:
+    """Return ``annotation`` with its quoted names resolved, and raise when it names an entity or aggregate ``cls`` cannot hold."""
+    # A quoted item, such as ``list["Item"]``, is judged once it resolves.
+    resolved = _resolve_strings(annotation, reader)
+    checked = annotation if resolved is _UNRESOLVED else resolved
+    check_element_reference(
+        owner.__name__, getattr(cls, "element_type", None), name, checked
+    )
+    return checked
+
+
+def _states_a_field_type(name: str, annotation: Any, default: Any) -> bool:
+    """Return whether ``annotation`` is a type written beside a field function, such as ``g: Address | None = ValueObject(Address)``."""
+    # The annotation beside an association field gives a type checker the
+    # field's type, such as ``order: Order | None = Reference(Order)``, and
+    # the association field's own rules judge its target.
+    return (
+        isinstance(default, (FieldSpec, FieldBase))
+        and not isinstance(default, (Association, Reference))
+        and not name.startswith("_")
+        and annotation is not _UNRESOLVED
+        and not isinstance(annotation, (FieldSpec, FieldBase))
+        and not _is_class_variable(annotation, annotation)
+    )
+
+
+def _check_assigned_references(cls: type, assigned: Mapping[str, FieldSpec]) -> None:
+    """Raise when a field function, such as ``List(content_type=Item)`` as the value or the annotation, holds an entity or aggregate ``cls`` cannot hold."""
+    kind = getattr(cls, "element_type", None)
+    for name, spec in assigned.items():
+        check_element_reference(cls.__name__, kind, name, spec.python_type)
 
 
 def _is_framework_class(cls: type) -> bool:
@@ -4164,6 +4206,11 @@ def resolve_fieldspecs(
     shared_specs = _specs_from_shared_types(cls, evaluated, shared_uses)
     assigned, deferred = _specs_from_namespace(cls, evaluated, shared_specs)
     annotated, plain_defaults = _specs_from_annotations(cls, evaluated, assigned)
+    # The legal-type check skipped a field function written as the annotation.
+    declared = {
+        name: spec for name, spec in annotated.items() if spec is evaluated[name]
+    }
+    _check_assigned_references(cls, {**assigned, **declared})
     field_meta = {**assigned, **annotated}
     _name_shared_types(cls, field_meta, shared_uses)
     for name, spec in field_meta.items():

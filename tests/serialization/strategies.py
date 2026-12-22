@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import UTC, time, timedelta, timezone
+from datetime import UTC, datetime, time, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 from typing import Any
@@ -224,7 +224,13 @@ timezones = st.sampled_from(
         timezone(timedelta(hours=13)),
     ]
 )
-datetimes = st.datetimes(timezones=timezones)
+# A day inside each end of the range keeps every offset above convertible to
+# UTC, which field validation does.
+datetimes = st.datetimes(
+    min_value=datetime.min + timedelta(days=1),
+    max_value=datetime.max - timedelta(days=1),
+    timezones=timezones,
+)
 identifiers = st.uuids().map(str)
 uuids = st.uuids()
 # A naive time and the fixed offsets of ``timezones`` both round-trip.

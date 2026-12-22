@@ -89,7 +89,7 @@ class TestQueryFieldTypeRestrictions:
     def test_association_fields_rejected(self):
         with pytest.raises(
             IncorrectUsageError,
-            match="Queries can only contain basic field types",
+            match="Field `account` of `BadQuery` is a `HasOne` field of `Account`. A query holds no entity or aggregate.",
         ):
             from protean import Entity
 

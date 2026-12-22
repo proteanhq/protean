@@ -13,9 +13,12 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields.association import Association, Reference
 from protean.fields.base import FieldBase
 from protean.fields.embedded import ValueObject as ValueObjectField
+from protean.fields.legal_types import (
+    check_annotations_beside,
+    refuse_association_field,
+)
 from protean.fields.resolved import ResolvedField, validation_error_from_pydantic
 from protean.fields.spec import (
     FieldSpec,
@@ -185,6 +188,7 @@ class BaseQuery(
             for name, value in vars(cls).items()
             if isinstance(value, ValueObjectField)
         }
+        check_annotations_beside(cls, own_annots, assigned)
         defaults_to_set = _annotate_value_object_fields(own_annots, assigned, vars(cls))
 
         defaults_to_set.update(
@@ -211,12 +215,9 @@ class BaseQuery(
     @classmethod
     def __validate_for_basic_field_types(cls) -> None:
         for field_name, field_obj in vars(cls).items():
-            if isinstance(field_obj, (Association, Reference)):
-                raise IncorrectUsageError(
-                    f"Queries can only contain basic field types. "
-                    f"Remove {field_name} ({field_obj.__class__.__name__}) "
-                    f"from class {cls.__name__}"
-                )
+            refuse_association_field(
+                cls.__name__, cls.element_type, field_name, field_obj
+            )
 
     @classmethod
     @override

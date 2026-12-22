@@ -874,7 +874,7 @@ class TestFieldCallRefusals:
                 addresses: tuple[Address, ...] = field()
 
     def test_aggregate_annotation_names_an_aggregate(self):
-        with pytest.raises(IncorrectUsageError, match="an aggregate"):
+        with pytest.raises(IncorrectUsageError, match="names the aggregate `Account`"):
 
             class Customer(Aggregate):
                 account: Account = field()

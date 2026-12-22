@@ -20,7 +20,7 @@ class UserView(Projection):
     role = Reference(Role)  # NOT ALLOWED
 ```
 
-Error: `"Projections can only contain basic field types and ValueObjects. Remove role (Reference) from class UserView"`
+Error: `` "Field `role` of `UserView` is a `Reference` field of `Role`. A projection holds no entity or aggregate. Declare a value object with the fields `UserView.role` needs, and use it as the type." ``
 
 ### Association fields
 
@@ -32,7 +32,7 @@ class UserView(Projection):
     role = HasOne(Role)  # NOT ALLOWED
 ```
 
-Error: `"Projections can only contain basic field types and ValueObjects. Remove role (HasOne) from class UserView"`
+Error: `` "Field `role` of `UserView` is a `HasOne` field of `Role`. A projection holds no entity or aggregate. Declare a value object with the fields `UserView.role` needs, and use it as the type." ``
 
 ## How to flatten complex data
 

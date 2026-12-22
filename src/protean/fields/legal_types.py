@@ -1,7 +1,8 @@
 """Judge the type annotation of a domain field against the legal list.
 
-``resolve_fieldspecs`` calls :func:`check_annotation` on each annotation an
-element class declares itself or takes from a mixin. A field holds a scalar type, an Enum, a value
+``resolve_fieldspecs`` calls :func:`check_element_reference` and then
+:func:`check_annotation` on each annotation an element class declares itself
+or takes from a mixin. A field holds a scalar type, an Enum, a value
 object, a ``list``, ``set`` or ``str``-keyed ``dict`` of these, or one of the
 free-form JSON forms, each also with ``| None``. A field also holds a child
 entity, with or without ``| None``, or a ``list`` of child entities. Every other
@@ -15,11 +16,12 @@ import re
 import types
 import typing
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from enum import Enum
 from typing import (
     Annotated,
     Any,
+    ClassVar,
     Final,
     ForwardRef,
     Literal,
@@ -29,6 +31,7 @@ from typing import (
 )
 
 from protean.exceptions import IncorrectUsageError
+from protean.fields.association import Association, Reference
 from protean.fields.embedded import _ValueObjectFromDict
 from protean.fields.resolved import enum_value_type
 from protean.utils import DomainObjects
@@ -74,6 +77,151 @@ def check_annotation(owner: str, name: str, annotation: Any) -> None:
             f"Field `{name}` of `{owner}` is annotated `{_shown(annotation)}`, "
             f"which is not a legal field type. {advice}"
         )
+
+
+# The kinds whose fields hold no entity or aggregate, with the phrase that
+# names each kind in a message.
+_DATA_KINDS = {
+    DomainObjects.COMMAND: "A command",
+    DomainObjects.EVENT: "An event",
+    DomainObjects.VALUE_OBJECT: "A value object",
+    DomainObjects.PROJECTION: "A projection",
+    DomainObjects.QUERY: "A query",
+    DomainObjects.PROCESS_MANAGER: "A process manager",
+}
+
+
+def check_element_reference(owner: str, kind: Any, name: str, annotation: Any) -> None:
+    """Raise when ``annotation`` names an entity or aggregate that an element of ``kind`` cannot hold.
+
+    The check reads the whole annotation: a union, ``Annotated[...]``, each
+    type argument, the argument list of a ``Callable``, the base type of a
+    ``NewType`` and the value of a ``type`` statement, and skips a
+    ``ClassVar``. An aggregate or an entity holds a child entity and no
+    aggregate. A command, an event, a value object, a projection, a query and
+    a process manager hold neither. A quoted name passes, and
+    ``Domain.init()`` checks it once it resolves.
+
+    Raises:
+        IncorrectUsageError: The annotation names a refused class. The
+            message names the class, the field and the form to write.
+    """
+    if _is_class_variable(annotation):
+        return
+    for found in _element_classes(annotation, ()):
+        subject = f"names the {_kind_word(found)} `{found.__name__}`"
+        is_aggregate = getattr(found, "element_type", None) == DomainObjects.AGGREGATE
+        if is_aggregate and (
+            kind in _ENTITY_KINDS or kind == DomainObjects.PROCESS_MANAGER
+        ):
+            raise IncorrectUsageError(
+                _identifier_message(owner, name, subject, found.__name__)
+            )
+        if kind in _DATA_KINDS:
+            raise IncorrectUsageError(_value_object_message(owner, kind, name, subject))
+
+
+def check_annotations_beside(
+    cls: type, annotations: Mapping[str, Any], names: Iterable[str]
+) -> None:
+    """Raise when the annotation written beside a field function, such as ``item: Item | None = ValueObject(Address)``, names an entity or aggregate ``cls`` cannot hold.
+
+    ``names`` lists the fields that a field function declares. A name with no
+    entry in ``annotations`` has no annotation to check.
+
+    Raises:
+        IncorrectUsageError: As ``check_element_reference`` raises.
+    """
+    kind = getattr(cls, "element_type", None)
+    for name in names:
+        if name in annotations:
+            check_element_reference(cls.__name__, kind, name, annotations[name])
+
+
+def refuse_association_field(owner: str, kind: Any, name: str, value: Any) -> None:
+    """Raise when ``value`` is a ``HasOne``, ``HasMany`` or ``Reference`` field on an element of ``kind`` that holds no entity or aggregate.
+
+    On a process manager, a ``Reference`` gets the identifier advice and the
+    other fields the value object advice. On the other kinds that hold
+    neither, every association field gets the value object advice.
+
+    Raises:
+        IncorrectUsageError: ``value`` is an association field and ``kind``
+            is a command, an event, a value object, a projection, a query or
+            a process manager.
+    """
+    if kind not in _DATA_KINDS or not isinstance(value, (Association, Reference)):
+        return
+    target = value.to_cls
+    target_name = target if isinstance(target, str) else target.__name__
+    subject = f"is a `{type(value).__name__}` field of `{target_name}`"
+    if kind == DomainObjects.PROCESS_MANAGER and isinstance(value, Reference):
+        raise IncorrectUsageError(
+            _identifier_message(owner, name, subject, target_name)
+        )
+    raise IncorrectUsageError(_value_object_message(owner, kind, name, subject))
+
+
+def _identifier_message(owner: str, name: str, subject: str, target: str) -> str:
+    held = "its own aggregate" if target == owner else "another aggregate"
+    return (
+        f"Field `{name}` of `{owner}` {subject}. A field holds {held} only by "
+        f"its identifier. Declare a field that holds the identifier of "
+        f"`{target}` in its place."
+    )
+
+
+def _value_object_message(owner: str, kind: Any, name: str, subject: str) -> str:
+    return (
+        f"Field `{name}` of `{owner}` {subject}. {_DATA_KINDS[kind]} holds no "
+        f"entity or aggregate. Declare a value object with the fields "
+        f"`{owner}.{name}` needs, and use it as the type."
+    )
+
+
+def _kind_word(element: type) -> str:
+    return (
+        "aggregate"
+        if getattr(element, "element_type", None) == DomainObjects.AGGREGATE
+        else "entity"
+    )
+
+
+def _is_class_variable(annotation: Any) -> bool:
+    if get_origin(annotation) is Annotated:
+        annotation = get_args(annotation)[0]
+    return annotation is ClassVar or get_origin(annotation) is ClassVar
+
+
+def _element_classes(annotation: Any, seen: tuple[Any, ...]) -> list[type]:
+    """Return each entity or aggregate class that ``annotation`` names, in the order written.
+
+    ``seen`` holds the ``type`` statements already expanded, so an alias
+    built from itself stops.
+    """
+    if _is_entity(annotation):
+        return [annotation]
+    if isinstance(annotation, list):
+        # The argument list of ``Callable[[Item], None]``.
+        return [found for arg in annotation for found in _element_classes(arg, seen)]
+    if isinstance(annotation, typing.NewType):
+        return _element_classes(annotation.__supertype__, seen)
+    if isinstance(annotation, typing.TypeAliasType):
+        if annotation in seen:
+            return []
+        try:
+            value = annotation.__value__
+        except Exception:  # noqa: BLE001 - the field reader reports a value that raises
+            return []
+        return _element_classes(value, (*seen, annotation))
+    origin = get_origin(annotation)
+    args = get_args(annotation)
+    if origin is Annotated:
+        # The metadata after the type is not a type.
+        args = args[:1]
+    elif isinstance(origin, typing.TypeAliasType):
+        args = (origin, *args)
+    return [found for arg in args for found in _element_classes(arg, seen)]
 
 
 def refuse_pydantic_default(owner: str, name: str, annotation: Any) -> None:

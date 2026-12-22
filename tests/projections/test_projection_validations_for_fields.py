@@ -54,7 +54,9 @@ def test_that_projections_cannot_have_references():
 
     assert (
         exception.value.args[0]
-        == "Projections can only contain basic field types and ValueObjects. Remove role (Reference) from class User"
+        == "Field `role` of `User` is a `Reference` field of `Role`. A projection holds "
+        "no entity or aggregate. Declare a value object with the fields "
+        "`User.role` needs, and use it as the type."
     )
 
 
@@ -67,5 +69,7 @@ def test_that_projections_cannot_have_associations():
 
     assert (
         exception.value.args[0]
-        == "Projections can only contain basic field types and ValueObjects. Remove role (HasOne) from class User"
+        == "Field `role` of `User` is a `HasOne` field of `Role`. A projection holds "
+        "no entity or aggregate. Declare a value object with the fields "
+        "`User.role` needs, and use it as the type."
     )

@@ -26,7 +26,7 @@ class Address(Entity):
 def test_events_cannot_hold_associations():
     with pytest.raises(
         IncorrectUsageError,
-        match="Commands and Events can only contain basic field types",
+        match="Field `account` of `UserRegistered` is a `HasOne` field of `Account`. An event holds no entity or aggregate.",
     ):
 
         class UserRegistered(Event):

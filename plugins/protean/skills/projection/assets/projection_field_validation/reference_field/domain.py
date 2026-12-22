@@ -28,5 +28,5 @@ domain.init()
 
 if __name__ == "__main__":
     print(f"Reference restriction: {error}")
-    assert "Projections can only contain basic field types" in error
-    assert "Reference" in error
+    assert "A projection holds no entity or aggregate" in error
+    assert "`Reference`" in error
