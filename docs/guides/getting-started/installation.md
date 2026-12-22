@@ -72,7 +72,7 @@ Adapters are extras too, for example `pip install "protean[postgresql]"` or
 `pip install "protean[redis]"`. You can combine extras:
 `pip install "protean[server,postgresql]"`. The
 [adapter reference](../../reference/adapters/index.md) lists every adapter, and
-each adapter's page names its extra.
+each adapter's page gives its installation steps.
 
 If you run a command without its extra, Protean tells you which one to install
 rather than failing with a raw import error.
