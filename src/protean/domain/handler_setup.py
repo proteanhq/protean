@@ -345,13 +345,7 @@ class HandlerConfigurator:
             part_of=pm_cls,
         )
 
-        type_string = (
-            f"{self._domain.camel_case_name}."
-            f"{transition_cls.__name__}."
-            f"v{getattr(transition_cls, '__version__', 1)}"
-        )
-        transition_cls.__type__ = type_string
-        self._domain._events_and_commands[type_string] = transition_cls
+        self._domain._type_manager.record_held_type(transition_cls)
 
         pm_cls._transition_event_cls = transition_cls
 

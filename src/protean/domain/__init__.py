@@ -700,7 +700,11 @@ class Domain:
                 a base class or a linked class. ``init`` raises it for an event
                 with no ``part_of`` that no ``register_external_event()`` call
                 mapped, and for an event the domain holds and mapped under a
-                type string other than the one it sets. After ``close()``, ``init`` registers the domain's
+                type string other than the one it sets. It also raises when an
+                event or command the domain holds or generates takes a type
+                string that a ``register_external_event()`` call on this domain
+                gave another class. After
+                ``close()``, ``init`` registers the domain's
                 classes again, and raises when another live domain now holds
                 one of them, or when another live domain mapped one of its
                 events under another type string. It also raises when the
@@ -861,7 +865,10 @@ class Domain:
                 entity, as in [`init`][protean.domain.Domain.init].
             IncorrectUsageError: After ``close()``, when another live domain
                 now holds one of the domain's classes. Also when an event
-                handler has two ``$any`` methods.
+                handler has two ``$any`` methods, or when an event or command
+                the domain holds or generates takes a type string that a
+                ``register_external_event()`` call on this domain gave another
+                class.
         """
         if traverse and not self._root_dir().is_dir():
             # ``Domain(__name__)`` passes a module name as ``root_path``, which
@@ -1158,7 +1165,8 @@ class Domain:
         Raises:
             IncorrectUsageError: When another live domain holds one of the
                 classes, or maps one of the mapped events with another type
-                string.
+                string. Also when a held event or command takes the type string
+                of a mapped event.
         """
         registered = {
             id(record.cls)
@@ -1601,7 +1609,10 @@ class Domain:
             IncorrectUsageError: When, with no options, ``element_cls`` is
                 abstract or its class statement already gave it a domain, or
                 when another live domain holds ``element_cls``. The message
-                names that domain.
+                names that domain. On a closed domain, it also raises when the
+                domain registers its classes and mappings again and one of them
+                is refused, such as a held class that takes the type string of a
+                mapped event. The domain then stays closed.
         """
         if getattr(element_cls, "element_type", None) not in list(DomainObjects):
             raise NotSupportedError(
@@ -1772,7 +1783,12 @@ class Domain:
                 message names the domain and both strings. Also when a live
                 domain that holds ``event_cls`` set another type string at its
                 ``init()``, or another live domain mapped it under another type
-                string. The message names both domains. In each case
+                string. The message names both domains. Also when this domain
+                mapped another class under ``type_string``, or when
+                ``type_string`` is any version of the type string of an event or
+                command it holds, or of a fact event or transition event it
+                generates. The message names the domain, the string and both
+                classes. In each case
                 ``__type__`` keeps its value, and a closed domain stays closed.
         """
         self._type_manager.register_external_event(event_cls, type_string)

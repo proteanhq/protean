@@ -87,27 +87,64 @@ class TypeManager:
         Raises:
             IncorrectUsageError: When this domain or another live domain mapped
                 an event with ``register_external_event()`` under another type
-                string.
+                string. Also when this domain mapped another class with
+                ``register_external_event()`` under the type string an event or
+                command takes. A refused call sets no type string.
         """
-        registry = self._domain._domain_registry
-        for element_type in [DomainObjects.EVENT, DomainObjects.COMMAND]:
-            for element in registry._elements[element_type.value].values():
-                type_string = _own_type_string(self._domain, element.cls)
-                own_mapping = self._domain._mapped_external.get(element.cls)
-                if own_mapping is not None and own_mapping != type_string:
-                    raise _second_type_string(
-                        element.cls, self._domain, own_mapping, type_string
-                    )
-                for mapper, mapped in _live_mappings(element.cls, self._domain):
-                    if mapped != type_string:
-                        raise _type_string_conflict(
-                            element.cls,
-                            (self._domain, type_string),
-                            (mapper, mapped),
-                        )
+        types = [
+            (held, _own_type_string(self._domain, held))
+            for held in self._held_events_and_commands()
+        ]
+        # Check every class before setting any string, so a refused call
+        # leaves each class as it was.
+        for held, type_string in types:
+            self._check_held_type_string(held, type_string)
+        for held, type_string in types:
+            self._record(held, type_string)
 
-                element.cls.__type__ = type_string
-                self.events_and_commands[type_string] = element.cls
+    def _check_held_type_string(
+        self, held: type[BaseCommand | BaseEvent], type_string: str
+    ) -> None:
+        own_mapping = self._domain._mapped_external.get(held)
+        if own_mapping is not None and own_mapping != type_string:
+            raise _second_type_string(held, self._domain, own_mapping, type_string)
+        for mapper, mapped in _live_mappings(held, self._domain):
+            if mapped != type_string:
+                raise _type_string_conflict(
+                    held, (self._domain, type_string), (mapper, mapped)
+                )
+        self._refuse_mapped_string(type_string, held)
+
+    def record_held_type(self, cls: type[BaseCommand | BaseEvent]) -> None:
+        """Give ``cls``, an event or command this domain holds, its type string.
+
+        Raises:
+            IncorrectUsageError: When this domain mapped another class with
+                ``register_external_event()`` under that type string. The call
+                then changes nothing.
+        """
+        type_string = _own_type_string(self._domain, cls)
+        self._refuse_mapped_string(type_string, cls)
+        self._record(cls, type_string)
+
+    def _record(self, cls: type[BaseCommand | BaseEvent], type_string: str) -> None:
+        cls.__type__ = type_string
+        self.events_and_commands[type_string] = cls
+
+    def _refuse_mapped_string(self, type_string: str, cls: type) -> None:
+        for mapped_cls, mapped in self._domain._mapped_external.items():
+            if mapped == type_string and mapped_cls is not cls:
+                raise _second_class(
+                    self._domain, type_string, _label(mapped_cls), _label(cls)
+                )
+
+    def _held_events_and_commands(self) -> list[type[BaseCommand | BaseEvent]]:
+        registry = self._domain._domain_registry
+        return [
+            record.cls
+            for element_type in [DomainObjects.EVENT, DomainObjects.COMMAND]
+            for record in registry._elements[element_type.value].values()
+        ]
 
     def validate_unique_type_names(self) -> None:
         """Require each event and command class name to be unique in the domain.
@@ -271,8 +308,12 @@ class TypeManager:
                 and gives it another type string at ``init()``. Also when
                 another live domain gave it another type string, through
                 ``init()`` of the domain that holds it or through its own
-                mapping. A refused call changes nothing and leaves a closed
-                domain closed.
+                mapping. Also when this domain mapped another class under
+                ``type_string``, or when ``type_string`` is any version of the
+                type string of an event or command it holds, or of a fact
+                event or transition event it generates. A refused call changes
+                nothing and
+                leaves a closed domain closed.
         """
         if (
             not issubclass(event_cls, BaseEvent)
@@ -299,10 +340,12 @@ class TypeManager:
                     event_cls, (other, other_string), (self._domain, type_string)
                 )
 
+        self._refuse_mapped_string(type_string, event_cls)
+        self._refuse_held_string(type_string, event_cls)
+
         self._domain._reopen()
         self._domain._mapped_external[event_cls] = type_string
-        self.events_and_commands[type_string] = event_cls
-        event_cls.__type__ = type_string
+        self._record(event_cls, type_string)
         # The class builds with no domain that holds it while a domain that
         # mapped it is open.
         mappers = event_cls.__dict__.get(EXTERNAL_EVENT)
@@ -311,6 +354,23 @@ class TypeManager:
             setattr(event_cls, EXTERNAL_EVENT, mappers)
         if self._domain not in mappers:
             mappers.append(self._domain)
+
+    def _refuse_held_string(self, type_string: str, cls: type) -> None:
+        """Raise when ``type_string`` is a version of a held class's string.
+
+        The held class is an event or command of this domain other than
+        ``cls``, or the fact event or transition event the domain generates.
+        An upcaster can resolve an older version of the string to it, so every
+        version counts.
+        """
+        base_type = type_string.rpartition(".")[0]
+        prefix = f"{self._domain.camel_case_name}."
+        for name, labels in self._classes_by_type_name().items():
+            if prefix + name != base_type:
+                continue
+            for owner, label in labels.items():
+                if owner is not cls:
+                    raise _second_class(self._domain, type_string, label, _label(cls))
 
     def _holds(self, event_cls: type) -> bool:
         """Return whether ``event_cls`` is in this domain's event registry now.
@@ -394,6 +454,32 @@ def _second_type_string(
         f"Domain `{domain.name}` gives `{event_cls.__name__}` the type string "
         f"`{first}`, so it cannot also give it `{second}`. A domain gives a "
         f"class one type string."
+    )
+
+
+def _label(cls: type) -> str:
+    """Name an event or command class for an error message.
+
+    A generated class is named by the aggregate or process manager it belongs
+    to, because its own module is internal to Protean.
+    """
+    message_cls = cast(type[BaseCommand | BaseEvent], cls)
+    part_of = message_cls.meta_.part_of
+    if part_of is not None and message_cls.meta_.is_fact_event:
+        return f"fact event of aggregate {fqn(part_of)}"
+    if getattr(part_of, "element_type", None) == DomainObjects.PROCESS_MANAGER:
+        return f"transition event of process manager {fqn(part_of)}"
+    kind = "command" if message_cls.element_type == DomainObjects.COMMAND else "event"
+    return f"{kind} {fqn(message_cls)}"
+
+
+def _second_class(
+    domain: Domain, type_string: str, first: str, second: str
+) -> IncorrectUsageError:
+    return IncorrectUsageError(
+        f"Domain `{domain.name}` gives the type string `{type_string}` to the "
+        f"{first}, so it cannot also give it to the {second}. A type string "
+        f"names one class in a domain."
     )
 
 
