@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, get_args
 from uuid import UUID
 
 from protean.core.aggregate import refuse_unique_fields_under_event_sourcing
@@ -27,6 +27,7 @@ from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import DomainObjects, folders, fqn
 from protean.utils.class_form import HELD_BY, is_exempt_from_holding
 from protean.utils.reflection import (
+    _FIELDS,
     _field_attributes,
     declared_fields,
     fields,
@@ -153,6 +154,36 @@ def _reference_text(target_name: str, resolution_type: str, params: Any) -> str:
     raise NotSupportedError(f"Resolution Type {resolution_type} not supported")
 
 
+def _named_classes(cls: type) -> Iterator[tuple[str, Any]]:
+    """Yield each option, field or field annotation of ``cls`` with a value it names.
+
+    A value is an option's value, a field's target class or value object
+    class, or a type argument of a field annotation. It need not be a class.
+    """
+    for option, value in getattr(cls, "meta_", {}).items():
+        yield from ((option, item) for item in _items(value))
+    for fname, field_obj in getattr(cls, _FIELDS, {}).items():
+        for attr in ("to_cls", "value_object_cls"):
+            yield fname, getattr(field_obj, attr, None)
+        content_type = getattr(field_obj, "content_type", None)
+        yield fname, getattr(content_type, "value_object_cls", None)
+    for fname, finfo in getattr(cls, "model_fields", {}).items():
+        yield from ((fname, arg) for arg in _type_arguments(finfo.annotation))
+
+
+def _items(value: Any) -> tuple[Any, ...]:
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return tuple(value)
+    return (value,)
+
+
+def _type_arguments(annotation: Any) -> Iterator[Any]:
+    """Yield ``annotation`` and each type argument inside it, at any depth."""
+    yield annotation
+    for arg in get_args(annotation):
+        yield from _type_arguments(arg)
+
+
 class DomainValidator:
     """Check a domain's elements and configuration for errors.
 
@@ -231,6 +262,43 @@ class DomainValidator:
                 ),
             }
         )
+
+    def check_replaced_class_references(self) -> None:
+        """Raise if a registered class names, as a class, a class that a later class of the same name replaced.
+
+        Call it before reference resolution, which would otherwise put the
+        replaced class back in the registry or fail on it.
+
+        Raises:
+            ConfigurationError: A field, a field annotation or an option names
+                a replaced class. The message lists each one.
+        """
+        replaced = self._domain._replaced_classes
+        if not replaced:
+            return
+
+        # ``init()`` builds the generated classes again from the classes
+        # they name.
+        details = [
+            f"`{record.cls.__name__}.{name}` names `{fqn(target)}`"
+            for records in self._domain._domain_registry._elements.values()
+            for record in records.values()
+            if not record.auto_generated
+            for name, target in _named_classes(record.cls)
+            if isinstance(target, type) and target in replaced
+        ]
+        if details:
+            raise ConfigurationError(
+                {
+                    "element": (
+                        f"References to replaced classes in domain "
+                        f"`{self._domain.name}`: "
+                        + "; ".join(details)
+                        + ". A later class of the same name replaced each "
+                        "named class."
+                    ),
+                }
+            )
 
     def validate(self) -> None:
         """Run every check and the warning checks, and raise on the first error.
