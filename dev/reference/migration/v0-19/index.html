@@ -7674,6 +7674,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>On an aggregate or entity, an in-place change such as <code>order.tags.append("rush")</code> marks the entity changed, and the next save stores it. A change that breaks a field rule or an invariant raises <code>ValidationError</code>. An in-place change inside an invariant runs the invariants again. An invariant that makes such a change on every run repeats until Python's recursion limit stops it. <code>type(order.tags) is list</code> returns <code>False</code>, because the field holds a subclass of <code>list</code> or <code>dict</code>.</td>
 <td>Wrap a series of changes that passes only as a whole in <code>atomic_change</code>. Move an in-place change out of an invariant into the method that changes the aggregate. Use <code>isinstance()</code> in place of <code>type(...) is list</code> or <code>type(...) is dict</code> checks on these fields.</td>
 </tr>
+<tr>
+<td><strong id="a-custom-sql-column-receives-a-typed-dict-in-its-json-form">A custom SQL column receives a typed dict in its JSON form</strong></td>
+<td>A custom database model maps a <code>dict[str, T]</code> field to its own column type, such as a <code>TypeDecorator</code>. The column type now receives <code>datetime.time</code>, <code>datetime.date</code>, <code>datetime.datetime</code>, <code>datetime.timedelta</code>, <code>decimal.Decimal</code>, <code>bytes</code>, <code>uuid.UUID</code> and Enum values as text or the Enum's value. A column type that calls a method of the Python value, such as <code>isoformat()</code>, fails on save.</td>
+<td>Remove the custom column type, or make it take the <a href="../../fields/simple-fields/#json-forms">JSON forms</a>.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="ir-and-schemas">IR and schemas</h3>

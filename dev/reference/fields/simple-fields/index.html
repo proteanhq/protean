@@ -7072,7 +7072,8 @@ aggregates.</p>
 <h2 id="json-forms">JSON forms</h2>
 <p><code>to_dict()</code> writes each type in one JSON form. The form is the same for a field
 value, a list item, a set item, a dict value and a value object's field. Event
-and command payloads carry the same forms. The constructor reads each form back,
+and command payloads carry the same forms. A SQL database stores each value of a
+<code>dict[str, T]</code> field in the same form. The constructor reads each form back,
 so <code>Order(**order.to_dict())</code> rebuilds equal field values. A <code>time</code> with a UTC
 offset in seconds, such as <code>+00:00:30</code>, is the exception. Its text keeps the
 seconds, and the constructor refuses that text.</p>
