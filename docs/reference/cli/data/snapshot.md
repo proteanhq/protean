@@ -6,7 +6,7 @@ hydration faster. Instead of replaying the entire event history, Protean loads
 the aggregate from the latest snapshot and replays only the events that follow
 it.
 
-Protean auto-creates snapshots when the event count exceeds the
+Protean auto-creates snapshots when the event count reaches the
 `snapshot_threshold` (default 10). You can also create snapshots by hand for:
 
 - **Admin maintenance**: Force snapshot creation after data migrations or bulk

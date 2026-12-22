@@ -71,7 +71,7 @@ Use environment variable substitution for production:
 ```toml
 [production.event_store]
 provider = "message_db"
-database_uri = "${MESSAGEDB_URL}"
+database_uri = "${MESSAGE_DB_URL}"
 ```
 
 ### SQL (SQLite or PostgreSQL)

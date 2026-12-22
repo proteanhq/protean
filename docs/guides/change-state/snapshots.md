@@ -15,7 +15,7 @@ events since the last snapshot.
    snapshot stream (`{category}:snapshot-{id}`)
 2. If a snapshot exists, the aggregate is initialized from the snapshot
    and only post-snapshot events are replayed
-3. After loading, if the number of new events exceeds the **snapshot
+3. After loading, if the number of new events reaches the **snapshot
    threshold**, a fresh snapshot is automatically created
 
 Snapshots are an optimization. They are never the source of truth. The event

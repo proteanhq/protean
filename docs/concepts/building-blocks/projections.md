@@ -90,7 +90,8 @@ suit the specific query use-case the projection serves.
 
 For practical details on defining and using projections in Protean, see the guide:
 
-- [Projections](../../guides/consume-state/projections.md): Defining projections, configuration options, querying, projector setup, and testing.
+- [Projections](../../guides/consume-state/projections.md): Defining projections, configuration and storage options, supported field types, and querying.
+- [Projectors](../../guides/consume-state/projectors.md): Defining projectors, handling events with `@on`, and testing projectors.
 
 For design guidance:
 
