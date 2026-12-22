@@ -159,8 +159,11 @@ For details on how the Unit of Work pattern works, see the
 [Unit of Work](unit-of-work.md) guide.
 
 !!!note
-    A `UnitOfWork` context applies to objects in the aggregate cluster,
-    and not multiple aggregates. An Application Service method can load
+    Change one aggregate per transaction. The Unit of Work does not enforce
+    this design rule: it commits every aggregate it holds. When aggregates of
+    more than one class raise events in one Unit of Work, it logs this warning:
+    "Multiple aggregate types modified in a single UnitOfWork". See
+    [One transaction, one aggregate](unit-of-work.md#one-transaction-one-aggregate). An Application Service method can load
     multiple aggregates to perform the business process, but should never
     persist more than one at a time. Event handlers should sync the other
     aggregates eventually, in response to domain events.

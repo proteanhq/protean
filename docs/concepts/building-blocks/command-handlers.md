@@ -72,9 +72,9 @@ responsibilities or aggregates when handling a command.
 
 ### Commands can be handled asynchronously. { data-toc-label="Asynchronous" }
 
-Synchronous command handling is the norm because it preserves data integrity.
-You can still configure the domain to handle commands asynchronously for
-performance reasons.
+Commands are processed asynchronously by default: `domain.process()` stores
+the command, and the server handles it later. Set
+`command_processing = "sync"` to handle commands in the caller's process.
 
 ## Best Practices
 
@@ -86,9 +86,12 @@ by checking the current state before applying changes.
 
 ### Handle exceptions gracefully. { data-toc-label="Exception Handling" }
 
-When an exception occurs, a command handler should perform any necessary
-rollback actions. The command handler should also return meaningful error
-messages to the caller.
+When an exception occurs, a command handler lets it propagate. The `@handle`
+method runs inside a Unit of Work, which rolls back its pending changes on the
+exception when the database supports transactions. The
+[Unit of Work](../../guides/change-state/unit-of-work.md#rollback-semantics)
+guide lists the writes a rollback keeps. With synchronous processing, the
+exception reaches the caller of `domain.process()`.
 
 ### Validate commands. { data-toc-label="Validation" }
 

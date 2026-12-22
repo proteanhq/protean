@@ -16,10 +16,12 @@ capability matrix of each adapter, see the
 
 ## Start in memory, switch later
 
-Protean's **memory adapters are complete implementations**, not stubs. Every
-port has one, every memory adapter satisfies the full port contract, and your
-domain code cannot tell the difference between in-memory and production
-runtimes. That's deliberate. The right workflow is:
+Protean's **memory adapters are complete implementations**. Every port has
+one, and each memory adapter implements its port and the capabilities it
+declares. The memory database, for example, does not declare `TRANSACTIONS`,
+`NATIVE_JSON` or `NATIVE_CLAIM`. Its
+[capabilities](../../reference/adapters/database/memory.md#capabilities) list
+what it supports. The right workflow is:
 
 1. Build your domain against memory adapters (no Docker, no setup).
 2. Write your test suite against memory adapters (fast feedback).
@@ -40,7 +42,7 @@ reporting stores).
 
 | Provider | Best for | Trade-offs |
 |---|---|---|
-| `memory` | Development, unit tests, prototyping | Simulated transactions (no true rollback). Data evaporates on process exit. |
+| `memory` | Development, unit tests, prototyping | Simulated transactions that hold within one process. Data is lost on process exit. |
 | `sqlite` | Local development with real SQL semantics; single-process CLIs | No JSON/array native columns; single-writer only. Good for reproducing schema behavior without running a server. |
 | `postgresql` | Production | Full relational feature set including `JSON` and `ARRAY`. The default recommendation for most applications. |
 | `elasticsearch` | Search, read-heavy analytics, document-store workloads | No transactions. Use it for read models, not aggregates whose invariants depend on atomic writes. |

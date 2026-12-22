@@ -387,6 +387,7 @@ def cancel_order(self, command: CancelOrder):
 
     # Contextual guard (Layer 4)
     if command.requested_by_role not in ("admin", "customer"):
+        # AuthorizationError is an application-defined exception
         raise AuthorizationError("Unauthorized")
 
     order.cancel(command.reason)

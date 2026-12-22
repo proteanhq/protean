@@ -3,9 +3,13 @@
 <span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
 Every meaningful state change in a Protean application (persisting an
-aggregate, raising domain events, writing to the outbox) must happen
-atomically. Either all of it commits, or none of it does. The Unit of Work
-(UoW) is the mechanism that makes this guarantee.
+aggregate, raising domain events, and writing to the outbox when the outbox is
+on) must happen atomically. On one transactional database provider, either
+all of it commits or none of it does.
+[Multi-provider sessions](#multi-provider-sessions) and
+[A stored append is the command's success](#a-stored-append-is-the-commands-success)
+describe the exceptions. The Unit of Work (UoW) is the mechanism that makes
+this guarantee.
 
 In most application code you never interact with the UoW directly. Two
 decorators automatically wrap each invocation in a UoW: `@handle` on
@@ -185,7 +189,7 @@ sequenceDiagram
 
     UoW->>IM: Gather events from aggregates saved by add()
     UoW->>ES: Append events to event store
-    UoW->>OB: Write outbox messages (one per event)
+    UoW->>OB: Write outbox messages, one per event (outbox on only)
     UoW->>DB: Commit database session(s)
     UoW->>BR: Publish messages to broker
     UoW->>EH: Dispatch to sync event handlers (if configured)
@@ -202,10 +206,13 @@ sequenceDiagram
    event-sourced aggregate, so its append is the first durable write. See
    [ADR-0015](../../adr/0015-event-store-append-as-durable-anchor.md).
 
-3. **Write outbox messages**: Each event is serialized and written to the
-   outbox table as part of the same database transaction. The outbox ensures
-   reliable delivery even if the broker is temporarily unavailable. Events
-   inherit the current processing priority (normal or backfill).
+3. **Write outbox messages**: This step runs only when the outbox is on, which
+   is when `server.default_subscription_type` is `"stream"` or
+   `enable_outbox = true`. With the outbox off, the UoW writes no outbox rows.
+   Each event is serialized and written to the outbox table as part of the
+   same database transaction. The outbox ensures reliable delivery even if the
+   broker is temporarily unavailable. Events inherit the current processing
+   priority (normal or backfill).
 
 4. **Commit database sessions**: The UoW commits every open database session.
    Each provider's session is committed independently. If a commit fails, a
@@ -385,9 +392,10 @@ The UoW relies on the underlying database provider's transaction support.
 
 - **Full transactions** (e.g., PostgreSQL, SQLite): Changes are atomic, commit
   succeeds entirely or rolls back entirely.
-- **Simulated transactions** (e.g., Memory adapter in tests): The UoW manages
-  the identity map and event collection, but rollback does not undo persisted
-  changes. A debug-level log message notes this limitation.
+- **Simulated transactions** (e.g., Memory adapter in tests): Rollback
+  discards the UoW's changes, and only commit writes them to the store. Commit
+  and rollback hold only within one process, and nothing is durable. A
+  debug-level log message notes this limitation.
 - **No transaction support**: The UoW logs a warning and proceeds. Changes are
   persisted but not guaranteed to be atomic.
 
@@ -398,9 +406,9 @@ transaction modified the same aggregate stream), the UoW raises an
 `ExpectedVersionError`. This is Protean's optimistic concurrency mechanism. The
 first writer wins, and subsequent writers must retry with the latest version.
 
-In async handlers (command handlers and event handlers decorated with
-`@handle`), the framework **automatically retries** `ExpectedVersionError`
-with exponential backoff. Each retry runs in a new `UnitOfWork`, so the
+In a `@handle` method (on a command handler or an event handler) that is not
+nested in another Unit of Work, the framework **automatically retries**
+`ExpectedVersionError` with exponential backoff. Each retry runs in a new `UnitOfWork`, so the
 handler re-reads the aggregate at the latest version. Most version conflicts
 in a handler resolve this way without any manual intervention.
 

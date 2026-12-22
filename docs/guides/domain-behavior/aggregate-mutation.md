@@ -63,7 +63,8 @@ Out[3]:
 ```
 
 If the change does not satisfy an invariant, Protean raises a `ValidationError`
-that carries the invariant's message under the field it names.
+that carries the invariant's message under the key the invariant raises it
+with. The invariant on `Account` raises its message under `_entity`.
 
 ```shell hl_lines="3 7"
 In [1]: account = Account(account_number="1234", balance=1000.0, overdraft_limit=50.0)

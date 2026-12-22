@@ -20,7 +20,7 @@ through the application layers:
 | `ObjectNotFoundError` | Aggregate not found in persistence | 404 |
 | `InvalidStateError` | Operation invalid for current aggregate state | 409 |
 | `InvalidOperationError` | Business rule prevents the operation | 422 |
-| `ExpectedVersionError` | Optimistic concurrency conflict (ES) | 409 |
+| `ExpectedVersionError` | Optimistic concurrency conflict (ES) | 409, mapped by the application |
 
 ---
 
@@ -137,6 +137,10 @@ to HTTP status codes in FastAPI:
 | `ObjectNotFoundError` | 404 | `{"error": "message"}` |
 | `InvalidStateError` | 409 | `{"error": "message"}` |
 | `InvalidOperationError` | 422 | `{"error": "message"}` |
+
+`register_exception_handlers` registers no handler for `ExpectedVersionError`,
+so FastAPI returns 500 for it. To return 409, the application registers its
+own handler for `ExpectedVersionError`.
 
 When a domain context is active, the response body also carries a
 `correlation_id` that matches the `X-Correlation-ID` response header.

@@ -52,14 +52,17 @@ collected in the aggregate alone. Aggregates are also responsible for
 consuming events and performing state changes on underlying entities, as we
 will see in the future.
 
-An entity that generates an event can access the enclosing aggregate's identity
-through its `_owner` property:
+An entity that generates an event can reach its parent through the `_owner`
+property. `_owner` is the aggregate only when the entity is a direct child of
+the aggregate. Once the entity belongs to an aggregate, `_root` is always that
+aggregate:
 
 ```python hl_lines="15 36"
 --8<-- "guides/domain-behavior/010/domain.py:full"
 ```
 
-1. `self._owner` here is the owning `Patron` object.
+1. `Hold` is a direct child of `Patron`, so `self._owner` here is the owning
+   `Patron` object. `self._root` returns the same object.
 
 ## How `raise_()` Works
 
