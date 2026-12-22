@@ -318,8 +318,10 @@ class BaseRepository(Element, OptionsMixin):
         from one field of ``entity`` to another keeps its row.
 
         The association temp caches are cleared only after every DAO operation
-        succeeds. A failure rolls back the Unit of Work. On a provider that
-        undoes the writes, the rollback puts the cleared caches and the
+        succeeds. On a failure, ``add`` rolls back a Unit of Work it started
+        itself. A caller's Unit of Work rolls back when the caller's ``with``
+        block exits on the exception. On a provider that undoes the writes,
+        the rollback puts the cleared caches and the
         entities' new, changed and destroyed flags back, and a retry of
         ``repo.add()`` writes every change again.
         """
