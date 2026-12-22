@@ -291,10 +291,10 @@ one entry per invariant method, sorted by name:
 ```json
 "invariants": {
   "pre": [
-    {"name": "validate_order_not_cancelled", "hash": "sha256:9f2c...e41a"}
+    {"name": "validate_order_not_cancelled", "hash": "sha256:<hex digest>"}
   ],
   "post": [
-    {"name": "total_must_be_positive", "hash": "sha256:07bd...5c10"}
+    {"name": "total_must_be_positive", "hash": "sha256:<hex digest>"}
   ]
 }
 ```
@@ -317,7 +317,9 @@ to a name, a constant or an operator changes it. A lambda hashes its own
 expression, so two lambdas on one line get different hashes, and a change to
 another argument on the same line keeps each hash. A `functools.partial`
 hashes the function it wraps. A validator object hashes the source of its
-class.
+class and of each base class outside the standard library, so an edit to an
+inherited `__call__` changes the hash. A bound method, such as
+`checker.check`, hashes the method alone.
 
 **Apply handlers** (event-sourced only) map event FQN to method name:
 
@@ -533,10 +535,10 @@ Each entry in `validators` describes one callable:
 
 ```json
 "validators": [
-  {"name": "shop.orders.check_sku", "hash": "sha256:3c1e...a9d0"},
+  {"name": "shop.orders.check_sku", "hash": "sha256:<hex digest>"},
   {
     "name": "protean.fields.validators.MinLengthValidator",
-    "hash": "sha256:4107...4292",
+    "hash": "sha256:<hex digest>",
     "args": {"min_length": 3}
   }
 ]
@@ -550,10 +552,23 @@ Each entry in `validators` describes one callable:
 
 An argument takes the JSON form a field default takes: a `Decimal` becomes a
 decimal string, a date an ISO 8601 string, an `Enum` its value, and a set a
-sorted list. A compiled regular expression gives its pattern text. Building
-the IR raises `IncorrectUsageError` when a validator object keeps an
-`__init__` argument under another attribute name, when it takes `*args`, or
-when an argument holds a value with no JSON form, such as a callable.
+list ordered by each item's canonical JSON text. A compiled regular expression
+gives its pattern text. The flags passed to `re.compile` go into an inline
+group at its start, so `re.compile("x+", re.IGNORECASE)` gives `(?i)x+`.
+
+Building the IR raises `IncorrectUsageError` in these cases:
+
+- A validator object keeps an `__init__` argument under another attribute
+  name.
+- A validator object or a partial takes `*args`.
+- A partial binds arguments that the signature of the function it wraps
+  cannot name.
+- An argument holds a value outside the types a field annotation accepts,
+  such as a callable, a tuple or an `Enum` member whose value is a tuple.
+
+A bound method records no `args`. A validator object whose class takes its
+arguments in `__new__` and defines no `__init__` records no `args` either. A
+change to the arguments of either one leaves its entry unchanged.
 
 ### Default Value Serialization
 
@@ -903,7 +918,7 @@ attributes.
 All lists are sorted: FQNs alphabetically, `choices` by value (with the
 type-name order described for `choices` above), handler
 method names alphabetically, invariant entries by name, contracts by
-`__type__`. Two kinds of list keep the order the code declares. The
+`__type__`. The
 `enrichers` lists keep registration order, because the order changes what a
 save or a message ends up with. A `validators` list keeps declared order,
 because the validators run in that order.

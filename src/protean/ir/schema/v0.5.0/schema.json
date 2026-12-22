@@ -356,7 +356,9 @@
         "identifier": { "type": "boolean" },
         "unique": { "type": "boolean" },
         "increment": { "type": "boolean" },
-        "auto_generated": { "type": "boolean" }
+        "auto_generated": { "type": "boolean" },
+        "error_messages": { "$ref": "#/$defs/error_messages" },
+        "validators": { "$ref": "#/$defs/validators" }
       },
       "required": ["kind", "type"],
       "additionalProperties": true

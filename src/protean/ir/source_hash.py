@@ -17,10 +17,11 @@ import inspect
 import linecache
 import math
 import re
-import textwrap
+import sys
+import types
 import uuid
 from enum import Enum
-from typing import Any
+from typing import Any, cast
 
 from protean.core.value_object import BaseValueObject
 from protean.exceptions import IncorrectUsageError
@@ -41,33 +42,68 @@ _SCALAR_ARG_TYPES = (
     BaseValueObject,
 )
 
+_STANDARD_LIBRARY = sys.stdlib_module_names | {"builtins"}
+
+# The letter of each flag in an inline ``(?aiLmsux)`` group.
+_INLINE_FLAGS = (
+    (re.ASCII, "a"),
+    (re.IGNORECASE, "i"),
+    (re.LOCALE, "L"),
+    (re.MULTILINE, "m"),
+    (re.DOTALL, "s"),
+    (re.UNICODE, "u"),
+    (re.VERBOSE, "x"),
+)
+
 
 def source_hash(fn: Any) -> str | None:
     """Return ``"sha256:<hex>"`` of the source of ``fn``, or ``None`` when Python cannot return or parse it.
 
     A ``functools.partial`` hashes the function it wraps. A lambda hashes its
     own expression. A callable object without its own ``__qualname__`` hashes
-    the source of its class.
+    the source of its class and of each base class outside the standard
+    library, so an edit to an inherited ``__call__`` changes the hash.
     """
     while isinstance(fn, functools.partial):
         fn = fn.func
-    if not isinstance(getattr(fn, "__qualname__", None), str):
-        fn = type(fn)
-    fn = inspect.unwrap(fn)
+    text: str | None
     try:
-        if getattr(fn, "__name__", None) == "<lambda>":
-            text = _lambda_source(fn)
+        if not isinstance(getattr(fn, "__qualname__", None), str):
+            text = _class_source(type(fn))
         else:
-            text = _source_without_docstrings(fn)
-    except (OSError, TypeError, SyntaxError):
+            fn = inspect.unwrap(fn)
+            if isinstance(fn, types.FunctionType) and fn.__name__ == "<lambda>":
+                text = _lambda_source(fn)
+            else:
+                text = _source_without_docstrings(fn)
+    # ``ValueError`` comes from a ``__wrapped__`` loop, and ``RecursionError``
+    # from ``ast`` on a deeply nested expression.
+    except (OSError, TypeError, SyntaxError, ValueError, RecursionError):
         return None
     if text is None:
         return None
     return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _class_source(cls: type) -> str | None:
+    texts = [
+        _source_without_docstrings(base)
+        for base in cls.__mro__
+        if base.__module__.partition(".")[0] not in _STANDARD_LIBRARY
+    ]
+    return "\n".join(texts) if texts else None
+
+
 def _source_without_docstrings(obj: Any) -> str:
-    tree = ast.parse(textwrap.dedent(inspect.getsource(obj)))
+    source = inspect.getsource(obj)
+    if source[:1].isspace():
+        # A method or a nested class keeps its indentation. Parsing it as the
+        # body of an ``if`` block works where ``textwrap.dedent`` fails: a
+        # line at column 0 inside a string stops dedent from removing anything.
+        block = cast(ast.If, ast.parse("if True:\n" + source).body[0])
+        tree = ast.Module(body=block.body, type_ignores=[])
+    else:
+        tree = ast.parse(source)
     for node in ast.walk(tree):
         if isinstance(
             node, ast.Module | ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
@@ -94,9 +130,10 @@ def _drop_docstring(
 def _lambda_source(fn: Any) -> str | None:
     """Return the unparsed text of the lambda expression that made ``fn``.
 
-    ``inspect.getsource`` returns whole lines, and only the first line of a
-    lambda whose body spans two, so the lambda is found in the parsed module
-    instead.
+    ``inspect.getsource`` returns the whole statement that holds the lambda,
+    other ``field()`` arguments included, and inside a multi-line call it
+    returns a fragment that does not parse. The lambda is found in the parsed
+    module instead.
     """
     code = fn.__code__
     filename = inspect.getsourcefile(fn)
@@ -125,8 +162,8 @@ def _first_body_position(code: Any) -> tuple[int, int] | None:
 
 
 def _innermost_lambda(tree: ast.Module, position: tuple[int, int]) -> ast.Lambda | None:
-    # The first position of a lambda whose body starts with another lambda is
-    # the inner lambda, so the match is on the body span, not the lambda span.
+    # The match is on the body span: the first position of a lambda whose body
+    # starts with another lambda falls inside the inner lambda.
     found: ast.Lambda | None = None
     for node in ast.walk(tree):
         if (
@@ -152,9 +189,11 @@ def validator_entry(validator: Any, owner: str) -> dict[str, Any]:
     validator binds no named argument.
 
     Raises:
-        IncorrectUsageError: An argument the validator was built with has no
-            JSON form in the IR, or a validator object keeps a constructor
-            argument under another attribute name.
+        IncorrectUsageError: An argument the validator was built with is a
+            value outside the types a field annotation accepts, a validator
+            object keeps a constructor argument under another attribute name
+            or takes ``*args``, or a partial binds arguments that the wrapped
+            function's signature cannot name.
     """
     entry: dict[str, Any] = {"name": _callable_qualname(validator)}
     digest = source_hash(validator)
@@ -243,7 +282,7 @@ def _unnamed_parameter(name: str, param_name: str, owner: str) -> IncorrectUsage
 
 def _arg_json(value: Any, name: str, param_name: str, owner: str) -> Any:
     if isinstance(value, re.Pattern):
-        value = value.pattern
+        value = _pattern_text(value)
     if not _is_legal_arg(value):
         raise IncorrectUsageError(
             f"Validator `{name}` of {owner} holds `{param_name}` = {value!r}, "
@@ -253,9 +292,24 @@ def _arg_json(value: Any, name: str, param_name: str, owner: str) -> Any:
     return json_form(value)
 
 
+def _pattern_text(pattern: re.Pattern[Any]) -> Any:
+    # Flags passed to ``re.compile`` go into an inline group, so two patterns
+    # that match different values record different text.
+    extra = pattern.flags & ~re.compile(pattern.pattern).flags
+    letters = "".join(letter for flag, letter in _INLINE_FLAGS if extra & flag)
+    if not letters:
+        return pattern.pattern
+    prefix = f"(?{letters})"
+    return (prefix.encode() if isinstance(pattern.pattern, bytes) else prefix) + (
+        pattern.pattern
+    )
+
+
 def _is_legal_arg(value: Any) -> bool:
     if value is None:
         return True
+    if isinstance(value, Enum):
+        return _is_legal_arg(value.value)
     if isinstance(value, float) and not math.isfinite(value):
         return False
     if isinstance(value, decimal.Decimal) and not value.is_finite():

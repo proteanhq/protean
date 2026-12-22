@@ -11,3 +11,10 @@ def is_even(value):
 def is_short( value,limit ):
     return len( value )<=limit
 # fmt: on
+
+
+class Checked:
+    """Accept a positive value."""
+
+    def __call__(self, value):
+        return value > 0

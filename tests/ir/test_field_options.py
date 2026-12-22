@@ -1,9 +1,12 @@
 """The field options, Enum types and invariant entries the IR records."""
 
+import copy
 import functools
+import importlib.util
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
+from pathlib import Path
 
 import jsonschema
 import pytest
@@ -11,7 +14,7 @@ import pytest
 from protean import Aggregate, Entity, ValueObject
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Date, DateTime, String, field, timestamp
+from protean.fields import Auto, Date, DateTime, String, field, timestamp
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.validators import (
     MinLengthValidator,
@@ -23,6 +26,8 @@ from protean.ir.source_hash import source_hash
 from protean.utils import fqn
 from tests.ir.support.source_hash import domain as hashed
 from tests.ir.support.source_hash import edited, plain
+
+SUPPORT = Path(plain.__file__).parent
 
 
 class Size(Enum):
@@ -105,9 +110,44 @@ class Order(Aggregate):
     born: date = field(validators=[MinValueValidator(date(1999, 12, 31))])
     measured: int = field(validators=[len])
     called: str = field(validators=[CallOnly()])
+    checked_old = String(validators=[check_sku])
     plain_field: str
     billing = ValueObjectField(Address, description="Billing address")
     shipping = ValueObjectField(Address, error_messages={"required": "Need one"})
+
+
+class Part(Entity):
+    sku: str
+
+
+class Shelf(Aggregate):
+    part: Part | None = field(
+        init=False,
+        frozen=True,
+        error_messages={"frozen": "Fixed"},
+        validators=[check_items],
+    )
+    addrs: list[Address] = field(
+        default_factory=list,
+        init=False,
+        frozen=True,
+        error_messages={"frozen": "Fixed"},
+        validators=[check_items],
+    )
+    addr_set: set[Address] = field(
+        default_factory=set,
+        init=False,
+        frozen=True,
+        error_messages={"frozen": "Fixed"},
+        validators=[check_items],
+    )
+    addr_map: dict[str, Address] = field(
+        default_factory=dict,
+        init=False,
+        frozen=True,
+        error_messages={"frozen": "Fixed"},
+        validators=[check_items],
+    )
 
 
 def _build(*aggregates, entities=()):
@@ -199,6 +239,26 @@ class TestOptionKeys:
     def test_value_object_descriptor_records_only_its_own_error_messages(self, fields):
         assert fields["shipping"]["error_messages"] == {"required": "Need one"}
         assert "error_messages" not in fields["billing"]
+
+    @pytest.mark.parametrize("name", ["part", "addrs", "addr_set", "addr_map"])
+    def test_each_child_and_value_object_kind_records_its_options(self, name):
+        ir = _build(Shelf, entities=[(Part, Shelf)])
+        entry = _aggregate(ir, Shelf)["fields"][name]
+        assert entry["init"] is False
+        assert entry["frozen"] is True
+        assert entry["error_messages"] == {"frozen": "Fixed"}
+        assert entry["validators"] == [
+            {"name": f"{__name__}.check_items", "hash": source_hash(check_items)}
+        ]
+
+    def test_an_old_form_descriptor_records_its_validators(self, fields):
+        assert fields["checked_old"]["validators"] == [
+            {"name": f"{__name__}.check_sku", "hash": source_hash(check_sku)}
+        ]
+
+    @pytest.mark.parametrize("name", ["placed_at", "old_status", "billing"])
+    def test_an_old_form_descriptor_has_no_init_key(self, fields, name):
+        assert "init" not in fields[name]
 
     def test_a_plain_field_has_no_new_key(self, fields):
         new_keys = {
@@ -392,28 +452,45 @@ class TestInvariantEntries:
     def test_a_changed_decorator_code_changes_the_hash(self):
         assert self._post_hash(hashed.Coded) != self._post_hash(hashed.Plain)
 
+    def test_an_inherited_invariant_records_the_base_method_hash(self):
+        assert self._post_hash(hashed.Derived) == self._post_hash(hashed.Plain)
+
     def test_the_checksum_follows_the_body_and_ignores_formatting(self):
-        plain_ir = _build(hashed.Plain)
-        reformatted_ir = _build(hashed.Reformatted)
-        edited_ir = _build(hashed.Edited)
-        for ir in (plain_ir, reformatted_ir, edited_ir):
-            # The class name is part of the IR, so compare the invariant
-            # entries the checksum covers.
-            assert ir["checksum"].startswith("sha256:")
-        assert (
-            _aggregate(reformatted_ir, hashed.Reformatted)["invariants"]
-            == (_aggregate(plain_ir, hashed.Plain)["invariants"])
-        )
-        assert (
-            _aggregate(edited_ir, hashed.Edited)["invariants"]
-            != (_aggregate(plain_ir, hashed.Plain)["invariants"])
-        )
+        plain_sum = _tally_checksum("tally_plain.py")
+        assert plain_sum == _tally_checksum("tally_reformatted.py")
+        assert plain_sum != _tally_checksum("tally_edited.py")
+
+
+def _tally_checksum(file_name):
+    # Each variant loads under one module name, so the three IRs differ only
+    # in the invariant entries.
+    spec = importlib.util.spec_from_file_location(
+        "tests.ir.support.source_hash.tally", SUPPORT / file_name
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return _build(module.Tally)["checksum"]
 
 
 @pytest.mark.no_test_domain
 class TestSchema:
     def test_an_ir_that_sets_every_option_validates(self, ir):
         jsonschema.validate(ir, load_schema())
+
+    def test_an_auto_field_declares_its_option_keys(self):
+        class Ticket(Aggregate):
+            ref = Auto(
+                identifier=True,
+                validators=[check_sku],
+                error_messages={"unique": "Taken"},
+            )
+
+        entry = _aggregate(_build(Ticket), Ticket)["fields"]["ref"]
+        assert entry["kind"] == "auto"
+        assert entry["error_messages"] == {"unique": "Taken"}
+        defs = copy.deepcopy(load_schema()["$defs"])
+        defs["field_auto"]["additionalProperties"] = False
+        jsonschema.validate(entry, {"$defs": defs, "$ref": "#/$defs/field_auto"})
 
     def test_an_ir_with_invariant_entries_validates(self):
         jsonschema.validate(_build(hashed.Basket), load_schema())

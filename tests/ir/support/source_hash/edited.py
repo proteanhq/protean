@@ -13,3 +13,16 @@ def is_short(value, limit):
 TWO_LINES = [lambda value: value
              > 1]
 # fmt: on
+
+
+class LengthBetween:
+    def __init__(self, low, high):
+        self.low = low
+        self.high = high
+
+    def __call__(self, value):
+        return self.low < len(value) <= self.high
+
+
+class Strict(LengthBetween):
+    pass

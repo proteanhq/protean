@@ -78,3 +78,7 @@ class PairedChecks(Aggregate):
     # fmt: off
     code: str = field(validators=[lambda v: v.isupper(), lambda v: len(v) > 2])
     # fmt: on
+
+
+class Derived(Plain):
+    lines: int = 0

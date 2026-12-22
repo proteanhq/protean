@@ -30,3 +30,22 @@ class LengthBetween:
 
     def __call__(self, value):
         return self.low <= len(value) <= self.high
+
+
+class Strict(LengthBetween):
+    pass
+
+
+class Holder:
+    def is_even(value):
+        return value % 2 == 0
+
+    def query(self):
+        sql = """select *
+from orders"""
+        return sql
+
+
+class Checked:
+    def __call__(self, value):
+        return value > 0

@@ -2,6 +2,7 @@
 
 import functools
 import hashlib
+import linecache
 import re
 import types
 from datetime import date
@@ -11,6 +12,15 @@ from enum import Enum
 import pytest
 
 from protean.exceptions import IncorrectUsageError
+from protean.fields.resolved import json_form
+from protean.fields.validators import (
+    MaxLengthValidator,
+    MaxValueValidator,
+    MinLengthValidator,
+    MinValueValidator,
+    PatternValidator,
+    RegexValidator,
+)
 from protean.ir.source_hash import source_hash, validator_entry
 from tests.ir.support.source_hash import edited, plain, reformatted
 
@@ -21,6 +31,11 @@ def _sha(text: str) -> str:
 
 class Colour(Enum):
     RED = "red"
+
+
+class Opaque(Enum):
+    MARKER = object()
+    PAIR = (1, 2)
 
 
 class TestSourceHash:
@@ -87,6 +102,50 @@ class TestSourceHash:
         assert source_hash(validator) == source_hash(plain.LengthBetween)
         assert source_hash(validator) is not None
 
+    def test_a_class_docstring_keeps_the_hash(self):
+        assert source_hash(reformatted.Checked()) == source_hash(plain.Checked())
+
+    def test_a_subclass_hash_follows_its_inherited_call(self):
+        assert source_hash(plain.Strict(1, 5)) != source_hash(edited.Strict(1, 5))
+
+    def test_a_method_hashes_the_same_as_the_same_function_at_module_level(self):
+        assert source_hash(plain.Holder.is_even) == source_hash(plain.is_even)
+
+    def test_a_method_with_a_string_line_at_column_zero_has_a_hash(self):
+        assert source_hash(plain.Holder.query) == _sha(
+            "def query(self):\n    sql = 'select *\\nfrom orders'\n    return sql"
+        )
+
+    @pytest.mark.parametrize("name", ["check", "lam"])
+    def test_a_source_that_no_longer_parses_has_no_hash(self, tmp_path, name):
+        source = tmp_path / "checks.py"
+        source.write_text("def check(v):\n    return v > 0\n\nlam = lambda v: v > 0\n")
+        namespace: dict = {}
+        exec(compile(source.read_text(), str(source), "exec"), namespace)
+        source.write_text("def check(v):\n    return v >\n\nlam = lambda v: v >\n")
+        linecache.checkcache(str(source))
+        assert source_hash(namespace[name]) is None
+
+    def test_a_wrapped_loop_has_no_hash(self):
+        def check(value):
+            return value
+
+        check.__wrapped__ = check  # type: ignore[attr-defined]
+        assert source_hash(check) is None
+
+    def test_a_callable_object_named_lambda_has_no_hash(self):
+        class Named:
+            def __call__(self, value):
+                return value
+
+        validator = Named()
+        validator.__name__ = "<lambda>"  # type: ignore[attr-defined]
+        validator.__qualname__ = "<lambda>"  # type: ignore[attr-defined]
+        assert source_hash(validator) is None
+
+    def test_an_object_of_a_standard_library_class_has_no_hash(self):
+        assert source_hash(functools.cmp_to_key(lambda a, b: 0)) is None
+
 
 class TestValidatorEntry:
     def test_a_function_records_its_name_and_hash(self):
@@ -126,6 +185,49 @@ class TestValidatorEntry:
             "high": None,
         }
 
+    @pytest.mark.parametrize(
+        ("validator", "args"),
+        [
+            (MinLengthValidator(2), {"min_length": 2}),
+            (MaxLengthValidator(9), {"max_length": 9}),
+            (MinValueValidator(Decimal("0.5")), {"min_value": "0.5"}),
+            (MaxValueValidator(date(2030, 1, 1)), {"max_value": "2030-01-01"}),
+            (PatternValidator("^[a-z]+$"), {"pattern": "^[a-z]+$"}),
+        ],
+        ids=["min-length", "max-length", "min-value", "max-value", "pattern"],
+    )
+    def test_each_builtin_validator_records_its_arguments(self, validator, args):
+        entry = validator_entry(validator, "field `Order.code`")
+        assert entry["args"] == args
+        assert entry["hash"] == source_hash(type(validator))
+
+    def test_a_regex_validator_records_its_flags_inline(self):
+        entry = validator_entry(
+            RegexValidator("x+", flags=re.IGNORECASE), "field `Order.code`"
+        )
+        assert entry["args"]["regex"] == "(?i)x+"
+        assert entry["args"]["flags"] == 2
+
+    @pytest.mark.parametrize(
+        ("pattern", "text"),
+        [
+            (re.compile("x+", re.IGNORECASE | re.MULTILINE), "(?im)x+"),
+            (re.compile("(?i)x+"), "(?i)x+"),
+            (re.compile(b"x+", re.IGNORECASE), json_form(b"(?i)x+")),
+        ],
+        ids=["passed-flags", "inline-flags", "bytes"],
+    )
+    def test_a_compiled_pattern_records_its_flags(self, pattern, text):
+        validator = plain.LengthBetween(pattern, None)
+        assert validator_entry(validator, "field `Order.code`")["args"]["low"] == text
+
+    def test_a_partial_records_a_positional_argument_by_name(self):
+        def check(limit, value):
+            return len(value) <= limit
+
+        validator = functools.partial(check, 5)
+        assert validator_entry(validator, "field `Order.code`")["args"] == {"limit": 5}
+
     def test_a_partial_flattens_its_keyword_arguments(self):
         def check(value, **options):
             return value
@@ -148,6 +250,14 @@ class TestValidatorEntry:
         assert "LengthBetween" in message
         assert "field `Order.code`" in message
         assert "`low`" in message
+
+    @pytest.mark.parametrize(
+        "member", [Opaque.MARKER, Opaque.PAIR], ids=["object", "tuple"]
+    )
+    def test_an_enum_argument_whose_value_has_no_json_form_raises(self, member):
+        with pytest.raises(IncorrectUsageError) as exc:
+            validator_entry(plain.LengthBetween(member, 1), "field `Order.code`")
+        assert "`low`" in str(exc.value)
 
     def test_a_constructor_argument_kept_under_another_name_raises(self):
         class Renamed:
