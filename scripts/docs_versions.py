@@ -190,12 +190,16 @@ def assemble(gh_pages: Path, out: Path) -> int:
 
 
 def _copy_schemas(out: Path, default: str) -> None:
-    """Merge each schema folder of `dev` and `default` into the root.
+    """Merge each schema folder of every published version into the root.
 
-    `default` is copied last, so it wins where both copies hold a file.
+    Versions are copied in the reverse of `versions.json` order, so a newer
+    version wins over an older one, and `default` is copied last, so it wins
+    over every other version.
     """
+    versions = [v["version"] for v in json.loads((out / "versions.json").read_text())]
+    order = [v for v in reversed(versions) if v != default] + [default]
     for folder in SCHEMA_DIRS:
-        for version in dict.fromkeys(("dev", default)):
+        for version in order:
             source = out / version / folder
             if source.is_dir():
                 shutil.copytree(source, out / folder, dirs_exist_ok=True)

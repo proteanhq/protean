@@ -219,3 +219,23 @@ class TestAssemble:
         ir = out / "assets" / "ir"
         assert (ir / "v0.3.0" / "schema.json").read_text() == "0.18 v0.3.0"
         assert (ir / "v0.4.0" / "schema.json").read_text() == "dev v0.4.0"
+
+    def test_the_root_keeps_a_schema_only_an_older_release_has(self, tmp_path):
+        root = self.gh_pages(tmp_path)
+        versions = json.loads((root / "versions.json").read_text())
+        versions.append({"version": "0.17", "title": "0.17", "aliases": []})
+        (root / "versions.json").write_text(json.dumps(versions))
+        self.page(root, "0.17")
+        for version, schema in (
+            ("0.17", "v0.2.0"),
+            ("0.17", "v0.3.0"),
+            ("0.18", "v0.3.0"),
+        ):
+            folder = root / version / "assets" / "ir" / schema
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "schema.json").write_text(f"{version} {schema}")
+        out = tmp_path / "site"
+        docs_versions.assemble(root, out)
+        ir = out / "assets" / "ir"
+        assert (ir / "v0.2.0" / "schema.json").read_text() == "0.17 v0.2.0"
+        assert (ir / "v0.3.0" / "schema.json").read_text() == "0.18 v0.3.0"
