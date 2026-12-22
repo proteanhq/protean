@@ -10,6 +10,7 @@ from protean import Aggregate, Entity, Index, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Date, DateTime, HasMany, Reference, String, field
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields.embedded import embedded_value_object_cls, stored_columns
 from protean.utils.outbox import Outbox
 from protean.utils.reflection import attributes
 
@@ -139,10 +140,32 @@ class TestConstructor:
             "shipping_address_zzz": ["Extra inputs are not permitted"]
         }
 
+    def test_keyword_that_extends_a_scalar_column_is_an_unknown_field(self):
+        with pytest.raises(ValidationError) as exc:
+            Order(shipping_address_city_zzz="Pune")
+
+        assert exc.value.messages == {
+            "shipping_address_city_zzz": ["Extra inputs are not permitted"]
+        }
+
     def test_reference_link_keyword_is_accepted(self):
         comment = Comment(text="First", post_id="p-1")
 
         assert comment.post_id == "p-1"
+
+
+class TestEmbeddedValueObjectHelpers:
+    def test_value_object_field_embeds_its_class(self):
+        assert embedded_value_object_cls(ValueObjectField(Address)) is Address
+
+    def test_value_object_field_with_an_unresolved_name_embeds_no_class(self):
+        assert embedded_value_object_cls(ValueObjectField("Address")) is None
+
+    def test_value_object_field_with_an_unresolved_name_has_no_columns(self):
+        assert stored_columns(ValueObjectField("Address")) == {}
+
+    def test_scalar_field_has_no_columns(self):
+        assert stored_columns(String(max_length=50)) == {}
 
 
 class TestAttributeAccess:
