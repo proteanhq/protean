@@ -246,3 +246,35 @@ class TestAssemble:
         ir = out / "assets" / "ir"
         assert (ir / "v0.2.0" / "schema.json").read_text() == "0.17 v0.2.0"
         assert (ir / "v0.3.0" / "schema.json").read_text() == "0.18 v0.3.0"
+
+
+def job(name: str, conclusion: str, steps: int) -> dict:
+    return {"name": name, "conclusion": conclusion, "steps": [{}] * steps}
+
+
+class TestDeployReplaced:
+    def test_a_deploy_cancelled_while_waiting_was_replaced(self):
+        jobs = [job("publish", "success", 18), job("deploy", "cancelled", 0)]
+        assert docs_versions.deploy_replaced(jobs)
+
+    def test_a_deploy_that_ran_out_of_time_was_not_replaced(self):
+        jobs = [job("publish", "success", 18), job("deploy", "cancelled", 4)]
+        assert not docs_versions.deploy_replaced(jobs)
+
+    def test_a_failed_deploy_was_not_replaced(self):
+        jobs = [job("publish", "success", 18), job("deploy", "failure", 4)]
+        assert not docs_versions.deploy_replaced(jobs)
+
+    def test_a_failed_publish_is_never_treated_as_replaced(self):
+        jobs = [job("publish", "failure", 9), job("deploy", "cancelled", 0)]
+        assert not docs_versions.deploy_replaced(jobs)
+
+    def test_a_run_with_no_deploy_job_was_not_replaced(self):
+        assert not docs_versions.deploy_replaced([job("publish", "failure", 9)])
+
+    def test_the_command_prints_a_github_output_line(self, tmp_path, capsys):
+        jobs = [job("publish", "success", 18), job("deploy", "cancelled", 0)]
+        path = tmp_path / "jobs.json"
+        path.write_text(json.dumps({"total_count": 2, "jobs": jobs}))
+        assert docs_versions.main(["replaced", str(path)]) == 0
+        assert capsys.readouterr().out == "replaced=true\n"
