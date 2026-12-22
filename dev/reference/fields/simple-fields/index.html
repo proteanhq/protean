@@ -6560,10 +6560,15 @@ layer stamp the field on save:</p>
 <p>The two flags are mutually exclusive, are only valid on <code>DateTime</code>/<code>Date</code>
 fields, and cannot be combined with <code>required=True</code> (the value is filled at
 save time, so the field must be optional). Unlike a construction-time
-<code>default=utc_now</code>, an <code>auto_now*</code> field is <code>None</code> until the first save. The
-value is stamped at save time, not at construction: on the <code>repository.add()</code> →
-save path and on each row a <code>query.update()</code> saves. Pass
-<code>apply_hooks=False</code> to skip the stamp.</p>
+<code>default=utc_now</code>, an <code>auto_now*</code> field is <code>None</code> until the first save.
+Protean stamps the value on the <code>repository.add()</code> → save path. Pass
+<code>apply_hooks=False</code> to the DAO's <code>save()</code> to skip the stamp.</p>
+<p>The deprecated <code>DAO.update()</code> and <code>QuerySet.update()</code> also stamp each aggregate
+they save, and take <code>apply_hooks=False</code>. Both emit
+<code>RemovedInProtean020Warning</code> (see the
+<a href="../../../guides/change-state/retrieve-aggregates/#update">deprecation warning</a>).
+In their place, load the aggregate, call a behaviour method, and save it with
+<code>repository.add()</code>.</p>
 <p>The stamp does not run the aggregate's <code>@invariant.pre</code> checks. So you can
 still save an aggregate after <code>close()</code>, even when its pre-invariant rejects
 changes to a closed aggregate. The <code>@invariant.post</code> checks run once after the
@@ -6612,8 +6617,11 @@ the rules under <strong>Event-sourced aggregates</strong> below.</p>
   <code>timestamp refresh of updated_at on Order</code>. When the class also has
   <code>auto_now</code> fields, the <code>location</code> names both steps, as in
   <code>auto_now stamping of changed_at and timestamp refresh of updated_at on Order</code>.</li>
-<li><code>apply_hooks=False</code> on <code>save()</code>, <code>update()</code> or <code>QuerySet.update()</code> skips the
-  refresh.</li>
+<li><code>apply_hooks=False</code> on the DAO's <code>save()</code> skips the refresh. The deprecated
+  <code>DAO.update()</code> and <code>QuerySet.update()</code> also take it (see the
+  <a href="../../../guides/change-state/retrieve-aggregates/#update">deprecation warning</a>).
+  In their place, load the aggregate, call a behaviour method, and save it
+  with <code>repository.add()</code>.</li>
 <li><code>Cache.add</code> sets each <code>on="save"</code> field of the projection before it caches
   the data, so the object and the cached data hold the same time.</li>
 <li>A process manager fills both roles when it starts. Each transition sets the
@@ -6782,9 +6790,12 @@ A <code>string</code> domain takes <code>str</code>, an <code>integer</code> dom
 domain takes <code>uuid.UUID</code> or <code>str</code>.</p>
 <h3 id="auto_2">Auto</h3>
 <p>Automatically-generated unique identifiers.</p>
-<p><code>Auto</code> field values are auto-generated unless explicitly supplied. This is the
-primary difference between <code>Auto</code> and <code>Identifier</code> fields. Since they are
-always auto-generated, <code>Auto</code> fields cannot be marked <code>required=True</code>.</p>
+<p>An <code>Auto</code> field gets a generated value whenever the caller passes none. With
+<code>increment=True</code>, the database assigns the value at the first save. An
+<code>Identifier</code> field gets one only with <code>identifier=True</code>, and a plain
+<code>Identifier()</code> that the caller leaves out holds <code>None</code>. <code>Identifier</code> takes
+no <code>increment</code> or <code>identity_*</code> options. <code>Auto</code> sets <code>required=False</code>, so
+Protean ignores <code>required=True</code> on an <code>Auto</code> field.</p>
 <p><strong>Optional Arguments</strong></p>
 <ul>
 <li><strong><code>increment</code></strong>: Auto-increment field value. Defaults to <code>False</code>. If set, the

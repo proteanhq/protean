@@ -3666,7 +3666,10 @@ without asking any database.</p>
 query, no central coordinator.
 The aggregate reads the identity settings from the domain, so construct it
 inside <code>domain.domain_context()</code>.</p>
-<p>Declare no identity field and Protean adds an <code>Auto</code> field called <code>id</code>:</p>
+<p>Declare no identity field and Protean adds a field named <code>id</code>. Under the
+<code>uuid</code> strategy, the value it generates is a <code>str</code> under
+<code>identity_type = "string"</code>, an <code>int</code> under <code>"integer"</code> and a <code>uuid.UUID</code> under
+<code>"uuid"</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Cart</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">customer_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">()</span>

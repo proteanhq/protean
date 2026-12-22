@@ -3901,9 +3901,10 @@ from Protean's vocabulary into Pydantic's, and the reasoning behind supporting
 three field definition styles.</p>
 <hr />
 <h2 id="fieldspec-the-translation-layer">FieldSpec: the translation layer</h2>
-<p>Every Protean field function (<code>String</code>, <code>Integer</code>, <code>Float</code>, <code>Boolean</code>, <code>Date</code>,
-<code>DateTime</code>, <code>Text</code>, <code>Identifier</code>, <code>List</code>, <code>Dict</code>) returns a <code>FieldSpec</code>
-instance. A FieldSpec is a plain Python object that carries four things:</p>
+<p>Every Protean field function (<code>String</code>, <code>Integer</code>, <code>Float</code>, <code>Decimal</code>,
+<code>Boolean</code>, <code>Date</code>, <code>DateTime</code>, <code>Text</code>, <code>Identifier</code>, <code>Auto</code>, <code>Status</code>,
+<code>Custom</code>, <code>List</code>, <code>Dict</code>) returns a <code>FieldSpec</code> instance. A FieldSpec is a
+plain Python object that carries four things:</p>
 <ol>
 <li><strong>The base Python type</strong>: <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>datetime.date</code>,
    <code>datetime.datetime</code>, <code>list[T]</code>, etc.</li>
@@ -4145,7 +4146,7 @@ omits shadow fields, and returns raw <code>datetime</code> objects. Always use
 <h3 id="requiredtrue-with-an-explicit-default"><code>required=True</code> with an explicit <code>default</code></h3>
 <p>If the user writes <code>String(required=True, default="hello")</code>, the field has a
 default value and is effectively optional from Pydantic's perspective. Protean
-honors the default and logs a warning about the contradiction. The safe
+honors the default and emits a <code>UserWarning</code> about the contradiction. The safe
 behavior is to give the default precedence. The field can always be
 constructed.</p>
 <h3 id="choices-alongside-max_length"><code>choices</code> alongside <code>max_length</code></h3>
@@ -4262,9 +4263,9 @@ relationships between domain elements. Protean resolves them in the repository
 layer and leaves them out of validation. The metaclass intercepts them, removes
 them from the class before Pydantic processes it, and stores them separately
 in <code>__protean_associations__</code>.</p>
-<p>This means associations do not appear in JSON Schema output or
-serialization. They are resolved when aggregates are loaded from or
-persisted to a repository.</p>
+<p>This means associations do not appear in JSON Schema output. <code>to_dict()</code> still
+includes the values of <code>HasMany</code> and <code>HasOne</code> fields. Associations are
+resolved when aggregates are loaded from or persisted to a repository.</p>
 
 
 

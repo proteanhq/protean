@@ -34,8 +34,8 @@ The `Status` field is a specialized simple field for modeling aggregate lifecycl
 
 ### Container fields
 
-[Container fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/index.md) are used for data types that hold multiple values, such as lists and dictionaries. Container fields support complex structures. The `content_type` option on a `List` field sets the type that every item in the collection must have. Protean optimizes storage and retrieval operations for these fields by using database-specific features when available.
+[Container fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/index.md) are used for data types that hold multiple values, such as lists and dictionaries. Container fields support complex structures. The `content_type` option on a `List` field sets the type that every item in the collection must have. On PostgreSQL, a `List` field with an item type maps to an `ARRAY` column and a `Dict` field maps to a `JSON` column.
 
 ### Association fields
 
-[Association fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md) define relationships between different domain models, such as one-to-one, one-to-many, and many-to-many associations. Association fields map complex domain relationships. They give you methods that add, remove, and look up related objects efficiently, which preserves data integrity across the domain.
+[Association fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md) define relationships between different domain models, such as one-to-one and one-to-many associations. Association fields map complex domain relationships. They give you methods that add, remove, and look up related objects efficiently, which preserves data integrity across the domain.

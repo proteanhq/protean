@@ -5127,9 +5127,11 @@ changing the domain.</p>
 <div class="admonition note">
 <p class="admonition-title">Validation</p>
 <p>Index declarations are checked when the domain initializes. <code>Domain.init()</code>
-raises an error when an index references a field that does not exist, or a
-<code>desc</code>/<code>include</code> field outside the index, so you see the mistake at
-startup.</p>
+raises <code>IncorrectUsageError</code> when a name in <code>fields</code> or <code>include</code> is neither
+a field nor a stored attribute of the element, and when a <code>desc</code> entry is
+not in <code>fields</code>. The
+<a href="../../../reference/domain-elements/indexes/#validation">Indexes reference</a>
+lists every check.</p>
 </div>
 <hr />
 <h2 id="see-also">See also</h2>

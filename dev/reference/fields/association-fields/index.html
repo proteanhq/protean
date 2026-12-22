@@ -6118,7 +6118,7 @@ to filter for specific child entities in the <code>HasMany</code> relationship.<
 <p><code>get_one_from_</code> returns a single entity. It raises <code>ObjectNotFoundError</code> if no matching
 entity for the criteria is found and <code>TooManyObjectsError</code> if more than
 one entity is found.</p>
-<p><code>filter</code> returns a <code>list</code> of zero or more matching entities.</p>
+<p><code>filter_&lt;field&gt;</code> returns a <code>list</code> of zero or more matching entities.</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">post</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Post<span class="o">(</span>
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">title</span><span class="o">=</span><span class="s2">"Foo"</span>,
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">comments</span><span class="o">=[</span>

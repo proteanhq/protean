@@ -16186,7 +16186,7 @@ ______________________________________________________________________
 
 ## Making a field required
 
-By default, every field is optional. Mark a field `required=True` to reject construction when the value is missing or blank:
+A field declared with a field function, such as `String()`, is optional unless it sets `required=True` or `identifier=True`. With `required=True`, Protean rejects construction when the value is missing or blank:
 
 ```
 class Customer(Aggregate):
@@ -16202,9 +16202,9 @@ In [1]: Customer(name="Jane Doe")
 ValidationError: {'email': ['is required']}
 ```
 
-Identifier fields are an exception. They are auto-generated when you don't provide one. See [Identity](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md) for how identity generation is configured.
+Protean generates a value for an `Auto` field, an `Identifier(identifier=True)` field, an `auto()` field and the `id` field it adds when you don't provide one. Any other identifier field, such as `String(identifier=True)`, is required. See [Identity](https://docs.proteanhq.com/dev/reference/domain-elements/identity/index.md) for how identity generation is configured.
 
-A field declared by its annotation is required unless it has a default. A `str` field with no `| None` refuses `""`, with or without a default. A `list`, `set` or `dict` field with no default refuses an empty value. So `body: str` refuses `""`, and `slots: list[str]` refuses `[]` and an item of `""`. `notes: str | None` accepts `""`, and `tags: list[str] | None = None` accepts `[]`. When an empty value is valid for a field, declare it with `field(min_length=0)`, as in `caption: str = field(min_length=0)`. A `list`, `set` or `dict` field also accepts an empty value when it has a default factory, as in `tags: list[str] = field(default_factory=list)`. See [Plain type style](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#plain-type-style) for the full rule.
+A field annotated with a Python type, such as `body: str`, is required unless it has a default or is declared with `auto()`. A `str` field with no `| None` refuses `""`, with or without a default. A `list`, `set` or `dict` field with no default refuses an empty value. So `body: str` refuses `""`, and `slots: list[str]` refuses `[]` and an item of `""`. `notes: str | None` accepts `""`, and `tags: list[str] | None = None` accepts `[]`. When an empty value is valid for a field, declare it with `field(min_length=0)`, as in `caption: str = field(min_length=0)`. A `list`, `set` or `dict` field also accepts an empty value when it has a default factory, as in `tags: list[str] = field(default_factory=list)`. See [Plain type style](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#plain-type-style) for the full rule.
 
 ______________________________________________________________________
 
@@ -16947,7 +16947,7 @@ The memory provider does not render DDL, but it does enforce declared unique ind
 
 Validation
 
-Index declarations are checked when the domain initializes. `Domain.init()` raises an error when an index references a field that does not exist, or a `desc`/`include` field outside the index, so you see the mistake at startup.
+Index declarations are checked when the domain initializes. `Domain.init()` raises `IncorrectUsageError` when a name in `fields` or `include` is neither a field nor a stored attribute of the element, and when a `desc` entry is not in `fields`. The [Indexes reference](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/#validation) lists every check.
 
 ______________________________________________________________________
 
@@ -48983,7 +48983,7 @@ ______________________________________________________________________
 
 ## FieldSpec: the translation layer
 
-Every Protean field function (`String`, `Integer`, `Float`, `Boolean`, `Date`, `DateTime`, `Text`, `Identifier`, `List`, `Dict`) returns a `FieldSpec` instance. A FieldSpec is a plain Python object that carries four things:
+Every Protean field function (`String`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Text`, `Identifier`, `Auto`, `Status`, `Custom`, `List`, `Dict`) returns a `FieldSpec` instance. A FieldSpec is a plain Python object that carries four things:
 
 1. **The base Python type**: `str`, `int`, `float`, `bool`, `datetime.date`, `datetime.datetime`, `list[T]`, etc.
 1. **Constraints in Protean's vocabulary**: `max_length`, `min_length`, `max_value`, `min_value`, `greater_than`, `less_than`, `pattern`.
@@ -49145,7 +49145,7 @@ ______________________________________________________________________
 
 ### `required=True` with an explicit `default`
 
-If the user writes `String(required=True, default="hello")`, the field has a default value and is effectively optional from Pydantic's perspective. Protean honors the default and logs a warning about the contradiction. The safe behavior is to give the default precedence. The field can always be constructed.
+If the user writes `String(required=True, default="hello")`, the field has a default value and is effectively optional from Pydantic's perspective. Protean honors the default and emits a `UserWarning` about the contradiction. The safe behavior is to give the default precedence. The field can always be constructed.
 
 ### `choices` alongside `max_length`
 
@@ -49219,7 +49219,7 @@ ______________________________________________________________________
 
 Association fields (`HasOne`, `HasMany`) are not data fields. They declare relationships between domain elements. Protean resolves them in the repository layer and leaves them out of validation. The metaclass intercepts them, removes them from the class before Pydantic processes it, and stores them separately in `__protean_associations__`.
 
-This means associations do not appear in JSON Schema output or serialization. They are resolved when aggregates are loaded from or persisted to a repository.
+This means associations do not appear in JSON Schema output. `to_dict()` still includes the values of `HasMany` and `HasOne` fields. Associations are resolved when aggregates are loaded from or persisted to a repository.
 
 # Intermediate Representation (IR)
 
@@ -57074,7 +57074,7 @@ with domain.domain_context():
 
 `Auto` generates a UUID at construction time. No database round-trip, no sequence query, no central coordinator. The aggregate reads the identity settings from the domain, so construct it inside `domain.domain_context()`.
 
-Declare no identity field and Protean adds an `Auto` field called `id`:
+Declare no identity field and Protean adds a field named `id`. Under the `uuid` strategy, the value it generates is a `str` under `identity_type = "string"`, an `int` under `"integer"` and a `uuid.UUID` under `"uuid"`:
 
 ```
 # fragment
@@ -73358,6 +73358,9 @@ class Audited(Aggregate, abstract=True, auto_add_id_field=False):
 class Article(Audited, Aggregate):
     title: String(max_length=200)
     body: String(max_length=5000)
+
+    def retitle(self, title: str) -> None:
+        self.title = title
 ```
 
 Protean sets both fields from the domain clock when it builds the article, so an unsaved article already holds the time it was built. Each save sets `updated_at` to the clock time again. `created_at` keeps its first value. A repository load keeps the stored values.
@@ -73414,7 +73417,7 @@ def create_then_update():
     with domain.domain_context(current_user="bob"):
         repo = domain.repository_for(Article)
         article = repo.get(article_id)
-        article.title = "Published"
+        article.retitle("Published")
         repo.add(article)
 
     final = domain.repository_for(Article).get(article_id)
@@ -73425,9 +73428,9 @@ def create_then_update():
 
 ## Where it applies
 
-Protean refreshes `timestamp(on="save")` fields and runs the enricher on the `repository.add()` → save path (the same place Protean manages aggregate versions). Because `update()` and `QuerySet.update()` persist through the same path, they refresh and enrich as well. Two notes:
+Protean refreshes `timestamp(on="save")` fields and runs the enricher on the `repository.add()` → save path (the same place Protean manages aggregate versions). To change an aggregate, load it, call a behaviour method, and save it with `repository.add()`, as the round trip above does. Two notes:
 
-- **Bulk / raw updates**: `QuerySet.update(...)` updates each matched row individually, so it refreshes and enriches like a save. When you need a raw write that must *not* touch audit fields (e.g. a data backfill), pass `apply_hooks=False` to `save()` / `update()` / `QuerySet.update()`. It skips the refresh and the enrichers (optimistic-concurrency version management still applies). See [ADR-0022](https://docs.proteanhq.com/dev/adr/0022-pre-persist-aggregate-enricher/index.md).
+- **Bulk / raw updates**: `DAO.update()` and `QuerySet.update()` are deprecated and emit `RemovedInProtean020Warning` (see the [deprecation warning](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/#update)). They save each matched aggregate through the same path, so they refresh and enrich like a save. When you need a raw write that must *not* touch audit fields (e.g. a data backfill), pass `apply_hooks=False` to the DAO's `save()`. It skips the refresh and the enrichers (optimistic-concurrency version management still applies). See [ADR-0022](https://docs.proteanhq.com/dev/adr/0022-pre-persist-aggregate-enricher/index.md).
 - **Event-sourced aggregates**: The `timestamp()` fields of an event-sourced aggregate and its entities take the applied event's `headers.time`, and the constructor raises `TypeError` for them. See [timestamp](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#timestamp) for the rules. Record who acted *in the events* themselves (see [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md) for event-level metadata). The enricher in this recipe runs on state-based (DDD/CQRS) aggregates.
 
 ## Anti-Patterns
@@ -86521,7 +86524,7 @@ An `auto()` field reads `identity_strategy` and `identity_type` whenever it gene
 
 Protean holds identity values in `auto()` declarations and in `Auto` and `Identifier` fields.
 
-`Auto` and `Identifier` fields are the same - they hold identities. The only difference is that values of `Auto` fields are auto-generated when not supplied.
+An `Auto` field gets a generated value whenever the caller passes none. With `increment=True`, the database assigns the value at the first save. An `Identifier` field gets one only with `identifier=True`, and a plain `Identifier()` that the caller leaves out holds `None`. `Identifier` takes no `increment` or `identity_*` options.
 
 Each entity and aggregate in Protean has to have a unique identity field. A field can be designated as the identity by setting `identifier=True` in its properties.
 
@@ -86557,7 +86560,7 @@ Out[6]: {'user_id': '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7', 'name': 'John Doe', 
 
 ### Automatic Identity field
 
-When an identity field is not supplied, an `Auto` field called `id` is automatically added to the entity.
+When no field sets `identifier=True`, Protean adds a field named `id` to the entity. Under the `uuid` strategy, the value it generates is a `str` under `identity_type = "string"`, an `int` under `"integer"` and a `uuid.UUID` under `"uuid"`. Protean converts a value the caller passes: UUID text becomes a `uuid.UUID` under `"uuid"`, and a `uuid.UUID` becomes text under `"string"`. Under `"integer"` the value keeps its type.
 
 ```
 from protean import Aggregate, Domain
@@ -87007,11 +87010,11 @@ The `Status` field is a specialized simple field for modeling aggregate lifecycl
 
 ### Container fields
 
-[Container fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/index.md) are used for data types that hold multiple values, such as lists and dictionaries. Container fields support complex structures. The `content_type` option on a `List` field sets the type that every item in the collection must have. Protean optimizes storage and retrieval operations for these fields by using database-specific features when available.
+[Container fields](https://docs.proteanhq.com/dev/reference/fields/container-fields/index.md) are used for data types that hold multiple values, such as lists and dictionaries. Container fields support complex structures. The `content_type` option on a `List` field sets the type that every item in the collection must have. On PostgreSQL, a `List` field with an item type maps to an `ARRAY` column and a `Dict` field maps to a `JSON` column.
 
 ### Association fields
 
-[Association fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md) define relationships between different domain models, such as one-to-one, one-to-many, and many-to-many associations. Association fields map complex domain relationships. They give you methods that add, remove, and look up related objects efficiently, which preserves data integrity across the domain.
+[Association fields](https://docs.proteanhq.com/dev/reference/fields/association-fields/index.md) define relationships between different domain models, such as one-to-one and one-to-many associations. Association fields map complex domain relationships. They give you methods that add, remove, and look up related objects efficiently, which preserves data integrity across the domain.
 
 # Common Arguments
 
@@ -87036,7 +87039,11 @@ class Building(Aggregate):
 
 ## `required`
 
-Indicates if the field is required (must have a value). If `True`, the field is not allowed to be blank. Default is `False`.
+A field-function argument. Field functions such as `String()` and `Integer()` take `required`, and `field()` raises `TypeError` for it.
+
+With `required=True`, the field refuses a missing or blank value. A field function leaves the field optional unless it sets `required=True` or `identifier=True`. An `Auto` field and an `Identifier(identifier=True)` field generate their value, so they stay optional.
+
+A field annotated with a Python type, such as `name: str` or `name: str = field()`, is required unless it has a default or is declared with `auto()`. [Plain type style](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#plain-type-style) lists the cases.
 
 ```
 from protean import Aggregate, Domain
@@ -87092,7 +87099,7 @@ Aggregates and Entities need at least one field to be marked as an identifier. I
 
 Alternatively, you can use [`Identifier`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#identifier) field type for primary identifier fields.
 
-By default, Protean dynamically generates UUIDs as values of identifier fields unless explicitly provided. You can customize the type of value accepted with `identity-strategy` config parameter. More details are in [Configuration](https://docs.proteanhq.com/dev/reference/configuration/index.md) section.
+Protean generates a value for the added `id`, an `auto()` field, an `Auto` field and an `Identifier(identifier=True)` field when the caller passes none. An `Auto(increment=True)` field gets its value from the database at the first save. Any other identifier field, such as `email` above, is required. The [`identity_strategy`](https://docs.proteanhq.com/dev/reference/configuration/#identity_strategy) setting picks how Protean generates the value, and [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) picks its type. With the default settings, the value is a UUID string.
 
 ## `default`
 
@@ -87316,6 +87323,8 @@ The check also runs on the field functions and on a field function passed as `co
 
 ## `referenced_as`
 
+A field-function argument. Field functions such as `String()` take `referenced_as`, and `field()` raises `TypeError` for it.
+
 The name of the field as referenced in the database or external systems. Defaults to the field's name.
 
 ```
@@ -87346,7 +87355,7 @@ Out[3]: ['email', 'fullname', 'id', '_version']
 
 Additional validators to apply to the field value.
 
-Validators are [callable `Class` instances](https://docs.python.org/3/reference/datamodel.html#class-instances) that are invoked whenever a field's value is changed. Protean's `String` field, for example, has two default validators: `MinLengthValidator` and `MaxLengthValidator` classes associated with `min_length` and `max_length` attributes.
+Validators are [callable `Class` instances](https://docs.python.org/3/reference/datamodel.html#class-instances) that are invoked whenever a field's value is changed.
 
 ```
 from typing import Any
@@ -87566,7 +87575,7 @@ class Product(Aggregate):
 
 Protean compares the type exactly for each keyword with a listed type, so it refuses a subclass of that type. `transitions` fits any Enum class. A `bool` field takes no value bound, because `bool` subclasses `int`. An Enum that subclasses `str` takes no `max_length`. Protean runs the fit check on `field()` only. The field functions, such as `Integer()`, keep their own arguments. A field function raises `IncorrectUsageError` for `greater_than` or `less_than` on a type other than `int`, `float` or `Decimal`, and for `pattern` outside `String()`.
 
-A child entity field, such as `items: list[OrderItem]`, takes a narrower set than the table. A child list takes `min_length`, `max_length`, `validators`, `frozen`, `init`, `error_messages`, `description`, `deprecated`, `renamed_from` and `via`, and its only default is `default_factory=list`. A single child takes the same keywords except `min_length` and `max_length`, and its only default is `None`. `via` names the link on the child. Any other keyword set to a value other than its default, such as `unique=True`, raises `IncorrectUsageError`. See [Child entity annotations](https://docs.proteanhq.com/dev/reference/fields/association-fields/#child-entity-annotations). `field()` accepts no keyword outside this page. A Pydantic name such as `max_digits` raises `TypeError`.
+A child entity field, such as `items: list[OrderItem]`, takes a narrower set than the table. A child list takes `min_length`, `max_length`, `validators`, `frozen`, `init`, `error_messages`, `description`, `deprecated`, `renamed_from` and `via`, and its only default is `default_factory=list`. A single child takes the same keywords except `min_length` and `max_length`, and its only default is `None`. `via` names the link on the child. Any other keyword set to a value other than its default, such as `unique=True`, raises `IncorrectUsageError`. See [Child entity annotations](https://docs.proteanhq.com/dev/reference/fields/association-fields/#child-entity-annotations). `field()` raises `TypeError` for `required`, `referenced_as` and any keyword outside this page, such as the Pydantic name `max_digits`.
 
 ### `max_length` and `min_length`
 
@@ -87753,7 +87762,7 @@ You can also use helper methods that begin with `get_one_from_` and `filter_` to
 
 `get_one_from_` returns a single entity. It raises `ObjectNotFoundError` if no matching entity for the criteria is found and `TooManyObjectsError` if more than one entity is found.
 
-`filter` returns a `list` of zero or more matching entities.
+`filter_<field>` returns a `list` of zero or more matching entities.
 
 ```
 In [1]: post = Post(
@@ -89100,7 +89109,9 @@ class Article(Aggregate):
     updated_at: DateTime(auto_now=True)
 ```
 
-The two flags are mutually exclusive, are only valid on `DateTime`/`Date` fields, and cannot be combined with `required=True` (the value is filled at save time, so the field must be optional). Unlike a construction-time `default=utc_now`, an `auto_now*` field is `None` until the first save. The value is stamped at save time, not at construction: on the `repository.add()` → save path and on each row a `query.update()` saves. Pass `apply_hooks=False` to skip the stamp.
+The two flags are mutually exclusive, are only valid on `DateTime`/`Date` fields, and cannot be combined with `required=True` (the value is filled at save time, so the field must be optional). Unlike a construction-time `default=utc_now`, an `auto_now*` field is `None` until the first save. Protean stamps the value on the `repository.add()` → save path. Pass `apply_hooks=False` to the DAO's `save()` to skip the stamp.
+
+The deprecated `DAO.update()` and `QuerySet.update()` also stamp each aggregate they save, and take `apply_hooks=False`. Both emit `RemovedInProtean020Warning` (see the [deprecation warning](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/#update)). In their place, load the aggregate, call a behaviour method, and save it with `repository.add()`.
 
 The stamp does not run the aggregate's `@invariant.pre` checks. So you can still save an aggregate after `close()`, even when its pre-invariant rejects changes to a closed aggregate. The `@invariant.post` checks run once after the stamp. If one fails, the save is aborted with a `ValidationError` whose `location` names the stamping and the fields, for example `auto_now stamping of updated_at on Account`.
 
@@ -89132,7 +89143,7 @@ These rules hold outside event sourcing. An event-sourced aggregate follows the 
 - Before each save of an aggregate, an entity or a projection, Protean sets each `on="save"` field to the clock time. A value you assigned before the save is replaced. Protean never changes an `on="create"` field on save.
 - Aggregate enrichers run after the refresh, so an enricher can set an `on="save"` field.
 - When an `@invariant.post` check fails after the refresh, the `ValidationError` names the refresh in its `location`, for example `timestamp refresh of updated_at on Order`. When the class also has `auto_now` fields, the `location` names both steps, as in `auto_now stamping of changed_at and timestamp refresh of updated_at on Order`.
-- `apply_hooks=False` on `save()`, `update()` or `QuerySet.update()` skips the refresh.
+- `apply_hooks=False` on the DAO's `save()` skips the refresh. The deprecated `DAO.update()` and `QuerySet.update()` also take it (see the [deprecation warning](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/#update)). In their place, load the aggregate, call a behaviour method, and save it with `repository.add()`.
 - `Cache.add` sets each `on="save"` field of the projection before it caches the data, so the object and the cached data hold the same time.
 - A process manager fills both roles when it starts. Each transition sets the `on="save"` fields again.
 
@@ -89252,7 +89263,7 @@ An off-identifier `auto()` field adds no uniqueness. Pass `unique=True` when the
 
 Automatically-generated unique identifiers.
 
-`Auto` field values are auto-generated unless explicitly supplied. This is the primary difference between `Auto` and `Identifier` fields. Since they are always auto-generated, `Auto` fields cannot be marked `required=True`.
+An `Auto` field gets a generated value whenever the caller passes none. With `increment=True`, the database assigns the value at the first save. An `Identifier` field gets one only with `identifier=True`, and a plain `Identifier()` that the caller leaves out holds `None`. `Identifier` takes no `increment` or `identity_*` options. `Auto` sets `required=False`, so Protean ignores `required=True` on an `Auto` field.
 
 **Optional Arguments**
 
@@ -99202,7 +99213,7 @@ mypy's note for a call with keyword arguments does not name the function, so the
 
 An element class subclasses its base in the class statement, so mypy sees the base's methods and properties, such as `raise_()`, `to_dict()` and `state_`, without the plugin. The plugin adds what the base adds at runtime:
 
-- `.id`: the identifier of an aggregate or entity, typed `str`
+- `.id`: the identifier of an aggregate or entity, typed `str`. At runtime, under the `uuid` strategy, a generated `id` holds a `str` under `identity_type = "string"`, an `int` under `"integer"` and a `uuid.UUID` under `"uuid"`. Protean converts a value the caller passes: UUID text becomes a `uuid.UUID` under `"uuid"`, and a `uuid.UUID` becomes text under `"string"`. See [Automatic Identity field](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#automatic-identity-field).
 - a keyword `__init__`
 - `add_<field>()` and `remove_<field>()` for each `HasMany` field
 
@@ -106098,9 +106109,9 @@ def value_object_from_entity(
 
 # Simple fields
 
-Factory functions that return `FieldSpec` instances for common scalar types. Each factory accepts keyword arguments for validation constraints like `required`, `max_length`, `min_value`, `choices`, etc.
+Field functions for common scalar types. Each one returns a `FieldSpec` and accepts keyword arguments for validation constraints such as `required`, `max_length`, `min_value` and `choices`. `auto()` is the exception: it takes the options of `field()` apart from `default` and `default_factory`, which raise `TypeError`, and returns a `field()` declaration.
 
-See [Simple Fields reference](https://docs.proteanhq.com/dev/reference/fields/simple-fields/index.md) for a summary table and [Field Arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md) for all available keyword arguments.
+See the [Simple Fields reference](https://docs.proteanhq.com/dev/reference/fields/simple-fields/index.md) for examples and [Field Arguments](https://docs.proteanhq.com/dev/reference/fields/arguments/index.md) for all available keyword arguments.
 
 ## String
 
@@ -106182,6 +106193,30 @@ def Float(  # type: ignore[misc]
     **kwargs: Any,
 ) -> float:
     """Declare a floating-point field."""
+    ...
+```
+
+______________________________________________________________________
+
+## Decimal
+
+```
+Decimal(min_value: Decimal | float | None = None, max_value: Decimal | float | None = None, precision: int | None = None, scale: int | None = None, **kwargs: Any) -> Decimal
+```
+
+Declare an exact decimal field that holds a `decimal.Decimal`.
+
+Source code in `src/protean/fields/simple.py`
+
+```
+def Decimal(  # type: ignore[misc]
+    min_value: decimal.Decimal | float | None = None,
+    max_value: decimal.Decimal | float | None = None,
+    precision: int | None = None,
+    scale: int | None = None,
+    **kwargs: Any,
+) -> decimal.Decimal:
+    """Declare an exact decimal field that holds a ``decimal.Decimal``."""
     ...
 ```
 
@@ -106279,6 +106314,70 @@ def Auto(  # type: ignore[misc]
     **kwargs: Any,
 ) -> str:
     """Declare an auto-generated field for an identity or an auto-increment sequence."""
+    ...
+```
+
+______________________________________________________________________
+
+## auto
+
+```
+auto(*, max_length: int | None = None, min_length: int | None = None, min_value: float | Decimal | None = None, max_value: float | Decimal | None = None, greater_than: float | Decimal | None = None, less_than: float | Decimal | None = None, precision: int | None = None, scale: int | None = None, pattern: str | None = None, choices: list[Any] | None = None, unique: bool = False, identifier: bool = False, sanitize: bool | None = None, validators: Iterable[Callable[..., Any]] = (), description: str = '', deprecated: str | dict[str, Any] | None = None, renamed_from: str | list[str] | tuple[str, ...] | None = None, init: bool = True, frozen: bool = False, error_messages: dict[str, str] | None = None, transitions: Mapping[Any, Sequence[Any]] | None = None) -> Any
+```
+
+Declare a field whose value comes from the domain's identity settings.
+
+Source code in `src/protean/fields/simple.py`
+
+```
+def auto(  # type: ignore[misc]
+    *,
+    max_length: int | None = None,
+    min_length: int | None = None,
+    min_value: float | decimal.Decimal | None = None,
+    max_value: float | decimal.Decimal | None = None,
+    greater_than: float | decimal.Decimal | None = None,
+    less_than: float | decimal.Decimal | None = None,
+    precision: int | None = None,
+    scale: int | None = None,
+    pattern: str | None = None,
+    choices: list[Any] | None = None,
+    unique: bool = False,
+    identifier: bool = False,
+    sanitize: bool | None = None,
+    validators: Iterable[Callable[..., Any]] = (),
+    description: str = "",
+    deprecated: str | dict[str, Any] | None = None,
+    renamed_from: str | list[str] | tuple[str, ...] | None = None,
+    init: bool = True,
+    frozen: bool = False,
+    error_messages: dict[str, str] | None = None,
+    transitions: Mapping[Any, Sequence[Any]] | None = None,
+) -> Any:
+    """Declare a field whose value comes from the domain's identity settings."""
+    ...
+```
+
+______________________________________________________________________
+
+## Status
+
+```
+Status(enum_cls: type, *, transitions: dict[Any, Any] | None = None, **kwargs: Any) -> str
+```
+
+Declare a field that holds an Enum's value, with optional transition rules.
+
+Source code in `src/protean/fields/simple.py`
+
+```
+def Status(  # type: ignore[misc]
+    enum_cls: type,
+    *,
+    transitions: dict[Any, Any] | None = None,
+    **kwargs: Any,
+) -> str:
+    """Declare a field that holds an Enum's value, with optional transition rules."""
     ...
 ```
 

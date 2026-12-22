@@ -5836,11 +5836,11 @@ states with optional transition enforcement. See
 <p><a href="container-fields/">Container fields</a> are used for data types that hold multiple values, such as
 lists and dictionaries. Container fields support complex structures. The
 <code>content_type</code> option on a <code>List</code> field sets the type that every item in the
-collection must have. Protean optimizes storage and retrieval operations for
-these fields by using database-specific features when available.</p>
+collection must have. On PostgreSQL, a <code>List</code> field with an item type maps to
+an <code>ARRAY</code> column and a <code>Dict</code> field maps to a <code>JSON</code> column.</p>
 <h3 id="association-fields">Association fields</h3>
 <p><a href="association-fields/">Association fields</a> define relationships between different domain models,
-such as one-to-one, one-to-many, and many-to-many associations. Association
+such as one-to-one and one-to-many associations. Association
 fields map complex domain relationships. They give you methods that add,
 remove, and look up related objects efficiently, which preserves data integrity
 across the domain.</p>

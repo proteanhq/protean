@@ -5111,8 +5111,9 @@ Transitions</a> guide for patterns like
 <code>atomic_change</code> and event-sourced flows.</p>
 <hr />
 <h2 id="making-a-field-required">Making a field required</h2>
-<p>By default, every field is optional. Mark a field <code>required=True</code> to
-reject construction when the value is missing or blank:</p>
+<p>A field declared with a field function, such as <code>String()</code>, is optional
+unless it sets <code>required=True</code> or <code>identifier=True</code>. With <code>required=True</code>,
+Protean rejects construction when the value is missing or blank:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">email</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
@@ -5123,12 +5124,16 @@ reject construction when the value is missing or blank:</p>
 ...
 ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'email'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]}</span>
 </code></pre></div>
-<p>Identifier fields are an exception. They are auto-generated when you don't
-provide one. See <a href="../../../reference/domain-elements/identity/">Identity</a> for
-how identity generation is configured.</p>
-<p>A field declared by its annotation is required unless it has a default. A
-<code>str</code> field with no <code>| None</code> refuses <code>""</code>, with or without a default. A
-<code>list</code>, <code>set</code> or <code>dict</code> field with no default refuses an empty value. So
+<p>Protean generates a value for an <code>Auto</code> field, an
+<code>Identifier(identifier=True)</code> field, an <code>auto()</code> field and the <code>id</code> field it
+adds when you don't provide one. Any other identifier field, such as
+<code>String(identifier=True)</code>, is required. See
+<a href="../../../reference/domain-elements/identity/">Identity</a> for how identity
+generation is configured.</p>
+<p>A field annotated with a Python type, such as <code>body: str</code>, is required unless
+it has a default or is declared with <code>auto()</code>. A <code>str</code> field with no <code>| None</code> refuses <code>""</code>, with or without
+a default. A <code>list</code>, <code>set</code> or <code>dict</code> field with no default refuses an empty
+value. So
 <code>body: str</code> refuses <code>""</code>, and <code>slots: list[str]</code> refuses <code>[]</code> and an item of
 <code>""</code>. <code>notes: str | None</code> accepts <code>""</code>, and <code>tags: list[str] | None = None</code>
 accepts <code>[]</code>. When an empty value is valid for a field, declare it with

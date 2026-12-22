@@ -45,6 +45,9 @@ class Audited(Aggregate, abstract=True, auto_add_id_field=False):
 class Article(Audited, Aggregate):
     title: String(max_length=200)
     body: String(max_length=5000)
+
+    def retitle(self, title: str) -> None:
+        self.title = title
 ```
 
 Protean sets both fields from the domain clock when it builds the article, so an unsaved article already holds the time it was built. Each save sets `updated_at` to the clock time again. `created_at` keeps its first value. A repository load keeps the stored values.
@@ -101,7 +104,7 @@ def create_then_update():
     with domain.domain_context(current_user="bob"):
         repo = domain.repository_for(Article)
         article = repo.get(article_id)
-        article.title = "Published"
+        article.retitle("Published")
         repo.add(article)
 
     final = domain.repository_for(Article).get(article_id)
@@ -112,9 +115,9 @@ def create_then_update():
 
 ## Where it applies
 
-Protean refreshes `timestamp(on="save")` fields and runs the enricher on the `repository.add()` → save path (the same place Protean manages aggregate versions). Because `update()` and `QuerySet.update()` persist through the same path, they refresh and enrich as well. Two notes:
+Protean refreshes `timestamp(on="save")` fields and runs the enricher on the `repository.add()` → save path (the same place Protean manages aggregate versions). To change an aggregate, load it, call a behaviour method, and save it with `repository.add()`, as the round trip above does. Two notes:
 
-- **Bulk / raw updates**: `QuerySet.update(...)` updates each matched row individually, so it refreshes and enriches like a save. When you need a raw write that must *not* touch audit fields (e.g. a data backfill), pass `apply_hooks=False` to `save()` / `update()` / `QuerySet.update()`. It skips the refresh and the enrichers (optimistic-concurrency version management still applies). See [ADR-0022](https://docs.proteanhq.com/dev/adr/0022-pre-persist-aggregate-enricher/index.md).
+- **Bulk / raw updates**: `DAO.update()` and `QuerySet.update()` are deprecated and emit `RemovedInProtean020Warning` (see the [deprecation warning](https://docs.proteanhq.com/dev/guides/change-state/retrieve-aggregates/#update)). They save each matched aggregate through the same path, so they refresh and enrich like a save. When you need a raw write that must *not* touch audit fields (e.g. a data backfill), pass `apply_hooks=False` to the DAO's `save()`. It skips the refresh and the enrichers (optimistic-concurrency version management still applies). See [ADR-0022](https://docs.proteanhq.com/dev/adr/0022-pre-persist-aggregate-enricher/index.md).
 - **Event-sourced aggregates**: The `timestamp()` fields of an event-sourced aggregate and its entities take the applied event's `headers.time`, and the constructor raises `TypeError` for them. See [timestamp](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#timestamp) for the rules. Record who acted *in the events* themselves (see [Message Enrichment](https://docs.proteanhq.com/dev/guides/domain-behavior/message-enrichment/index.md) for event-level metadata). The enricher in this recipe runs on state-based (DDD/CQRS) aggregates.
 
 ## Anti-Patterns

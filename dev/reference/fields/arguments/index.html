@@ -6296,8 +6296,16 @@ adapters to provide additional context to a field.</p>
     <span class="p">)</span>
 </code></pre></div>
 <h2 id="required"><code>required</code></h2>
-<p>Indicates if the field is required (must have a value). If <code>True</code>, the field
-is not allowed to be blank. Default is <code>False</code>.</p>
+<p>A field-function argument. Field functions such as <code>String()</code> and <code>Integer()</code>
+take <code>required</code>, and <code>field()</code> raises <code>TypeError</code> for it.</p>
+<p>With <code>required=True</code>, the field refuses a missing or blank value. A field
+function leaves the field optional unless it sets <code>required=True</code> or
+<code>identifier=True</code>. An <code>Auto</code> field and an <code>Identifier(identifier=True)</code> field
+generate their value, so they stay optional.</p>
+<p>A field annotated with a Python type, such as <code>name: str</code> or
+<code>name: str = field()</code>, is required unless it has a default or is declared with
+<code>auto()</code>.
+<a href="../defining-fields/#plain-type-style">Plain type style</a> lists the cases.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">String</span>
 
@@ -6345,10 +6353,14 @@ set <code>identifier=True</code> on any of your fields unless you want to overri
 default behavior or the name of the field.</p>
 <p>Alternatively, you can use <a href="../simple-fields/#identifier"><code>Identifier</code></a> field type for
 primary identifier fields.</p>
-<p>By default, Protean dynamically generates UUIDs as values of identifier fields
-unless explicitly provided. You can customize the type of value accepted with
-<code>identity-strategy</code> config parameter. More details are in
-<a href="../../configuration/">Configuration</a> section.</p>
+<p>Protean generates a value for the added <code>id</code>, an <code>auto()</code> field, an <code>Auto</code>
+field and an <code>Identifier(identifier=True)</code> field when the caller passes none.
+An <code>Auto(increment=True)</code> field gets its value from the database at the first
+save. Any other identifier field, such as <code>email</code> above, is required. The
+<a href="../../configuration/#identity_strategy"><code>identity_strategy</code></a> setting
+picks how Protean generates the value, and
+<a href="../../configuration/#identity_type"><code>identity_type</code></a> picks its type.
+With the default settings, the value is a UUID string.</p>
 <h2 id="default"><code>default</code></h2>
 <p>The default value for the field if no value is provided.</p>
 <p>This can be a value or a callable object. If callable, the function will be
@@ -6581,6 +6593,8 @@ exactly. <code>field()</code>, <code>List()</code> and <code>Dict()</code> each 
   a <code>NewType</code>:</strong> annotate the field with one type, such as <code>str</code> or <code>int</code>.</li>
 </ul>
 <h2 id="referenced_as"><code>referenced_as</code></h2>
+<p>A field-function argument. Field functions such as <code>String()</code> take
+<code>referenced_as</code>, and <code>field()</code> raises <code>TypeError</code> for it.</p>
 <p>The name of the field as referenced in the database or external systems.
 Defaults to the field's name.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
@@ -6606,10 +6620,7 @@ In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span 
 <p>Additional validators to apply to the field value.</p>
 <p>Validators are
 <a href="https://docs.python.org/3/reference/datamodel.html#class-instances">callable <code>Class</code> instances</a>
-that are invoked whenever a field's value is changed. Protean's <code>String</code> field,
-for example, has two default validators: <code>MinLengthValidator</code> and
-<code>MaxLengthValidator</code> classes associated with <code>min_length</code> and <code>max_length</code>
-attributes.</p>
+that are invoked whenever a field's value is changed.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
@@ -6991,8 +7002,8 @@ its only default is <code>None</code>. <code>via</code> names the link on the ch
 keyword set to a value other than its default, such as <code>unique=True</code>, raises
 <code>IncorrectUsageError</code>. See
 <a href="../association-fields/#child-entity-annotations">Child entity annotations</a>.
-<code>field()</code> accepts no keyword outside this page. A Pydantic name such
-as <code>max_digits</code> raises <code>TypeError</code>.</p>
+<code>field()</code> raises <code>TypeError</code> for <code>required</code>, <code>referenced_as</code> and any keyword
+outside this page, such as the Pydantic name <code>max_digits</code>.</p>
 <h3 id="max_length-and-min_length"><code>max_length</code> and <code>min_length</code></h3>
 <p>The most and the fewest characters a <code>str</code> value allows. On a <code>list</code> or a <code>set</code>,
 they count items. On a <code>dict</code>, they count keys. On the free-form

@@ -6031,8 +6031,11 @@ Pydantic validates the generated value against the annotation.</p>
 <h2 id="fields">Fields</h2>
 <p>Protean holds identity values in <code>auto()</code> declarations and in <code>Auto</code> and
 <code>Identifier</code> fields.</p>
-<p><code>Auto</code> and <code>Identifier</code> fields are the same - they hold identities. The only
-difference is that values of <code>Auto</code> fields are auto-generated when not supplied.</p>
+<p>An <code>Auto</code> field gets a generated value whenever the caller passes none. With
+<code>increment=True</code>, the database assigns the value at the first save. An
+<code>Identifier</code> field gets one only with <code>identifier=True</code>, and a plain
+<code>Identifier()</code> that the caller leaves out holds <code>None</code>. <code>Identifier</code> takes no
+<code>increment</code> or <code>identity_*</code> options.</p>
 <p>Each entity and aggregate in Protean has to have a unique identity field. A
 field can be designated as the identity by setting <code>identifier=True</code>
 in its properties.</p>
@@ -6063,8 +6066,12 @@ In<span class="w"> </span><span class="o">[</span><span class="m">6</span><span 
 <span class="hll">Out<span class="o">[</span><span class="m">6</span><span class="o">]</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'user_id'</span>:<span class="w"> </span><span class="s1">'9cf4ddc4-2919-4021-bd1a-c8083b5fdda7'</span>,<span class="w"> </span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'John Doe'</span>,<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </span></code></pre></div>
 <h3 id="automatic-identity-field">Automatic Identity field</h3>
-<p>When an identity field is not supplied, an <code>Auto</code> field called <code>id</code> is
-automatically added to the entity.</p>
+<p>When no field sets <code>identifier=True</code>, Protean adds a field named <code>id</code> to the
+entity. Under the <code>uuid</code> strategy, the value it generates is a <code>str</code> under
+<code>identity_type = "string"</code>, an <code>int</code> under <code>"integer"</code> and a <code>uuid.UUID</code> under
+<code>"uuid"</code>. Protean converts a value the caller passes: UUID text becomes a
+<code>uuid.UUID</code> under <code>"uuid"</code>, and a <code>uuid.UUID</code> becomes text under <code>"string"</code>.
+Under <code>"integer"</code> the value keeps its type.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">String</span>
 

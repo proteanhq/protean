@@ -112,7 +112,7 @@ with domain.domain_context():
 
 `Auto` generates a UUID at construction time. No database round-trip, no sequence query, no central coordinator. The aggregate reads the identity settings from the domain, so construct it inside `domain.domain_context()`.
 
-Declare no identity field and Protean adds an `Auto` field called `id`:
+Declare no identity field and Protean adds a field named `id`. Under the `uuid` strategy, the value it generates is a `str` under `identity_type = "string"`, an `int` under `"integer"` and a `uuid.UUID` under `"uuid"`:
 
 ```
 # fragment

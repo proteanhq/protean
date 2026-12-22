@@ -127,7 +127,7 @@ You can also use helper methods that begin with `get_one_from_` and `filter_` to
 
 `get_one_from_` returns a single entity. It raises `ObjectNotFoundError` if no matching entity for the criteria is found and `TooManyObjectsError` if more than one entity is found.
 
-`filter` returns a `list` of zero or more matching entities.
+`filter_<field>` returns a `list` of zero or more matching entities.
 
 ```
 In [1]: post = Post(

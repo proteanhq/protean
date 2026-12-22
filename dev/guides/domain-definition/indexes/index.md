@@ -196,7 +196,7 @@ The memory provider does not render DDL, but it does enforce declared unique ind
 
 Validation
 
-Index declarations are checked when the domain initializes. `Domain.init()` raises an error when an index references a field that does not exist, or a `desc`/`include` field outside the index, so you see the mistake at startup.
+Index declarations are checked when the domain initializes. `Domain.init()` raises `IncorrectUsageError` when a name in `fields` or `include` is neither a field nor a stored attribute of the element, and when a `desc` entry is not in `fields`. The [Indexes reference](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/#validation) lists every check.
 
 ______________________________________________________________________
 

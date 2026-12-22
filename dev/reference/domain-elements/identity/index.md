@@ -53,7 +53,7 @@ An `auto()` field reads `identity_strategy` and `identity_type` whenever it gene
 
 Protean holds identity values in `auto()` declarations and in `Auto` and `Identifier` fields.
 
-`Auto` and `Identifier` fields are the same - they hold identities. The only difference is that values of `Auto` fields are auto-generated when not supplied.
+An `Auto` field gets a generated value whenever the caller passes none. With `increment=True`, the database assigns the value at the first save. An `Identifier` field gets one only with `identifier=True`, and a plain `Identifier()` that the caller leaves out holds `None`. `Identifier` takes no `increment` or `identity_*` options.
 
 Each entity and aggregate in Protean has to have a unique identity field. A field can be designated as the identity by setting `identifier=True` in its properties.
 
@@ -89,7 +89,7 @@ Out[6]: {'user_id': '9cf4ddc4-2919-4021-bd1a-c8083b5fdda7', 'name': 'John Doe', 
 
 ### Automatic Identity field
 
-When an identity field is not supplied, an `Auto` field called `id` is automatically added to the entity.
+When no field sets `identifier=True`, Protean adds a field named `id` to the entity. Under the `uuid` strategy, the value it generates is a `str` under `identity_type = "string"`, an `int` under `"integer"` and a `uuid.UUID` under `"uuid"`. Protean converts a value the caller passes: UUID text becomes a `uuid.UUID` under `"uuid"`, and a `uuid.UUID` becomes text under `"string"`. Under `"integer"` the value keeps its type.
 
 ```
 from protean import Aggregate, Domain

@@ -3357,6 +3357,9 @@ own code contains only its business behavior.</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">Article</span><span class="p">(</span><span class="n">Audited</span><span class="p">,</span> <span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">title</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">body</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">5000</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">retitle</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">title</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="n">title</span>
 </code></pre></div>
 <p>Protean sets both fields from the domain clock when it builds the article, so
 an unsaved article already holds the time it was built. Each save sets
@@ -3411,7 +3414,7 @@ a worker):</p>
     <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">(</span><span class="n">current_user</span><span class="o">=</span><span class="s2">"bob"</span><span class="p">):</span>
         <span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Article</span><span class="p">)</span>
         <span class="n">article</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">article_id</span><span class="p">)</span>
-        <span class="n">article</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="s2">"Published"</span>
+        <span class="n">article</span><span class="o">.</span><span class="n">retitle</span><span class="p">(</span><span class="s2">"Published"</span><span class="p">)</span>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">article</span><span class="p">)</span>
 
     <span class="n">final</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Article</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">article_id</span><span class="p">)</span>
@@ -3422,15 +3425,18 @@ a worker):</p>
 <h2 id="where-it-applies">Where it applies</h2>
 <p>Protean refreshes <code>timestamp(on="save")</code> fields and runs the enricher on the
 <code>repository.add()</code> → save path (the same place Protean manages aggregate
-versions). Because <code>update()</code> and <code>QuerySet.update()</code> persist through the same
-path, they refresh and enrich as well. Two notes:</p>
+versions). To change an aggregate, load it, call a behaviour method, and save
+it with <code>repository.add()</code>, as the round trip above does. Two notes:</p>
 <ul>
-<li><strong>Bulk / raw updates</strong>: <code>QuerySet.update(...)</code> updates each matched row
-  individually, so it refreshes and enriches like a save. When you need a raw
-  write that must <em>not</em> touch audit fields (e.g. a data backfill), pass
-  <code>apply_hooks=False</code> to <code>save()</code> / <code>update()</code> / <code>QuerySet.update()</code>. It skips
-  the refresh and the enrichers (optimistic-concurrency version management still
-  applies). See <a href="../../adr/0022-pre-persist-aggregate-enricher/">ADR-0022</a>.</li>
+<li><strong>Bulk / raw updates</strong>: <code>DAO.update()</code> and <code>QuerySet.update()</code> are
+  deprecated and emit <code>RemovedInProtean020Warning</code> (see the
+  <a href="../../guides/change-state/retrieve-aggregates/#update">deprecation warning</a>).
+  They save each matched aggregate through the same path, so they refresh and
+  enrich like a save. When you need a raw write that must <em>not</em> touch audit
+  fields (e.g. a data backfill), pass <code>apply_hooks=False</code> to the DAO's
+  <code>save()</code>. It skips the refresh and the enrichers (optimistic-concurrency
+  version management still applies). See
+  <a href="../../adr/0022-pre-persist-aggregate-enricher/">ADR-0022</a>.</li>
 <li><strong>Event-sourced aggregates</strong>: The <code>timestamp()</code> fields of an event-sourced
   aggregate and its entities take the applied event's <code>headers.time</code>, and the
   constructor raises <code>TypeError</code> for them. See
