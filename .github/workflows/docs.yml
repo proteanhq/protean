@@ -179,6 +179,7 @@ jobs:
       group: pages
       cancel-in-progress: false
     permissions:
+      contents: read  # Check out main and gh-pages
       pages: write
       id-token: write
     environment:
