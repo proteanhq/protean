@@ -222,13 +222,10 @@ class TypeManager:
 
         for element_type in [DomainObjects.EVENT, DomainObjects.COMMAND]:
             for record in registry._elements[element_type.value].values():
-                if not record.auto_generated:
-                    add(record.cls.__name__, record.cls)
-                elif _owner(record.cls) is not record.cls:
-                    # A fact event stays in the registry after its aggregate
-                    # is registered again with ``fact_events=False``, and
-                    # ``init()`` still gives it its type string.
-                    add(record.cls.__name__, _owner(record.cls))
+                # A fact event stays in the registry after its aggregate is
+                # registered again with ``fact_events=False``, and ``init()``
+                # still gives it its type string.
+                add(record.cls.__name__, _owner(record.cls))
 
         for record in registry._elements[DomainObjects.AGGREGATE.value].values():
             if self._has_fact_events(record.cls):

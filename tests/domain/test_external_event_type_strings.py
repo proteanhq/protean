@@ -848,6 +848,19 @@ class TestOneTypeStringForTwoClasses:
         finally:
             domain.close()
 
+    def test_an_event_registered_as_auto_generated_keeps_its_string(
+        self, invoicing: Domain
+    ) -> None:
+        invoicing.register(Invoiced, auto_generated=True)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            invoicing.register_external_event(ShippedA, "Billing.Invoiced.v1")
+
+        assert exc.value.args[0] == _two_classes(
+            "Billing.Invoiced.v1", f"event {__name__}.Invoiced", SHIPPED_A
+        )
+        assert ShippedA not in invoicing._mapped_external
+
     def test_the_checks_use_the_type_string_form_of_the_domain_name(self) -> None:
         domain = Domain(name="billing service")
         try:
