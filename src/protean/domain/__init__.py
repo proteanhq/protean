@@ -707,8 +707,8 @@ class Domain:
                 element class with no domain outside the domain's root folder.
                 A value object with no ``part_of``, a mapped external event, an
                 abstract class and a parametrized generic are exempt. Also when
-                a registered class names, as a class, a class that a later
-                class of the same element type and name replaced.
+                an aggregate or entity names, as a class, an entity that a
+                later entity of the same name replaced.
         """
         self._init(traverse)
 
@@ -854,8 +854,8 @@ class Domain:
                 builder rejects, such as ``rules = 5``. This holds even when
                 validation errors skip the IR build. Also when a string
                 reference is unresolved or matches more than one registered
-                element, or when a registered class names a replaced class, as
-                in [`init`][protean.domain.Domain.init].
+                element, or when an aggregate or entity names a replaced
+                entity, as in [`init`][protean.domain.Domain.init].
             IncorrectUsageError: After ``close()``, when another live domain
                 now holds one of the domain's classes. Also when an event
                 handler has two ``$any`` methods.

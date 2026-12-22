@@ -1,7 +1,7 @@
 """A class that a later class of the same name replaces leaves no reference.
 
-``init()`` drops the string references of a replaced class, and raises when a
-registered class names a replaced class as a class.
+``init()`` drops the string references of a replaced class, and raises when an
+aggregate or entity names a replaced entity as a class.
 """
 
 import gc
@@ -11,6 +11,7 @@ from collections import defaultdict
 import pytest
 
 from protean.core.aggregate import BaseAggregate
+from protean.core.database_model import BaseDatabaseModel
 from protean.core.projection import BaseProjection
 from protean.core.value_object import BaseValueObject
 from protean.domain import _forget_pending_resolutions
@@ -408,9 +409,63 @@ class TestReferencesToAReplacedClass:
             "element": _replaced_message(f"`Order.items` names `{fqn(first_item)}`")
         }
 
-    def test_a_value_object_annotation_that_names_the_replaced_class_raises(
-        self, test_domain
-    ):
+    def test_a_part_of_that_names_the_replaced_entity_raises(self, test_domain):
+        @test_domain.aggregate
+        class Order:
+            items = HasMany("LineItem")
+
+        @test_domain.entity(part_of="Order")
+        class LineItem:
+            sku = String()
+            notes = HasMany("Note")
+
+        first_item = LineItem
+
+        @test_domain.entity(part_of=first_item)
+        class Note:
+            text = String()
+
+        @test_domain.entity(part_of="Order")
+        class LineItem:
+            sku = String()
+
+        with pytest.raises(ConfigurationError) as exc:
+            test_domain.init(traverse=False)
+
+        assert exc.value.args[0] == {
+            "element": _replaced_message(
+                f"`Note.part_of` names `{fqn(first_item)}`",
+                f"`Note.line_item` names `{fqn(first_item)}`",
+            )
+        }
+
+
+class TestReferencesThatKeepTheReplacedClass:
+    def test_a_database_model_keeps_the_replaced_entity(self, test_domain):
+        @test_domain.aggregate
+        class Order:
+            items = HasMany("LineItem")
+
+        @test_domain.entity(part_of="Order")
+        class LineItem:
+            sku = String()
+
+        first_item = LineItem
+
+        @test_domain.database_model(part_of=first_item)
+        class LineItemModel(BaseDatabaseModel):
+            pass
+
+        @test_domain.entity(part_of="Order")
+        class LineItem:
+            sku = String()
+
+        test_domain.init(traverse=False)
+
+        assert LineItemModel.meta_.part_of is first_item
+        assert test_domain.registry.entities[fqn(LineItem)].cls is LineItem
+
+    def test_a_value_object_annotation_keeps_the_replaced_class(self, test_domain):
         @test_domain.value_object
         class Address(BaseValueObject):
             city: str | None = None
@@ -425,16 +480,14 @@ class TestReferencesToAReplacedClass:
         class Address(BaseValueObject):
             city: str | None = None
 
-        with pytest.raises(ConfigurationError) as exc:
-            test_domain.init(traverse=False)
+        test_domain.init(traverse=False)
 
-        assert exc.value.args[0] == {
-            "element": _replaced_message(
-                f"`Order.addresses` names `{fqn(first_address)}`"
-            )
-        }
+        assert Order(addresses=[first_address(city="Pune")]).addresses == [
+            first_address(city="Pune")
+        ]
+        assert test_domain.registry.value_objects[fqn(Address)].cls is Address
 
-    def test_an_option_that_names_the_replaced_class_raises(self, test_domain):
+    def test_an_option_keeps_the_replaced_aggregate(self, test_domain):
         @test_domain.aggregate
         class Order:
             name = String()
@@ -449,14 +502,12 @@ class TestReferencesToAReplacedClass:
         class Order:
             name = String()
 
-        with pytest.raises(ConfigurationError) as exc:
-            test_domain.init(traverse=False)
+        test_domain.init(traverse=False)
 
-        assert exc.value.args[0] == {
-            "element": _replaced_message(f"`Placed.part_of` names `{fqn(first_order)}`")
-        }
+        assert Placed.meta_.part_of is first_order
+        assert test_domain.registry.aggregates[fqn(Order)].cls is Order
 
-    def test_a_list_option_that_names_the_replaced_class_raises(self, test_domain):
+    def test_a_list_option_keeps_the_replaced_aggregate(self, test_domain):
         @test_domain.aggregate
         class Order:
             name = String()
@@ -475,15 +526,13 @@ class TestReferencesToAReplacedClass:
         class Order:
             name = String()
 
-        with pytest.raises(ConfigurationError) as exc:
-            test_domain.init(traverse=False)
+        test_domain.init(traverse=False)
 
-        assert exc.value.args[0] == {
-            "element": _replaced_message(
-                f"`SummaryProjector.aggregates` names `{fqn(first_order)}`"
-            )
-        }
+        assert SummaryProjector.meta_.aggregates == [first_order]
+        assert test_domain.registry.aggregates[fqn(Order)].cls is Order
 
+
+class TestReplacementAfterInit:
     def test_a_replacement_after_init_raises_at_the_next_init(self, test_domain):
         @test_domain.aggregate
         class Order:
@@ -508,29 +557,27 @@ class TestReferencesToAReplacedClass:
         }
 
     def test_a_class_registered_again_is_no_longer_replaced(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            name = String()
+        @test_domain.entity(part_of="Order")
+        class LineItem:
+            sku = String()
 
-        first_order = Order
-
-        @test_domain.event(part_of=first_order)
-        class Placed:
-            name = String()
+        first_item = LineItem
 
         @test_domain.aggregate
         class Order:
-            name = String()
+            items = HasMany(first_item)
 
-        test_domain.register(first_order)
+        @test_domain.entity(part_of=Order)
+        class LineItem:
+            sku = String()
+
+        test_domain.register(first_item, part_of="Order")
 
         test_domain.init(traverse=False)
 
-        assert test_domain.registry.aggregates[fqn(Order)].cls is first_order
+        assert test_domain.registry.entities[fqn(LineItem)].cls is first_item
 
-    def test_a_generated_class_that_names_the_replaced_class_is_skipped(
-        self, test_domain
-    ):
+    def test_a_replaced_aggregate_with_fact_events_passes_init(self, test_domain):
         @test_domain.aggregate(fact_events=True)
         class Order:
             name = String()

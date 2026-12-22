@@ -157,16 +157,13 @@ def _reference_text(target_name: str, resolution_type: str, params: Any) -> str:
 def _named_classes(cls: type) -> Iterator[tuple[str, Any]]:
     """Yield each option, field or field annotation of ``cls`` with a value it names.
 
-    A value is an option's value, a field's target class or value object
-    class, or a type argument of a field annotation. It need not be a class.
+    A value is an option's value, a field's target class, or a type argument
+    of a field annotation. It need not be a class.
     """
     for option, value in getattr(cls, "meta_", {}).items():
         yield from ((option, item) for item in _items(value))
     for fname, field_obj in getattr(cls, _FIELDS, {}).items():
-        for attr in ("to_cls", "value_object_cls"):
-            yield fname, getattr(field_obj, attr, None)
-        content_type = getattr(field_obj, "content_type", None)
-        yield fname, getattr(content_type, "value_object_cls", None)
+        yield fname, getattr(field_obj, "to_cls", None)
     for fname, finfo in getattr(cls, "model_fields", {}).items():
         yield from ((fname, arg) for arg in _type_arguments(finfo.annotation))
 
@@ -264,28 +261,32 @@ class DomainValidator:
         )
 
     def check_replaced_class_references(self) -> None:
-        """Raise if a registered class names, as a class, a class that a later class of the same name replaced.
+        """Raise if an aggregate or entity names, as a class, an entity that a later class of the same name replaced.
 
-        Call it before reference resolution, which would otherwise put the
-        replaced class back in the registry or fail on it.
+        Call it before reference resolution. Resolution wires each aggregate
+        cluster, and a replaced entity would fail it with an error that does
+        not name the cause, or go back into the registry. A reference from
+        another element, or to a replaced class of another type, keeps the
+        replaced class.
 
         Raises:
             ConfigurationError: A field, a field annotation or an option names
-                a replaced class. The message lists each one.
+                a replaced entity. The message lists each one.
         """
         replaced = self._domain._replaced_classes
         if not replaced:
             return
 
-        # ``init()`` builds the generated classes again from the classes
-        # they name.
         details = [
             f"`{record.cls.__name__}.{name}` names `{fqn(target)}`"
-            for records in self._domain._domain_registry._elements.values()
-            for record in records.values()
-            if not record.auto_generated
+            for element_type in (DomainObjects.AGGREGATE, DomainObjects.ENTITY)
+            for record in self._domain._domain_registry._elements[
+                element_type.value
+            ].values()
             for name, target in _named_classes(record.cls)
-            if isinstance(target, type) and target in replaced
+            if isinstance(target, type)
+            and target in replaced
+            and getattr(target, "element_type", None) == DomainObjects.ENTITY
         ]
         if details:
             raise ConfigurationError(
