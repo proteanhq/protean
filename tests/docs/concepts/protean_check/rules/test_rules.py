@@ -100,3 +100,33 @@ def test_suppress_checks_silences_the_unindexed_filter():
     )
 
     assert _findings(example, "UNINDEXED_FILTER_PATH") == []
+
+
+def test_an_enum_field_compared_with_text_is_flagged():
+    example = load_example(
+        "concepts/protean-check/rules/enum-compared-with-raw-value/001/domain.py"
+    )
+
+    findings = _findings(example, "ENUM_COMPARED_WITH_RAW_VALUE")
+
+    assert len(findings) == 1
+    assert findings[0]["element"].endswith(".Order")
+    assert findings[0]["level"] == "warning"
+    assert "Method `is_shipped`" in findings[0]["message"]
+    assert "`OrderStatus.SHIPPED`" in findings[0]["message"]
+
+
+def test_an_enum_field_compared_with_its_member_is_not_flagged():
+    example = load_example(
+        "concepts/protean-check/rules/enum-compared-with-raw-value/002/domain.py"
+    )
+
+    assert _findings(example, "ENUM_COMPARED_WITH_RAW_VALUE") == []
+
+
+def test_suppress_checks_silences_the_enum_comparison():
+    example = load_example(
+        "concepts/protean-check/rules/enum-compared-with-raw-value/003/domain.py"
+    )
+
+    assert _findings(example, "ENUM_COMPARED_WITH_RAW_VALUE") == []

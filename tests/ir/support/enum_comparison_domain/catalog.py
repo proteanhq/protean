@@ -1,0 +1,193 @@
+"""Method bodies for the ENUM_COMPARED_WITH_RAW_VALUE tests.
+
+Each method of ``Order`` holds one comparison, and a test finds the finding for
+a method by the method name in its message. The other elements hold the cases
+that give no finding.
+"""
+
+from enum import Enum, IntEnum, StrEnum
+
+from protean import (
+    Aggregate,
+    Command,
+    CommandHandler,
+    Entity,
+    Repository,
+    ValueObject,
+    handle,
+)
+from protean.fields import Identifier, Integer, Status, String
+from protean.utils.globals import current_domain
+from tests.ir.support.enum_comparison_domain import config
+
+
+class OrderStatus(Enum):
+    DRAFT = "draft"
+    PLACED = "placed"
+    SHIPPED = "shipped"
+
+
+class Priority(Enum):
+    LOW = 1
+    HIGH = 2
+
+
+class Channel(StrEnum):
+    WEB = "web"
+    STORE = "store"
+
+
+class Size(IntEnum):
+    SMALL = 1
+    LARGE = 2
+
+
+class Order(Aggregate):
+    order_id = Identifier(identifier=True)
+    status: OrderStatus
+    previous_status: OrderStatus | None = None
+    priority: Priority
+    channel: Channel
+    size: Size
+    note = String(max_length=50)
+    quantity = Integer()
+
+    @property
+    def label(self) -> str:
+        return "x"
+
+    def eq_text(self):
+        return self.status == "shipped"
+
+    def ne_member_value(self):
+        return self.status != OrderStatus.SHIPPED.value
+
+    def reversed_operands(self):
+        return "shipped" == self.status  # noqa: SIM300 - the case under test
+
+    def in_tuple(self):
+        return self.status in ("shipped", "placed")
+
+    def not_in_list(self):
+        return self.status not in ["draft"]
+
+    def in_set_mixed(self):
+        return self.status in {"shipped", "lost"}
+
+    def optional_field(self):
+        return self.previous_status == "shipped"
+
+    def unheld_text(self):
+        return self.status == "lost"
+
+    def eq_member_value(self):
+        return self.status == OrderStatus.SHIPPED.value
+
+    def str_enum(self):
+        return self.channel == "web"
+
+    def int_enum_in(self):
+        return self.size in (1, 2)
+
+    def int_held(self):
+        return self.priority == 2
+
+    def int_unheld(self):
+        return self.priority == 7
+
+    def int_reversed(self):
+        return 2 == self.priority  # noqa: SIM300 - the case under test
+
+    def text_on_int_enum(self):
+        return self.priority == "2"
+
+    def own_value(self):
+        return self.status.value == "shipped"
+
+    def str_field(self):
+        return self.note == "shipped"
+
+    def int_field(self):
+        return self.quantity == 2
+
+    def property_compared(self):
+        return self.label == "x"
+
+    def no_member_value(self):
+        return self.status == config.Defaults.DEFAULT.value
+
+    def local_construction(self):
+        order = Order(status=OrderStatus.DRAFT)
+        return order.status == "draft"
+
+    def member_compared(self):
+        return self.status == OrderStatus.SHIPPED
+
+    def nested_function(self):
+        def inner():
+            return self.status == "shipped"
+
+        return inner
+
+
+class SpecialOrder(Order):
+    def inherited_field(self):
+        return self.status == "shipped"
+
+
+class LineItem(Entity, part_of=Order):
+    status: OrderStatus
+
+    def entity_compared(self):
+        return self.status == "shipped"
+
+
+class Address(ValueObject):
+    kind: OrderStatus
+
+    def value_object_compared(self):
+        return self.kind == "shipped"
+
+
+class TextOrder(Aggregate):
+    status = Status(OrderStatus)
+    kind = String(choices=OrderStatus)
+
+    def status_field(self):
+        return self.status == "shipped"
+
+    def choices_field(self):
+        return self.kind == "shipped"
+
+
+class ShipOrder(Command, part_of=Order):
+    order_id = Identifier()
+
+
+class OrderCommandHandler(CommandHandler, part_of=Order):
+    mode = "bulk"
+
+    @handle(ShipOrder)
+    def ship(self, command):
+        order = current_domain.repository_for(Order).get(command.order_id)
+        if order.status == "shipped":
+            return None
+        return self.mode == "bulk"
+
+
+class OrderRepository(Repository, part_of=Order):
+    mode = "bulk"
+
+    def bulk(self):
+        return self.mode == "bulk"
+
+
+class SuppressedOrder(Aggregate, suppress_checks=["ENUM_COMPARED_WITH_RAW_VALUE"]):
+    status: OrderStatus
+
+    def eq_text(self):
+        return self.status == "shipped"
+
+
+class PlainOrder(Aggregate):
+    status: OrderStatus

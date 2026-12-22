@@ -593,6 +593,7 @@ nav:
       - concepts/protean-check/rules/unbounded-indexed-string.md
       - concepts/protean-check/rules/adapter-call-from-domain.md
       - concepts/protean-check/rules/unindexed-filter-path.md
+      - concepts/protean-check/rules/enum-compared-with-raw-value.md
 
   - Patterns & Recipes:
     - patterns/index.md

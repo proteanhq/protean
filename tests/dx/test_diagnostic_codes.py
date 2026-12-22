@@ -181,7 +181,11 @@ def test_every_skill_in_the_reverse_index_exists():
 # declared codes, or to an empty list. Each family keeps its own tables, so an
 # edit to one family's declarations touches only that family's tables.
 _FAMILY_CODE_TEACHING_SKILLS = {
-    "add-field": ["UNBOUNDED_INDEXED_STRING", "UNINDEXED_FILTER_PATH"],
+    "add-field": [
+        "UNBOUNDED_INDEXED_STRING",
+        "UNINDEXED_FILTER_PATH",
+        "ENUM_COMPARED_WITH_RAW_VALUE",
+    ],
     "add-validation": [
         "AGGREGATE_NO_INVARIANTS",
         "POST_INIT_NEVER_CALLED",

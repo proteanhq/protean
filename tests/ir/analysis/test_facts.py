@@ -1,15 +1,17 @@
 from pathlib import Path
-from textwrap import dedent
+from textwrap import dedent, indent
 
 import pytest
 
 from protean import Domain
 from protean.ir.analysis import (
+    ComparisonFact,
     ElementIndex,
     FactCatalog,
     ReceiverRole,
     SourceProvider,
     SymbolResolver,
+    ValueRef,
 )
 from protean.ir.builder import IRBuilder
 from tests.ir.support import behavioral_domain
@@ -571,6 +573,179 @@ class TestScope:
         facts = _method_facts(catalog, index, "pkg.mod", "Service", "run")
 
         assert "transform" in {c.method for c in facts.calls}
+
+
+def _comparisons(tmp_path, body):
+    """Return the comparison facts of ``Service.run`` whose body is ``body``.
+
+    The module defines ``OrderStatus`` so that a ``.value`` operand resolves.
+    """
+    source = (
+        "from enum import Enum\n\n\n"
+        "class OrderStatus(Enum):\n"
+        '    SHIPPED = "shipped"\n\n\n'
+        "class Service:\n"
+        "    def run(self, order, a):\n" + indent(dedent(body).strip(), " " * 8) + "\n"
+    )
+    catalog, index = _walked_catalog(_make_pkg(tmp_path, source))
+    return _method_facts(catalog, index, "pkg.mod", "Service", "run").comparisons
+
+
+def _only(comparisons) -> ComparisonFact:
+    assert len(comparisons) == 1, comparisons
+    return comparisons[0]
+
+
+class TestComparisonFacts:
+    def test_a_text_comparison_records_name_receiver_operator_operand_and_line(
+        self, tmp_path
+    ):
+        fact = _only(_comparisons(tmp_path, 'return self.status == "shipped"'))
+
+        assert fact.name == "status"
+        assert fact.receiver == "self"
+        assert fact.operator == "=="
+        assert fact.operands == ("shipped",)
+        # The body starts on line 10 of the generated module.
+        assert fact.location.line == 10
+
+    def test_an_int_literal_is_an_operand(self, tmp_path):
+        fact = _only(_comparisons(tmp_path, "return self.priority == 2"))
+
+        assert fact.name == "priority"
+        assert fact.receiver == "self"
+        assert fact.operator == "=="
+        assert fact.operands == (2,)
+        assert type(fact.operands[0]) is int
+        assert fact.location.line == 10
+
+    @pytest.mark.parametrize(
+        "body", ["return self.flag == True", "return self.ratio == 1.5"]
+    )
+    def test_a_bool_or_float_literal_is_no_operand(self, tmp_path, body):
+        assert _comparisons(tmp_path, body) == ()
+
+    def test_not_equal_is_recorded(self, tmp_path):
+        assert (
+            _only(_comparisons(tmp_path, 'return self.status != "x"')).operator == "!="
+        )
+
+    @pytest.mark.parametrize(
+        ("body", "operator"),
+        [
+            ('return self.status in ("a", "b")', "in"),
+            ('return self.status in ["a", "b"]', "in"),
+            ('return self.status not in {"a", "b"}', "not in"),
+        ],
+    )
+    def test_a_membership_test_records_each_container_item(
+        self, tmp_path, body, operator
+    ):
+        fact = _only(_comparisons(tmp_path, body))
+
+        assert fact.operator == operator
+        assert sorted(fact.operands) == ["a", "b"]
+
+    def test_a_mixed_container_keeps_text_int_and_value_items(self, tmp_path):
+        fact = _only(
+            _comparisons(
+                tmp_path,
+                'return self.status in ("a", 1, 1.5, None, a, OrderStatus.SHIPPED.value)',
+            )
+        )
+
+        assert fact.operands == ("a", 1, ValueRef("pkg.mod.OrderStatus.SHIPPED"))
+
+    def test_a_container_with_no_recognized_item_gives_no_fact(self, tmp_path):
+        assert _comparisons(tmp_path, "return self.status in (a, 1.5)") == ()
+
+    def test_a_container_compared_by_equality_gives_no_fact(self, tmp_path):
+        assert _comparisons(tmp_path, 'return self.status == ("a",)') == ()
+
+    def test_a_value_operand_records_the_resolved_fqn(self, tmp_path):
+        fact = _only(
+            _comparisons(tmp_path, "return self.status == OrderStatus.SHIPPED.value")
+        )
+
+        assert fact.name == "status"
+        assert fact.operands == (ValueRef("pkg.mod.OrderStatus.SHIPPED"),)
+
+    def test_an_unresolved_value_root_records_none(self, tmp_path):
+        fact = _only(
+            _comparisons(tmp_path, "return self.status == Unknown.MEMBER.value")
+        )
+
+        assert fact.operands == (ValueRef(None),)
+
+    def test_the_attribute_may_sit_on_the_right(self, tmp_path):
+        fact = _only(_comparisons(tmp_path, 'return "shipped" == self.status'))
+
+        assert fact.name == "status"
+        assert fact.receiver == "self"
+        assert fact.operands == ("shipped",)
+
+    def test_a_chain_records_only_the_recognized_pair(self, tmp_path):
+        fact = _only(_comparisons(tmp_path, 'return a == self.status == "x"'))
+
+        assert fact.name == "status"
+        assert fact.operands == ("x",)
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "return self.status == self.kind",
+            "return a == self.status",
+            'return self.status < "x"',
+            'return self.status is "x"',
+            'return a == "x"',
+        ],
+    )
+    def test_a_pair_with_no_attribute_and_operand_gives_no_fact(self, tmp_path, body):
+        assert _comparisons(tmp_path, body) == ()
+
+    def test_a_non_self_receiver_is_recorded_by_name(self, tmp_path):
+        fact = _only(_comparisons(tmp_path, 'return order.status == "x"'))
+
+        assert fact.receiver == "order"
+
+    def test_the_own_value_of_a_field_has_no_plain_receiver(self, tmp_path):
+        fact = _only(_comparisons(tmp_path, 'return self.status.value == "x"'))
+
+        assert fact.name == "value"
+        assert fact.receiver is None
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            """
+            def inner():
+                return self.status == "x"
+            return inner
+            """,
+            'return lambda: self.status == "x"',
+        ],
+    )
+    def test_a_comparison_in_a_nested_scope_is_not_this_methods_fact(
+        self, tmp_path, body
+    ):
+        assert _comparisons(tmp_path, body) == ()
+
+    def test_a_comparison_leaves_attribute_and_call_facts_unchanged(self, tmp_path):
+        catalog, index = _walked_catalog(
+            _make_pkg(
+                tmp_path,
+                """
+                class Service:
+                    def run(self):
+                        return self.status == self.compute("x")
+                """,
+            )
+        )
+        facts = _method_facts(catalog, index, "pkg.mod", "Service", "run")
+
+        assert [(a.name, a.is_write) for a in facts.attributes] == [("status", False)]
+        assert [c.method for c in facts.calls] == ["compute"]
+        assert facts.comparisons == ()
 
 
 def _callee_fqns(tmp_path, source, method="run"):
