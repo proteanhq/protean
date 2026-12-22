@@ -5015,8 +5015,8 @@ baseline against the current schema to clear it.</p>
 <tr>
 <td><code>generated_at</code></td>
 <td>string</td>
-<td>yes</td>
-<td>ISO 8601 UTC timestamp</td>
+<td>no</td>
+<td>ISO 8601 UTC timestamp. <code>protean ir show --canonical</code> omits it</td>
 </tr>
 <tr>
 <td><code>checksum</code></td>
@@ -5059,7 +5059,9 @@ baseline against the current schema to clear it.</p>
 <h3 id="checksum-algorithm">Checksum Algorithm</h3>
 <ol>
 <li>Build the complete IR dict</li>
-<li>Remove the <code>generated_at</code> and <code>checksum</code> keys</li>
+<li>Remove the <code>$schema</code>, <code>ir_version</code>, <code>generated_at</code>, <code>checksum</code> and
+   <code>elements</code> keys</li>
+<li>Remove the <code>teaching_skills</code> key from each entry in <code>diagnostics</code></li>
 <li>Serialize to <strong>canonical JSON</strong>: sorted keys, no indent, separators
    <code>(',', ':')</code> (compact, no whitespace)</li>
 <li>Encode to UTF-8 bytes</li>
@@ -6043,7 +6045,10 @@ that an earlier step places keeps that cluster:</p>
 the four steps places the VO, it appears only in the elements index.</p>
 <h3 id="diagnostics-in-checksum">Diagnostics in Checksum</h3>
 <p>Diagnostics are deterministic (same domain = same diagnostics) and included in
-the checksum. Upgrading Protean may introduce new diagnostic rules, changing the
+the checksum, except for each diagnostic's <code>teaching_skills</code> key. Protean adds
+that key only when the optional developer-experience skill pack is installed.
+Leaving it out keeps the checksum the same with and without the pack.
+Upgrading Protean may introduce new diagnostic rules, changing the
 checksum. The expected workflow: upgrade → regenerate IR → review diff → commit.</p>
 <hr />
 <h2 id="json-schema">JSON Schema</h2>

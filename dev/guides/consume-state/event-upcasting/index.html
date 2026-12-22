@@ -2796,10 +2796,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#scenario-2-renaming-a-field" class="md-nav__link">
+  <a href="#scenario-2-splitting-a-field" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Scenario 2: Renaming a Field
+        Scenario 2: Splitting a Field
       
     </span>
   </a>
@@ -5014,10 +5014,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#scenario-2-renaming-a-field" class="md-nav__link">
+  <a href="#scenario-2-splitting-a-field" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Scenario 2: Renaming a Field
+        Scenario 2: Splitting a Field
       
     </span>
   </a>
@@ -5431,8 +5431,10 @@ track currency, and it's required for correct calculations.</p>
         <span class="n">data</span><span class="p">[</span><span class="s2">"currency"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"USD"</span>
         <span class="k">return</span> <span class="n">data</span>
 </code></pre></div></p>
-<h3 id="scenario-2-renaming-a-field">Scenario 2: Renaming a Field</h3>
-<p>The field <code>customer_name</code> was split into <code>first_name</code> and <code>last_name</code>.</p>
+<h3 id="scenario-2-splitting-a-field">Scenario 2: Splitting a Field</h3>
+<p>The field <code>customer_name</code> was split into <code>first_name</code> and <code>last_name</code>. A plain
+rename needs no upcaster: declare the new field with
+<a href="../../../reference/fields/arguments/#renamed_from"><code>renamed_from</code></a>.</p>
 <p><strong>Current event and upcaster:</strong>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">Upcaster</span><span class="p">,</span> <span class="n">ValueObject</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">String</span>

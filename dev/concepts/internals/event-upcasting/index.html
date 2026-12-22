@@ -4173,16 +4173,21 @@ internal structures:</p>
     <span class="c1"># {"Domain.Event.v1": CurrentEventClass, ...}</span>
 </code></pre></div>
 <h3 id="the-_build_upcaster_chains-method">The <code>_build_upcaster_chains()</code> Method</h3>
-<p>Called during <code>domain.init()</code>, immediately after
-<code>_set_and_record_event_and_command_type()</code> populates <code>_events_and_commands</code>.
-This ordering is critical because chain validation needs the type string
+<p>Called during <code>domain.init()</code>, after <code>_prepare_elements()</code> has loaded the
+elements and, as its last step, <code>_set_and_record_event_and_command_type()</code> has
+populated <code>_events_and_commands</code>. Chain validation needs this type string
 registry to verify that terminal versions match registered event classes.</p>
+<p>With validation on, <code>validate_unique_type_names()</code> runs first. Two events with
+the same name pool their upcasters into one chain, and the chain build would
+then report a misleading duplicate. Handlers are wired after the chains are
+built.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># In Domain._prepare(), which Domain.init() calls:</span>
-<span class="bp">self</span><span class="o">.</span><span class="n">_set_and_record_event_and_command_type</span><span class="p">()</span>  <span class="c1"># populates _events_and_commands</span>
+<span class="bp">self</span><span class="o">.</span><span class="n">_prepare_elements</span><span class="p">(</span><span class="n">traverse</span><span class="p">)</span>  <span class="c1"># ends with _set_and_record_event_and_command_type()</span>
 <span class="k">if</span> <span class="n">validate</span><span class="p">:</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">_type_manager</span><span class="o">.</span><span class="n">validate_unique_type_names</span><span class="p">()</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_build_upcaster_chains</span><span class="p">()</span>  <span class="c1"># uses _events_and_commands</span>
-<span class="bp">self</span><span class="o">.</span><span class="n">_setup_command_handlers</span><span class="p">()</span>
+<span class="bp">self</span><span class="o">.</span><span class="n">_prepare_handlers</span><span class="p">()</span>  <span class="c1"># wires the handlers</span>
 </code></pre></div>
 <p>The method:</p>
 <ol>

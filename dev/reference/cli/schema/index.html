@@ -5980,9 +5980,10 @@
 
 
 <h1 id="protean-schema"><code>protean schema</code></h1>
-<p>The <code>protean schema</code> command group generates and inspects JSON Schema
-(Draft 2020-12) documents for data-carrying domain elements: aggregates,
-entities, value objects, commands, events, and projections.</p>
+<p>The <code>protean schema</code> command group generates and inspects schemas for
+data-carrying domain elements: aggregates, entities, value objects, commands,
+events, and projections. <code>protean schema generate</code> writes JSON Schema (Draft
+2020-12) by default, and Avro or Protobuf with <code>--format</code>.</p>
 <p>All commands accept either <code>--domain</code> (live domain module) or <code>--ir</code>
 (serialized IR file) as input.</p>
 <h2 id="commands">Commands</h2>
@@ -5996,7 +5997,7 @@ entities, value objects, commands, events, and projections.</p>
 <tbody>
 <tr>
 <td><code>protean schema generate</code></td>
-<td>Generate JSON Schema files for all data-carrying elements</td>
+<td>Generate JSON Schema, Avro or Protobuf files for all data-carrying elements</td>
 </tr>
 <tr>
 <td><code>protean schema show</code></td>

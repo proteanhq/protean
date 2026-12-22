@@ -106,7 +106,7 @@ ______________________________________________________________________
 | --------------- | ------ | -------- | ----------------------------------------------------------------------------------- |
 | `$schema`       | string | yes      | URI to the IR JSON Schema                                                           |
 | `ir_version`    | string | yes      | Semantic version of the IR format                                                   |
-| `generated_at`  | string | yes      | ISO 8601 UTC timestamp                                                              |
+| `generated_at`  | string | no       | ISO 8601 UTC timestamp. `protean ir show --canonical` omits it                      |
 | `checksum`      | string | yes      | `sha256:` prefixed hex digest                                                       |
 | `contracts`     | object | no       | Omitted when no published events                                                    |
 | `enrichers`     | object | no       | Omitted when the domain registers no enrichers                                      |
@@ -117,7 +117,8 @@ ______________________________________________________________________
 ### Checksum Algorithm
 
 1. Build the complete IR dict
-1. Remove the `generated_at` and `checksum` keys
+1. Remove the `$schema`, `ir_version`, `generated_at`, `checksum` and `elements` keys
+1. Remove the `teaching_skills` key from each entry in `diagnostics`
 1. Serialize to **canonical JSON**: sorted keys, no indent, separators `(',', ':')` (compact, no whitespace)
 1. Encode to UTF-8 bytes
 1. Compute SHA-256
@@ -742,7 +743,7 @@ A `List` field on a command, an event or a VO does not place a VO. If none of th
 
 ### Diagnostics in Checksum
 
-Diagnostics are deterministic (same domain = same diagnostics) and included in the checksum. Upgrading Protean may introduce new diagnostic rules, changing the checksum. The expected workflow: upgrade → regenerate IR → review diff → commit.
+Diagnostics are deterministic (same domain = same diagnostics) and included in the checksum, except for each diagnostic's `teaching_skills` key. Protean adds that key only when the optional developer-experience skill pack is installed. Leaving it out keeps the checksum the same with and without the pack. Upgrading Protean may introduce new diagnostic rules, changing the checksum. The expected workflow: upgrade → regenerate IR → review diff → commit.
 
 ______________________________________________________________________
 

@@ -5282,15 +5282,8 @@ its check.</p>
 It exits 3 when it finds only non-breaking changes, which also fails the step.
 If safe changes should pass, allow exit code 3.</p>
 <h3 id="pytest-warning-filters">pytest warning filters</h3>
-<p>Turn Protean deprecation warnings into test failures:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># pyproject.toml</span>
-<span class="k">[tool.pytest.ini_options]</span>
-<span class="n">filterwarnings</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span>
-<span class="w">    </span><span class="s2">"error::DeprecationWarning:protean.*"</span><span class="p">,</span>
-<span class="p">]</span>
-</code></pre></div>
-<p>This catches deprecated API usage during development rather than after a
-breaking release.</p>
+<p>To turn Protean deprecation warnings into test failures, add the filter in
+<a href="../../reference/versioning-policy/#enforce-it-in-ci">Enforce it in CI</a>.</p>
 <hr />
 <h2 id="landing-a-deliberate-breaking-change">Landing a deliberate breaking change</h2>
 <p>You may decide to ship a change that the check reports as breaking. One
@@ -5325,7 +5318,7 @@ on the numbers. To land it:</p>
 <p>Compare the live domain against the materialized IR:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>ir<span class="w"> </span>check<span class="w"> </span>--domain<span class="w"> </span>myapp.domain
 </code></pre></div>
-<p>Exit codes: 0 (fresh), 1 (stale), 2 (no IR found).</p>
+<p>The CLI reference lists the <a href="../../reference/cli/ir/#protean-ir-check">exit codes</a>.</p>
 <h3 id="protean-ir-diff"><code>protean ir diff</code></h3>
 <p>Compare two IR snapshots with full breaking-change classification:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Auto-baseline: compare live domain against .protean/ir.json</span>

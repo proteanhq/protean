@@ -5087,10 +5087,11 @@ and schema changes</a>.</p>
 <span class="p">):</span>
     <span class="n">order_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
-<p>When code raises a deprecated event, Protean emits a <code>DeprecationWarning</code> at
-runtime that names the replacement, so callers still producing the old event
-find out. The IR and the event catalog also carry the deprecation metadata, and
-the compatibility checker's deprecation-aware removal rules read it.</p>
+<p>When code raises a deprecated event, Protean emits a
+<code>ProteanDeprecationWarning</code> at runtime that names the replacement, so callers
+still producing the old event find out. The warning fires once per event type.
+The IR and the event catalog also carry the deprecation metadata, and the
+compatibility checker's deprecation-aware removal rules read it.</p>
 <h2 id="read-legacy-payloads-leniently">Read legacy payloads leniently</h2>
 <p>By default Protean is <strong>strict</strong>: it raises a <code>DeserializationError</code> on a
 stored payload that carries a field the current event class no longer has. That

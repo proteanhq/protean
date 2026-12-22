@@ -5090,7 +5090,8 @@
 <h1 id="schema-generation">Schema Generation</h1>
 <p>Protean can generate standard <a href="https://json-schema.org/draft/2020-12">JSON Schema (Draft 2020-12)</a>
 documents for all data-carrying domain elements: aggregates, entities, value
-objects, commands, events, and projections.</p>
+objects, commands, events, and projections. <code>protean schema generate</code> writes
+JSON Schema by default, and Avro or Protobuf schemas with <code>--format</code>.</p>
 <p>Generated schemas are useful for:</p>
 <ul>
 <li><strong>Contract testing</strong>: Validate that payloads conform to expected shapes</li>
@@ -5238,6 +5239,10 @@ metadata in <code>x-protean-*</code> extension fields:</p>
 <tr>
 <td><code>x-protean-is-event-sourced</code></td>
 <td><code>true</code> if the aggregate uses event sourcing</td>
+</tr>
+<tr>
+<td><code>x-protean-indexes</code></td>
+<td>The element's portable index declarations, present only when it declares indexes</td>
 </tr>
 </tbody>
 </table>

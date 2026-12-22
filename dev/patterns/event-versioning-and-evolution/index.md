@@ -575,7 +575,7 @@ class OrderPlaced(Event):
     pass  # customer_name removed
 ```
 
-Consumers that expect `customer_name` will crash. Even if no current consumer needs it, historical events in the store still carry the field. Keep the field and deprecate it in documentation.
+Consumers that expect `customer_name` will crash. Even if no current consumer needs it, historical events in the store still carry the field. Keep the field and mark it with `deprecated=`. To remove it under lenient mode, see rule 2 in [The Pattern](#the-pattern).
 
 ### Required Fields on Existing Events
 

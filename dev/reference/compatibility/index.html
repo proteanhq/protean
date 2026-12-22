@@ -6370,10 +6370,9 @@ structural changes.</p>
 <h2 id="deprecation-lifecycle">Deprecation lifecycle</h2>
 <p>When deprecating a domain element or field:</p>
 <ol>
-<li><strong>Mark as deprecated</strong> with a <code>DeprecationWarning</code> that includes the
-   removal version (see
-   <a href="../../adr/0004-release-workflow-and-breaking-change-policy/">ADR-0004</a>
-   for the deprecation pattern).</li>
+<li><strong>Mark as deprecated</strong>: declare
+   <code>deprecated={"since": ..., "removal": ...}</code> on the element or field.
+   <code>removal</code> is optional.</li>
 <li><strong>Keep the deprecated API</strong> for at least <code>min_versions_before_removal</code>
    minor versions (default: 3, configurable in <code>.protean/config.toml</code>).</li>
 <li><strong>Add to <code>exclude</code></strong> in <code>.protean/config.toml</code> if the element should

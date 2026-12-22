@@ -181,17 +181,7 @@ The command exits with code 1 on breaking changes, which fails the CI step. It e
 
 ### pytest warning filters
 
-Turn Protean deprecation warnings into test failures:
-
-```
-# pyproject.toml
-[tool.pytest.ini_options]
-filterwarnings = [
-    "error::DeprecationWarning:protean.*",
-]
-```
-
-This catches deprecated API usage during development rather than after a breaking release.
+To turn Protean deprecation warnings into test failures, add the filter in [Enforce it in CI](https://docs.proteanhq.com/dev/reference/versioning-policy/#enforce-it-in-ci).
 
 ______________________________________________________________________
 
@@ -227,7 +217,7 @@ Compare the live domain against the materialized IR:
 protean ir check --domain myapp.domain
 ```
 
-Exit codes: 0 (fresh), 1 (stale), 2 (no IR found).
+The CLI reference lists the [exit codes](https://docs.proteanhq.com/dev/reference/cli/ir/#protean-ir-check).
 
 ### `protean ir diff`
 

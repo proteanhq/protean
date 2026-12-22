@@ -4390,7 +4390,8 @@ instead: <code>subtotal</code> for the tax-exclusive amount.</p>
 </code></pre></div>
 <p>Consumers that expect <code>customer_name</code> will crash. Even if no current consumer
 needs it, historical events in the store still carry the field. Keep the field
-and deprecate it in documentation.</p>
+and mark it with <code>deprecated=</code>. To remove it under lenient mode, see rule 2 in
+<a href="#the-pattern">The Pattern</a>.</p>
 <h3 id="required-fields-on-existing-events">Required Fields on Existing Events</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># NEVER add a required field to an existing event</span>

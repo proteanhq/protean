@@ -139,15 +139,18 @@ class UpcasterChain:
 
 ### The `_build_upcaster_chains()` Method
 
-Called during `domain.init()`, immediately after `_set_and_record_event_and_command_type()` populates `_events_and_commands`. This ordering is critical because chain validation needs the type string registry to verify that terminal versions match registered event classes.
+Called during `domain.init()`, after `_prepare_elements()` has loaded the elements and, as its last step, `_set_and_record_event_and_command_type()` has populated `_events_and_commands`. Chain validation needs this type string registry to verify that terminal versions match registered event classes.
+
+With validation on, `validate_unique_type_names()` runs first. Two events with the same name pool their upcasters into one chain, and the chain build would then report a misleading duplicate. Handlers are wired after the chains are built.
 
 ```
 # fragment
 # In Domain._prepare(), which Domain.init() calls:
-self._set_and_record_event_and_command_type()  # populates _events_and_commands
+self._prepare_elements(traverse)  # ends with _set_and_record_event_and_command_type()
 if validate:
+    self._type_manager.validate_unique_type_names()
     self._build_upcaster_chains()  # uses _events_and_commands
-self._setup_command_handlers()
+self._prepare_handlers()  # wires the handlers
 ```
 
 The method:
