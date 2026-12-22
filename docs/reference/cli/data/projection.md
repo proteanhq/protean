@@ -23,7 +23,9 @@ All commands accept a `--domain` option to specify the domain module path
 
     Stop the Protean server before rebuilding projections. Concurrent event
     processing during a rebuild can cause data inconsistencies because the
-    rebuild truncates projection data before replaying events.
+    rebuild truncates projection data before replaying events. To rebuild
+    without downtime, follow
+    [Blue-green deployment for zero-downtime rebuilds](../../../patterns/projection-rebuilds-as-deployment.md#blue-green-deployment-for-zero-downtime-rebuilds).
 
 ## Commands
 
@@ -86,10 +88,17 @@ Rebuilt projection 'Balances': 40 events processed through 1 projector(s) across
 Rebuilt 2 projection(s), 60 total events processed.
 ```
 
-The rebuild marks an event as "skipped" when it cannot resolve the event to a
-domain object. Such an event is typically of a deprecated type that was removed
-from the codebase without an upcaster chain. Skipped events are logged as
-warnings but do not cause the rebuild to fail.
+The rebuild marks an event as "skipped" in two cases:
+
+- **Unresolvable event**: The rebuild cannot resolve the event to a domain
+  object. Such an event is typically of a deprecated type that was removed
+  from the codebase without an upcaster chain. The rebuild logs it as a
+  warning.
+- **Handler exception**: The projector's handler raises while processing the
+  event. The rebuild logs the exception at ERROR level with its traceback.
+
+A skipped event does not cause the rebuild to fail. A skipped handler failure
+leaves the projection incomplete, without the changes from that event.
 
 ## Error handling
 
@@ -100,6 +109,7 @@ warnings but do not cause the rebuild to fail.
 | No projectors for projection | Aborts with error message |
 | No projections in domain | Prints "No projections found in domain." |
 | Unresolvable event type | Logs warning, skips event, continues |
+| Projector handler raises | Logs error with traceback, skips event, continues |
 
 ## `protean projection status`
 

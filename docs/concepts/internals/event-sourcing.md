@@ -207,16 +207,16 @@ Checks are re-enabled when `from_events()` completes.
 ## Association Handling for ES Aggregates
 
 Event-sourced aggregates don't have traditional database tables for child
-entities. When a `HasMany` field's cache misses during a `__get__` call
-on an ES aggregate, the framework returns an empty list instead of
-attempting a database query:
+entities. When an association field's cache misses during a `__get__` call
+on an ES aggregate, the framework skips the database query. An empty
+`HasMany` reads as an empty list, and an empty `HasOne` reads as `None`:
 
 ```python
 # fragment
 # In Association.__get__:
 root = getattr(instance, "_root", None) or instance
 if getattr(getattr(root, "meta_", None), "is_event_sourced", False):
-    reference_obj = []
+    reference_obj = [] if isinstance(self, HasMany) else None
     self.set_cached_value(instance, reference_obj)
 ```
 
@@ -238,7 +238,7 @@ architecture, chain building algorithm, and integration details.
 ### Automatic Snapshots
 
 During `load_aggregate()`, Protean checks whether the number of events since
-the last snapshot (or total events if no snapshot exists) exceeds the
+the last snapshot (or total events if no snapshot exists) reaches the
 `snapshot_threshold` configuration (default: 10). If so, a new snapshot is
 written to the snapshot stream (`{category}:snapshot-{identifier}`).
 

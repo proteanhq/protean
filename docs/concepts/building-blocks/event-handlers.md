@@ -1,35 +1,40 @@
 # Event Handlers
 
 Event handlers react to [domain events](./events.md) with work that runs
-*after* a state change. That work includes orchestrating side effects, syncing
-state across [aggregates](./aggregates.md), sending notifications, and
-triggering downstream processes.
+*after* a state change. That work includes orchestrating side effects,
+issuing commands to other [aggregates](./aggregates.md), sending
+notifications, and triggering downstream processes.
 
 Event handlers follow a fire-and-forget pattern. They consume events
-asynchronously, they do not return values, and the code that raised the
-original event has no knowledge of which handlers will respond. This
-decoupling is what makes event-driven architectures flexible and evolvable.
+asynchronously by default, they do not return values, and the code that
+raised the original event has no knowledge of which handlers will respond.
 
 ## Facts
 
-### Event handlers are always associated with an aggregate. { data-toc-label="Linked to Aggregate" }
+### Event handlers declare an aggregate or a stream category. { data-toc-label="Aggregate or Stream" }
 
-Every event handler declares the aggregate it belongs to. Protean uses this
-aggregate to pick the stream of events the handler subscribes to by default.
-The handler is also part of that aggregate's boundary.
+An event handler declares `part_of` or `stream_category`, or registration
+fails. `part_of` names the aggregate the handler belongs to, and that
+aggregate's stream category becomes the handler's default stream category.
+The handler is then part of that aggregate's boundary. `stream_category` sets
+the category directly, and `$all` subscribes the handler to every stream.
 
-### Event handlers process events asynchronously. { data-toc-label="Asynchronous" }
+### Event handlers process events asynchronously by default. { data-toc-label="Asynchronous" }
 
-Event handlers are designed for asynchronous processing. The aggregate that
-raised the event does not wait for the handler to finish. It commits its own
-transaction and moves on. The handler picks up the event later, typically
-through the server engine's subscription mechanism.
+With the default `event_processing = "async"`, the aggregate that raised the
+event does not wait for the handler to finish. It commits its own transaction
+and moves on. The server engine delivers the event to the handler later,
+through a subscription.
+
+With `event_processing = "sync"`, the Unit of Work runs the handlers in the
+same process right after it commits. See
+[`event_processing`](../../reference/configuration/index.md#event_processing).
 
 ### Event handlers do not return values. { data-toc-label="No Return Values" }
 
-Because handlers run asynchronously and an event can have multiple handlers,
-there is no caller waiting for a result. Handlers perform their work and
-either succeed silently or raise errors for the infrastructure to manage.
+An event can have several handlers, and in the default async mode no caller
+waits for them. Handlers perform their work and either succeed silently or
+raise errors for the infrastructure to manage.
 
 ### Each handler method processes one event type. { data-toc-label="Single Event Type" }
 
@@ -37,12 +42,16 @@ A handler class can contain multiple methods, but each method is bound to
 exactly one event type through a decorator. This keeps each piece of reaction
 logic focused and independently testable.
 
-### Event handlers can listen across aggregate boundaries. { data-toc-label="Cross-Aggregate" }
+### Event handlers change other aggregates through commands. { data-toc-label="Cross-Aggregate" }
 
-While an event handler is associated with one aggregate, it can subscribe to
-events from *other* aggregates by specifying a source stream or stream
-category. This is the primary mechanism for eventual consistency. One aggregate
-reacts to changes in another without direct coupling.
+Protean expects an event handler to react to the events of its own
+aggregate. When another aggregate must change, the handler issues a command, and that aggregate's
+command handler does the write. A handler that reacts to another aggregate
+cluster's event couples the two aggregates, and `protean check` reports it
+as `EVENT_HANDLER_FOREIGN_EVENT`, a warning. The
+[Stream category](../../guides/consume-state/event-handlers.md#stream-category)
+section of the guide shows the setup. For a flow of several steps across
+aggregates, use a [process manager](./process-managers.md).
 
 ### Event handlers run within a Unit of Work. { data-toc-label="Transactions" }
 
@@ -53,15 +62,15 @@ is rolled back.
 
 ### Event handlers enable eventual consistency. { data-toc-label="Eventual Consistency" }
 
-When a business process spans multiple aggregates, event handlers are the
-mechanism that propagates changes from one aggregate to another. Instead of
-a single transaction that locks multiple aggregates, each aggregate commits
-independently and event handlers bridge the gap asynchronously.
+When a business process spans multiple aggregates, each aggregate commits in
+its own transaction. An event handler reacts to one aggregate's event and
+issues a command, and the next aggregate changes in a later transaction. No
+single transaction locks several aggregates.
 
 ### Event handlers coordinate side effects. { data-toc-label="Side Effects" }
 
-Beyond cross-aggregate state synchronization, event handlers run the work that
-follows a domain event. That work includes sending emails, updating caches,
+Event handlers also run the work that follows a domain event outside the
+domain model. That work includes sending emails, updating caches,
 calling external APIs, writing audit logs, and publishing messages to
 downstream systems.
 
@@ -76,7 +85,7 @@ Handlers](../../patterns/calling-external-systems-from-handlers.md).
 
 | Aspect | Event Handler | Projector | Subscriber | Query Handler |
 |--------|--------------|-----------|------------|---------------|
-| **Purpose** | Side effects, cross-aggregate sync | Maintain read models | Anti-corruption layer for external messages | Structured read access |
+| **Purpose** | Side effects, commands to other aggregates | Maintain read models | Anti-corruption layer for external messages | Structured read access |
 | **Consumes** | Domain events | Domain events | Raw `dict` payloads | Queries (synchronous) |
 | **Source** | Internal event store | Internal event store | External message broker | `domain.dispatch()` |
 | **Association** | `part_of` (aggregate) | `projector_for` (projection) | `stream` (broker stream) | `part_of` (projection) |
@@ -101,8 +110,8 @@ retried, or routed to a dead-letter mechanism so operators can investigate.
 
 A single handler method should concern itself with one aggregate's state. If
 you find a handler method loading and modifying two different aggregates,
-split the work into separate handlers or let the second aggregate react to
-its own event.
+issue a command to the second aggregate and let its command handler do the
+write.
 
 ---
 
