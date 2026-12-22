@@ -32,8 +32,9 @@ Key metrics:
 - **Lag**: Messages in the stream that the handler's consumer group has not
   read yet. High lag means the handler is falling behind. For the
   `OutboxProcessor` row, Lag counts outbox rows not yet published.
-- **Lag (s)**: Seconds since the last position the subscription processed,
-  where the subscription records one.
+- **Lag (s)**: Filled for event-store subscriptions only: `0` when caught
+  up, otherwise the seconds since the last position the subscription
+  processed. Stream subscriptions show `-`.
 - **Pending**: Messages delivered to a consumer and not yet acknowledged.
   A message stays pending while its handler runs, and also when a consumer
   stops before it acknowledges.

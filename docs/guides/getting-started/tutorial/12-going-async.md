@@ -98,8 +98,9 @@ Key settings:
   all, `retry_delay_seconds` apart, before it gives up on the message.
 - **`enable_dlq = true`**: Failed messages go to a dead-letter queue
   instead of being lost.
-- **`[test]`**: Protean's pytest plugin sets `PROTEAN_ENV=test`, so the
-  domain applies this section when the tests run. The tests then process
+- **`[test]`**: Protean's pytest plugin sets `PROTEAN_ENV=test` unless the
+  variable is already set, so the domain applies this section when the tests
+  run. The tests then process
   everything synchronously with in-memory adapters and need no running
   services.
 
@@ -182,9 +183,8 @@ handlers and the projector later.
 
 ## Queuing a Command
 
-`domain.process()` can also store a command and return without running the
-handler. `asynchronous=True` does this for one call, and
-`command_processing = "async"` does it for every call:
+With `command_processing = "async"`, `domain.process()` stores the command and
+returns without running the handler:
 
 ```python
 # fragment
