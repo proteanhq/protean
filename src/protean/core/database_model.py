@@ -660,8 +660,9 @@ def register_stored_names(model_cls: type[BaseDatabaseModel]) -> None:
 
     A rename string leaves the class, so it never masks a stored value. A
     class that already holds its renames keeps them. When the adapter of
-    ``database_type`` fails to load, the class keeps its declarations and
-    nothing is checked. ``meta_.part_of`` must already be a class.
+    ``database_type`` fails to load, the class keeps its declarations, and
+    only the check for an inherited rename string runs. ``meta_.part_of``
+    must already be a class.
 
     Raises:
         IncorrectUsageError: The model renames an attribute and leaves
