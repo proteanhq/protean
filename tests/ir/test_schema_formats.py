@@ -681,7 +681,7 @@ _HEADER_LINE_RE = re.compile(
 _MESSAGE_OPEN_RE = re.compile(r"^(?P<indent>(?:  )*)message (?P<name>\w+) \{$")
 _FIELD_RE = re.compile(
     r"^(?P<indent>(?:  )+)(?:optional |repeated )?"
-    r"(?P<type>map<string, string>|[.\w]+) \w+ = \d+;$"
+    r"(?P<type>map<string, [.\w]+>|[.\w]+) \w+ = \d+;$"
 )
 
 
@@ -799,8 +799,9 @@ def _assert_type_resolves(
     own: set[str],
     visible: set[str],
 ) -> None:
-    """Check that a field type is a scalar or a message the file can see."""
-    if proto_type in _PROTO_SCALARS or proto_type == "map<string, string>":
+    """Check that a field or map value type is a scalar or a visible message."""
+    proto_type = proto_type.removeprefix("map<string, ").removesuffix(">")
+    if proto_type in _PROTO_SCALARS:
         return
     if proto_type == ".google.protobuf.Timestamp":
         assert _TIMESTAMP_IMPORT in parsed["imports"]
@@ -1237,13 +1238,17 @@ class TestProtobufSchemaTree:
             "element_type": "AGGREGATE",
             "name": "Calendar",
             "fqn": "integrations.google.cal.Calendar",
-            "fields": {"synced_at": _f("DateTime")},
+            "fields": {
+                "synced_at": _f("DateTime"),
+                "visits": _f("Dict", content_type="DateTime"),
+            },
         }
         ir = {"clusters": {agg["fqn"]: {"aggregate": agg}}, "projections": {}}
         write_schemas(ir, tmp_path, fmt="protobuf")
         _assert_valid_proto_tree(tmp_path / "schemas")
         text = (tmp_path / "schemas/Calendar/aggregates/Calendar.v1.proto").read_text()
         assert "  optional .google.protobuf.Timestamp synced_at = 1;" in text
+        assert "  map<string, .google.protobuf.Timestamp> visits = 2;" in text
 
     def test_file_with_several_imports_lists_them_sorted(self, tmp_path):
         address = {

@@ -1,6 +1,11 @@
+import datetime
+import decimal
+import enum
 import io
 import json
 import re
+import uuid
+from typing import Any
 
 import fastavro
 import jsonschema
@@ -77,6 +82,23 @@ class Score(Aggregate):
     counts: dict[str, int] = field(default_factory=dict)
 
 
+class Level(enum.Enum):
+    LOW = 1
+    HIGH = 2
+
+
+class Gauge(Aggregate):
+    gauge_id = Identifier(identifier=True)
+    blobs: dict[str, bytes] = field(default_factory=dict)
+    costs: dict[str, decimal.Decimal] = field(default_factory=dict)
+    flags: dict[str, bool] = field(default_factory=dict)
+    levels: dict[str, Level] = field(default_factory=dict)
+    notes: dict[str, Any] = field(default_factory=dict)
+    ratios: dict[str, float] = field(default_factory=dict)
+    seen: dict[str, datetime.datetime] = field(default_factory=dict)
+    tokens: dict[str, uuid.UUID] = field(default_factory=dict)
+
+
 class LedgerEntry(ValueObject):
     note = String(max_length=50, required=True)
 
@@ -100,6 +122,7 @@ def flat(test_domain):
     test_domain.register(Directory)
     test_domain.register(Courier)
     test_domain.register(Score)
+    test_domain.register(Gauge)
     test_domain.register(LedgerEntry)
     test_domain.register(Account)
     test_domain.init(traverse=False)
@@ -325,17 +348,78 @@ class TestProtobuf:
         assert text.count("message Address {") == 1
 
     @pytest.mark.parametrize(
-        ("aggregate", "name"),
-        [(Contact, "tags"), (Score, "counts")],
+        ("aggregate", "name", "value_type"),
+        [(Contact, "tags", "string"), (Score, "counts", "int64")],
         ids=["untyped-dict", "dict-of-a-non-value-object"],
     )
-    def test_dict_without_a_value_object_stays_a_string_map(
-        self, flat, aggregate, name
+    def test_dict_without_a_value_object_maps_its_content_type(
+        self, flat, aggregate, name, value_type
     ):
         _, index = flat
         with pytest.warns(RemovedInProtean021Warning):
             text = generate_proto_schema(_element(index, aggregate), all_elements=index)
-        assert re.search(rf"^  map<string, string> {name} = \d+;$", text, re.MULTILINE)
+        assert re.search(
+            rf"^  map<string, {value_type}> {name} = \d+;$", text, re.MULTILINE
+        )
+
+    def test_written_dict_of_scalars_is_a_map_of_the_value_type(self, flat, tmp_path):
+        ir, _ = flat
+        write_schemas(ir, tmp_path, fmt="protobuf")
+        [path] = tmp_path.rglob("Gauge*.proto")
+        text = path.read_text(encoding="utf-8")
+        maps = re.findall(r"^  map<string, (\S+)> (\w+) = \d+;$", text, re.MULTILINE)
+        assert {name: value_type for value_type, name in maps} == {
+            "blobs": "bytes",
+            "costs": "string",
+            "flags": "bool",
+            "levels": "int64",
+            "notes": "string",
+            "ratios": "double",
+            "seen": ".google.protobuf.Timestamp",
+            "tokens": "string",
+        }
+        assert 'import "google/protobuf/timestamp.proto";' in text
+
+    def test_dict_of_datetimes_in_a_nested_value_object_imports_timestamp(self):
+        log = {
+            "element_type": "VALUE_OBJECT",
+            "name": "Log",
+            "fqn": "app.Log",
+            "fields": {
+                "seen": {
+                    "kind": "standard",
+                    "type": "Dict",
+                    "content_type": "DateTime",
+                }
+            },
+        }
+        sampled = {
+            "element_type": "EVENT",
+            "name": "Sampled",
+            "fqn": "app.Sampled",
+            "fields": {"log": {"kind": "value_object", "target": "app.Log"}},
+        }
+        text = generate_proto_schema(
+            sampled, all_elements={"app.Log": log}, import_path=lambda _: None
+        )
+        assert "    map<string, .google.protobuf.Timestamp> seen = 1;" in text
+        assert 'import "google/protobuf/timestamp.proto";' in text
+
+    def test_dict_of_an_unmapped_content_type_stays_a_string_map(self):
+        bag = {
+            "element_type": "AGGREGATE",
+            "name": "Bag",
+            "fqn": "app.Bag",
+            "fields": {
+                "items": {
+                    "kind": "standard",
+                    "type": "Dict",
+                    "content_type": "Mystery",
+                }
+            },
+        }
+        text = generate_proto_schema(bag, import_path=lambda _: None)
+        assert "  map<string, string> items = 1;" in text
 
     def test_value_object_used_twice_has_one_message(self, flat):
         _, index = flat
