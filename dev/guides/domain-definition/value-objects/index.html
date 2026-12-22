@@ -5301,7 +5301,7 @@ This can help avoid the problem of circular references.</p>
 value object runs its own validations.</p>
 <div class="highlight"><pre><span></span><code>...
 In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">user</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>User<span class="o">(</span>
-<span class="w">   </span>...:<span class="w">     </span><span class="nv">email_address</span><span class="o">=</span><span class="s1">'john.doe@gmail.com'</span>,
+<span class="w">   </span>...:<span class="w">     </span><span class="nv">email</span><span class="o">=</span>Email<span class="o">(</span><span class="nv">address</span><span class="o">=</span><span class="s1">'john.doe@gmail.com'</span><span class="o">)</span>,
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">name</span><span class="o">=</span><span class="s1">'John Doe'</span>,
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">timezone</span><span class="o">=</span><span class="s1">'America/Los_Angeles'</span>
 <span class="w">   </span>...:<span class="w"> </span><span class="o">)</span>
@@ -5316,7 +5316,7 @@ Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:
 </code></pre></div>
 <p>Supplying an invalid email address throws a <code>ValidationError</code>:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>User<span class="o">(</span>
-<span class="w">   </span>...:<span class="w">     </span><span class="nv">email_address</span><span class="o">=</span><span class="s1">'john.doegmail.com'</span>,
+<span class="w">   </span>...:<span class="w">     </span><span class="nv">email</span><span class="o">=</span>Email<span class="o">(</span><span class="nv">address</span><span class="o">=</span><span class="s1">'john.doegmail.com'</span><span class="o">)</span>,
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">name</span><span class="o">=</span><span class="s1">'John Doe'</span>,
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">timezone</span><span class="o">=</span><span class="s1">'America/Los_Angeles'</span>
 <span class="w">   </span>...:<span class="w"> </span><span class="o">)</span>
@@ -5363,36 +5363,12 @@ Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:
 <span class="w"> </span><span class="s1">'balance'</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'currency'</span>:<span class="w"> </span><span class="s1">'USD'</span>,<span class="w"> </span><span class="s1">'amount'</span>:<span class="w"> </span><span class="s1">'100.00'</span><span class="o">}</span>,
 <span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
-<p>It is also possible to initialize a Value Object by its attributes:</p>
-<div class="highlight"><pre><span></span><code>...
-In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">account</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Account<span class="o">(</span>
-<span class="w">   </span>...:<span class="w">     </span><span class="nv">balance_currency</span><span class="o">=</span><span class="s2">"USD"</span>,
-<span class="w">   </span>...:<span class="w">     </span><span class="nv">balance_amount</span><span class="o">=</span>D<span class="o">(</span><span class="s2">"100.00"</span><span class="o">)</span>,
-<span class="w">   </span>...:<span class="w">     </span><span class="nv">name</span><span class="o">=</span><span class="s2">"Checking"</span>
-<span class="w">   </span>...:<span class="w">     </span><span class="o">)</span>
-
-In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>account.to_dict<span class="o">()</span>
-Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:
-<span class="o">{</span><span class="s1">'name'</span>:<span class="w"> </span><span class="s1">'Checking'</span>,
-<span class="w"> </span><span class="s1">'id'</span>:<span class="w"> </span><span class="s1">'a41a0ac9-9e6d-4300-96e3-054c70201e51'</span>,
-<span class="w"> </span><span class="s1">'balance'</span>:<span class="w"> </span><span class="o">{</span><span class="s1">'currency'</span>:<span class="w"> </span><span class="s1">'USD'</span>,<span class="w"> </span><span class="s1">'amount'</span>:<span class="w"> </span><span class="s1">'100.00'</span><span class="o">}</span>,
-<span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
-</code></pre></div>
-<p>The attribute names are a combination of the field name defined in <code>Account</code>
-class (<code>balance</code>) and the field names defined in the <code>Balance</code> Value Object
-(<code>currency</code> and <code>amount</code>).</p>
-<p>The <code>Account</code> object is the same in every way in either case. But you can
-assign by attributes only when you initialize an entity. You cannot update an
-attribute value directly after initialization, because Value Objects are
-immutable: they cannot be changed once initialized. Read more in
-<a href="#immutability">Immutability</a> section.</p>
+<p>A keyword such as <code>balance_currency="USD"</code> raises a <code>ValidationError</code> that
+says to pass <code>balance=Balance(...)</code> instead. You change the balance by
+assigning a new <code>Balance</code> object, because Value Objects are immutable. Read
+more in the <a href="#immutability">Immutability</a> section.</p>
 <p>Replacing the whole Value Object, rather than editing its attributes, also
 keeps every invariant satisfied at all times.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>In your own code, create and pass Value Objects by their class. Attributes
-are generally used by Protean during persistence and retrieval.</p>
-</div>
 <h2 id="nested-value-objects">Nested Value Objects</h2>
 <p>Value objects can be composed of other value objects, forming richer domain
 concepts:</p>
@@ -5428,10 +5404,11 @@ annotation.</p>
 resolves them in the value objects that a registered element embeds by class,
 as <code>ValueObject(Address)</code>, <code>List(content_type=ValueObject(Address))</code> or
 <code>addresses: list[Address]</code>.</p>
-<p>When a value object is embedded in an aggregate, its fields are flattened
-one level for persistence. Each column name joins the aggregate's field name
-and the value object's field name with an underscore. A nested value object
-is not flattened further: it is stored whole in one column.</p>
+<p>When a value object is embedded in an aggregate, the database stores its
+fields flattened one level. Each column name joins the aggregate's field name
+and the value object's field name with an underscore. A value object field that
+sets <code>referenced_as</code> uses that name as its column name. A nested value object
+is stored whole in one column.</p>
 <table>
 <thead>
 <tr>
@@ -5483,19 +5460,11 @@ is not flattened further: it is stored whole in one column.</p>
     <span class="p">)</span>
     <span class="k">assert</span> <span class="n">store</span><span class="o">.</span><span class="n">address</span><span class="o">.</span><span class="n">location</span><span class="o">.</span><span class="n">latitude</span> <span class="o">==</span> <span class="mf">39.78</span>
 </code></pre></div>
-<p>The aggregate also accepts the flattened names from the table, one level
-deep. A nested value object is still passed as an object. Deeper names such
-as <code>address_location_latitude</code> are rejected with a <code>ValidationError</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="n">store</span> <span class="o">=</span> <span class="n">Store</span><span class="p">(</span>
-        <span class="n">name</span><span class="o">=</span><span class="s2">"Downtown"</span><span class="p">,</span>
-        <span class="n">address_street</span><span class="o">=</span><span class="s2">"123 Main St"</span><span class="p">,</span>
-        <span class="n">address_city</span><span class="o">=</span><span class="s2">"Springfield"</span><span class="p">,</span>
-        <span class="n">address_zip_code</span><span class="o">=</span><span class="s2">"62701"</span><span class="p">,</span>
-        <span class="n">address_location</span><span class="o">=</span><span class="n">GeoLocation</span><span class="p">(</span><span class="n">latitude</span><span class="o">=</span><span class="mf">39.78</span><span class="p">,</span> <span class="n">longitude</span><span class="o">=-</span><span class="mf">89.65</span><span class="p">),</span>
-    <span class="p">)</span>
-    <span class="k">assert</span> <span class="n">store</span><span class="o">.</span><span class="n">address</span><span class="o">.</span><span class="n">city</span> <span class="o">==</span> <span class="s2">"Springfield"</span>
-</code></pre></div>
+<p>The aggregate takes a value object or a dict of its fields, and has no
+attribute for a column name. A keyword or an
+assignment such as <code>address_city="Springfield"</code> raises a <code>ValidationError</code> that
+says to pass <code>address=Address(...)</code> instead. Repository filters still use the
+column names, as in <code>filter(address_city="Springfield")</code>.</p>
 <h2 id="dict-based-initialization">Dict-Based Initialization</h2>
 <p>Value objects can be initialized from dictionaries, which is especially
 useful when receiving data from APIs or external sources:</p>

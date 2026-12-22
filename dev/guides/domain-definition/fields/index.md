@@ -308,7 +308,7 @@ class Account(Aggregate):
     balance = ValueObjectField(Money)
 ```
 
-You can pass a `Money(...)` instance or the flattened attributes (`balance_currency`, `balance_amount`). Protean reconstitutes the value object in either case.
+You pass the value as a `Money(...)` instance. The database stores it as one column per inner field (`balance_currency`, `balance_amount`). A keyword with a column name, such as `balance_currency="USD"`, raises a `ValidationError`.
 
 ______________________________________________________________________
 

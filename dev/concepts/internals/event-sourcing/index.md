@@ -92,7 +92,7 @@ Creates a blank aggregate instance for event replay, **bypassing all Pydantic va
 1. Sets private attributes with defaults (`_version=-1`, `_events=[]`, etc.)
 1. **Suppresses invariant checks** (`_disable_invariant_checks=True`). Intermediate states during replay may violate invariants that will be satisfied once all events are applied
 1. Initializes all model fields to `None`
-1. Initializes ValueObject and Reference shadow fields to `None`
+1. Initializes each Reference's link value to `None`
 1. Sets up HasMany pseudo-methods (`add_*`, `remove_*`, etc.)
 1. Discovers invariants from the MRO
 

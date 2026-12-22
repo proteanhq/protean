@@ -10007,7 +10007,7 @@ A cache never assigns an identifier, so a cache-backed projection needs its id s
 
 Projections support basic field types (`String`, `Integer`, `Float`, `Identifier`, `DateTime`, `Boolean`, etc.) and `ValueObject` fields. A field whose type names an entity or an aggregate raises `IncorrectUsageError`, and so does a `Reference`, `HasOne` or `HasMany` field. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`. Declare a value object with the fields the projection needs, and use it as the type.
 
-ValueObject fields preserve domain semantics while being stored as flattened shadow fields for efficient querying:
+The database stores a `ValueObject` field as one column per inner field:
 
 ```
 class Address(ValueObject):
@@ -10024,7 +10024,7 @@ class OrderSummary(Projection):
     )  # Stored as shipping_address_street, etc.
 ```
 
-You can query on individual shadow fields:
+You can filter on one of those columns:
 
 ```
 springfield_orders = (
@@ -10034,7 +10034,7 @@ springfield_orders = (
 )
 ```
 
-A `ValueObject` field declared with `required=True` must be given when the projection is built, either as the value object or as one of its shadow fields. Leaving it out raises `ValidationError` with `{'<field>': ['is required']}`.
+The projection takes a value object or a dict of its fields. A keyword with a column name, such as `shipping_address_city="Pune"`, raises a `ValidationError` that says to pass `shipping_address=Address(...)` instead. A `ValueObject` field declared with `required=True` must be given when the projection is built. Leaving it out raises `ValidationError` with `{'<field>': ['is required']}`.
 
 ## Querying Projections
 
@@ -14553,7 +14553,7 @@ You can attach multiple validators to a single field with the `validators` list.
 
 A code the validator passes, as in `ValidationError("has x", code="PRT-X")`, appears in `e.codes`. Each code appears once, however many validators raise it.
 
-When several fields fail while an aggregate or an entity is constructed, the error lists every failing simple, `ValueObject`, `ValueObjectList` and `Reference` field, including a value object given through its shadow fields such as `address_city`. An attribute assignment raises on the field being set, so the error holds that one field. An update through the repository's DAO assigns each value in turn and reports every failing field, with its codes.
+When several fields fail while an aggregate or an entity is constructed, the error lists every failing simple, `ValueObject`, `ValueObjectList` and `Reference` field. A keyword with a value object column name, such as `address_city`, appears in the same error with the message `Pass address=Address(...) instead`. An attribute assignment raises on the field being set, so the error holds that one field. An update through the repository's DAO assigns each value in turn and reports every failing field, with its codes.
 
 A value object passed as a dict is built before the aggregate's own validators run. When one of the value object's own fields fails, the key joins the outer field's name and the inner field's name with a dot. A failing `city` on a value object passed to `address` gives `{'address.city': [...]}`. A dict passed to a `HasOne` association follows the same rule. The error keeps the codes that the nested object raised. When the nested object is the only failure, the error also keeps its location.
 
@@ -16398,7 +16398,7 @@ class Account(Aggregate):
     balance = ValueObjectField(Money)
 ```
 
-You can pass a `Money(...)` instance or the flattened attributes (`balance_currency`, `balance_amount`). Protean reconstitutes the value object in either case.
+You pass the value as a `Money(...)` instance. The database stores it as one column per inner field (`balance_currency`, `balance_amount`). A keyword with a column name, such as `balance_currency="USD"`, raises a `ValidationError`.
 
 ______________________________________________________________________
 
@@ -17498,7 +17498,7 @@ You can supply an email address when you create a user object. The `Email` value
 ```
 ...
 In [1]: user = User(
-   ...:     email_address='john.doe@gmail.com',
+   ...:     email=Email(address='john.doe@gmail.com'),
    ...:     name='John Doe',
    ...:     timezone='America/Los_Angeles'
    ...: )
@@ -17516,7 +17516,7 @@ Supplying an invalid email address throws a `ValidationError`:
 
 ```
 In [3]: User(
-   ...:     email_address='john.doegmail.com',
+   ...:     email=Email(address='john.doegmail.com'),
    ...:     name='John Doe',
    ...:     timezone='America/Los_Angeles'
    ...: )
@@ -17570,33 +17570,9 @@ Out[2]:
  '_version': -1}
 ```
 
-It is also possible to initialize a Value Object by its attributes:
-
-```
-...
-In [1]: account = Account(
-   ...:     balance_currency="USD",
-   ...:     balance_amount=D("100.00"),
-   ...:     name="Checking"
-   ...:     )
-
-In [2]: account.to_dict()
-Out[2]:
-{'name': 'Checking',
- 'id': 'a41a0ac9-9e6d-4300-96e3-054c70201e51',
- 'balance': {'currency': 'USD', 'amount': '100.00'},
- '_version': -1}
-```
-
-The attribute names are a combination of the field name defined in `Account` class (`balance`) and the field names defined in the `Balance` Value Object (`currency` and `amount`).
-
-The `Account` object is the same in every way in either case. But you can assign by attributes only when you initialize an entity. You cannot update an attribute value directly after initialization, because Value Objects are immutable: they cannot be changed once initialized. Read more in [Immutability](#immutability) section.
+A keyword such as `balance_currency="USD"` raises a `ValidationError` that says to pass `balance=Balance(...)` instead. You change the balance by assigning a new `Balance` object, because Value Objects are immutable. Read more in the [Immutability](#immutability) section.
 
 Replacing the whole Value Object, rather than editing its attributes, also keeps every invariant satisfied at all times.
-
-Note
-
-In your own code, create and pass Value Objects by their class. Attributes are generally used by Protean during persistence and retrieval.
 
 ## Nested Value Objects
 
@@ -17621,7 +17597,7 @@ A string annotation such as `location: "GeoLocation | None" = None` follows Pyda
 
 The domain resolves these names in its registered value objects. It also resolves them in the value objects that a registered element embeds by class, as `ValueObject(Address)`, `List(content_type=ValueObject(Address))` or `addresses: list[Address]`.
 
-When a value object is embedded in an aggregate, its fields are flattened one level for persistence. Each column name joins the aggregate's field name and the value object's field name with an underscore. A nested value object is not flattened further: it is stored whole in one column.
+When a value object is embedded in an aggregate, the database stores its fields flattened one level. Each column name joins the aggregate's field name and the value object's field name with an underscore. A value object field that sets `referenced_as` uses that name as its column name. A nested value object is stored whole in one column.
 
 | Aggregate field | VO field   | Database column                              |
 | --------------- | ---------- | -------------------------------------------- |
@@ -17653,19 +17629,7 @@ with domain.domain_context():
     assert store.address.location.latitude == 39.78
 ```
 
-The aggregate also accepts the flattened names from the table, one level deep. A nested value object is still passed as an object. Deeper names such as `address_location_latitude` are rejected with a `ValidationError`:
-
-```
-with domain.domain_context():
-    store = Store(
-        name="Downtown",
-        address_street="123 Main St",
-        address_city="Springfield",
-        address_zip_code="62701",
-        address_location=GeoLocation(latitude=39.78, longitude=-89.65),
-    )
-    assert store.address.city == "Springfield"
-```
+The aggregate takes a value object or a dict of its fields, and has no attribute for a column name. A keyword or an assignment such as `address_city="Springfield"` raises a `ValidationError` that says to pass `address=Address(...)` instead. Repository filters still use the column names, as in `filter(address_city="Springfield")`.
 
 ## Dict-Based Initialization
 
@@ -47299,7 +47263,7 @@ A projection is shaped for the needs of the reader, not the writer. It may flatt
 
 ### Projections support simple field types and value objects.
 
-Projections hold simple, scalar field types (strings, integers, floats, identifiers, timestamps). They may also embed [value objects](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md) to group related attributes, such as an address or a monetary amount. Value objects are persisted as flattened shadow fields (e.g. `billing_address_street`, `billing_address_city`), making them queryable by individual attribute.
+Projections hold simple, scalar field types (strings, integers, floats, identifiers, timestamps). They may also embed [value objects](https://docs.proteanhq.com/dev/concepts/building-blocks/value-objects/index.md) to group related attributes, such as an address or a monetary amount. The database stores a value object as one column per inner field (e.g. `billing_address_street`, `billing_address_city`), so a query can filter on one column.
 
 Projections cannot contain associations (`HasOne`, `HasMany`) or references (`Reference`). These navigational constructs belong to the domain model, not the read side.
 
@@ -48128,7 +48092,7 @@ These pages give more detail than the guides. The guides show you what to write,
 ## Topics
 
 - [Field system](https://docs.proteanhq.com/dev/concepts/internals/field-system/index.md): How Protean's field functions translate domain vocabulary into Pydantic's type system, and why three definition styles are supported.
-- [Shadow fields](https://docs.proteanhq.com/dev/concepts/internals/shadow-fields/index.md): How ValueObject and Reference fields are flattened into database columns via shadow fields, and why shadow fields are not part of Pydantic's model fields.
+- [Shadow fields](https://docs.proteanhq.com/dev/concepts/internals/shadow-fields/index.md): How ValueObject and Reference fields map to flat database columns through shadow fields, and why shadow fields are not part of Pydantic's model fields.
 - [Query system](https://docs.proteanhq.com/dev/concepts/internals/query-system/index.md): How the Repository → QuerySet → DAO service → adapter DAO chain works, Q object expression trees, lookup resolution, lazy evaluation, and entity state tracking.
 - [Event sourcing](https://docs.proteanhq.com/dev/concepts/internals/event-sourcing/index.md): How `raise_()` invokes `@apply` handlers, aggregate reconstitution via `_create_for_reconstitution()` and `from_events()`, version tracking, invariant checking during replay, and causation chain traversal algorithms.
 - [Event upcasting](https://docs.proteanhq.com/dev/concepts/internals/event-upcasting/index.md): How old event payloads are transparently transformed to the current schema during deserialization, chain building algorithm, validation, and integration with `Message.to_domain_object()`.
@@ -48228,7 +48192,7 @@ Creates a blank aggregate instance for event replay, **bypassing all Pydantic va
 1. Sets private attributes with defaults (`_version=-1`, `_events=[]`, etc.)
 1. **Suppresses invariant checks** (`_disable_invariant_checks=True`). Intermediate states during replay may violate invariants that will be satisfied once all events are applied
 1. Initializes all model fields to `None`
-1. Initializes ValueObject and Reference shadow fields to `None`
+1. Initializes each Reference's link value to `None`
 1. Sets up HasMany pseudo-methods (`add_*`, `remove_*`, etc.)
 1. Discovers invariants from the MRO
 
@@ -50474,7 +50438,9 @@ The service passes `expected_version` to the adapter's `update`, which checks th
 
 # Shadow fields
 
-When a domain element contains a `ValueObject` or `Reference` field, Protean creates *shadow fields*, internal attributes that store the flattened data needed for database persistence. Shadow fields bridge the gap between the domain model (where you work with rich objects) and the database layer (where data is stored in flat columns).
+When a domain element contains a `ValueObject` or `Reference` field, Protean records *shadow fields*: the flat column names that the database stores for that field.
+
+A `Reference` keeps its link value on the instance, and you can read and write it. A value object field keeps only the value object on the instance. Its column names appear in `attributes()`, in repository filters and in the stored record, and the instance holds no attribute under a column name.
 
 ______________________________________________________________________
 
@@ -50482,7 +50448,7 @@ ______________________________________________________________________
 
 ### ValueObject fields
 
-Each field inside an embedded Value Object produces one shadow field on the parent entity:
+Each field inside an embedded value object produces one shadow field, which names a column of the parent entity's table:
 
 ```
 from protean.fields import String
@@ -50580,90 +50546,57 @@ ______________________________________________________________________
 
 ## Where shadow fields live
 
-Shadow fields are stored in the Python instance's `__dict__`, **not** as Pydantic model fields. This means:
+Shadow fields are not Pydantic model fields. `model_fields`, `model_dump()` and `model_json_schema()` leave them out. `to_dict()` serializes a value object as a nested dict.
 
-- `model_fields` does not include them.
-- `model_dump()` does not serialize them (use `to_dict()` instead).
-- `model_json_schema()` does not list them.
-- `to_dict()` serializes the parent VO/Reference, not the shadow fields directly.
+### Value object columns
 
-This is by design. Shadow fields are a persistence concern, not a domain model concern. In the domain model, you access `customer.billing_address` (an `Address` instance). The database stores `billing_address_street`, `billing_address_city`, and `billing_address_zip_code` as separate columns.
-
-______________________________________________________________________
-
-## Lifecycle
-
-### Initialization
-
-When you create an entity, Protean sets its shadow fields in three stages:
-
-**1. Extraction.** Protean detects the shadow field names from the class metadata. Any matching keyword arguments are extracted from `kwargs` before Pydantic validation:
+A value object field takes a value object or a dict of its fields. The element has no attribute for a column name:
 
 ```
 # fragment
 with domain.domain_context():
     customer = Customer(
         name="Alice",
-        billing_address_street="123 Main",  # Extracted as shadow kwarg
-        billing_address_city="NYC",  # Extracted as shadow kwarg
-        billing_address_zip_code="10001",  # Extracted as shadow kwarg
-    )
-```
-
-**2. Preservation.** Protean pushes the extracted values onto a thread-local stack (`_init_context`) because Pydantic's `__init__` clears `__dict__` during validation.
-
-**3. Restoration.** In `model_post_init()`, Protean writes the shadow values back to `__dict__`. If a ValueObject field was not explicitly provided, Protean reconstructs it from the shadow values:
-
-```
-# fragment
-# These two are equivalent:
-with domain.domain_context():
-    Customer(
-        name="Alice",
         billing_address=Address(street="123 Main", city="NYC", zip_code="10001"),
     )
-    Customer(
-        name="Alice",
-        billing_address_street="123 Main",
-        billing_address_city="NYC",
-        billing_address_zip_code="10001",
-    )
+customer.billing_address.city  # "NYC"
+# Customer(name="Alice", billing_address_city="NYC") raises a ValidationError:
+#   {"billing_address_city": ["Pass billing_address=Address(...) instead"]}
+# customer.billing_address_city raises an AttributeError.
 ```
 
-### Assignment
-
-When you assign to a ValueObject or Reference field, the descriptor automatically updates the shadow fields:
+You change the value by assigning a new value object:
 
 ```
 # fragment
 customer.billing_address = Address(street="456 Oak", city="LA", zip_code="90001")
-# Automatically sets:
-#   customer.__dict__["billing_address_street"] = "456 Oak"
-#   customer.__dict__["billing_address_city"] = "LA"
-#   customer.__dict__["billing_address_zip_code"] = "90001"
 ```
 
-Setting a field to `None` clears the shadow fields.
+Setting the field to `None` clears it. `Domain.init()` raises an `IncorrectUsageError` when another field of the element stores a column with the same name as a value object column.
 
-### Direct access
+### Reference links
 
-Shadow fields can be read and written directly:
+A `Reference` keeps its link value in the instance's `__dict__`. You can pass it as a keyword, read it, and assign it:
 
 ```
 # fragment
-customer.billing_address_street  # "456 Oak"
-customer.billing_address_street = "789 Pine"  # Updates shadow, marks entity as changed
+with domain.domain_context():
+    line_item = LineItem(description="Pens", order_id="ord-1")
+line_item.order_id  # "ord-1"
+line_item.order_id = "ord-2"  # Updates the link, marks the entity as changed
 ```
+
+Assigning a `Reference` to an aggregate also updates its link value.
 
 ______________________________________________________________________
 
 ## Shadow fields and persistence
 
-Shadow fields are the mechanism that lets database adapters store Value Objects and References as flat columns.
+Shadow fields let database adapters store value objects and references as flat columns.
 
 ### Schema generation
 
-The `attributes()` reflection function (used by database adapters) returns shadow fields instead of the parent VO/Reference:
+The `attributes()` reflection function returns shadow fields in place of the value object or `Reference` field:
 
 ```
 from protean.utils.reflection import attributes
@@ -50683,7 +50616,7 @@ Database adapters iterate `attributes()` to generate table columns. Each shadow 
 
 ### Entity-to-model conversion
 
-When persisting, the adapter reads shadow field values from `__dict__`:
+When it persists an entity, the database model splits each value object into its columns. It reads each `Reference` link from the instance:
 
 ```
 Customer instance → {billing_address_street: "123 Main", ...} → INSERT INTO customers
@@ -50691,26 +50624,26 @@ Customer instance → {billing_address_street: "123 Main", ...} → INSERT INTO 
 
 ### Model-to-entity conversion
 
-When loading, the adapter passes shadow field values as keyword arguments:
+When it loads an entity, the database model reads each value object's fields from its columns. It passes them to the entity as a dict:
 
 ```
-SELECT * FROM customers → {billing_address_street: "123 Main", ...} → Customer(billing_address_street="123 Main", ...)
+SELECT * FROM customers → {billing_address_street: "123 Main", ...} → Customer(billing_address={"street": "123 Main", ...})
 ```
 
-The entity's `model_post_init()` reconstructs the ValueObject from the shadow values.
+When every column is empty, a `ValueObject` field loads as `None`. An annotation whose type accepts `None`, such as `phone: Phone | None`, also loads as `None`. An annotation whose type refuses `None`, such as `phone: Phone`, loads a `Phone` whose fields are `None`, with or without a default.
+
+Repository filters use the column names, as in `filter(billing_address_city="NYC")`.
 
 ______________________________________________________________________
 
 ## Serialization behavior
 
-| Method         | Shadow fields in output? | What appears instead                                                        |
-| -------------- | ------------------------ | --------------------------------------------------------------------------- |
-| `to_dict()`    | No                       | VO serialized as nested dict: `{"billing_address": {"street": "...", ...}}` |
-| `model_dump()` | No                       | Only Pydantic model fields (avoid, use `to_dict()`)                         |
-| Direct access  | Yes                      | `customer.billing_address_street` returns the value                         |
-| Database       | Yes                      | Stored as individual columns                                                |
-
-If you need shadow field values in serialized output, access them directly from the instance.
+| Method           | Shadow fields in output? | What appears instead                                                                    |
+| ---------------- | ------------------------ | --------------------------------------------------------------------------------------- |
+| `to_dict()`      | No                       | Value object serialized as a nested dict: `{"billing_address": {"street": "...", ...}}` |
+| `model_dump()`   | No                       | Only Pydantic model fields (avoid, use `to_dict()`)                                     |
+| Attribute access | `Reference` links only   | `line_item.order_id` returns the link value                                             |
+| Database         | Yes                      | Stored as individual columns                                                            |
 
 # Logging
 
@@ -86715,7 +86648,7 @@ Index(*fields, name=None, unique=False, desc=(), where=None, include=())
 | `where`   | [`Q`](https://docs.proteanhq.com/dev/concepts/internals/query-system/index.md) \` | None\`  | `None`                                                                                                                                              |
 | `include` | `tuple[str, ...]`                                                                 | `()`    | Covering (non-key) columns. Honored on PostgreSQL and SQL Server; ignored with a warning elsewhere.                                                 |
 
-`Index` is a frozen value object. Field names are validated against the element's declared fields during `Domain.init()`.
+`Index` is a frozen value object. `Domain.init()` checks each name against the element's declared fields and stored column names. A value object field has no column of its own, so an index names its columns, such as `Index("window_opens_at", "city")`.
 
 ### Naming
 
@@ -86799,7 +86732,8 @@ ______________________________________________________________________
 
 Registering an aggregate, entity or projection raises `IncorrectUsageError` on a `RawIndex` in its `indexes`. `Domain.init()` checks the portable declarations after reference resolution, and raises `IncorrectUsageError` on:
 
-- a field that is not declared on the element (in `fields`, `desc`, or `include`);
+- a name in `fields` or `include` that is neither a declared field nor a stored column of the element;
+- a value object field in `fields` or `include`, with a message that lists the field's columns;
 - a `desc` entry not present in `fields`;
 - a list entry that is not an `Index`;
 - an `Index` with `unique=True` on an event-sourced aggregate or on an entity in its cluster.
@@ -87983,7 +87917,7 @@ Out[2]:
 
 ### Annotation form
 
-An annotation that names a value object class also embeds the value object. The field holds one nested value, and accepts an instance or a dict. It has no shadow attributes. `ValueObject(Address)` on an aggregate adds `shipping_address_city`, and the annotation form does not:
+An annotation that names a value object class also embeds the value object. The field holds one nested value, and accepts an instance or a dict. Both forms store one column per field of the value object, such as `shipping_address_city`. Pass and read the value object as a whole:
 
 ```
 # fragment
@@ -92805,6 +92739,9 @@ Loading from a repository is unchanged, because every stored column is passed
 back in. Building the value object yourself and passing it as an object is
 unchanged too.
 
+Protean 0.19 removes the flattened arguments. See
+[A value object field takes only a value object](https://docs.proteanhq.com/dev/reference/migration/v0-19/#a-value-object-field-takes-only-a-value-object).
+
 ### Why it was not put behind a flag
 
 Passing `None` for a missing argument ignored the defaults the value object
@@ -94227,6 +94164,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [Enum and UUID fields store their values in typed columns](#enum-and-uuid-fields-store-their-values-in-typed-columns)
    - [`contains` on a list field takes a list](#contains-on-a-list-field-takes-a-list)
    - [Optional value objects get nullable columns](#optional-value-objects-get-nullable-columns)
+   - [A value object field takes only a value object](#a-value-object-field-takes-only-a-value-object)
    - [Identifier columns are NOT NULL, and indexes on optional fields gain a sort index](#identifier-columns-are-not-null-and-indexes-on-optional-fields-gain-a-sort-index)
    - [Two events or commands with one class name raise at `domain.init()`](#two-events-or-commands-with-one-class-name-raise-at-domaininit)
    - [A `uuid` identity is a `UUID` object](#a-uuid-identity-is-a-uuid-object)
@@ -94293,7 +94231,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **Raw SQL indexes are declared on a database model**                                     | An `Index.from_sql(...)` entry in the `indexes` of an aggregate, entity or projection raises `IncorrectUsageError` at registration. A portable `Index(...)` on a database model raises the same error.                                                                                                                                                                                                                                                                                         | Move each `Index.from_sql(...)` entry to the `indexes` of the element's database model. Keep portable `Index(...)` entries on the element.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | **A loaded child links to the loaded parent object**                                     | A child loaded with its aggregate holds the loaded parent in its `Reference`, so `post.comments[0].post is post` is true. A change through `comment.post` changes `post`. A child invariant that reads a parent field runs on load.                                                                                                                                                                                                                                                            | Check code that changes a loaded child's parent link and expects the parent to stay as it was.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **A loaded `HasOne` child is unchanged**                                                 | Saving a loaded aggregate with no field change and no raised event writes nothing and leaves `_version` as it was, also when it has a `HasOne` child. Two concurrent saves that each add or remove a `HasMany` child no longer raise `ExpectedVersionError`.                                                                                                                                                                                                                                   | Change a field on the aggregate before the save to advance `_version` or keep the version check. Change a field on the `HasOne` child to rewrite it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| **A projection's `order_by` option sorts its queries**                                   | A projection query with no `order_by()` call sorts by the projection's `order_by` option. `domain.init()` raises `IncorrectUsageError` for an `order_by` value that is not a tuple or list, or names no field or attribute. It also raises for an entry that names a value object, `List` or `Dict` field. On SQLAlchemy, rows with equal sort keys come back in an undefined order, so `offset()` pages can repeat or skip them.                                                              | Remove the option, or call `order_by()` on a query that needs another order. Pass a tuple, such as `order_by=("n",)`, in place of a string. For a value object field, name one of its attributes, such as `address_street`. Add the identifier as the last key, such as `order_by=("status", "id")`, to page through the rows in a stable order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **A projection's `order_by` option sorts its queries**                                   | A projection query with no `order_by()` call sorts by the projection's `order_by` option. `domain.init()` raises `IncorrectUsageError` for an `order_by` value that is not a tuple or list, or names no field or attribute. It also raises for an entry that names a value object, `List` or `Dict` field. On SQLAlchemy, rows with equal sort keys come back in an undefined order, so `offset()` pages can repeat or skip them.                                                              | Remove the option, or call `order_by()` on a query that needs another order. Pass a tuple, such as `order_by=("n",)`, in place of a string. For a value object field, name one of its columns, such as `address_street`. Add the identifier as the last key, such as `order_by=("status", "id")`, to page through the rows in a stable order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **An in-place change to a `List` or `Dict` field is saved**                              | On an aggregate or entity, an in-place change such as `order.tags.append("rush")` marks the entity changed, and the next save stores it. A change that breaks a field rule or an invariant raises `ValidationError`. An in-place change inside an invariant runs the invariants again. An invariant that makes such a change on every run repeats until Python's recursion limit stops it. `type(order.tags) is list` returns `False`, because the field holds a subclass of `list` or `dict`. | Wrap a series of changes that passes only as a whole in `atomic_change`. Move an in-place change out of an invariant into the method that changes the aggregate. Use `isinstance()` in place of `type(...) is list` or `type(...) is dict` checks on these fields.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 ### IR and schemas
@@ -94361,7 +94299,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **mypy with the plugin checks class keywords on Pydantic kinds**                          | With `protean.ext.mypy_plugin` enabled, mypy reports a misspelt class keyword on an aggregate, entity, value object, command, event, query, projection or process manager as `[call-arg]`, and a value of the wrong type as `[arg-type]`.                                                                                                                                                                                                                                                                                                                                                                                     | Fix the keyword the error names. The [type-checking reference](https://docs.proteanhq.com/dev/reference/type-checking/#class-keywords) lists the keywords the plugin leaves unchecked.                                                                                                                                                                                                                                                                                                            |
 | **Commands, events, queries and projections reject `@invariant` methods**                 | A command, event, query or projection that defines or inherits an `@invariant.pre` or `@invariant.post` method raises `IncorrectUsageError` when Python creates the class.                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Move a single-field rule into a field constraint, such as `Integer(min_value=1)`, or `validators=[...]`. Move a rule across fields into the handler, aggregate, query handler or projector that acts on the class.                                                                                                                                                                                                                                                                                |
 | **`atomic_change` checks the status fields of child entities**                            | On exit, `atomic_change` raises `ValidationError` for an illegal `Status` move on a child entity and restores the aggregate and its children. `@apply` handlers and aggregate enrichers run inside such a block, so they raise too.                                                                                                                                                                                                                                                                                                                                                                                           | Check each child status assignment in `@apply` handlers and aggregate enrichers against the field's `transitions` map. Run a lone assignment outside a block to get the error at once.                                                                                                                                                                                                                                                                                                            |
-| **Projections require their required value objects**                                      | A projection created without a `ValueObject` field declared `required=True` raises `ValidationError` keyed on the field name. Passing the value object or one of its shadow fields, such as `price_amount`, counts as given.                                                                                                                                                                                                                                                                                                                                                                                                  | Pass the value object when the projector constructs the projection. When the value is not known at construction, drop `required=True` from the field.                                                                                                                                                                                                                                                                                                                                             |
+| **Projections require their required value objects**                                      | A projection created without a `ValueObject` field declared `required=True` raises `ValidationError` keyed on the field name. The value object or a dict of its fields counts as given. A column name such as `price_amount` raises `ValidationError`, as [A value object field takes only a value object](#a-value-object-field-takes-only-a-value-object) describes.                                                                                                                                                                                                                                                        | Pass the value object when the projector constructs the projection. When the value is not known at construction, drop `required=True` from the field.                                                                                                                                                                                                                                                                                                                                             |
 | **A projection with two identifier fields raises**                                        | A non-abstract projection with more than one `identifier=True` field raises `NotSupportedError` when Protean creates the class or the domain registers it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Declare one identifier field built from both values, such as `json.dumps([customer_id, product_id])`. Keep the two values as plain fields to filter on them.                                                                                                                                                                                                                                                                                                                                      |
 | **A process manager no longer gets an `id` field**                                        | A process manager has no `id` field, and passing `auto_add_id_field` raises `ConfigurationError`. Two constructed instances with no correlation value are unequal. `protean ir check` reports a committed IR as stale for a domain with a process manager.                                                                                                                                                                                                                                                                                                                                                                    | Read the correlation field, such as `pm.order_id`, in place of `pm.id`, and remove `auto_add_id_field`. An instance started before 0.19 saved its correlation value under `id`, and Protean does not rerun its start handler. If that handler did not assign `order_id`, `pm.order_id` is `None` after the upgrade: declare `id = Identifier(identifier=True)` and keep reading `pm.id` until every such instance has completed. Regenerate `.protean/ir.json` ([checklist](#upgrade-checklist)). |
 | **Construction takes keyword arguments only**                                             | Passing a positional argument of any type to an aggregate, entity, value object, command, event, query, projection, process manager or `DAO.create()` raises `TypeError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Merge dicts with \`                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -95410,6 +95348,113 @@ protean db migrate -m "make optional value object columns nullable" protean db u
 
 Alembic autogenerate detects a change in a column's nullability, so the
 generated migration alters each affected column.
+
+---
+
+## A value object field takes only a value object
+
+An aggregate, an entity or a projection accepted a value object's column names
+as keywords and attributes. `Order(shipping_address_city="Pune")` built the
+`Address`, and `order.shipping_address_city` read its `city`.
+
+A column name now raises `ValidationError` as a keyword or an assignment. The
+error says which object to pass:
+
+```
+
+# fragment
+
+Order(shipping_address_city="Pune")
+
+# ValidationError: {'shipping_address_city': ['Pass shipping_address=Address(...) instead']}
+
+```
+
+Reading `order.shipping_address_city` raises `AttributeError`. Pass and read
+the value object instead:
+
+```
+
+# fragment
+
+# Before
+
+order = Order(shipping_address_city="Pune") city = order.shipping_address_city
+
+# After
+
+order = Order(shipping_address=Address(city="Pune")) city = order.shipping_address.city
+
+```
+
+To change one inner field, assign a new value object, as in
+`order.shipping_address = Address(city="Mumbai")`. A dict of the value
+object's fields still works, as in `Order(shipping_address={"city": "Pune"})`.
+
+The column names stay in the database. Repository filters still use them, as
+in `filter(shipping_address_city="Pune")`. The generated
+`filter_<children>()` and `get_one_from_<children>()` methods on an aggregate
+match child attributes, so a column name there now raises `AttributeError`.
+Pass the whole value object, as in
+`order.get_one_from_lines(return_address=Address(city="Pune"))`.
+
+These rules apply to both `ValueObject(Address)` and an annotated value
+object:
+
+- `Domain.init()` raises `IncorrectUsageError` when two fields store a column
+  with the same name. The check covers a declared field, an internal field
+  such as `_version`, a column of another value object field, and two inner
+  fields of one value object that share a `referenced_as` name. Rename one of
+  the fields, or give the inner fields distinct `referenced_as` names.
+- An `Index` that names the value object field raises `IncorrectUsageError`
+  at `Domain.init()`. The message lists the columns to name instead.
+- Saving a subclass of the declared value object raises
+  `IncorrectUsageError` when the subclass adds fields, because the added
+  fields have no column. Assign the declared class, or declare the field with
+  the subclass.
+
+A value object declared by annotation, as in
+`shipping_address: Address | None = None`, is now stored in one column per
+inner field, the same as `ValueObject(Address)`. The SQL adapters used to store
+it pickled in one column. The Elasticsearch adapter used to store it under one
+`shipping_address` key, and now stores keys such as `shipping_address_city`.
+
+The new storage changes these behaviours of an annotated value object:
+
+- `field(unique=True)` no longer creates a database `UNIQUE` constraint. The
+  repository checks before each save that no other record holds the same value
+  in every column. `ValueObject(Email, unique=True)` gets the same check, and
+  now rejects a second record with the same value.
+- A query must name the columns, as in `filter(shipping_address_city="Pune")`.
+  `only("shipping_address")` raises `NotSupportedError`. On the SQL adapters,
+  `filter()` and `order_by()` on the field name raise an error. On the memory
+  adapter, `filter()` on the field name raises `KeyError`. The memory and
+  Elasticsearch adapters return `order_by("shipping_address")` unsorted.
+- A value object whose type accepts `None`, such as `Address | None`, loads as
+  `None` when every one of its columns is empty. A saved `Address()` with
+  every field `None` used to load as that `Address()`, and now loads as
+  `None`. A type that refuses `None`, such as `Address`, still loads the
+  `Address()`.
+- **New deployments**: Nothing to do.
+- **Existing SQL deployments**: Move the data from each pickled column into
+  the new columns:
+
+  1. Run `protean db migrate -m "store annotated value objects in columns"`.
+     The generated revision adds the new columns and drops the pickled
+     column.
+  2. Edit the revision. Add each new column as nullable, copy the data,
+     set `NOT NULL` on each column that the generated revision declares
+     NOT NULL, and then drop the pickled column. The pickled column holds a Python pickle, so copy
+     in Python: read each row, unpickle the value object, and write its
+     fields to the new columns.
+  3. Run `protean db upgrade`.
+- **Existing Elasticsearch deployments**: Reindex each index that holds an
+  annotated value object. Move each field under the old `shipping_address`
+  key to its own key, such as `shipping_address_city`.
+
+`protean upgrade` does not rewrite the keyword or attribute forms yet.
+[Issue 2565](https://github.com/proteanhq/protean/issues/2565) tracks that
+rewrite.
 
 ---
 
@@ -99512,9 +99557,10 @@ def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
     """
     item_dict: dict[str, Any] = {}
     for attr_name, attr_obj in attributes(cls.meta_.part_of).items():
+        if isinstance(attr_obj, _ShadowField):
+            continue
         referenced_as = attr_obj.referenced_as
-        # The entity takes a value object's shadow field by attribute name.
-        if referenced_as and not isinstance(attr_obj, _ShadowField):
+        if referenced_as:
             # ``Field.__set_name__`` sets ``field_name`` on every field
             # ``attributes()`` returns. The ``or attr_name`` fallback only
             # satisfies the ``str | None`` type.
@@ -99522,6 +99568,10 @@ def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
             item_dict[field_name] = cls._get_value(item, referenced_as)
         else:
             item_dict[attr_name] = cls._get_value(item, attr_name)
+    for field_name, field_obj in value_object_fields(cls.meta_.part_of).items():
+        item_dict[field_name] = value_object_from_columns(
+            field_obj, partial(cls._get_value, item)
+        )
     return cast(
         "BaseEntity | BaseProjection",
         cls.meta_.part_of._rebuild_from_values(**item_dict),
@@ -100214,12 +100264,16 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
     # ``model_post_init`` sets it after init.
     _version_value = kwargs.pop("_version", None)
 
-    # Pydantic's ``__init__`` rejects shadow fields (``order_id``,
-    # ``billing_address_street``) under ``extra="forbid"``. Domain
-    # resolution sets them. ``_split_init_values`` takes them out of
-    # ``kwargs`` before Pydantic init, with the association and value
-    # object descriptor values.
     entity_cls = type(self)
+    # Pydantic would report a flattened value object key such as
+    # ``billing_address_street`` as an extra input. The key is taken out
+    # here and reported with a message that names the value object field.
+    flattened = _pop_flattened_value_object_keys(entity_cls, kwargs)
+
+    # Pydantic's ``__init__`` rejects ``Reference`` link fields
+    # (``order_id``) under ``extra="forbid"``. ``_write_shadow_values`` sets them.
+    # ``_split_init_values`` takes them out of ``kwargs`` before Pydantic
+    # init, with the association and value object descriptor values.
     values = _split_init_values(
         kwargs,
         _shadow_field_names(entity_cls),
@@ -100239,6 +100293,7 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         {
             "descriptor_kwargs": descriptor_kwargs,
             "shadow_kwargs": shadow_kwargs,
+            "failures": flattened,
             "owner": owner,
             "root": root,
             "_version": _version_value,
@@ -100254,12 +100309,10 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         # never validated. Validate them here so every failing field
         # reports at once.
         _collect_descriptor_errors(
-            entity_cls,
-            descriptor_kwargs,
-            shadow_kwargs,
-            collected_errors,
-            collected_codes,
+            entity_cls, descriptor_kwargs, collected_errors, collected_codes
         )
+        for name, err in flattened:
+            _merge_validation_error(collected_errors, collected_codes, name, err)
     finally:
         # ``model_post_init`` pops this call's entry when init succeeds.
         # Init can raise before ``model_post_init`` runs: Pydantic field
@@ -102391,13 +102444,14 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         # field existed leaves the field unset.
         fill_time_roles(type(self), kwargs)
 
-    # Protean generates shadow fields such as ``address_street``. They and
-    # the ``ValueObject`` values must not reach Pydantic's ``__init__``,
+    # A flattened value object key such as ``address_street`` and the
+    # ``ValueObject`` values must not reach Pydantic's ``__init__``,
     # because ``extra="forbid"`` rejects them.
     projection_cls = type(self)
+    flattened = _pop_flattened_value_object_keys(projection_cls, kwargs)
     values = _split_init_values(
         kwargs,
-        _vo_shadow_field_names(projection_cls),
+        set(),
         lambda name: self._is_vo_descriptor(projection_cls, name),
     )
 
@@ -102407,6 +102461,7 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         {
             "descriptor_kwargs": values.descriptor_kwargs,
             "shadow_kwargs": values.shadow_kwargs,
+            "failures": flattened,
         }
     )
     _projection_init_context.stack = stack
@@ -102420,6 +102475,8 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(**values.kwargs)
     except PydanticValidationError as e:
         collected_errors, collected_codes = pydantic_errors_and_codes(e, type(self))
+        for name, err in flattened:
+            _merge_validation_error(collected_errors, collected_codes, name, err)
     finally:
         # ``model_post_init`` pops this call's entry on a successful init.
         # When Pydantic validation raises before it runs, the entry is left
@@ -105817,7 +105874,7 @@ Bases: `Field`
 
 A field that embeds a value object in an entity.
 
-Each field of the value object gets a shadow attribute on the entity, named `<field>_<value object field>` unless the value object field sets `referenced_as`.
+The entity holds the value object itself. The database stores each field of the value object in its own column, named `<field>_<value object field>` unless the value object field sets `referenced_as`.
 
 | PARAMETER          | DESCRIPTION                                                                                      |
 | ------------------ | ------------------------------------------------------------------------------------------------ |
@@ -105871,18 +105928,13 @@ Return the shadow fields, keyed by value object field name.
 get_shadow_fields() -> list[tuple[str | None, _ShadowField]]
 ```
 
-Return `(attribute name, shadow field)` pairs.
-
-Entity initialization registers each shadow field from them.
+Return `(column name, shadow field)` pairs, one per stored column.
 
 Source code in `src/protean/fields/embedded.py`
 
 ```
 def get_shadow_fields(self) -> list[tuple[str | None, _ShadowField]]:
-    """Return ``(attribute name, shadow field)`` pairs.
-
-    Entity initialization registers each shadow field from them.
-    """
+    """Return ``(column name, shadow field)`` pairs, one per stored column."""
     return [
         (field.attribute_name, field) for field in self.embedded_fields.values()
     ]
@@ -113658,7 +113710,7 @@ Design reasoning and internal architecture for contributors and advanced users.
 
 - [Internals Overview](https://docs.proteanhq.com/dev/concepts/internals/index.md): The design reasoning behind Protean's internal architecture.
 - [Field System](https://docs.proteanhq.com/dev/concepts/internals/field-system/index.md): How FieldSpec translates domain vocabulary to Pydantic, and why three definition styles are supported.
-- [Shadow Fields](https://docs.proteanhq.com/dev/concepts/internals/shadow-fields/index.md): How ValueObject and Reference fields are flattened into database columns via shadow fields.
+- [Shadow Fields](https://docs.proteanhq.com/dev/concepts/internals/shadow-fields/index.md): How ValueObject and Reference fields map to flat database columns through shadow fields.
 - [Query System](https://docs.proteanhq.com/dev/concepts/internals/query-system/index.md): How the Repository → QuerySet → DAO service → adapter DAO chain works, Q object expression trees, lookup resolution, and lazy evaluation.
 - [Event Sourcing](https://docs.proteanhq.com/dev/concepts/internals/event-sourcing/index.md): How `raise_()` invokes `@apply` handlers, aggregate reconstitution, version tracking, causation chain traversal algorithms, and projection rebuilding.
 - [Event Upcasting](https://docs.proteanhq.com/dev/concepts/internals/event-upcasting/index.md): How old event payloads are transparently transformed to the current schema during deserialization.

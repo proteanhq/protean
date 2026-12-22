@@ -88,9 +88,10 @@ def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
     """
     item_dict: dict[str, Any] = {}
     for attr_name, attr_obj in attributes(cls.meta_.part_of).items():
+        if isinstance(attr_obj, _ShadowField):
+            continue
         referenced_as = attr_obj.referenced_as
-        # The entity takes a value object's shadow field by attribute name.
-        if referenced_as and not isinstance(attr_obj, _ShadowField):
+        if referenced_as:
             # ``Field.__set_name__`` sets ``field_name`` on every field
             # ``attributes()`` returns. The ``or attr_name`` fallback only
             # satisfies the ``str | None`` type.
@@ -98,6 +99,10 @@ def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
             item_dict[field_name] = cls._get_value(item, referenced_as)
         else:
             item_dict[attr_name] = cls._get_value(item, attr_name)
+    for field_name, field_obj in value_object_fields(cls.meta_.part_of).items():
+        item_dict[field_name] = value_object_from_columns(
+            field_obj, partial(cls._get_value, item)
+        )
     return cast(
         "BaseEntity | BaseProjection",
         cls.meta_.part_of._rebuild_from_values(**item_dict),

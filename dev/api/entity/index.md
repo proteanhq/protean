@@ -59,12 +59,16 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
     # ``model_post_init`` sets it after init.
     _version_value = kwargs.pop("_version", None)
 
-    # Pydantic's ``__init__`` rejects shadow fields (``order_id``,
-    # ``billing_address_street``) under ``extra="forbid"``. Domain
-    # resolution sets them. ``_split_init_values`` takes them out of
-    # ``kwargs`` before Pydantic init, with the association and value
-    # object descriptor values.
     entity_cls = type(self)
+    # Pydantic would report a flattened value object key such as
+    # ``billing_address_street`` as an extra input. The key is taken out
+    # here and reported with a message that names the value object field.
+    flattened = _pop_flattened_value_object_keys(entity_cls, kwargs)
+
+    # Pydantic's ``__init__`` rejects ``Reference`` link fields
+    # (``order_id``) under ``extra="forbid"``. ``_write_shadow_values`` sets them.
+    # ``_split_init_values`` takes them out of ``kwargs`` before Pydantic
+    # init, with the association and value object descriptor values.
     values = _split_init_values(
         kwargs,
         _shadow_field_names(entity_cls),
@@ -84,6 +88,7 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         {
             "descriptor_kwargs": descriptor_kwargs,
             "shadow_kwargs": shadow_kwargs,
+            "failures": flattened,
             "owner": owner,
             "root": root,
             "_version": _version_value,
@@ -99,12 +104,10 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         # never validated. Validate them here so every failing field
         # reports at once.
         _collect_descriptor_errors(
-            entity_cls,
-            descriptor_kwargs,
-            shadow_kwargs,
-            collected_errors,
-            collected_codes,
+            entity_cls, descriptor_kwargs, collected_errors, collected_codes
         )
+        for name, err in flattened:
+            _merge_validation_error(collected_errors, collected_codes, name, err)
     finally:
         # ``model_post_init`` pops this call's entry when init succeeds.
         # Init can raise before ``model_post_init`` runs: Pydantic field

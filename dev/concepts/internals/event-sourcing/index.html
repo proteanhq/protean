@@ -4131,7 +4131,7 @@ Pydantic validation</strong>. Uses <code>__new__</code> to skip <code>__init__</
    Intermediate states during replay may violate invariants that will be
    satisfied once all events are applied</li>
 <li>Initializes all model fields to <code>None</code></li>
-<li>Initializes ValueObject and Reference shadow fields to <code>None</code></li>
+<li>Initializes each Reference's link value to <code>None</code></li>
 <li>Sets up HasMany pseudo-methods (<code>add_*</code>, <code>remove_*</code>, etc.)</li>
 <li>Discovers invariants from the MRO</li>
 </ol>

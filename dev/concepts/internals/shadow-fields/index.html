@@ -2774,25 +2774,14 @@
     </span>
   </a>
   
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#lifecycle" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Lifecycle
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Lifecycle">
+    <nav class="md-nav" aria-label="Where shadow fields live">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#initialization" class="md-nav__link">
+  <a href="#value-object-columns" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Initialization
+        Value object columns
       
     </span>
   </a>
@@ -2800,21 +2789,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#assignment" class="md-nav__link">
+  <a href="#reference-links" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Assignment
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#direct-access" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Direct access
+        Reference links
       
     </span>
   </a>
@@ -3589,25 +3567,14 @@
     </span>
   </a>
   
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#lifecycle" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Lifecycle
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Lifecycle">
+    <nav class="md-nav" aria-label="Where shadow fields live">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#initialization" class="md-nav__link">
+  <a href="#value-object-columns" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Initialization
+        Value object columns
       
     </span>
   </a>
@@ -3615,21 +3582,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#assignment" class="md-nav__link">
+  <a href="#reference-links" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Assignment
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#direct-access" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Direct access
+        Reference links
       
     </span>
   </a>
@@ -3773,15 +3729,17 @@
 
 <h1 id="shadow-fields">Shadow fields</h1>
 <p>When a domain element contains a <code>ValueObject</code> or <code>Reference</code> field, Protean
-creates <em>shadow fields</em>, internal attributes that store the flattened data
-needed for database persistence. Shadow fields bridge the gap between the
-domain model (where you work with rich objects) and the database layer (where
-data is stored in flat columns).</p>
+records <em>shadow fields</em>: the flat column names that the database stores for
+that field.</p>
+<p>A <code>Reference</code> keeps its link value on the instance, and you can read and write it. A value object
+field keeps only the value object on the instance. Its column names appear in
+<code>attributes()</code>, in repository filters and in the stored record, and the instance
+holds no attribute under a column name.</p>
 <hr />
 <h2 id="what-creates-shadow-fields">What creates shadow fields</h2>
 <h3 id="valueobject-fields">ValueObject fields</h3>
-<p>Each field inside an embedded Value Object produces one shadow field on the
-parent entity:</p>
+<p>Each field inside an embedded value object produces one shadow field, which
+names a column of the parent entity's table:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">String</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValueObject</span> <span class="k">as</span> <span class="n">ValueObjectField</span>
 
@@ -3883,79 +3841,47 @@ Value Object itself:</p>
 the shadow fields become <code>addr_street</code> and <code>addr_city</code>.</p>
 <hr />
 <h2 id="where-shadow-fields-live">Where shadow fields live</h2>
-<p>Shadow fields are stored in the Python instance's <code>__dict__</code>, <strong>not</strong> as Pydantic
-model fields. This means:</p>
-<ul>
-<li><code>model_fields</code> does not include them.</li>
-<li><code>model_dump()</code> does not serialize them (use <code>to_dict()</code> instead).</li>
-<li><code>model_json_schema()</code> does not list them.</li>
-<li><code>to_dict()</code> serializes the parent VO/Reference, not the shadow fields
-  directly.</li>
-</ul>
-<p>This is by design. Shadow fields are a persistence concern, not a domain
-model concern. In the domain model, you access <code>customer.billing_address</code> (an
-<code>Address</code> instance). The database stores <code>billing_address_street</code>,
-<code>billing_address_city</code>, and <code>billing_address_zip_code</code> as separate columns.</p>
-<hr />
-<h2 id="lifecycle">Lifecycle</h2>
-<h3 id="initialization">Initialization</h3>
-<p>When you create an entity, Protean sets its shadow fields in three stages:</p>
-<p><strong>1. Extraction.</strong> Protean detects the shadow field names from the class
-metadata. Any matching keyword arguments are extracted from <code>kwargs</code> before
-Pydantic validation:</p>
+<p>Shadow fields are not Pydantic model fields. <code>model_fields</code>, <code>model_dump()</code>
+and <code>model_json_schema()</code> leave them out. <code>to_dict()</code> serializes a value
+object as a nested dict.</p>
+<h3 id="value-object-columns">Value object columns</h3>
+<p>A value object field takes a value object or a dict of its fields. The
+element has no attribute for a column name:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
     <span class="n">customer</span> <span class="o">=</span> <span class="n">Customer</span><span class="p">(</span>
         <span class="n">name</span><span class="o">=</span><span class="s2">"Alice"</span><span class="p">,</span>
-        <span class="n">billing_address_street</span><span class="o">=</span><span class="s2">"123 Main"</span><span class="p">,</span>  <span class="c1"># Extracted as shadow kwarg</span>
-        <span class="n">billing_address_city</span><span class="o">=</span><span class="s2">"NYC"</span><span class="p">,</span>  <span class="c1"># Extracted as shadow kwarg</span>
-        <span class="n">billing_address_zip_code</span><span class="o">=</span><span class="s2">"10001"</span><span class="p">,</span>  <span class="c1"># Extracted as shadow kwarg</span>
-    <span class="p">)</span>
-</code></pre></div>
-<p><strong>2. Preservation.</strong> Protean pushes the extracted values onto a thread-local
-stack (<code>_init_context</code>) because Pydantic's <code>__init__</code> clears <code>__dict__</code> during
-validation.</p>
-<p><strong>3. Restoration.</strong> In <code>model_post_init()</code>, Protean writes the shadow values
-back to <code>__dict__</code>. If a ValueObject field was not explicitly provided, Protean
-reconstructs it from the shadow values:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="c1"># These two are equivalent:</span>
-<span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
-    <span class="n">Customer</span><span class="p">(</span>
-        <span class="n">name</span><span class="o">=</span><span class="s2">"Alice"</span><span class="p">,</span>
         <span class="n">billing_address</span><span class="o">=</span><span class="n">Address</span><span class="p">(</span><span class="n">street</span><span class="o">=</span><span class="s2">"123 Main"</span><span class="p">,</span> <span class="n">city</span><span class="o">=</span><span class="s2">"NYC"</span><span class="p">,</span> <span class="n">zip_code</span><span class="o">=</span><span class="s2">"10001"</span><span class="p">),</span>
     <span class="p">)</span>
-    <span class="n">Customer</span><span class="p">(</span>
-        <span class="n">name</span><span class="o">=</span><span class="s2">"Alice"</span><span class="p">,</span>
-        <span class="n">billing_address_street</span><span class="o">=</span><span class="s2">"123 Main"</span><span class="p">,</span>
-        <span class="n">billing_address_city</span><span class="o">=</span><span class="s2">"NYC"</span><span class="p">,</span>
-        <span class="n">billing_address_zip_code</span><span class="o">=</span><span class="s2">"10001"</span><span class="p">,</span>
-    <span class="p">)</span>
+<span class="n">customer</span><span class="o">.</span><span class="n">billing_address</span><span class="o">.</span><span class="n">city</span>  <span class="c1"># "NYC"</span>
+<span class="c1"># Customer(name="Alice", billing_address_city="NYC") raises a ValidationError:</span>
+<span class="c1">#   {"billing_address_city": ["Pass billing_address=Address(...) instead"]}</span>
+<span class="c1"># customer.billing_address_city raises an AttributeError.</span>
 </code></pre></div>
-<h3 id="assignment">Assignment</h3>
-<p>When you assign to a ValueObject or Reference field, the descriptor
-automatically updates the shadow fields:</p>
+<p>You change the value by assigning a new value object:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">customer</span><span class="o">.</span><span class="n">billing_address</span> <span class="o">=</span> <span class="n">Address</span><span class="p">(</span><span class="n">street</span><span class="o">=</span><span class="s2">"456 Oak"</span><span class="p">,</span> <span class="n">city</span><span class="o">=</span><span class="s2">"LA"</span><span class="p">,</span> <span class="n">zip_code</span><span class="o">=</span><span class="s2">"90001"</span><span class="p">)</span>
-<span class="c1"># Automatically sets:</span>
-<span class="c1">#   customer.__dict__["billing_address_street"] = "456 Oak"</span>
-<span class="c1">#   customer.__dict__["billing_address_city"] = "LA"</span>
-<span class="c1">#   customer.__dict__["billing_address_zip_code"] = "90001"</span>
 </code></pre></div>
-<p>Setting a field to <code>None</code> clears the shadow fields.</p>
-<h3 id="direct-access">Direct access</h3>
-<p>Shadow fields can be read and written directly:</p>
+<p>Setting the field to <code>None</code> clears it. <code>Domain.init()</code> raises an
+<code>IncorrectUsageError</code> when another field of the element stores a column with
+the same name as a value object column.</p>
+<h3 id="reference-links">Reference links</h3>
+<p>A <code>Reference</code> keeps its link value in the instance's <code>__dict__</code>. You can pass
+it as a keyword, read it, and assign it:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
-<span class="n">customer</span><span class="o">.</span><span class="n">billing_address_street</span>  <span class="c1"># "456 Oak"</span>
-<span class="n">customer</span><span class="o">.</span><span class="n">billing_address_street</span> <span class="o">=</span> <span class="s2">"789 Pine"</span>  <span class="c1"># Updates shadow, marks entity as changed</span>
+<span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
+    <span class="n">line_item</span> <span class="o">=</span> <span class="n">LineItem</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"Pens"</span><span class="p">,</span> <span class="n">order_id</span><span class="o">=</span><span class="s2">"ord-1"</span><span class="p">)</span>
+<span class="n">line_item</span><span class="o">.</span><span class="n">order_id</span>  <span class="c1"># "ord-1"</span>
+<span class="n">line_item</span><span class="o">.</span><span class="n">order_id</span> <span class="o">=</span> <span class="s2">"ord-2"</span>  <span class="c1"># Updates the link, marks the entity as changed</span>
 </code></pre></div>
+<p>Assigning a <code>Reference</code> to an aggregate also updates its link value.</p>
 <hr />
 <h2 id="shadow-fields-and-persistence">Shadow fields and persistence</h2>
-<p>Shadow fields are the mechanism that lets database adapters store
-Value Objects and References as flat columns.</p>
+<p>Shadow fields let database adapters store value objects and references as flat
+columns.</p>
 <h3 id="schema-generation">Schema generation</h3>
-<p>The <code>attributes()</code> reflection function (used by database adapters) returns
-shadow fields instead of the parent VO/Reference:</p>
+<p>The <code>attributes()</code> reflection function returns shadow fields in place of the
+value object or <code>Reference</code> field:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.reflection</span><span class="w"> </span><span class="kn">import</span> <span class="n">attributes</span>
 
 <span class="n">attributes</span><span class="p">(</span><span class="n">Customer</span><span class="p">)</span>
@@ -3971,15 +3897,21 @@ shadow fields instead of the parent VO/Reference:</p>
 <p>Database adapters iterate <code>attributes()</code> to generate table columns. Each
 shadow field becomes a separate database column.</p>
 <h3 id="entity-to-model-conversion">Entity-to-model conversion</h3>
-<p>When persisting, the adapter reads shadow field values from <code>__dict__</code>:</p>
+<p>When it persists an entity, the database model splits each value object into
+its columns. It reads each <code>Reference</code> link from the instance:</p>
 <div class="highlight"><pre><span></span><code>Customer instance → {billing_address_street: "123 Main", ...} → INSERT INTO customers
 </code></pre></div>
 <h3 id="model-to-entity-conversion">Model-to-entity conversion</h3>
-<p>When loading, the adapter passes shadow field values as keyword arguments:</p>
-<div class="highlight"><pre><span></span><code>SELECT * FROM customers → {billing_address_street: "123 Main", ...} → Customer(billing_address_street="123 Main", ...)
+<p>When it loads an entity, the database model reads each value object's fields
+from its columns. It passes them to the entity as a dict:</p>
+<div class="highlight"><pre><span></span><code>SELECT * FROM customers → {billing_address_street: "123 Main", ...} → Customer(billing_address={"street": "123 Main", ...})
 </code></pre></div>
-<p>The entity's <code>model_post_init()</code> reconstructs the ValueObject from the
-shadow values.</p>
+<p>When every column is empty, a <code>ValueObject</code> field loads as <code>None</code>. An
+annotation whose type accepts <code>None</code>, such as <code>phone: Phone | None</code>, also loads
+as <code>None</code>. An annotation whose type refuses <code>None</code>, such as <code>phone: Phone</code>,
+loads a <code>Phone</code> whose fields are <code>None</code>, with or without a default.</p>
+<p>Repository filters use the column names, as in
+<code>filter(billing_address_city="NYC")</code>.</p>
 <hr />
 <h2 id="serialization-behavior">Serialization behavior</h2>
 <table>
@@ -3994,7 +3926,7 @@ shadow values.</p>
 <tr>
 <td><code>to_dict()</code></td>
 <td>No</td>
-<td>VO serialized as nested dict: <code>{"billing_address": {"street": "...", ...}}</code></td>
+<td>Value object serialized as a nested dict: <code>{"billing_address": {"street": "...", ...}}</code></td>
 </tr>
 <tr>
 <td><code>model_dump()</code></td>
@@ -4002,9 +3934,9 @@ shadow values.</p>
 <td>Only Pydantic model fields (avoid, use <code>to_dict()</code>)</td>
 </tr>
 <tr>
-<td>Direct access</td>
-<td>Yes</td>
-<td><code>customer.billing_address_street</code> returns the value</td>
+<td>Attribute access</td>
+<td><code>Reference</code> links only</td>
+<td><code>line_item.order_id</code> returns the link value</td>
 </tr>
 <tr>
 <td>Database</td>
@@ -4013,8 +3945,6 @@ shadow values.</p>
 </tr>
 </tbody>
 </table>
-<p>If you need shadow field values in serialized output, access them directly
-from the instance.</p>
 
 
 

@@ -6,7 +6,7 @@ Bases: `Field`
 
 A field that embeds a value object in an entity.
 
-Each field of the value object gets a shadow attribute on the entity, named `<field>_<value object field>` unless the value object field sets `referenced_as`.
+The entity holds the value object itself. The database stores each field of the value object in its own column, named `<field>_<value object field>` unless the value object field sets `referenced_as`.
 
 | PARAMETER          | DESCRIPTION                                                                                      |
 | ------------------ | ------------------------------------------------------------------------------------------------ |
@@ -60,18 +60,13 @@ Return the shadow fields, keyed by value object field name.
 get_shadow_fields() -> list[tuple[str | None, _ShadowField]]
 ```
 
-Return `(attribute name, shadow field)` pairs.
-
-Entity initialization registers each shadow field from them.
+Return `(column name, shadow field)` pairs, one per stored column.
 
 Source code in `src/protean/fields/embedded.py`
 
 ```
 def get_shadow_fields(self) -> list[tuple[str | None, _ShadowField]]:
-    """Return ``(attribute name, shadow field)`` pairs.
-
-    Entity initialization registers each shadow field from them.
-    """
+    """Return ``(column name, shadow field)`` pairs, one per stored column."""
     return [
         (field.attribute_name, field) for field in self.embedded_fields.values()
     ]

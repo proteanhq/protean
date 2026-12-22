@@ -184,7 +184,7 @@ You can attach multiple validators to a single field with the `validators` list.
 
 A code the validator passes, as in `ValidationError("has x", code="PRT-X")`, appears in `e.codes`. Each code appears once, however many validators raise it.
 
-When several fields fail while an aggregate or an entity is constructed, the error lists every failing simple, `ValueObject`, `ValueObjectList` and `Reference` field, including a value object given through its shadow fields such as `address_city`. An attribute assignment raises on the field being set, so the error holds that one field. An update through the repository's DAO assigns each value in turn and reports every failing field, with its codes.
+When several fields fail while an aggregate or an entity is constructed, the error lists every failing simple, `ValueObject`, `ValueObjectList` and `Reference` field. A keyword with a value object column name, such as `address_city`, appears in the same error with the message `Pass address=Address(...) instead`. An attribute assignment raises on the field being set, so the error holds that one field. An update through the repository's DAO assigns each value in turn and reports every failing field, with its codes.
 
 A value object passed as a dict is built before the aggregate's own validators run. When one of the value object's own fields fails, the key joins the outer field's name and the inner field's name with a dot. A failing `city` on a value object passed to `address` gives `{'address.city': [...]}`. A dict passed to a `HasOne` association follows the same rule. The error keeps the codes that the nested object raised. When the nested object is the only failure, the error also keeps its location.
 

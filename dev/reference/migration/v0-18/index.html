@@ -12906,6 +12906,8 @@ used to get <code>None</code>:</p>
 <p>Loading from a repository is unchanged, because every stored column is passed
 back in. Building the value object yourself and passing it as an object is
 unchanged too.</p>
+<p>Protean 0.19 removes the flattened arguments. See
+<a href="../v0-19/#a-value-object-field-takes-only-a-value-object">A value object field takes only a value object</a>.</p>
 <h3 id="why-it-was-not-put-behind-a-flag_19">Why it was not put behind a flag</h3>
 <p>Passing <code>None</code> for a missing argument ignored the defaults the value object
 declares. It failed outright on any field that does not accept <code>None</code>, such as

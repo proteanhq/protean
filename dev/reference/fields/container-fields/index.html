@@ -6030,9 +6030,9 @@ Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:
 </code></pre></div>
 <h3 id="annotation-form">Annotation form</h3>
 <p>An annotation that names a value object class also embeds the value object.
-The field holds one nested value, and accepts an instance or a dict. It has
-no shadow attributes. <code>ValueObject(Address)</code> on an aggregate adds
-<code>shipping_address_city</code>, and the annotation form does not:</p>
+The field holds one nested value, and accepts an instance or a dict. Both
+forms store one column per field of the value object, such as
+<code>shipping_address_city</code>. Pass and read the value object as a whole:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">shipping_address</span><span class="p">:</span> <span class="n">Address</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>

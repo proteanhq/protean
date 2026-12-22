@@ -5057,8 +5057,9 @@ appears in <code>e.codes</code>. Each code appears once, however many validators
 it.</p>
 <p>When several fields fail while an aggregate or an entity is constructed, the
 error lists every failing simple, <code>ValueObject</code>, <code>ValueObjectList</code> and
-<code>Reference</code> field, including a value object given through its shadow fields
-such as <code>address_city</code>. An attribute assignment raises on the field being set,
+<code>Reference</code> field. A keyword with a value object column name, such as
+<code>address_city</code>, appears in the same error with the message
+<code>Pass address=Address(...) instead</code>. An attribute assignment raises on the field being set,
 so the error holds that one field. An update through the repository's DAO
 assigns each value in turn and reports every failing field, with its codes.</p>
 <p>A value object passed as a dict is built before the aggregate's own validators

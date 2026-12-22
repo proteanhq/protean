@@ -6022,8 +6022,10 @@ records why element options are class keywords.</p>
 </tr>
 </tbody>
 </table>
-<p><code>Index</code> is a frozen value object. Field names are validated against the
-element's declared fields during <code>Domain.init()</code>.</p>
+<p><code>Index</code> is a frozen value object. <code>Domain.init()</code> checks each name against the
+element's declared fields and stored column names. A value object field has no
+column of its own, so an index names its columns, such as
+<code>Index("window_opens_at", "city")</code>.</p>
 <h3 id="naming">Naming</h3>
 <p>When <code>name</code> is omitted, the index name is derived as
 <code>&lt;prefix&gt;_&lt;table&gt;_&lt;fields&gt;</code>, where the prefix is <code>uq</code> for unique indexes and
@@ -6213,8 +6215,10 @@ unsupported opt-in.</p>
 on a <code>RawIndex</code> in its <code>indexes</code>. <code>Domain.init()</code> checks the portable
 declarations after reference resolution, and raises <code>IncorrectUsageError</code> on:</p>
 <ul>
-<li>a field that is not declared on the element (in <code>fields</code>, <code>desc</code>, or
-  <code>include</code>);</li>
+<li>a name in <code>fields</code> or <code>include</code> that is neither a declared field nor a
+  stored column of the element;</li>
+<li>a value object field in <code>fields</code> or <code>include</code>, with a message that lists the
+  field's columns;</li>
 <li>a <code>desc</code> entry not present in <code>fields</code>;</li>
 <li>a list entry that is not an <code>Index</code>;</li>
 <li>an <code>Index</code> with <code>unique=True</code> on an event-sourced aggregate or on an entity

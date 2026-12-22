@@ -5019,8 +5019,7 @@ A field whose type names an entity or an aggregate raises
 field. A quoted name raises once it resolves, when the class statement runs
 or at <code>domain.init()</code>. Declare a value object with the
 fields the projection needs, and use it as the type.</p>
-<p>ValueObject fields preserve domain semantics while being stored as flattened
-shadow fields for efficient querying:</p>
+<p>The database stores a <code>ValueObject</code> field as one column per inner field:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Address</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
     <span class="n">street</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">city</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
@@ -5034,17 +5033,18 @@ shadow fields for efficient querying:</p>
         <span class="n">Address</span>
     <span class="p">)</span>  <span class="c1"># Stored as shipping_address_street, etc.</span>
 </code></pre></div>
-<p>You can query on individual shadow fields:</p>
+<p>You can filter on one of those columns:</p>
 <div class="highlight"><pre><span></span><code><span class="n">springfield_orders</span> <span class="o">=</span> <span class="p">(</span>
     <span class="n">domain</span><span class="o">.</span><span class="n">view_for</span><span class="p">(</span><span class="n">OrderSummary</span><span class="p">)</span>
     <span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">shipping_address_city</span><span class="o">=</span><span class="s2">"Springfield"</span><span class="p">)</span>
     <span class="o">.</span><span class="n">all</span><span class="p">()</span>
 <span class="p">)</span>
 </code></pre></div>
-<p>A <code>ValueObject</code> field declared with <code>required=True</code> must be given when the
-projection is built, either as the value object or as one of its shadow
-fields. Leaving it out raises <code>ValidationError</code> with
-<code>{'&lt;field&gt;': ['is required']}</code>.</p>
+<p>The projection takes a value object or a dict of its fields. A keyword with a
+column name, such as <code>shipping_address_city="Pune"</code>, raises a <code>ValidationError</code>
+that says to pass <code>shipping_address=Address(...)</code> instead. A <code>ValueObject</code> field
+declared with <code>required=True</code> must be given when the projection is built.
+Leaving it out raises <code>ValidationError</code> with <code>{'&lt;field&gt;': ['is required']}</code>.</p>
 <h2 id="querying-projections">Querying Projections</h2>
 <p>Use <code>domain.view_for()</code> to get a read-only interface for any projection:</p>
 <div class="highlight"><pre><span></span><code><span class="n">domain</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>

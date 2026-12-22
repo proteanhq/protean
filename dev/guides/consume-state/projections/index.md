@@ -72,7 +72,7 @@ A cache never assigns an identifier, so a cache-backed projection needs its id s
 
 Projections support basic field types (`String`, `Integer`, `Float`, `Identifier`, `DateTime`, `Boolean`, etc.) and `ValueObject` fields. A field whose type names an entity or an aggregate raises `IncorrectUsageError`, and so does a `Reference`, `HasOne` or `HasMany` field. A quoted name raises once it resolves, when the class statement runs or at `domain.init()`. Declare a value object with the fields the projection needs, and use it as the type.
 
-ValueObject fields preserve domain semantics while being stored as flattened shadow fields for efficient querying:
+The database stores a `ValueObject` field as one column per inner field:
 
 ```
 class Address(ValueObject):
@@ -89,7 +89,7 @@ class OrderSummary(Projection):
     )  # Stored as shipping_address_street, etc.
 ```
 
-You can query on individual shadow fields:
+You can filter on one of those columns:
 
 ```
 springfield_orders = (
@@ -99,7 +99,7 @@ springfield_orders = (
 )
 ```
 
-A `ValueObject` field declared with `required=True` must be given when the projection is built, either as the value object or as one of its shadow fields. Leaving it out raises `ValidationError` with `{'<field>': ['is required']}`.
+The projection takes a value object or a dict of its fields. A keyword with a column name, such as `shipping_address_city="Pune"`, raises a `ValidationError` that says to pass `shipping_address=Address(...)` instead. A `ValueObject` field declared with `required=True` must be given when the projection is built. Leaving it out raises `ValidationError` with `{'<field>': ['is required']}`.
 
 ## Querying Projections
 

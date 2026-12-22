@@ -5330,9 +5330,9 @@ concept (money, an address, a coordinate), promote them to a
     <span class="n">owner</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">balance</span> <span class="o">=</span> <span class="n">ValueObjectField</span><span class="p">(</span><span class="n">Money</span><span class="p">)</span>
 </code></pre></div>
-<p>You can pass a <code>Money(...)</code> instance or the flattened attributes
-(<code>balance_currency</code>, <code>balance_amount</code>). Protean reconstitutes the value object
-in either case.</p>
+<p>You pass the value as a <code>Money(...)</code> instance. The database stores it as one
+column per inner field (<code>balance_currency</code>, <code>balance_amount</code>). A keyword with a
+column name, such as <code>balance_currency="USD"</code>, raises a <code>ValidationError</code>.</p>
 <hr />
 <h2 id="mapping-to-a-different-storage-name">Mapping to a different storage name</h2>
 <p>Use <code>referenced_as</code> when the persisted column or document key needs to differ

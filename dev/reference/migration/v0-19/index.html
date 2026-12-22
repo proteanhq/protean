@@ -3933,6 +3933,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-value-object-field-takes-only-a-value-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A value object field takes only a value object
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#identifier-columns-are-not-null-and-indexes-on-optional-fields-gain-a-sort-index" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6924,6 +6935,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-value-object-field-takes-only-a-value-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A value object field takes only a value object
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#identifier-columns-are-not-null-and-indexes-on-optional-fields-gain-a-sort-index" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7237,6 +7259,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#enum-and-uuid-fields-store-their-values-in-typed-columns">Enum and UUID fields store their values in typed columns</a></li>
 <li><a href="#contains-on-a-list-field-takes-a-list"><code>contains</code> on a list field takes a list</a></li>
 <li><a href="#optional-value-objects-get-nullable-columns">Optional value objects get nullable columns</a></li>
+<li><a href="#a-value-object-field-takes-only-a-value-object">A value object field takes only a value object</a></li>
 <li><a href="#identifier-columns-are-not-null-and-indexes-on-optional-fields-gain-a-sort-index">Identifier columns are NOT NULL, and indexes on optional fields gain a sort index</a></li>
 <li><a href="#two-events-or-commands-with-one-class-name-raise-at-domaininit">Two events or commands with one class name raise at <code>domain.init()</code></a></li>
 <li><a href="#a-uuid-identity-is-a-uuid-object">A <code>uuid</code> identity is a <code>UUID</code> object</a></li>
@@ -7505,7 +7528,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <tr>
 <td><strong id="a-projections-order_by-option-sorts-its-queries">A projection's <code>order_by</code> option sorts its queries</strong></td>
 <td>A projection query with no <code>order_by()</code> call sorts by the projection's <code>order_by</code> option. <code>domain.init()</code> raises <code>IncorrectUsageError</code> for an <code>order_by</code> value that is not a tuple or list, or names no field or attribute. It also raises for an entry that names a value object, <code>List</code> or <code>Dict</code> field. On SQLAlchemy, rows with equal sort keys come back in an undefined order, so <code>offset()</code> pages can repeat or skip them.</td>
-<td>Remove the option, or call <code>order_by()</code> on a query that needs another order. Pass a tuple, such as <code>order_by=("n",)</code>, in place of a string. For a value object field, name one of its attributes, such as <code>address_street</code>. Add the identifier as the last key, such as <code>order_by=("status", "id")</code>, to page through the rows in a stable order.</td>
+<td>Remove the option, or call <code>order_by()</code> on a query that needs another order. Pass a tuple, such as <code>order_by=("n",)</code>, in place of a string. For a value object field, name one of its columns, such as <code>address_street</code>. Add the identifier as the last key, such as <code>order_by=("status", "id")</code>, to page through the rows in a stable order.</td>
 </tr>
 <tr>
 <td><strong id="an-in-place-change-to-a-list-or-dict-field-is-saved">An in-place change to a <code>List</code> or <code>Dict</code> field is saved</strong></td>
@@ -7805,7 +7828,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="projections-require-their-required-value-objects">Projections require their required value objects</strong></td>
-<td>A projection created without a <code>ValueObject</code> field declared <code>required=True</code> raises <code>ValidationError</code> keyed on the field name. Passing the value object or one of its shadow fields, such as <code>price_amount</code>, counts as given.</td>
+<td>A projection created without a <code>ValueObject</code> field declared <code>required=True</code> raises <code>ValidationError</code> keyed on the field name. The value object or a dict of its fields counts as given. A column name such as <code>price_amount</code> raises <code>ValidationError</code>, as <a href="#a-value-object-field-takes-only-a-value-object">A value object field takes only a value object</a> describes.</td>
 <td>Pass the value object when the projector constructs the projection. When the value is not known at construction, drop <code>required=True</code> from the field.</td>
 </tr>
 <tr>
@@ -9187,6 +9210,102 @@ protean<span class="w"> </span>db<span class="w"> </span>upgrade
 </code></pre></div>
 <p>Alembic autogenerate detects a change in a column's nullability, so the
 generated migration alters each affected column.</p>
+<hr />
+<h2 id="a-value-object-field-takes-only-a-value-object">A value object field takes only a value object</h2>
+<p>An aggregate, an entity or a projection accepted a value object's column names
+as keywords and attributes. <code>Order(shipping_address_city="Pune")</code> built the
+<code>Address</code>, and <code>order.shipping_address_city</code> read its <code>city</code>.</p>
+<p>A column name now raises <code>ValidationError</code> as a keyword or an assignment. The
+error says which object to pass:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="n">Order</span><span class="p">(</span><span class="n">shipping_address_city</span><span class="o">=</span><span class="s2">"Pune"</span><span class="p">)</span>
+<span class="c1"># ValidationError: {'shipping_address_city': ['Pass shipping_address=Address(...) instead']}</span>
+</code></pre></div>
+<p>Reading <code>order.shipping_address_city</code> raises <code>AttributeError</code>. Pass and read
+the value object instead:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">shipping_address_city</span><span class="o">=</span><span class="s2">"Pune"</span><span class="p">)</span>
+<span class="n">city</span> <span class="o">=</span> <span class="n">order</span><span class="o">.</span><span class="n">shipping_address_city</span>
+
+<span class="c1"># After</span>
+<span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span><span class="n">shipping_address</span><span class="o">=</span><span class="n">Address</span><span class="p">(</span><span class="n">city</span><span class="o">=</span><span class="s2">"Pune"</span><span class="p">))</span>
+<span class="n">city</span> <span class="o">=</span> <span class="n">order</span><span class="o">.</span><span class="n">shipping_address</span><span class="o">.</span><span class="n">city</span>
+</code></pre></div>
+<p>To change one inner field, assign a new value object, as in
+<code>order.shipping_address = Address(city="Mumbai")</code>. A dict of the value
+object's fields still works, as in <code>Order(shipping_address={"city": "Pune"})</code>.</p>
+<p>The column names stay in the database. Repository filters still use them, as
+in <code>filter(shipping_address_city="Pune")</code>. The generated
+<code>filter_&lt;children&gt;()</code> and <code>get_one_from_&lt;children&gt;()</code> methods on an aggregate
+match child attributes, so a column name there now raises <code>AttributeError</code>.
+Pass the whole value object, as in
+<code>order.get_one_from_lines(return_address=Address(city="Pune"))</code>.</p>
+<p>These rules apply to both <code>ValueObject(Address)</code> and an annotated value
+object:</p>
+<ul>
+<li><code>Domain.init()</code> raises <code>IncorrectUsageError</code> when two fields store a column
+  with the same name. The check covers a declared field, an internal field
+  such as <code>_version</code>, a column of another value object field, and two inner
+  fields of one value object that share a <code>referenced_as</code> name. Rename one of
+  the fields, or give the inner fields distinct <code>referenced_as</code> names.</li>
+<li>An <code>Index</code> that names the value object field raises <code>IncorrectUsageError</code>
+  at <code>Domain.init()</code>. The message lists the columns to name instead.</li>
+<li>Saving a subclass of the declared value object raises
+  <code>IncorrectUsageError</code> when the subclass adds fields, because the added
+  fields have no column. Assign the declared class, or declare the field with
+  the subclass.</li>
+</ul>
+<p>A value object declared by annotation, as in
+<code>shipping_address: Address | None = None</code>, is now stored in one column per
+inner field, the same as <code>ValueObject(Address)</code>. The SQL adapters used to store
+it pickled in one column. The Elasticsearch adapter used to store it under one
+<code>shipping_address</code> key, and now stores keys such as <code>shipping_address_city</code>.</p>
+<p>The new storage changes these behaviours of an annotated value object:</p>
+<ul>
+<li><code>field(unique=True)</code> no longer creates a database <code>UNIQUE</code> constraint. The
+  repository checks before each save that no other record holds the same value
+  in every column. <code>ValueObject(Email, unique=True)</code> gets the same check, and
+  now rejects a second record with the same value.</li>
+<li>A query must name the columns, as in <code>filter(shipping_address_city="Pune")</code>.
+  <code>only("shipping_address")</code> raises <code>NotSupportedError</code>. On the SQL adapters,
+  <code>filter()</code> and <code>order_by()</code> on the field name raise an error. On the memory
+  adapter, <code>filter()</code> on the field name raises <code>KeyError</code>. The memory and
+  Elasticsearch adapters return <code>order_by("shipping_address")</code> unsorted.</li>
+<li>
+<p>A value object whose type accepts <code>None</code>, such as <code>Address | None</code>, loads as
+  <code>None</code> when every one of its columns is empty. A saved <code>Address()</code> with
+  every field <code>None</code> used to load as that <code>Address()</code>, and now loads as
+  <code>None</code>. A type that refuses <code>None</code>, such as <code>Address</code>, still loads the
+  <code>Address()</code>.</p>
+</li>
+<li>
+<p><strong>New deployments</strong>: Nothing to do.</p>
+</li>
+<li>
+<p><strong>Existing SQL deployments</strong>: Move the data from each pickled column into
+  the new columns:</p>
+<ol>
+<li>Run <code>protean db migrate -m "store annotated value objects in columns"</code>.
+   The generated revision adds the new columns and drops the pickled
+   column.</li>
+<li>Edit the revision. Add each new column as nullable, copy the data,
+   set <code>NOT NULL</code> on each column that the generated revision declares
+   NOT NULL, and then drop the pickled column. The pickled column holds a Python pickle, so copy
+   in Python: read each row, unpickle the value object, and write its
+   fields to the new columns.</li>
+<li>Run <code>protean db upgrade</code>.</li>
+</ol>
+</li>
+<li>
+<p><strong>Existing Elasticsearch deployments</strong>: Reindex each index that holds an
+  annotated value object. Move each field under the old <code>shipping_address</code>
+  key to its own key, such as <code>shipping_address_city</code>.</p>
+</li>
+</ul>
+<p><code>protean upgrade</code> does not rewrite the keyword or attribute forms yet.
+<a href="https://github.com/proteanhq/protean/issues/2565">Issue 2565</a> tracks that
+rewrite.</p>
 <hr />
 <h2 id="identifier-columns-are-not-null-and-indexes-on-optional-fields-gain-a-sort-index">Identifier columns are NOT NULL, and indexes on optional fields gain a sort index</h2>
 <p>SQLite, MySQL, MariaDB and SQL Server sort NULL before every other value.

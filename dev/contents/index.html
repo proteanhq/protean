@@ -2773,7 +2773,7 @@ Protean supports but does not enforce.</p>
 <ul>
 <li><a href="../concepts/internals/">Internals Overview</a>: The design reasoning behind Protean's internal architecture.</li>
 <li><a href="../concepts/internals/field-system/">Field System</a>: How FieldSpec translates domain vocabulary to Pydantic, and why three definition styles are supported.</li>
-<li><a href="../concepts/internals/shadow-fields/">Shadow Fields</a>: How ValueObject and Reference fields are flattened into database columns via shadow fields.</li>
+<li><a href="../concepts/internals/shadow-fields/">Shadow Fields</a>: How ValueObject and Reference fields map to flat database columns through shadow fields.</li>
 <li><a href="../concepts/internals/query-system/">Query System</a>: How the Repository → QuerySet → DAO service → adapter DAO chain works, Q object expression trees, lookup resolution, and lazy evaluation.</li>
 <li><a href="../concepts/internals/event-sourcing/">Event Sourcing</a>: How <code>raise_()</code> invokes <code>@apply</code> handlers, aggregate reconstitution, version tracking, causation chain traversal algorithms, and projection rebuilding.</li>
 <li><a href="../concepts/internals/event-upcasting/">Event Upcasting</a>: How old event payloads are transparently transformed to the current schema during deserialization.</li>

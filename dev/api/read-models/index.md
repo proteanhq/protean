@@ -74,13 +74,14 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         # field existed leaves the field unset.
         fill_time_roles(type(self), kwargs)
 
-    # Protean generates shadow fields such as ``address_street``. They and
-    # the ``ValueObject`` values must not reach Pydantic's ``__init__``,
+    # A flattened value object key such as ``address_street`` and the
+    # ``ValueObject`` values must not reach Pydantic's ``__init__``,
     # because ``extra="forbid"`` rejects them.
     projection_cls = type(self)
+    flattened = _pop_flattened_value_object_keys(projection_cls, kwargs)
     values = _split_init_values(
         kwargs,
-        _vo_shadow_field_names(projection_cls),
+        set(),
         lambda name: self._is_vo_descriptor(projection_cls, name),
     )
 
@@ -90,6 +91,7 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         {
             "descriptor_kwargs": values.descriptor_kwargs,
             "shadow_kwargs": values.shadow_kwargs,
+            "failures": flattened,
         }
     )
     _projection_init_context.stack = stack
@@ -103,6 +105,8 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(**values.kwargs)
     except PydanticValidationError as e:
         collected_errors, collected_codes = pydantic_errors_and_codes(e, type(self))
+        for name, err in flattened:
+            _merge_validation_error(collected_errors, collected_codes, name, err)
     finally:
         # ``model_post_init`` pops this call's entry on a successful init.
         # When Pydantic validation raises before it runs, the entry is left

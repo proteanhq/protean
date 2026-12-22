@@ -1949,6 +1949,9 @@ Loading from a repository is unchanged, because every stored column is passed
 back in. Building the value object yourself and passing it as an object is
 unchanged too.
 
+Protean 0.19 removes the flattened arguments. See
+[A value object field takes only a value object](https://docs.proteanhq.com/dev/reference/migration/v0-19/#a-value-object-field-takes-only-a-value-object).
+
 ### Why it was not put behind a flag
 
 Passing `None` for a missing argument ignored the defaults the value object
