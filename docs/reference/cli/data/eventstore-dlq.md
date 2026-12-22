@@ -9,11 +9,12 @@ you can see what could not be processed; `replay` re-drives one position
 through its handler; `purge` clears one with a terminal `Purged` marker.
 
 This is different from [`protean dlq`](./dlq.md). `protean dlq` manages the
-**broker** dead-letter queue (messages a broker subscription failed and moved
-to `{stream_category}:dlq`). `protean eventstore dlq` covers **event-store**
-subscriptions (event handlers, command handlers, projectors, process managers),
-which do not use a broker DLQ. An event-store subscription tracks failed
-positions and, on exhaustion, leaves the event in place in the store.
+**broker** dead-letter queue (messages a stream or broker subscription failed
+and moved to `{stream_category}:dlq`). `protean eventstore dlq` covers handlers
+on an **event-store** subscription, the default subscription type. An
+event-store subscription tracks failed positions and, on exhaustion, leaves the
+event in place in the store. A handler on a stream or broker subscription, for
+example under `default_subscription_type = "stream"`, uses `protean dlq`.
 
 All commands accept a `--domain` option for the domain module path (defaults to
 the current directory). `list` and `inspect` also accept a `--json` flag for the

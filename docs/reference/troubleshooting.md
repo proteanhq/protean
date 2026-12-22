@@ -281,13 +281,16 @@ guide.
 
 ```bash
 # Check subscription status and lag
-protean subscriptions --domain .
+protean subscriptions status --domain .
 
-# Inspect dead letter queue
+# Inspect the broker dead letter queue (stream and broker subscriptions)
 protean dlq list --domain .
 
-# View recent events for an aggregate
-protean events list --stream order-<aggregate_id> --domain .
+# List exhausted positions (event-store subscriptions, the default)
+protean eventstore dlq list --domain .
+
+# View the event history of an aggregate
+protean events history --aggregate Order --id <aggregate_id> --domain .
 
 # Launch the observatory dashboard
 protean observatory --domain .

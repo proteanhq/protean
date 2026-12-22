@@ -127,7 +127,8 @@ alert_callback = "myapp.alerts.on_dlq_alert"
 
 The alert callback runs inside the engine; keep it cheap and
 non-blocking (page the on-call rotation, post to Slack, open a
-ticket). Time-based trimming requires a Redis Streams broker.
+ticket). Time-based trimming works on the inline and Redis Streams
+brokers.
 
 A minimal Slack webhook alert:
 

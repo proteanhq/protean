@@ -11,13 +11,15 @@ projection:
 --8<-- "patterns/classify-async-processing-errors/001/domain.py:problem"
 ```
 
-On Tuesday, the Elasticsearch cluster is temporarily unreachable. The
+On Tuesday, the Elasticsearch cluster is unreachable for an hour. The
 projector fails on an `OrderShipped` event with a connection timeout. The
-engine logs the exception, calls the default (no-op) `handle_error`, and
-moves on. The order stays stuck at "placed" in the dashboard while the write
-side has already moved to "shipped".
+engine logs the exception and calls the default (no-op) `handle_error`. The
+subscription retries the event on its recovery passes, each one inside the
+outage, and then records the position as exhausted. The order stays stuck at
+"placed" in the dashboard while the write side has already moved to "shipped".
 
-Nobody notices. There are no alerts, no DLQ entries, no metrics spike.
+The exhausted position shows up in `protean eventstore dlq list` and in the
+subscription's `dlq_depth`. The team has no alert on either, so nobody looks.
 
 On Thursday, a developer deploys a new event version that adds a `currency`
 field to `OrderPlaced`. The projector has not been updated. Every new order
@@ -28,8 +30,9 @@ By Friday, the read model is 72 hours behind the write model. Customer
 support is working from wrong data.
 
 This is not exotic. It is the *default behavior* of any async pipeline that
-logs errors and continues. The Protean engine is resilient (it never crashes on
-a handler exception) but resilience without observability is silent data drift.
+parks its failures where no alert watches them. The Protean engine is
+resilient (it never crashes on a handler exception) but resilience without
+observability is silent data drift.
 
 The root causes are different in kind:
 
@@ -101,7 +104,13 @@ The engine processes a failure in these steps:
 4. `handler_cls.handle_error(exc, message)` is called inside a `try/except`:
    If *it* also fails, that secondary exception is logged but does not
    crash the engine.
-5. Processing continues with the next message.
+5. The subscription keeps the message for another attempt. A stream
+   subscription retries it after `retry_delay_seconds`. An event-store
+   subscription reads on past it and retries it on a later recovery pass.
+   When the attempts run out, the message goes to the DLQ, or the event-store
+   subscription records its position as exhausted. A partitioned stream halts
+   the partition instead, and `enable_dlq = false` or `enable_recovery = false`
+   discards the message.
 
 This means `handle_error` is your **classification hook**. It runs after the
 failure is already recorded in traces and logs. Its job is to decide what
@@ -252,7 +261,8 @@ every handler exception. The Observatory dashboard tracks these in real
 time:
 
 - **`handler.failed`**: Handler name, message ID, stream, duration, error.
-- **`message.dlq`**: Emitted when `StreamSubscription` exhausts retries.
+- **`message.dlq`**: Emitted when a stream or broker subscription moves a
+  message to the DLQ after its retries run out.
 - **`message.nacked`**: Emitted on each retry attempt.
 
 Monitor the ratio of `handler.failed` to `handler.completed`. A sudden spike
