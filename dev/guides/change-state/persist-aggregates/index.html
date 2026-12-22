@@ -4857,8 +4857,13 @@ transaction, when the underlying database supports transactions.</p>
 because each entity is a separate table.</p>
 </div>
 <h2 id="events">Events</h2>
-<p>The <code>add</code> method also publishes events to configured brokers upon successfully
-persisting to the database.</p>
+<p>Outside a Unit of Work, <code>add</code> commits at once. It stores the events the
+aggregate raised in the event store and clears them from the aggregate. Inside
+an open Unit of Work, <code>add</code> leaves the events on the aggregate, and the Unit of
+Work stores them when it commits. A broker receives the events
+through the outbox when the outbox is on. See the
+<a href="../unit-of-work/#what-happens-during-commit">Unit of Work</a> guide for each step of
+the commit.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Boolean</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">String</span><span class="p">,</span> <span class="n">Text</span>
 

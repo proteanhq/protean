@@ -3572,7 +3572,7 @@ each mechanism.</p>
 <tr>
 <td>Transaction</td>
 <td>Wrapped in UoW by <code>@use_case</code></td>
-<td>Wrapped in UoW by engine</td>
+<td>Wrapped in UoW by <code>@handle</code></td>
 </tr>
 <tr>
 <td>Idempotency</td>
@@ -3859,8 +3859,7 @@ two mechanisms:</p>
 </code></pre></div>
 <p><strong>Global configuration:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="c1"># domain.toml</span>
-<span class="k">[command_processing]</span>
-<span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 </code></pre></div>
 <p>Use per-call overrides sparingly, in tests or development only. If you find
 yourself setting <code>asynchronous=False</code> on every <code>domain.process()</code> call, you probably want an application

@@ -10,14 +10,14 @@ ______________________________________________________________________
 
 Protean provides domain-specific exceptions that propagate naturally through the application layers:
 
-| Exception               | When to use                                   | Typical HTTP mapping |
-| ----------------------- | --------------------------------------------- | -------------------- |
-| `ValidationError`       | Invariant violation, field validation failure | 400                  |
-| `InvalidDataError`      | Data type or value mismatch                   | 400                  |
-| `ObjectNotFoundError`   | Aggregate not found in persistence            | 404                  |
-| `InvalidStateError`     | Operation invalid for current aggregate state | 409                  |
-| `InvalidOperationError` | Business rule prevents the operation          | 422                  |
-| `ExpectedVersionError`  | Optimistic concurrency conflict (ES)          | 409                  |
+| Exception               | When to use                                   | Typical HTTP mapping           |
+| ----------------------- | --------------------------------------------- | ------------------------------ |
+| `ValidationError`       | Invariant violation, field validation failure | 400                            |
+| `InvalidDataError`      | Data type or value mismatch                   | 400                            |
+| `ObjectNotFoundError`   | Aggregate not found in persistence            | 404                            |
+| `InvalidStateError`     | Operation invalid for current aggregate state | 409                            |
+| `InvalidOperationError` | Business rule prevents the operation          | 422                            |
+| `ExpectedVersionError`  | Optimistic concurrency conflict (ES)          | 409, mapped by the application |
 
 ______________________________________________________________________
 
@@ -186,6 +186,8 @@ register_exception_handlers(app)
 | `ObjectNotFoundError`   | 404         | `{"error": "message"}`              |
 | `InvalidStateError`     | 409         | `{"error": "message"}`              |
 | `InvalidOperationError` | 422         | `{"error": "message"}`              |
+
+`register_exception_handlers` registers no handler for `ExpectedVersionError`, so FastAPI returns 500 for it. To return 409, the application registers its own handler for `ExpectedVersionError`.
 
 When a domain context is active, the response body also carries a `correlation_id` that matches the `X-Correlation-ID` response header.
 

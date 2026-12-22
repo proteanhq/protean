@@ -5011,7 +5011,7 @@ through the application layers:</p>
 <tr>
 <td><code>ExpectedVersionError</code></td>
 <td>Optimistic concurrency conflict (ES)</td>
-<td style="text-align: center;">409</td>
+<td style="text-align: center;">409, mapped by the application</td>
 </tr>
 </tbody>
 </table>
@@ -5223,6 +5223,9 @@ to HTTP status codes in FastAPI:</p>
 </tr>
 </tbody>
 </table>
+<p><code>register_exception_handlers</code> registers no handler for <code>ExpectedVersionError</code>,
+so FastAPI returns 500 for it. To return 409, the application registers its
+own handler for <code>ExpectedVersionError</code>.</p>
 <p>When a domain context is active, the response body also carries a
 <code>correlation_id</code> that matches the <code>X-Correlation-ID</code> response header.</p>
 <p>Your endpoints don't need try/except blocks:</p>

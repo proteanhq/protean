@@ -44,7 +44,7 @@ Each handler method is automatically enclosed within a Unit of Work context. Thi
 
 ### Commands can be handled asynchronously.
 
-Synchronous command handling is the norm because it preserves data integrity. You can still configure the domain to handle commands asynchronously for performance reasons.
+Commands are processed asynchronously by default: `domain.process()` stores the command, and the server handles it later. Set `command_processing = "sync"` to handle commands in the caller's process.
 
 ## Best Practices
 
@@ -54,7 +54,7 @@ Command handling should be idempotent, meaning that handling the same command mu
 
 ### Handle exceptions gracefully.
 
-When an exception occurs, a command handler should perform any necessary rollback actions. The command handler should also return meaningful error messages to the caller.
+When an exception occurs, a command handler lets it propagate. The `@handle` method runs inside a Unit of Work, which rolls back its pending changes on the exception when the database supports transactions. The [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#rollback-semantics) guide lists the writes a rollback keeps. With synchronous processing, the exception reaches the caller of `domain.process()`.
 
 ### Validate commands.
 

@@ -119,7 +119,7 @@ Does the caller need a return value immediately?
 | Execution    | Always synchronous            | Async by default, sync optional     |
 | Caller       | API endpoints, CLI, tests     | Events, subscribers, scheduled jobs |
 | Decorator    | `@use_case`                   | `@handle(Command)`                  |
-| Transaction  | Wrapped in UoW by `@use_case` | Wrapped in UoW by engine            |
+| Transaction  | Wrapped in UoW by `@use_case` | Wrapped in UoW by `@handle`         |
 | Idempotency  | Caller's responsibility       | Built-in via `idempotency_key`      |
 
 ### The Rule
@@ -357,8 +357,7 @@ with domain.domain_context():
 
 ```
 # domain.toml
-[command_processing]
-mode = "sync"
+command_processing = "sync"
 ```
 
 Use per-call overrides sparingly, in tests or development only. If you find yourself setting `asynchronous=False` on every `domain.process()` call, you probably want an application service instead.

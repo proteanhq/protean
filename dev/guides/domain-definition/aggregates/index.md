@@ -268,7 +268,7 @@ See [Fact Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-
 
 ### `limit`
 
-The maximum number of records returned by default queries (default: `100`). Set to `None` or a negative value to remove the limit:
+The maximum number of records a query on this class returns by default (default: `100`). Set to `None` or a negative value to remove the limit:
 
 ```
 class Product(Aggregate, limit=500): ...

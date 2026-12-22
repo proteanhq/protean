@@ -5242,7 +5242,9 @@ not on the entity itself. The root is the owner of the event stream.</p>
         <span class="p">)</span>
 </code></pre></div>
 <p>The event must be associated with the aggregate (<code>part_of=Order</code>), not
-with the entity. Access the owning aggregate via <code>self._owner</code>.</p>
+with the entity. <code>self._owner</code> is the entity's parent, which is the aggregate
+only when the entity is a direct child. Once the entity belongs to an
+aggregate, <code>self._root</code> is always that aggregate.</p>
 <h2 id="invariants">Invariants</h2>
 <p>Entities support the same invariant mechanism as aggregates. Use
 <code>@invariant.post</code> to enforce rules that must always hold:</p>
@@ -5299,10 +5301,10 @@ other argument. See <a href="../aggregates/#defaults-from-other-fields">Defaults
 in the aggregates guide.</p>
 <h2 id="persistence">Persistence</h2>
 <p>Entities are always persisted as part of their parent aggregate's
-transaction. In relational databases (SQLAlchemy provider), each entity
-type gets its own table with a foreign key back to the aggregate. In
-document databases (Elasticsearch provider), entities are typically stored
-as nested documents within the aggregate's document.</p>
+transaction. On every provider, each entity type gets its own table or index,
+with a reference back to its parent. The repository saves each entity
+through the entity's own repository, and a <code>HasMany</code> field loads its entities
+with a query on that table or index.</p>
 <p>You never persist an entity directly, always persist through the aggregate's
 repository:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>

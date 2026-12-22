@@ -4458,6 +4458,7 @@ just orchestrating.</p>
 
     <span class="c1"># Contextual guard (Layer 4)</span>
     <span class="k">if</span> <span class="n">command</span><span class="o">.</span><span class="n">requested_by_role</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"admin"</span><span class="p">,</span> <span class="s2">"customer"</span><span class="p">):</span>
+        <span class="c1"># AuthorizationError is an application-defined exception</span>
         <span class="k">raise</span> <span class="n">AuthorizationError</span><span class="p">(</span><span class="s2">"Unauthorized"</span><span class="p">)</span>
 
     <span class="n">order</span><span class="o">.</span><span class="n">cancel</span><span class="p">(</span><span class="n">command</span><span class="o">.</span><span class="n">reason</span><span class="p">)</span>

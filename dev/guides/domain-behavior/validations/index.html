@@ -4862,7 +4862,7 @@ a different category of invalid state:</p>
 </tr>
 </tbody>
 </table>
-<p>Each layer trusts the layers below it and adds what they don't cover. This
+<p>Each layer trusts the lower-numbered layers and adds what they don't cover. This
 guide focuses on Layer 1, field constraints, built-in validators, and custom
 validators. For the complete picture, see the <a href="../../../patterns/validation-layering/">Validation
 Layering</a> pattern.</p>
@@ -4898,7 +4898,6 @@ attribute.</p>
 <span class="hll"><span class="w">   </span>...:<span class="w">     </span><span class="nv">account_number</span><span class="o">=</span><span class="s2">"A1234"</span>,
 </span><span class="hll"><span class="w">   </span>...:<span class="w">     </span><span class="nv">account_type</span><span class="o">=</span><span class="s2">"CHECKING"</span>,
 </span><span class="w">   </span>...:<span class="w">     </span><span class="nv">balance</span><span class="o">=</span><span class="m">50</span><span class="o">)</span>
-ERROR:<span class="w"> </span>Error<span class="w"> </span>during<span class="w"> </span>initialization...
 ...
 ValidationError:<span class="w"> </span><span class="o">{</span>
 <span class="w">    </span><span class="s1">'account_number'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Input should be a valid integer, unable to parse string as an integer'</span><span class="o">]</span>,
@@ -4919,9 +4918,13 @@ option and stores a unique value with the <code>unique</code> option.</p>
 <p>The four options to constrain values are:</p>
 <ul>
 <li><strong><code>required</code></strong>: Indicates if the field is required (must have a value). If
-<code>True</code>, the field is not allowed to be blank. Default is <code>False</code>.</li>
+<code>True</code>, the field is not allowed to be blank. The default is <code>False</code> for a field
+function such as <code>String()</code>. A plain annotation such as <code>code: str</code> is
+required.</li>
 <li><strong><code>identifier</code></strong>: If True, the field is an identifier for the entity. These
-fields are <code>unique</code> and <code>required</code> by default.</li>
+fields are <code>unique</code> and <code>required</code> by default. An identifier that Protean
+generates, such as an <code>Auto</code> field or an <code>Identifier</code> field with no default,
+is not required.</li>
 <li><strong><code>unique</code></strong>: Indicates if the field values must be unique within the
 repository. If <code>True</code>, this field's value is validated to be unique among
 all entities of same category.</li>
@@ -4938,7 +4941,6 @@ will throw an exception:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span><span class="nv">account</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Account<span class="o">(</span>
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">account_type</span><span class="o">=</span><span class="s2">"SAVINGS"</span>,
 <span class="w">   </span>...:<span class="w">     </span><span class="nv">balance</span><span class="o">=</span><span class="m">50</span><span class="o">)</span>
-ERROR:<span class="w"> </span>Error<span class="w"> </span>during<span class="w"> </span>initialization:<span class="w"> </span><span class="o">{</span><span class="s1">'account_number'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]}</span>
 ...
 <span class="hll">ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'account_number'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'is required'</span><span class="o">]}</span>
 </span></code></pre></div>
@@ -4963,7 +4965,6 @@ field initialization.</p>
 </span></code></pre></div>
 <p>Violating these constraints results in an immediate exception:</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>Person<span class="o">(</span><span class="nv">name</span><span class="o">=</span><span class="s2">"Ho"</span>,<span class="w"> </span><span class="nv">age</span><span class="o">=</span><span class="m">200</span><span class="o">)</span>
-ERROR:<span class="w"> </span>Error<span class="w"> </span>during<span class="w"> </span>initialization:
 ...
 ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1">'name'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'String should have at least 3 characters'</span><span class="o">]</span>,<span class="w"> </span><span class="s1">'age'</span>:<span class="w"> </span><span class="o">[</span><span class="s1">'Input should be less than or equal to 120'</span><span class="o">]}</span>
 </code></pre></div>
@@ -4976,8 +4977,10 @@ programmatically.</p>
 <a href="../../../reference/fields/">Fields</a> section under each field.</p>
 <h2 id="custom-validators">Custom Validators</h2>
 <p>You can also add validations at the field level by defining custom validators.
-A validator is any callable class that accepts a value and raises <code>ValueError</code>
-if the value is invalid:</p>
+A validator is any callable class that accepts a value and raises either
+<code>ValueError</code> or <code>ValidationError</code> (from <code>protean.exceptions</code>) if the value is
+invalid. Only a <code>ValidationError</code> carries error codes and dict messages. A
+<code>ValueError</code> gives its string as the message:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>
@@ -5082,8 +5085,9 @@ model. See <a href="../../../patterns/validation-layering/">Validation Layering<
 guidance on choosing the right layer.</p>
 </div>
 <h2 id="how-it-works">How It Works</h2>
-<p>Every aggregate, entity, and value object validates field assignments
-automatically:</p>
+<p>A value object is immutable: an assignment after construction raises
+<code>IncorrectUsageError</code>. An aggregate or entity validates its fields at two
+points:</p>
 <ol>
 <li><strong>On construction</strong>: Protean validates all fields when the object is created.
    After field validation passes, any <code>@invariant.post</code> methods run.</li>

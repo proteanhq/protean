@@ -3804,15 +3804,23 @@ including enclosed <a href="../entities/">entities</a> and <a href="../value-obj
 objects</a>, is loaded eagerly. You always get a complete,
 consistent snapshot of the aggregate and its children.</p>
 <h3 id="repositories-operate-within-unit-of-work-transactions">Repositories operate within Unit of Work transactions.</h3>
-<p>Every repository operation participates in the enclosing Unit of Work. The Unit
-of Work commits added or updated aggregates, raised
-<a href="../events/">domain events</a>, and any other side effects atomically. If
-something fails, it rolls them all back together.</p>
+<p>Every repository operation participates in the enclosing Unit of Work. On one
+transactional database provider, the Unit of Work commits added or updated
+aggregates and their outbox rows in one transaction, and rolls them back
+together if the commit fails. Each provider commits on its own, and an
+event-store append made on its own connection survives a failed database
+commit. See
+<a href="../../../guides/change-state/unit-of-work/#multi-provider-sessions">Multi-provider sessions</a>
+for how the Unit of Work commits across providers, and the
+<a href="../events/">domain events</a> page for what the events carry.</p>
 <h3 id="repositories-abstract-away-storage-technology">Repositories abstract away storage technology.</h3>
 <p>The repository interface is the same regardless of which database adapter is
 configured. Switching from PostgreSQL to Elasticsearch, or from a relational
 store to an in-memory adapter during testing, requires no changes to domain
-code.</p>
+code. The consistency guarantees change with the store. Elasticsearch, for
+example, has no transactions, so each write takes effect at once. The
+<a href="../../../reference/guarantees/">consistency guarantees</a> reference lists them
+for each adapter.</p>
 <h3 id="repositories-are-the-only-path-to-persistence">Repositories are the only path to persistence.</h3>
 <p>Domain objects should never interact with the database directly. All reads and
 writes go through the repository, which ensures that invariants are enforced,

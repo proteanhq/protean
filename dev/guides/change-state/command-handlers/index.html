@@ -5347,8 +5347,11 @@ exception, Protean rolls everything back.</p>
 <a href="../unit-of-work/">Unit of Work</a> guide.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>A <code>UnitOfWork</code> context applies to objects in the aggregate cluster,
-and not multiple aggregates. A Command Handler method can load multiple
+<p>Change one aggregate per transaction. The Unit of Work does not enforce
+this design rule: it commits every aggregate it holds. When aggregates of
+more than one class raise events in one Unit of Work, it logs this warning:
+"Multiple aggregate types modified in a single UnitOfWork". See
+<a href="../unit-of-work/#one-transaction-one-aggregate">One transaction, one aggregate</a>. A Command Handler method can load multiple
 aggregates to perform the business process, but should never persist more
 than one at a time. Other aggregates should be synced eventually through
 domain events.</p>
@@ -5365,9 +5368,13 @@ domain events.</p>
 <li>
 <p><strong>Asynchronous</strong> (default): The Protean Engine catches exceptions during
   background processing and invokes the handler's <code>handle_error</code> class method
-  (if defined). The engine then continues processing the next command. Since
+  (if defined). The engine then reports the message as failed, and the
+  subscription's retry settings decide whether the message runs again.
+  <code>handle_error</code> runs on each failed attempt. Since
   there is no caller waiting for a response, the <code>handle_error</code> hook is the
-  only mechanism for custom error recovery.</p>
+  only mechanism for custom error recovery. See
+  <a href="../../server/error-handling/#subscription-error-flows">Subscription error flows</a>
+  for each subscription type's retries and its dead-letter queue.</p>
 </li>
 </ul>
 <h3 id="the-handle_error-method">The <code>handle_error</code> Method</h3>
@@ -5394,10 +5401,12 @@ domain events.</p>
 <li>The engine calls the command handler's <code>handle_error</code> method, passing:</li>
 <li>The original exception that was raised</li>
 <li>The command message being processed when the exception occurred</li>
-<li>After <code>handle_error</code> returns, processing continues with the next command.</li>
+<li>After <code>handle_error</code> returns, the engine reports the message as failed. The
+   subscription's retry settings decide whether the message runs again, and
+   <code>handle_error</code> runs on each failed attempt.</li>
 </ol>
 <h3 id="handling-errors-in-the-error-handler">Handling Errors in the Error Handler</h3>
-<p>If an exception occurs within the <code>handle_error</code> method itself, the Protean Engine will catch that exception too, log it, and continue processing. So even a failure in error handling does not crash the system.</p>
+<p>If an exception occurs within the <code>handle_error</code> method itself, the Protean Engine catches that exception too, logs it, and keeps running.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">handle_error</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">message</span><span class="p">):</span>
@@ -5405,9 +5414,8 @@ domain events.</p>
         <span class="c1"># Potentially risky error handling logic</span>
         <span class="o">...</span>
     <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error_exc</span><span class="p">:</span>
-        <span class="c1"># This secondary exception will be caught by the engine</span>
+        <span class="c1"># The handler catches this secondary exception and logs it itself</span>
         <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Error in error handler: </span><span class="si">{</span><span class="n">error_exc</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="c1"># The engine will continue processing regardless</span>
 </code></pre></div>
 <h3 id="best-practices">Best Practices</h3>
 <ol>

@@ -4106,6 +4106,7 @@ multi-tenant system, every query must include the tenant scope.</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="k">if</span> <span class="n">g</span><span class="o">.</span><span class="n">tenant_id</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">tenant_id</span><span class="p">:</span>
+            <span class="c1"># AuthorizationError is an application-defined exception</span>
             <span class="k">raise</span> <span class="n">AuthorizationError</span><span class="p">(</span><span class="s2">"Wrong tenant"</span><span class="p">)</span>
         <span class="o">...</span>
 </code></pre></div>

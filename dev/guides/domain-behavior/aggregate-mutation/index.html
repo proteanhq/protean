@@ -4925,7 +4925,8 @@ Out<span class="o">[</span><span class="m">3</span><span class="o">]</span>:
 <span class="w"> </span><span class="s1">'_version'</span>:<span class="w"> </span>-1<span class="o">}</span>
 </code></pre></div>
 <p>If the change does not satisfy an invariant, Protean raises a <code>ValidationError</code>
-that carries the invariant's message under the field it names.</p>
+that carries the invariant's message under the key the invariant raises it
+with. The invariant on <code>Account</code> raises its message under <code>_entity</code>.</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">account</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Account<span class="o">(</span><span class="nv">account_number</span><span class="o">=</span><span class="s2">"1234"</span>,<span class="w"> </span><span class="nv">balance</span><span class="o">=</span><span class="m">1000</span>.0,<span class="w"> </span><span class="nv">overdraft_limit</span><span class="o">=</span><span class="m">50</span>.0<span class="o">)</span>
 
 <span class="hll">In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>account.withdraw<span class="o">(</span><span class="m">1100</span>.0<span class="o">)</span>

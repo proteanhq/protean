@@ -3022,7 +3022,7 @@ For details on how the Unit of Work pattern works, see the [Unit of Work](https:
 
 Note
 
-A `UnitOfWork` context applies to objects in the aggregate cluster, and not multiple aggregates. An Application Service method can load multiple aggregates to perform the business process, but should never persist more than one at a time. Event handlers should sync the other aggregates eventually, in response to domain events.
+Change one aggregate per transaction. The Unit of Work does not enforce this design rule: it commits every aggregate it holds. When aggregates of more than one class raise events in one Unit of Work, it logs this warning: "Multiple aggregate types modified in a single UnitOfWork". See [One transaction, one aggregate](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#one-transaction-one-aggregate). An Application Service method can load multiple aggregates to perform the business process, but should never persist more than one at a time. Event handlers should sync the other aggregates eventually, in response to domain events.
 
 ## Error Handling
 
@@ -3306,14 +3306,14 @@ For details on how the Unit of Work pattern works, see the [Unit of Work](https:
 
 Note
 
-A `UnitOfWork` context applies to objects in the aggregate cluster, and not multiple aggregates. A Command Handler method can load multiple aggregates to perform the business process, but should never persist more than one at a time. Other aggregates should be synced eventually through domain events.
+Change one aggregate per transaction. The Unit of Work does not enforce this design rule: it commits every aggregate it holds. When aggregates of more than one class raise events in one Unit of Work, it logs this warning: "Multiple aggregate types modified in a single UnitOfWork". See [One transaction, one aggregate](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#one-transaction-one-aggregate). A Command Handler method can load multiple aggregates to perform the business process, but should never persist more than one at a time. Other aggregates should be synced eventually through domain events.
 
 ## Error Handling
 
 Error handling differs between synchronous and asynchronous command processing:
 
 - **Synchronous** (`asynchronous=False`): Exceptions raised in the handler propagate directly to the caller (the code that called `domain.process()`). The UoW is rolled back automatically. There is no `handle_error` hook. The caller is responsible for catching and handling the exception.
-- **Asynchronous** (default): The Protean Engine catches exceptions during background processing and invokes the handler's `handle_error` class method (if defined). The engine then continues processing the next command. Since there is no caller waiting for a response, the `handle_error` hook is the only mechanism for custom error recovery.
+- **Asynchronous** (default): The Protean Engine catches exceptions during background processing and invokes the handler's `handle_error` class method (if defined). The engine then reports the message as failed, and the subscription's retry settings decide whether the message runs again. `handle_error` runs on each failed attempt. Since there is no caller waiting for a response, the `handle_error` hook is the only mechanism for custom error recovery. See [Subscription error flows](https://docs.proteanhq.com/dev/guides/server/error-handling/#subscription-error-flows) for each subscription type's retries and its dead-letter queue.
 
 ### The `handle_error` Method
 
@@ -3343,11 +3343,11 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 1. The engine calls the command handler's `handle_error` method, passing:
 1. The original exception that was raised
 1. The command message being processed when the exception occurred
-1. After `handle_error` returns, processing continues with the next command.
+1. After `handle_error` returns, the engine reports the message as failed. The subscription's retry settings decide whether the message runs again, and `handle_error` runs on each failed attempt.
 
 ### Handling Errors in the Error Handler
 
-If an exception occurs within the `handle_error` method itself, the Protean Engine will catch that exception too, log it, and continue processing. So even a failure in error handling does not crash the system.
+If an exception occurs within the `handle_error` method itself, the Protean Engine catches that exception too, logs it, and keeps running.
 
 ```
 # fragment
@@ -3357,9 +3357,8 @@ def handle_error(cls, exc: Exception, message):
         # Potentially risky error handling logic
         ...
     except Exception as error_exc:
-        # This secondary exception will be caught by the engine
+        # The handler catches this secondary exception and logs it itself
         logger.error(f"Error in error handler: {error_exc}")
-        # The engine will continue processing regardless
 ```
 
 ### Best Practices
@@ -4361,7 +4360,7 @@ A single transaction is especially useful in ***Relational databases*** because 
 
 ## Events
 
-The `add` method also publishes events to configured brokers upon successfully persisting to the database.
+Outside a Unit of Work, `add` commits at once. It stores the events the aggregate raised in the event store and clears them from the aggregate. Inside an open Unit of Work, `add` leaves the events on the aggregate, and the Unit of Work stores them when it commits. A broker receives the events through the outbox when the outbox is on. See the [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#what-happens-during-commit) guide for each step of the commit.
 
 ```
 from protean import Aggregate, Domain, Event
@@ -6058,7 +6057,7 @@ See also
 
 DDD CQRS ES
 
-Every meaningful state change in a Protean application (persisting an aggregate, raising domain events, writing to the outbox) must happen atomically. Either all of it commits, or none of it does. The Unit of Work (UoW) is the mechanism that makes this guarantee.
+Every meaningful state change in a Protean application (persisting an aggregate, raising domain events, and writing to the outbox when the outbox is on) must happen atomically. On one transactional database provider, either all of it commits or none of it does. [Multi-provider sessions](#multi-provider-sessions) and [A stored append is the command's success](#a-stored-append-is-the-commands-success) describe the exceptions. The Unit of Work (UoW) is the mechanism that makes this guarantee.
 
 In most application code you never interact with the UoW directly. Two decorators automatically wrap each invocation in a UoW: `@handle` on command/event handler methods and `@use_case` on application service methods. You still need to know how the UoW works, because it decides when your changes are committed, what happens on failure, and how events reach the outside world.
 
@@ -6183,7 +6182,7 @@ When the UoW commits (either at the end of a `with` block or via an explicit `uo
 
 1. **Gather events**: The UoW walks its identity map and collects the domain events raised (via `self.raise_()`) on each aggregate that `add()` saved in this transaction. Events raised on an aggregate that was only read are not saved.
 1. **Append to event store**: The UoW appends the events to the event store before the database commit. The event store is the source of truth for an event-sourced aggregate, so its append is the first durable write. See [ADR-0015](https://docs.proteanhq.com/dev/adr/0015-event-store-append-as-durable-anchor/index.md).
-1. **Write outbox messages**: Each event is serialized and written to the outbox table as part of the same database transaction. The outbox ensures reliable delivery even if the broker is temporarily unavailable. Events inherit the current processing priority (normal or backfill).
+1. **Write outbox messages**: This step runs only when the outbox is on, which is when `server.default_subscription_type` is `"stream"` or `enable_outbox = true`. With the outbox off, the UoW writes no outbox rows. Each event is serialized and written to the outbox table as part of the same database transaction. The outbox ensures reliable delivery even if the broker is temporarily unavailable. Events inherit the current processing priority (normal or backfill).
 1. **Commit database sessions**: The UoW commits every open database session. Each provider's session is committed independently. If a commit fails, a `TransactionError` is raised with diagnostic `extra_info` (original exception, session names, event/message counts). The next section names the one case that does not raise.
 1. **Publish to broker**: Any messages registered during the transaction (via `uow.register_message()`) are published to their designated broker.
 1. **Dispatch sync handlers**: If `event_processing` is set to `"sync"`, the UoW dispatches each event to its registered event handlers immediately. The commit's writes, or after the failure the next section describes only its events, are already saved by then, so a handler's failure, `ExpectedVersionError` included, is raised as a `TransactionError` with the handler's exception as its `__cause__`. See [the 0.18 migration note](https://docs.proteanhq.com/dev/reference/migration/v0-18/#a-synchronous-event-handlers-version-conflict-no-longer-reruns-the-command).
@@ -6267,14 +6266,14 @@ When your domain uses multiple database providers (e.g., PostgreSQL for transact
 The UoW relies on the underlying database provider's transaction support.
 
 - **Full transactions** (e.g., PostgreSQL, SQLite): Changes are atomic, commit succeeds entirely or rolls back entirely.
-- **Simulated transactions** (e.g., Memory adapter in tests): The UoW manages the identity map and event collection, but rollback does not undo persisted changes. A debug-level log message notes this limitation.
+- **Simulated transactions** (e.g., Memory adapter in tests): Rollback discards the UoW's changes, and only commit writes them to the store. Commit and rollback hold only within one process, and nothing is durable. A debug-level log message notes this limitation.
 - **No transaction support**: The UoW logs a warning and proceeds. Changes are persisted but not guaranteed to be atomic.
 
 ## Optimistic concurrency
 
 When the event store detects a version conflict during commit (another transaction modified the same aggregate stream), the UoW raises an `ExpectedVersionError`. This is Protean's optimistic concurrency mechanism. The first writer wins, and subsequent writers must retry with the latest version.
 
-In async handlers (command handlers and event handlers decorated with `@handle`), the framework **automatically retries** `ExpectedVersionError` with exponential backoff. Each retry runs in a new `UnitOfWork`, so the handler re-reads the aggregate at the latest version. Most version conflicts in a handler resolve this way without any manual intervention.
+In a `@handle` method (on a command handler or an event handler) that is not nested in another Unit of Work, the framework **automatically retries** `ExpectedVersionError` with exponential backoff. Each retry runs in a new `UnitOfWork`, so the handler re-reads the aggregate at the latest version. Most version conflicts in a handler resolve this way without any manual intervention.
 
 A handler that runs inside an outer `UnitOfWork` does not retry. This happens when another handler or an application service processes a command synchronously, or when your code opens a `UnitOfWork` around `domain.process()`. The handler's `UnitOfWork` joins the outer one, so the failed attempt has already marked the outer transaction for rollback. The conflict propagates instead. When the outermost caller is a `@handle` handler with version retry on, that handler re-runs the whole chain in a fresh `UnitOfWork`. An application service, a process manager or your own `UnitOfWork` has no retry, so its caller receives the `ExpectedVersionError`. For details, see [Version conflict auto-retry](https://docs.proteanhq.com/dev/guides/server/error-handling/#version-conflict-auto-retry).
 
@@ -6540,7 +6539,7 @@ This guide is decision-oriented: for each port, what's the default, what are you
 
 ## Start in memory, switch later
 
-Protean's **memory adapters are complete implementations**, not stubs. Every port has one, every memory adapter satisfies the full port contract, and your domain code cannot tell the difference between in-memory and production runtimes. That's deliberate. The right workflow is:
+Protean's **memory adapters are complete implementations**. Every port has one, and each memory adapter implements its port and the capabilities it declares. The memory database, for example, does not declare `TRANSACTIONS`, `NATIVE_JSON` or `NATIVE_CLAIM`. Its [capabilities](https://docs.proteanhq.com/dev/reference/adapters/database/memory/#capabilities) list what it supports. The right workflow is:
 
 1. Build your domain against memory adapters (no Docker, no setup).
 1. Write your test suite against memory adapters (fast feedback).
@@ -6556,7 +6555,7 @@ The database persists aggregate state. Every Protean application needs exactly o
 
 | Provider        | Best for                                                       | Trade-offs                                                                                                       |
 | --------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `memory`        | Development, unit tests, prototyping                           | Simulated transactions (no true rollback). Data evaporates on process exit.                                      |
+| `memory`        | Development, unit tests, prototyping                           | Simulated transactions that hold within one process. Data is lost on process exit.                               |
 | `sqlite`        | Local development with real SQL semantics; single-process CLIs | No JSON/array native columns; single-writer only. Good for reproducing schema behavior without running a server. |
 | `postgresql`    | Production                                                     | Full relational feature set including `JSON` and `ARRAY`. The default recommendation for most applications.      |
 | `elasticsearch` | Search, read-heavy analytics, document-store workloads         | No transactions. Use it for read models, not aggregates whose invariants depend on atomic writes.                |
@@ -12144,7 +12143,7 @@ Out[3]:
  '_version': -1}
 ```
 
-If the change does not satisfy an invariant, Protean raises a `ValidationError` that carries the invariant's message under the field it names.
+If the change does not satisfy an invariant, Protean raises a `ValidationError` that carries the invariant's message under the key the invariant raises it with. The invariant on `Account` raises its message under `_entity`.
 
 ```
 In [1]: account = Account(account_number="1234", balance=1000.0, overdraft_limit=50.0)
@@ -12630,14 +12629,14 @@ ______________________________________________________________________
 
 Protean provides domain-specific exceptions that propagate naturally through the application layers:
 
-| Exception               | When to use                                   | Typical HTTP mapping |
-| ----------------------- | --------------------------------------------- | -------------------- |
-| `ValidationError`       | Invariant violation, field validation failure | 400                  |
-| `InvalidDataError`      | Data type or value mismatch                   | 400                  |
-| `ObjectNotFoundError`   | Aggregate not found in persistence            | 404                  |
-| `InvalidStateError`     | Operation invalid for current aggregate state | 409                  |
-| `InvalidOperationError` | Business rule prevents the operation          | 422                  |
-| `ExpectedVersionError`  | Optimistic concurrency conflict (ES)          | 409                  |
+| Exception               | When to use                                   | Typical HTTP mapping           |
+| ----------------------- | --------------------------------------------- | ------------------------------ |
+| `ValidationError`       | Invariant violation, field validation failure | 400                            |
+| `InvalidDataError`      | Data type or value mismatch                   | 400                            |
+| `ObjectNotFoundError`   | Aggregate not found in persistence            | 404                            |
+| `InvalidStateError`     | Operation invalid for current aggregate state | 409                            |
+| `InvalidOperationError` | Business rule prevents the operation          | 422                            |
+| `ExpectedVersionError`  | Optimistic concurrency conflict (ES)          | 409, mapped by the application |
 
 ______________________________________________________________________
 
@@ -12806,6 +12805,8 @@ register_exception_handlers(app)
 | `ObjectNotFoundError`   | 404         | `{"error": "message"}`              |
 | `InvalidStateError`     | 409         | `{"error": "message"}`              |
 | `InvalidOperationError` | 422         | `{"error": "message"}`              |
+
+`register_exception_handlers` registers no handler for `ExpectedVersionError`, so FastAPI returns 500 for it. To return 409, the application registers its own handler for `ExpectedVersionError`.
 
 When a domain context is active, the response body also carries a `correlation_id` that matches the `X-Correlation-ID` response header.
 
@@ -13028,7 +13029,6 @@ In [2]: Order(
    ...:        OrderItem(product_id="2", quantity=3, price=20.0, subtotal=60.0),
    ...:    ],
    ...:)
-ERROR: Error during initialization: {'_entity': ['Total should be sum of item prices']}
 ...
 ValidationError: {'_entity': ['Total should be sum of item prices']}
 ```
@@ -13791,7 +13791,7 @@ Events accumulate in `_events` until the aggregate is persisted. If an aggregate
 
 Any entity in the aggregate cluster can raise events. But the events are collected in the aggregate alone. Aggregates are also responsible for consuming events and performing state changes on underlying entities, as we will see in the future.
 
-An entity that generates an event can access the enclosing aggregate's identity through its `_owner` property:
+An entity that generates an event can reach its parent through the `_owner` property. `_owner` is the aggregate only when the entity is a direct child of the aggregate. Once the entity belongs to an aggregate, `_root` is always that aggregate:
 
 ```
 from datetime import date
@@ -13834,7 +13834,7 @@ class Hold(Entity, part_of="Patron"):
         )
 ```
 
-1. `self._owner` here is the owning `Patron` object.
+1. `Hold` is a direct child of `Patron`, so `self._owner` here is the owning `Patron` object. `self._root` returns the same object.
 
 ## How `raise_()` Works
 
@@ -14382,7 +14382,7 @@ Field-level validation is the **first layer** of a broader validation architectu
 | **3, Aggregate invariants**    | Business rules, cross-field consistency | [`@invariant` on aggregates](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md)                                                                                             |
 | **4, Handler/service guards**  | Authorization, cross-aggregate checks   | [Command handlers](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/index.md), [domain services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md) |
 
-Each layer trusts the layers below it and adds what they don't cover. This guide focuses on Layer 1, field constraints, built-in validators, and custom validators. For the complete picture, see the [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) pattern.
+Each layer trusts the lower-numbered layers and adds what they don't cover. This guide focuses on Layer 1, field constraints, built-in validators, and custom validators. For the complete picture, see the [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) pattern.
 
 ## Field Restrictions
 
@@ -14421,7 +14421,6 @@ In [3]: account = Account(
    ...:     account_number="A1234",
    ...:     account_type="CHECKING",
    ...:     balance=50)
-ERROR: Error during initialization...
 ...
 ValidationError: {
     'account_number': ['Input should be a valid integer, unable to parse string as an integer'],
@@ -14443,8 +14442,8 @@ Every Protean field also has options that help constrain the field value. For ex
 
 The four options to constrain values are:
 
-- **`required`**: Indicates if the field is required (must have a value). If `True`, the field is not allowed to be blank. Default is `False`.
-- **`identifier`**: If True, the field is an identifier for the entity. These fields are `unique` and `required` by default.
+- **`required`**: Indicates if the field is required (must have a value). If `True`, the field is not allowed to be blank. The default is `False` for a field function such as `String()`. A plain annotation such as `code: str` is required.
+- **`identifier`**: If True, the field is an identifier for the entity. These fields are `unique` and `required` by default. An identifier that Protean generates, such as an `Auto` field or an `Identifier` field with no default, is not required.
 - **`unique`**: Indicates if the field values must be unique within the repository. If `True`, this field's value is validated to be unique among all entities of same category.
 - **`choices`**: A set of allowed choices for the field value, supplied as an `Enum` or `list`.
 
@@ -14458,7 +14457,6 @@ Since `Account.account_number` was declared `required` earlier, skipping it will
 In [5]: account = Account(
    ...:     account_type="SAVINGS",
    ...:     balance=50)
-ERROR: Error during initialization: {'account_number': ['is required']}
 ...
 ValidationError: {'account_number': ['is required']}
 ```
@@ -14487,7 +14485,6 @@ Violating these constraints results in an immediate exception:
 
 ```
 In [1]: Person(name="Ho", age=200)
-ERROR: Error during initialization:
 ...
 ValidationError: {'name': ['String should have at least 3 characters'], 'age': ['Input should be less than or equal to 120']}
 ```
@@ -14498,7 +14495,7 @@ A full list of in-built validators is available in the [Fields](https://docs.pro
 
 ## Custom Validators
 
-You can also add validations at the field level by defining custom validators. A validator is any callable class that accepts a value and raises `ValueError` if the value is invalid:
+You can also add validations at the field level by defining custom validators. A validator is any callable class that accepts a value and raises either `ValueError` or `ValidationError` (from `protean.exceptions`) if the value is invalid. Only a `ValidationError` carries error codes and dict messages. A `ValueError` gives its string as the message:
 
 ```
 import re
@@ -14565,7 +14562,7 @@ For domain-concept validation (e.g. "an email must have a valid format"), consid
 
 ## How It Works
 
-Every aggregate, entity, and value object validates field assignments automatically:
+A value object is immutable: an assignment after construction raises `IncorrectUsageError`. An aggregate or entity validates its fields at two points:
 
 1. **On construction**: Protean validates all fields when the object is created. After field validation passes, any `@invariant.post` methods run.
 1. **On attribute assignment**: Every `self.field = value` goes through `__setattr__`, which triggers field validation. If the value doesn't match the field's type or constraints, a `ValidationError` is raised immediately. The assignment never takes effect.
@@ -14905,7 +14902,7 @@ See [Fact Events](https://docs.proteanhq.com/dev/guides/domain-behavior/raising-
 
 ### `limit`
 
-The maximum number of records returned by default queries (default: `100`). Set to `None` or a negative value to remove the limit:
+The maximum number of records a query on this class returns by default (default: `100`). Set to `None` or a negative value to remove the limit:
 
 ```
 class Product(Aggregate, limit=500): ...
@@ -15282,7 +15279,7 @@ class OrderItem(Entity, part_of=Order):
         )
 ```
 
-The event must be associated with the aggregate (`part_of=Order`), not with the entity. Access the owning aggregate via `self._owner`.
+The event must be associated with the aggregate (`part_of=Order`), not with the entity. `self._owner` is the entity's parent, which is the aggregate only when the entity is a direct child. Once the entity belongs to an aggregate, `self._root` is always that aggregate.
 
 ## Invariants
 
@@ -15340,7 +15337,7 @@ class OrderItem(Entity, part_of=Order):
 
 ## Persistence
 
-Entities are always persisted as part of their parent aggregate's transaction. In relational databases (SQLAlchemy provider), each entity type gets its own table with a foreign key back to the aggregate. In document databases (Elasticsearch provider), entities are typically stored as nested documents within the aggregate's document.
+Entities are always persisted as part of their parent aggregate's transaction. On every provider, each entity type gets its own table or index, with a reference back to its parent. The repository saves each entity through the entity's own repository, and a `HasMany` field loads its entities with a query on that table or index.
 
 You never persist an entity directly, always persist through the aggregate's repository:
 
@@ -46078,7 +46075,7 @@ The version is a simple incrementing number. Every new aggregate instance starts
 
 ### Aggregates have concurrency control.
 
-Aggregates are persisted with optimistic concurrency. If the expected version of the aggregate does not match the version in the database, the framework raises `ExpectedVersionError`. In async handlers (`@handle`), the framework retries this error automatically with exponential backoff. Each retry creates a fresh Unit of Work that re-reads the aggregate at the latest version. See [Version conflict auto-retry](https://docs.proteanhq.com/dev/guides/server/error-handling/#version-conflict-auto-retry) for configuration details and [Optimistic Concurrency as a Design Tool](https://docs.proteanhq.com/dev/patterns/optimistic-concurrency-as-design-tool/index.md) for handling different conflict categories.
+Aggregates are persisted with optimistic concurrency. If the expected version of the aggregate does not match the version in the database, the framework raises `ExpectedVersionError`. In a `@handle` method that is not nested in another Unit of Work, the framework retries this error automatically with exponential backoff. Each retry creates a fresh Unit of Work that re-reads the aggregate at the latest version. See [Version conflict auto-retry](https://docs.proteanhq.com/dev/guides/server/error-handling/#version-conflict-auto-retry) for configuration details and [Optimistic Concurrency as a Design Tool](https://docs.proteanhq.com/dev/patterns/optimistic-concurrency-as-design-tool/index.md) for handling different conflict categories.
 
 ### Aggregates enclose business invariants.
 
@@ -46116,7 +46113,7 @@ All changes to aggregates are performed within a transaction. This means that al
 
 ### Aggregates have configurable entity limits.
 
-The object graph under an aggregate is loaded eagerly. By default, queries return up to **100** associated entities per collection (configurable via the `limit` class keyword on the `Aggregate` or `Entity` base). If you expect a collection to routinely exceed this limit, rethink your aggregate boundary. One approach is to split the aggregate into multiple aggregates, or to promote the underlying entity to an aggregate by itself. You can also set `limit=None` to remove the cap entirely.
+The object graph under an aggregate is loaded eagerly. A collection loads through a query on its child entity, so the child entity's `limit` class keyword caps it, at **100** entities by default. A collection with more rows than the cap loads only the first rows up to the cap, and raises no error. If you expect a collection to routinely exceed this limit, rethink your aggregate boundary. One approach is to split the aggregate into multiple aggregates, or to promote the underlying entity to an aggregate by itself. You can also set `limit=None` on the child entity to remove the cap entirely.
 
 ______________________________________________________________________
 
@@ -46587,7 +46584,7 @@ Each handler method is automatically enclosed within a Unit of Work context. Thi
 
 ### Commands can be handled asynchronously.
 
-Synchronous command handling is the norm because it preserves data integrity. You can still configure the domain to handle commands asynchronously for performance reasons.
+Commands are processed asynchronously by default: `domain.process()` stores the command, and the server handles it later. Set `command_processing = "sync"` to handle commands in the caller's process.
 
 ## Best Practices
 
@@ -46597,7 +46594,7 @@ Command handling should be idempotent, meaning that handling the same command mu
 
 ### Handle exceptions gracefully.
 
-When an exception occurs, a command handler should perform any necessary rollback actions. The command handler should also return meaningful error messages to the caller.
+When an exception occurs, a command handler lets it propagate. The `@handle` method runs inside a Unit of Work, which rolls back its pending changes on the exception when the database supports transactions. The [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#rollback-semantics) guide lists the writes a rollback keeps. With synchronous processing, the exception reaches the caller of `domain.process()`.
 
 ### Validate commands.
 
@@ -47515,11 +47512,11 @@ When you retrieve an aggregate through its repository, the entire object graph, 
 
 ### Repositories operate within Unit of Work transactions.
 
-Every repository operation participates in the enclosing Unit of Work. The Unit of Work commits added or updated aggregates, raised [domain events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/index.md), and any other side effects atomically. If something fails, it rolls them all back together.
+Every repository operation participates in the enclosing Unit of Work. On one transactional database provider, the Unit of Work commits added or updated aggregates and their outbox rows in one transaction, and rolls them back together if the commit fails. Each provider commits on its own, and an event-store append made on its own connection survives a failed database commit. See [Multi-provider sessions](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#multi-provider-sessions) for how the Unit of Work commits across providers, and the [domain events](https://docs.proteanhq.com/dev/concepts/building-blocks/events/index.md) page for what the events carry.
 
 ### Repositories abstract away storage technology.
 
-The repository interface is the same regardless of which database adapter is configured. Switching from PostgreSQL to Elasticsearch, or from a relational store to an in-memory adapter during testing, requires no changes to domain code.
+The repository interface is the same regardless of which database adapter is configured. Switching from PostgreSQL to Elasticsearch, or from a relational store to an in-memory adapter during testing, requires no changes to domain code. The consistency guarantees change with the store. Elasticsearch, for example, has no transactions, so each write takes effect at once. The [consistency guarantees](https://docs.proteanhq.com/dev/reference/guarantees/index.md) reference lists them for each adapter.
 
 ### Repositories are the only path to persistence.
 
@@ -51028,7 +51025,7 @@ Layer 3: Aggregate Invariants     →  Business rules, cross-field consistency
 Layer 4: Handler/Service Guards   →  Contextual rules, authorization
 ```
 
-Each layer relies on the layers before it and adds the checks they don't cover. Together, they form a defense-in-depth strategy where invalid state is caught at the earliest possible moment.
+Each layer checks a different kind of rule. A layer relies on the lower-numbered layers and adds the checks they don't cover.
 
 Let's build up an Order domain step by step to see each layer in action.
 
@@ -52798,7 +52795,7 @@ Does the caller need a return value immediately?
 | Execution    | Always synchronous            | Async by default, sync optional     |
 | Caller       | API endpoints, CLI, tests     | Events, subscribers, scheduled jobs |
 | Decorator    | `@use_case`                   | `@handle(Command)`                  |
-| Transaction  | Wrapped in UoW by `@use_case` | Wrapped in UoW by engine            |
+| Transaction  | Wrapped in UoW by `@use_case` | Wrapped in UoW by `@handle`         |
 | Idempotency  | Caller's responsibility       | Built-in via `idempotency_key`      |
 
 ### The Rule
@@ -53036,8 +53033,7 @@ with domain.domain_context():
 
 ```
 # domain.toml
-[command_processing]
-mode = "sync"
+command_processing = "sync"
 ```
 
 Use per-call overrides sparingly, in tests or development only. If you find yourself setting `asynchronous=False` on every `domain.process()` call, you probably want an application service instead.
@@ -65457,6 +65453,7 @@ order = repo.find_by(order_id=order_id, tenant_id=g.tenant_id)
 class Order(Aggregate):
     def place(self):
         if g.tenant_id != self.tenant_id:
+            # AuthorizationError is an application-defined exception
             raise AuthorizationError("Wrong tenant")
         ...
 ```
@@ -73264,6 +73261,7 @@ def cancel_order(self, command: CancelOrder):
 
     # Contextual guard (Layer 4)
     if command.requested_by_role not in ("admin", "customer"):
+        # AuthorizationError is an application-defined exception
         raise AuthorizationError("Unauthorized")
 
     order.cancel(command.reason)
@@ -73505,7 +73503,7 @@ Layer 3: Aggregate Invariants     (Business rules, cross-field consistency)
 Layer 4: Handler/Service Guards   (Contextual rules, authorization, state checks)
 ```
 
-Each layer catches errors earlier and more specifically than the next. Errors that slip through one layer are caught by the next.
+Each layer checks a different kind of rule. A layer adds the checks that the lower-numbered layers don't cover and does not repeat theirs: a Layer 3 invariant does not re-check a Layer 1 field constraint.
 
 ______________________________________________________________________
 
@@ -74029,7 +74027,7 @@ ______________________________________________________________________
 | 3 - Aggregate    | Business rules                 | Aggregate invariants | After methods/mutations      | Discount < total, must have items |
 | 4 - Handler      | Context, auth, cross-aggregate | Handlers/services    | Before aggregate method call | Authorization, time-based rules   |
 
-Each validation layer has a specific scope. Field constraints catch data errors. Value objects enforce concept rules. Aggregate invariants guard business rules. Handlers check contextual and cross-aggregate conditions. Each layer trusts the layers below it and adds what they don't cover.
+Each validation layer has a specific scope. Field constraints catch data errors. Value objects enforce concept rules. Aggregate invariants guard business rules. Handlers check contextual and cross-aggregate conditions. Each layer trusts the lower-numbered layers and adds what they don't cover.
 
 ______________________________________________________________________
 

@@ -206,14 +206,14 @@ For details on how the Unit of Work pattern works, see the [Unit of Work](https:
 
 Note
 
-A `UnitOfWork` context applies to objects in the aggregate cluster, and not multiple aggregates. A Command Handler method can load multiple aggregates to perform the business process, but should never persist more than one at a time. Other aggregates should be synced eventually through domain events.
+Change one aggregate per transaction. The Unit of Work does not enforce this design rule: it commits every aggregate it holds. When aggregates of more than one class raise events in one Unit of Work, it logs this warning: "Multiple aggregate types modified in a single UnitOfWork". See [One transaction, one aggregate](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#one-transaction-one-aggregate). A Command Handler method can load multiple aggregates to perform the business process, but should never persist more than one at a time. Other aggregates should be synced eventually through domain events.
 
 ## Error Handling
 
 Error handling differs between synchronous and asynchronous command processing:
 
 - **Synchronous** (`asynchronous=False`): Exceptions raised in the handler propagate directly to the caller (the code that called `domain.process()`). The UoW is rolled back automatically. There is no `handle_error` hook. The caller is responsible for catching and handling the exception.
-- **Asynchronous** (default): The Protean Engine catches exceptions during background processing and invokes the handler's `handle_error` class method (if defined). The engine then continues processing the next command. Since there is no caller waiting for a response, the `handle_error` hook is the only mechanism for custom error recovery.
+- **Asynchronous** (default): The Protean Engine catches exceptions during background processing and invokes the handler's `handle_error` class method (if defined). The engine then reports the message as failed, and the subscription's retry settings decide whether the message runs again. `handle_error` runs on each failed attempt. Since there is no caller waiting for a response, the `handle_error` hook is the only mechanism for custom error recovery. See [Subscription error flows](https://docs.proteanhq.com/dev/guides/server/error-handling/#subscription-error-flows) for each subscription type's retries and its dead-letter queue.
 
 ### The `handle_error` Method
 
@@ -243,11 +243,11 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 1. The engine calls the command handler's `handle_error` method, passing:
 1. The original exception that was raised
 1. The command message being processed when the exception occurred
-1. After `handle_error` returns, processing continues with the next command.
+1. After `handle_error` returns, the engine reports the message as failed. The subscription's retry settings decide whether the message runs again, and `handle_error` runs on each failed attempt.
 
 ### Handling Errors in the Error Handler
 
-If an exception occurs within the `handle_error` method itself, the Protean Engine will catch that exception too, log it, and continue processing. So even a failure in error handling does not crash the system.
+If an exception occurs within the `handle_error` method itself, the Protean Engine catches that exception too, logs it, and keeps running.
 
 ```
 # fragment
@@ -257,9 +257,8 @@ def handle_error(cls, exc: Exception, message):
         # Potentially risky error handling logic
         ...
     except Exception as error_exc:
-        # This secondary exception will be caught by the engine
+        # The handler catches this secondary exception and logs it itself
         logger.error(f"Error in error handler: {error_exc}")
-        # The engine will continue processing regardless
 ```
 
 ### Best Practices

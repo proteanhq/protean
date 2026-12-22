@@ -13,7 +13,7 @@ Field-level validation is the **first layer** of a broader validation architectu
 | **3, Aggregate invariants**    | Business rules, cross-field consistency | [`@invariant` on aggregates](https://docs.proteanhq.com/dev/guides/domain-behavior/invariants/index.md)                                                                                             |
 | **4, Handler/service guards**  | Authorization, cross-aggregate checks   | [Command handlers](https://docs.proteanhq.com/dev/guides/change-state/command-handlers/index.md), [domain services](https://docs.proteanhq.com/dev/guides/domain-behavior/domain-services/index.md) |
 
-Each layer trusts the layers below it and adds what they don't cover. This guide focuses on Layer 1, field constraints, built-in validators, and custom validators. For the complete picture, see the [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) pattern.
+Each layer trusts the lower-numbered layers and adds what they don't cover. This guide focuses on Layer 1, field constraints, built-in validators, and custom validators. For the complete picture, see the [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md) pattern.
 
 ## Field Restrictions
 
@@ -52,7 +52,6 @@ In [3]: account = Account(
    ...:     account_number="A1234",
    ...:     account_type="CHECKING",
    ...:     balance=50)
-ERROR: Error during initialization...
 ...
 ValidationError: {
     'account_number': ['Input should be a valid integer, unable to parse string as an integer'],
@@ -74,8 +73,8 @@ Every Protean field also has options that help constrain the field value. For ex
 
 The four options to constrain values are:
 
-- **`required`**: Indicates if the field is required (must have a value). If `True`, the field is not allowed to be blank. Default is `False`.
-- **`identifier`**: If True, the field is an identifier for the entity. These fields are `unique` and `required` by default.
+- **`required`**: Indicates if the field is required (must have a value). If `True`, the field is not allowed to be blank. The default is `False` for a field function such as `String()`. A plain annotation such as `code: str` is required.
+- **`identifier`**: If True, the field is an identifier for the entity. These fields are `unique` and `required` by default. An identifier that Protean generates, such as an `Auto` field or an `Identifier` field with no default, is not required.
 - **`unique`**: Indicates if the field values must be unique within the repository. If `True`, this field's value is validated to be unique among all entities of same category.
 - **`choices`**: A set of allowed choices for the field value, supplied as an `Enum` or `list`.
 
@@ -89,7 +88,6 @@ Since `Account.account_number` was declared `required` earlier, skipping it will
 In [5]: account = Account(
    ...:     account_type="SAVINGS",
    ...:     balance=50)
-ERROR: Error during initialization: {'account_number': ['is required']}
 ...
 ValidationError: {'account_number': ['is required']}
 ```
@@ -118,7 +116,6 @@ Violating these constraints results in an immediate exception:
 
 ```
 In [1]: Person(name="Ho", age=200)
-ERROR: Error during initialization:
 ...
 ValidationError: {'name': ['String should have at least 3 characters'], 'age': ['Input should be less than or equal to 120']}
 ```
@@ -129,7 +126,7 @@ A full list of in-built validators is available in the [Fields](https://docs.pro
 
 ## Custom Validators
 
-You can also add validations at the field level by defining custom validators. A validator is any callable class that accepts a value and raises `ValueError` if the value is invalid:
+You can also add validations at the field level by defining custom validators. A validator is any callable class that accepts a value and raises either `ValueError` or `ValidationError` (from `protean.exceptions`) if the value is invalid. Only a `ValidationError` carries error codes and dict messages. A `ValueError` gives its string as the message:
 
 ```
 import re
@@ -196,7 +193,7 @@ For domain-concept validation (e.g. "an email must have a valid format"), consid
 
 ## How It Works
 
-Every aggregate, entity, and value object validates field assignments automatically:
+A value object is immutable: an assignment after construction raises `IncorrectUsageError`. An aggregate or entity validates its fields at two points:
 
 1. **On construction**: Protean validates all fields when the object is created. After field validation passes, any `@invariant.post` methods run.
 1. **On attribute assignment**: Every `self.field = value` goes through `__setattr__`, which triggers field validation. If the value doesn't match the field's type or constraints, a `ValidationError` is raised immediately. The assignment never takes effect.

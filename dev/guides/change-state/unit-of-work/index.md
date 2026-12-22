@@ -2,7 +2,7 @@
 
 DDD CQRS ES
 
-Every meaningful state change in a Protean application (persisting an aggregate, raising domain events, writing to the outbox) must happen atomically. Either all of it commits, or none of it does. The Unit of Work (UoW) is the mechanism that makes this guarantee.
+Every meaningful state change in a Protean application (persisting an aggregate, raising domain events, and writing to the outbox when the outbox is on) must happen atomically. On one transactional database provider, either all of it commits or none of it does. [Multi-provider sessions](#multi-provider-sessions) and [A stored append is the command's success](#a-stored-append-is-the-commands-success) describe the exceptions. The Unit of Work (UoW) is the mechanism that makes this guarantee.
 
 In most application code you never interact with the UoW directly. Two decorators automatically wrap each invocation in a UoW: `@handle` on command/event handler methods and `@use_case` on application service methods. You still need to know how the UoW works, because it decides when your changes are committed, what happens on failure, and how events reach the outside world.
 
@@ -127,7 +127,7 @@ When the UoW commits (either at the end of a `with` block or via an explicit `uo
 
 1. **Gather events**: The UoW walks its identity map and collects the domain events raised (via `self.raise_()`) on each aggregate that `add()` saved in this transaction. Events raised on an aggregate that was only read are not saved.
 1. **Append to event store**: The UoW appends the events to the event store before the database commit. The event store is the source of truth for an event-sourced aggregate, so its append is the first durable write. See [ADR-0015](https://docs.proteanhq.com/dev/adr/0015-event-store-append-as-durable-anchor/index.md).
-1. **Write outbox messages**: Each event is serialized and written to the outbox table as part of the same database transaction. The outbox ensures reliable delivery even if the broker is temporarily unavailable. Events inherit the current processing priority (normal or backfill).
+1. **Write outbox messages**: This step runs only when the outbox is on, which is when `server.default_subscription_type` is `"stream"` or `enable_outbox = true`. With the outbox off, the UoW writes no outbox rows. Each event is serialized and written to the outbox table as part of the same database transaction. The outbox ensures reliable delivery even if the broker is temporarily unavailable. Events inherit the current processing priority (normal or backfill).
 1. **Commit database sessions**: The UoW commits every open database session. Each provider's session is committed independently. If a commit fails, a `TransactionError` is raised with diagnostic `extra_info` (original exception, session names, event/message counts). The next section names the one case that does not raise.
 1. **Publish to broker**: Any messages registered during the transaction (via `uow.register_message()`) are published to their designated broker.
 1. **Dispatch sync handlers**: If `event_processing` is set to `"sync"`, the UoW dispatches each event to its registered event handlers immediately. The commit's writes, or after the failure the next section describes only its events, are already saved by then, so a handler's failure, `ExpectedVersionError` included, is raised as a `TransactionError` with the handler's exception as its `__cause__`. See [the 0.18 migration note](https://docs.proteanhq.com/dev/reference/migration/v0-18/#a-synchronous-event-handlers-version-conflict-no-longer-reruns-the-command).
@@ -211,14 +211,14 @@ When your domain uses multiple database providers (e.g., PostgreSQL for transact
 The UoW relies on the underlying database provider's transaction support.
 
 - **Full transactions** (e.g., PostgreSQL, SQLite): Changes are atomic, commit succeeds entirely or rolls back entirely.
-- **Simulated transactions** (e.g., Memory adapter in tests): The UoW manages the identity map and event collection, but rollback does not undo persisted changes. A debug-level log message notes this limitation.
+- **Simulated transactions** (e.g., Memory adapter in tests): Rollback discards the UoW's changes, and only commit writes them to the store. Commit and rollback hold only within one process, and nothing is durable. A debug-level log message notes this limitation.
 - **No transaction support**: The UoW logs a warning and proceeds. Changes are persisted but not guaranteed to be atomic.
 
 ## Optimistic concurrency
 
 When the event store detects a version conflict during commit (another transaction modified the same aggregate stream), the UoW raises an `ExpectedVersionError`. This is Protean's optimistic concurrency mechanism. The first writer wins, and subsequent writers must retry with the latest version.
 
-In async handlers (command handlers and event handlers decorated with `@handle`), the framework **automatically retries** `ExpectedVersionError` with exponential backoff. Each retry runs in a new `UnitOfWork`, so the handler re-reads the aggregate at the latest version. Most version conflicts in a handler resolve this way without any manual intervention.
+In a `@handle` method (on a command handler or an event handler) that is not nested in another Unit of Work, the framework **automatically retries** `ExpectedVersionError` with exponential backoff. Each retry runs in a new `UnitOfWork`, so the handler re-reads the aggregate at the latest version. Most version conflicts in a handler resolve this way without any manual intervention.
 
 A handler that runs inside an outer `UnitOfWork` does not retry. This happens when another handler or an application service processes a command synchronously, or when your code opens a `UnitOfWork` around `domain.process()`. The handler's `UnitOfWork` joins the outer one, so the failed attempt has already marked the outer transaction for rollback. The conflict propagates instead. When the outermost caller is a `@handle` handler with version retry on, that handler re-runs the whole chain in a fresh `UnitOfWork`. An application service, a process manager or your own `UnitOfWork` has no retry, so its caller receives the `ExpectedVersionError`. For details, see [Version conflict auto-retry](https://docs.proteanhq.com/dev/guides/server/error-handling/#version-conflict-auto-retry).
 

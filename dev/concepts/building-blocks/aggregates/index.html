@@ -3790,8 +3790,9 @@ first persisted, and increases by one on each subsequent save.</p>
 <h3 id="aggregates-have-concurrency-control">Aggregates have concurrency control.</h3>
 <p>Aggregates are persisted with optimistic concurrency. If the expected version
 of the aggregate does not match the version in the database, the framework
-raises <code>ExpectedVersionError</code>. In async handlers (<code>@handle</code>), the framework
-retries this error automatically with exponential backoff. Each retry creates a
+raises <code>ExpectedVersionError</code>. In a <code>@handle</code> method that is not nested in
+another Unit of Work, the framework retries this error automatically with
+exponential backoff. Each retry creates a
 fresh Unit of Work that re-reads the aggregate at the latest version. See
 <a href="../../../guides/server/error-handling/#version-conflict-auto-retry">Version conflict auto-retry</a>
 for configuration details and <a href="../../../patterns/optimistic-concurrency-as-design-tool/">Optimistic Concurrency as a Design
@@ -3840,13 +3841,14 @@ all objects in the aggregates cluster are enclosed in a single transaction
 during persistence. This also means that all objects within an
 aggregate cluster are kept together in the same persistence store.</p>
 <h3 id="aggregates-have-configurable-entity-limits">Aggregates have configurable entity limits.</h3>
-<p>The object graph under an aggregate is loaded eagerly. By default, queries
-return up to <strong>100</strong> associated entities per collection (configurable via the
-<code>limit</code> class keyword on the <code>Aggregate</code> or <code>Entity</code> base). If you expect a
-collection to routinely exceed this limit, rethink your aggregate boundary. One
-approach is to split the aggregate into multiple aggregates, or to promote the
-underlying entity to an aggregate by itself. You can also set <code>limit=None</code> to
-remove the cap entirely.</p>
+<p>The object graph under an aggregate is loaded eagerly. A collection loads
+through a query on its child entity, so the child entity's <code>limit</code> class
+keyword caps it, at <strong>100</strong> entities by default. A collection with more rows
+than the cap loads only the first rows up to the cap, and raises no error. If
+you expect a collection to routinely exceed this limit, rethink your aggregate
+boundary. One approach is to split the aggregate into multiple aggregates, or
+to promote the underlying entity to an aggregate by itself. You can also set
+<code>limit=None</code> on the child entity to remove the cap entirely.</p>
 <hr />
 <h2 id="next-steps">Next steps</h2>
 <p>For practical details on defining and using aggregates in Protean, see the guide:</p>

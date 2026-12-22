@@ -5394,8 +5394,8 @@ deltas.</p>
 the <a href="../../../patterns/fact-events-as-integration-contracts/">Fact Events as Integration Contracts</a>
 pattern for details.</p>
 <h3 id="limit"><code>limit</code></h3>
-<p>The maximum number of records returned by default queries (default: <code>100</code>).
-Set to <code>None</code> or a negative value to remove the limit:</p>
+<p>The maximum number of records a query on this class returns by default
+(default: <code>100</code>). Set to <code>None</code> or a negative value to remove the limit:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Product</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">500</span><span class="p">):</span> <span class="o">...</span>
 
 

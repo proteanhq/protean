@@ -3820,18 +3820,21 @@ This means that all interactions with the infrastructure is packaged into a
 single transaction. This makes it all the more important to not mix multiple
 responsibilities or aggregates when handling a command.</p>
 <h3 id="commands-can-be-handled-asynchronously">Commands can be handled asynchronously.</h3>
-<p>Synchronous command handling is the norm because it preserves data integrity.
-You can still configure the domain to handle commands asynchronously for
-performance reasons.</p>
+<p>Commands are processed asynchronously by default: <code>domain.process()</code> stores
+the command, and the server handles it later. Set
+<code>command_processing = "sync"</code> to handle commands in the caller's process.</p>
 <h2 id="best-practices">Best Practices</h2>
 <h3 id="ensure-idempotency">Ensure idempotency.</h3>
 <p>Command handling should be idempotent, meaning that handling the same command
 multiple times should not produce unintended side effects. This can be achieved
 by checking the current state before applying changes.</p>
 <h3 id="handle-exceptions-gracefully">Handle exceptions gracefully.</h3>
-<p>When an exception occurs, a command handler should perform any necessary
-rollback actions. The command handler should also return meaningful error
-messages to the caller.</p>
+<p>When an exception occurs, a command handler lets it propagate. The <code>@handle</code>
+method runs inside a Unit of Work, which rolls back its pending changes on the
+exception when the database supports transactions. The
+<a href="../../../guides/change-state/unit-of-work/#rollback-semantics">Unit of Work</a>
+guide lists the writes a rollback keeps. With synchronous processing, the
+exception reaches the caller of <code>domain.process()</code>.</p>
 <h3 id="validate-commands">Validate commands.</h3>
 <p>Make sure that commands are validated before processing. This can be done in a
 separate validation layer or within the command handler itself.</p>

@@ -141,7 +141,7 @@ class OrderItem(Entity, part_of=Order):
         )
 ```
 
-The event must be associated with the aggregate (`part_of=Order`), not with the entity. Access the owning aggregate via `self._owner`.
+The event must be associated with the aggregate (`part_of=Order`), not with the entity. `self._owner` is the entity's parent, which is the aggregate only when the entity is a direct child. Once the entity belongs to an aggregate, `self._root` is always that aggregate.
 
 ## Invariants
 
@@ -199,7 +199,7 @@ class OrderItem(Entity, part_of=Order):
 
 ## Persistence
 
-Entities are always persisted as part of their parent aggregate's transaction. In relational databases (SQLAlchemy provider), each entity type gets its own table with a foreign key back to the aggregate. In document databases (Elasticsearch provider), entities are typically stored as nested documents within the aggregate's document.
+Entities are always persisted as part of their parent aggregate's transaction. On every provider, each entity type gets its own table or index, with a reference back to its parent. The repository saves each entity through the entity's own repository, and a `HasMany` field loads its entities with a query on that table or index.
 
 You never persist an entity directly, always persist through the aggregate's repository:
 

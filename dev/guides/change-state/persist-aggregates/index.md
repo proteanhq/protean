@@ -99,7 +99,7 @@ A single transaction is especially useful in ***Relational databases*** because 
 
 ## Events
 
-The `add` method also publishes events to configured brokers upon successfully persisting to the database.
+Outside a Unit of Work, `add` commits at once. It stores the events the aggregate raised in the event store and clears them from the aggregate. Inside an open Unit of Work, `add` leaves the events on the aggregate, and the Unit of Work stores them when it commits. A broker receives the events through the outbox when the outbox is on. See the [Unit of Work](https://docs.proteanhq.com/dev/guides/change-state/unit-of-work/#what-happens-during-commit) guide for each step of the commit.
 
 ```
 from protean import Aggregate, Domain, Event

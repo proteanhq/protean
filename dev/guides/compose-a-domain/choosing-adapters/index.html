@@ -4888,10 +4888,12 @@ For the TOML you paste into <code>domain.toml</code> to wire them up, see
 capability matrix of each adapter, see the
 <a href="../../../reference/adapters/">Adapters Reference</a>.</p>
 <h2 id="start-in-memory-switch-later">Start in memory, switch later</h2>
-<p>Protean's <strong>memory adapters are complete implementations</strong>, not stubs. Every
-port has one, every memory adapter satisfies the full port contract, and your
-domain code cannot tell the difference between in-memory and production
-runtimes. That's deliberate. The right workflow is:</p>
+<p>Protean's <strong>memory adapters are complete implementations</strong>. Every port has
+one, and each memory adapter implements its port and the capabilities it
+declares. The memory database, for example, does not declare <code>TRANSACTIONS</code>,
+<code>NATIVE_JSON</code> or <code>NATIVE_CLAIM</code>. Its
+<a href="../../../reference/adapters/database/memory/#capabilities">capabilities</a> list
+what it supports. The right workflow is:</p>
 <ol>
 <li>Build your domain against memory adapters (no Docker, no setup).</li>
 <li>Write your test suite against memory adapters (fast feedback).</li>
@@ -4918,7 +4920,7 @@ reporting stores).</p>
 <tr>
 <td><code>memory</code></td>
 <td>Development, unit tests, prototyping</td>
-<td>Simulated transactions (no true rollback). Data evaporates on process exit.</td>
+<td>Simulated transactions that hold within one process. Data is lost on process exit.</td>
 </tr>
 <tr>
 <td><code>sqlite</code></td>
