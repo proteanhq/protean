@@ -145,15 +145,6 @@ class OrderPlacedWithDefaultVersion(Event, part_of=Order):
     order_id = Identifier(required=True)
 
 
-class OrderPlacedWithZeroVersion(Event, part_of=Order, version=0):
-    order_id = Identifier(required=True)
-
-
-class OrderPlacedWithVersionOptionAndAttribute(Event, part_of=Order, version=2):
-    __version__ = 3
-    order_id = Identifier(required=True)
-
-
 def _version_of(message: type, section: str) -> int:
     domain = Domain(name="VersionTest", root_path=".")
     try:
@@ -184,17 +175,14 @@ class TestVersionOption:
         assert _version_of(OrderPlacedWithDefaultVersion, "events") == 1
 
     def test_version_option_rejects_non_positive(self):
-        domain = Domain(name="VersionTest", root_path=".")
-        try:
-            with pytest.raises(IncorrectUsageError, match="positive integer"):
-                domain.register(OrderPlacedWithZeroVersion)
-        finally:
-            domain.close()
+        with pytest.raises(IncorrectUsageError, match="positive integer"):
+
+            class OrderPlaced(Event, part_of=Order, version=0):
+                order_id = Identifier(required=True)
 
     def test_version_option_conflicts_with_class_version(self):
-        domain = Domain(name="VersionTest", root_path=".")
-        try:
-            with pytest.raises(IncorrectUsageError, match="both"):
-                domain.register(OrderPlacedWithVersionOptionAndAttribute)
-        finally:
-            domain.close()
+        with pytest.raises(IncorrectUsageError, match="both"):
+
+            class OrderPlaced(Event, part_of=Order, version=2):
+                __version__ = 3
+                order_id = Identifier(required=True)

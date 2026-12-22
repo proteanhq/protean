@@ -33,11 +33,6 @@ class Logout(Command, part_of=User):
     user_id: Identifier(identifier=True)
 
 
-class LoginWithVersionOptionAndAttribute(Command, part_of=User, version=2):
-    __version__ = 2
-    user_id: Identifier(identifier=True)
-
-
 class LoggedIn(Event, part_of=User):
     user_id: Identifier(identifier=True)
 
@@ -98,9 +93,12 @@ class TestMetadataVersion:
         assert self.Logout.__version__ == 3
         assert self.Logout.__type__ == "Test.Logout.v3"
 
-    def test_version_option_and_class_attribute_conflict(self, test_domain):
+    def test_version_option_and_class_attribute_conflict(self):
         with pytest.raises(IncorrectUsageError, match="declares its version twice"):
-            test_domain.register(LoginWithVersionOptionAndAttribute)
+
+            class Login(Command, part_of=User, version=2):
+                __version__ = 2
+                user_id: Identifier(identifier=True)
 
 
 class TestMetadataAsynchronous:

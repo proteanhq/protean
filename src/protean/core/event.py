@@ -166,7 +166,7 @@ class BaseEvent(BaseMessageType):
             kind="EVENT",
             fqn=fqn(self.__class__),
             origin_stream=origin_stream,
-            version=self.__class__.__version__,  # Resolved at registration
+            version=self.__class__.__version__,
             correlation_id=correlation_id,
             causation_id=causation_id,
             **_raised_domain_fields(existing_domain),
