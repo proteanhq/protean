@@ -10,7 +10,7 @@
 
 ## Overview
 
-In the pure DDD approach, you model your domain with aggregates, entities,
+On the DDD path, you model your domain with aggregates, entities,
 and value objects, then use **application services** to orchestrate use cases.
 Repositories handle persistence, and domain events propagate side effects
 to event handlers.
@@ -129,16 +129,22 @@ These patterns complement the DDD approach:
 | [Organize by Domain Concept](../../patterns/organize-by-domain-concept.md) | Structure your project around business concepts |
 | [Creating Identities Early](../../patterns/creating-identities-early.md) | Generate aggregate IDs before persistence |
 
-## When to Evolve to CQRS
+## When to add commands or projections
 
-Consider moving to [CQRS](./cqrs.md) when:
+Add [commands and command handlers](./cqrs.md) when:
 
-- Your read and write models have diverging requirements
-- You need read-optimized views (projections) independent of your aggregates
-- You want explicit, auditable commands representing user intent
+- You want explicit, auditable commands that record user intent
 - You need asynchronous command processing
-- Your application would benefit from separating the write path from the
-  read path
+
+Add [projections](../consume-state/projections.md) when your read and write
+models have diverging requirements, or when a query needs a view that the
+aggregate does not provide.
+
+The application services you already have keep working beside command
+handlers and projections. An aggregate on this path can also be
+[event-sourced](./event-sourcing.md): an application service loads and saves
+it with the repository's `get()` and `add()`, as for any other aggregate.
+Queries other than by identifier then need a projection.
 
 See the [Architecture Decision](../../concepts/architecture/architecture-decision.md)
 guide for a systematic decision framework.

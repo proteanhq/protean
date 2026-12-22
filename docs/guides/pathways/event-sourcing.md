@@ -1,9 +1,12 @@
 # Event Sourcing with Protean
 
-!!! info "Builds on CQRS"
-    Event Sourcing extends the [CQRS pathway](./cqrs.md) with event replay,
-    temporal queries, and full audit trails. If you haven't read the CQRS
-    pathway yet, start there, because Event Sourcing builds on those concepts.
+!!! info "Uses projections for reads"
+    Event Sourcing changes how an aggregate stores its state. An
+    event-sourced aggregate loads only by its identifier, so queries that
+    filter or list aggregates go through a projection, which the [CQRS
+    pathway](./cqrs.md) covers.
+    Requests reach the aggregate through commands or application services, as
+    on the other paths.
 
 !!! tip "Hands-On Tutorial"
     For a practical, project-based introduction, see the
@@ -64,19 +67,20 @@ sequenceDiagram
 6. The repository **appends** the new events to the Event Store
 7. Events flow to **Projectors** that update read-optimized **Projections**
 
-## What Event Sourcing Adds to CQRS
+## What changes for an event-sourced aggregate
 
-| CQRS Element | Event Sourcing Change |
-|--------------|-----------------------|
+| Element | Change for an event-sourced aggregate |
+|---------|---------------------------------------|
 | `class X(Aggregate):` | Add `event_sourced=True` class keyword |
 | Aggregate methods | Use `@apply` decorator for event application |
 | `class X(Repository, part_of=Y):` | Replace with a subclass of `EventSourcedRepository`, with `part_of=<Aggregate>` as a class keyword |
 | Persistence Store | Replace with **Event Store** (e.g., Message DB) |
-| Everything else | Commands, Command Handlers, Projections, Projectors, unchanged |
+| Application Services, Command Handlers, Projections, Projectors | Keep their code when they load the aggregate by identifier and change its state only through aggregate methods |
 
 ## Elements You'll Use
 
-Everything from the [CQRS pathway](./cqrs.md), **with these changes**:
+Every element of the [CQRS pathway](./cqrs.md) works with an event-sourced
+aggregate. These elements are specific to event sourcing:
 
 | Element | Purpose |
 |---------|---------|
@@ -88,8 +92,8 @@ Everything from the [CQRS pathway](./cqrs.md), **with these changes**:
 
 ## Guided Reading Order
 
-If you've already worked through the CQRS pathway, pick up from step 1
-below. These guides cover the Event Sourcing-specific concepts:
+Read steps 1 to 6 of the [CQRS pathway](./cqrs.md) first if you have not,
+then these guides:
 
 ### Understand the foundations
 
@@ -128,7 +132,7 @@ verify everything works:
 | Step | Guide | What You'll Learn |
 |------|-------|-------------------|
 | 9 | [Process Managers](../consume-state/process-managers.md) | Coordinate multi-step processes across aggregates |
-| 10 | [Architecture Decision](../../concepts/architecture/architecture-decision.md) | When to use ES vs. CQRS per aggregate |
+| 10 | [Architecture Decision](../../concepts/architecture/architecture-decision.md) | When to event-source an aggregate |
 | 11 | [Event Upcasting](../consume-state/event-upcasting.md) | Transform old event schemas during replay |
 | 12 | [Testing](../testing/index.md) | Test event-sourced aggregates and projections |
 
@@ -183,9 +187,9 @@ projections without replaying the full event history.
 
 ### Mixing Patterns Per Aggregate
 
-Protean allows mixing CQRS and Event Sourcing **at the aggregate level** within
-the same domain. Some aggregates can use standard repositories while others use
-event sourcing. The decision is explicit and per-aggregate:
+Each aggregate in a domain chooses its own storage. Some aggregates can use
+standard repositories while others use event sourcing. The decision is
+explicit and per-aggregate:
 
 ```python
 --8<-- "guides/pathways/event-sourcing/002/domain.py:mixing"

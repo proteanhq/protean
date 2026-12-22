@@ -1,8 +1,8 @@
 # CQRS with Protean
 
-!!! info "Builds on the domain model"
+!!! info "Uses the shared domain model"
     This path adds commands, command handlers and projections to the
-    aggregates, entities and value objects of the [DDD path](./ddd.md). The
+    aggregates, entities and value objects that every path shares. The
     [quickstart](../getting-started/quickstart.md) and the
     [tutorial](../getting-started/tutorial/index.md) follow this path: they
     start with an aggregate, then add commands and handlers.
@@ -15,10 +15,11 @@ Commands capture user intent and Command Handlers orchestrate aggregate
 changes. On the read side, Projections provide query-optimized views built
 from domain events.
 
-This replaces Application Services with a more structured pattern: instead
-of calling methods directly, the API layer submits Commands via
-`domain.process()`, and Command Handlers execute the business logic. Events
-flow to Projectors that maintain read models optimized for each query need.
+The API layer submits Commands via `domain.process()`, and Command Handlers
+execute the business logic. Events flow to Projectors that maintain read
+models optimized for each query need. [Application
+Services](../change-state/application-services.md) can run beside the command
+handlers in the same domain, for a use case that you want to call directly.
 
 ## Request Flow
 
@@ -56,27 +57,20 @@ sequenceDiagram
 7. Events flow to **Event Handlers** for side effects and to **Projectors**
    that update read-optimized **Projections**
 
-## What CQRS Adds to DDD
-
-| DDD Element | CQRS Replacement/Addition |
-|-------------|--------------------------|
-| Application Services | **Commands** + **Command Handlers** replace direct method calls |
-| — | **Projections** provide dedicated read models |
-| — | **Projectors** build projections from events |
-| Events + Event Handlers | Same as DDD, but now also feed projectors |
-| Repositories | Same as DDD |
-
 ## Elements You'll Use
 
-Everything from the [DDD pathway](./ddd.md), **plus**:
+Every element of the [DDD pathway](./ddd.md) works on this path the same way,
+application services included. On this path, events also feed projectors.
+This path adds:
 
 | Element | Purpose |
 |---------|---------|
 | [Commands](../change-state/commands.md) | Immutable DTOs representing intent to change state |
 | [Command Handlers](../change-state/command-handlers.md) | Process commands and orchestrate aggregate changes |
 | [Projections](../consume-state/projections.md) | Read-optimized views stored in database or cache |
+| [Projectors](../consume-state/projections.md) | Build projections from events |
 | [Query Handlers](../consume-state/query-handlers.md) | Process named read intents and return projection data |
-| [Subscribers](../consume-state/subscribers.md) | Consume messages from external message brokers |
+| [Process Managers](../consume-state/process-managers.md) | Coordinate multi-step processes across aggregates |
 | [Server](../../concepts/async-processing/index.md) | Async processing engine for events and commands |
 
 ## Guided Reading Order
@@ -94,7 +88,7 @@ Otherwise, start from the beginning:
 
 ### Add the command side
 
-With the domain model in place, replace direct method calls with explicit
+With the domain model in place, send requests to the aggregates as explicit
 commands that capture user intent:
 
 | Step | Guide | What You'll Learn |
@@ -128,8 +122,8 @@ infrastructure:
 
 ## Relevant Patterns
 
-These patterns complement the CQRS approach. The first group applies to any
-DDD project; the second group addresses concerns specific to CQRS:
+These patterns complement the CQRS approach. The first group applies on
+every path. The second group addresses concerns specific to CQRS:
 
 | Pattern | What It Covers |
 |---------|---------------|
@@ -146,10 +140,10 @@ DDD project; the second group addresses concerns specific to CQRS:
 | [Idempotent Event Handlers](../../patterns/idempotent-event-handlers.md) | Handle duplicate events gracefully |
 | [Coordinating Long-Running Processes](../../patterns/coordinating-long-running-processes.md) | Manage multi-step workflows with process managers |
 
-## When to Evolve to Event Sourcing
+## When to event-source an aggregate
 
-Consider moving to [Event Sourcing](./event-sourcing.md) when an aggregate
-meets **two or more** of these criteria:
+Consider [event-sourcing](./event-sourcing.md) an aggregate when it meets
+**two or more** of these criteria:
 
 - **Strong auditability required**: Regulatory compliance or financial
   transactions requiring complete traceability
@@ -161,8 +155,9 @@ meets **two or more** of these criteria:
   as their primary data source
 
 !!! note
-    You don't have to move your entire domain to Event Sourcing. Protean
-    supports mixing CQRS and Event Sourcing **at the aggregate level**
-    within the same domain. See the
+    Each aggregate chooses its own storage. In one domain, some aggregates
+    can store their current state while others are event-sourced. Commands,
+    command handlers and projections are written the same way for both kinds
+    of aggregate. See the
     [Architecture Decision](../../concepts/architecture/architecture-decision.md)
     guide for the full decision framework.

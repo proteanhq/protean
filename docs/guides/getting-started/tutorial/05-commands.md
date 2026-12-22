@@ -3,13 +3,13 @@
 We add an `AddBook` command and a handler that processes it, so books are added
 through a formal command interface instead of direct aggregate creation.
 
-!!! note "DDD Alternative: Application Services"
-    From here the tutorial takes the **CQRS** approach to handling state
-    changes. In the pure **DDD** approach, you'd use
-    [Application Services](../../change-state/application-services.md) instead
-    of Commands and Command Handlers. The Application Service receives requests
-    directly and coordinates the domain logic. See the [DDD
-    Pathway](../../pathways/ddd.md) for that reading order.
+!!! note "Alternative: Application Services"
+    From here the tutorial sends state changes through Commands and Command
+    Handlers. An [Application
+    Service](../../change-state/application-services.md) is another way to
+    send a request to an aggregate: it receives requests directly and coordinates the
+    domain logic. A domain can use both. See the [DDD
+    Pathway](../../pathways/ddd.md) for the reading order without commands.
 
 ## Defining a Command
 
