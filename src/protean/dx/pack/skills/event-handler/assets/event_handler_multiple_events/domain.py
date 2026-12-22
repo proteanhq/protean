@@ -119,7 +119,7 @@ class Account(Aggregate):
 class Notification(Aggregate):
     """A message sent to an account holder, one per event that caused it."""
 
-    notification_id: Identifier(identifier=True)
+    notification_id: Identifier(identifier=True, max_length=255)
     account_id: Identifier(required=True)
     notification_type: String(required=True)
     message: Text(required=True)

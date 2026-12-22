@@ -94,7 +94,7 @@ def test_an_integer_identifier_and_a_link_to_one_bind_a_string_as_int():
 
 
 class TextKeyed(Aggregate):
-    ref: str = field(identifier=True)
+    ref: str = field(identifier=True, max_length=20)
 
 
 class NumberKeyed(Aggregate):

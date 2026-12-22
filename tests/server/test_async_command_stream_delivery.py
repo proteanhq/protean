@@ -38,7 +38,7 @@ COMMANDS = "test::book:command"
 
 
 class Book(Aggregate):
-    isbn: str = field(identifier=True)
+    isbn: str = field(identifier=True, max_length=20)
     title: str
 
 

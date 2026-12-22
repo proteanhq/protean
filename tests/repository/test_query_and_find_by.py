@@ -15,7 +15,9 @@ from protean.utils.query import Q
 
 
 class Person(Aggregate):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     first_name: str
     last_name: str
     age: int = 21

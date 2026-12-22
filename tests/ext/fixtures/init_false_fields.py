@@ -123,7 +123,7 @@ Qualified(code="b")  # qualified passes
 
 @domain.aggregate
 class Stamped:
-    id: str = field(identifier=True, init=False, default="x")
+    id: str = field(identifier=True, init=False, default="x", max_length=50)
 
 
 Stamped(id="y")  # identifier passes

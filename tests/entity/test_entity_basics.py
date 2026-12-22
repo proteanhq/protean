@@ -9,12 +9,16 @@ from protean.fields import field
 
 
 class Warehouse(Aggregate):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     name: str = field(max_length=50)
 
 
 class Product(Entity, part_of=Warehouse):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     name: str = field(max_length=50)
     price: float = field(min_value=0)
     quantity: int = 0
@@ -28,7 +32,9 @@ class Product(Entity, part_of=Warehouse):
 class StrictProduct(Entity, part_of=Warehouse):
     """A product sold from a warehouse until it is discontinued."""
 
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     name: str
     status: str = "active"
     price: float = 0.0

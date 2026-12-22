@@ -94,7 +94,7 @@ class AccountSuspended(Event, part_of=Account):
     reason: String(required=True)
 
 class Notification(Aggregate):
-    notification_id: Identifier(identifier=True)
+    notification_id: Identifier(identifier=True, max_length=255)
     message: String(required=True)
 
 class SendNotification(Command, part_of=Notification):
@@ -143,7 +143,7 @@ class Task(Aggregate):
     title: String(required=True)
 
 class AuditLog(Aggregate):
-    entry_id: Identifier(identifier=True)
+    entry_id: Identifier(identifier=True, max_length=255)
     event_type: String(required=True)
 
 class TaskAuditor(

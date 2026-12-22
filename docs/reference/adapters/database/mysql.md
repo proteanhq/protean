@@ -243,7 +243,9 @@ measured against both servers:
 | annotated `datetime.timedelta` | `DATETIME(6)` | 8 |
 | `Decimal(precision, scale)` | `DECIMAL` | 4 per 9 digits |
 | A `uuid.UUID` field, a UUID identifier, or a reference to one | `CHAR(32)` | 128 |
-| A string identifier, or a reference to one | `VARCHAR(255)` | 1020 |
+| A string identifier with `max_length=n`, or a reference to one | `VARCHAR(n)` | `4 * n` |
+| A generated UUID identity stored as text, such as the added `id` on a `string` domain, or a reference to one | `VARCHAR(36)` | 144 |
+| Any other string identifier, such as `Identifier(identifier=True)` on the `function` strategy, or a reference to one | `VARCHAR(255)` | 1020 |
 | An integer identifier, or a reference to one | `INT` | 4 |
 
 An Enum field whose member values are all `int` or all `str` is measured as a
@@ -258,8 +260,10 @@ An index may name a value object's shadow column (`Index("address_city")` for a
 from the value object's own field.
 
 An association column holds the identity of the entity it references, so it
-has the type and width of that entity's identifier column. A string identifier
-column is `VARCHAR(255)`, a UUID one is `CHAR(32)` and an integer one is `INT`.
+has the type and width of that entity's identifier column. A link to
+`sku: str = field(identifier=True, max_length=13)` is `VARCHAR(13)`, and a link
+to the added `id` on a `string` domain is `VARCHAR(36)`. A UUID identifier
+column is `CHAR(32)` and an integer one is `INT`.
 An identifier of another type, such as `Date` or `DateTime`, has the width of
 that type. Each counts toward the key.
 

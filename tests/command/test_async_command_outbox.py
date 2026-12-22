@@ -18,7 +18,7 @@ from protean.utils.processing import Priority, processing_priority
 
 
 class Book(Aggregate):
-    isbn: str = field(identifier=True)
+    isbn: str = field(identifier=True, max_length=20)
     title: str
 
     def add(self) -> None:
@@ -53,7 +53,7 @@ class Opened(Event, part_of="Account"):
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id: str = field(identifier=True)
+    account_id: str = field(identifier=True, max_length=50)
 
     @classmethod
     def open(cls, account_id: str) -> "Account":
@@ -509,7 +509,7 @@ class TestADatabaseCommitThatFailsAfterTheAppend:
             ledger_id: str
 
         class Ledger(Aggregate, event_sourced=True, database="ledgers"):
-            ledger_id: str = field(identifier=True)
+            ledger_id: str = field(identifier=True, max_length=50)
 
             @apply
             def opened(self, event: LedgerOpened) -> None:

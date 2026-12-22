@@ -89,7 +89,7 @@ class TestSubclassPath:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Summary(Projection):
-                ref: str = field(identifier=True)
+                ref: str = field(identifier=True, max_length=50)
                 id: str = field()
 
         assert str(exc.value) == _message("Summary")
@@ -105,7 +105,7 @@ class TestSubclassPath:
 
     def test_an_abstract_projection_with_an_id_marked_as_the_identifier_builds(self):
         class Base(Projection, abstract=True):
-            id: str = field(identifier=True)
+            id: str = field(identifier=True, max_length=50)
 
         assert getattr(Base, _FIELDS)["id"].identifier is True
 
@@ -234,7 +234,7 @@ class TestDecoratorPath:
 
             @test_domain.projection
             class Summary:
-                ref: str = field(identifier=True)
+                ref: str = field(identifier=True, max_length=50)
                 id: str = field()
 
         assert str(exc.value) == _message("Summary")

@@ -43,7 +43,7 @@ class Order(Aggregate):
 
 
 class Ticket(Aggregate):
-    ticket_id: str = field(identifier=True)
+    ticket_id: str = field(identifier=True, max_length=50)
     label = String(max_length=20, frozen=True)
 
 

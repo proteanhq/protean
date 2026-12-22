@@ -228,13 +228,13 @@ class TestAddedId:
 
             @test_domain.projection
             class Pair(Base):
-                pair_id: str = field(identifier=True)
+                pair_id: str = field(identifier=True, max_length=50)
 
         assert "found in projection Pair: id, pair_id." in str(exc.value)
 
 
 class KeyMixin:
-    code: str = field(identifier=True)
+    code: str = field(identifier=True, max_length=50)
 
 
 class TestIdentifierOnAPlainBase:
@@ -279,7 +279,7 @@ class TestIdentifierOnAPlainBase:
     ):
         @test_domain.projection
         class Prices(KeyMixin):
-            code: str = field(identifier=True)
+            code: str = field(identifier=True, max_length=50)
             name: str
 
         test_domain.init(traverse=False)
@@ -290,7 +290,7 @@ class TestIdentifierOnAPlainBase:
         self, test_domain
     ):
         class Prices(KeyMixin, Projection):
-            code: str = field(identifier=True)
+            code: str = field(identifier=True, max_length=50)
             name: str
 
         test_domain.register(Prices)
@@ -319,7 +319,7 @@ class TestIdentifierOnAPlainBase:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Prices(Projection, IdMixin):
-                code: str = field(identifier=True)
+                code: str = field(identifier=True, max_length=50)
 
         assert str(exc.value) == (
             "`Prices` declares a field named `id` that is not its identifier. "

@@ -88,12 +88,16 @@ class TestIdentifierImmutability:
 
 class TestLegalIdentifierAnnotations:
     @pytest.mark.parametrize(
-        ("annotation", "value"),
-        [(str, "A-1"), (int, 42), (UUID, UUID("6e8bc430-9c3a-11d9-9669-0800200c9a66"))],
+        ("annotation", "options", "value"),
+        [
+            (str, {"max_length": 10}, "A-1"),
+            (int, {}, 42),
+            (UUID, {}, UUID("6e8bc430-9c3a-11d9-9669-0800200c9a66")),
+        ],
     )
-    def test_a_given_value_builds(self, test_domain, annotation, value):
+    def test_a_given_value_builds(self, test_domain, annotation, options, value):
         class Order(Aggregate):
-            order_id: annotation = field(identifier=True)
+            order_id: annotation = field(identifier=True, **options)
 
         test_domain.register(Order)
 
@@ -101,10 +105,15 @@ class TestLegalIdentifierAnnotations:
         assert id_field(Order).field_name == "order_id"
         assert "id" not in getattr(Order, _FIELDS)
 
-    @pytest.mark.parametrize("annotation", [str, int, UUID])
-    def test_a_missing_value_raises_naming_the_field(self, test_domain, annotation):
+    @pytest.mark.parametrize(
+        ("annotation", "options"),
+        [(str, {"max_length": 10}), (int, {}), (UUID, {})],
+    )
+    def test_a_missing_value_raises_naming_the_field(
+        self, test_domain, annotation, options
+    ):
         class Order(Aggregate):
-            order_id: annotation = field(identifier=True)
+            order_id: annotation = field(identifier=True, **options)
 
         test_domain.register(Order)
 
@@ -120,7 +129,9 @@ class TestLegalIdentifierAnnotations:
             return f"A-{next(counter)}"
 
         class Order(Aggregate):
-            order_id: str = field(identifier=True, default_factory=next_order_id)
+            order_id: str = field(
+                identifier=True, default_factory=next_order_id, max_length=50
+            )
 
         test_domain.register(Order)
 
@@ -236,7 +247,7 @@ class TestRefusedIdentifierAnnotations:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Order(Aggregate):
-                ref: str = field(identifier=True, default=default)
+                ref: str = field(identifier=True, default=default, max_length=50)
 
         assert str(exc.value) == (
             "Field `Order.ref` is the identifier, and it has a `default`. "
@@ -260,7 +271,7 @@ class TestRefusedIdentifierAnnotations:
 class TestMissingIdentifierValue:
     def test_an_entity_raises_naming_the_field(self, test_domain):
         class Line(Entity):
-            line_id: str = field(identifier=True)
+            line_id: str = field(identifier=True, max_length=50)
 
         class Basket(Aggregate):
             lines = HasMany(Line)
@@ -276,7 +287,7 @@ class TestMissingIdentifierValue:
 
     def test_a_projection_raises_naming_the_field(self, test_domain):
         class Summary(Projection):
-            ref: str = field(identifier=True)
+            ref: str = field(identifier=True, max_length=50)
 
         test_domain.register(Summary)
         test_domain.init(traverse=False)
@@ -292,7 +303,7 @@ class TestMissingIdentifierValue:
             name: str
 
         class CancelOrder(base):
-            order_id: str = field(identifier=True)
+            order_id: str = field(identifier=True, max_length=50)
 
         test_domain.register(Order)
         test_domain.register(CancelOrder, part_of=Order)

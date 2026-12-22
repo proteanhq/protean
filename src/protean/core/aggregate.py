@@ -33,7 +33,7 @@ from protean.core.entity import (
     applying,
 )
 from protean.core.event import BaseEvent
-from protean.core.index import reject_raw_indexes
+from protean.core.index import refuse_unbounded_key_strings, reject_raw_indexes
 from protean.core.value_object import _project_resolved_field, value_object_from_entity
 from protean.exceptions import (
     ConfigurationError,
@@ -896,6 +896,10 @@ def aggregate_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type
     Domain registration calls it. The returned class records its
     ``@invariant`` and ``@apply`` methods, and its stream category gets the
     ``<domain name>::`` prefix.
+
+    Raises:
+        IncorrectUsageError: A concrete aggregate declares a unique or
+            identifier ``str`` field with no ``max_length``.
     """
     _normalize_aggregate_opts(opts)
 
@@ -914,6 +918,8 @@ def aggregate_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type
 
     if aggregate_cls.meta_.is_event_sourced:
         refuse_unique_fields_under_event_sourcing(aggregate_cls, aggregate_cls)
+    if not aggregate_cls.meta_.abstract:
+        refuse_unbounded_key_strings(aggregate_cls, domain)
 
     _register_invariants(aggregate_cls, aggregate_cls._invariants)
 

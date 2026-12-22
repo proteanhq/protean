@@ -21,7 +21,9 @@ class Address(ValueObject):
 
 
 class Customer(Aggregate):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     name: str = field(default="", min_length=0)
     billing_address = ValueObjectField(Address)
 
@@ -38,7 +40,9 @@ class ShippingAddress(ValueObject):
 
 
 class Store(Aggregate):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     name: str = field(default="", min_length=0)
     shipping_address = ValueObjectField(ShippingAddress)
 

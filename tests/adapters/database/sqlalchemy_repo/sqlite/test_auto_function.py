@@ -33,8 +33,6 @@ def test_auto_identifier_column_follows_its_annotation_on_a_uuid_domain():
             columns = inspect(provider._engine).get_columns("customer")
             key_column = next(column for column in columns if column["name"] == "key")
 
-            assert (
-                key_column["type"].compile(provider._engine.dialect) == "VARCHAR(255)"
-            )
+            assert key_column["type"].compile(provider._engine.dialect) == "VARCHAR(36)"
     finally:
         domain.close()

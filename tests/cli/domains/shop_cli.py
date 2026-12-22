@@ -1,4 +1,5 @@
 from protean import Aggregate, Domain, Index, Q
+from protean.fields import field
 
 domain = Domain(name="ShopCLI")
 domain.config["databases"]["default"] = {
@@ -20,6 +21,6 @@ class Product(
         Index("sku", unique=True),
     ],
 ):
-    status: str
+    status: str = field(max_length=20)
     priority: int = 0
-    sku: str
+    sku: str = field(max_length=40)

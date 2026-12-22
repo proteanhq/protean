@@ -33,7 +33,7 @@ class TaskCreated(Event, part_of=Task):
     title: String(required=True)
 
 class AuditLog(Aggregate):
-    entry_id: Identifier(identifier=True)
+    entry_id: Identifier(identifier=True, max_length=255)
     event_type: String(required=True)
     details: String()
 ```

@@ -100,7 +100,7 @@ class TicketCommandHandler(CommandHandler, part_of=Ticket):
 class AuditEntry(Aggregate):
     """One recorded action on a ticket."""
 
-    entry_id: Identifier(identifier=True)
+    entry_id: Identifier(identifier=True, max_length=255)
     ticket_id: Identifier(required=True)
     action: String(required=True, max_length=50)
     detail: String(max_length=500)

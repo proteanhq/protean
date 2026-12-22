@@ -325,7 +325,7 @@
   "mariadb/keys/KeyedByString": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE keyed_by_string (\n\tcode VARCHAR(255) NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE keyed_by_string (\n\tcode VARCHAR(20) NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -415,7 +415,7 @@
         "CREATE INDEX ix_book_shelf_id ON book (shelf_id)",
         "CREATE INDEX ix_book_shelf_id_nl ON book (_nl_shelf_id, shelf_id)"
       ],
-      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME(6) NOT NULL, \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR(255), \n\t_nl_shelf_id INTEGER GENERATED ALWAYS AS (CASE WHEN (shelf_id IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME(6) NOT NULL, \n\tid VARCHAR(36) NOT NULL, \n\tshelf_id VARCHAR(36), \n\t_nl_shelf_id INTEGER GENERATED ALWAYS AS (CASE WHEN (shelf_id IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     },
     "rendered": [
@@ -425,14 +425,14 @@
   "mariadb/string_associations/Label": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR(255), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid VARCHAR(36) NOT NULL, \n\tshelf_id VARCHAR(36), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     }
   },
   "mariadb/string_associations/Shelf": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(255) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(36) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -446,7 +446,7 @@
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, _nl_code, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(255) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\t_nl_flag INTEGER GENERATED ALWAYS AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count INTEGER GENERATED ALWAYS AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio INTEGER GENERATED ALWAYS AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day INTEGER GENERATED ALWAYS AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at INTEGER GENERATED ALWAYS AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code INTEGER GENERATED ALWAYS AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city INTEGER GENERATED ALWAYS AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\t_nl_flag INTEGER GENERATED ALWAYS AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count INTEGER GENERATED ALWAYS AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio INTEGER GENERATED ALWAYS AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day INTEGER GENERATED ALWAYS AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at INTEGER GENERATED ALWAYS AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount INTEGER GENERATED ALWAYS AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code INTEGER GENERATED ALWAYS AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city INTEGER GENERATED ALWAYS AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -794,7 +794,7 @@
   "mssql/keys/KeyedByString": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.keyed_by_string (\n\tcode VARCHAR(255) NOT NULL, \n\tname VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
+      "table": "CREATE TABLE dbo.keyed_by_string (\n\tcode VARCHAR(20) NOT NULL, \n\tname VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
       "version_id_col": "_version"
     }
   },
@@ -894,14 +894,14 @@
   "mssql/string_associations/Label": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.label (\n\ttext VARCHAR(30) NULL, \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR(max) NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.label (\n\ttext VARCHAR(30) NULL, \n\tid VARCHAR(36) NOT NULL, \n\tshelf_id VARCHAR(max) NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     }
   },
   "mssql/string_associations/Shelf": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.shelf (\n\tname VARCHAR(50) NULL, \n\tid VARCHAR(255) NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.shelf (\n\tname VARCHAR(50) NULL, \n\tid VARCHAR(36) NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -915,7 +915,7 @@
         "CREATE INDEX ix_sized_keys_id_code ON dbo.sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON dbo.sized_keys (id, _nl_code, code)"
       ],
-      "table": "CREATE TABLE dbo.sized_keys (\n\tflag BIT NULL, \n\tcount INTEGER NULL, \n\tratio FLOAT NULL, \n\tday DATETIME NULL, \n\tat DATETIME2 NULL, \n\tamount NUMERIC(12, 3) NULL, \n\tloose_amount NUMERIC NULL, \n\tcode VARCHAR(100) NULL, \n\tid VARCHAR(255) NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\t_nl_flag AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.sized_keys (\n\tflag BIT NULL, \n\tcount INTEGER NULL, \n\tratio FLOAT NULL, \n\tday DATETIME NULL, \n\tat DATETIME2 NULL, \n\tamount NUMERIC(12, 3) NULL, \n\tloose_amount NUMERIC NULL, \n\tcode VARCHAR(100) NULL, \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\t_nl_flag AS (CASE WHEN (flag IS NULL) THEN 1 ELSE 0 END), \n\t_nl_count AS (CASE WHEN (count IS NULL) THEN 1 ELSE 0 END), \n\t_nl_ratio AS (CASE WHEN (ratio IS NULL) THEN 1 ELSE 0 END), \n\t_nl_day AS (CASE WHEN (day IS NULL) THEN 1 ELSE 0 END), \n\t_nl_at AS (CASE WHEN (at IS NULL) THEN 1 ELSE 0 END), \n\t_nl_amount AS (CASE WHEN (amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_loose_amount AS (CASE WHEN (loose_amount IS NULL) THEN 1 ELSE 0 END), \n\t_nl_code AS (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), \n\t_nl_address_city AS (CASE WHEN (address_city IS NULL) THEN 1 ELSE 0 END), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1259,7 +1259,7 @@
   "mysql/keys/KeyedByString": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE keyed_by_string (\n\tcode VARCHAR(255) NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE keyed_by_string (\n\tcode VARCHAR(20) NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1349,7 +1349,7 @@
         "CREATE INDEX ix_book_shelf_id ON book (shelf_id)",
         "CREATE INDEX ix_book_shelf_id_nl ON book ((CASE WHEN (shelf_id IS NULL) THEN 1 ELSE 0 END), shelf_id)"
       ],
-      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME(6) NOT NULL, \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR(255), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME(6) NOT NULL, \n\tid VARCHAR(36) NOT NULL, \n\tshelf_id VARCHAR(36), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     },
     "rendered": [
@@ -1359,14 +1359,14 @@
   "mysql/string_associations/Label": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR(255), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid VARCHAR(36) NOT NULL, \n\tshelf_id VARCHAR(36), \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": null
     }
   },
   "mysql/string_associations/Shelf": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(255) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(36) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1380,7 +1380,7 @@
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, (CASE WHEN (code IS NULL) THEN 1 ELSE 0 END), code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(255) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOL, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME(6), \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -1725,7 +1725,7 @@
   "postgresql/keys/KeyedByString": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.keyed_by_string (\n\tcode VARCHAR(255) NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
+      "table": "CREATE TABLE public.keyed_by_string (\n\tcode VARCHAR(20) NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1818,7 +1818,7 @@
       "indexes": [
         "CREATE INDEX ix_book_shelf_id ON public.book (shelf_id)"
       ],
-      "table": "CREATE TABLE public.book (\n\ttitle VARCHAR(100), \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.book (\n\ttitle VARCHAR(100), \n\tpublished_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, \n\tid VARCHAR(36) NOT NULL, \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     },
     "rendered": [
@@ -1828,14 +1828,14 @@
   "postgresql/string_associations/Label": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.label (\n\ttext VARCHAR(30), \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.label (\n\ttext VARCHAR(30), \n\tid VARCHAR(36) NOT NULL, \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     }
   },
   "postgresql/string_associations/Shelf": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(255) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(36) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1846,7 +1846,7 @@
         "CREATE INDEX ix_sized_keys_flag_count_ratio_day_at_amount_loose_amount_code ON public.sized_keys (flag, count, ratio, day, at, amount, loose_amount, code)",
         "CREATE INDEX ix_sized_keys_id_code ON public.sized_keys (id, code)"
       ],
-      "table": "CREATE TABLE public.sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(255) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat TIMESTAMP WITHOUT TIME ZONE, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [
@@ -2205,7 +2205,7 @@
   "sqlite/keys/KeyedByString": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE keyed_by_string (\n\tcode VARCHAR(255) NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
+      "table": "CREATE TABLE keyed_by_string (\n\tcode VARCHAR(20) NOT NULL, \n\tname VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (code), \n\tUNIQUE (code)\n)",
       "version_id_col": "_version"
     }
   },
@@ -2299,7 +2299,7 @@
         "CREATE INDEX ix_book_shelf_id ON book (shelf_id)",
         "CREATE INDEX ix_book_shelf_id_nl ON book (CASE WHEN (shelf_id IS NULL) THEN 1 ELSE 0 END, shelf_id)"
       ],
-      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME NOT NULL, \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE book (\n\ttitle VARCHAR(100), \n\tpublished_at DATETIME NOT NULL, \n\tid VARCHAR(36) NOT NULL, \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     },
     "rendered": [
@@ -2309,14 +2309,14 @@
   "sqlite/string_associations/Label": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid VARCHAR(255) NOT NULL, \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE label (\n\ttext VARCHAR(30), \n\tid VARCHAR(36) NOT NULL, \n\tshelf_id VARCHAR, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": null
     }
   },
   "sqlite/string_associations/Shelf": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(255) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE shelf (\n\tname VARCHAR(50), \n\tid VARCHAR(36) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -2330,7 +2330,7 @@
         "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
         "CREATE INDEX ix_sized_keys_id_code_nl ON sized_keys (id, CASE WHEN (code IS NULL) THEN 1 ELSE 0 END, code)"
       ],
-      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(255) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE sized_keys (\n\tflag BOOLEAN, \n\tcount INTEGER, \n\tratio FLOAT, \n\tday DATE, \n\tat DATETIME, \n\tamount NUMERIC(12, 3), \n\tloose_amount NUMERIC, \n\tcode VARCHAR(100), \n\tid VARCHAR(36) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     },
     "rendered": [

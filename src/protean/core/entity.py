@@ -33,7 +33,7 @@ from pydantic import Field as PydanticField
 from pydantic import ValidationError as PydanticValidationError
 from pydantic.fields import FieldInfo
 
-from protean.core.index import reject_raw_indexes
+from protean.core.index import refuse_unbounded_key_strings, reject_raw_indexes
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -71,6 +71,7 @@ from protean.fields.embedded import embedded_value_object_cls, is_flattened_name
 from protean.fields.legal_types import check_annotations_beside
 from protean.fields.resolved import (
     ResolvedField,
+    generated_identity_overflow,
     identity_value,
     pydantic_errors_and_codes,
     validation_error_from_pydantic,
@@ -930,6 +931,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         _write_shadow_values(self, shadow_kwargs)
         failures: list[tuple[str, ValidationError]] = list(ctx.get("failures", ()))
+        overflow = generated_identity_overflow(self)
+        if overflow is not None:
+            failures.append(overflow)
         field_values, association_values = _split_association_values(
             type(self), descriptor_kwargs
         )
@@ -2194,6 +2198,10 @@ def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]
     concrete entity gets a ``Reference`` to its ``part_of`` element unless it
     declares a ``Reference`` to that element or a field under the generated
     ``Reference``'s name. The returned class records its ``@invariant`` methods.
+
+    Raises:
+        IncorrectUsageError: A concrete entity declares a unique or identifier
+            ``str`` field with no ``max_length``.
     """
     if "limit" in opts and opts["limit"] is not None and opts["limit"] < 0:
         opts["limit"] = None
@@ -2218,6 +2226,7 @@ def entity_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> type[T]
         _check_part_of_kind(entity_cls)
         _ensure_part_of_reference(entity_cls)
         _bind_reference_shadows(entity_cls)
+        refuse_unbounded_key_strings(entity_cls, domain)
 
     _register_invariants(entity_cls, entity_cls._invariants)
 

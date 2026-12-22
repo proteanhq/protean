@@ -33,6 +33,7 @@ from protean.utils.reflection import (
     declared_fields,
     fields,
     has_fields,
+    id_field,
     value_object_fields,
 )
 
@@ -314,6 +315,7 @@ class DomainValidator:
         """
         self._validate_identity_config()
         self._validate_auto_identity_types()
+        self._validate_added_identifier_lengths()
         self._validate_association_fields()
         self._validate_event_sourced_aggregates()
         self._validate_event_sourced_entity_unique_fields()
@@ -349,6 +351,7 @@ class DomainValidator:
         validators = [
             self._validate_identity_config,
             self._validate_auto_identity_types,
+            self._validate_added_identifier_lengths,
             self._validate_association_fields,
             self._validate_event_sourced_aggregates,
             self._validate_event_sourced_entity_unique_fields,
@@ -458,6 +461,48 @@ class DomainValidator:
                             f"with annotation `{actual}`, but the domain's "
                             f"`identity_type` is `{identity_type}`. Use "
                             f"`{allowed}` for this field."
+                        )
+                    }
+                )
+
+    def _validate_added_identifier_lengths(self) -> None:
+        """Refuse the added ``id`` on the ``function`` strategy with the ``string`` type.
+
+        Its column needs a length, and only the author knows the length of the
+        identity function's text. A projection stored in a cache has no column
+        and passes.
+        """
+        config = self._domain.config
+        if (
+            config["identity_strategy"] != self._domain.IdentityStrategy.FUNCTION.value
+            or config["identity_type"] != self._domain.IdentityType.STRING.value
+        ):
+            return
+        registry = self._domain.registry
+        for element_type in (
+            DomainObjects.AGGREGATE.value,
+            DomainObjects.ENTITY.value,
+            DomainObjects.PROJECTION.value,
+        ):
+            for record in registry._elements[element_type].values():
+                element_cls = record.cls
+                meta = element_cls.meta_
+                if meta.abstract or getattr(meta, "cache", None):
+                    continue
+                id_fld = id_field(element_cls)
+                if id_fld is None or not getattr(id_fld, "_auto_generated", False):
+                    continue
+                raise ConfigurationError(
+                    {
+                        "element": (
+                            f"{element_type.title()} `{element_cls.__name__}` "
+                            "gets the added `id`, and the domain generates "
+                            'identities with `identity_strategy = "function"` '
+                            'and `identity_type = "string"`. Its column needs '
+                            "a length that only the identity function sets. "
+                            "Declare the identifier as `id: str = "
+                            "field(identifier=True, max_length=N, "
+                            "default_factory=...)`."
                         )
                     }
                 )

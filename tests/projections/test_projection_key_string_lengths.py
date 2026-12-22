@@ -1,0 +1,78 @@
+"""A projection's unique or stored identifier ``str`` needs a ``max_length``."""
+
+import pytest
+
+from protean import Projection
+from protean.exceptions import ConfigurationError, IncorrectUsageError
+from protean.fields import field
+
+
+class TestDatabaseProjection:
+    def test_an_identifier_str_raises(self, test_domain):
+        class Balance(Projection):
+            account: str = field(identifier=True)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(Balance)
+
+        assert "Projection `Balance` declares `account` as an identifier" in str(
+            exc.value
+        )
+
+    def test_an_identifier_str_with_a_max_length_passes(self, test_domain):
+        class Balance(Projection):
+            account: str = field(identifier=True, max_length=20)
+
+        test_domain.register(Balance)
+        test_domain.init(traverse=False)
+
+        assert Balance(account="ACC-1").account == "ACC-1"
+
+    def test_the_added_id_raises_on_the_function_strategy(self, test_domain):
+        class Balance(Projection):
+            total: int = 0
+
+        test_domain.config["identity_strategy"] = "function"
+        test_domain._identity_function = lambda: "FN-1"
+        test_domain.register(Balance)
+
+        with pytest.raises(ConfigurationError) as exc:
+            test_domain.init(traverse=False)
+
+        message = exc.value.args[0]["element"]
+        assert "Projection `Balance` gets the added `id`" in message
+        assert (
+            "id: str = field(identifier=True, max_length=N, default_factory=...)"
+            in message
+        )
+
+
+class TestCacheProjection:
+    def test_an_identifier_str_passes(self, test_domain):
+        class Session(Projection, cache="default"):
+            token: str = field(identifier=True)
+
+        test_domain.register(Session)
+        test_domain.init(traverse=False)
+
+        assert Session(token="t" * 64).token == "t" * 64
+
+    def test_a_unique_str_raises(self, test_domain):
+        class Session(Projection, cache="default"):
+            token: str = field(identifier=True)
+            email: str = field(unique=True)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(Session)
+
+        assert "Projection `Session` declares `email` as unique" in str(exc.value)
+
+    def test_the_added_id_passes_on_the_function_strategy(self, test_domain):
+        class Session(Projection, cache="default"):
+            total: int = 0
+
+        test_domain.config["identity_strategy"] = "function"
+        test_domain._identity_function = lambda: "FN-1"
+        test_domain.register(Session)
+
+        test_domain.init(traverse=False)

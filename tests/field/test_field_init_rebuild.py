@@ -65,7 +65,7 @@ class PlaceOrder(Command):
 
 
 class ShipOrder(Command):
-    order_id: str = field(identifier=True)
+    order_id: str = field(identifier=True, max_length=50)
     address: Address | None = None
 
 
@@ -138,7 +138,7 @@ class OrderShipped(Event):
 
 
 class Shipping(ProcessManager, stream_categories=["test::order"]):
-    order_id: str = field(identifier=True)
+    order_id: str = field(identifier=True, max_length=50)
     address: Address | None = None
     stage: str = field(default="NEW", init=False)
 
@@ -158,7 +158,7 @@ loaded_shipping: list[tuple[str, str]] = []
 
 
 class OrderSummary(Projection, cache="default"):
-    order_id: str = field(identifier=True)
+    order_id: str = field(identifier=True, max_length=50)
     ref: str = field(default_factory=make_ref, init=False)
 
 

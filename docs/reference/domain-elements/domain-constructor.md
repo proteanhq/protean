@@ -92,3 +92,9 @@ field uses the function. An `Auto` field uses it when the field sets
 ```python
 --8<-- "reference/domain-elements/domain-constructor/007/domain.py:identity_function"
 ```
+
+With the `string` identity type, each aggregate, entity and database-backed
+projection declares its identifier with the length the function returns, such
+as `id: str = auto(identifier=True, max_length=14)` for `generate_id`.
+`Domain.init()` raises `ConfigurationError` for an element that relies on the
+added `id`.

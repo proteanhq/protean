@@ -7,11 +7,11 @@ import pytest
 from protean import Aggregate
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import Auto
+from protean.fields import Auto, auto
 
 
 class SampleAggregate(Aggregate):
-    pass
+    id: str = auto(identifier=True, max_length=40)
 
 
 class SampleAggregateWithAutoField(Aggregate):

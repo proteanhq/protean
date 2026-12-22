@@ -194,10 +194,12 @@ def test_an_identifier_with_a_default_takes_its_default(
 
 def test_field_generates_a_value_only_through_a_default_factory(make_domain):
     class Customer(Aggregate):
-        email: str = field(identifier=True)
+        email: str = field(identifier=True, max_length=254)
 
     class Order(Aggregate):
-        order_id: str = field(identifier=True, default_factory=lambda: "A-1")
+        order_id: str = field(
+            identifier=True, max_length=20, default_factory=lambda: "A-1"
+        )
 
     with make_domain("string", Customer, Order).domain_context():
         with pytest.raises(ValidationError) as exc:

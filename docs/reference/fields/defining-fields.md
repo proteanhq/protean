@@ -51,6 +51,37 @@ and `False`.
 A bare `str` field has no `max_length`. `String()` sets `max_length` to 255, so
 `name: str` accepts a value that `name: String(required=True)` refuses.
 
+A `str` field that a database key covers needs a `max_length`. A key column
+needs a length on every database, and MySQL counts four bytes for each
+character. Registration raises `IncorrectUsageError` for a `str` field with
+`unique=True` or `identifier=True` and no `max_length`, on an aggregate, an
+entity or a projection. `Domain.init()` raises it for a `str` field that an
+`Index` names as a key field. Declare the length with the rule:
+
+```python
+# fragment
+class Product(Aggregate):
+    sku: str = field(identifier=True, max_length=13)
+    slug: str = field(unique=True, max_length=80)
+```
+
+The rule covers fields declared with a `str` annotation, with or without
+`field()` or `auto()`. A field function chooses its own column, so `String()`,
+`Text()`, `Identifier()` and `Auto()` stay outside it. Commands and events have
+no table, so their fields stay outside it too. A cache-backed projection
+checks `unique=True` and skips the identifier.
+
+Protean stores a UUID it generates as text in a `VARCHAR(36)` column, so a
+value over 36 characters for that identifier raises `ValidationError`. This
+applies to the added `id` and to an `auto()`, `Auto()` or `Identifier()`
+identifier with no `max_length` on a `uuid` strategy and `string` identity
+type. A row loaded from the database skips this check. On the `function`
+strategy with the `string` identity type, only the identity function knows the
+length of its values. `Domain.init()` raises `ConfigurationError` for an
+aggregate, entity or database-backed projection that relies on the added
+`id` there. Declare the identifier with the length your function produces:
+`id: str = field(identifier=True, max_length=N, default_factory=...)`.
+
 `field()` sets the rules of a plain type, such as `max_length`, `min_value`
 and `choices`. Use a field function for a field that needs an option `field()`
 does not take.

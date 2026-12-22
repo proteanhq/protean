@@ -13,7 +13,9 @@ class Address(ValueObject):
 
 
 class Invoice(Aggregate):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     number: str = field(default="", min_length=0)
     line_items = HasMany("tests.repository.test_association_crud.LineItem")
     billing = HasOne("tests.repository.test_association_crud.BillingInfo")
@@ -21,14 +23,18 @@ class Invoice(Aggregate):
 
 
 class LineItem(Entity, part_of=Invoice):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     description: str = field(default="", min_length=0)
     amount: float = 0.0
     invoice = Reference("tests.repository.test_association_crud.Invoice")
 
 
 class BillingInfo(Entity, part_of=Invoice):
-    id: str = field(identifier=True, default_factory=lambda: str(uuid4()))
+    id: str = field(
+        identifier=True, default_factory=lambda: str(uuid4()), max_length=50
+    )
     method: str = "credit_card"
     invoice = Reference("tests.repository.test_association_crud.Invoice")
 

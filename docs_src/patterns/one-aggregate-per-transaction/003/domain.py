@@ -105,7 +105,7 @@ class LoyaltyCommandHandler(CommandHandler, part_of=CustomerLoyalty):
 
 
 class Notification(Aggregate):
-    notification_id: Identifier(identifier=True)
+    notification_id: Identifier(identifier=True, max_length=255)
     recipient_id: Identifier(required=True)
     template: String(max_length=50, required=True)
     data: Dict()

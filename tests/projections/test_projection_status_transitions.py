@@ -16,7 +16,7 @@ class OrderStatus(Enum):
 
 
 class OrderSummary(Projection):
-    order_id: str = field(identifier=True)
+    order_id: str = field(identifier=True, max_length=50)
     status: OrderStatus = field(
         default=OrderStatus.DRAFT,
         transitions={

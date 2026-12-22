@@ -387,7 +387,7 @@ class TestIntegerIdentityUnderUuidStrategyIsRefused:
 @pytest.mark.sqlite
 class TestANonIntegerIdentityOnAnIntegerDomainIsStored:
     @pytest.mark.parametrize(
-        "identity_type, column_type", [("string", "VARCHAR(255)"), ("uuid", "CHAR(32)")]
+        "identity_type, column_type", [("string", "VARCHAR(36)"), ("uuid", "CHAR(32)")]
     )
     def test_a_field_that_overrides_the_type(
         self, sqlite_domain, identity_type, column_type

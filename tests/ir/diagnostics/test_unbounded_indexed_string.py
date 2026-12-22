@@ -2,6 +2,7 @@ import pytest
 
 from protean import Aggregate, DatabaseModel, Domain, ValueObject
 from protean.core.index import Index
+from protean.exceptions import IncorrectUsageError
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.simple import Identifier, Integer, String, Text
 from protean.ir.builder import IRBuilder
@@ -365,5 +366,24 @@ class TestUnboundedIndexedString:
             by_element = {f["element"]: f["field"] for f in findings}
             assert by_element[fqn(Note)] == "body"
             assert by_element[fqn(ArticleWithSummaryIndex)] == "summary"
+        finally:
+            domain.close()
+
+
+class TestAnnotatedStrIndexKey:
+    def test_domain_init_raises_before_the_ir_builder_runs(self):
+        """An annotated ``str`` index key raises, so the IR builder never sees it."""
+
+        class Label(Aggregate, indexes=[Index("name")]):
+            name: str | None = None
+
+        domain = Domain(name="AnnotatedStrIndex", root_path=".")
+        try:
+            domain.register(Label)
+
+            with pytest.raises(IncorrectUsageError) as exc:
+                domain.init(traverse=False)
+
+            assert "names `name`, a `str` with no `max_length`" in str(exc.value)
         finally:
             domain.close()

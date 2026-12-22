@@ -85,6 +85,7 @@ from protean.fields.embedded import ValueObject, _ShadowField
 from protean.fields.resolved import (
     ResolvedField,
     enum_value_type,
+    generated_uuid_text_length,
     is_free_form_list,
     is_free_form_list_type,
     is_list_or_set_field,
@@ -467,6 +468,21 @@ def _get_identity_type() -> type[sa_types.TypeEngine[typing.Any]]:
     return _identity_type_column(current_domain.config["identity_type"])
 
 
+def _identifier_string_length(field_obj: typing.Any) -> int:
+    """Return the length of a string identifier column for ``field_obj``.
+
+    The length is the field's ``max_length``, else 36 when Protean generates
+    the value as UUID text, else 255.
+    """
+    if isinstance(field_obj, ResolvedField):
+        if field_obj.max_length is not None:
+            return field_obj.max_length
+        generated = generated_uuid_text_length(field_obj, current_domain.config)
+        if generated is not None:
+            return generated
+    return _IDENTITY_STRING_LENGTH
+
+
 def _identifier_column_type(field_obj: ResolvedField) -> typing.Any:
     """Return the column type of an identifier field.
 
@@ -793,9 +809,10 @@ _MYSQL_MAX_INDEX_KEY_BYTES = 3072
 _MYSQL_BYTES_PER_CHAR = 4
 _MYSQL_MAX_INDEXED_VARCHAR = _MYSQL_MAX_INDEX_KEY_BYTES // _MYSQL_BYTES_PER_CHAR
 
-# Width of a string identity column, and so of any column referencing one.
-# Without an explicit length the column is the database's choice, which MSSQL
-# rejects outright and MySQL maps to TEXT.
+# Width of a string identity column with no length of its own and no generated
+# UUID text, and so of any column referencing one. Without an explicit length
+# the column is the database's choice, which MSSQL rejects outright and MySQL
+# maps to TEXT.
 _IDENTITY_STRING_LENGTH = 255
 
 # MySQL's ``DATETIME`` carries zero fractional-second digits unless the column
@@ -1657,7 +1674,8 @@ def _mysql_identity_key_width(column_type: typing.Any) -> int:
     """Return the bytes an identity column of ``column_type`` adds to an index key.
 
     ``column_type`` is ``String``, ``GUID`` or a key of
-    ``_MYSQL_FIXED_KEY_WIDTHS``. A string identity is VARCHAR(255), a UUID is
+    ``_MYSQL_FIXED_KEY_WIDTHS``. A string identity with no known length is
+    VARCHAR(255), a UUID is
     CHAR(32), and an integer is INT, which takes four bytes. A
     ``VARCHAR(768)`` fills the 3072-byte cap alone, so an index over it and an
     integer identity needs 3076 bytes, and MySQL refuses it.
@@ -1686,9 +1704,9 @@ def _mysql_identifier_key_width(field_obj: typing.Any) -> int | None:
     if not (isinstance(field_obj, ResolvedField) and field_obj.identifier):
         return None
     column_type = _identifier_column_type(field_obj)
-    if column_type in (sa_types.String, GUID) or (
-        column_type in _MYSQL_FIXED_KEY_WIDTHS
-    ):
+    if column_type is sa_types.String:
+        return _identifier_string_length(field_obj) * _MYSQL_BYTES_PER_CHAR
+    if column_type is GUID or (column_type in _MYSQL_FIXED_KEY_WIDTHS):
         return _mysql_identity_key_width(column_type)
     return _mysql_fixed_field_key_width(field_obj)
 
@@ -2579,7 +2597,7 @@ def _column_type_kwargs(
         # the JSON value ``null`` and ``isnull=True`` matches no row.
         type_kwargs["none_as_null"] = True
     elif field_obj.identifier and sa_type_cls == sa_types.String:
-        type_kwargs["length"] = _IDENTITY_STRING_LENGTH
+        type_kwargs["length"] = _identifier_string_length(field_obj)
     elif (
         dialect_name in _MYSQL_DIALECTS
         and type(field_obj) is _ReferenceField
@@ -2590,7 +2608,9 @@ def _column_type_kwargs(
         # MySQL maps the foreign key to TEXT, which it cannot
         # index or join on, and the key-width guard then reports
         # a missing max_length on a column nobody declared.
-        type_kwargs["length"] = _IDENTITY_STRING_LENGTH
+        type_kwargs["length"] = _identifier_string_length(
+            _link_target_id_field(field_obj)
+        )
     elif (
         resolved_type is str
         and isinstance(field_obj, ResolvedField)

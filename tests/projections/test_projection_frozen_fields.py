@@ -18,7 +18,7 @@ class Tier(Enum):
 
 
 class CustomerSummary(Projection):
-    customer_id: str = field(identifier=True, frozen=True)
+    customer_id: str = field(identifier=True, frozen=True, max_length=50)
     channel: str = field(frozen=True)
     region = String(max_length=10, frozen=True)
     name: str | None = field(default=None)
@@ -28,7 +28,7 @@ class CustomerSummary(Projection):
 
 
 class OrderSummary(Projection):
-    order_id: str = field(identifier=True)
+    order_id: str = field(identifier=True, max_length=50)
 
 
 @pytest.fixture(autouse=True)

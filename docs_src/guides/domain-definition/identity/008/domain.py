@@ -19,7 +19,7 @@ class Customer(Aggregate):
 
 
 class Order(Aggregate):
-    order_id: str = field(identifier=True, default_factory=next_order_id)
+    order_id: str = field(identifier=True, max_length=20, default_factory=next_order_id)
     total: float = 0.0
 
 

@@ -23,7 +23,10 @@ from protean.fields.base import (
     merge_field_messages,
 )
 from protean.fields.canonical_json import canonical_json
-from protean.utils import _to_identity_form
+from protean.utils import IdentityStrategy, IdentityType, _to_identity_form
+
+# The text form of a UUID, ``8-4-4-4-12`` hexadecimal digits, has 36 characters.
+GENERATED_UUID_TEXT_LENGTH = 36
 
 _ERROR_MESSAGES: dict[str, str] = {
     "unique": "{entity_name} with {field_name} '{value}' is already present.",
@@ -83,8 +86,13 @@ class ResolvedField:
         self._error_messages = extra.get("_error_messages", {})
         self._auto_generated = extra.get("_auto_generated", False)
         self._annotated_auto = extra.get("_annotated_auto", False)
+        self._from_annotation: bool = extra.get("_from_annotation", False)
         # The ``identity_type`` an ``Auto`` field sets in place of the domain's.
         self._identity_type: str | None = extra.get("_identity_type")
+        # The ``identity_strategy`` an ``Auto`` field sets in place of the domain's.
+        self._identity_strategy: str | None = extra.get("_identity_strategy")
+        # An identifier with no default of its own, whose value Protean generates.
+        self._generated_identity: bool = extra.get("_generated_identity", False)
         self.transitions: dict[Any, list[Any]] | None = extra.get("transitions", None)
         self.frozen: bool = extra.get("_frozen", False)
         # Unlike ``deprecated``, ``renamed_from`` stays on the resolved field,
@@ -332,6 +340,86 @@ def holds_one_str(field: Any) -> bool:
     if typing.get_origin(python_type) is typing.Annotated:
         python_type = typing.get_args(python_type)[0]
     return python_type is str
+
+
+def is_unbounded_annotated_str(field: Any) -> typing.TypeGuard[ResolvedField]:
+    """Return ``True`` for a ``str`` field declared by its annotation with no ``max_length``.
+
+    The annotation can carry ``field()`` or ``auto()``. ``String()``, ``Text()``,
+    ``Identifier()``, ``Auto()`` and the added ``id`` return ``False``.
+    """
+    if not isinstance(field, ResolvedField) or field.max_length is not None:
+        return False
+    if not field._from_annotation:
+        return False
+    if field.field_kind != "standard" and not field._annotated_auto:
+        return False
+    return holds_one_str(field)
+
+
+def generated_uuid_text_length(
+    field: Any, config: typing.Mapping[str, Any]
+) -> int | None:
+    """Return 36 when Protean generates ``field``'s value as UUID text, else ``None``.
+
+    The field is an identifier with no ``max_length`` of its own: the added
+    ``id``, an ``auto`` identifier annotated ``str``, or an ``Auto`` or
+    ``Identifier`` identifier with no default. The identity strategy and type
+    are the field's own when it sets them, and ``config``'s otherwise. An
+    ``auto`` field annotated ``str`` holds text on every identity type.
+    """
+    if (
+        not isinstance(field, ResolvedField)
+        or not field.identifier
+        or field.max_length is not None
+    ):
+        return None
+    if field._auto_generated:
+        strategy, identity_type = None, None
+    elif field._annotated_auto:
+        if not holds_one_str(field):
+            return None
+        strategy, identity_type = None, IdentityType.STRING.value
+    elif field._generated_identity:
+        strategy, identity_type = field._identity_strategy, field._identity_type
+    else:
+        return None
+    strategy = strategy or config["identity_strategy"]
+    identity_type = identity_type or config["identity_type"]
+    if (
+        strategy == IdentityStrategy.UUID.value
+        and identity_type == IdentityType.STRING.value
+    ):
+        return GENERATED_UUID_TEXT_LENGTH
+    return None
+
+
+def generated_identity_overflow(element: Any) -> tuple[str, ValidationError] | None:
+    """Return the identifier's name and error when its UUID text runs past 36 characters.
+
+    Returns ``None`` outside a domain context, while a repository rebuilds the
+    element, or when the identifier has no generated UUID text length.
+    """
+    # Imported here because ``protean.domain`` imports the fields package.
+    from protean.domain.context import has_domain_context  # noqa: PLC0415
+    from protean.fields.spec import is_rebuilding  # noqa: PLC0415
+    from protean.utils.globals import current_domain  # noqa: PLC0415
+    from protean.utils.reflection import id_field  # noqa: PLC0415
+
+    if is_rebuilding() or not has_domain_context():
+        return None
+    field = id_field(type(element))
+    if field is None:
+        return None
+    name = field.field_name
+    limit = generated_uuid_text_length(field, current_domain.config)
+    if name is None or limit is None:
+        return None
+    value = getattr(element, name, None)
+    if not isinstance(value, str) or len(value) <= limit:
+        return None
+    message = f"String should have at most {limit} characters"
+    return name, ValidationError({name: [message]}, codes=["string_too_long"])
 
 
 def is_free_form_list_type(python_type: Any) -> bool:

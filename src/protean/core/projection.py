@@ -26,7 +26,7 @@ from protean.core.entity import (
     inject_id_when_undeclared,
     refuse_frozen_assignment,
 )
-from protean.core.index import reject_raw_indexes
+from protean.core.index import refuse_unbounded_key_strings, reject_raw_indexes
 from protean.exceptions import (
     IncorrectUsageError,
     InvalidOperationError,
@@ -41,6 +41,7 @@ from protean.fields.legal_types import (
 )
 from protean.fields.resolved import (
     ResolvedField,
+    generated_identity_overflow,
     pydantic_errors_and_codes,
     validation_error_from_pydantic,
 )
@@ -425,6 +426,9 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         shadow_kwargs: dict[str, Any] = ctx["shadow_kwargs"]
 
         failures: list[tuple[str, ValidationError]] = list(ctx.get("failures", ()))
+        overflow = generated_identity_overflow(self)
+        if overflow is not None:
+            failures.append(overflow)
         _assign_descriptor_values(self, descriptor_kwargs, failures)
         _raise_descriptor_failures(self, failures, descriptor_kwargs, shadow_kwargs)
 
@@ -675,6 +679,9 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
         IncorrectUsageError: The projection has a field named ``id`` that is
             not its identifier, or does not declare the identifier that a
             plain base class marks.
+            Or it is not abstract and declares a unique ``str`` field, or a
+            ``str`` identifier while it is stored in a database, with no
+            ``max_length``.
         NotSupportedError: The projection marks more than one identifier
             field, or names neither a database nor a cache.
     """
@@ -704,6 +711,12 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
 
     if projection_cls.meta_.cache:
         projection_cls.meta_.database = None
+
+    if not projection_cls.meta_.abstract:
+        # A cache has no column, so its identifier needs no length.
+        refuse_unbounded_key_strings(
+            projection_cls, domain, check_identifier=not projection_cls.meta_.cache
+        )
 
     return element_cls
 

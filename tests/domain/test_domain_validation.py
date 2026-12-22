@@ -262,9 +262,10 @@ class TestValidateIdentityConfig:
 
     @pytest.mark.no_test_domain
     def test_function_strategy_with_identity_function_passes(self):
-        domain = Domain(identity_function=lambda: "test-id")
+        domain = Domain(identity_function=lambda: 7)
         try:
             domain.config["identity_strategy"] = "function"
+            domain.config["identity_type"] = "integer"
 
             domain.register(Dummy)
             domain.init(traverse=False)

@@ -50,6 +50,7 @@ from protean.fields import (
     String,
     Text,
     ValueObjectList,
+    field,
 )
 from protean.fields import Decimal as ProteanDecimal
 from protean.fields import ValueObject as ValueObjectField
@@ -420,7 +421,7 @@ class PricedByDecimal(Aggregate, indexes=[Index("slug", "amount", name="ix_price
 # The domain's identity_type sets the width of the identifier, whatever its
 # max_length. A string identity is VARCHAR(255), which takes 1020 bytes.
 class KeyedByString(Aggregate, indexes=[Index("id", "slug", name="ix_str_id")]):
-    slug: String(max_length=600)
+    slug: String(max_length=740)
 
 
 def keyed(max_length):
@@ -610,10 +611,11 @@ class TestDeclaredIndexKeyWidths:
         assert "3077 bytes" in str(exc.value)
 
     def test_a_string_identity_counts_toward_the_key(self):
+        """The added ``id`` is VARCHAR(36), 144 bytes, beside the slug's 2960."""
         with pytest.raises(IncorrectUsageError) as exc:
             table_for(KeyedByString, identity_type="string")
 
-        assert "3420 bytes" in str(exc.value)
+        assert "3104 bytes" in str(exc.value)
 
     @pytest.mark.parametrize(
         "max_length,fits",
@@ -963,7 +965,7 @@ class TestAssociationColumns:
     """A reference column holds the identity of the referenced aggregate, so it takes that width.
 
     A string identity column with no length maps to TEXT on MySQL. InnoDB
-    cannot index TEXT. A TEXT column also differs in type from the VARCHAR(255)
+    cannot index TEXT. A TEXT column also differs in type from the VARCHAR
     identity it refers to.
     """
 
@@ -987,11 +989,31 @@ class TestAssociationColumns:
         finally:
             domain.close()
 
-    def test_a_string_identity_reference_is_varchar_255(self):
+    def test_a_string_identity_reference_is_varchar_36(self):
         table, _ = self.build("string")
 
-        assert str(table.c["post_id"].type) == "VARCHAR(255)"
-        assert str(table.c["id"].type) == "VARCHAR(255)"
+        assert str(table.c["post_id"].type) == "VARCHAR(36)"
+        assert str(table.c["id"].type) == "VARCHAR(36)"
+
+    def test_a_reference_takes_the_max_length_of_its_identifier(self):
+        domain = host_domain([], identity_type="string")
+
+        class Product(Aggregate, domain=domain):
+            sku: str = field(identifier=True, max_length=13)
+            variants = HasMany("Variant")
+
+        class Variant(Entity, part_of=Product, domain=domain):
+            colour: String(max_length=20)
+
+        try:
+            domain.init(traverse=False)
+            provider = mysql_provider(domain)
+            with domain.domain_context():
+                table = provider.model_for(Variant).__table__
+        finally:
+            domain.close()
+
+        assert str(table.c["product_sku"].type) == "VARCHAR(13)"
 
     def test_a_uuid_identity_reference_stays_char_32(self):
         table, _ = self.build("uuid")
@@ -1005,7 +1027,7 @@ class TestAssociationColumns:
 
     @pytest.mark.parametrize(
         "identity_type,expected",
-        [("string", "4020 bytes"), ("uuid", "3128 bytes")],
+        [("string", "3144 bytes"), ("uuid", "3128 bytes")],
         ids=["string-identity", "uuid-identity"],
     )
     def test_the_render_path_counts_the_reference_column(self, identity_type, expected):
