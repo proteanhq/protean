@@ -2,9 +2,9 @@ name: Nightly
 
 # The full `-c FULL` adapter suite across every supported Python. Per-PR CI runs
 # only Postgres, Redis and the adapters a PR touches, and a push to main runs
-# the full suite on the newest Python only (ci.yml); this
-# nightly run is where a version-specific adapter regression on 3.12 or 3.13 (or a
-# floor that only breaks against a real service) is caught. On failure the
+# the full suite on the .python-version Python only (ci.yml). This nightly run
+# catches a version-specific adapter regression on 3.12, 3.13 or 3.14, and a
+# floor that only breaks against a real service. On failure the
 # `notify` job opens or updates the `ci-failure` issue it shares with the
 # push-to-main run in ci.yml.
 on:
@@ -32,11 +32,6 @@ jobs:
     # end and the crash prints a stack for every thread.
     env:
       PYTHONFAULTHANDLER: "1"
-    # The prerelease leg (3.15) is allowed to fail without failing the run or
-    # tripping the notify job below; it depends on upstream cp315 wheels that are
-    # outside Protean's control. Stable legs leave `experimental` unset and gate
-    # normally.
-    continue-on-error: ${{ matrix.experimental || false }}
     strategy:
       fail-fast: false
       matrix:
@@ -44,10 +39,10 @@ jobs:
           - { python-version: "3.12", resolution: highest }
           - { python-version: "3.13", resolution: highest }
           - { python-version: "3.14", resolution: highest }
-          # Adapter floors against real services, on the newest stable Python.
+          # Adapter floors against real services. The floors have no cp315
+          # wheel, so this leg stays on 3.14 (ADR-0020).
           - { python-version: "3.14", resolution: lowest-direct }
-          # Prerelease: run the full adapter suite on 3.15, non-blocking.
-          - { python-version: "3.15", resolution: highest, experimental: true }
+          - { python-version: "3.15", resolution: highest }
     name: ${{ matrix.resolution == 'lowest-direct' && format('Python {0} Full (lowest-direct)', matrix.python-version) || format('Python {0} Full', matrix.python-version) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

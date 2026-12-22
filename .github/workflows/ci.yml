@@ -4,12 +4,14 @@ name: CI
 #
 # - A PR runs lint, mypy, the DX pack, CORE on every stable Python, and the
 #   `Adapters` job: Postgres and Redis on every PR, plus each adapter the PR
-#   touches (tests/adapters.toml). The `Coverage` job combines the CORE 3.14 leg
+#   touches (tests/adapters.toml). The `Coverage` job combines the CORE 3.15 leg
 #   and the adapter legs into one Codecov upload, which `codecov/patch` gates.
 # - A push to main or a release branch runs CORE the same way, and every
-#   adapter's service tests on 3.14 (`Python 3.14 Full`). The `Coverage` job
-#   combines the two 3.14 legs, uploads the result and enforces the project
+#   adapter's service tests on 3.15 (`Python 3.15 Full`). The `Coverage` job
+#   combines the two 3.15 legs, uploads the result and enforces the project
 #   floor. A red run on main opens or updates the `ci-failure` issue.
+# - Every job that does not test a named older Python takes its version from
+#   .python-version.
 # - nightly.yml runs the full suite on every Python.
 # - docs.yml publishes the docs on every push to main.
 # - Every run builds the docs in strict mode in the `Docs lane`, and each
@@ -99,7 +101,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14"
+          python-version-file: .python-version
 
       - name: Install dependencies
         run: uv sync --all-extras --all-groups --no-group mutation
@@ -132,33 +134,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The CORE legs, on every run: 3.12 and 3.13 at the locked versions, and
-        # 3.14 at the dependency floor (lowest-direct), which proves the floors
-        # resolve and install on the newest stable Python. The 3.14 leg runs
-        # CORE under coverage (`-c PR --no-adapters`) and saves the data for the
-        # `Coverage` job.
+        # The CORE legs, on every run: 3.12 and 3.13 at the locked versions,
+        # 3.14 at the dependency floor (lowest-direct), and the .python-version
+        # Python at the locked versions. The floor leg stays on 3.14 because
+        # the floors of cffi, greenlet, psycopg2-binary and pyodbc have no cp315
+        # wheel (ADR-0020). The .python-version leg runs CORE under coverage
+        # (`-c PR --no-adapters`) and saves the data for the `Coverage` job.
         #
-        # A push to main or a release branch adds `Python 3.14 Full`: every test
-        # that needs a service (`-c FULL --no-core`, with Postgres, Redis,
-        # Elasticsearch, MSSQL, MySQL, MariaDB and MessageDB), also under
-        # coverage. The CORE legs of the same run cover the rest. CORE on 3.14 at
-        # the locked versions, and the full suite on every Python, run nightly
-        # (nightly.yml). See ADR-0020.
+        # A push to main or a release branch adds `Python 3.15 Full` on the
+        # .python-version Python: every test that needs a service
+        # (`-c FULL --no-core`, with Postgres, Redis, Elasticsearch, MSSQL,
+        # MySQL, MariaDB and MessageDB), also under coverage. The CORE legs of
+        # the same run cover the rest. CORE on 3.14 at the locked versions, and
+        # the full suite on every Python, run nightly (nightly.yml).
         #
-        # 3.15 (prerelease) does NOT run here. The ecosystem ships no cp315
-        # wheels yet, so a 3.15 leg builds its native-extension dependencies
-        # (grpcio, pydantic-core, psycopg2, pyodbc, and more) from source on every
-        # run, which dominates the job. nightly.yml runs 3.15 with the full adapter
-        # suite and files an issue on failure, the right cadence for a non-blocking
-        # prerelease canary. Add a per-PR 3.15 CORE leg here once cp315 wheels land
-        # and the build is fast; move the FULL/lowest-direct roles to it once 3.15
-        # is the newest stable. The floor leg stays on 3.14: the floors are pinned
-        # to first-cp314-wheel versions and need not have a cp315 wheel yet.
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"python-version":"3.12","full":false,"resolution":"highest"},{"python-version":"3.13","full":false,"resolution":"highest"},{"python-version":"3.14","full":false,"resolution":"lowest-direct","test-args":"-c PR --no-adapters","coverage-artifact":"coverage-core"}]' || '[{"python-version":"3.12","full":false,"resolution":"highest"},{"python-version":"3.13","full":false,"resolution":"highest"},{"python-version":"3.14","full":true,"resolution":"highest","test-args":"-c FULL --no-core","coverage-artifact":"coverage-full"},{"python-version":"3.14","full":false,"resolution":"lowest-direct","test-args":"-c PR --no-adapters","coverage-artifact":"coverage-core"}]') }}
-    # Check names are branch-protection contexts. The CORE legs and the
-    # lowest-direct leg on 3.14 are `Python X Tests`; the full adapter leg on a
-    # push is `Python 3.14 Full`.
-    name: ${{ matrix.full && 'Python 3.14 Full' || format('Python {0} Tests', matrix.python-version) }}
+        # A leg with no `python-version` follows .python-version.
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"python-version":"3.12","full":false,"resolution":"highest"},{"python-version":"3.13","full":false,"resolution":"highest"},{"python-version":"3.14","full":false,"resolution":"lowest-direct"},{"full":false,"resolution":"highest","test-args":"-c PR --no-adapters","coverage-artifact":"coverage-core"}]' || '[{"python-version":"3.12","full":false,"resolution":"highest"},{"python-version":"3.13","full":false,"resolution":"highest"},{"python-version":"3.14","full":false,"resolution":"lowest-direct"},{"full":false,"resolution":"highest","test-args":"-c PR --no-adapters","coverage-artifact":"coverage-core"},{"full":true,"resolution":"highest","test-args":"-c FULL --no-core","coverage-artifact":"coverage-full"}]') }}
+    # Check names are branch-protection contexts: `Python X Tests` for a CORE
+    # leg and `Python X Full` for the full adapter leg. The "3.15" below names
+    # the legs that follow .python-version. Change it when that file moves to a
+    # new minor version.
+    name: ${{ format('Python {0} {1}', matrix.python-version || '3.15', matrix.full && 'Full' || 'Tests') }}
 
     steps:
       # On a docs-only PR each leg runs no tests, and the last step reports the
@@ -211,7 +207,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version-file: .python-version
 
       - name: List the files the PR changed
         run: |
@@ -227,9 +223,9 @@ jobs:
           echo "$matrix"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
-  # One leg per adapter group, on 3.14. A leg the PR does not need is left out
-  # of the matrix, never skipped with `if:`: GitHub counts a skipped job as
-  # passing a required check.
+  # One leg per adapter group, on the .python-version Python. A leg the PR does
+  # not need is left out of the matrix, never skipped with `if:`: GitHub counts
+  # a skipped job as passing a required check.
   adapters:
     needs: adapter-select
     runs-on: ubuntu-latest
@@ -245,7 +241,6 @@ jobs:
 
       - uses: ./.github/actions/test-suite
         with:
-          python-version: "3.14"
           services: ${{ matrix.services }}
           test-args: ${{ matrix.test-args }}
           coverage-artifact: coverage-adapter-${{ matrix.leg }}
@@ -273,8 +268,8 @@ jobs:
           echo "Select adapters: $SELECT, adapter legs: $LEGS"
           [ "$SELECT" = "success" ] && [ "$LEGS" = "success" ]
 
-  # Combines the CORE 3.14 leg's coverage with that of every adapter leg on a PR,
-  # or of `Python 3.14 Full` on a push, and uploads it once. One upload means
+  # Combines the CORE 3.15 leg's coverage with that of every adapter leg on a PR,
+  # or of `Python 3.15 Full` on a push, and uploads it once. One upload means
   # Codecov never computes `codecov/patch` on a partial report. Runs when a leg
   # failed too, so partial coverage is visible.
   coverage:
@@ -297,7 +292,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14"
+          python-version-file: .python-version
 
       - if: needs.changes.outputs.docs-only != 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -390,7 +385,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version-file: .python-version
 
       - name: Install dependencies
         run: uv sync --all-extras --all-groups
@@ -421,7 +416,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version-file: .python-version
 
       # Runs before any `uv sync`, which would quietly re-resolve a stale lock.
       # The test legs do exactly that, so a change that edits pyproject.toml
@@ -503,7 +498,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version-file: .python-version
 
       - name: Build wheel
         run: uv build --wheel

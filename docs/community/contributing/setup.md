@@ -29,7 +29,14 @@ $ cd protean
 $ curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-- Install development dependencies. uv will automatically create a virtual environment in `.venv`.
+- Install the PostgreSQL client headers. `message-db-py` requires `psycopg2` 2.9.13, which publishes prebuilt wheels for Windows only, so it builds from source on Linux and macOS. The build needs the headers.
+
+```sh
+$ sudo apt-get install libpq-dev   # Debian and Ubuntu
+$ brew install libpq               # macOS
+```
+
+- Install development dependencies. uv will automatically create a virtual environment in `.venv`. Protean develops on Python 3.15.3, and `.python-version` at the repository root sets it. uv reads that file and downloads Python 3.15.3 when it is not installed.
 
 ```sh
 $ uv sync --all-extras --all-groups
@@ -41,7 +48,7 @@ $ uv sync --all-extras --all-groups
 $ pre-commit install --install-hooks
 ```
 
-- The `postgresql` extra installs psycopg 3 with its pre-compiled binary package, and the `postgresql-psycopg2` extra installs `psycopg2-binary`. `--all-extras` installs both, so the test suite can run on either driver. Neither needs system dependencies.
+- The `postgresql` extra installs psycopg 3 with its pre-compiled binary package, and the `postgresql-psycopg2` extra installs `psycopg2-binary`. `--all-extras` installs both, so the test suite can run on either driver. Neither driver package needs system dependencies. The PostgreSQL client headers above are for `psycopg2`.
 
 ## Start coding
 

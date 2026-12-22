@@ -233,11 +233,11 @@ kill them without restating a literal or freezing the clock to a single instant:
 ## Why a separate Python 3.12 environment
 
 The tool runs in a dedicated `.venv-mutation` at **Python 3.12**, not the
-project's Python 3.14, and this is deliberate. Python 3.14 is currently too new
-for reliable mutation testing of Protean's compiled dependencies (SQLAlchemy's
-C extensions, greenlet, and others). Under 3.14, mutmut's forked workers
-segfault on roughly a fifth of mutants, so the results are incomplete. Python
-3.12 runs the whole set cleanly. The mutated logic does not depend on the
-Python version, so the results represent every supported version. Keeping the
+project's Python 3.15, and this is deliberate. Under Python 3.14, mutmut's
+forked workers segfault on roughly a fifth of mutants in Protean's compiled
+dependencies (SQLAlchemy's C extensions, greenlet, and others), so the results
+are incomplete. Python 3.12 runs the whole set cleanly. The mutated logic
+does not depend on the Python version, so the results represent every supported
+version. Keeping the
 tool in its own environment also means `import protean` never pulls
 in the mutation-only dependency for normal development.
