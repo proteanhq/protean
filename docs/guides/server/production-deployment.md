@@ -50,8 +50,19 @@ handover. See [Shut down gracefully](./hardening.md#shut-down-gracefully).
 
 ## Docker
 
-Expose port `8080` so the orchestrator can reach the built-in health
-server:
+The built-in health server listens on `127.0.0.1:8080` by default, so a probe
+from outside the container cannot reach it. Set `host = "0.0.0.0"` under
+`[server.health]` in `domain.toml` to bind it to every interface:
+
+```toml
+--8<-- "guides/server/production-deployment/health.toml"
+```
+
+`POST /drainz` on the health server takes no authentication, so any client
+that reaches the port can drain the worker. Keep the port inside the cluster
+network. See [Draining](../../reference/server/hardening.md#draining-post-drainz).
+
+Then expose port `8080` so the orchestrator can reach the health server:
 
 ```dockerfile
 FROM python:3.12-slim
@@ -76,8 +87,15 @@ docker run --stop-timeout 30 my-app:latest
 
 ## Kubernetes
 
-The engine embeds a health server on port `8080` by default. Wire
-`livenessProbe` and `readinessProbe` to `/livez` and `/readyz`, and
+The engine embeds a health server on port `8080` by default. It binds
+`127.0.0.1`, where the kubelet's probes cannot reach it, so set
+`host = "0.0.0.0"` under `[server.health]` as in the [Docker](#docker) section:
+
+```toml
+--8<-- "guides/server/production-deployment/health.toml"
+```
+
+Wire `livenessProbe` and `readinessProbe` to `/livez` and `/readyz`, and
 set `terminationGracePeriodSeconds` long enough for the shutdown
 sequence to complete:
 
@@ -161,7 +179,10 @@ server is needed.
 
 - Multiple server instances can run concurrently
 - Messages are distributed across consumers via Redis consumer groups
-- Each message is processed by exactly one consumer
+- Each message goes to one consumer in the group at a time. When a worker stops
+  before it acknowledges a message, a later worker claims the message after
+  `server.reclaim_idle_seconds` and delivers it again, so a handler can see a
+  message twice.
 
 **EventStoreSubscription** is single-writer:
 

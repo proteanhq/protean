@@ -77,7 +77,9 @@ Four layers of validation work together:
 
 You write no `validate()` calls, and there is no window between method calls in
 which an object can be invalid. The aggregate refuses changes that violate its
-rules.
+rules. The one exception is an `atomic_change` block: Protean suspends the
+invariant checks inside the block and runs them when the block exits. See
+[Batching changes with `atomic_change`](./concepts/philosophy/always-valid.md#batching-changes-with-atomic_change).
 
 [:material-arrow-right-box: The Always-Valid Domain](./concepts/philosophy/always-valid.md)
 
@@ -115,8 +117,11 @@ read-optimized views, add projections and projectors for that aggregate alone.
 The other aggregates stay as they are.
 
 **Adopt event sourcing where it matters.** For aggregates that need a full audit
-trail, temporal queries, or complex state reconstruction, switch to event
-sourcing without rewriting the rest of your system.
+trail, temporal queries, or complex state reconstruction, make that aggregate
+event-sourced. An aggregate that already holds data needs a data migration to
+switch, as
+[Migration strategies](./concepts/architecture/architecture-decision.md#migration-strategies)
+describes.
 
 ```python
 # fragment
@@ -158,19 +163,19 @@ provider = "message_db"
 database_uri = "${MESSAGE_DB_URL}"
 ```
 
-Your domain logic, tests, and business rules stay untouched. Protean connects
-your domain elements to the database, broker, and event store you configure.
+Your domain code stays the same. Protean connects your domain elements to the
+database, broker, and event store you configure. Each of the four ports
+(database, broker, event store and cache) has an in-memory adapter and
+adapters for real services. [Adapters](./reference/adapters/index.md) lists
+them, with the package extra each one needs.
 
-| Port | Available adapters |
-|------|-------------------|
-| Database | Memory, PostgreSQL, SQLite, MSSQL, Elasticsearch |
-| Broker | Inline, Redis Streams, Redis PubSub |
-| Event Store | Memory, MessageDB, SQL (SQLite or PostgreSQL) |
-| Cache | Memory, Redis |
-
-The payoff goes beyond convenience. Your domain model tests run in memory in
-milliseconds, your CI pipeline needs no Docker services for core logic tests, and
-moving one aggregate from PostgreSQL to Elasticsearch is a configuration change.
+Your domain model tests run in memory in milliseconds, and your CI pipeline
+needs no Docker services for core logic tests. Moving one aggregate from
+PostgreSQL to Elasticsearch changes the configuration and leaves the domain
+code as it is. The data has to be moved to the new store, and the consistency
+guarantees change with it: Elasticsearch, for example, has no transactions. The
+[guarantees reference](./reference/guarantees.md) states what each store
+promises.
 
 [:material-arrow-right-box: Adapters](./reference/adapters/index.md)
 
@@ -193,3 +198,11 @@ The engineering behind these capabilities:
   interoperability with other systems.
 
 [:material-arrow-right-box: Quality Report](./community/quality.md)
+
+---
+
+## Related reading
+
+- [Applicability charter](./reference/applicability.md): The systems Protean is built for, and the ones it is not.
+- [Comparisons](./concepts/comparisons.md): How Protean compares with FastAPI and SQLAlchemy, the `eventsourcing` library, Axon Framework and Marten.
+- [Consistency and delivery guarantees](./reference/guarantees.md): What Protean promises for each store.

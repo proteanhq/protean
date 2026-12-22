@@ -34,8 +34,8 @@ from it. A
 [database model](../guides/change-state/database-models.md) changes that table
 when you need a different layout.
 
-Protean's PostgreSQL and SQLite adapters use
-[SQLAlchemy](../reference/adapters/database/postgresql.md). A FastAPI
+Protean's relational database adapters use SQLAlchemy. See
+[Adapters](../reference/adapters/index.md) for the list. A FastAPI
 application calls a Protean domain through the
 [FastAPI integration](../guides/fastapi/index.md).
 
@@ -104,9 +104,10 @@ command handlers, events and event handlers. It also has a
 aggregates, and process managers for
 long-running processes.
 
-Protean stores events in
-[MessageDB, PostgreSQL or SQLite](../reference/adapters/eventstore/index.md).
-It publishes messages to a broker such as Redis. Each port has an in-memory adapter for tests and development.
+Protean stores events through its event store port and publishes messages
+through its broker port. Each port has an in-memory adapter for tests and
+development, and adapters for real services, listed in
+[Adapters](../reference/adapters/index.md).
 
 ---
 
@@ -133,10 +134,18 @@ in three lifecycles:
 - **Live**: On demand, in memory.
 
 In Protean, you choose the storage through adapters. An event-sourced aggregate
-can keep its events in PostgreSQL, SQLite or MessageDB. A
+keeps its events in the configured event store. A
 [projection](../guides/consume-state/projections.md) can be stored in a
-database such as PostgreSQL or Elasticsearch, or in a Redis cache. Protean runs
+database or in a cache. [Adapters](../reference/adapters/index.md) lists the
+stores for each port. Protean runs
 projectors in the same process when [event
 processing](../reference/configuration/index.md#event_processing) is set to
 `sync`. The [server](./async-processing/index.md) runs them when event
 processing is `async`.
+
+---
+
+## Related reading
+
+- [Why Protean?](../why-protean.md): The four capabilities Protean is built around.
+- [Applicability charter](../reference/applicability.md): The systems Protean is built for, and the ones it is not.
