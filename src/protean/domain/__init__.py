@@ -700,10 +700,10 @@ class Domain:
                 a base class or a linked class. ``init`` raises it for an event
                 with no ``part_of`` that no ``register_external_event()`` call
                 mapped, and for an event the domain holds and mapped under a
-                type string other than the one it sets. It also raises when an
-                event or command the domain holds or generates takes a type
-                string that a ``register_external_event()`` call on this domain
-                gave another class. After
+                type string other than the one it sets. It also raises when a
+                ``register_external_event()`` call on this domain gave another
+                class any version of the type string of an event or command the
+                domain holds or generates. After
                 ``close()``, ``init`` registers the domain's
                 classes again, and raises when another live domain now holds
                 one of them, or when another live domain mapped one of its
@@ -865,10 +865,10 @@ class Domain:
                 entity, as in [`init`][protean.domain.Domain.init].
             IncorrectUsageError: After ``close()``, when another live domain
                 now holds one of the domain's classes. Also when an event
-                handler has two ``$any`` methods, or when an event or command
-                the domain holds or generates takes a type string that a
+                handler has two ``$any`` methods, or when a
                 ``register_external_event()`` call on this domain gave another
-                class.
+                class any version of the type string of an event or command the
+                domain holds or generates.
         """
         if traverse and not self._root_dir().is_dir():
             # ``Domain(__name__)`` passes a module name as ``root_path``, which
@@ -1165,8 +1165,8 @@ class Domain:
         Raises:
             IncorrectUsageError: When another live domain holds one of the
                 classes, or maps one of the mapped events with another type
-                string. Also when a held event or command takes the type string
-                of a mapped event.
+                string. Also when a mapped event takes any version of the type
+                string of a held event or command.
         """
         registered = {
             id(record.cls)
@@ -1611,8 +1611,8 @@ class Domain:
                 when another live domain holds ``element_cls``. The message
                 names that domain. On a closed domain, it also raises when the
                 domain registers its classes and mappings again and one of them
-                is refused, such as a held class that takes the type string of a
-                mapped event. The domain then stays closed.
+                is refused, such as a mapped event under a version of the type
+                string of a held class. The domain then stays closed.
         """
         if getattr(element_cls, "element_type", None) not in list(DomainObjects):
             raise NotSupportedError(

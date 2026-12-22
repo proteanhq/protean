@@ -691,6 +691,56 @@ class TestOneTypeStringForTwoClasses:
         assert "__type__" not in Adjusted.__dict__
         assert "Billing.Adjusted.v1" not in invoicing._events_and_commands
 
+    def test_a_refused_transition_event_sets_no_type_string(
+        self, invoicing: Domain
+    ) -> None:
+        invoicing.register_external_event(ShippedA, "Billing._InvoiceFlowTransition.v1")
+        invoicing.register(Adjusted)
+        invoicing.register(Invoiced)
+        invoicing.register(InvoiceFlow)
+
+        with pytest.raises(IncorrectUsageError, match="names one class"):
+            invoicing.init(traverse=False)
+
+        assert "__type__" not in Adjusted.__dict__
+        assert "Billing.Adjusted.v1" not in invoicing._events_and_commands
+
+    @pytest.mark.parametrize("version", ["v1", "v2"])
+    def test_a_mapping_under_any_version_of_a_held_class_s_string_raises_at_init(
+        self, invoicing: Domain, version: str
+    ) -> None:
+        invoicing.register_external_event(ShippedA, f"Billing.Adjusted.{version}")
+        invoicing.register(Adjusted, version=2)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            invoicing.init(traverse=False)
+
+        assert exc.value.args[0] == _two_classes(
+            f"Billing.Adjusted.{version}", SHIPPED_A, f"event {__name__}.Adjusted"
+        )
+        assert "__type__" not in Adjusted.__dict__
+
+    def test_a_generated_class_mapped_under_its_own_string_raises_nothing(
+        self, invoicing: Domain
+    ) -> None:
+        invoicing.register(Account)
+        invoicing.register(Invoiced)
+        invoicing.register(InvoiceFlow)
+        invoicing.init(traverse=False)
+        fact_event = Account._fact_event_cls
+        transition_event = InvoiceFlow._transition_event_cls
+        assert transition_event is not None
+
+        invoicing.register_external_event(fact_event, fact_event.__type__)
+        invoicing.register_external_event(transition_event, transition_event.__type__)
+
+        assert invoicing._events_and_commands["Billing.AccountFactEvent.v1"] is (
+            fact_event
+        )
+        assert invoicing._mapped_external[transition_event] == (
+            "Billing._InvoiceFlowTransition.v1"
+        )
+
     @pytest.mark.parametrize("version", ["v1", "v2", "v3"])
     def test_every_version_of_a_held_class_s_string_raises(
         self, invoicing: Domain, version: str
