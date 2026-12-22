@@ -1080,7 +1080,7 @@ class TestTutorialCh14(_TutorialBase):
             ch14.BookSupplyWebhookSubscriber()(
                 {
                     "event_type": "stock_replenished",
-                    "book_id": inv.id,
+                    "book_id": inv.book_id,
                     "quantity": 20,
                 }
             )
