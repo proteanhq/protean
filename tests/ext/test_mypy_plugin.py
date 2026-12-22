@@ -50,6 +50,7 @@ _FIELD_FIXTURE_FILES = [
 _DECORATOR_FIXTURE_FILES = [
     "decorator_aggregate.py",
     "decorator_entity.py",
+    "decorator_projection.py",
     "decorator_command.py",
     "decorator_event.py",
     "decorator_value_object.py",
@@ -311,6 +312,7 @@ class TestDecoratorAggregate:
             "str",  # customer.id (auto-injected)
             "str",  # customer.name
             "def () -> dict[str, Any]",  # customer.to_dict
+            "str",  # Named.id (abstract, still added)
         ]
 
     def test_no_attribute_errors(self) -> None:
@@ -329,11 +331,32 @@ class TestDecoratorEntity:
         assert types == [
             "str",  # addr.id (auto-injected)
             "def () -> dict[str, Any]",  # addr.to_dict
+            "str",  # Located.id (abstract, still added)
         ]
 
     def test_no_attribute_errors(self) -> None:
         _notes, errors = _get_decorator_results("decorator_entity.py")
         assert not errors
+
+
+class TestDecoratorProjection:
+    """@domain.projection adds ``id`` only to a concrete projection that declares no identifier."""
+
+    def test_revealed_types(self) -> None:
+        notes, _errors = _get_decorator_results("decorator_projection.py")
+        types = _extract_revealed_types(notes)
+        assert types == [
+            "str",  # summary.id (added)
+            "Any",  # book.id (BaseProjection's, since isbn is the identifier)
+            "Any",  # Base.id (BaseProjection's, since Base is abstract)
+        ]
+
+    def test_only_error_is_the_id_keyword_on_a_projection_with_an_identifier(
+        self,
+    ) -> None:
+        _notes, errors = _get_decorator_results("decorator_projection.py")
+        assert len(errors) == 1
+        assert 'Unexpected keyword argument "id"' in errors[0]
 
 
 class TestDecoratorCommand:

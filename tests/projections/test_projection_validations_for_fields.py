@@ -4,6 +4,7 @@ from protean import Aggregate, Entity, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
 from protean.fields import HasOne, Identifier, Reference, String
 from protean.fields import ValueObject as ValueObjectField
+from protean.utils.reflection import id_field
 
 
 class UserAggregate(Aggregate):
@@ -27,14 +28,11 @@ class UserView(Projection):
     email = ValueObjectField(Email)
 
 
-def test_that_projections_should_have_at_least_one_identifier_field(test_domain):
-    with pytest.raises(IncorrectUsageError) as exception:
-        test_domain.register(User)
+def test_that_a_projection_without_an_identifier_field_gets_an_added_id(test_domain):
+    test_domain.register(User)
+    test_domain.init(traverse=False)
 
-    assert (
-        exception.value.args[0]
-        == "Projection `User` needs to have at least one identifier"
-    )
+    assert id_field(User).field_name == "id"
 
 
 def test_that_projections_can_have_value_object_fields():

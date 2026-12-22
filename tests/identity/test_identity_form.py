@@ -56,12 +56,24 @@ class Tag(Aggregate):
     name = String(identifier=True)
 
 
+class Journal(Aggregate):
+    ref: str = field(identifier=True)
+
+
+def next_invoice_ref() -> str:
+    return "INV-1"
+
+
+class Invoice(Aggregate):
+    ref: str = field(identifier=True, default_factory=next_invoice_ref)
+
+
 class Made(Event):
     ref = Identifier()
 
 
 class Stamp(Aggregate):
-    ref: UUID = field(identifier=True)
+    ref: UUID = auto(identifier=True)
 
     @classmethod
     def make(cls) -> "Stamp":
@@ -71,6 +83,24 @@ class Stamp(Aggregate):
 
     @apply
     def made(self, event: Made) -> None:
+        self.ref = event.ref
+
+
+class Minted(Event):
+    ref = Identifier()
+
+
+class FactoryStamp(Aggregate):
+    ref: UUID = field(identifier=True, default_factory=uuid4)
+
+    @classmethod
+    def make(cls) -> "FactoryStamp":
+        stamp = cls._create_new()
+        stamp.raise_(Minted(ref=stamp.ref))
+        return stamp
+
+    @apply
+    def minted(self, event: Minted) -> None:
         self.ref = event.ref
 
 
@@ -285,6 +315,32 @@ class TestCreateNewOnAUUIDDomain:
         assert exc.value.messages == {"isbn": ["Too long"]}
 
 
+class TestCreateNewWithAFieldIdentifier:
+    @pytest.fixture(autouse=True)
+    def register(self, test_domain):
+        for cls in (Journal, Invoice, Ledger, Tag):
+            test_domain.register(cls, event_sourced=True)
+        test_domain.init(traverse=False)
+
+    def test_no_default_factory_and_no_value_raises_naming_the_field(self):
+        with pytest.raises(ValidationError) as exc:
+            Journal._create_new()
+
+        assert exc.value.messages == {"ref": ["is required"]}
+
+    def test_a_given_value_is_kept(self):
+        assert Journal._create_new(ref="L-1").ref == "L-1"
+
+    def test_the_default_factory_value_is_used(self):
+        assert Invoice._create_new().ref == "INV-1"
+
+    def test_the_added_id_is_still_generated(self):
+        assert Ledger._create_new().id
+
+    def test_an_old_form_identifier_is_still_generated(self):
+        assert Tag._create_new().name
+
+
 class TestCreateNewWithADeclaredUUIDIdentifier:
     @pytest.fixture(autouse=True)
     def register(self, uuid_domain):
@@ -301,20 +357,20 @@ class TestCreateNewWithADeclaredUUIDIdentifier:
         assert type(stamp.ref) is UUID
 
 
-class TestCreateNewWithADeclaredUUIDIdentifierOnAStringDomain:
+class TestCreateNewWithAUUIDFactoryOnAStringDomain:
     @pytest.fixture(autouse=True)
     def register(self):
         with _domain("string") as domain:
-            domain.register(Stamp, event_sourced=True)
-            domain.register(Made, part_of=Stamp)
+            domain.register(FactoryStamp, event_sourced=True)
+            domain.register(Minted, part_of=FactoryStamp)
             domain.init(traverse=False)
             yield
 
-    def test_a_generated_identity_is_a_uuid(self):
-        assert type(Stamp._create_new().ref) is UUID
+    def test_the_default_factory_identity_is_a_uuid(self):
+        assert type(FactoryStamp._create_new().ref) is UUID
 
     def test_an_apply_handler_sets_the_identity_from_event_text(self):
-        assert type(Stamp.make().ref) is UUID
+        assert type(FactoryStamp.make().ref) is UUID
 
 
 class TestToIdentityForm:

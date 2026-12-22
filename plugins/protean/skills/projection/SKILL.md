@@ -1,6 +1,6 @@
 ---
 name: projection
-description: Define a Protean projection (read model), a denormalized, query-optimized data structure used on the read side of CQRS. Projections are closer to the database than domain aggregates and can be stored in either a database (provider) or cache (e.g., Redis). They support basic field types (String, Integer, Float, Identifier, DateTime, etc.) and ValueObject fields (passed as one object and stored in one column per inner field), but not References or Associations. Every projection must have exactly one identifier field. Projections are populated by projectors in response to domain events. Use when you need to define a read model, create a query-optimized view, build a denormalized data structure, define a CQRS read side schema, or when the user asks to "create a projection", "define a read model", "add a query view", "build a denormalized view", "create a CQRS projection", or "define a read-optimized model".
+description: Define a Protean projection (read model), a denormalized, query-optimized data structure used on the read side of CQRS. Projections are closer to the database than domain aggregates and can be stored in either a database (provider) or cache (e.g., Redis). They support basic field types (String, Integer, Float, Identifier, DateTime, etc.) and ValueObject fields (passed as one object and stored in one column per inner field), but not References or Associations. Every projection has exactly one identifier field, and gets an added `id` when it declares none. Projections are populated by projectors in response to domain events. Use when you need to define a read model, create a query-optimized view, build a denormalized data structure, define a CQRS read side schema, or when the user asks to "create a projection", "define a read model", "add a query view", "build a denormalized view", "create a CQRS projection", or "define a read-optimized model".
 license: Apache-2.0
 compatibility: Requires Python 3.12+, protean framework
 metadata:
@@ -27,7 +27,7 @@ A projection is a read model: a flat record shaped for one query and filled by a
 | **Populated by** | Commands and domain logic | Projectors consuming domain events |
 | **Storage** | Database via repository | Database (provider) or cache |
 | **Base class** | `Aggregate` | `Projection` |
-| **Identity** | Auto-generated `id` or custom | Must declare exactly one `identifier=True` field |
+| **Identity** | Auto-generated `id` or custom | Declares at most one `identifier=True` field, and gets the added `id` when it declares none |
 
 ## Basic structure
 
@@ -48,7 +48,7 @@ class ProductInventory(Projection):
 
 ## Key rules
 
-1. **Exactly one identifier field**: Every non-abstract projection must have one field with `identifier=True`, and a second one raises `NotSupportedError`; abstract projections are exempt from this check
+1. **Exactly one identifier field**: A projection declares at most one field with `identifier=True`, and a second one raises `NotSupportedError` except on an abstract projection. A non-abstract projection that declares none gets an added `id` field as its identifier. A field named `id` must carry `identifier=True`
 2. **No Reference or Association fields**: `Reference` and Associations (`HasOne`/`HasMany`) are rejected. Basic field types and `ValueObject` fields are allowed; pass a `ValueObject` as one object, such as `address=Address(...)`. The database stores it in one column per inner field (e.g. `address_street`, `address_city`)
 3. **Subclass `Projection`**: The domain registers `class MyProjection(Projection)` at `init()`
 4. **Projections are denormalized**: Flatten nested/related data into basic fields
@@ -243,7 +243,6 @@ A projection field no projector handler ever writes renders as a dead column. `c
   - [Value object field](assets/projection_field_validation/value_object_field/domain.py): a projection accepts a `ValueObject` field
   - [Reference field](assets/projection_field_validation/reference_field/domain.py): a `Reference` field raises `IncorrectUsageError`
   - [HasOne field](assets/projection_field_validation/has_one_field/domain.py): a `HasOne` field raises `IncorrectUsageError`
-  - [Missing identifier](assets/projection_field_validation/missing_identifier/domain.py): `init()` raises `IncorrectUsageError` for a projection with no identifier
 
 ### Related Skills
 - `projector`: Projectors populate projections from domain events

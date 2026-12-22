@@ -11,7 +11,7 @@ import keyword
 import logging
 import re
 import types
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta, timezone
 from enum import Enum, StrEnum
 from typing import (
@@ -666,9 +666,21 @@ def _string_annotation_is_identifier(annotation: Any) -> bool:
 
 
 def _annotated_is_identifier(annotation: Any) -> bool:
+    """Return whether ``Annotated[...]`` metadata marks the field as the identifier.
+
+    ``Annotated[str, field(identifier=True)]`` counts, so Protean adds no
+    ``id`` over it, and class creation raises that form's own error.
+    """
+    from protean.fields.spec import FieldSpec, _FieldDeclaration  # noqa: PLC0415
+
     if get_origin(annotation) is not Annotated:
         return False
-    return any(_field_info_is_identifier(arg) for arg in get_args(annotation)[1:])
+    return any(
+        _field_info_is_identifier(arg)
+        or (isinstance(arg, FieldSpec) and arg.identifier)
+        or (isinstance(arg, _FieldDeclaration) and arg.options.get("identifier"))
+        for arg in get_args(annotation)[1:]
+    )
 
 
 def _namespace_declares_identifier(
@@ -700,6 +712,67 @@ def _namespace_declares_identifier(
     )
 
 
+def _declares_identifier(value: Any, annotation: Any) -> bool:
+    """Return whether one field's class attribute or annotation marks it as the identifier."""
+    from protean.fields.base import Field  # noqa: PLC0415
+    from protean.fields.spec import FieldSpec, _FieldDeclaration  # noqa: PLC0415
+
+    if isinstance(value, (FieldSpec, Field)):
+        return value.identifier
+    if isinstance(value, _FieldDeclaration):
+        return bool(value.options.get("identifier"))
+    if isinstance(annotation, FieldSpec):
+        return annotation.identifier
+    return (
+        _string_annotation_is_identifier(annotation)
+        or _annotated_is_identifier(annotation)
+        or _field_info_is_identifier(value)
+    )
+
+
+def refuse_id_without_identifier_role(
+    owner: str, namespace: Mapping[str, Any], annotations: Mapping[str, Any]
+) -> None:
+    """Raise when class ``owner`` declares a field named ``id`` that is not its identifier.
+
+    ``namespace`` and ``annotations`` are the class's own attributes and
+    annotations. A class that declares no ``id`` passes.
+
+    Raises:
+        IncorrectUsageError: The class declares ``id``, and the declaration
+            does not set ``identifier=True``.
+    """
+    from protean.fields.base import Field  # noqa: PLC0415
+    from protean.fields.spec import FieldSpec, _FieldDeclaration  # noqa: PLC0415
+
+    value = namespace.get("id")
+    annotation = annotations.get("id")
+    if _is_class_var(annotation):
+        return
+    if "id" not in annotations and not isinstance(
+        value, (FieldSpec, Field, _FieldDeclaration, FieldInfo)
+    ):
+        return
+    if _declares_identifier(value, annotation):
+        return
+    raise IncorrectUsageError(id_without_identifier_role_message(owner))
+
+
+def _is_class_var(annotation: Any) -> bool:
+    if isinstance(annotation, str):
+        return re.match(r"\s*(typing\.)?ClassVar\b", annotation) is not None
+    return annotation is ClassVar or get_origin(annotation) is ClassVar
+
+
+def id_without_identifier_role_message(owner: str) -> str:
+    """Return the error text for class ``owner`` holding an ``id`` field that is not its identifier."""
+    return (
+        f"`{owner}` declares a field named `id` that is not its identifier. "
+        f"On an aggregate, an entity or a projection, `id` is the identifier. "
+        f"Mark `id` with `identifier=True`, or rename the field."
+    )
+
+
 def _inject_auto_id(new_dict: dict[str, Any], annots: dict[str, Any]) -> None:
     """Add a Pydantic-compatible auto-generated ``id`` field to the namespace."""
     annots["id"] = Annotated[str | int | UUID, BeforeValidator(_to_identity_form)]
@@ -717,6 +790,7 @@ def _prepare_pydantic_namespace(
     new_dict: dict[str, Any],
     base_cls: type[OptionsMixin],
     opts: dict[str, Any],
+    owner: str,
 ) -> None:
     """Prepare a class namespace for dynamic Pydantic class creation.
 
@@ -724,7 +798,14 @@ def _prepare_pydantic_namespace(
     base. Pydantic rejects an attribute that has no annotation and is not ignored.
     So the function annotates ``meta_`` as a ``ClassVar``. For an entity
     or aggregate base, it adds an auto-generated ``id`` field when the namespace
-    declares no identifier and ``auto_add_id_field`` is not ``False``.
+    declares no identifier and ``auto_add_id_field`` is not ``False``. For a
+    projection base, it adds the field when the namespace declares no
+    identifier and the projection is not abstract. ``owner`` is the class
+    name the error text uses.
+
+    Raises:
+        IncorrectUsageError: On an entity, aggregate or projection base, the
+            namespace declares a field named ``id`` that is not its identifier.
     """
     annots = new_dict.get("__annotations__", {}).copy()
 
@@ -733,13 +814,18 @@ def _prepare_pydantic_namespace(
     needs_identity = any(
         name == "auto_add_id_field" for name, _ in base_cls._default_options
     )
-    auto_add = opts.get("auto_add_id_field", True)
+    is_projection = getattr(base_cls, "element_type", None) == DomainObjects.PROJECTION
+    if needs_identity or is_projection:
+        refuse_id_without_identifier_role(owner, new_dict, annots)
 
-    if (
-        needs_identity
-        and auto_add is not False
-        and not _namespace_declares_identifier(new_dict, annots)
-    ):
+    if is_projection:
+        # A projection takes no ``auto_add_id_field``, and an abstract one is
+        # a base that needs no identifier.
+        adds_id = not opts.get("abstract")
+    else:
+        adds_id = needs_identity and opts.get("auto_add_id_field", True) is not False
+
+    if adds_id and not _namespace_declares_identifier(new_dict, annots):
         _inject_auto_id(new_dict, annots)
 
     new_dict["__annotations__"] = annots
@@ -892,7 +978,7 @@ def _rebuild_on_base[T](
         new_dict["meta_"] = Options(opts)
 
         if issubclass(base_cls, BaseModel):
-            _prepare_pydantic_namespace(new_dict, base_cls, opts)
+            _prepare_pydantic_namespace(new_dict, base_cls, opts, element_cls.__name__)
 
         element_cls = cast("type[T]", type(element_cls.__name__, (base_cls,), new_dict))
 

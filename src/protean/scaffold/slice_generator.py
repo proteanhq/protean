@@ -104,10 +104,10 @@ _KIND_FOR_TYPE: dict[str, str] = {
 _BOUNDED_TYPES = frozenset({"String", "Text"})
 
 # An authored ``id`` on the aggregate may take only these ``(kind, type)`` pairs.
-# Only these pairs render the ``id`` the fragment declares. The registered subclass in ``aggregate.py``
-# replaces an authored ``id`` with the framework identity field, which holds a string,
-# an integer or a UUID. An ``id`` of any other type renders a create factory whose
-# ``id`` parameter the aggregate rejects at runtime.
+# The generated base declares an authored ``id`` as ``<type>(identifier=True)``, and
+# the registered subclass in ``aggregate.py`` inherits it. The create factory passes
+# that ``id`` to the event, and the event field holds a string. Only a text ``id``
+# reaches the event as the value the aggregate holds.
 #
 # ``Integer`` is left out, although the identity field holds an integer. The create
 # factory passes the id into the event's surfaced ``<slug>_id``. The v1 string-id
@@ -808,7 +808,7 @@ def _validate_aggregate_id(fragment: SliceFragment, slug: str, id_name: str) -> 
             f"The aggregate {fragment.aggregate.name!r} declares {id_name!r}, which "
             "is the name the event uses for the aggregate's own id. The generated "
             f"create factory raises the event with {id_name}={slug}.id, so the "
-            "authored field's value would be dropped without a word. Rename the "
+            "authored field's value would be dropped with no error. Rename the "
             "field, or drop it and let the framework identity stand."
         )
 
@@ -819,18 +819,17 @@ def _validate_aggregate_id(fragment: SliceFragment, slug: str, id_name: str) -> 
                 f"The aggregate {fragment.aggregate.name!r} declares 'id' as a "
                 f"{aggregate_id.type}. 'id' is the aggregate's own identity, and the "
                 "generated create factory passes it straight to the event's "
-                f"{id_name!r}, which holds a string (ADR-0041). A Date or a Float id "
-                "is rejected when the aggregate is built, an Integer one does not "
-                "reach the event as the integer it asks for, and any other shape is "
-                "dropped without a word. Declare 'id' as a String or an Identifier, "
+                f"{id_name!r}, which holds a string (ADR-0041). A Date, Float or "
+                "Integer id does not reach the event as the value the aggregate "
+                "holds. Declare 'id' as a String or an Identifier, "
                 "or drop it and let the framework identity stand."
             )
         if aggregate_id.max_length is not None:
             raise SliceGeneratorError(
                 f"The aggregate {fragment.aggregate.name!r} bounds its 'id' field at "
-                f"{aggregate_id.max_length}. The registered subclass takes 'id' from "
-                "the framework identity, which replaces the declaration, so the bound "
-                "would be dropped without a word. Drop the bound."
+                f"{aggregate_id.max_length}. The generated base declares 'id' as the "
+                "identifier with no bound, so the bound would be dropped with no "
+                "error. Drop the bound."
             )
 
 
@@ -1030,6 +1029,7 @@ def _generated_modules(
             # importing the generated base would raise.
             frozenset({"Aggregate", "Self", "classmethod"})
             | _field_level_names(fragment.aggregate.fields)
+            | _aggregate_id_factory(fragment.aggregate.fields)
             | _create_parameter_names(fragment.aggregate.fields),
             (base_entry, event_entry),
         ),
@@ -1262,8 +1262,8 @@ def _validate_projection_fields(
 def _validate_projection_key(projection: SliceElement, id_name: str) -> None:
     """Reject a projection not keyed on exactly the surfaced ``<slug>_id`` (ADR-0041).
 
-    The framework rejects a projection with no identifier. A key of any other name
-    keys the projection on the wrong field.
+    The framework adds an ``id`` key to a projection that marks none. That key, or a
+    key of any other name, keys the projection on the wrong field.
     """
     keys = sorted(
         field_name
@@ -1276,9 +1276,9 @@ def _validate_projection_key(projection: SliceElement, id_name: str) -> None:
         )
         raise SliceGeneratorError(
             f"The projection {projection.name!r} must mark exactly one identity key, "
-            f"its {id_name!r} field, but {found}. The framework rejects a projection "
-            "without an identifier, and any other key reads the projection on the "
-            "wrong field."
+            f"its {id_name!r} field, but {found}. The framework adds an 'id' key to a "
+            "projection that marks none. The framework then reads the projection "
+            "by that 'id' or by the other key, which is the wrong field."
         )
 
     key_field = projection.fields[id_name]
@@ -1364,6 +1364,28 @@ def _field_block(fields: Mapping[str, IRField], slug: str) -> str:
     )
 
 
+def _aggregate_field_block(fields: Mapping[str, IRField], slug: str) -> str:
+    """Return the aggregate's field block, with an authored ``id`` as its identifier.
+
+    The framework refuses an aggregate field named ``id`` that is not the identifier.
+    ``_validate_aggregate_id`` allows only a ``String`` or an ``Identifier`` ``id``,
+    and the declaration names that factory.
+    """
+    return "\n".join(
+        f"    {field_name}: {fields[field_name].type}(identifier=True)"
+        if field_name == "id"
+        else f"    {field_name}: {_declare(fields[field_name])}"
+        for field_name in _ordered_names(fields, slug)
+    )
+
+
+def _aggregate_id_factory(fields: Mapping[str, IRField]) -> frozenset[str]:
+    """Return the field factory an authored aggregate ``id`` declares, if any."""
+    if "id" in fields:
+        return frozenset({fields["id"].type})
+    return frozenset()
+
+
 def _event_value(field_name: str, slug: str) -> str:
     if field_name == f"{slug}_id":
         return f"{slug}.id"
@@ -1418,7 +1440,7 @@ def _render_aggregate_base(
     agg_fields = aggregate.fields
     ordered_agg = _ordered_names(agg_fields, slug)
 
-    field_lines = _field_block(agg_fields, slug)
+    field_lines = _aggregate_field_block(agg_fields, slug)
     params = ", ".join(
         f"{field_name}: {_BASE_ANNOTATION[agg_fields[field_name].type]}"
         for field_name in ordered_agg
@@ -1436,7 +1458,9 @@ def _render_aggregate_base(
     stdlib.append("from typing import Self")
 
     protean_group = ["from protean import Aggregate"]
-    protean_fields = _protean_field_names(agg_fields)
+    protean_fields = sorted(
+        set(_protean_field_names(agg_fields)) | _aggregate_id_factory(agg_fields)
+    )
     if protean_fields:
         protean_group.append(f"from protean.fields import {', '.join(protean_fields)}")
 

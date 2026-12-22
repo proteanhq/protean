@@ -478,8 +478,8 @@ field gets the same type. An `Auto` field with `increment=True` gets an
 The identity params are useful when constructing an entity whose identity
 schema differs from the default.
 
-An entity or aggregate that declares no identifier gets a field named `id`
-that holds its unique identifier.
+An aggregate, an entity or a projection that declares no identifier gets a
+field named `id` that holds its unique identifier.
 
 ```python hl_lines="8"
 --8<-- "guides/domain-definition/fields/simple-fields/001/domain.py:full"

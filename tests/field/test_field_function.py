@@ -802,11 +802,6 @@ class CustomerWithExcludedNames(Aggregate):
     address: Address | None = None
 
 
-class CustomerWithBareId(Aggregate):
-    id: str
-    name: str
-
-
 class TestExclusions:
     def test_names_that_build_no_spec(self, test_domain):
         test_domain.register(CustomerWithExcludedNames)
@@ -828,12 +823,14 @@ class TestExclusions:
 
         assert "address" not in getattr(Customer, "__protean_field_meta__", {})
 
-    def test_bare_id_annotation_keeps_its_identity_behaviour(self):
-        assert _meta(CustomerWithBareId)["id"].identifier is False
-        assert id_field(CustomerWithBareId) is None
-        with pytest.raises(ValidationError) as exc_info:
-            CustomerWithBareId(name="Ann")
-        assert _errors(exc_info)["id"] == ["is required"]
+    def test_a_bare_id_annotation_is_refused(self):
+        with pytest.raises(IncorrectUsageError) as exc_info:
+
+            class CustomerWithBareId(Aggregate):
+                id: str
+                name: str
+
+        assert "`CustomerWithBareId` declares a field named `id`" in str(exc_info.value)
 
 
 class Account(Aggregate):

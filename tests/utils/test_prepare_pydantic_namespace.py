@@ -15,7 +15,7 @@ class TestPrepareNamespaceIdentifierDetection:
             "my_id": spec,
             "__annotations__": {},
         }
-        _prepare_pydantic_namespace(new_dict, Entity, {})
+        _prepare_pydantic_namespace(new_dict, Entity, {}, "Item")
         assert "id" not in new_dict.get("__annotations__", {}) or "id" not in new_dict
 
     def test_fieldspec_identifier_in_annotations(self):
@@ -23,7 +23,7 @@ class TestPrepareNamespaceIdentifierDetection:
         new_dict = {
             "__annotations__": {"my_id": spec},
         }
-        _prepare_pydantic_namespace(new_dict, Entity, {})
+        _prepare_pydantic_namespace(new_dict, Entity, {}, "Item")
         annots = new_dict["__annotations__"]
         assert "id" not in annots or not isinstance(
             annots.get("id"), (type(str | int | UUID),)
@@ -35,7 +35,7 @@ class TestPrepareNamespaceIdentifierDetection:
                 "my_id": 'Annotated[str, Field(json_schema_extra={"identifier": True})]'
             },
         }
-        _prepare_pydantic_namespace(new_dict, Entity, {})
+        _prepare_pydantic_namespace(new_dict, Entity, {}, "Item")
         annots = new_dict["__annotations__"]
         assert "id" not in annots
 
@@ -45,7 +45,7 @@ class TestPrepareNamespaceIdentifierDetection:
                 "my_id": "Annotated[str, Field(json_schema_extra={'identifier': True})]"
             },
         }
-        _prepare_pydantic_namespace(new_dict, Entity, {})
+        _prepare_pydantic_namespace(new_dict, Entity, {}, "Item")
         annots = new_dict["__annotations__"]
         assert "id" not in annots
 
@@ -55,7 +55,7 @@ class TestPrepareNamespaceIdentifierDetection:
         new_dict = {
             "__annotations__": {"my_id": annot},
         }
-        _prepare_pydantic_namespace(new_dict, Entity, {})
+        _prepare_pydantic_namespace(new_dict, Entity, {}, "Item")
         annots = new_dict["__annotations__"]
         assert "id" not in annots
 
@@ -65,7 +65,7 @@ class TestPrepareNamespaceIdentifierDetection:
             "__annotations__": {"my_id": str},
             "my_id": field_info,
         }
-        _prepare_pydantic_namespace(new_dict, Entity, {})
+        _prepare_pydantic_namespace(new_dict, Entity, {}, "Item")
         annots = new_dict["__annotations__"]
         assert "id" not in annots
 
@@ -73,7 +73,7 @@ class TestPrepareNamespaceIdentifierDetection:
         new_dict = {
             "__annotations__": {"name": str},
         }
-        _prepare_pydantic_namespace(new_dict, Entity, {})
+        _prepare_pydantic_namespace(new_dict, Entity, {}, "Item")
         annots = new_dict["__annotations__"]
         assert "id" in annots
         assert "id" in new_dict
@@ -82,7 +82,9 @@ class TestPrepareNamespaceIdentifierDetection:
         new_dict = {
             "__annotations__": {"name": str},
         }
-        _prepare_pydantic_namespace(new_dict, Entity, {"auto_add_id_field": False})
+        _prepare_pydantic_namespace(
+            new_dict, Entity, {"auto_add_id_field": False}, "Item"
+        )
         annots = new_dict["__annotations__"]
         assert "id" not in annots
 
@@ -92,7 +94,7 @@ class TestPrepareNamespaceIdentifierDetection:
             "_private": spec,
             "__annotations__": {"_private_annot": spec},
         }
-        _prepare_pydantic_namespace(new_dict, Entity, {})
+        _prepare_pydantic_namespace(new_dict, Entity, {}, "Item")
         # The scan skips ``_private`` and ``_private_annot``, so
         # ``_prepare_pydantic_namespace`` adds an ``id`` field.
         annots = new_dict["__annotations__"]

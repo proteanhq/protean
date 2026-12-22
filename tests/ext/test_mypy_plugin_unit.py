@@ -437,6 +437,32 @@ class TestMaybeInjectAutoId:
             assert "id" in info.names
             MockVar.assert_called_once()
 
+    def test_injects_id_for_projection(self):
+        from unittest.mock import patch
+
+        from protean.ext.mypy_plugin import _maybe_inject_auto_id
+
+        ctx = MagicMock()
+        ctx.api.named_type.return_value = MagicMock()
+        info = MagicMock()
+        info.names = {}
+        info.fullname = "test.MyProjection"
+        mro_entry = MagicMock()
+        mro_entry.names = {}
+        info.mro = [mro_entry]
+
+        mock_sym = MagicMock()
+        with (
+            patch("protean.ext.mypy_plugin.Var") as MockVar,
+            patch(
+                "protean.ext.mypy_plugin._make_symbol_table_node", return_value=mock_sym
+            ),
+        ):
+            MockVar.return_value = MagicMock()
+            _maybe_inject_auto_id(ctx, info, "projection")
+            assert "id" in info.names
+            MockVar.assert_called_once()
+
 
 class TestInjectBaseClass:
     def test_returns_when_base_sym_is_none(self):
@@ -1098,26 +1124,31 @@ class TestCheckClassKeywords:
         assert _is_init_subclass_call(body["name"]) is False
 
 
+def _class_ctx(header: str) -> MagicMock:
+    """Return a hook context whose ``cls`` is the class that ``header`` opens."""
+    from mypy.errors import Errors
+    from mypy.options import Options
+    from mypy.parse import parse
+
+    options = Options()
+    tree = parse(
+        f"{header}\n    pass\n",
+        "fixture.py",
+        "fixture",
+        Errors(options),
+        options,
+        eager=True,
+    )
+    ctx = MagicMock()
+    ctx.cls = tree.defs[0]
+    return ctx
+
+
 class TestClassFormSkipsAutoId:
     """Which class headers turn off the automatic ``id``."""
 
     def _ctx(self, header: str) -> MagicMock:
-        from mypy.errors import Errors
-        from mypy.options import Options
-        from mypy.parse import parse
-
-        options = Options()
-        tree = parse(
-            f"{header}\n    pass\n",
-            "fixture.py",
-            "fixture",
-            Errors(options),
-            options,
-            eager=True,
-        )
-        ctx = MagicMock()
-        ctx.cls = tree.defs[0]
-        return ctx
+        return _class_ctx(header)
 
     def test_abstract_true(self):
         from protean.ext.mypy_plugin import _class_form_skips_auto_id
@@ -1143,3 +1174,36 @@ class TestClassFormSkipsAutoId:
             self._ctx("class B(Aggregate, auto_add_id_field=True):")
         )
         assert not _class_form_skips_auto_id(self._ctx("class B(Aggregate):"))
+
+
+class TestDecoratorSkipsAutoId:
+    """Which decorator calls turn off the automatic ``id``."""
+
+    def test_abstract_projection(self):
+        from protean.ext.mypy_plugin import _decorator_skips_auto_id
+
+        assert _decorator_skips_auto_id(
+            _class_ctx("@domain.projection(abstract=True)\nclass B:")
+        )
+
+    def test_auto_add_id_field_false(self):
+        from protean.ext.mypy_plugin import _decorator_skips_auto_id
+
+        assert _decorator_skips_auto_id(
+            _class_ctx("@domain.aggregate(auto_add_id_field=False)\nclass B:")
+        )
+
+    def test_decorators_that_keep_the_id(self):
+        from protean.ext.mypy_plugin import _decorator_skips_auto_id
+
+        assert not _decorator_skips_auto_id(
+            _class_ctx("@domain.aggregate(abstract=True)\nclass B:")
+        )
+        assert not _decorator_skips_auto_id(_class_ctx("@domain.projection\nclass B:"))
+
+    def test_a_call_that_is_not_a_protean_decorator_is_skipped(self):
+        from protean.ext.mypy_plugin import _decorator_skips_auto_id
+
+        assert not _decorator_skips_auto_id(
+            _class_ctx("@dataclass(abstract=True)\nclass B:")
+        )
