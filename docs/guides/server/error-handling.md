@@ -17,7 +17,9 @@ When a handler fails to process a message, the framework retries it a
 configurable number of times before routing it to a dead letter queue or
 marking it as exhausted.
 
-Every failure is logged and traced. A message is dropped after its last
+Every failure is logged. A stream or event-store subscription also emits a
+`handler.failed` trace event, and a broker subscription logs
+`broker.message_failed` only. A message is dropped after its last
 attempt in two cases: a stream or broker subscription with `enable_dlq = false`
 discards it, and an event-store subscription with `enable_recovery = false`
 does not retry it.
@@ -215,9 +217,10 @@ handler on a stream subscription, set them under
 `[server.subscriptions.<HandlerName>]` in `domain.toml`, or in the handler's
 `subscription_config` option. See [Subscription
 Configuration](../../reference/server/configuration.md#configuration-methods).
-Event-store and broker subscriptions read these keys only from their
-`[server.event_store_subscription]` and `[server.broker_subscription]`
-sections.
+An event-store subscription reads `max_retries`, `retry_delay_seconds` and
+`enable_recovery` only from `[server.event_store_subscription]`, and never
+reads `enable_dlq`. A broker subscription reads `max_retries`,
+`retry_delay_seconds` and `enable_dlq` only from `[server.broker_subscription]`.
 
 ---
 
