@@ -155,9 +155,10 @@ the same aggregate simultaneously. Protean uses optimistic concurrency control
 through aggregate versioning. Each aggregate tracks a version number, and
 Protean checks it before persisting changes and rejects updates based on stale
 versions. When a version mismatch is detected, the framework raises
-`ExpectedVersionError`. In async handlers, Protean automatically re-runs the
-handler with exponential backoff before this error reaches the subscription
-retry pipeline.
+`ExpectedVersionError`. In a `@handle` method that is not nested in another
+Unit of Work, Protean re-runs the handler with exponential backoff, each time
+in a fresh Unit of Work. When those retries run out on an asynchronous handler,
+the subscription's retry settings decide whether the message runs again.
 
 [Learn more →](concepts/building-blocks/aggregates.md) | [Auto-retry config →](guides/server/error-handling.md#version-conflict-auto-retry) | **See also**: [Aggregate](#aggregate), [Event Sourcing](#event-sourcing)
 
