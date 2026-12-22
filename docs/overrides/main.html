@@ -41,16 +41,69 @@
 {% endblock %}
 
 {#- `scripts/docs_versions.py prepare` copies this block into the builds of
-    older releases, which predate it. The docs workflow sets `docs_channel`. -#}
+    older releases, which predate it. The docs workflow sets `docs_channel`.
+    Those builds keep their own stylesheet, so the banner's styles live here
+    and use literal colours instead of the `--pt-*` variables. -#}
 {% block outdated %}
+  <style>
+    .md-banner--warning {
+      color: #E2DDD5;
+      background-color: #2A1A16;
+      border-bottom: 2px solid #EE4326;
+    }
+    .md-banner--warning .md-banner__inner {
+      margin: .55rem auto;
+      line-height: 1.6;
+      text-align: center;
+    }
+    .md-banner--warning .pt-banner__label {
+      display: inline-block;
+      margin-right: .5rem;
+      padding: 0 .4rem;
+      border: 1px solid #FF5136;
+      border-radius: .2rem;
+      color: #FF5136;
+      font-family: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+      font-size: .6rem;
+      font-weight: 600;
+      letter-spacing: .08em;
+      line-height: 1.5;
+      text-transform: uppercase;
+    }
+    .md-banner--warning a.pt-banner__link {
+      margin-left: .3rem;
+      color: #FF6B52;
+      font-weight: 600;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .md-banner--warning a.pt-banner__link:hover,
+    .md-banner--warning a.pt-banner__link:focus {
+      color: #FF8A75;
+      text-decoration: underline;
+    }
+    @media screen and (max-width: 44.9375em) {
+      .md-banner--warning .md-banner__inner {
+        margin: .4rem auto;
+        font-size: .62rem;
+      }
+      .md-banner--warning .pt-banner__label {
+        margin-right: .35rem;
+        font-size: .5rem;
+      }
+    }
+  </style>
   {% if config.extra.docs_channel == "dev" %}
-    You are reading the docs for unreleased code on the main branch.
+    <span class="pt-banner__label">Dev</span>You are reading the docs for
+    unreleased code on the main branch.
   {% elif config.extra.docs_channel == "pre" %}
-    You are reading the docs for a release candidate.
+    <span class="pt-banner__label">Release candidate</span>You are reading the
+    docs for a release candidate.
   {% else %}
-    You are reading the docs for an older release.
+    <span class="pt-banner__label">Older release</span>You are reading the docs
+    for an older release.
   {% endif %}
-  <a href="{{ '../' ~ base_url }}">
-    <strong>Go to the latest release.</strong>
+  <a class="pt-banner__link" href="{{ '../' ~ base_url }}">
+    Go to the latest release &rarr;
   </a>
 {% endblock %}
