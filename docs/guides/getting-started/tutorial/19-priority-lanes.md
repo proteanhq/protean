@@ -16,9 +16,10 @@ category:
 | **Backfill** | Bulk operations, migrations | BULK, LOW |
 
 The outbox processor publishes each event to the lane that its priority
-selects. A stream subscription reads the primary lane first and reads the
-backfill lane only when the primary lane is empty. Production events are
-therefore read before the bulk events that wait in the backfill lane.
+selects. On each turn, a stream subscription reads the primary lane first. It
+reads the backfill lane only when that read finds the primary lane empty, and
+then it reads both lanes together. The priority holds per batch: a production
+event that arrives while a backfill batch runs waits for that batch to finish.
 
 Lanes apply only to messages that a stream subscription reads, so they need
 `default_subscription_type = "stream"`, as configured in Chapter 12.
@@ -105,12 +106,13 @@ $ protean subscriptions status --domain bookshelf
 7 subscription(s), 6 ok, 1 lagging, total lag: 626
 ```
 
-The Lag column of a handler counts the primary lane only, and it stays at
-zero, so production events reach the handlers without waiting. The
-`OutboxProcessor` row counts the import's events that wait in the outbox. The
-event handlers and the projector on `bookshelf::book` consume the backfill
-lane, `bookshelf::book:backfill`, at their own pace. The `lag` field of each
-consumer group shows how far each one is behind on that lane:
+The Lag column of a handler counts the primary lane only. A lag of zero means
+that the handler has read every message in the primary lane. Production events
+that still wait in the outbox, or that arrive during a backfill batch, can
+still wait. The `OutboxProcessor` row counts the import's events that wait in
+the outbox. The event handlers and the projector on `bookshelf::book` consume
+the backfill lane, `bookshelf::book:backfill`, at their own pace. The `lag`
+field of each consumer group shows how far each one is behind on that lane:
 
 ```shell
 $ redis-cli XINFO GROUPS bookshelf::book:backfill

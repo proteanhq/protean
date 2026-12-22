@@ -80,7 +80,9 @@ Add the projection to `bookshelf/projections.py`:
 
 ### The StorefrontProjector
 
-The projector goes in `bookshelf/projections.py` too:
+The projector goes in `bookshelf/projections.py` too. The `BookAdded` event
+in `bookshelf/events.py` names the price field `price_amount`, so read
+`event.price_amount` in place of `event.price` in `on_book_added`:
 
 ```python
 # fragment
