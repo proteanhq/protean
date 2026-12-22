@@ -63,11 +63,11 @@ def _field_proto_type(
         return "string", False
     if kind == "value_object_dict":
         return f"map<string, {resolve(field.get('target', ''), referenced)}>", False
-    if field.get("type") in ("List", "Set"):
-        content = field.get("content_type")
-        return (_TYPE_MAP.get(content, "string") if content else "string"), True
-    if field.get("type") == "Dict":
-        return "map<string, string>", False
+    if field.get("type") in ("List", "Set", "Dict"):
+        item_type = _TYPE_MAP.get(field.get("content_type", ""), "string")
+        if field["type"] == "Dict":
+            return f"map<string, {item_type}>", False
+        return item_type, True
     return _scalar_proto_type(field), False
 
 
