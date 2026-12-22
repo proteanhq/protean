@@ -797,6 +797,40 @@ def test_an_old_module_that_holds_an_earlier_domain_that_is_open_raises_nothing(
     assert sys.modules["fa_shop.helpers"].current() is first
 
 
+def test_an_old_module_under_another_name_that_holds_an_old_module_raises_nothing(
+    shop, monkeypatch
+):
+    shop.write("helpers", "functions_by_domain_module")
+    shop.first_load()
+    old_domain_file = sys.modules.pop("fa_shop.domain")
+    importlib.import_module("fa_shop.domain")
+    old_helpers = sys.modules.pop("fa_shop.helpers")
+    monkeypatch.setitem(sys.modules, "fa_alias", old_helpers)
+    importlib.import_module("fa_shop.helpers")
+    assert old_helpers.domain is old_domain_file
+
+    domain = shop.load()
+    domain.init()
+
+    assert sys.modules["fa_shop.helpers"].current() is domain
+
+
+def test_a_module_that_holds_an_object_like_a_module_raises_nothing(shop, monkeypatch):
+    shop.write("helpers", "functions_by_domain_module")
+    shop.first_load()
+    sys.modules.pop("fa_shop.domain")
+    importlib.import_module("fa_shop.domain")
+    shop.reload("helpers")
+    monkeypatch.setattr(
+        sys.modules["fa_shop.helpers"], "lib", ModuleLookalike(), raising=False
+    )
+
+    domain = shop.load()
+    domain.init()
+
+    assert sys.modules["fa_shop.helpers"].current() is domain
+
+
 def test_a_module_reloaded_before_the_domain_file_keeps_the_old_domain(shop):
     # The guide states this limit: ``init()`` cannot tell the module of the
     # domain file that the reload bound from a name the file no longer binds.

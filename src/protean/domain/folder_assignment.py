@@ -165,7 +165,7 @@ def _refuse_old_imports(domain: Domain, old: set[type]) -> None:
     name, and that module is left alone.
     """
     for name, module in sorted(folders.modules_in_folder(domain).items()):
-        if folders.is_replaced(module):
+        if _is_earlier_load(module):
             continue
         for value in _old_values(module, domain, old):
             if folders.is_kept(module, value):
@@ -206,7 +206,7 @@ def _old_values(
 def _is_old_module(
     value: object, domain: Domain, old: set[type], visited: set[int] | None = None
 ) -> TypeGuard[ModuleType]:
-    if not isinstance(value, ModuleType) or not _is_earlier_load(value):
+    if not folders.is_module(value) or not _is_earlier_load(value):
         return False
     visited = set() if visited is None else visited
     if id(value) in visited:
