@@ -101,12 +101,22 @@ class _StateUndo:
         self._fact_events: list[tuple[str, Any, Any]] = []
 
     def record_flags(self, provider_name: str, entity: Any) -> None:
-        """Keep the new, changed and destroyed flags of ``entity``, unless already kept."""
+        """Keep the new and destroyed flags of ``entity`` from before its first save.
+
+        The changed flag is kept true when ``entity`` was changed before any
+        save, because the rollback undoes the write of that change.
+        """
         state = entity.state_
-        self._flags.setdefault(
+        _, _, (new, changed, destroyed) = self._flags.setdefault(
             id(entity),
             (provider_name, entity, (state._new, state._changed, state._destroyed)),
         )
+        if state._changed and not changed:
+            self._flags[id(entity)] = (
+                provider_name,
+                entity,
+                (new, True, destroyed),
+            )
 
     def record_tracker(
         self,
@@ -148,7 +158,10 @@ class _StateUndo:
         for provider_name, entity, flags in self._flags.values():
             if undone(provider_name):
                 state = entity.state_
-                state._new, state._changed, state._destroyed = flags
+                new, changed, destroyed = flags
+                # A change made after the last save is still to be written.
+                state._changed = (changed or state._changed) and not new
+                state._new, state._destroyed = new, destroyed
 
         for (_, field_name), (provider_name, entity, copies) in self._trackers.items():
             if undone(provider_name):
