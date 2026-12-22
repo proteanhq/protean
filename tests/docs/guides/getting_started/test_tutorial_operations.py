@@ -70,6 +70,11 @@ class TestDomainConfiguration:
     def test_page_starts_message_db(self, page):
         assert "ethangarofolo/message-db:1.3.1" in _shell_fences(page)
 
+    @pytest.mark.parametrize("page", ["12-going-async.md", "22-full-picture.md"])
+    def test_message_db_listens_on_loopback_only(self, page):
+        # The container trusts every connection, so only localhost may reach it.
+        assert "-p 127.0.0.1:5433:5432" in _shell_fences(page)
+
     def test_no_page_exposes_the_observatory_beyond_localhost(self):
         for page in ("18-monitoring.md", "22-full-picture.md"):
             for line in _shell_fences(page).splitlines():

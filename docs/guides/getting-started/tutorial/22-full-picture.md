@@ -151,7 +151,7 @@ enable_dlq = true
 # 1. Start infrastructure
 docker run -d --name bookshelf-db -e POSTGRES_DB=bookshelf -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:15
 docker run -d --name bookshelf-redis -p 6379:6379 redis:7-alpine
-docker run -d --name bookshelf-message-db -p 5433:5432 \
+docker run -d --name bookshelf-message-db -p 127.0.0.1:5433:5432 \
   -e POSTGRES_HOST_AUTH_METHOD=trust ethangarofolo/message-db:1.3.1
 
 # 2. Point the domain at the services
