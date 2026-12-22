@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Command, CommandHandler
+from protean.exceptions import DuplicateCommandError
 from protean.fields import Identifier, String
 from protean.server.engine import Engine
 from protean.server.subscription.event_store_subscription import (
@@ -19,6 +20,7 @@ REDIS_IDEMPOTENCY_URL = f"{REDIS_URI}/5"
 
 
 handler_call_count = 0
+fail_next_call = False
 
 
 class Account(Aggregate):
@@ -34,8 +36,11 @@ class OpenAccount(Command, part_of=Account):
 class AccountCommandHandlers(CommandHandler, part_of=Account):
     @handle(OpenAccount)
     def open_account(self, command: OpenAccount):
-        global handler_call_count
+        global handler_call_count, fail_next_call
         handler_call_count += 1
+        if fail_next_call:
+            fail_next_call = False
+            raise RuntimeError("transient failure")
         return {"account_id": command.account_id, "count": handler_call_count}
 
 
@@ -60,9 +65,21 @@ def register_elements(test_domain):
 
 @pytest.fixture(autouse=True)
 def reset_counter():
-    global handler_call_count
+    global handler_call_count, fail_next_call
     handler_call_count = 0
+    fail_next_call = False
     yield
+
+
+def _subscription(test_domain) -> EventStoreSubscription:
+    return EventStoreSubscription(
+        Engine(domain=test_domain, test_mode=False),
+        "account:command",
+        AccountCommandHandlers,
+        messages_per_tick=10,
+        recovery_interval_seconds=0,
+        retry_delay_seconds=0,
+    )
 
 
 def _submit_and_read_back(test_domain, idempotency_key=None):
@@ -76,6 +93,38 @@ def _submit_and_read_back(test_domain, idempotency_key=None):
     return messages[-1]
 
 
+class TestAsyncSubmission:
+    def test_records_the_key_as_accepted(self, test_domain):
+        position = test_domain.process(
+            OpenAccount(account_id=str(uuid4()), name="Test"),
+            asynchronous=True,
+            idempotency_key="accepted-1",
+        )
+
+        assert handler_call_count == 0
+        assert test_domain.idempotency_store.check("accepted-1") == {
+            "status": "accepted",
+            "result": position,
+        }
+
+    def test_repeat_raises_when_asked(self, test_domain):
+        command = OpenAccount(account_id=str(uuid4()), name="Test")
+        position = test_domain.process(
+            command, asynchronous=True, idempotency_key="accepted-raise-1"
+        )
+
+        with pytest.raises(DuplicateCommandError) as exc_info:
+            test_domain.process(
+                command,
+                asynchronous=True,
+                idempotency_key="accepted-raise-1",
+                raise_on_duplicate=True,
+            )
+
+        assert exc_info.value.original_result == position
+        assert len(test_domain.event_store.read("test::account:command")) == 1
+
+
 class TestSubscriptionLevelDedup:
     @pytest.mark.asyncio
     async def test_subscription_skips_already_processed_command(self, test_domain):
@@ -83,13 +132,7 @@ class TestSubscriptionLevelDedup:
 
         test_domain.idempotency_store.record_success("sub-skip-1", True)
 
-        engine = Engine(domain=test_domain, test_mode=False)
-        subscription = EventStoreSubscription(
-            engine,
-            "account:command",
-            AccountCommandHandlers,
-            messages_per_tick=10,
-        )
+        subscription = _subscription(test_domain)
 
         result = await subscription.process_batch([message])
 
@@ -103,13 +146,7 @@ class TestSubscriptionLevelDedup:
     ):
         message = _submit_and_read_back(test_domain, idempotency_key=None)
 
-        engine = Engine(domain=test_domain, test_mode=False)
-        subscription = EventStoreSubscription(
-            engine,
-            "account:command",
-            AccountCommandHandlers,
-            messages_per_tick=10,
-        )
+        subscription = _subscription(test_domain)
 
         result = await subscription.process_batch([message])
 
@@ -120,31 +157,94 @@ class TestSubscriptionLevelDedup:
     async def test_subscription_caches_result_after_async_processing(self, test_domain):
         message = _submit_and_read_back(test_domain, idempotency_key="sub-cache-1")
 
-        engine = Engine(domain=test_domain, test_mode=False)
-        subscription = EventStoreSubscription(
-            engine,
-            "account:command",
-            AccountCommandHandlers,
-            messages_per_tick=10,
-        )
+        subscription = _subscription(test_domain)
 
         await subscription.process_batch([message])
 
+        assert handler_call_count == 1
         record = test_domain.idempotency_store.check("sub-cache-1")
         assert record is not None
+        assert record["status"] == "success"
+
+    @pytest.mark.asyncio
+    async def test_repeat_submission_with_the_same_key_runs_the_handler_once(
+        self, test_domain
+    ):
+        identifier = str(uuid4())
+        command = OpenAccount(account_id=identifier, name="Test")
+        first = test_domain.process(
+            command, asynchronous=True, idempotency_key="sub-repeat-1"
+        )
+        message = test_domain.event_store.read("test::account:command")[-1]
+
+        subscription = _subscription(test_domain)
+        await subscription.process_batch([message])
+
+        second = test_domain.process(
+            command, asynchronous=True, idempotency_key="sub-repeat-1"
+        )
+        # A redelivery of the stored command is skipped
+        await subscription.process_batch([message])
+
+        assert handler_call_count == 1
+        assert second == first
+        assert len(test_domain.event_store.read("test::account:command")) == 1
+        assert test_domain.idempotency_store.check("sub-repeat-1") == {
+            "status": "success",
+            "result": first,
+        }
+
+    @pytest.mark.asyncio
+    async def test_success_keeps_the_result_of_the_accepted_entry(self, test_domain):
+        message = _submit_and_read_back(test_domain, idempotency_key="sub-keep-1")
+        test_domain.idempotency_store.record_accepted("sub-keep-1", None)
+
+        await _subscription(test_domain).process_batch([message])
+
+        assert handler_call_count == 1
+        assert test_domain.idempotency_store.check("sub-keep-1") == {
+            "status": "success",
+            "result": None,
+        }
+
+    @pytest.mark.asyncio
+    async def test_success_without_an_accepted_entry_records_the_stream_position(
+        self, test_domain
+    ):
+        message = _submit_and_read_back(test_domain, idempotency_key="sub-lost-1")
+        test_domain.idempotency_store.flush()
+
+        await _subscription(test_domain).process_batch([message])
+
+        assert handler_call_count == 1
+        assert test_domain.idempotency_store.check("sub-lost-1") == {
+            "status": "success",
+            "result": message.metadata.event_store.position,
+        }
+
+    @pytest.mark.asyncio
+    async def test_recovered_command_records_the_key_as_success(self, test_domain):
+        global fail_next_call
+        message = _submit_and_read_back(test_domain, idempotency_key="sub-recover-1")
+        subscription = _subscription(test_domain)
+
+        fail_next_call = True
+        await subscription.process_batch([message])
+        record = test_domain.idempotency_store.check("sub-recover-1")
+        assert record["status"] == "accepted"
+
+        recovered = await subscription.run_recovery_pass()
+
+        assert recovered == 1
+        assert handler_call_count == 2
+        record = test_domain.idempotency_store.check("sub-recover-1")
         assert record["status"] == "success"
 
     @pytest.mark.asyncio
     async def test_subscription_does_not_cache_without_key(self, test_domain):
         message = _submit_and_read_back(test_domain, idempotency_key=None)
 
-        engine = Engine(domain=test_domain, test_mode=False)
-        subscription = EventStoreSubscription(
-            engine,
-            "account:command",
-            AccountCommandHandlers,
-            messages_per_tick=10,
-        )
+        subscription = _subscription(test_domain)
 
         await subscription.process_batch([message])
 

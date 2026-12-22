@@ -21,6 +21,7 @@ from protean.utils import checkpoint_trace, fqn, recovery_trace
 from protean.utils.backoff import AdaptiveBackoff
 from protean.utils.dlq import failed_positions_stream, recovery_checkpoint_stream
 from protean.utils.eventing import Message, MessageType, Metadata
+from protean.utils.idempotency import ACCEPTED, SUCCESS
 
 from . import BaseSubscription
 
@@ -1428,9 +1429,11 @@ async def _skip_handled_message(
         await subscription.update_read_position(position)
         return _HandledSkip.INLINE
 
+    # Only ``success`` means the command was handled. An ``accepted`` key
+    # belongs to a command that waits for this handler.
     if received.idempotency_key and idempotency_store.is_active:
         existing = idempotency_store.check(received.idempotency_key)
-        if existing and existing.get("status") == "success":
+        if existing and existing.get("status") == SUCCESS:
             logger.info(
                 f"[{subscription.subscriber_class_name}] "
                 f"{received.message_type} (ID: {received.short_id}...): "
@@ -1484,10 +1487,29 @@ async def _handle_and_advance(
             f"[{subscription.subscriber_class_name}] "
             f"Completed {received.message_type} (ID: {received.short_id}..., pos: {position})"
         )
-        if received.idempotency_key and idempotency_store.is_active:
-            idempotency_store.record_success(received.idempotency_key, True)
+        _record_handled(idempotency_store, received.message)
 
     return is_successful
+
+
+def _record_handled(idempotency_store: Any, message: Message) -> None:
+    """Record the message's idempotency key as ``success`` once the engine handled it.
+
+    The result stays what an ``accepted`` entry holds, which is what
+    ``domain.process()`` returned, so a repeat submission gets the same answer.
+    With no ``accepted`` entry, the result is the message's stream position.
+    """
+    metadata = message.metadata
+    headers = metadata.headers if metadata else None
+    key = headers.idempotency_key if headers else None
+    if metadata is None or not key or not idempotency_store.is_active:
+        return
+    existing = idempotency_store.check(key)
+    if existing and existing.get("status") == ACCEPTED:
+        result = existing.get("result")
+    else:
+        result = metadata.event_store.position if metadata.event_store else None
+    idempotency_store.record_success(key, result)
 
 
 async def _record_handler_failure(
@@ -1661,6 +1683,7 @@ async def _retry_recovered_message(
         logger.info(
             f"[{subscription.subscriber_class_name}] Recovered position {position}"
         )
+        _record_handled(subscription.engine.domain.idempotency_store, message)
         await subscription._write_recovery_status(
             position,
             FailedPositionStatus.RESOLVED,

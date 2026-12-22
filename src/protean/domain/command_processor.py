@@ -6,7 +6,7 @@ import logging
 import time
 from datetime import UTC, datetime, timedelta
 from functools import partial
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard
 from uuid import uuid4
 
 from protean.core.command import BaseCommand
@@ -33,6 +33,7 @@ from protean.utils.eventing import (
     new_correlation_id,
 )
 from protean.utils.globals import g
+from protean.utils.idempotency import ACCEPTED, SUCCESS
 from protean.utils.processing import current_priority, processing_priority
 from protean.utils.reflection import id_field
 from protean.utils.telemetry import (
@@ -97,6 +98,15 @@ def coerce_timeout(value: Any) -> timedelta:
     )
 
 
+# ``accepted`` marks a command stored for a worker, ``success`` a handled one.
+# Either status answers a repeat submission of the key.
+_SUBMITTED_STATUSES = frozenset({ACCEPTED, SUCCESS})
+
+
+def _is_submitted(record: dict[str, Any] | None) -> TypeGuard[dict[str, Any]]:
+    return record is not None and record.get("status") in _SUBMITTED_STATUSES
+
+
 def _check_idempotency_key(store: IdempotencyStore, key: str) -> dict[str, Any] | None:
     """Return the recorded outcome for ``key``, or ``None`` if it has none.
 
@@ -106,37 +116,41 @@ def _check_idempotency_key(store: IdempotencyStore, key: str) -> dict[str, Any] 
     outer_uow = _uow_stack.top
     if outer_uow is not None and key in outer_uow._pending_idempotency_results:
         return {
-            "status": "success",
+            "status": SUCCESS,
             "result": outer_uow._pending_idempotency_results[key],
         }
     return store.check(key)
 
 
-def _record_idempotency_success(store: IdempotencyStore, key: str, result: Any) -> None:
-    # Record success once the write is durable. Inside an outer UnitOfWork, a
+def _record_after_commit(
+    record: Callable[[str, Any], None], key: str, result: Any
+) -> None:
+    # Record the key once the write is durable. Inside an outer UnitOfWork, a
     # later failure rolls this command's write back, and a key recorded now
     # would make the outer retry skip the command.
     outer_uow = _uow_stack.top
     if outer_uow is not None:
         outer_uow._pending_idempotency_results[key] = result
-    run_after_commit(lambda: store.record_success(key, result))
+    run_after_commit(lambda: record(key, result))
 
 
 def _record_async_idempotency(
     store: IdempotencyStore, key: str | None, position: int | None
 ) -> None:
-    """Record ``position`` as the outcome of the command stored under ``key``.
+    """Record ``key`` as ``accepted``, with ``position`` as its result.
 
-    A position of ``None`` means the event store holds the command until the
-    active unit of work commits, so the outcome is recorded after that commit.
-    A rollback leaves the key unrecorded, and a retry stores the command again.
+    The status differs from ``success``, so the event store subscription still
+    runs the handler for the command. A position of ``None`` means the event
+    store holds the command until the active unit of work commits, so the key
+    is recorded after that commit. A rollback leaves the key unrecorded, and a
+    retry stores the command again.
     """
     if not key or not store.is_active:
         return
     if position is None:
-        _record_idempotency_success(store, key, position)
+        _record_after_commit(store.record_accepted, key, position)
         return
-    store.record_success(key, position)
+    store.record_accepted(key, position)
 
 
 def raise_if_expired(
@@ -279,16 +293,17 @@ def _assert_command_registered(domain: Domain, command: Any) -> None:
 def _find_processed_result(
     store: IdempotencyStore, idempotency_key: str, raise_on_duplicate: bool
 ) -> tuple[bool, Any]:
-    """Return ``(True, cached_result)`` when ``idempotency_key`` holds a success.
+    """Return ``(True, cached_result)`` when ``idempotency_key`` is submitted.
 
-    Returns ``(False, None)`` otherwise.
+    A key is submitted when its entry is ``accepted`` or ``success``. Returns
+    ``(False, None)`` otherwise.
 
     Raises:
-        DuplicateCommandError: If the key holds a success and
+        DuplicateCommandError: If the key is submitted and
             ``raise_on_duplicate`` is set.
     """
     existing = _check_idempotency_key(store, idempotency_key)
-    if not (existing and existing.get("status") == "success"):
+    if not _is_submitted(existing):
         return False, None
     cached_result = existing.get("result")
     if raise_on_duplicate:
@@ -453,8 +468,9 @@ class CommandProcessor:
             asynchronous: Whether to handle the command later. Defaults to the
                 ``command_processing`` config.
             idempotency_key: Key for deduplicating submissions. When the
-                idempotency store already holds a success for this key, the
-                cached result is returned and the command is not stored again.
+                idempotency store already holds a success for this key, or
+                holds it as ``accepted`` for a worker, the cached result is
+                returned and the command is not stored again.
             raise_on_duplicate: Raise ``DuplicateCommandError`` on a duplicate
                 key, instead of returning the cached result.
             priority: Processing priority for the events this command produces.
@@ -478,7 +494,7 @@ class CommandProcessor:
 
         Raises:
             DuplicateCommandError: If ``raise_on_duplicate`` is ``True`` and the
-                idempotency key was already processed.
+                idempotency key was already processed or accepted for a worker.
             CommandExpiredError: If the deadline has passed when a synchronous
                 handler is about to run.
         """
@@ -619,8 +635,8 @@ class CommandProcessor:
         if idempotency_key and self._domain.idempotency_store.is_active:
             uow._pending_idempotency_results[idempotency_key] = None
         # No metric yet: the run records one, "ok" or "error", or counts the
-        # command as expired. A run whose idempotency key already has a
-        # recorded success returns early and records no metric.
+        # command as expired. A run whose idempotency key is already recorded
+        # as success or accepted returns early and records no metric.
 
     def _run_deferred(
         self,
@@ -631,8 +647,8 @@ class CommandProcessor:
     ) -> None:
         """Handle a command deferred to the commit of its unit of work.
 
-        Does not run the handler when ``idempotency_key`` already has a
-        recorded success.
+        Does not run the handler when ``idempotency_key`` is already recorded
+        as success or accepted.
 
         Raises:
             CommandExpiredError: If the command's deadline passed before it ran.
@@ -645,10 +661,13 @@ class CommandProcessor:
 
         # A sync event handler of the same commit runs before this command and
         # outside the caller's unit of work, so it can run the same key first.
-        if idempotency_key and store.is_active:
-            existing = store.check(idempotency_key)
-            if existing and existing.get("status") == "success":
-                return
+        # Another process can also store the same key for a worker first.
+        if (
+            idempotency_key
+            and store.is_active
+            and _is_submitted(store.check(idempotency_key))
+        ):
+            return
 
         with self._domain.tracer.start_as_current_span(
             "protean.command.process",
@@ -771,7 +790,7 @@ class CommandProcessor:
         )
 
         if idempotency_key and store.is_active:
-            _record_idempotency_success(store, idempotency_key, result)
+            _record_after_commit(store.record_success, idempotency_key, result)
         return result
 
     def handler_for(self, command: Any) -> type[BaseCommandHandler] | None:

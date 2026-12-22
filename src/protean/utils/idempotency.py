@@ -6,6 +6,11 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+# A command stored for a worker, whose handler has not run yet.
+ACCEPTED = "accepted"
+SUCCESS = "success"
+ERROR = "error"
+
 
 class IdempotencyStore:
     """Store the outcome of each command in Redis under its idempotency key.
@@ -19,7 +24,7 @@ class IdempotencyStore:
 
     Args:
         redis_url: None disables the store.
-        ttl: Seconds a success entry lives.
+        ttl: Seconds a success or accepted entry lives.
         error_ttl: Seconds an error entry lives.
     """
 
@@ -88,6 +93,29 @@ class IdempotencyStore:
             )
             return None
 
+    def record_accepted(
+        self,
+        idempotency_key: str,
+        result: Any,
+        ttl: int | None = None,
+    ) -> None:
+        """Record that the command under *idempotency_key* is stored for a worker.
+
+        ``domain.process()`` treats an ``accepted`` entry as a duplicate and returns
+        *result*. The event store subscription still runs the handler, then
+        replaces the entry with a ``success`` entry. A ``success`` entry already
+        under the key stays, because a worker can handle the command before this
+        write lands.
+
+        Args:
+            idempotency_key: The idempotency key the caller gave the command.
+            result: The value ``domain.process()`` returned for the command. The
+                store logs a result that ``json.dumps`` rejects and skips the
+                record.
+            ttl: Seconds the entry lives, in place of the store's ``ttl``.
+        """
+        self._record(idempotency_key, ACCEPTED, result, ttl, keep_success=True)
+
     def record_success(
         self,
         idempotency_key: str,
@@ -103,12 +131,32 @@ class IdempotencyStore:
                 then runs the command again.
             ttl: Seconds the entry lives, in place of the store's ``ttl``.
         """
+        self._record(idempotency_key, SUCCESS, result, ttl)
+
+    # Writes the entry unless the key already holds ``success``.
+    _SET_UNLESS_SUCCESS = """
+local current = redis.call('GET', KEYS[1])
+if current and cjson.decode(current)['status'] == ARGV[3] then
+    return 0
+end
+redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+return 1
+"""
+
+    def _record(
+        self,
+        idempotency_key: str,
+        status: str,
+        result: Any,
+        ttl: int | None,
+        keep_success: bool = False,
+    ) -> None:
         if not self._redis:
             return
 
         ttl = ttl if ttl is not None else self._ttl
         try:
-            entry = json.dumps({"status": "success", "result": result})
+            entry = json.dumps({"status": status, "result": result})
         except Exception:  # A JSON encoding error must not fail the command.
             logger.warning(
                 "Idempotency result for key %s is not JSON-serializable, "
@@ -118,10 +166,21 @@ class IdempotencyStore:
             )
             return
         try:
-            self._redis.setex(self._key(idempotency_key), ttl, entry)
+            if keep_success:
+                self._redis.eval(  # type: ignore[no-untyped-call]
+                    self._SET_UNLESS_SUCCESS,
+                    1,
+                    self._key(idempotency_key),
+                    entry,
+                    ttl,
+                    SUCCESS,
+                )
+            else:
+                self._redis.setex(self._key(idempotency_key), ttl, entry)
         except Exception:  # A failed write must not fail the handled command.
             logger.warning(
-                "Failed to record idempotency success for key %s",
+                "Failed to record idempotency %s for key %s",
+                status,
                 idempotency_key,
                 exc_info=True,
             )
@@ -146,7 +205,7 @@ class IdempotencyStore:
             return
 
         ttl = ttl if ttl is not None else self._error_ttl
-        entry = json.dumps({"status": "error", "error": error})
+        entry = json.dumps({"status": ERROR, "error": error})
         try:
             self._redis.setex(self._key(idempotency_key), ttl, entry)
         except Exception:  # A failed write must not hide the original error.

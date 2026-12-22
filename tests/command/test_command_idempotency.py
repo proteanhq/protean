@@ -230,6 +230,22 @@ class TestIdempotencyStoreWithRedis:
         result = store.check("key-ttl")
         assert result == {"status": "success", "result": "result"}
 
+    def test_record_accepted_and_check(self, store):
+        store.record_accepted("key-acc", 7)
+        result = store.check("key-acc")
+        assert result == {"status": "accepted", "result": 7}
+
+    def test_record_accepted_keeps_a_success(self, store):
+        store.record_success("key-done", 7)
+        store.record_accepted("key-done", 7)
+        assert store.check("key-done") == {"status": "success", "result": 7}
+
+    def test_record_accepted_replaces_an_error(self, store, redis_client):
+        store.record_error("key-retry", "handler_failed")
+        store.record_accepted("key-retry", 3, ttl=120)
+        assert store.check("key-retry") == {"status": "accepted", "result": 3}
+        assert 0 < redis_client.ttl("idempotency:key-retry") <= 120
+
     def test_record_error_and_check(self, store):
         store.record_error("key-err", "handler_failed")
         result = store.check("key-err")
