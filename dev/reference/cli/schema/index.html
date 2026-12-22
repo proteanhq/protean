@@ -6124,8 +6124,9 @@ named by fullname, so a reader loads its file first, except inside a cycle of
 elements that refer to each other, where each file nests every record of the
 cycle). <code>--format protobuf</code> emits proto3
 <code>{name}.v{version}.proto</code> messages with <code>optional</code>/<code>repeated</code> labels,
-<code>.google.protobuf.Timestamp</code> for dates, <code>string</code> for a <code>Decimal</code> field, and
-<code>bytes</code> for a <code>bytes</code> field.
+<code>.google.protobuf.Timestamp</code> for dates, <code>string</code> for a <code>Decimal</code> field,
+<code>bytes</code> for a <code>bytes</code> field, and a map of the value's Protobuf type for a <code>Dict</code>
+of scalar values.
 Protean assigns field numbers deterministically in sorted field-name order, so
 re-generating an <em>unchanged</em> schema is byte-identical. Adding or removing a
 field can move the numbers of the fields that sort after it. Renaming a field
