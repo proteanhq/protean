@@ -180,9 +180,11 @@ server is needed.
 - Multiple server instances can run concurrently
 - Messages are distributed across consumers via Redis consumer groups
 - Each message goes to one consumer in the group at a time. When a worker stops
-  before it acknowledges a message, a later worker claims the message after
-  `server.reclaim_idle_seconds` and delivers it again, so a handler can see a
-  message twice.
+  before it acknowledges a message, the message stays pending. A worker that
+  starts later claims it once it has stayed pending for
+  `server.reclaim_idle_seconds`, and delivers it again, so a handler can see a
+  message twice. Claiming happens only at startup: a message still under the
+  threshold when a worker starts waits for the next start.
 
 **EventStoreSubscription** is single-writer:
 
