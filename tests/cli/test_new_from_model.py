@@ -195,7 +195,7 @@ _COLLIDING_MODEL = textwrap.dedent(
         field quantity: integer
 
     projection SharedSummary:
-        field shared_id: identifier(key)
+        field shared_id: string(key)
         field name: string(max_length=100)
 
     projector SharedProjector:

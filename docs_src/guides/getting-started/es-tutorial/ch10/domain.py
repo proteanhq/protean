@@ -256,14 +256,15 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 
 
 # --8<-- [end:command_handler]
-domain.config["event_processing"] = "sync"
-domain.config["command_processing"] = "sync"
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
 
 # --8<-- [start:usage]
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
         # Open an account
         account_id = domain.process(
