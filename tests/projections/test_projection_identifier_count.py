@@ -294,3 +294,20 @@ class TestIdentifierOnAPlainBase:
         test_domain.init(traverse=False)
 
         assert id_field(Prices).field_name == "id"
+
+    def test_an_id_inherited_from_a_plain_base_that_is_not_the_identifier_raises(
+        self,
+    ):
+        class IdMixin:
+            id: str = "x"
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Prices(Projection, IdMixin):
+                code: str = field(identifier=True)
+
+        assert str(exc.value) == (
+            "`Prices` declares a field named `id` that is not its identifier. "
+            "On an aggregate, an entity or a projection, `id` is the identifier. "
+            "Mark `id` with `identifier=True`, or rename the field."
+        )

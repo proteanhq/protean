@@ -82,3 +82,19 @@ def test_a_deferred_identifier_named_id_builds(test_domain, base):
         del globals()["KeyedCode"]
 
     assert id_field(Keyed).field_name == "id"
+
+
+@pytest.mark.parametrize("base", [Projection, Aggregate])
+def test_an_abstract_element_skips_the_identifier_count(test_domain, base):
+    class Keyed(base, abstract=True):
+        # ``KeyedCode`` is bound only during ``init()``, so the field is deferred.
+        code: "KeyedCode" = field(identifier=True)  # noqa: F821
+
+    test_domain.register(Keyed, abstract=True)
+    globals()["KeyedCode"] = str
+    try:
+        test_domain.init(traverse=False)
+    finally:
+        del globals()["KeyedCode"]
+
+    assert getattr(Keyed, _FIELDS)["code"].identifier
