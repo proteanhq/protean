@@ -5,6 +5,7 @@ import functools
 import json
 import logging
 import operator
+import struct
 import types
 import typing
 from collections.abc import Mapping as TypingMapping
@@ -13,6 +14,7 @@ from datetime import date as _date
 from datetime import datetime as _datetime
 from datetime import time as _time
 from datetime import timedelta as _timedelta
+from enum import Enum
 from typing import Any as _Any
 from typing import override
 from uuid import UUID
@@ -33,6 +35,9 @@ from elasticsearch.dsl import (
     Search,
     Text,
     query,
+)
+from elasticsearch.dsl import (
+    Double as ESDouble,
 )
 from elasticsearch.dsl import (
     Float as ESFloat,
@@ -149,17 +154,23 @@ def _held_value_type(field_obj: _Any) -> _Any:
     holds the one type its choices share, or ``None`` when they share none. A
     shadow field answers for the field it stands for.
     """
+    held = _held_annotation(field_obj)
+    if typing.get_origin(held) is typing.Literal:
+        return literal_value_type(held)
+    return held
+
+
+def _held_annotation(field_obj: _Any) -> _Any:
+    """Return the annotation of the values ``field_obj`` holds, such as a ``Literal``, or ``None``."""
     if isinstance(field_obj, _ShadowField):
         field_obj = field_obj.field_obj
     if not isinstance(field_obj, ResolvedField):
         return None
     python_type = _resolve_python_type(field_obj)
     if python_type in (list, set, dict):
-        python_type = _without_optional(field_obj.content_type)
-    elif python_type is typing.Literal:
-        python_type = _core_annotation(field_obj)
-    if typing.get_origin(python_type) is typing.Literal:
-        return literal_value_type(python_type)
+        return _without_optional(field_obj.content_type)
+    if python_type is typing.Literal:
+        return _core_annotation(field_obj)
     return python_type
 
 
@@ -230,11 +241,18 @@ def _loaded_value(field_obj: _Any, value: _Any) -> _Any:
     A field that holds a ``timedelta`` gets each stored number of microseconds
     back as a ``timedelta``, because the field reads a bare number as seconds.
     A field that holds a ``time`` gets each ISO 8601 text back as a ``time``.
-    A field that holds a ``date`` gets each ISO 8601 text back as a ``date``.
+    A field with ``date`` choices gets each ISO 8601 text back as a ``date``.
     Items of a list and values of a dict are converted the same way.
     """
     time_type = _held_value_type(field_obj)
     if time_type not in (_time, _timedelta, _date):
+        return value
+    # A plain ``date`` field parses ISO text itself, and ``only()`` returns
+    # its value as stored.
+    if (
+        time_type is _date
+        and typing.get_origin(_held_annotation(field_obj)) is not typing.Literal
+    ):
         return value
     if isinstance(value, list):
         return [_loaded_scalar(time_type, item) for item in value]
@@ -292,6 +310,39 @@ _CHOICES_VALUE_TYPE_TO_ES: dict[type, type[elasticsearch_dsl.Field]] = {
     _datetime: ESDate,
     _timedelta: ESLong,
 }
+
+_INT32_RANGE = range(-(2**31), 2**31)
+_INT64_RANGE = range(-(2**63), 2**63)
+
+
+def _choices_field_class(literal: _Any) -> type[elasticsearch_dsl.Field]:
+    """Return the DSL field class that stores each value of a ``choices`` ``Literal`` exactly.
+
+    ``int`` choices take ``integer``, or ``long`` when a choice needs 64 bits,
+    or ``keyword`` when one needs more. ``float`` choices take ``float``, or
+    ``double`` when two choices are equal at 32-bit precision or one is out of
+    its range.
+    """
+    value_type = literal_value_type(literal)
+    if value_type is None:
+        return Keyword
+    values = [v.value if isinstance(v, Enum) else v for v in typing.get_args(literal)]
+    if value_type is int:
+        if all(v in _INT32_RANGE for v in values):
+            return ESInteger
+        return ESLong if all(v in _INT64_RANGE for v in values) else Keyword
+    if value_type is float and not _distinct_as_float32(values):
+        return ESDouble
+    return _CHOICES_VALUE_TYPE_TO_ES.get(value_type, Keyword)
+
+
+def _distinct_as_float32(values: list[float]) -> bool:
+    """Return whether each value fits a 32-bit float and no two become equal in one."""
+    try:
+        narrowed = {struct.unpack("f", struct.pack("f", v))[0] for v in values}
+    except OverflowError:
+        return False
+    return len(narrowed) == len(set(values))
 
 
 def _needs_wildcard_subfield(field_obj: _Any) -> bool:
@@ -363,10 +414,7 @@ def _es_resolved_field_mapping(
     # its values share, and a ``str`` field with ``choices`` stays ``keyword``
     # instead of taking the wildcard mapping below.
     if python_type is typing.Literal:
-        value_type = literal_value_type(_core_annotation(field_obj))
-        if value_type is None:
-            return Keyword()
-        return _CHOICES_VALUE_TYPE_TO_ES.get(value_type, Keyword)()
+        return _choices_field_class(_core_annotation(field_obj))()
 
     # The document holds an Enum member's value. An Enum with ``str`` values
     # is no ``str`` type, so it takes the ``keyword`` fallback below.

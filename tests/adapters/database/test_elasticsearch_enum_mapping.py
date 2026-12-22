@@ -176,3 +176,27 @@ class TestChoicesMapping:
             "code", FieldInfo(default=None), typing.Literal[1, "a"] | None
         )
         assert _es_field_mapping_for(code).to_dict() == {"type": "keyword"}
+
+
+class Ranged(Aggregate):
+    wide: Integer(choices=[2, 2**31])
+    huge: Integer(choices=[2, 2**63])
+    close: Float(choices=[16777216.0, 16777217.0])
+    vast: Float(choices=[1.5, 1e300])
+
+
+class TestChoicesRange:
+    @pytest.mark.parametrize(
+        "attribute, expected",
+        [
+            ("wide", "long"),
+            ("huge", "keyword"),
+            ("close", "double"),
+            ("vast", "double"),
+        ],
+    )
+    def test_a_choices_field_maps_to_a_type_that_holds_every_choice(
+        self, attribute, expected
+    ):
+        mapping = _es_field_mapping_for(attributes(Ranged)[attribute]).to_dict()
+        assert mapping == {"type": expected}

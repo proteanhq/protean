@@ -116,7 +116,7 @@ aggregate. Each Protean field type is mapped to an appropriate
 | `Identifier` / `Auto` | `keyword` | Identity fields |
 | An Enum whose values are all `str` | `keyword` | Holds the member's value, with no `max_length` |
 | An Enum whose values are all `int` | `integer` | Holds the member's value |
-| A field with `choices` | The type its values share | `int` choices map to `integer`, `float` to `float`, `bool` to `boolean`, date or datetime choices to `date`, and `timedelta` choices to `long`. Choices of any other type, such as `str`, `time` or `Decimal`, and choices of mixed types map to `keyword` |
+| A field with `choices` | The type its values share | `int` choices map to `integer`, or to `long` when a choice needs 64 bits and to `keyword` when one needs more. `float` choices map to `float`, or to `double` when two choices are equal at 32-bit precision or one is out of its range. `bool` choices map to `boolean`, date or datetime choices to `date`, and `timedelta` choices to `long`. Choices of any other type, such as `str`, `time` or `Decimal`, and choices of mixed types map to `keyword` |
 | `uuid.UUID` | `keyword` | Holds the lowercase hyphenated text |
 | `Integer` | `integer` | |
 | `Float` | `float` | |
