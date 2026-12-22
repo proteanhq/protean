@@ -357,8 +357,11 @@
         "unique": { "type": "boolean" },
         "increment": { "type": "boolean" },
         "auto_generated": { "type": "boolean" },
+        "init": { "const": false, "description": "Set only when the field is declared with init=False." },
+        "frozen": { "const": true, "description": "Set only when the field is declared with frozen=True." },
         "error_messages": { "$ref": "#/$defs/error_messages" },
-        "validators": { "$ref": "#/$defs/validators" }
+        "validators": { "$ref": "#/$defs/validators" },
+        "description": { "type": "string" }
       },
       "required": ["kind", "type"],
       "additionalProperties": true
@@ -483,6 +486,8 @@
         "kind": { "const": "reference" },
         "target": { "type": "string", "minLength": 1 },
         "linked_attribute": { "type": "string" },
+        "error_messages": { "$ref": "#/$defs/error_messages" },
+        "validators": { "$ref": "#/$defs/validators" },
         "auto_generated": { "type": "boolean" }
       },
       "required": ["kind", "target"],

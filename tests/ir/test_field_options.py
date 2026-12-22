@@ -14,7 +14,15 @@ import pytest
 from protean import Aggregate, Entity, ValueObject
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Auto, Date, DateTime, String, field, timestamp
+from protean.fields import (
+    Auto,
+    Date,
+    DateTime,
+    Reference,
+    String,
+    field,
+    timestamp,
+)
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.validators import (
     MinLengthValidator,
@@ -531,16 +539,46 @@ class TestSchema:
         class Ticket(Aggregate):
             ref = Auto(
                 identifier=True,
+                init=False,
+                frozen=True,
+                description="Ticket number",
                 validators=[check_sku],
                 error_messages={"unique": "Taken"},
             )
 
         entry = _aggregate(_build(Ticket), Ticket)["fields"]["ref"]
         assert entry["kind"] == "auto"
+        assert entry["init"] is False
+        assert entry["frozen"] is True
+        assert entry["description"] == "Ticket number"
         assert entry["error_messages"] == {"unique": "Taken"}
+        self._validate_declared_keys(entry)
+
+    def test_a_reference_declares_its_option_keys(self):
+        class Ticket(Aggregate):
+            title: str
+
+        class Comment(Aggregate):
+            ticket = Reference(
+                Ticket,
+                validators=[check_sku],
+                error_messages={"required": "Pick a ticket"},
+            )
+
+        entry = _aggregate(_build(Ticket, Comment), Comment)["fields"]["ticket"]
+        assert entry["kind"] == "reference"
+        assert entry["error_messages"] == {"required": "Pick a ticket"}
+        assert len(entry["validators"]) == 1
+        self._validate_declared_keys(entry)
+
+    @staticmethod
+    def _validate_declared_keys(entry):
+        # The published schema accepts undeclared keys, so close the entry's
+        # definition to find one.
         defs = copy.deepcopy(load_schema()["$defs"])
-        defs["field_auto"]["additionalProperties"] = False
-        jsonschema.validate(entry, {"$defs": defs, "$ref": "#/$defs/field_auto"})
+        name = f"field_{entry['kind']}"
+        defs[name]["additionalProperties"] = False
+        jsonschema.validate(entry, {"$defs": defs, "$ref": f"#/$defs/{name}"})
 
     def test_an_ir_with_invariant_entries_validates(self):
         jsonschema.validate(_build(hashed.Basket), load_schema())
