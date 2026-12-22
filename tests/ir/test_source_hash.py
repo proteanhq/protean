@@ -2,8 +2,10 @@
 
 import functools
 import hashlib
+import importlib.util
 import linecache
 import re
+import shutil
 import types
 from datetime import date
 from decimal import Decimal
@@ -22,7 +24,7 @@ from protean.fields.validators import (
     RegexValidator,
 )
 from protean.ir.source_hash import source_hash, validator_entry
-from tests.ir.support.source_hash import edited, plain, reformatted
+from tests.ir.support.source_hash import edited, plain, reformatted, reparsed
 
 
 def _sha(text: str) -> str:
@@ -118,13 +120,16 @@ class TestSourceHash:
 
     @pytest.mark.parametrize("name", ["check", "lam"])
     def test_a_source_that_no_longer_parses_has_no_hash(self, tmp_path, name):
-        source = tmp_path / "checks.py"
-        source.write_text("def check(v):\n    return v > 0\n\nlam = lambda v: v > 0\n")
-        namespace: dict = {}
-        exec(compile(source.read_text(), str(source), "exec"), namespace)
-        source.write_text("def check(v):\n    return v >\n\nlam = lambda v: v >\n")
+        source = tmp_path / "reparsed.py"
+        shutil.copy(reparsed.__file__, source)
+        spec = importlib.util.spec_from_file_location("reparsed_copy", source)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        assert source_hash(getattr(module, name)) is not None
+        source.write_text(source.read_text().replace("v > 0", "v >"))
         linecache.checkcache(str(source))
-        assert source_hash(namespace[name]) is None
+        assert source_hash(getattr(module, name)) is None
 
     def test_a_wrapped_loop_has_no_hash(self):
         def check(value):

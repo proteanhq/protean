@@ -514,7 +514,7 @@ All possible keys (no single field has all of them):
 | `enum_type` | FQN of the `Enum` class the field is annotated with or takes as `choices`. A `choices` list gives no `enum_type` (added in v0.5.0) |
 | `init` | `false` on a field declared with `init=False`. Any other field leaves the key out (added in v0.5.0) |
 | `frozen` | `true` on a field declared with `frozen=True`. Any other field leaves the key out (added in v0.5.0) |
-| `error_messages` | The `error_messages` the field declares, with its keys as written (added in v0.5.0) |
+| `error_messages` | The `error_messages` the field declares, with its keys as written. A field descriptor such as `String(...)` leaves out a message equal to its class default (added in v0.5.0) |
 | `validators` | One [validator entry](#validator-entries) per callable in `validators=`, in declared order (added in v0.5.0) |
 | `content_type` | IR type of the items of a `List` or `Set` field, or of the values of a typed `Dict` field. An item or value type the IR has no type name for gives its Python name, such as `dict` or `Any`. On a value-object collection, the short name of the value object, with its FQN in `target`. When the item type accepts `None`, `content_type` names it with `None` removed |
 | `content_nullable` | `true` on a collection whose item or value annotation accepts `None`, such as <code>list[str &#124; None]</code> (added in v0.5.0) |
@@ -560,7 +560,8 @@ Building the IR raises `IncorrectUsageError` in these cases:
 
 - A validator object keeps an `__init__` argument under another attribute
   name.
-- A validator object or a partial takes `*args`.
+- A validator object's `__init__` takes `*args`.
+- A partial binds a value into the `*args` of the function it wraps.
 - A partial binds arguments that the signature of the function it wraps
   cannot name.
 - An argument holds a value outside the types a field annotation accepts,
