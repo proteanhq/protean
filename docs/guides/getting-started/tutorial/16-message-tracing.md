@@ -10,68 +10,66 @@ chain break?
 Every message in Protean carries two tracing identifiers:
 
 - **Correlation ID**: Shared by all messages in the same causal chain.
-  When you dispatch a command with a correlation ID, every event and
-  handler invocation in the chain inherits it.
+  When you dispatch a command with a correlation ID, every command and event
+  in the chain carries it.
 - **Causation ID**: Points to the immediate parent message. If Event B
   was caused by Command A, then B's causation ID is A's message ID.
 
-Together, they form a tree:
+Together, they form a tree. For a book added with the correlation ID
+`a8fa675f-e3c2-4305-87bc-8880e0e12f2c`, the tree has three messages:
 
 ```
-AddBook (command)         ← correlation_id = "abc-123"
-  └─ BookAdded (event)   ← causation_id = AddBook.id
-       ├─ Inventory created (handler)
-       └─ Catalog updated (projector)
+AddBook (command)            ← correlation_id = "a8fa675f-e3c2-4305-87bc-8880e0e12f2c"
+  ├─ BookAdded (event)       ← causation_id = AddBook's message ID
+  └─ BookFactEvent (event)   ← causation_id = AddBook's message ID
 ```
+
+`BookFactEvent` is the fact event from Chapter 15. Protean raises it with
+`BookAdded` because `Book` has `fact_events=True`.
+
+The handlers that react to `BookAdded` do not appear in the tree. A handler
+adds a node only when it sends a command or raises an event.
 
 ## Setting Correlation IDs
 
-Pass a `correlation_id` when dispatching commands to make tracing
-easier:
+Create `trace_book.py` in the project root, next to `domain.toml`:
 
 ```python
-# fragment
---8<-- "guides/getting-started/tutorial/ch16/domain.py:uuid_import"
---8<-- "guides/getting-started/tutorial/ch16/domain.py:correlation"
+--8<-- "guides/getting-started/tutorial/ch16/domain.py:full"
 ```
 
-All downstream events and handler invocations inherit this correlation
-ID automatically.
+`add_traced_book()` passes a `correlation_id` to `domain.process()`. Every
+event the command raises inherits it. `print_trace()` asks the event store's
+`build_causation_tree()` for the tree of a correlation ID, which starts at the
+first command, and prints one line for each message.
+
+Run the script:
+
+```shell
+$ python trace_book.py
+Correlation ID: a8fa675f-e3c2-4305-87bc-8880e0e12f2c
+Bookshelf.AddBook.v1 (COMMAND)
+  Bookshelf.BookAdded.v1 (EVENT)
+  Bookshelf.BookFactEvent.v1 (EVENT)
+```
 
 ## Tracing with the CLI
 
-Use the `protean events trace` command to visualize the causal chain:
+`protean events trace` prints the same tree from the command line. Pass the
+correlation ID that the script printed:
 
 ```shell
-$ protean events trace --domain bookshelf --correlation-id abc-123
-Trace for correlation abc-123:
-  ├─ AddBook (command) → BookCommandHandler
-  │   ├─ BookAdded (event) → BookEventHandler
-  │   │   └─ Inventory created
-  │   └─ BookAdded (event) → BookCatalogProjector
-  │       └─ BookCatalog updated
-  └─ Complete ✓
+$ protean events trace a8fa675f-e3c2-4305-87bc-8880e0e12f2c --domain bookshelf
+CMD Bookshelf.AddBook.v1 (592b7113-ebbf-43dd-85ed-4449a66751e9) @ 2026-12-22 03:37:18
+├── EVT Bookshelf.BookAdded.v1 (bookshelf::book-855b710a-3d3f-49b3-8044-...) @ 2026-12-22 03:37:18
+└── EVT Bookshelf.BookFactEvent.v1 (bookshelf::book-fact-855b710a-3d3f-49b3-...) @ 2026-12-22 03:37:18
+
+Causation tree: 3 message(s) for correlation ID 'a8fa675f-e3c2-4305-87bc-8880e0e12f2c'
 ```
 
-If a handler failed or did not run, the trace shows which step is missing.
-
-## Programmatic Tracing
-
-You can also trace programmatically. The event store's
-`build_causation_tree()` returns the tree for a correlation ID, starting at
-the first command:
-
-```python
-# fragment
---8<-- "guides/getting-started/tutorial/ch16/domain.py:programmatic"
-```
-
-For the book added above, this prints:
-
-```
-Bookshelf.AddBook.v1 (COMMAND)
-  Bookshelf.BookAdded.v1 (EVENT)
-```
+For a correlation ID with no messages, the command prints
+`No events found for correlation ID '<id>'`. `--flat` prints the messages as a
+table in place of the tree.
 
 ## Debugging the Customer's Issue
 
@@ -79,8 +77,9 @@ With the order's correlation ID, the support team can:
 
 1. Find the `ConfirmOrder` command in the trace.
 2. See if it produced an `OrderConfirmed` event.
-3. Check if the `OrderEventHandler` processed it.
-4. Identify the exact point of failure.
+3. See if a `ReserveInventory` command follows `OrderConfirmed`. If it is
+   missing, the `OrderEventHandler` method that sends it failed or did not run,
+   and the server log holds the handler's error line.
 
 ## What We Built
 
