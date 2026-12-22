@@ -8,12 +8,12 @@ Reusable pytest fixtures and `conftest.py` recipes for Protean projects. A well-
 
 Protean ships with a pytest plugin that is **automatically activated** when Protean is installed and needs no configuration. The plugin provides:
 
-- **`--protean-env` CLI option**: Sets `PROTEAN_ENV` before test collection (default: `test`), so `domain.toml` environment overlays are applied when Domain instances are constructed at import time.
+- **`--protean-env` CLI option**: Sets `PROTEAN_ENV` before test collection (default: `test`), so `domain.toml` environment overlays are applied when Domain instances are constructed at import time. The plugin sets the variable only when it is unset: a `PROTEAN_ENV` already set in your shell wins over the option and over its `test` default. Run `unset PROTEAN_ENV` before `pytest --protean-env`.
 - **Standard markers**: Registers `domain`, `application`, `integration`, `slow`, and `bdd` markers so `--strict-markers` accepts them without an error.
 
 ### `DomainFixture`
 
-Protean also provides `DomainFixture`, a test lifecycle manager. It initializes the domain, creates and drops the database schema, activates the domain context for each test, and cleans up data across **all** adapters (providers, brokers, and event store).
+Protean also provides `DomainFixture`, a test lifecycle manager. It initializes the domain, creates and drops the database schema, and activates the domain context for each test. After each test it clears the data in the database providers, the brokers and the event store. Caches keep their data.
 
 Import it from `protean.integrations.pytest`:
 
@@ -27,8 +27,12 @@ from protean.integrations.pytest import DomainFixture
 | Method             | What It Does                                                                                                                                 |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `setup()`          | Calls `domain.init()`, creates database schema via `domain.setup_database()`, and warns about any broker that does not answer a ping         |
-| `teardown()`       | Drops database schema via `domain.drop_database()`                                                                                           |
+| `teardown()`       | Drops database schema via `domain.drop_database()`, then closes the domain                                                                   |
 | `domain_context()` | Context manager that activates the domain context, yields the domain, and on exit resets all data in providers, brokers, and the event store |
+
+`teardown()` drops the tables of the configured database
+
+`teardown()` drops the tables of whatever database the test configuration names. When `domain.toml` has no `[test]` overlay, the base configuration applies, and a test run drops the tables of your development database. Point the `[test]` overlay at a database used only for tests.
 
 #### `setup()` warns about a broker that does not answer
 
@@ -118,7 +122,7 @@ event_processing = "sync"
 command_processing = "sync"
 ```
 
-The pytest plugin sets `PROTEAN_ENV=test` by default, so these overrides are applied automatically when the domain is constructed.
+The pytest plugin sets `PROTEAN_ENV=test` by default, so these overrides are applied when the domain is constructed. A `PROTEAN_ENV` already set in your shell wins over that default.
 
 ### Integration-Ready conftest.py
 
@@ -401,7 +405,14 @@ def _ctx(app_fixture):
         yield
 ```
 
-This overrides the root-level domain fixture for all tests under `tests/integration/`, while the rest of the test suite continues to use in-memory adapters. `DomainFixture` automatically creates the schema, drops it at teardown, and cleans up data after each test.
+This overrides the root-level domain fixture for all tests under `tests/integration/`. `DomainFixture` creates the schema, drops it at teardown, and cleans up data after each test.
+
+The override writes to the one `domain.config` that every test shares, and nothing restores it. In a single `pytest` run, tests outside `tests/integration/` that run after this fixture also use PostgreSQL and Redis. Run the integration folder in its own pytest run:
+
+```
+pytest tests/ --ignore=tests/integration
+pytest tests/integration/
+```
 
 ### Per-Test Global State Reset
 
@@ -479,7 +490,7 @@ Feature files can be organized by domain concept or by test module. The key is c
 
 ## Dual-Mode Testing
 
-Protean's recommended approach for switching between in-memory and real infrastructure is `--protean-env`, which swaps all adapters at the configuration level with **zero changes** to test code or fixtures:
+Protean's recommended approach for switching between in-memory and real infrastructure is `--protean-env`, which selects a `domain.toml` environment overlay. Test code and fixtures stay the same in both modes:
 
 ```
 # Memory mode — fast, no Docker needed
@@ -494,8 +505,8 @@ This works by activating different `domain.toml` environment overlays. Add a `[m
 ```
 # In your domain.toml
 [memory]
-testing = true
 event_processing = "sync"
+command_processing = "sync"
 
 [memory.databases.default]
 provider = "memory"
@@ -507,7 +518,7 @@ provider = "memory"
 provider = "inline"
 ```
 
-Because `--protean-env` applies before test collection, a single `conftest.py` works for both modes, no per-directory overrides needed. The "Integration-Ready conftest" recipe above still works, but `--protean-env` is the cleaner approach for most projects.
+Because `--protean-env` applies before test collection, a single `conftest.py` works for both modes, with no per-directory overrides. The option takes effect only when `PROTEAN_ENV` is unset in your shell. A value already set there wins, so run `unset PROTEAN_ENV` first. The "Integration-Ready conftest" recipe above still works, but `--protean-env` is the cleaner approach for most projects.
 
 See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the complete setup, CI configuration, and multi-domain guidance.
 

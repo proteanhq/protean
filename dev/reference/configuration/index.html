@@ -5898,10 +5898,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#broker" class="md-nav__link">
+  <a href="#brokers" class="md-nav__link">
     <span class="md-ellipsis">
       
-        broker
+        brokers
       
     </span>
   </a>
@@ -6196,23 +6196,38 @@
 <div class="admonition abstract">
 <p class="admonition-title">Applies to: DDD · CQRS · Event Sourcing</p>
 </div>
-<p>You can configure Protean through the Domain object in multiple ways:</p>
+<p>You can configure Protean through the Domain object in multiple ways.</p>
+<p>Protean ignores a top-level key or table it does not know, and gives no
+warning. A <code>[broker]</code> table, for example, is dropped, because the key is
+<code>brokers</code>. Protean reads the overlay table that <code>PROTEAN_ENV</code> names in full,
+unknown keys included.</p>
 <h2 id="direct-configuration">Direct Configuration</h2>
 <p>Pass a configuration dictionary when initializing the Domain object:</p>
-<div class="highlight"><pre><span></span><code><span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="p">{</span><span class="s2">"debug"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"testing"</span><span class="p">:</span> <span class="kc">True</span><span class="p">})</span>
+<div class="highlight"><pre><span></span><code><span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="p">{</span><span class="s2">"identity_type"</span><span class="p">:</span> <span class="s2">"uuid"</span><span class="p">,</span> <span class="s2">"event_processing"</span><span class="p">:</span> <span class="s2">"sync"</span><span class="p">})</span>
 </code></pre></div>
+<p>With <code>config</code>, Protean reads no configuration file. It merges the dictionary
+over the default configuration and applies the <code>PROTEAN_ENV</code> overlay described
+in <a href="#multiple-environments">Multiple Environments</a>. It leaves <code>${VAR}</code>
+placeholders as literal text, because it substitutes them only in a
+configuration file.</p>
 <h2 id="configuration-files">Configuration Files</h2>
-<p>Configuration can be supplied in a TOML file in your project directory or up to two levels of parent directories.</p>
-<p>Protean searches for configuration files in the following order:</p>
+<p>Configuration can be supplied in a TOML file. The search starts at the
+domain's <a href="../domain-elements/domain-constructor/#root_path">root path</a> and
+covers that folder and its two parent folders. In each folder, Protean takes
+the first of these files that exists:</p>
 <ol>
 <li><code>.domain.toml</code></li>
 <li><code>domain.toml</code></li>
 <li><code>pyproject.toml</code> (under the <code>[tool.protean]</code> section)</li>
 </ol>
+<p>A <code>pyproject.toml</code> with no <code>[tool.protean]</code> table still ends the search, and
+the domain gets the default configuration.</p>
 <p>When none of these files exists, Protean uses its default configuration. <code>Domain.init()</code> then logs the directory it searched, once, at <code>DEBUG</code> level on the <code>protean.domain.config</code> logger.</p>
 <h3 id="generating-a-new-configuration-file">Generating a new configuration file</h3>
-<p>When initializing a new Protean application using the <a href="../cli/project/new/"><code>new</code></a> command, a <code>domain.toml</code> configuration file is automatically generated with sensible defaults.</p>
-<p>A sample configuration file is below:</p>
+<p>The <a href="../cli/project/new/"><code>protean new</code></a> command writes a <code>domain.toml</code>
+configuration file into the new project.</p>
+<p>The sample below shows each section. It differs from the file <code>protean new</code>
+writes:</p>
 <div class="highlight"><pre><span></span><code><span class="n">debug</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">testing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">secret_key</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"tvTpk3PAfkGr5x9!2sFU%XpW7bR8cwKA"</span>
@@ -6281,17 +6296,17 @@
 </code></pre></div>
 <h2 id="basic-configuration-parameters">Basic Configuration Parameters</h2>
 <h3 id="debug"><code>debug</code></h3>
-<p>Specifies if the application is running in debug mode.</p>
-<p><em>Do not enable debug mode when deploying in production.</em></p>
-<p>Default: <code>False</code></p>
+<p>Protean stores <code>debug</code> on <code>domain.config</code> for the application's own use. It
+does not act on the key.</p>
+<p>Default: <code>None</code></p>
 <h3 id="testing"><code>testing</code></h3>
-<p>Enable testing mode. Exceptions are propagated rather than handled by the
-domain’s error handlers. Extensions may also change their behavior to make
-testing easier. You should enable testing mode in your own tests.</p>
-<p>Default: <code>False</code></p>
+<p>Protean stores <code>testing</code> on <code>domain.config</code> for the application's own use. It
+does not act on the key.</p>
+<p>Default: <code>None</code></p>
 <h3 id="secret_key"><code>secret_key</code></h3>
-<p>A secret key that will be used for security related needs by extensions or your
-application. It should be a long random <code>bytes</code> or <code>str</code>.</p>
+<p>Protean stores <code>secret_key</code> on <code>domain.config</code> for the application's own use.
+It does not act on the key. A secret key should be a long random <code>bytes</code> or
+<code>str</code>.</p>
 <p>You can generate a secret key with the following command:</p>
 <div class="highlight"><pre><span></span><code>&gt;<span class="w"> </span>python<span class="w"> </span>-c<span class="w"> </span><span class="s1">'import secrets; print(secrets.token_hex())'</span>
 c4bf0121035265bf44657217c33a7d041fe9e505961fc7da5d976aa0eaf5cf94
@@ -6448,8 +6463,8 @@ persisting and retrieving domain objects.</p>
 <p>You can define as many databases as you need. The <code>default</code> key identifies the
 default database. Protean uses it when you access the domain without naming
 a database.</p>
-<p>The only other database defined by default is <code>memory</code>, which is the in-memory
-stub database provider.</p>
+<p>The only other database defined by default is <code>memory</code>, which uses the
+<a href="../adapters/database/memory/#capabilities">memory provider</a>.</p>
 <p>To assign an aggregate a specific database, name the persistence store
 defined here in its <code>database</code> option. An entity uses its aggregate's
 database.</p>
@@ -6518,7 +6533,7 @@ full catalogue in <a href="../server/hardening/#connection-pools">Server Hardeni
 <code>socket_connect_timeout</code>, and <code>retry_on_timeout</code> to the underlying
 <code>redis.ConnectionPool</code>.</p>
 <p>Read more in <a href="../adapters/cache/">Adapters → Cache</a> section.</p>
-<h3 id="broker"><code>broker</code></h3>
+<h3 id="brokers"><code>brokers</code></h3>
 <p>This section holds configurations for message brokers.</p>
 <div class="highlight"><pre><span></span><code><span class="k">[brokers.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"inline"</span>
@@ -6553,7 +6568,7 @@ connection pool used for event reads and writes.</p>
 It controls subscription behavior, outbox processing, and handler-specific
 settings.</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server]</span>
-<span class="c1"># Default subscription settings</span>
+<span class="c1"># Default subscription settings (example values)</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span><span class="w">      </span><span class="c1"># "stream" or "event_store"</span>
 <span class="c1"># The profile fills only fields the server defaults leave unset, such as circuit_breaker_threshold</span>
 <span class="n">default_subscription_profile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"production"</span>
@@ -6561,14 +6576,14 @@ settings.</p>
 <span class="n">drain_timeout</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span><span class="w">                        </span><span class="c1"># Seconds to wait for in-flight handlers on shutdown</span>
 <span class="n">reclaim_idle_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">120</span><span class="w">                </span><span class="c1"># Seconds a pending Redis entry waits before a new consumer claims it</span>
 
-<span class="c1"># StreamSubscription defaults</span>
+<span class="c1"># StreamSubscription settings (example values)</span>
 <span class="k">[server.stream_subscription]</span>
 <span class="n">blocking_timeout_ms</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5000</span><span class="w">    </span><span class="c1"># Blocking read timeout</span>
-<span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="w">               </span><span class="c1"># Retries before DLQ</span>
+<span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="w">               </span><span class="c1"># Attempts before DLQ, the first included</span>
 <span class="n">retry_delay_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w">       </span><span class="c1"># Delay between retries</span>
 <span class="n">enable_dlq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">             </span><span class="c1"># Enable dead letter queue</span>
 
-<span class="c1"># EventStoreSubscription defaults</span>
+<span class="c1"># EventStoreSubscription settings (example values)</span>
 <span class="k">[server.event_store_subscription]</span>
 <span class="n">position_update_interval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10</span><span class="w">  </span><span class="c1"># Messages between position writes</span>
 <span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="w">                </span><span class="c1"># Retries before marking exhausted</span>
@@ -6577,9 +6592,9 @@ settings.</p>
 <span class="n">recovery_interval_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">30</span><span class="w"> </span><span class="c1"># Interval between recovery sweeps</span>
 <span class="n">gap_timeout_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span><span class="w">        </span><span class="c1"># $all subs: hold at a global_position gap this long before abandoning it</span>
 
-<span class="c1"># BrokerSubscription defaults</span>
+<span class="c1"># BrokerSubscription settings (example values)</span>
 <span class="k">[server.broker_subscription]</span>
-<span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="w">               </span><span class="c1"># Retries before DLQ</span>
+<span class="n">max_retries</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="w">               </span><span class="c1"># Attempts before DLQ, the first included</span>
 <span class="n">retry_delay_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w">       </span><span class="c1"># Delay between retries</span>
 <span class="n">enable_dlq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">             </span><span class="c1"># Enable dead letter queue</span>
 
@@ -6621,7 +6636,8 @@ settings.</p>
 <span class="n">alert_callback</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"myapp.alerts.notify_oncall"</span><span class="w">  </span><span class="c1"># Optional dotted path, called on breach</span>
 
 <span class="c1"># Kubernetes-compatible health HTTP server</span>
-<span class="c1"># Enabled by default on port 8080; disable for tests or embedded use.</span>
+<span class="c1"># Enabled by default on port 8080. An engine in test mode never starts it.</span>
+<span class="c1"># Set enabled = false for an embedded engine.</span>
 <span class="k">[server.health]</span>
 <span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w">               </span><span class="c1"># Start the built-in health server</span>
 <span class="n">host</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"127.0.0.1"</span><span class="w">           </span><span class="c1"># Bind address (loopback; use "0.0.0.0" to expose)</span>
@@ -6692,6 +6708,10 @@ settings.</p>
 </tr>
 </tbody>
 </table>
+<p>A <code>[server.profiles.&lt;name&gt;]</code> table defines a custom profile, which you can
+name wherever a built-in profile name is accepted. No custom profile is
+defined by default. See
+<a href="../server/configuration/#custom-profiles">Custom Profiles</a>.</p>
 <p>Read more in <a href="../server/configuration/">Server → Configuration</a> section.</p>
 <h4 id="dlq-maintenance">DLQ Maintenance</h4>
 <p>The <code>[server.dlq]</code> section configures a periodic maintenance task that
@@ -6788,7 +6808,7 @@ default</strong> on port <code>8080</code>.</p>
 <td><code>enabled</code></td>
 <td>bool</td>
 <td><code>true</code></td>
-<td>Start the health HTTP server. Set to <code>false</code> for tests or embedded deployments.</td>
+<td>Start the health HTTP server. An engine in test mode never starts it. Set to <code>false</code> for an embedded engine.</td>
 </tr>
 <tr>
 <td><code>host</code></td>
@@ -6869,7 +6889,8 @@ and <a href="../../guides/server/using-priority-lanes/">Using Priority Lanes</a>
 delivery. The outbox is automatically enabled when
 <code>server.default_subscription_type</code> is set to <code>"stream"</code>. The legacy
 <code>enable_outbox = true</code> flag still works for backward compatibility.</p>
-<div class="highlight"><pre><span></span><code><span class="k">[server]</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># Example values. The defaults are messages_per_tick = 50 and tick_interval = 0.01.</span>
+<span class="k">[server]</span>
 <span class="n">default_subscription_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"stream"</span><span class="w">  </span><span class="c1"># Enables outbox automatically</span>
 
 <span class="k">[outbox]</span>
@@ -6892,6 +6913,31 @@ delivery. The outbox is automatically enabled when
 <span class="n">abandoned_retention_hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">720</span><span class="w">   </span><span class="c1"># Keep abandoned for 30 days</span>
 <span class="n">batch_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5000</span><span class="w">                 </span><span class="c1"># Rows deleted per bounded cleanup batch</span>
 </code></pre></div>
+<p>These keys are not in the sample above:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>external_brokers</code></td>
+<td>list[str]</td>
+<td><code>[]</code></td>
+<td>Broker names that also receive published events. See <a href="../../guides/server/external-event-dispatch/">External Event Dispatch</a>.</td>
+</tr>
+<tr>
+<td><code>cleanup.cleanup_interval_ticks</code></td>
+<td>int</td>
+<td><code>86400</code></td>
+<td>Outbox processor ticks between cleanup runs, capped at <code>10000</code>. See <a href="../../guides/server/outbox/#configure-cleanup">Configure cleanup</a>.</td>
+</tr>
+</tbody>
+</table>
 <p>Cleanup runs as bounded <code>batch_size</code> deletes instead of one unbounded <code>DELETE</code>,
 so large backlogs clear without long lock holds. When cleanup runs standalone,
 each batch commits before the next.</p>
@@ -7022,7 +7068,7 @@ above). See <a href="../../adr/0017-consume-side-idempotency-for-projectors/">AD
 </tbody>
 </table>
 <p>Read more in <a href="../../guides/consume-state/projectors/">Projectors</a> and the
-<a href="../cli/data/idempotency/"><code>protean data idempotency</code></a> CLI command.</p>
+<a href="../cli/data/idempotency/"><code>protean idempotency cleanup</code></a> CLI command.</p>
 <h3 id="logging"><code>logging</code></h3>
 <p>This section configures Protean's structured logging: level, output format,
 file rotation, slow-handler/slow-query thresholds, and redaction of sensitive
@@ -7152,7 +7198,7 @@ than it.</p>
 <div class="highlight"><pre><span></span><code><span class="k">[server.partitioning]</span>
 <span class="n">lease_ttl_ms</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">15000</span><span class="w">              </span><span class="c1"># how long an ownership lease survives without renewal</span>
 <span class="n">heartbeat_interval_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">3.0</span><span class="w">  </span><span class="c1"># how often the owner renews it</span>
-<span class="n">poll_interval_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.25</span><span class="w">      </span><span class="c1"># how often a worker looks for unowned partitions</span>
+<span class="n">poll_interval_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.25</span><span class="w">      </span><span class="c1"># how long a partition worker waits between empty reads</span>
 <span class="n">reap_idle_ms</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3600000</span><span class="w">            </span><span class="c1"># idle time before a cold partition is pruned</span>
 </code></pre></div>
 <table>
@@ -7174,14 +7220,14 @@ than it.</p>
 <tr>
 <td><code>heartbeat_interval_seconds</code></td>
 <td>float</td>
-<td><code>3.0</code></td>
+<td><code>lease_ttl_ms / 5000</code> (<code>3.0</code> at the default TTL)</td>
 <td>How often the owner renews the lease. Keep it well under <code>lease_ttl_ms</code>.</td>
 </tr>
 <tr>
 <td><code>poll_interval_seconds</code></td>
 <td>float</td>
 <td><code>0.25</code></td>
-<td>How often a worker looks for partitions it could take.</td>
+<td>How long a per-partition worker waits between reads when its partition is empty.</td>
 </tr>
 <tr>
 <td><code>reap_idle_ms</code></td>
@@ -7192,7 +7238,7 @@ than it.</p>
 </tbody>
 </table>
 <p>See <a href="../server/sequential-by/">Sequential processing</a> for the model these
-configure, and <a href="https://github.com/proteanhq/protean/blob/main/docs/adr/0028-partition-per-key-sequential-processing.md">ADR-0028</a>
+configure, and <a href="../../adr/0028-partition-per-key-sequential-processing/">ADR-0028</a>
 for why ownership is leased and fenced.</p>
 <h2 id="custom-attributes">Custom Attributes</h2>
 <p>Custom attributes can be defined in toml under the <code>[custom]</code> section (or
@@ -7232,8 +7278,10 @@ configuration.</p>
 </span><span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql"</span>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://postgres:postgres@localhost:5432/postgres"</span>
 </code></pre></div>
-<p>Protean has a default configuration with memory stubs. Configurations in the
-<code>toml</code> file override it, and an environment-specific configuration can override
+<p>When <code>PROTEAN_ENV</code> is unset, Protean uses the base configuration and applies
+no overlay.</p>
+<p>Protean has a default configuration that uses the memory and inline providers.
+Configurations in the <code>toml</code> file override it, and an environment-specific configuration can override
 those further, as seen above. There are two environment specific settings above
 for databases - an <code>sqlite</code> db configuration for <code>staging</code> and a <code>postgresql</code>
 db configuration for <code>prod</code>.</p>
@@ -7253,16 +7301,16 @@ switch from the command line:</p>
 
 <span class="c1"># Test overlay: separate database, sync processing</span>
 <span class="k">[test]</span>
-<span class="n">testing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 
 <span class="k">[test.databases.default]</span>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://localhost/myapp_test"</span>
 
 <span class="c1"># Memory overlay: all in-memory adapters, no Docker needed</span>
 <span class="k">[memory]</span>
-<span class="n">testing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 
 <span class="k">[memory.databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
@@ -7277,7 +7325,7 @@ switch from the command line:</p>
 pytest<span class="w">                        </span><span class="c1"># Thorough — real adapters (PROTEAN_ENV=test)</span>
 </code></pre></div>
 <p>Protean's pytest plugin sets <code>PROTEAN_ENV</code> before test collection via the
-<code>--protean-env</code> option (default: <code>test</code>). See the
+<code>--protean-env</code> option (default: <code>test</code>), unless the shell already set it. See the
 <a href="../../patterns/dual-mode-testing/">Dual-Mode Testing</a> pattern for the
 full approach.</p>
 

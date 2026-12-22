@@ -5432,16 +5432,19 @@ Protean is installed and needs no configuration. The plugin provides:</p>
 <ul>
 <li><strong><code>--protean-env</code> CLI option</strong>: Sets <code>PROTEAN_ENV</code> before test collection
   (default: <code>test</code>), so <code>domain.toml</code> environment overlays are applied when
-  Domain instances are constructed at import time.</li>
+  Domain instances are constructed at import time. The plugin sets the
+  variable only when it is unset: a <code>PROTEAN_ENV</code> already set in your shell
+  wins over the option and over its <code>test</code> default. Run <code>unset PROTEAN_ENV</code>
+  before <code>pytest --protean-env</code>.</li>
 <li><strong>Standard markers</strong>: Registers <code>domain</code>, <code>application</code>, <code>integration</code>,
   <code>slow</code>, and <code>bdd</code> markers so <code>--strict-markers</code> accepts them without
   an error.</li>
 </ul>
 <h3 id="domainfixture"><code>DomainFixture</code></h3>
 <p>Protean also provides <code>DomainFixture</code>, a test lifecycle manager. It initializes
-the domain, creates and drops the database schema, activates the domain context
-for each test, and cleans up data across <strong>all</strong> adapters (providers, brokers,
-and event store).</p>
+the domain, creates and drops the database schema, and activates the domain
+context for each test. After each test it clears the data in the database
+providers, the brokers and the event store. Caches keep their data.</p>
 <p>Import it from <code>protean.integrations.pytest</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainFixture</span>
@@ -5461,7 +5464,7 @@ and event store).</p>
 </tr>
 <tr>
 <td><code>teardown()</code></td>
-<td>Drops database schema via <code>domain.drop_database()</code></td>
+<td>Drops database schema via <code>domain.drop_database()</code>, then closes the domain</td>
 </tr>
 <tr>
 <td><code>domain_context()</code></td>
@@ -5469,6 +5472,13 @@ and event store).</p>
 </tr>
 </tbody>
 </table>
+<div class="admonition warning">
+<p class="admonition-title"><code>teardown()</code> drops the tables of the configured database</p>
+<p><code>teardown()</code> drops the tables of whatever database the test configuration
+names. When <code>domain.toml</code> has no <code>[test]</code> overlay, the base configuration
+applies, and a test run drops the tables of your development database.
+Point the <code>[test]</code> overlay at a database used only for tests.</p>
+</div>
 <h4 id="setup-warns-about-a-broker-that-does-not-answer"><code>setup()</code> warns about a broker that does not answer</h4>
 <p><code>setup()</code> pings every configured broker once. For each broker that does not
 answer, it emits a <code>UserWarning</code> that names the broker and its URI, with any
@@ -5556,7 +5566,8 @@ you can define a <code>[test]</code> section in your <code>domain.toml</code>:</
 <span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 </code></pre></div>
 <p>The pytest plugin sets <code>PROTEAN_ENV=test</code> by default, so these overrides
-are applied automatically when the domain is constructed.</p>
+are applied when the domain is constructed. A <code>PROTEAN_ENV</code> already set in
+your shell wins over that default.</p>
 </div>
 <h3 id="integration-ready-conftestpy">Integration-Ready conftest.py</h3>
 <p>For projects that test against both in-memory and real infrastructure,
@@ -5813,9 +5824,15 @@ tests/bdd/registration/conftest.py -&gt; steps available in registration/ tests
         <span class="k">yield</span>
 </code></pre></div>
 <p>This overrides the root-level domain fixture for all tests under
-<code>tests/integration/</code>, while the rest of the test suite continues to
-use in-memory adapters. <code>DomainFixture</code> automatically creates the schema, drops
-it at teardown, and cleans up data after each test.</p>
+<code>tests/integration/</code>. <code>DomainFixture</code> creates the schema, drops it at
+teardown, and cleans up data after each test.</p>
+<p>The override writes to the one <code>domain.config</code> that every test shares, and
+nothing restores it. In a single <code>pytest</code> run, tests outside
+<code>tests/integration/</code> that run after this fixture also use PostgreSQL and
+Redis. Run the integration folder in its own pytest run:</p>
+<div class="highlight"><pre><span></span><code>pytest<span class="w"> </span>tests/<span class="w"> </span>--ignore<span class="o">=</span>tests/integration
+pytest<span class="w"> </span>tests/integration/
+</code></pre></div>
 <h3 id="per-test-global-state-reset">Per-Test Global State Reset</h3>
 <p>If your domain uses module-level counters or caches, reset them between tests:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -5897,8 +5914,8 @@ consistency:</p>
 </table>
 <h2 id="dual-mode-testing">Dual-Mode Testing</h2>
 <p>Protean's recommended approach for switching between in-memory and real
-infrastructure is <code>--protean-env</code>, which swaps all adapters at the
-configuration level with <strong>zero changes</strong> to test code or fixtures:</p>
+infrastructure is <code>--protean-env</code>, which selects a <code>domain.toml</code> environment
+overlay. Test code and fixtures stay the same in both modes:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Memory mode — fast, no Docker needed</span>
 pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory
 
@@ -5910,8 +5927,8 @@ pytest
 to their in-memory equivalents:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># In your domain.toml</span>
 <span class="k">[memory]</span>
-<span class="n">testing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 
 <span class="k">[memory.databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
@@ -5923,9 +5940,10 @@ to their in-memory equivalents:</p>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"inline"</span>
 </code></pre></div>
 <p>Because <code>--protean-env</code> applies before test collection, a single <code>conftest.py</code>
-works for both modes, no per-directory overrides needed. The "Integration-Ready
-conftest" recipe above still works, but <code>--protean-env</code> is the cleaner approach
-for most projects.</p>
+works for both modes, with no per-directory overrides. The option takes effect
+only when <code>PROTEAN_ENV</code> is unset in your shell. A value already set there wins,
+so run <code>unset PROTEAN_ENV</code> first. The "Integration-Ready conftest" recipe above
+still works, but <code>--protean-env</code> is the cleaner approach for most projects.</p>
 <p>See the <a href="../../../patterns/dual-mode-testing/">Dual-Mode Testing</a> pattern for
 the complete setup, CI configuration, and multi-domain guidance.</p>
 <h2 id="running-tests-selectively">Running Tests Selectively</h2>

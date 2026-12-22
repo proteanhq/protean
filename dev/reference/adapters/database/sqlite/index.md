@@ -14,12 +14,10 @@ Because SQLite is part of the Python standard library, no additional packages ar
 
 ## Installation
 
-SQLite support is included with Protean's SQLAlchemy integration. If SQLAlchemy is installed, SQLite is available automatically:
+SQLite support comes from Protean's SQLAlchemy integration. The `sqlite` extra installs SQLAlchemy and Alembic:
 
 ```
-pip install "protean[postgresql]"  # Includes SQLAlchemy
-# -- or --
-pip install sqlalchemy
+pip install "protean[sqlite]"
 ```
 
 ## Configuration

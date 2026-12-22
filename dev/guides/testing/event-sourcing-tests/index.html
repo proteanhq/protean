@@ -4205,45 +4205,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="API Reference">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#givenaggregate_cls-events-aggregateresult" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        given(aggregate_cls, *events) -&gt; AggregateResult
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#aggregateresult" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        AggregateResult
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#eventlog" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        EventLog
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -5399,45 +5360,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="API Reference">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#givenaggregate_cls-events-aggregateresult" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        given(aggregate_cls, *events) -&gt; AggregateResult
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#aggregateresult" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        AggregateResult
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#eventlog" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        EventLog
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -5924,8 +5846,9 @@ prior successful commands:</p>
 <h2 id="test-setup">Test Setup</h2>
 <h3 id="conftestpy-for-event-sourced-tests">conftest.py for Event-Sourced Tests</h3>
 <p>Event-sourced tests use the same <code>DomainFixture</code> setup as other Protean
-tests. The domain must have <code>event_processing</code> and <code>command_processing</code>
-set to <code>"sync"</code>. In your project these fixtures go in <code>tests/conftest.py</code>,
+tests. <code>.process(command)</code> passes <code>asynchronous=False</code> to <code>domain.process()</code>,
+so the handler runs in process whatever <code>command_processing</code> is set to. In
+your project these fixtures go in <code>tests/conftest.py</code>,
 and they import <code>domain</code> from your application's package (<code>ordering_es</code>
 here):</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -6000,117 +5923,11 @@ aggregate internals change, chained tests survive untouched.</p>
 <h3 id="location-at-proteantesting">Location at <code>protean.testing</code></h3>
 <p>Following the convention of <code>django.test</code>, <code>flask.testing</code>, and
 <code>unittest.mock</code>, a top-level testing module for test utilities. Separate from
-the pytest plugin in <code>protean.integrations.pytest</code>, which handles fixture
-lifecycle (<code>DomainFixture</code>), not domain-level test DSL.</p>
+<code>protean.integrations.pytest</code>, which holds the pytest plugin and the fixture
+lifecycle manager (<code>DomainFixture</code>).</p>
 <h2 id="api-reference">API Reference</h2>
-<h3 id="givenaggregate_cls-events-aggregateresult"><code>given(aggregate_cls, *events) -&gt; AggregateResult</code></h3>
-<p>Start an event-sourcing test sentence.</p>
-<h3 id="aggregateresult"><code>AggregateResult</code></h3>
-<table>
-<thead>
-<tr>
-<th>Property/Method</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>.after(*events)</code></td>
-<td>Accumulate more history events. Returns self.</td>
-</tr>
-<tr>
-<td><code>.process(command)</code></td>
-<td>Dispatch command through <code>domain.process()</code>. Can be called multiple times. Returns self.</td>
-</tr>
-<tr>
-<td><code>.events</code></td>
-<td><code>EventLog</code> of new events raised by the last command.</td>
-</tr>
-<tr>
-<td><code>.all_events</code></td>
-<td><code>EventLog</code> of all events raised across all <code>.process()</code> calls.</td>
-</tr>
-<tr>
-<td><code>.rejection</code></td>
-<td>The exception if rejected, or <code>None</code>.</td>
-</tr>
-<tr>
-<td><code>.accepted</code></td>
-<td><code>True</code> if the last command succeeded.</td>
-</tr>
-<tr>
-<td><code>.rejected</code></td>
-<td><code>True</code> if the last command raised an exception.</td>
-</tr>
-<tr>
-<td><code>.rejection_messages</code></td>
-<td>Flat list of error strings from the rejection, or <code>[]</code>.</td>
-</tr>
-<tr>
-<td><code>.aggregate</code></td>
-<td>The raw aggregate instance.</td>
-</tr>
-<tr>
-<td><code>.&lt;attr&gt;</code></td>
-<td>Proxied to the underlying aggregate.</td>
-</tr>
-</tbody>
-</table>
-<h3 id="eventlog"><code>EventLog</code></h3>
-<table>
-<thead>
-<tr>
-<th>Operation</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>EventCls in log</code></td>
-<td>Check if an event of this type exists.</td>
-</tr>
-<tr>
-<td><code>log[EventCls]</code></td>
-<td>First event of type (raises <code>KeyError</code> if missing).</td>
-</tr>
-<tr>
-<td><code>log[index]</code></td>
-<td>Event by position.</td>
-</tr>
-<tr>
-<td><code>log.get(EventCls)</code></td>
-<td>Safe access, returns <code>None</code> if not found.</td>
-</tr>
-<tr>
-<td><code>log.of_type(EventCls)</code></td>
-<td>All events of the given type.</td>
-</tr>
-<tr>
-<td><code>log.types</code></td>
-<td>Ordered list of event classes.</td>
-</tr>
-<tr>
-<td><code>log.first</code></td>
-<td>First event, or <code>None</code> if empty.</td>
-</tr>
-<tr>
-<td><code>log.last</code></td>
-<td>Last event, or <code>None</code> if empty.</td>
-</tr>
-<tr>
-<td><code>len(log)</code></td>
-<td>Number of events.</td>
-</tr>
-<tr>
-<td><code>bool(log)</code></td>
-<td><code>True</code> if non-empty, <code>False</code> if empty.</td>
-</tr>
-<tr>
-<td><code>for e in log</code></td>
-<td>Iterate over events.</td>
-</tr>
-</tbody>
-</table>
+<p><a href="../../../api/testing/">Testing DSL</a> documents <code>given()</code>, <code>AggregateResult</code>,
+<code>EventLog</code> and the other result objects.</p>
 
 
 

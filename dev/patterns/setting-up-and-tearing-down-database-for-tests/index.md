@@ -20,7 +20,7 @@ Separate the **schema lifecycle** from the **data lifecycle**:
 
 1. **Schema** (tables, indexes, constraints) is created once at the start of the test session and dropped once at the end. This is the expensive operation, but it only happens twice per test run.
 1. **Data** (rows, messages, events) is reset after every test. This is cheap. The reset truncates tables and flushes in-memory stores, and leaves them in place.
-1. **All infrastructure** (database providers, brokers, event stores) is cleaned up, not just the database. `DomainFixture` does not reset caches. A test that publishes an event to a broker is just as capable of leaking state as one that writes a row to PostgreSQL.
+1. **Database providers, brokers and the event store** are cleaned up, as well as the database tables. A test that publishes an event to a broker is just as capable of leaking state as one that writes a row to PostgreSQL. `DomainFixture` does not reset caches, so caches keep their data between tests.
 
 ```
 Session start:   create schema for all providers
@@ -66,7 +66,7 @@ ______________________________________________________________________
 
 ## `DomainFixture`: The Recommended Approach
 
-Protean provides `DomainFixture` (from `protean.integrations.pytest`) that encapsulates the entire pattern described above. `DomainFixture` initializes the domain, creates the schema, drops the schema, and cleans up data after each test across **all** adapters automatically.
+Protean provides `DomainFixture` (from `protean.integrations.pytest`) that encapsulates the pattern described above. `DomainFixture` initializes the domain, creates the schema, and drops the schema. After each test it clears the data in the database providers, the brokers and the event store. Caches keep their data.
 
 ```
 from protean.integrations.pytest import DomainFixture
@@ -75,8 +75,12 @@ from protean.integrations.pytest import DomainFixture
 | Method             | What It Does                                                                                                                                 |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `setup()`          | Calls `domain.init()` and creates database schema via `domain.setup_database()`                                                              |
-| `teardown()`       | Drops database schema via `domain.drop_database()`                                                                                           |
+| `teardown()`       | Drops database schema via `domain.drop_database()`, then closes the domain                                                                   |
 | `domain_context()` | Context manager that activates the domain context, yields the domain, and on exit resets all data in providers, brokers, and the event store |
+
+`teardown()` drops the tables of the configured database
+
+`teardown()` drops the tables of whatever database the test configuration names. When `domain.toml` has no `[test]` overlay, the base configuration applies, and a test run drops the tables of your development database. Point the `[test]` overlay at a database used only for tests.
 
 With `DomainFixture`, you get the session-scoped schema lifecycle and per-test data cleanup from two fixtures in `tests/conftest.py`:
 
@@ -218,7 +222,7 @@ ______________________________________________________________________
 
 Prefer `--protean-env` for whole-suite switching
 
-If you want to switch **all** adapters between in-memory and real infrastructure at once, Protean's `--protean-env` flag is simpler than manual environment variables. Define a `[memory]` overlay in `domain.toml` and run `pytest --protean-env memory`. See [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) for the full setup.
+To switch every adapter between in-memory and real infrastructure at once, Protean's `--protean-env` flag is simpler than manual environment variables. Define a `[memory]` overlay in `domain.toml` and run `pytest --protean-env memory`. The flag takes effect only when `PROTEAN_ENV` is unset: a value already set in your shell wins, so run `unset PROTEAN_ENV` first. See [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) for the full setup.
 
 The recipe below is useful when you need to switch individual adapters independently or control adapter selection per-directory. Use an environment variable to control which adapter runs, in `tests/conftest.py`:
 
@@ -521,7 +525,7 @@ def clean_data():
     # Broker still has messages from the previous test!
 ```
 
-If your test raises domain events that are published to a broker, the broker accumulates messages across tests. Use `DomainFixture.domain_context()` which resets all infrastructure automatically, or reset every provider, broker and the event store yourself:
+If your test raises domain events that are published to a broker, the broker accumulates messages across tests. Use `DomainFixture.domain_context()`, which resets the database providers, the brokers and the event store, or reset every provider, broker and the event store yourself:
 
 ```
 # fragment
@@ -601,11 +605,11 @@ ______________________________________________________________________
 
 The recommended approach is to use `DomainFixture` from `protean.integrations.pytest`, which handles all lifecycle management automatically:
 
-| Concern                       | `DomainFixture` Method  | Scope            |
-| ----------------------------- | ----------------------- | ---------------- |
-| Domain init + schema creation | `setup()`               | Once per session |
-| Schema teardown               | `teardown()`            | Once per session |
-| Data cleanup (all adapters)   | `domain_context()` exit | After every test |
+| Concern                                                 | `DomainFixture` Method  | Scope            |
+| ------------------------------------------------------- | ----------------------- | ---------------- |
+| Domain init + schema creation                           | `setup()`               | Once per session |
+| Schema teardown                                         | `teardown()`            | Once per session |
+| Data cleanup (database providers, brokers, event store) | `domain_context()` exit | After every test |
 
 `DomainFixture` calls these adapter methods:
 

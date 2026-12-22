@@ -3489,7 +3489,7 @@
    leaves them in place.</p>
 </li>
 <li>
-<p><strong>All infrastructure</strong> (database providers, brokers, event stores) is cleaned up, not just the database. <code>DomainFixture</code> does not reset caches. A test that publishes an event to a broker is just as capable of leaking state as one that writes a row to PostgreSQL.</p>
+<p><strong>Database providers, brokers and the event store</strong> are cleaned up, as well as the database tables. A test that publishes an event to a broker is just as capable of leaking state as one that writes a row to PostgreSQL. <code>DomainFixture</code> does not reset caches, so caches keep their data between tests.</p>
 </li>
 </ol>
 <div class="highlight"><pre><span></span><code>Session start:   create schema for all providers
@@ -3561,7 +3561,7 @@ Session end:     drop schema for all providers
 <p>The in-memory adapters implement these same methods as no-ops or simple dictionary clears, so the same fixture code works regardless of which adapter is active.</p>
 <hr />
 <h2 id="domainfixture-the-recommended-approach"><code>DomainFixture</code>: The Recommended Approach</h2>
-<p>Protean provides <code>DomainFixture</code> (from <code>protean.integrations.pytest</code>) that encapsulates the entire pattern described above. <code>DomainFixture</code> initializes the domain, creates the schema, drops the schema, and cleans up data after each test across <strong>all</strong> adapters automatically.</p>
+<p>Protean provides <code>DomainFixture</code> (from <code>protean.integrations.pytest</code>) that encapsulates the pattern described above. <code>DomainFixture</code> initializes the domain, creates the schema, and drops the schema. After each test it clears the data in the database providers, the brokers and the event store. Caches keep their data.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.integrations.pytest</span><span class="w"> </span><span class="kn">import</span> <span class="n">DomainFixture</span>
 </code></pre></div>
 <table>
@@ -3578,7 +3578,7 @@ Session end:     drop schema for all providers
 </tr>
 <tr>
 <td><code>teardown()</code></td>
-<td>Drops database schema via <code>domain.drop_database()</code></td>
+<td>Drops database schema via <code>domain.drop_database()</code>, then closes the domain</td>
 </tr>
 <tr>
 <td><code>domain_context()</code></td>
@@ -3586,6 +3586,13 @@ Session end:     drop schema for all providers
 </tr>
 </tbody>
 </table>
+<div class="admonition warning">
+<p class="admonition-title"><code>teardown()</code> drops the tables of the configured database</p>
+<p><code>teardown()</code> drops the tables of whatever database the test configuration
+names. When <code>domain.toml</code> has no <code>[test]</code> overlay, the base configuration
+applies, and a test run drops the tables of your development database.
+Point the <code>[test]</code> overlay at a database used only for tests.</p>
+</div>
 <p>With <code>DomainFixture</code>, you get the session-scoped schema lifecycle and per-test data cleanup from two fixtures in <code>tests/conftest.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
@@ -3707,11 +3714,13 @@ times, but it is fast because it only truncates.</p>
 <h3 id="recipe-3-switch-between-in-memory-and-real-database">Recipe 3: Switch Between In-Memory and Real Database</h3>
 <div class="admonition tip">
 <p class="admonition-title">Prefer <code>--protean-env</code> for whole-suite switching</p>
-<p>If you want to switch <strong>all</strong> adapters between in-memory and real
-infrastructure at once, Protean's <code>--protean-env</code> flag is simpler than
-manual environment variables. Define a <code>[memory]</code> overlay in <code>domain.toml</code>
-and run <code>pytest --protean-env memory</code>. See
-<a href="../dual-mode-testing/">Dual-Mode Testing</a> for the full setup.</p>
+<p>To switch every adapter between in-memory and real infrastructure at
+once, Protean's <code>--protean-env</code> flag is simpler than manual environment
+variables. Define a <code>[memory]</code> overlay in <code>domain.toml</code> and run
+<code>pytest --protean-env memory</code>. The flag takes effect only when
+<code>PROTEAN_ENV</code> is unset: a value already set in your shell wins, so run
+<code>unset PROTEAN_ENV</code> first. See <a href="../dual-mode-testing/">Dual-Mode Testing</a>
+for the full setup.</p>
 </div>
 <p>The recipe below is useful when you need to switch individual adapters
 independently or control adapter selection per-directory. Use an environment
@@ -3976,7 +3985,7 @@ after the integration tests keep the integration fixture's database setting.</p>
         <span class="n">provider</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
     <span class="c1"># Broker still has messages from the previous test!</span>
 </code></pre></div>
-<p>If your test raises domain events that are published to a broker, the broker accumulates messages across tests. Use <code>DomainFixture.domain_context()</code> which resets all infrastructure automatically, or reset every provider, broker and the event store yourself:</p>
+<p>If your test raises domain events that are published to a broker, the broker accumulates messages across tests. Use <code>DomainFixture.domain_context()</code>, which resets the database providers, the brokers and the event store, or reset every provider, broker and the event store yourself:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">autouse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">clean_data</span><span class="p">():</span>
@@ -4067,7 +4076,7 @@ after the integration tests keep the integration fixture's database setting.</p>
 <td>Once per session</td>
 </tr>
 <tr>
-<td>Data cleanup (all adapters)</td>
+<td>Data cleanup (database providers, brokers, event store)</td>
 <td><code>domain_context()</code> exit</td>
 <td>After every test</td>
 </tr>

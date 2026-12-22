@@ -5929,7 +5929,7 @@ notebooks, REPL, and frozen/PyInstaller applications.</p>
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 </code></pre></div>
 <h3 id="name"><code>name</code></h3>
-<p><strong>Type:</strong> <code>str | None</code> &nbsp; <strong>Default:</strong> caller's module name</p>
+<p><strong>Type:</strong> <code>str</code> &nbsp; <strong>Default:</strong> <code>""</code> (the caller's module name)</p>
 <p>The name of the domain, used in event type construction, logging, and
 stream naming.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Explicit name</span>
@@ -5940,10 +5940,14 @@ stream naming.</p>
 </code></pre></div>
 <h3 id="config"><code>config</code></h3>
 <p><strong>Type:</strong> <code>dict | None</code> &nbsp; <strong>Default:</strong> <code>None</code></p>
-<p>An optional configuration dictionary that overrides default configuration
-and any configuration loaded from files.</p>
-<p>If not provided, configuration is loaded from <code>.domain.toml</code>, <code>domain.toml</code>,
-or <code>pyproject.toml</code> files in the domain folder or its parent directories.</p>
+<p>An optional configuration dictionary. With <code>config</code>, Protean reads no
+configuration file. It merges the dictionary over the default configuration
+and applies the <code>PROTEAN_ENV</code> overlay. It leaves <code>${VAR}</code> placeholders as
+literal text.</p>
+<p>Without <code>config</code>, Protean searches for a configuration file. The search starts
+at the domain's <a href="#root_path"><code>root_path</code></a> and covers that folder and its two
+parent folders. In each folder it takes the first of <code>.domain.toml</code>,
+<code>domain.toml</code> and <code>pyproject.toml</code> that exists.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 

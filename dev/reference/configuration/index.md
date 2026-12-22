@@ -2,33 +2,37 @@
 
 Applies to: DDD · CQRS · Event Sourcing
 
-You can configure Protean through the Domain object in multiple ways:
+You can configure Protean through the Domain object in multiple ways.
+
+Protean ignores a top-level key or table it does not know, and gives no warning. A `[broker]` table, for example, is dropped, because the key is `brokers`. Protean reads the overlay table that `PROTEAN_ENV` names in full, unknown keys included.
 
 ## Direct Configuration
 
 Pass a configuration dictionary when initializing the Domain object:
 
 ```
-domain = Domain(config={"debug": True, "testing": True})
+domain = Domain(config={"identity_type": "uuid", "event_processing": "sync"})
 ```
+
+With `config`, Protean reads no configuration file. It merges the dictionary over the default configuration and applies the `PROTEAN_ENV` overlay described in [Multiple Environments](#multiple-environments). It leaves `${VAR}` placeholders as literal text, because it substitutes them only in a configuration file.
 
 ## Configuration Files
 
-Configuration can be supplied in a TOML file in your project directory or up to two levels of parent directories.
-
-Protean searches for configuration files in the following order:
+Configuration can be supplied in a TOML file. The search starts at the domain's [root path](https://docs.proteanhq.com/dev/reference/domain-elements/domain-constructor/#root_path) and covers that folder and its two parent folders. In each folder, Protean takes the first of these files that exists:
 
 1. `.domain.toml`
 1. `domain.toml`
 1. `pyproject.toml` (under the `[tool.protean]` section)
 
+A `pyproject.toml` with no `[tool.protean]` table still ends the search, and the domain gets the default configuration.
+
 When none of these files exists, Protean uses its default configuration. `Domain.init()` then logs the directory it searched, once, at `DEBUG` level on the `protean.domain.config` logger.
 
 ### Generating a new configuration file
 
-When initializing a new Protean application using the [`new`](https://docs.proteanhq.com/dev/reference/cli/project/new/index.md) command, a `domain.toml` configuration file is automatically generated with sensible defaults.
+The [`protean new`](https://docs.proteanhq.com/dev/reference/cli/project/new/index.md) command writes a `domain.toml` configuration file into the new project.
 
-A sample configuration file is below:
+The sample below shows each section. It differs from the file `protean new` writes:
 
 ```
 debug = true
@@ -102,21 +106,19 @@ endpoint = "http://otel-collector:4317"
 
 ### `debug`
 
-Specifies if the application is running in debug mode.
+Protean stores `debug` on `domain.config` for the application's own use. It does not act on the key.
 
-*Do not enable debug mode when deploying in production.*
-
-Default: `False`
+Default: `None`
 
 ### `testing`
 
-Enable testing mode. Exceptions are propagated rather than handled by the domain’s error handlers. Extensions may also change their behavior to make testing easier. You should enable testing mode in your own tests.
+Protean stores `testing` on `domain.config` for the application's own use. It does not act on the key.
 
-Default: `False`
+Default: `None`
 
 ### `secret_key`
 
-A secret key that will be used for security related needs by extensions or your application. It should be a long random `bytes` or `str`.
+Protean stores `secret_key` on `domain.config` for the application's own use. It does not act on the key. A secret key should be a long random `bytes` or `str`.
 
 You can generate a secret key with the following command:
 
@@ -265,7 +267,7 @@ database_uri = "sqlite:///test.db"
 
 You can define as many databases as you need. The `default` key identifies the default database. Protean uses it when you access the domain without naming a database.
 
-The only other database defined by default is `memory`, which is the in-memory stub database provider.
+The only other database defined by default is `memory`, which uses the [memory provider](https://docs.proteanhq.com/dev/reference/adapters/database/memory/#capabilities).
 
 To assign an aggregate a specific database, name the persistence store defined here in its `database` option. An entity uses its aggregate's database.
 
@@ -314,7 +316,7 @@ Redis caches forward `max_connections`, `socket_timeout`, `socket_connect_timeou
 
 Read more in [Adapters → Cache](https://docs.proteanhq.com/dev/reference/adapters/cache/index.md) section.
 
-### `broker`
+### `brokers`
 
 This section holds configurations for message brokers.
 
@@ -362,7 +364,7 @@ This section configures the Protean server (async message processing engine). It
 
 ```
 [server]
-# Default subscription settings
+# Default subscription settings (example values)
 default_subscription_type = "stream"      # "stream" or "event_store"
 # The profile fills only fields the server defaults leave unset, such as circuit_breaker_threshold
 default_subscription_profile = "production"
@@ -370,14 +372,14 @@ messages_per_tick = 100                   # Messages per processing cycle
 drain_timeout = 10                        # Seconds to wait for in-flight handlers on shutdown
 reclaim_idle_seconds = 120                # Seconds a pending Redis entry waits before a new consumer claims it
 
-# StreamSubscription defaults
+# StreamSubscription settings (example values)
 [server.stream_subscription]
 blocking_timeout_ms = 5000    # Blocking read timeout
-max_retries = 3               # Retries before DLQ
+max_retries = 3               # Attempts before DLQ, the first included
 retry_delay_seconds = 1       # Delay between retries
 enable_dlq = true             # Enable dead letter queue
 
-# EventStoreSubscription defaults
+# EventStoreSubscription settings (example values)
 [server.event_store_subscription]
 position_update_interval = 10  # Messages between position writes
 max_retries = 3                # Retries before marking exhausted
@@ -386,9 +388,9 @@ enable_recovery = true         # Enable periodic recovery pass
 recovery_interval_seconds = 30 # Interval between recovery sweeps
 gap_timeout_seconds = 5        # $all subs: hold at a global_position gap this long before abandoning it
 
-# BrokerSubscription defaults
+# BrokerSubscription settings (example values)
 [server.broker_subscription]
-max_retries = 3               # Retries before DLQ
+max_retries = 3               # Attempts before DLQ, the first included
 retry_delay_seconds = 1       # Delay between retries
 enable_dlq = true             # Enable dead letter queue
 
@@ -430,7 +432,8 @@ check_interval_seconds = 60  # How often the maintenance cycle runs
 alert_callback = "myapp.alerts.notify_oncall"  # Optional dotted path, called on breach
 
 # Kubernetes-compatible health HTTP server
-# Enabled by default on port 8080; disable for tests or embedded use.
+# Enabled by default on port 8080. An engine in test mode never starts it.
+# Set enabled = false for an embedded engine.
 [server.health]
 enabled = true               # Start the built-in health server
 host = "127.0.0.1"           # Bind address (loopback; use "0.0.0.0" to expose)
@@ -473,6 +476,8 @@ Pre-configured settings for common scenarios:
 | `debug`      | stream      | Development and debugging        |
 | `projection` | event_store | Building read models             |
 
+A `[server.profiles.<name>]` table defines a custom profile, which you can name wherever a built-in profile name is accepted. No custom profile is defined by default. See [Custom Profiles](https://docs.proteanhq.com/dev/reference/server/configuration/#custom-profiles).
+
 Read more in [Server → Configuration](https://docs.proteanhq.com/dev/reference/server/configuration/index.md) section.
 
 #### DLQ Maintenance
@@ -504,7 +509,7 @@ The `[server.health]` section configures the built-in HTTP server used for Kuber
 
 | Key                   | Type | Default       | Description                                                                                                                                                       |
 | --------------------- | ---- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enabled`             | bool | `true`        | Start the health HTTP server. Set to `false` for tests or embedded deployments.                                                                                   |
+| `enabled`             | bool | `true`        | Start the health HTTP server. An engine in test mode never starts it. Set to `false` for an embedded engine.                                                      |
 | `host`                | str  | `"127.0.0.1"` | Bind address. Defaults to loopback so probes are not exposed off-host; set `"0.0.0.0"` for out-of-pod probes.                                                     |
 | `port`                | int  | `8080`        | Listen port.                                                                                                                                                      |
 | `port_auto_increment` | bool | `false`       | When `true`, if `port` is already bound the server walks up (`8081`, `8082`, ...) until it finds a free one. Lets several engines share a host without colliding. |
@@ -532,6 +537,7 @@ Read more in [Priority Lanes](https://docs.proteanhq.com/dev/concepts/async-proc
 This section configures the transactional outbox pattern for reliable message delivery. The outbox is automatically enabled when `server.default_subscription_type` is set to `"stream"`. The legacy `enable_outbox = true` flag still works for backward compatibility.
 
 ```
+# Example values. The defaults are messages_per_tick = 50 and tick_interval = 0.01.
 [server]
 default_subscription_type = "stream"  # Enables outbox automatically
 
@@ -555,6 +561,13 @@ published_retention_hours = 168   # Keep published for 7 days
 abandoned_retention_hours = 720   # Keep abandoned for 30 days
 batch_size = 5000                 # Rows deleted per bounded cleanup batch
 ```
+
+These keys are not in the sample above:
+
+| Key                              | Type      | Default | Description                                                                                                                                                      |
+| -------------------------------- | --------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `external_brokers`               | list[str] | `[]`    | Broker names that also receive published events. See [External Event Dispatch](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md).   |
+| `cleanup.cleanup_interval_ticks` | int       | `86400` | Outbox processor ticks between cleanup runs, capped at `10000`. See [Configure cleanup](https://docs.proteanhq.com/dev/guides/server/outbox/#configure-cleanup). |
 
 Cleanup runs as bounded `batch_size` deletes instead of one unbounded `DELETE`, so large backlogs clear without long lock holds. When cleanup runs standalone, each batch commits before the next.
 
@@ -623,7 +636,7 @@ batch_size = 5000      # Rows deleted per bounded cleanup batch
 | `cleanup.retention_hours` | Prune `ProcessedMessage` markers older than this window (hours). | `168` (7 days) |
 | `cleanup.batch_size`      | Rows deleted per bounded cleanup batch.                          | `5000`         |
 
-Read more in [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md) and the [`protean data idempotency`](https://docs.proteanhq.com/dev/reference/cli/data/idempotency/index.md) CLI command.
+Read more in [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md) and the [`protean idempotency cleanup`](https://docs.proteanhq.com/dev/reference/cli/data/idempotency/index.md) CLI command.
 
 ### `logging`
 
@@ -697,18 +710,18 @@ Tunables for `sequential_by` partition ownership. Defaults suit most deployments
 [server.partitioning]
 lease_ttl_ms = 15000              # how long an ownership lease survives without renewal
 heartbeat_interval_seconds = 3.0  # how often the owner renews it
-poll_interval_seconds = 0.25      # how often a worker looks for unowned partitions
+poll_interval_seconds = 0.25      # how long a partition worker waits between empty reads
 reap_idle_ms = 3600000            # idle time before a cold partition is pruned
 ```
 
-| Key                          | Type  | Default   | Purpose                                                                                                              |
-| ---------------------------- | ----- | --------- | -------------------------------------------------------------------------------------------------------------------- |
-| `lease_ttl_ms`               | int   | `15000`   | How long a partition's ownership lease survives without renewal. A worker that dies frees its partitions after this. |
-| `heartbeat_interval_seconds` | float | `3.0`     | How often the owner renews the lease. Keep it well under `lease_ttl_ms`.                                             |
-| `poll_interval_seconds`      | float | `0.25`    | How often a worker looks for partitions it could take.                                                               |
-| `reap_idle_ms`               | int   | `3600000` | How long a partition must be empty and idle before it is pruned from the index.                                      |
+| Key                          | Type  | Default                                          | Purpose                                                                                                              |
+| ---------------------------- | ----- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `lease_ttl_ms`               | int   | `15000`                                          | How long a partition's ownership lease survives without renewal. A worker that dies frees its partitions after this. |
+| `heartbeat_interval_seconds` | float | `lease_ttl_ms / 5000` (`3.0` at the default TTL) | How often the owner renews the lease. Keep it well under `lease_ttl_ms`.                                             |
+| `poll_interval_seconds`      | float | `0.25`                                           | How long a per-partition worker waits between reads when its partition is empty.                                     |
+| `reap_idle_ms`               | int   | `3600000`                                        | How long a partition must be empty and idle before it is pruned from the index.                                      |
 
-See [Sequential processing](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md) for the model these configure, and [ADR-0028](https://github.com/proteanhq/protean/blob/main/docs/adr/0028-partition-per-key-sequential-processing.md) for why ownership is leased and fenced.
+See [Sequential processing](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md) for the model these configure, and [ADR-0028](https://docs.proteanhq.com/dev/adr/0028-partition-per-key-sequential-processing/index.md) for why ownership is leased and fenced.
 
 ## Custom Attributes
 
@@ -755,7 +768,9 @@ provider = "postgresql"
 database_uri = "postgresql://postgres:postgres@localhost:5432/postgres"
 ```
 
-Protean has a default configuration with memory stubs. Configurations in the `toml` file override it, and an environment-specific configuration can override those further, as seen above. There are two environment specific settings above for databases - an `sqlite` db configuration for `staging` and a `postgresql` db configuration for `prod`.
+When `PROTEAN_ENV` is unset, Protean uses the base configuration and applies no overlay.
+
+Protean has a default configuration that uses the memory and inline providers. Configurations in the `toml` file override it, and an environment-specific configuration can override those further, as seen above. There are two environment specific settings above for databases - an `sqlite` db configuration for `staging` and a `postgresql` db configuration for `prod`.
 
 ### Testing Overlays
 
@@ -773,16 +788,16 @@ URI = "redis://localhost:6379/0"
 
 # Test overlay: separate database, sync processing
 [test]
-testing = true
 event_processing = "sync"
+command_processing = "sync"
 
 [test.databases.default]
 database_uri = "postgresql://localhost/myapp_test"
 
 # Memory overlay: all in-memory adapters, no Docker needed
 [memory]
-testing = true
 event_processing = "sync"
+command_processing = "sync"
 
 [memory.databases.default]
 provider = "memory"
@@ -799,4 +814,4 @@ pytest --protean-env memory   # Fast — in-memory, no infrastructure
 pytest                        # Thorough — real adapters (PROTEAN_ENV=test)
 ```
 
-Protean's pytest plugin sets `PROTEAN_ENV` before test collection via the `--protean-env` option (default: `test`). See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the full approach.
+Protean's pytest plugin sets `PROTEAN_ENV` before test collection via the `--protean-env` option (default: `test`), unless the shell already set it. See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the full approach.

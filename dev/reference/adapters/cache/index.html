@@ -6300,8 +6300,9 @@ each, and <a href="../../../guides/write-an-adapter/cache/">Write a Cache Adapte
 walks through a complete adapter.</p>
 <h2 id="configuring-a-cache">Configuring a cache</h2>
 <ol>
-<li><strong>A default cache is required</strong>, even if it is only the memory cache for
-   development.</li>
+<li><strong>Rely on the <code>default</code> cache</strong>: Protean uses it unless an element names
+   another cache. When the file defines no <code>default</code> cache, Protean provides
+   one that uses the memory provider.</li>
 <li><strong>Set appropriate TTLs</strong>: Balance freshness against cache hit rate.
    Projections that change frequently need shorter TTLs.</li>
 <li><strong>Use Redis in production</strong>: The memory cache is not suitable for

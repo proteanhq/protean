@@ -25,7 +25,7 @@ Run the **same test suite** in two modes:
 | **Memory** | In-memory database, inline broker, memory event store | Local development, pre-commit checks, CI fast lane            |
 | **Real**   | PostgreSQL, Redis, Message DB                         | Final CI validation, debugging infrastructure-specific issues |
 
-The key insight is that Protean's memory adapters implement the **same interface** as real adapters. Consider a test that creates an aggregate, processes a command, and verifies a projection. The test works identically whether the aggregate is stored in a Python dictionary or a PostgreSQL table. By switching adapters at the configuration level, you get two modes from one test suite with zero code changes.
+Protean's memory adapters implement the **same ports** as real adapters. Consider a test that creates an aggregate, processes a command, and verifies a projection. The test passes whether the aggregate is stored in a Python dictionary or a PostgreSQL table, as long as it uses only capabilities the memory adapter declares. By switching adapters at the configuration level, you get two modes from one test suite with no change to test code.
 
 ```
                  ┌─────────────────┐
@@ -64,7 +64,7 @@ Protean's default configuration uses in-memory adapters for everything:
 "caches": {"default": {"provider": "memory"}},
 ```
 
-These adapters implement the full provider interface, create, read, update, delete, filtering, sorting, stream reads, consumer groups, and data reset. They are not stubs; they are complete implementations that happen to store data in Python dictionaries and lists instead of external services.
+Each memory adapter implements its port and the capabilities it declares: create, read, update, delete, filtering, sorting, stream reads, consumer groups, and data reset. The adapters store data in Python dictionaries and lists instead of external services. The memory database declares fewer capabilities than PostgreSQL. It simulates transactions and has no native JSON column. Its [capability list](https://docs.proteanhq.com/dev/reference/adapters/database/memory/#capabilities) names what it supports.
 
 ### 2. Environment Overlays in `domain.toml`
 
@@ -86,16 +86,16 @@ URI = "redis://localhost:6379/0"
 
 # Test overlay: separate database, sync processing
 [test]
-testing = true
 event_processing = "sync"
+command_processing = "sync"
 
 [test.databases.default]
 database_uri = "postgresql://localhost/myapp_test"
 
 # Memory overlay: all in-memory adapters
 [memory]
-testing = true
 event_processing = "sync"
+command_processing = "sync"
 
 [memory.databases.default]
 provider = "memory"
@@ -111,7 +111,7 @@ When `PROTEAN_ENV=memory`, the `[memory]` section is deep-merged on top of the b
 
 ### 3. The `--protean-env` Pytest Option
 
-Protean's pytest plugin registers a `--protean-env` CLI option (default: `test`) that sets `PROTEAN_ENV` before test collection. Since Domain instances read `domain.toml` at construction time, and domain modules are imported during collection, the correct overlay is always applied:
+Protean's pytest plugin registers a `--protean-env` CLI option (default: `test`) that sets `PROTEAN_ENV` before test collection. Domain instances read `domain.toml` at construction time, and pytest imports domain modules during collection, so the overlay that the option names applies to every domain:
 
 ```
 # Real adapters (default)
@@ -121,7 +121,7 @@ pytest                            # PROTEAN_ENV=test
 pytest --protean-env memory       # PROTEAN_ENV=memory
 ```
 
-No test code changes. No conftest changes. No environment variables to remember.
+Test code and `conftest.py` stay the same in both modes. The plugin sets `PROTEAN_ENV` only when it is unset, so a `PROTEAN_ENV` already set in your shell wins over the option and over its `test` default. Run `unset PROTEAN_ENV` before `pytest --protean-env`.
 
 ______________________________________________________________________
 
@@ -138,8 +138,8 @@ Append to your existing `domain.toml`:
 # No Docker, PostgreSQL, Redis, or Message DB required.
 # ──────────────────────────────────────────────
 [memory]
-testing = true
 event_processing = "sync"
+command_processing = "sync"
 
 [memory.databases.default]
 provider = "memory"
@@ -219,9 +219,9 @@ Since `--protean-env memory` sets a single `PROTEAN_ENV` environment variable, e
 
 ______________________________________________________________________
 
-## What Works Identically in Both Modes
+## What Works in Both Modes
 
-Protean's memory adapters are complete implementations, not mocks. The following all work identically in memory and real mode:
+The following features work in both memory and real mode, within the capabilities each memory adapter declares:
 
 - **Aggregate persistence**: Create, read, update, delete via repositories
 - **Query filtering**: Exact match, contains, gt/lt, in, and other lookups
@@ -244,7 +244,7 @@ In rare cases, tests may behave differently between modes:
 - **Concurrent access**: The memory provider uses thread-local locks, not database-level isolation. Tests that verify concurrent write behavior may need real adapters.
 - **Message ordering**: The inline broker provides FIFO ordering within a single process. Redis Streams provide ordering across distributed consumers. If your tests verify multi-consumer ordering, use real adapters.
 
-The goal is for memory adapters to be functionally equivalent to real adapters for all domain logic. If you find a case where they diverge on domain behavior, that is a bug in the memory adapter that should be fixed.
+Within the capabilities a memory adapter declares, a difference from the real adapter in domain behavior is a bug in the memory adapter.
 
 ______________________________________________________________________
 

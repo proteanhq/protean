@@ -4801,9 +4801,12 @@ adapters. Every Protean project starts by creating a <code>Domain</code> instanc
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 </code></pre></div>
-<p>Protean auto-detects the root path from the caller's file location and
-searches that directory and its parent directories for configuration in
-<code>.domain.toml</code>, <code>domain.toml</code>, or <code>pyproject.toml</code>.</p>
+<p>Protean auto-detects the root path from the caller's file location. It
+searches for configuration in that folder and its two parent folders, and in
+each folder takes the first of <code>.domain.toml</code>, <code>domain.toml</code> and
+<code>pyproject.toml</code> that exists. See
+<a href="../../reference/domain-elements/domain-constructor/#root_path"><code>root_path</code></a>
+for how Protean picks the root path.</p>
 <p>For named domains or explicit configuration:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span>

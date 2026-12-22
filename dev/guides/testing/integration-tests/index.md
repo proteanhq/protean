@@ -57,6 +57,8 @@ Note
 
 `DomainFixture.setup()` calls `domain.init()` and creates database tables for all configured providers. `teardown()` drops them. `domain_context()` resets all data (providers, brokers, event store) after each test. The same application code and domain elements are used, only the infrastructure changes.
 
+The override writes to the one `domain.config` that every test shares, and nothing restores it. In a single `pytest` run, tests outside `tests/integration/` that run after this fixture also use PostgreSQL and Redis. Run the integration folder in its own pytest run, as the commands in [Separating integration tests](#separating-integration-tests) show.
+
 ## Using Server Test Mode
 
 For integration tests that exercise async message flows (event handlers, projectors, process managers), use the server's **test mode**. It processes all available messages and cascading events, then exits.
@@ -541,11 +543,12 @@ Run them selectively:
 # Fast local development — skip integration tests
 pytest tests/ -m "not integration"
 
-# CI pipeline — run everything
-pytest tests/
+# CI pipeline: run the integration folder in its own pytest run
+pytest tests/ --ignore=tests/integration
+pytest tests/integration/
 
 # Run only integration tests
-pytest tests/ -m integration
+pytest tests/integration/
 ```
 
 You can also separate them by directory structure:
@@ -577,7 +580,7 @@ pytest --protean-env memory   # In-memory — fast, no Docker
 pytest                        # Real adapters — default (test) overlay
 ```
 
-No test code or fixture changes needed. See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the complete setup.
+No test code or fixture changes needed. The flag takes effect only when `PROTEAN_ENV` is unset: a value already set in your shell wins, so run `unset PROTEAN_ENV` first. See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the complete setup.
 
 For projects that need finer-grained control or want to switch individual adapters independently, use environment variables to switch configuration. This fixture goes in `tests/integration/conftest.py`, and `domain` is your application's domain (`from myapp import domain`):
 
@@ -647,11 +650,12 @@ The integration feature files and step definitions then run unchanged against wh
 Run your full test suite with coverage to verify you're hitting the 100% target on business logic:
 
 ```
-# Run all tests with coverage
-pytest --cov=myapp --cov-report=html tests/
+# Run all tests with coverage, the integration folder in its own run
+pytest --cov=myapp tests/ --ignore=tests/integration
+pytest --cov=myapp --cov-append --cov-report=html tests/integration/
 
-# Run with a minimum coverage threshold
-pytest --cov=myapp --cov-fail-under=100 tests/
+# Fail when the combined coverage is below a threshold
+coverage report --fail-under=100
 ```
 
 Exclude setup files from coverage in your `pyproject.toml`:

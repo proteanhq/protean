@@ -6264,11 +6264,9 @@ separate database server. It is useful for:</p>
 <p>Because SQLite is part of the Python standard library, no additional packages
 are needed beyond Protean's SQLAlchemy dependency.</p>
 <h2 id="installation">Installation</h2>
-<p>SQLite support is included with Protean's SQLAlchemy integration. If SQLAlchemy
-is installed, SQLite is available automatically:</p>
-<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"protean[postgresql]"</span><span class="w">  </span><span class="c1"># Includes SQLAlchemy</span>
-<span class="c1"># -- or --</span>
-pip<span class="w"> </span>install<span class="w"> </span>sqlalchemy
+<p>SQLite support comes from Protean's SQLAlchemy integration. The <code>sqlite</code> extra
+installs SQLAlchemy and Alembic:</p>
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"protean[sqlite]"</span>
 </code></pre></div>
 <h2 id="configuration">Configuration</h2>
 <div class="highlight"><pre><span></span><code><span class="k">[databases.default]</span>

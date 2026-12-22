@@ -6130,7 +6130,10 @@
 <li><strong>Requires</strong>: Redis 2.0+</li>
 </ul>
 <h2 id="configuration">Configuration</h2>
-<p>Brokers are configured in your domain configuration file (<code>domain.toml</code> or <code>.domain.toml</code>):</p>
+<p>Brokers are configured in your domain configuration file (<code>.domain.toml</code>,
+<code>domain.toml</code>, or <code>pyproject.toml</code> under <code>[tool.protean]</code>). See
+<a href="../../configuration/#configuration-files">Configuration files</a> for
+how Protean finds the file.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Default broker configuration (required)</span>
 <span class="k">[brokers.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"inline"</span>
@@ -6153,10 +6156,9 @@ brokers connect to the URI it holds.</p>
 <li><code>provider</code>: The broker adapter to use (<code>inline</code>, <code>redis</code>, <code>redis_pubsub</code>, or custom)</li>
 <li>Additional provider-specific options (like <code>URI</code> for Redis brokers)</li>
 </ul>
-<div class="admonition important">
-<p class="admonition-title">Important</p>
-<p>You must define a <code>default</code> broker in your configuration. This broker will be used unless a specific broker is requested.</p>
-</div>
+<p>Protean uses the <code>default</code> broker unless an element names another one. When
+the file defines no <code>default</code> broker, Protean provides one that uses the
+inline provider.</p>
 <h2 id="broker-capabilities">Broker Capabilities</h2>
 <p>Brokers in Protean declare their capabilities through a capability-based system. This allows you to understand what features each broker supports and write code that adapts to available capabilities.</p>
 <h3 id="capability-tiers">Capability Tiers</h3>
@@ -6290,7 +6292,7 @@ page use that setting:</p>
 protean<span class="w"> </span>server
 
 <span class="c1"># With specific domain</span>
-protean<span class="w"> </span>--domain<span class="w"> </span>path.to.domain<span class="w"> </span>server
+protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="w"> </span>path.to.domain
 </code></pre></div>
 <p>The engine automatically:</p>
 <ul>

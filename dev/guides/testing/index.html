@@ -4784,28 +4784,34 @@ layer. Integration tests verify that everything works together.</p>
 </ul>
 <h2 id="pytest-plugin-and-domainfixture">Pytest Plugin and <code>DomainFixture</code></h2>
 <p>Protean ships with a <strong>pytest plugin</strong> that is automatically activated when
-Protean is installed. It sets <code>PROTEAN_ENV</code> before test collection (so
-<code>domain.toml</code> environment overlays are applied) and registers standard
-test-category markers.</p>
+Protean is installed. It sets <code>PROTEAN_ENV</code> from the <code>--protean-env</code> option
+before test collection (so <code>domain.toml</code> environment overlays are applied) and
+registers standard test-category markers. The plugin sets <code>PROTEAN_ENV</code> only
+when it is unset, so a value already set in your shell wins over the option.
+Run <code>unset PROTEAN_ENV</code> before <code>pytest --protean-env</code>.</p>
 <p>Protean also provides <code>DomainFixture</code>, a test lifecycle manager that
-initializes the domain, sets up and tears down the database schema, and cleans
-up per-test data across all adapters. See
+initializes the domain, sets up and tears down the database schema, and after
+each test clears the data in the database providers, the brokers and the event
+store. Caches keep their data. See
 <a href="fixtures-and-patterns/">Fixtures and Patterns</a> for full details and
 recipes.</p>
 <h2 id="dual-mode-testing">Dual-Mode Testing</h2>
-<p>Protean's memory adapters are complete implementations (not stubs) that behave
-identically to real adapters for domain logic. This enables
-<strong>dual-mode testing</strong>: run the same test suite with in-memory adapters for
-fast feedback and with real infrastructure for final validation.</p>
+<p>Each memory adapter implements its port and the capabilities it declares. The
+memory database, for example, simulates transactions and has no native JSON
+column. Its
+<a href="../../reference/adapters/database/memory/#capabilities">capability list</a>
+names what it supports. <strong>Dual-mode testing</strong> runs the same test suite with
+in-memory adapters for fast feedback and with real infrastructure for final
+validation.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Fast — no Docker, no databases</span>
 pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory
 
-<span class="c1"># Thorough — real PostgreSQL, Redis, Message DB</span>
+<span class="c1"># Real PostgreSQL, Redis, Message DB, when the [test] overlay names them</span>
 pytest
 </code></pre></div>
-<p>Switch modes with a single CLI flag and <strong>zero test code changes</strong>. Add a
+<p>Switch modes with a single CLI flag, with no change to test code. Add a
 <code>[memory]</code> overlay to your <code>domain.toml</code> and every test, fixture, and BDD
-scenario works in both modes automatically.</p>
+scenario runs in both modes.</p>
 <p>See the <a href="../../patterns/dual-mode-testing/">Dual-Mode Testing</a>
 guide for the full setup, CI configuration, and guidance on when modes
 may diverge.</p>

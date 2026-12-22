@@ -6260,8 +6260,10 @@ for document store operations.</p>
 </ul>
 <p><a href="elasticsearch/">Elasticsearch provider reference</a></p>
 <h2 id="configuration">Configuration</h2>
-<p>Providers are configured in your domain configuration file (<code>domain.toml</code> or
-<code>.domain.toml</code>):</p>
+<p>Providers are configured in your domain configuration file (<code>.domain.toml</code>,
+<code>domain.toml</code>, or <code>pyproject.toml</code> under <code>[tool.protean]</code>). See
+<a href="../../configuration/#configuration-files">Configuration files</a> for
+how Protean finds the file.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Default database configuration (required)</span>
 <span class="k">[databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
@@ -6285,11 +6287,9 @@ is not set.</p>
 <li>Additional provider-specific options (like <code>database_uri</code> for non-memory
   providers)</li>
 </ul>
-<div class="admonition important">
-<p class="admonition-title">Important</p>
-<p>You must define a <code>default</code> database in your configuration. This database
-will be used for all aggregates unless a specific database is requested.</p>
-</div>
+<p>Protean uses the <code>default</code> database unless an element names another one.
+When the file defines no <code>default</code> database, Protean provides one that uses the
+memory provider.</p>
 <h2 id="database-capabilities">Database Capabilities</h2>
 <p>Providers declare their capabilities through a flag-based system. Broker
 capabilities form hierarchical tiers, but database capabilities are

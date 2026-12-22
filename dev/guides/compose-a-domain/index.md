@@ -14,7 +14,7 @@ from protean import Domain
 domain = Domain()
 ```
 
-Protean auto-detects the root path from the caller's file location and searches that directory and its parent directories for configuration in `.domain.toml`, `domain.toml`, or `pyproject.toml`.
+Protean auto-detects the root path from the caller's file location. It searches for configuration in that folder and its two parent folders, and in each folder takes the first of `.domain.toml`, `domain.toml` and `pyproject.toml` that exists. See [`root_path`](https://docs.proteanhq.com/dev/reference/domain-elements/domain-constructor/#root_path) for how Protean picks the root path.
 
 For named domains or explicit configuration:
 

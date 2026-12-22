@@ -6334,7 +6334,7 @@ from protean import Domain
 domain = Domain()
 ```
 
-Protean auto-detects the root path from the caller's file location and searches that directory and its parent directories for configuration in `.domain.toml`, `domain.toml`, or `pyproject.toml`.
+Protean auto-detects the root path from the caller's file location. It searches for configuration in that folder and its two parent folders, and in each folder takes the first of `.domain.toml`, `domain.toml` and `pyproject.toml` that exists. See [`root_path`](https://docs.proteanhq.com/dev/reference/domain-elements/domain-constructor/#root_path) for how Protean picks the root path.
 
 For named domains or explicit configuration:
 
@@ -7054,7 +7054,6 @@ Protean uses the `PROTEAN_ENV` environment variable to select a configuration ov
 
 # Base configuration (recommended development overrides)
 # Framework defaults are event_processing="async", command_processing="async"
-debug = true
 event_processing = "sync"
 command_processing = "sync"
 
@@ -7069,7 +7068,6 @@ provider = "memory"
 
 # --- Production overlay: PROTEAN_ENV=production ---
 [production]
-debug = false
 event_processing = "async"
 command_processing = "async"
 
@@ -7083,11 +7081,10 @@ URI = "${REDIS_URL}"
 
 [production.event_store]
 provider = "message_db"
-database_uri = "${MESSAGEDB_URL}"
+database_uri = "${MESSAGE_DB_URL}"
 
 # --- Test overlay: PROTEAN_ENV=test (pytest default) ---
 [test]
-testing = true
 event_processing = "sync"
 command_processing = "sync"
 ```
@@ -7101,7 +7098,8 @@ protean server --domain=my_domain
 # Production
 PROTEAN_ENV=production protean server --domain=my_domain
 
-# Tests use PROTEAN_ENV=test automatically via Protean's pytest plugin
+# Tests use PROTEAN_ENV=test automatically via Protean's pytest plugin,
+# unless PROTEAN_ENV is already set in the shell
 pytest
 ```
 
@@ -7241,7 +7239,6 @@ Define a `[memory]` overlay so the same test suite runs against both in-memory a
 ```
 # Fast tests: PROTEAN_ENV=memory
 [memory]
-testing = true
 event_processing = "sync"
 command_processing = "sync"
 
@@ -7258,12 +7255,16 @@ provider = "memory"
 Switch from the command line:
 
 ```
-# Fast -- no Docker, no databases
+# PROTEAN_ENV=memory: in-memory adapters, no Docker
 pytest --protean-env memory
 
-# Thorough -- real PostgreSQL, Redis, Message DB
+# PROTEAN_ENV=test: base configuration plus the [test] overlay
 pytest
 ```
+
+With the `domain.toml` above, plain `pytest` also runs on the memory database, the inline broker and the memory event store. The base configuration names those adapters, and the `[test]` overlay changes no provider. To run plain `pytest` against real adapters with this file, name them in the `[test]` overlay. [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml) shows a configuration that names real adapters in the base and points `[test]` at a separate database.
+
+The plugin sets `PROTEAN_ENV` only when it is unset, so a value already set in your shell wins over `--protean-env` and over its `test` default. Run `unset PROTEAN_ENV` before `pytest --protean-env`.
 
 See [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) for the complete setup and CI configuration.
 
@@ -39949,23 +39950,23 @@ The goal is **100% test coverage** on all business logic:
 
 ## Pytest Plugin and `DomainFixture`
 
-Protean ships with a **pytest plugin** that is automatically activated when Protean is installed. It sets `PROTEAN_ENV` before test collection (so `domain.toml` environment overlays are applied) and registers standard test-category markers.
+Protean ships with a **pytest plugin** that is automatically activated when Protean is installed. It sets `PROTEAN_ENV` from the `--protean-env` option before test collection (so `domain.toml` environment overlays are applied) and registers standard test-category markers. The plugin sets `PROTEAN_ENV` only when it is unset, so a value already set in your shell wins over the option. Run `unset PROTEAN_ENV` before `pytest --protean-env`.
 
-Protean also provides `DomainFixture`, a test lifecycle manager that initializes the domain, sets up and tears down the database schema, and cleans up per-test data across all adapters. See [Fixtures and Patterns](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/index.md) for full details and recipes.
+Protean also provides `DomainFixture`, a test lifecycle manager that initializes the domain, sets up and tears down the database schema, and after each test clears the data in the database providers, the brokers and the event store. Caches keep their data. See [Fixtures and Patterns](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/index.md) for full details and recipes.
 
 ## Dual-Mode Testing
 
-Protean's memory adapters are complete implementations (not stubs) that behave identically to real adapters for domain logic. This enables **dual-mode testing**: run the same test suite with in-memory adapters for fast feedback and with real infrastructure for final validation.
+Each memory adapter implements its port and the capabilities it declares. The memory database, for example, simulates transactions and has no native JSON column. Its [capability list](https://docs.proteanhq.com/dev/reference/adapters/database/memory/#capabilities) names what it supports. **Dual-mode testing** runs the same test suite with in-memory adapters for fast feedback and with real infrastructure for final validation.
 
 ```
 # Fast — no Docker, no databases
 pytest --protean-env memory
 
-# Thorough — real PostgreSQL, Redis, Message DB
+# Real PostgreSQL, Redis, Message DB, when the [test] overlay names them
 pytest
 ```
 
-Switch modes with a single CLI flag and **zero test code changes**. Add a `[memory]` overlay to your `domain.toml` and every test, fixture, and BDD scenario works in both modes automatically.
+Switch modes with a single CLI flag, with no change to test code. Add a `[memory]` overlay to your `domain.toml` and every test, fixture, and BDD scenario runs in both modes.
 
 See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) guide for the full setup, CI configuration, and guidance on when modes may diverge.
 
@@ -41456,7 +41457,7 @@ def test_cannot_pay_without_confirming():
 
 ### conftest.py for Event-Sourced Tests
 
-Event-sourced tests use the same `DomainFixture` setup as other Protean tests. The domain must have `event_processing` and `command_processing` set to `"sync"`. In your project these fixtures go in `tests/conftest.py`, and they import `domain` from your application's package (`ordering_es` here):
+Event-sourced tests use the same `DomainFixture` setup as other Protean tests. `.process(command)` passes `asynchronous=False` to `domain.process()`, so the handler runs in process whatever `command_processing` is set to. In your project these fixtures go in `tests/conftest.py`, and they import `domain` from your application's package (`ordering_es` here):
 
 ```
 # fragment
@@ -41533,44 +41534,11 @@ Multi-command chaining uses the real pipeline to build up state, so tests descri
 
 ### Location at `protean.testing`
 
-Following the convention of `django.test`, `flask.testing`, and `unittest.mock`, a top-level testing module for test utilities. Separate from the pytest plugin in `protean.integrations.pytest`, which handles fixture lifecycle (`DomainFixture`), not domain-level test DSL.
+Following the convention of `django.test`, `flask.testing`, and `unittest.mock`, a top-level testing module for test utilities. Separate from `protean.integrations.pytest`, which holds the pytest plugin and the fixture lifecycle manager (`DomainFixture`).
 
 ## API Reference
 
-### `given(aggregate_cls, *events) -> AggregateResult`
-
-Start an event-sourcing test sentence.
-
-### `AggregateResult`
-
-| Property/Method       | Description                                                                              |
-| --------------------- | ---------------------------------------------------------------------------------------- |
-| `.after(*events)`     | Accumulate more history events. Returns self.                                            |
-| `.process(command)`   | Dispatch command through `domain.process()`. Can be called multiple times. Returns self. |
-| `.events`             | `EventLog` of new events raised by the last command.                                     |
-| `.all_events`         | `EventLog` of all events raised across all `.process()` calls.                           |
-| `.rejection`          | The exception if rejected, or `None`.                                                    |
-| `.accepted`           | `True` if the last command succeeded.                                                    |
-| `.rejected`           | `True` if the last command raised an exception.                                          |
-| `.rejection_messages` | Flat list of error strings from the rejection, or `[]`.                                  |
-| `.aggregate`          | The raw aggregate instance.                                                              |
-| `.<attr>`             | Proxied to the underlying aggregate.                                                     |
-
-### `EventLog`
-
-| Operation               | Description                                         |
-| ----------------------- | --------------------------------------------------- |
-| `EventCls in log`       | Check if an event of this type exists.              |
-| `log[EventCls]`         | First event of type (raises `KeyError` if missing). |
-| `log[index]`            | Event by position.                                  |
-| `log.get(EventCls)`     | Safe access, returns `None` if not found.           |
-| `log.of_type(EventCls)` | All events of the given type.                       |
-| `log.types`             | Ordered list of event classes.                      |
-| `log.first`             | First event, or `None` if empty.                    |
-| `log.last`              | Last event, or `None` if empty.                     |
-| `len(log)`              | Number of events.                                   |
-| `bool(log)`             | `True` if non-empty, `False` if empty.              |
-| `for e in log`          | Iterate over events.                                |
+[Testing DSL](https://docs.proteanhq.com/dev/api/testing/index.md) documents `given()`, `AggregateResult`, `EventLog` and the other result objects.
 
 # Fixtures and Patterns
 
@@ -41582,12 +41550,12 @@ Reusable pytest fixtures and `conftest.py` recipes for Protean projects. A well-
 
 Protean ships with a pytest plugin that is **automatically activated** when Protean is installed and needs no configuration. The plugin provides:
 
-- **`--protean-env` CLI option**: Sets `PROTEAN_ENV` before test collection (default: `test`), so `domain.toml` environment overlays are applied when Domain instances are constructed at import time.
+- **`--protean-env` CLI option**: Sets `PROTEAN_ENV` before test collection (default: `test`), so `domain.toml` environment overlays are applied when Domain instances are constructed at import time. The plugin sets the variable only when it is unset: a `PROTEAN_ENV` already set in your shell wins over the option and over its `test` default. Run `unset PROTEAN_ENV` before `pytest --protean-env`.
 - **Standard markers**: Registers `domain`, `application`, `integration`, `slow`, and `bdd` markers so `--strict-markers` accepts them without an error.
 
 ### `DomainFixture`
 
-Protean also provides `DomainFixture`, a test lifecycle manager. It initializes the domain, creates and drops the database schema, activates the domain context for each test, and cleans up data across **all** adapters (providers, brokers, and event store).
+Protean also provides `DomainFixture`, a test lifecycle manager. It initializes the domain, creates and drops the database schema, and activates the domain context for each test. After each test it clears the data in the database providers, the brokers and the event store. Caches keep their data.
 
 Import it from `protean.integrations.pytest`:
 
@@ -41601,8 +41569,12 @@ from protean.integrations.pytest import DomainFixture
 | Method             | What It Does                                                                                                                                 |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `setup()`          | Calls `domain.init()`, creates database schema via `domain.setup_database()`, and warns about any broker that does not answer a ping         |
-| `teardown()`       | Drops database schema via `domain.drop_database()`                                                                                           |
+| `teardown()`       | Drops database schema via `domain.drop_database()`, then closes the domain                                                                   |
 | `domain_context()` | Context manager that activates the domain context, yields the domain, and on exit resets all data in providers, brokers, and the event store |
+
+`teardown()` drops the tables of the configured database
+
+`teardown()` drops the tables of whatever database the test configuration names. When `domain.toml` has no `[test]` overlay, the base configuration applies, and a test run drops the tables of your development database. Point the `[test]` overlay at a database used only for tests.
 
 #### `setup()` warns about a broker that does not answer
 
@@ -41692,7 +41664,7 @@ event_processing = "sync"
 command_processing = "sync"
 ```
 
-The pytest plugin sets `PROTEAN_ENV=test` by default, so these overrides are applied automatically when the domain is constructed.
+The pytest plugin sets `PROTEAN_ENV=test` by default, so these overrides are applied when the domain is constructed. A `PROTEAN_ENV` already set in your shell wins over that default.
 
 ### Integration-Ready conftest.py
 
@@ -41975,7 +41947,14 @@ def _ctx(app_fixture):
         yield
 ```
 
-This overrides the root-level domain fixture for all tests under `tests/integration/`, while the rest of the test suite continues to use in-memory adapters. `DomainFixture` automatically creates the schema, drops it at teardown, and cleans up data after each test.
+This overrides the root-level domain fixture for all tests under `tests/integration/`. `DomainFixture` creates the schema, drops it at teardown, and cleans up data after each test.
+
+The override writes to the one `domain.config` that every test shares, and nothing restores it. In a single `pytest` run, tests outside `tests/integration/` that run after this fixture also use PostgreSQL and Redis. Run the integration folder in its own pytest run:
+
+```
+pytest tests/ --ignore=tests/integration
+pytest tests/integration/
+```
 
 ### Per-Test Global State Reset
 
@@ -42053,7 +42032,7 @@ Feature files can be organized by domain concept or by test module. The key is c
 
 ## Dual-Mode Testing
 
-Protean's recommended approach for switching between in-memory and real infrastructure is `--protean-env`, which swaps all adapters at the configuration level with **zero changes** to test code or fixtures:
+Protean's recommended approach for switching between in-memory and real infrastructure is `--protean-env`, which selects a `domain.toml` environment overlay. Test code and fixtures stay the same in both modes:
 
 ```
 # Memory mode — fast, no Docker needed
@@ -42068,8 +42047,8 @@ This works by activating different `domain.toml` environment overlays. Add a `[m
 ```
 # In your domain.toml
 [memory]
-testing = true
 event_processing = "sync"
+command_processing = "sync"
 
 [memory.databases.default]
 provider = "memory"
@@ -42081,7 +42060,7 @@ provider = "memory"
 provider = "inline"
 ```
 
-Because `--protean-env` applies before test collection, a single `conftest.py` works for both modes, no per-directory overrides needed. The "Integration-Ready conftest" recipe above still works, but `--protean-env` is the cleaner approach for most projects.
+Because `--protean-env` applies before test collection, a single `conftest.py` works for both modes, with no per-directory overrides. The option takes effect only when `PROTEAN_ENV` is unset in your shell. A value already set there wins, so run `unset PROTEAN_ENV` first. The "Integration-Ready conftest" recipe above still works, but `--protean-env` is the cleaner approach for most projects.
 
 See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the complete setup, CI configuration, and multi-domain guidance.
 
@@ -42331,6 +42310,8 @@ def domain_initialized():
 Note
 
 `DomainFixture.setup()` calls `domain.init()` and creates database tables for all configured providers. `teardown()` drops them. `domain_context()` resets all data (providers, brokers, event store) after each test. The same application code and domain elements are used, only the infrastructure changes.
+
+The override writes to the one `domain.config` that every test shares, and nothing restores it. In a single `pytest` run, tests outside `tests/integration/` that run after this fixture also use PostgreSQL and Redis. Run the integration folder in its own pytest run, as the commands in [Separating integration tests](#separating-integration-tests) show.
 
 ## Using Server Test Mode
 
@@ -42816,11 +42797,12 @@ Run them selectively:
 # Fast local development — skip integration tests
 pytest tests/ -m "not integration"
 
-# CI pipeline — run everything
-pytest tests/
+# CI pipeline: run the integration folder in its own pytest run
+pytest tests/ --ignore=tests/integration
+pytest tests/integration/
 
 # Run only integration tests
-pytest tests/ -m integration
+pytest tests/integration/
 ```
 
 You can also separate them by directory structure:
@@ -42852,7 +42834,7 @@ pytest --protean-env memory   # In-memory — fast, no Docker
 pytest                        # Real adapters — default (test) overlay
 ```
 
-No test code or fixture changes needed. See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the complete setup.
+No test code or fixture changes needed. The flag takes effect only when `PROTEAN_ENV` is unset: a value already set in your shell wins, so run `unset PROTEAN_ENV` first. See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the complete setup.
 
 For projects that need finer-grained control or want to switch individual adapters independently, use environment variables to switch configuration. This fixture goes in `tests/integration/conftest.py`, and `domain` is your application's domain (`from myapp import domain`):
 
@@ -42922,11 +42904,12 @@ The integration feature files and step definitions then run unchanged against wh
 Run your full test suite with coverage to verify you're hitting the 100% target on business logic:
 
 ```
-# Run all tests with coverage
-pytest --cov=myapp --cov-report=html tests/
+# Run all tests with coverage, the integration folder in its own run
+pytest --cov=myapp tests/ --ignore=tests/integration
+pytest --cov=myapp --cov-append --cov-report=html tests/integration/
 
-# Run with a minimum coverage threshold
-pytest --cov=myapp --cov-fail-under=100 tests/
+# Fail when the combined coverage is below a threshold
+coverage report --fail-under=100
 ```
 
 Exclude setup files from coverage in your `pyproject.toml`:
@@ -59013,7 +58996,7 @@ Run the **same test suite** in two modes:
 | **Memory** | In-memory database, inline broker, memory event store | Local development, pre-commit checks, CI fast lane            |
 | **Real**   | PostgreSQL, Redis, Message DB                         | Final CI validation, debugging infrastructure-specific issues |
 
-The key insight is that Protean's memory adapters implement the **same interface** as real adapters. Consider a test that creates an aggregate, processes a command, and verifies a projection. The test works identically whether the aggregate is stored in a Python dictionary or a PostgreSQL table. By switching adapters at the configuration level, you get two modes from one test suite with zero code changes.
+Protean's memory adapters implement the **same ports** as real adapters. Consider a test that creates an aggregate, processes a command, and verifies a projection. The test passes whether the aggregate is stored in a Python dictionary or a PostgreSQL table, as long as it uses only capabilities the memory adapter declares. By switching adapters at the configuration level, you get two modes from one test suite with no change to test code.
 
 ```
                  ┌─────────────────┐
@@ -59052,7 +59035,7 @@ Protean's default configuration uses in-memory adapters for everything:
 "caches": {"default": {"provider": "memory"}},
 ```
 
-These adapters implement the full provider interface, create, read, update, delete, filtering, sorting, stream reads, consumer groups, and data reset. They are not stubs; they are complete implementations that happen to store data in Python dictionaries and lists instead of external services.
+Each memory adapter implements its port and the capabilities it declares: create, read, update, delete, filtering, sorting, stream reads, consumer groups, and data reset. The adapters store data in Python dictionaries and lists instead of external services. The memory database declares fewer capabilities than PostgreSQL. It simulates transactions and has no native JSON column. Its [capability list](https://docs.proteanhq.com/dev/reference/adapters/database/memory/#capabilities) names what it supports.
 
 ### 2. Environment Overlays in `domain.toml`
 
@@ -59074,16 +59057,16 @@ URI = "redis://localhost:6379/0"
 
 # Test overlay: separate database, sync processing
 [test]
-testing = true
 event_processing = "sync"
+command_processing = "sync"
 
 [test.databases.default]
 database_uri = "postgresql://localhost/myapp_test"
 
 # Memory overlay: all in-memory adapters
 [memory]
-testing = true
 event_processing = "sync"
+command_processing = "sync"
 
 [memory.databases.default]
 provider = "memory"
@@ -59099,7 +59082,7 @@ When `PROTEAN_ENV=memory`, the `[memory]` section is deep-merged on top of the b
 
 ### 3. The `--protean-env` Pytest Option
 
-Protean's pytest plugin registers a `--protean-env` CLI option (default: `test`) that sets `PROTEAN_ENV` before test collection. Since Domain instances read `domain.toml` at construction time, and domain modules are imported during collection, the correct overlay is always applied:
+Protean's pytest plugin registers a `--protean-env` CLI option (default: `test`) that sets `PROTEAN_ENV` before test collection. Domain instances read `domain.toml` at construction time, and pytest imports domain modules during collection, so the overlay that the option names applies to every domain:
 
 ```
 # Real adapters (default)
@@ -59109,7 +59092,7 @@ pytest                            # PROTEAN_ENV=test
 pytest --protean-env memory       # PROTEAN_ENV=memory
 ```
 
-No test code changes. No conftest changes. No environment variables to remember.
+Test code and `conftest.py` stay the same in both modes. The plugin sets `PROTEAN_ENV` only when it is unset, so a `PROTEAN_ENV` already set in your shell wins over the option and over its `test` default. Run `unset PROTEAN_ENV` before `pytest --protean-env`.
 
 ______________________________________________________________________
 
@@ -59126,8 +59109,8 @@ Append to your existing `domain.toml`:
 # No Docker, PostgreSQL, Redis, or Message DB required.
 # ──────────────────────────────────────────────
 [memory]
-testing = true
 event_processing = "sync"
+command_processing = "sync"
 
 [memory.databases.default]
 provider = "memory"
@@ -59207,9 +59190,9 @@ Since `--protean-env memory` sets a single `PROTEAN_ENV` environment variable, e
 
 ______________________________________________________________________
 
-## What Works Identically in Both Modes
+## What Works in Both Modes
 
-Protean's memory adapters are complete implementations, not mocks. The following all work identically in memory and real mode:
+The following features work in both memory and real mode, within the capabilities each memory adapter declares:
 
 - **Aggregate persistence**: Create, read, update, delete via repositories
 - **Query filtering**: Exact match, contains, gt/lt, in, and other lookups
@@ -59232,7 +59215,7 @@ In rare cases, tests may behave differently between modes:
 - **Concurrent access**: The memory provider uses thread-local locks, not database-level isolation. Tests that verify concurrent write behavior may need real adapters.
 - **Message ordering**: The inline broker provides FIFO ordering within a single process. Redis Streams provide ordering across distributed consumers. If your tests verify multi-consumer ordering, use real adapters.
 
-The goal is for memory adapters to be functionally equivalent to real adapters for all domain logic. If you find a case where they diverge on domain behavior, that is a bug in the memory adapter that should be fixed.
+Within the capabilities a memory adapter declares, a difference from the real adapter in domain behavior is a bug in the memory adapter.
 
 ______________________________________________________________________
 
@@ -69442,7 +69425,7 @@ Separate the **schema lifecycle** from the **data lifecycle**:
 
 1. **Schema** (tables, indexes, constraints) is created once at the start of the test session and dropped once at the end. This is the expensive operation, but it only happens twice per test run.
 1. **Data** (rows, messages, events) is reset after every test. This is cheap. The reset truncates tables and flushes in-memory stores, and leaves them in place.
-1. **All infrastructure** (database providers, brokers, event stores) is cleaned up, not just the database. `DomainFixture` does not reset caches. A test that publishes an event to a broker is just as capable of leaking state as one that writes a row to PostgreSQL.
+1. **Database providers, brokers and the event store** are cleaned up, as well as the database tables. A test that publishes an event to a broker is just as capable of leaking state as one that writes a row to PostgreSQL. `DomainFixture` does not reset caches, so caches keep their data between tests.
 
 ```
 Session start:   create schema for all providers
@@ -69488,7 +69471,7 @@ ______________________________________________________________________
 
 ## `DomainFixture`: The Recommended Approach
 
-Protean provides `DomainFixture` (from `protean.integrations.pytest`) that encapsulates the entire pattern described above. `DomainFixture` initializes the domain, creates the schema, drops the schema, and cleans up data after each test across **all** adapters automatically.
+Protean provides `DomainFixture` (from `protean.integrations.pytest`) that encapsulates the pattern described above. `DomainFixture` initializes the domain, creates the schema, and drops the schema. After each test it clears the data in the database providers, the brokers and the event store. Caches keep their data.
 
 ```
 from protean.integrations.pytest import DomainFixture
@@ -69497,8 +69480,12 @@ from protean.integrations.pytest import DomainFixture
 | Method             | What It Does                                                                                                                                 |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `setup()`          | Calls `domain.init()` and creates database schema via `domain.setup_database()`                                                              |
-| `teardown()`       | Drops database schema via `domain.drop_database()`                                                                                           |
+| `teardown()`       | Drops database schema via `domain.drop_database()`, then closes the domain                                                                   |
 | `domain_context()` | Context manager that activates the domain context, yields the domain, and on exit resets all data in providers, brokers, and the event store |
+
+`teardown()` drops the tables of the configured database
+
+`teardown()` drops the tables of whatever database the test configuration names. When `domain.toml` has no `[test]` overlay, the base configuration applies, and a test run drops the tables of your development database. Point the `[test]` overlay at a database used only for tests.
 
 With `DomainFixture`, you get the session-scoped schema lifecycle and per-test data cleanup from two fixtures in `tests/conftest.py`:
 
@@ -69640,7 +69627,7 @@ ______________________________________________________________________
 
 Prefer `--protean-env` for whole-suite switching
 
-If you want to switch **all** adapters between in-memory and real infrastructure at once, Protean's `--protean-env` flag is simpler than manual environment variables. Define a `[memory]` overlay in `domain.toml` and run `pytest --protean-env memory`. See [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) for the full setup.
+To switch every adapter between in-memory and real infrastructure at once, Protean's `--protean-env` flag is simpler than manual environment variables. Define a `[memory]` overlay in `domain.toml` and run `pytest --protean-env memory`. The flag takes effect only when `PROTEAN_ENV` is unset: a value already set in your shell wins, so run `unset PROTEAN_ENV` first. See [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) for the full setup.
 
 The recipe below is useful when you need to switch individual adapters independently or control adapter selection per-directory. Use an environment variable to control which adapter runs, in `tests/conftest.py`:
 
@@ -69943,7 +69930,7 @@ def clean_data():
     # Broker still has messages from the previous test!
 ```
 
-If your test raises domain events that are published to a broker, the broker accumulates messages across tests. Use `DomainFixture.domain_context()` which resets all infrastructure automatically, or reset every provider, broker and the event store yourself:
+If your test raises domain events that are published to a broker, the broker accumulates messages across tests. Use `DomainFixture.domain_context()`, which resets the database providers, the brokers and the event store, or reset every provider, broker and the event store yourself:
 
 ```
 # fragment
@@ -70023,11 +70010,11 @@ ______________________________________________________________________
 
 The recommended approach is to use `DomainFixture` from `protean.integrations.pytest`, which handles all lifecycle management automatically:
 
-| Concern                       | `DomainFixture` Method  | Scope            |
-| ----------------------------- | ----------------------- | ---------------- |
-| Domain init + schema creation | `setup()`               | Once per session |
-| Schema teardown               | `teardown()`            | Once per session |
-| Data cleanup (all adapters)   | `domain_context()` exit | After every test |
+| Concern                                                 | `DomainFixture` Method  | Scope            |
+| ------------------------------------------------------- | ----------------------- | ---------------- |
+| Domain init + schema creation                           | `setup()`               | Once per session |
+| Schema teardown                                         | `teardown()`            | Once per session |
+| Data cleanup (database providers, brokers, event store) | `domain_context()` exit | After every test |
 
 `DomainFixture` calls these adapter methods:
 
@@ -77105,7 +77092,7 @@ The `redis_pubsub` broker uses Redis Lists for simple queuing with basic consume
 
 ## Configuration
 
-Brokers are configured in your domain configuration file (`domain.toml` or `.domain.toml`):
+Brokers are configured in your domain configuration file (`.domain.toml`, `domain.toml`, or `pyproject.toml` under `[tool.protean]`). See [Configuration files](https://docs.proteanhq.com/dev/reference/configuration/#configuration-files) for how Protean finds the file.
 
 ```
 # Default broker configuration (required)
@@ -77129,9 +77116,7 @@ Each broker configuration must specify:
 - `provider`: The broker adapter to use (`inline`, `redis`, `redis_pubsub`, or custom)
 - Additional provider-specific options (like `URI` for Redis brokers)
 
-Important
-
-You must define a `default` broker in your configuration. This broker will be used unless a specific broker is requested.
+Protean uses the `default` broker unless an element names another one. When the file defines no `default` broker, Protean provides one that uses the inline provider.
 
 ## Broker Capabilities
 
@@ -77259,7 +77244,7 @@ Protean includes a built-in message processing engine that consumes messages fro
 protean server
 
 # With specific domain
-protean --domain path.to.domain server
+protean server --domain path.to.domain
 ```
 
 The engine automatically:
@@ -78292,7 +78277,7 @@ An adapter implements the `CachePort` protocol from `protean.port.cache`. An ada
 
 ## Configuring a cache
 
-1. **A default cache is required**, even if it is only the memory cache for development.
+1. **Rely on the `default` cache**: Protean uses it unless an element names another cache. When the file defines no `default` cache, Protean provides one that uses the memory provider.
 1. **Set appropriate TTLs**: Balance freshness against cache hit rate. Projections that change frequently need shorter TTLs.
 1. **Use Redis in production**: The memory cache is not suitable for multi-process deployments or when data must survive restarts.
 1. **Monitor cache health**: Use `cache.ping()` in your health check endpoints.
@@ -78514,7 +78499,7 @@ The `elasticsearch` provider uses the [DSL bundled with the Elasticsearch client
 
 ## Configuration
 
-Providers are configured in your domain configuration file (`domain.toml` or `.domain.toml`):
+Providers are configured in your domain configuration file (`.domain.toml`, `domain.toml`, or `pyproject.toml` under `[tool.protean]`). See [Configuration files](https://docs.proteanhq.com/dev/reference/configuration/#configuration-files) for how Protean finds the file.
 
 ```
 # Default database configuration (required)
@@ -78538,9 +78523,7 @@ Each database configuration must specify:
 - `provider`: The provider adapter to use (`memory`, `postgresql`, `sqlite`, `mssql`, `mysql`, `elasticsearch`, or a third-party provider name)
 - Additional provider-specific options (like `database_uri` for non-memory providers)
 
-Important
-
-You must define a `default` database in your configuration. This database will be used for all aggregates unless a specific database is requested.
+Protean uses the `default` database unless an element names another one. When the file defines no `default` database, Protean provides one that uses the memory provider.
 
 ## Database Capabilities
 
@@ -79787,12 +79770,10 @@ Because SQLite is part of the Python standard library, no additional packages ar
 
 ## Installation
 
-SQLite support is included with Protean's SQLAlchemy integration. If SQLAlchemy is installed, SQLite is available automatically:
+SQLite support comes from Protean's SQLAlchemy integration. The `sqlite` extra installs SQLAlchemy and Alembic:
 
 ```
-pip install "protean[postgresql]"  # Includes SQLAlchemy
-# -- or --
-pip install sqlalchemy
+pip install "protean[sqlite]"
 ```
 
 ## Configuration
@@ -80212,7 +80193,7 @@ It does not declare `SCHEMA_MANAGEMENT`, because Message DB's own install script
 ## Installation
 
 ```
-pip install message-db-py
+pip install "protean[message-db]"
 ```
 
 You also need a running Message DB instance. The easiest way is with Docker:
@@ -80282,10 +80263,10 @@ Inspect event store contents using the CLI:
 protean events read account-123
 
 # View aggregate event history
-protean events history --stream account-123
+protean events history --aggregate Account --id 123
 
 # Trace a causal chain by correlation ID
-protean events trace --correlation-id "corr-abc"
+protean events trace corr-abc
 
 # View stream statistics
 protean events stats
@@ -85212,33 +85193,37 @@ Maps logical domain names to their module paths. When present, pre-commit hooks 
 
 Applies to: DDD · CQRS · Event Sourcing
 
-You can configure Protean through the Domain object in multiple ways:
+You can configure Protean through the Domain object in multiple ways.
+
+Protean ignores a top-level key or table it does not know, and gives no warning. A `[broker]` table, for example, is dropped, because the key is `brokers`. Protean reads the overlay table that `PROTEAN_ENV` names in full, unknown keys included.
 
 ## Direct Configuration
 
 Pass a configuration dictionary when initializing the Domain object:
 
 ```
-domain = Domain(config={"debug": True, "testing": True})
+domain = Domain(config={"identity_type": "uuid", "event_processing": "sync"})
 ```
+
+With `config`, Protean reads no configuration file. It merges the dictionary over the default configuration and applies the `PROTEAN_ENV` overlay described in [Multiple Environments](#multiple-environments). It leaves `${VAR}` placeholders as literal text, because it substitutes them only in a configuration file.
 
 ## Configuration Files
 
-Configuration can be supplied in a TOML file in your project directory or up to two levels of parent directories.
-
-Protean searches for configuration files in the following order:
+Configuration can be supplied in a TOML file. The search starts at the domain's [root path](https://docs.proteanhq.com/dev/reference/domain-elements/domain-constructor/#root_path) and covers that folder and its two parent folders. In each folder, Protean takes the first of these files that exists:
 
 1. `.domain.toml`
 1. `domain.toml`
 1. `pyproject.toml` (under the `[tool.protean]` section)
 
+A `pyproject.toml` with no `[tool.protean]` table still ends the search, and the domain gets the default configuration.
+
 When none of these files exists, Protean uses its default configuration. `Domain.init()` then logs the directory it searched, once, at `DEBUG` level on the `protean.domain.config` logger.
 
 ### Generating a new configuration file
 
-When initializing a new Protean application using the [`new`](https://docs.proteanhq.com/dev/reference/cli/project/new/index.md) command, a `domain.toml` configuration file is automatically generated with sensible defaults.
+The [`protean new`](https://docs.proteanhq.com/dev/reference/cli/project/new/index.md) command writes a `domain.toml` configuration file into the new project.
 
-A sample configuration file is below:
+The sample below shows each section. It differs from the file `protean new` writes:
 
 ```
 debug = true
@@ -85312,21 +85297,19 @@ endpoint = "http://otel-collector:4317"
 
 ### `debug`
 
-Specifies if the application is running in debug mode.
+Protean stores `debug` on `domain.config` for the application's own use. It does not act on the key.
 
-*Do not enable debug mode when deploying in production.*
-
-Default: `False`
+Default: `None`
 
 ### `testing`
 
-Enable testing mode. Exceptions are propagated rather than handled by the domain’s error handlers. Extensions may also change their behavior to make testing easier. You should enable testing mode in your own tests.
+Protean stores `testing` on `domain.config` for the application's own use. It does not act on the key.
 
-Default: `False`
+Default: `None`
 
 ### `secret_key`
 
-A secret key that will be used for security related needs by extensions or your application. It should be a long random `bytes` or `str`.
+Protean stores `secret_key` on `domain.config` for the application's own use. It does not act on the key. A secret key should be a long random `bytes` or `str`.
 
 You can generate a secret key with the following command:
 
@@ -85475,7 +85458,7 @@ database_uri = "sqlite:///test.db"
 
 You can define as many databases as you need. The `default` key identifies the default database. Protean uses it when you access the domain without naming a database.
 
-The only other database defined by default is `memory`, which is the in-memory stub database provider.
+The only other database defined by default is `memory`, which uses the [memory provider](https://docs.proteanhq.com/dev/reference/adapters/database/memory/#capabilities).
 
 To assign an aggregate a specific database, name the persistence store defined here in its `database` option. An entity uses its aggregate's database.
 
@@ -85524,7 +85507,7 @@ Redis caches forward `max_connections`, `socket_timeout`, `socket_connect_timeou
 
 Read more in [Adapters → Cache](https://docs.proteanhq.com/dev/reference/adapters/cache/index.md) section.
 
-### `broker`
+### `brokers`
 
 This section holds configurations for message brokers.
 
@@ -85572,7 +85555,7 @@ This section configures the Protean server (async message processing engine). It
 
 ```
 [server]
-# Default subscription settings
+# Default subscription settings (example values)
 default_subscription_type = "stream"      # "stream" or "event_store"
 # The profile fills only fields the server defaults leave unset, such as circuit_breaker_threshold
 default_subscription_profile = "production"
@@ -85580,14 +85563,14 @@ messages_per_tick = 100                   # Messages per processing cycle
 drain_timeout = 10                        # Seconds to wait for in-flight handlers on shutdown
 reclaim_idle_seconds = 120                # Seconds a pending Redis entry waits before a new consumer claims it
 
-# StreamSubscription defaults
+# StreamSubscription settings (example values)
 [server.stream_subscription]
 blocking_timeout_ms = 5000    # Blocking read timeout
-max_retries = 3               # Retries before DLQ
+max_retries = 3               # Attempts before DLQ, the first included
 retry_delay_seconds = 1       # Delay between retries
 enable_dlq = true             # Enable dead letter queue
 
-# EventStoreSubscription defaults
+# EventStoreSubscription settings (example values)
 [server.event_store_subscription]
 position_update_interval = 10  # Messages between position writes
 max_retries = 3                # Retries before marking exhausted
@@ -85596,9 +85579,9 @@ enable_recovery = true         # Enable periodic recovery pass
 recovery_interval_seconds = 30 # Interval between recovery sweeps
 gap_timeout_seconds = 5        # $all subs: hold at a global_position gap this long before abandoning it
 
-# BrokerSubscription defaults
+# BrokerSubscription settings (example values)
 [server.broker_subscription]
-max_retries = 3               # Retries before DLQ
+max_retries = 3               # Attempts before DLQ, the first included
 retry_delay_seconds = 1       # Delay between retries
 enable_dlq = true             # Enable dead letter queue
 
@@ -85640,7 +85623,8 @@ check_interval_seconds = 60  # How often the maintenance cycle runs
 alert_callback = "myapp.alerts.notify_oncall"  # Optional dotted path, called on breach
 
 # Kubernetes-compatible health HTTP server
-# Enabled by default on port 8080; disable for tests or embedded use.
+# Enabled by default on port 8080. An engine in test mode never starts it.
+# Set enabled = false for an embedded engine.
 [server.health]
 enabled = true               # Start the built-in health server
 host = "127.0.0.1"           # Bind address (loopback; use "0.0.0.0" to expose)
@@ -85683,6 +85667,8 @@ Pre-configured settings for common scenarios:
 | `debug`      | stream      | Development and debugging        |
 | `projection` | event_store | Building read models             |
 
+A `[server.profiles.<name>]` table defines a custom profile, which you can name wherever a built-in profile name is accepted. No custom profile is defined by default. See [Custom Profiles](https://docs.proteanhq.com/dev/reference/server/configuration/#custom-profiles).
+
 Read more in [Server → Configuration](https://docs.proteanhq.com/dev/reference/server/configuration/index.md) section.
 
 #### DLQ Maintenance
@@ -85714,7 +85700,7 @@ The `[server.health]` section configures the built-in HTTP server used for Kuber
 
 | Key                   | Type | Default       | Description                                                                                                                                                       |
 | --------------------- | ---- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enabled`             | bool | `true`        | Start the health HTTP server. Set to `false` for tests or embedded deployments.                                                                                   |
+| `enabled`             | bool | `true`        | Start the health HTTP server. An engine in test mode never starts it. Set to `false` for an embedded engine.                                                      |
 | `host`                | str  | `"127.0.0.1"` | Bind address. Defaults to loopback so probes are not exposed off-host; set `"0.0.0.0"` for out-of-pod probes.                                                     |
 | `port`                | int  | `8080`        | Listen port.                                                                                                                                                      |
 | `port_auto_increment` | bool | `false`       | When `true`, if `port` is already bound the server walks up (`8081`, `8082`, ...) until it finds a free one. Lets several engines share a host without colliding. |
@@ -85742,6 +85728,7 @@ Read more in [Priority Lanes](https://docs.proteanhq.com/dev/concepts/async-proc
 This section configures the transactional outbox pattern for reliable message delivery. The outbox is automatically enabled when `server.default_subscription_type` is set to `"stream"`. The legacy `enable_outbox = true` flag still works for backward compatibility.
 
 ```
+# Example values. The defaults are messages_per_tick = 50 and tick_interval = 0.01.
 [server]
 default_subscription_type = "stream"  # Enables outbox automatically
 
@@ -85765,6 +85752,13 @@ published_retention_hours = 168   # Keep published for 7 days
 abandoned_retention_hours = 720   # Keep abandoned for 30 days
 batch_size = 5000                 # Rows deleted per bounded cleanup batch
 ```
+
+These keys are not in the sample above:
+
+| Key                              | Type      | Default | Description                                                                                                                                                      |
+| -------------------------------- | --------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `external_brokers`               | list[str] | `[]`    | Broker names that also receive published events. See [External Event Dispatch](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md).   |
+| `cleanup.cleanup_interval_ticks` | int       | `86400` | Outbox processor ticks between cleanup runs, capped at `10000`. See [Configure cleanup](https://docs.proteanhq.com/dev/guides/server/outbox/#configure-cleanup). |
 
 Cleanup runs as bounded `batch_size` deletes instead of one unbounded `DELETE`, so large backlogs clear without long lock holds. When cleanup runs standalone, each batch commits before the next.
 
@@ -85833,7 +85827,7 @@ batch_size = 5000      # Rows deleted per bounded cleanup batch
 | `cleanup.retention_hours` | Prune `ProcessedMessage` markers older than this window (hours). | `168` (7 days) |
 | `cleanup.batch_size`      | Rows deleted per bounded cleanup batch.                          | `5000`         |
 
-Read more in [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md) and the [`protean data idempotency`](https://docs.proteanhq.com/dev/reference/cli/data/idempotency/index.md) CLI command.
+Read more in [Projectors](https://docs.proteanhq.com/dev/guides/consume-state/projectors/index.md) and the [`protean idempotency cleanup`](https://docs.proteanhq.com/dev/reference/cli/data/idempotency/index.md) CLI command.
 
 ### `logging`
 
@@ -85907,18 +85901,18 @@ Tunables for `sequential_by` partition ownership. Defaults suit most deployments
 [server.partitioning]
 lease_ttl_ms = 15000              # how long an ownership lease survives without renewal
 heartbeat_interval_seconds = 3.0  # how often the owner renews it
-poll_interval_seconds = 0.25      # how often a worker looks for unowned partitions
+poll_interval_seconds = 0.25      # how long a partition worker waits between empty reads
 reap_idle_ms = 3600000            # idle time before a cold partition is pruned
 ```
 
-| Key                          | Type  | Default   | Purpose                                                                                                              |
-| ---------------------------- | ----- | --------- | -------------------------------------------------------------------------------------------------------------------- |
-| `lease_ttl_ms`               | int   | `15000`   | How long a partition's ownership lease survives without renewal. A worker that dies frees its partitions after this. |
-| `heartbeat_interval_seconds` | float | `3.0`     | How often the owner renews the lease. Keep it well under `lease_ttl_ms`.                                             |
-| `poll_interval_seconds`      | float | `0.25`    | How often a worker looks for partitions it could take.                                                               |
-| `reap_idle_ms`               | int   | `3600000` | How long a partition must be empty and idle before it is pruned from the index.                                      |
+| Key                          | Type  | Default                                          | Purpose                                                                                                              |
+| ---------------------------- | ----- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `lease_ttl_ms`               | int   | `15000`                                          | How long a partition's ownership lease survives without renewal. A worker that dies frees its partitions after this. |
+| `heartbeat_interval_seconds` | float | `lease_ttl_ms / 5000` (`3.0` at the default TTL) | How often the owner renews the lease. Keep it well under `lease_ttl_ms`.                                             |
+| `poll_interval_seconds`      | float | `0.25`                                           | How long a per-partition worker waits between reads when its partition is empty.                                     |
+| `reap_idle_ms`               | int   | `3600000`                                        | How long a partition must be empty and idle before it is pruned from the index.                                      |
 
-See [Sequential processing](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md) for the model these configure, and [ADR-0028](https://github.com/proteanhq/protean/blob/main/docs/adr/0028-partition-per-key-sequential-processing.md) for why ownership is leased and fenced.
+See [Sequential processing](https://docs.proteanhq.com/dev/reference/server/sequential-by/index.md) for the model these configure, and [ADR-0028](https://docs.proteanhq.com/dev/adr/0028-partition-per-key-sequential-processing/index.md) for why ownership is leased and fenced.
 
 ## Custom Attributes
 
@@ -85965,7 +85959,9 @@ provider = "postgresql"
 database_uri = "postgresql://postgres:postgres@localhost:5432/postgres"
 ```
 
-Protean has a default configuration with memory stubs. Configurations in the `toml` file override it, and an environment-specific configuration can override those further, as seen above. There are two environment specific settings above for databases - an `sqlite` db configuration for `staging` and a `postgresql` db configuration for `prod`.
+When `PROTEAN_ENV` is unset, Protean uses the base configuration and applies no overlay.
+
+Protean has a default configuration that uses the memory and inline providers. Configurations in the `toml` file override it, and an environment-specific configuration can override those further, as seen above. There are two environment specific settings above for databases - an `sqlite` db configuration for `staging` and a `postgresql` db configuration for `prod`.
 
 ### Testing Overlays
 
@@ -85983,16 +85979,16 @@ URI = "redis://localhost:6379/0"
 
 # Test overlay: separate database, sync processing
 [test]
-testing = true
 event_processing = "sync"
+command_processing = "sync"
 
 [test.databases.default]
 database_uri = "postgresql://localhost/myapp_test"
 
 # Memory overlay: all in-memory adapters, no Docker needed
 [memory]
-testing = true
 event_processing = "sync"
+command_processing = "sync"
 
 [memory.databases.default]
 provider = "memory"
@@ -86009,7 +86005,7 @@ pytest --protean-env memory   # Fast — in-memory, no infrastructure
 pytest                        # Thorough — real adapters (PROTEAN_ENV=test)
 ```
 
-Protean's pytest plugin sets `PROTEAN_ENV` before test collection via the `--protean-env` option (default: `test`). See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the full approach.
+Protean's pytest plugin sets `PROTEAN_ENV` before test collection via the `--protean-env` option (default: `test`), unless the shell already set it. See the [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) pattern for the full approach.
 
 # Domain Elements
 
@@ -86073,7 +86069,7 @@ domain = Domain()
 
 ### `name`
 
-**Type:** `str | None`   **Default:** caller's module name
+**Type:** `str`   **Default:** `""` (the caller's module name)
 
 The name of the domain, used in event type construction, logging, and stream naming.
 
@@ -86091,9 +86087,9 @@ domain = Domain()  # If in module 'my_app', name will be 'my_app'
 
 **Type:** `dict | None`   **Default:** `None`
 
-An optional configuration dictionary that overrides default configuration and any configuration loaded from files.
+An optional configuration dictionary. With `config`, Protean reads no configuration file. It merges the dictionary over the default configuration and applies the `PROTEAN_ENV` overlay. It leaves `${VAR}` placeholders as literal text.
 
-If not provided, configuration is loaded from `.domain.toml`, `domain.toml`, or `pyproject.toml` files in the domain folder or its parent directories.
+Without `config`, Protean searches for a configuration file. The search starts at the domain's [`root_path`](#root_path) and covers that folder and its two parent folders. In each folder it takes the first of `.domain.toml`, `domain.toml` and `pyproject.toml` that exists.
 
 ```
 # fragment
@@ -98499,7 +98495,7 @@ spec:
 
 Reference documentation for Protean's testing infrastructure.
 
-- [**Pytest Plugin**](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/index.md): The `--protean-env` option, automatic fixtures, and environment overlays.
+- [**Pytest Plugin**](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/index.md): The `--protean-env` and `--update-snapshots` options, the registered markers, and the query-shape assertions. [`DomainFixture`](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#domainfixture) sets up a domain for tests.
 - [**Adapter Conformance Testing**](https://docs.proteanhq.com/dev/reference/testing/conformance/index.md): Run Protean's generic test suite against any database provider to verify capability compliance.
 
 For how-to guides on writing tests, see [Test Your Application](https://docs.proteanhq.com/dev/guides/testing/index.md).
@@ -103130,7 +103126,7 @@ def __init__(self, *aggregates: BaseAggregate | list[BaseAggregate]):
 
 Test helpers for domains, exported from `protean.testing`. The `given` function is the entry point for most tests: it drives the full command pipeline (command to handler to aggregate to events) and returns a result you assert against.
 
-See the [testing guide](https://docs.proteanhq.com/dev/guides/testing/event-sourcing-tests/index.md) for how these fit together, and the [pytest plugin reference](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/index.md) for the fixtures that set up a domain.
+See the [testing guide](https://docs.proteanhq.com/dev/guides/testing/event-sourcing-tests/index.md) for how these fit together. The [pytest plugin reference](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/index.md) covers the `--protean-env` and `--update-snapshots` options, the registered markers and the query-shape assertions, and [`DomainFixture`](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#domainfixture) sets up a domain for tests.
 
 Everything on this page is in `protean.testing.__all__`. Anything not on this page is internal, whatever its name suggests.
 

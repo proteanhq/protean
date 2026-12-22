@@ -15,7 +15,6 @@ Protean uses the `PROTEAN_ENV` environment variable to select a configuration ov
 
 # Base configuration (recommended development overrides)
 # Framework defaults are event_processing="async", command_processing="async"
-debug = true
 event_processing = "sync"
 command_processing = "sync"
 
@@ -30,7 +29,6 @@ provider = "memory"
 
 # --- Production overlay: PROTEAN_ENV=production ---
 [production]
-debug = false
 event_processing = "async"
 command_processing = "async"
 
@@ -44,11 +42,10 @@ URI = "${REDIS_URL}"
 
 [production.event_store]
 provider = "message_db"
-database_uri = "${MESSAGEDB_URL}"
+database_uri = "${MESSAGE_DB_URL}"
 
 # --- Test overlay: PROTEAN_ENV=test (pytest default) ---
 [test]
-testing = true
 event_processing = "sync"
 command_processing = "sync"
 ```
@@ -62,7 +59,8 @@ protean server --domain=my_domain
 # Production
 PROTEAN_ENV=production protean server --domain=my_domain
 
-# Tests use PROTEAN_ENV=test automatically via Protean's pytest plugin
+# Tests use PROTEAN_ENV=test automatically via Protean's pytest plugin,
+# unless PROTEAN_ENV is already set in the shell
 pytest
 ```
 
@@ -202,7 +200,6 @@ Define a `[memory]` overlay so the same test suite runs against both in-memory a
 ```
 # Fast tests: PROTEAN_ENV=memory
 [memory]
-testing = true
 event_processing = "sync"
 command_processing = "sync"
 
@@ -219,12 +216,16 @@ provider = "memory"
 Switch from the command line:
 
 ```
-# Fast -- no Docker, no databases
+# PROTEAN_ENV=memory: in-memory adapters, no Docker
 pytest --protean-env memory
 
-# Thorough -- real PostgreSQL, Redis, Message DB
+# PROTEAN_ENV=test: base configuration plus the [test] overlay
 pytest
 ```
+
+With the `domain.toml` above, plain `pytest` also runs on the memory database, the inline broker and the memory event store. The base configuration names those adapters, and the `[test]` overlay changes no provider. To run plain `pytest` against real adapters with this file, name them in the `[test]` overlay. [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml) shows a configuration that names real adapters in the base and points `[test]` at a separate database.
+
+The plugin sets `PROTEAN_ENV` only when it is unset, so a value already set in your shell wins over `--protean-env` and over its `test` default. Run `unset PROTEAN_ENV` before `pytest --protean-env`.
 
 See [Dual-Mode Testing](https://docs.proteanhq.com/dev/patterns/dual-mode-testing/index.md) for the complete setup and CI configuration.
 

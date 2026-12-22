@@ -194,7 +194,7 @@ An adapter implements the `CachePort` protocol from `protean.port.cache`. An ada
 
 ## Configuring a cache
 
-1. **A default cache is required**, even if it is only the memory cache for development.
+1. **Rely on the `default` cache**: Protean uses it unless an element names another cache. When the file defines no `default` cache, Protean provides one that uses the memory provider.
 1. **Set appropriate TTLs**: Balance freshness against cache hit rate. Projections that change frequently need shorter TTLs.
 1. **Use Redis in production**: The memory cache is not suitable for multi-process deployments or when data must survive restarts.
 1. **Monitor cache health**: Use `cache.ping()` in your health check endpoints.

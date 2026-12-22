@@ -6122,7 +6122,7 @@ for each flag.</p>
 <p>It does not declare <code>SCHEMA_MANAGEMENT</code>, because Message DB's own install
 scripts create its schema.</p>
 <h2 id="installation">Installation</h2>
-<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>message-db-py
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"protean[message-db]"</span>
 </code></pre></div>
 <p>You also need a running Message DB instance. The easiest way is with Docker:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Using Protean's Docker Compose setup</span>
@@ -6230,10 +6230,10 @@ configuration for the correct port.</p>
 protean<span class="w"> </span>events<span class="w"> </span><span class="nb">read</span><span class="w"> </span>account-123
 
 <span class="c1"># View aggregate event history</span>
-protean<span class="w"> </span>events<span class="w"> </span><span class="nb">history</span><span class="w"> </span>--stream<span class="w"> </span>account-123
+protean<span class="w"> </span>events<span class="w"> </span><span class="nb">history</span><span class="w"> </span>--aggregate<span class="w"> </span>Account<span class="w"> </span>--id<span class="w"> </span><span class="m">123</span>
 
 <span class="c1"># Trace a causal chain by correlation ID</span>
-protean<span class="w"> </span>events<span class="w"> </span>trace<span class="w"> </span>--correlation-id<span class="w"> </span><span class="s2">"corr-abc"</span>
+protean<span class="w"> </span>events<span class="w"> </span>trace<span class="w"> </span>corr-abc
 
 <span class="c1"># View stream statistics</span>
 protean<span class="w"> </span>events<span class="w"> </span>stats

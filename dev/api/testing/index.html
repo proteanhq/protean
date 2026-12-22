@@ -3545,8 +3545,11 @@
 is the entry point for most tests: it drives the full command pipeline (command
 to handler to aggregate to events) and returns a result you assert against.</p>
 <p>See the <a href="../../guides/testing/event-sourcing-tests/">testing guide</a> for how these
-fit together, and the <a href="../../reference/testing/pytest-plugin/">pytest plugin reference</a>
-for the fixtures that set up a domain.</p>
+fit together. The <a href="../../reference/testing/pytest-plugin/">pytest plugin reference</a>
+covers the <code>--protean-env</code> and <code>--update-snapshots</code> options, the registered
+markers and the query-shape assertions, and
+<a href="../../guides/testing/fixtures-and-patterns/#domainfixture"><code>DomainFixture</code></a> sets
+up a domain for tests.</p>
 <p>Everything on this page is in <code>protean.testing.__all__</code>. Anything not on this
 page is internal, whatever its name suggests.</p>
 <h2 id="entry-point">Entry point</h2>

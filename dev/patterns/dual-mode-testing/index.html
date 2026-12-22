@@ -2288,10 +2288,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#what-works-identically-in-both-modes" class="md-nav__link">
+  <a href="#what-works-in-both-modes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What Works Identically in Both Modes
+        What Works in Both Modes
       
     </span>
   </a>
@@ -3273,10 +3273,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#what-works-identically-in-both-modes" class="md-nav__link">
+  <a href="#what-works-in-both-modes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What Works Identically in Both Modes
+        What Works in Both Modes
       
     </span>
   </a>
@@ -3429,12 +3429,12 @@ every change, and you want them to finish in seconds.</p>
 </tr>
 </tbody>
 </table>
-<p>The key insight is that Protean's memory adapters implement the <strong>same interface</strong>
-as real adapters. Consider a test that creates an aggregate, processes a
-command, and verifies a projection. The test works identically whether the
-aggregate is stored in a Python dictionary or a PostgreSQL table. By switching
-adapters at the configuration level, you get two modes from one test suite with
-zero code changes.</p>
+<p>Protean's memory adapters implement the <strong>same ports</strong> as real adapters.
+Consider a test that creates an aggregate, processes a command, and verifies a
+projection. The test passes whether the aggregate is stored in a Python
+dictionary or a PostgreSQL table, as long as it uses only capabilities the
+memory adapter declares. By switching adapters at the configuration level, you
+get two modes from one test suite with no change to test code.</p>
 <div class="highlight"><pre><span></span><code>                 ┌─────────────────┐
                  │   Test Suite    │
                  │  (unchanged)    │
@@ -3463,10 +3463,14 @@ zero code changes.</p>
 <span class="s2">"brokers"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"default"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"provider"</span><span class="p">:</span> <span class="s2">"inline"</span><span class="p">}},</span>
 <span class="s2">"caches"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"default"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"provider"</span><span class="p">:</span> <span class="s2">"memory"</span><span class="p">}},</span>
 </code></pre></div>
-<p>These adapters implement the full provider interface, create, read, update,
-delete, filtering, sorting, stream reads, consumer groups, and data reset. They
-are not stubs; they are complete implementations that happen to store data in
-Python dictionaries and lists instead of external services.</p>
+<p>Each memory adapter implements its port and the capabilities it declares:
+create, read, update, delete, filtering, sorting, stream reads, consumer
+groups, and data reset. The adapters store data in Python dictionaries and
+lists instead of external services. The memory database declares fewer
+capabilities than PostgreSQL. It simulates transactions and has no native JSON
+column. Its
+<a href="../../reference/adapters/database/memory/#capabilities">capability list</a>
+names what it supports.</p>
 <h3 id="2-environment-overlays-in-domaintoml">2. Environment Overlays in <code>domain.toml</code></h3>
 <p>The <code>domain.toml</code> configuration file supports environment-specific sections
 that are deep-merged on top of the base configuration when <code>PROTEAN_ENV</code> is set:</p>
@@ -3485,16 +3489,16 @@ that are deep-merged on top of the base configuration when <code>PROTEAN_ENV</co
 
 <span class="c1"># Test overlay: separate database, sync processing</span>
 <span class="k">[test]</span>
-<span class="n">testing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 
 <span class="k">[test.databases.default]</span>
 <span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"postgresql://localhost/myapp_test"</span>
 
 <span class="c1"># Memory overlay: all in-memory adapters</span>
 <span class="k">[memory]</span>
-<span class="n">testing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 
 <span class="k">[memory.databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
@@ -3510,16 +3514,19 @@ the base configuration, replacing the adapter providers. Leftover keys like
 <code>database_uri</code> and <code>URI</code> remain but are harmlessly ignored by memory adapters.</p>
 <h3 id="3-the-protean-env-pytest-option">3. The <code>--protean-env</code> Pytest Option</h3>
 <p>Protean's pytest plugin registers a <code>--protean-env</code> CLI option (default:
-<code>test</code>) that sets <code>PROTEAN_ENV</code> before test collection. Since Domain instances
-read <code>domain.toml</code> at construction time, and domain modules are imported during
-collection, the correct overlay is always applied:</p>
+<code>test</code>) that sets <code>PROTEAN_ENV</code> before test collection. Domain instances read
+<code>domain.toml</code> at construction time, and pytest imports domain modules during
+collection, so the overlay that the option names applies to every domain:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Real adapters (default)</span>
 pytest<span class="w">                            </span><span class="c1"># PROTEAN_ENV=test</span>
 
 <span class="c1"># Memory adapters</span>
 pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory<span class="w">       </span><span class="c1"># PROTEAN_ENV=memory</span>
 </code></pre></div>
-<p>No test code changes. No conftest changes. No environment variables to remember.</p>
+<p>Test code and <code>conftest.py</code> stay the same in both modes. The plugin sets
+<code>PROTEAN_ENV</code> only when it is unset, so a <code>PROTEAN_ENV</code> already set in your
+shell wins over the option and over its <code>test</code> default. Run
+<code>unset PROTEAN_ENV</code> before <code>pytest --protean-env</code>.</p>
 <hr />
 <h2 id="applying-the-pattern">Applying the Pattern</h2>
 <h3 id="step-1-add-the-memory-overlay-to-domaintoml">Step 1: Add the <code>[memory]</code> Overlay to <code>domain.toml</code></h3>
@@ -3530,8 +3537,8 @@ pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory<span c
 <span class="c1"># No Docker, PostgreSQL, Redis, or Message DB required.</span>
 <span class="c1"># ──────────────────────────────────────────────</span>
 <span class="k">[memory]</span>
-<span class="n">testing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
+<span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 
 <span class="k">[memory.databases.default]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
@@ -3597,9 +3604,9 @@ the pattern scales naturally. Each domain gets the same <code>[memory]</code> ov
 every domain loads its own <code>[memory]</code> overlay automatically. No per-domain
 switching logic is needed.</p>
 <hr />
-<h2 id="what-works-identically-in-both-modes">What Works Identically in Both Modes</h2>
-<p>Protean's memory adapters are complete implementations, not mocks. The
-following all work identically in memory and real mode:</p>
+<h2 id="what-works-in-both-modes">What Works in Both Modes</h2>
+<p>The following features work in both memory and real mode, within the
+capabilities each memory adapter declares:</p>
 <ul>
 <li><strong>Aggregate persistence</strong>: Create, read, update, delete via repositories</li>
 <li><strong>Query filtering</strong>: Exact match, contains, gt/lt, in, and other lookups</li>
@@ -3633,9 +3640,8 @@ following all work identically in memory and real mode:</p>
   If your tests verify multi-consumer ordering, use real adapters.</p>
 </li>
 </ul>
-<p>The goal is for memory adapters to be functionally equivalent to real adapters
-for all domain logic. If you find a case where they diverge on domain behavior,
-that is a bug in the memory adapter that should be fixed.</p>
+<p>Within the capabilities a memory adapter declares, a difference from the real
+adapter in domain behavior is a bug in the memory adapter.</p>
 <hr />
 <h2 id="summary">Summary</h2>
 <table>

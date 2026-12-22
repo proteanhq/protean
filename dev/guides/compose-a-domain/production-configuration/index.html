@@ -4945,7 +4945,6 @@ into the base configuration, overriding only the keys they specify.</p>
 
 <span class="c1"># Base configuration (recommended development overrides)</span>
 <span class="c1"># Framework defaults are event_processing="async", command_processing="async"</span>
-<span class="n">debug</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 <span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 
@@ -4960,7 +4959,6 @@ into the base configuration, overriding only the keys they specify.</p>
 
 <span class="c1"># --- Production overlay: PROTEAN_ENV=production ---</span>
 <span class="k">[production]</span>
-<span class="n">debug</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
 <span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"async"</span>
 <span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"async"</span>
 
@@ -4974,11 +4972,10 @@ into the base configuration, overriding only the keys they specify.</p>
 
 <span class="k">[production.event_store]</span>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"message_db"</span>
-<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${MESSAGEDB_URL}"</span>
+<span class="n">database_uri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"${MESSAGE_DB_URL}"</span>
 
 <span class="c1"># --- Test overlay: PROTEAN_ENV=test (pytest default) ---</span>
 <span class="k">[test]</span>
-<span class="n">testing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 <span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 </code></pre></div>
@@ -4989,7 +4986,8 @@ protean<span class="w"> </span>server<span class="w"> </span>--domain<span class
 <span class="c1"># Production</span>
 <span class="nv">PROTEAN_ENV</span><span class="o">=</span>production<span class="w"> </span>protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="o">=</span>my_domain
 
-<span class="c1"># Tests use PROTEAN_ENV=test automatically via Protean's pytest plugin</span>
+<span class="c1"># Tests use PROTEAN_ENV=test automatically via Protean's pytest plugin,</span>
+<span class="c1"># unless PROTEAN_ENV is already set in the shell</span>
 pytest
 </code></pre></div>
 <hr />
@@ -5086,7 +5084,6 @@ different aggregates:</p>
 in-memory and real adapters:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Fast tests: PROTEAN_ENV=memory</span>
 <span class="k">[memory]</span>
-<span class="n">testing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">event_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 <span class="n">command_processing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sync"</span>
 
@@ -5100,12 +5097,23 @@ in-memory and real adapters:</p>
 <span class="n">provider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"memory"</span>
 </code></pre></div>
 <p>Switch from the command line:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Fast -- no Docker, no databases</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># PROTEAN_ENV=memory: in-memory adapters, no Docker</span>
 pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory
 
-<span class="c1"># Thorough -- real PostgreSQL, Redis, Message DB</span>
+<span class="c1"># PROTEAN_ENV=test: base configuration plus the [test] overlay</span>
 pytest
 </code></pre></div>
+<p>With the <code>domain.toml</code> above, plain <code>pytest</code> also runs on the memory database,
+the inline broker and the memory event store. The base configuration names
+those adapters, and the <code>[test]</code> overlay changes no provider. To run plain
+<code>pytest</code> against real adapters with this file, name them in the <code>[test]</code>
+overlay.
+<a href="../../../patterns/dual-mode-testing/#2-environment-overlays-in-domaintoml">Dual-Mode Testing</a>
+shows a configuration that names real adapters in the base and points <code>[test]</code>
+at a separate database.</p>
+<p>The plugin sets <code>PROTEAN_ENV</code> only when it is unset, so a value already set in
+your shell wins over <code>--protean-env</code> and over its <code>test</code> default. Run
+<code>unset PROTEAN_ENV</code> before <code>pytest --protean-env</code>.</p>
 <p>See <a href="../../../patterns/dual-mode-testing/">Dual-Mode Testing</a> for the
 complete setup and CI configuration.</p>
 <hr />

@@ -2,7 +2,7 @@
 
 Test helpers for domains, exported from `protean.testing`. The `given` function is the entry point for most tests: it drives the full command pipeline (command to handler to aggregate to events) and returns a result you assert against.
 
-See the [testing guide](https://docs.proteanhq.com/dev/guides/testing/event-sourcing-tests/index.md) for how these fit together, and the [pytest plugin reference](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/index.md) for the fixtures that set up a domain.
+See the [testing guide](https://docs.proteanhq.com/dev/guides/testing/event-sourcing-tests/index.md) for how these fit together. The [pytest plugin reference](https://docs.proteanhq.com/dev/reference/testing/pytest-plugin/index.md) covers the `--protean-env` and `--update-snapshots` options, the registered markers and the query-shape assertions, and [`DomainFixture`](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#domainfixture) sets up a domain for tests.
 
 Everything on this page is in `protean.testing.__all__`. Anything not on this page is internal, whatever its name suggests.
 

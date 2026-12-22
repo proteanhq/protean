@@ -5075,6 +5075,11 @@ tables for all configured providers. <code>teardown()</code> drops them.
 after each test. The same application code and domain elements are
 used, only the infrastructure changes.</p>
 </div>
+<p>The override writes to the one <code>domain.config</code> that every test shares, and
+nothing restores it. In a single <code>pytest</code> run, tests outside
+<code>tests/integration/</code> that run after this fixture also use PostgreSQL and
+Redis. Run the integration folder in its own pytest run, as the commands in
+<a href="#separating-integration-tests">Separating integration tests</a> show.</p>
 <h2 id="using-server-test-mode">Using Server Test Mode</h2>
 <p>For integration tests that exercise async message flows (event handlers,
 projectors, process managers), use the server's <strong>test mode</strong>. It processes
@@ -5530,11 +5535,12 @@ in-memory tests:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Fast local development — skip integration tests</span>
 pytest<span class="w"> </span>tests/<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not integration"</span>
 
-<span class="c1"># CI pipeline — run everything</span>
-pytest<span class="w"> </span>tests/
+<span class="c1"># CI pipeline: run the integration folder in its own pytest run</span>
+pytest<span class="w"> </span>tests/<span class="w"> </span>--ignore<span class="o">=</span>tests/integration
+pytest<span class="w"> </span>tests/integration/
 
 <span class="c1"># Run only integration tests</span>
-pytest<span class="w"> </span>tests/<span class="w"> </span>-m<span class="w"> </span>integration
+pytest<span class="w"> </span>tests/integration/
 </code></pre></div>
 <p>You can also separate them by directory structure:</p>
 <div class="highlight"><pre><span></span><code>tests/
@@ -5560,7 +5566,9 @@ overlay in <code>domain.toml</code> and switch modes from the command line:</p>
 <div class="highlight"><pre><span></span><code>pytest<span class="w"> </span>--protean-env<span class="w"> </span>memory<span class="w">   </span><span class="c1"># In-memory — fast, no Docker</span>
 pytest<span class="w">                        </span><span class="c1"># Real adapters — default (test) overlay</span>
 </code></pre></div>
-<p>No test code or fixture changes needed. See the
+<p>No test code or fixture changes needed. The flag takes effect only when
+<code>PROTEAN_ENV</code> is unset: a value already set in your shell wins, so run
+<code>unset PROTEAN_ENV</code> first. See the
 <a href="../../../patterns/dual-mode-testing/">Dual-Mode Testing</a> pattern for the
 complete setup.</p>
 </div>
@@ -5628,11 +5636,12 @@ brokers, and the event store after each test. If you use the recommended
 <h2 id="coverage-reporting">Coverage Reporting</h2>
 <p>Run your full test suite with coverage to verify you're hitting the 100%
 target on business logic:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Run all tests with coverage</span>
-pytest<span class="w"> </span>--cov<span class="o">=</span>myapp<span class="w"> </span>--cov-report<span class="o">=</span>html<span class="w"> </span>tests/
+<div class="highlight"><pre><span></span><code><span class="c1"># Run all tests with coverage, the integration folder in its own run</span>
+pytest<span class="w"> </span>--cov<span class="o">=</span>myapp<span class="w"> </span>tests/<span class="w"> </span>--ignore<span class="o">=</span>tests/integration
+pytest<span class="w"> </span>--cov<span class="o">=</span>myapp<span class="w"> </span>--cov-append<span class="w"> </span>--cov-report<span class="o">=</span>html<span class="w"> </span>tests/integration/
 
-<span class="c1"># Run with a minimum coverage threshold</span>
-pytest<span class="w"> </span>--cov<span class="o">=</span>myapp<span class="w"> </span>--cov-fail-under<span class="o">=</span><span class="m">100</span><span class="w"> </span>tests/
+<span class="c1"># Fail when the combined coverage is below a threshold</span>
+coverage<span class="w"> </span>report<span class="w"> </span>--fail-under<span class="o">=</span><span class="m">100</span>
 </code></pre></div>
 <p>Exclude setup files from coverage in your <code>pyproject.toml</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[tool.coverage.run]</span>
