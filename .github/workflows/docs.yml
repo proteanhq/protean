@@ -35,7 +35,8 @@ permissions:
 jobs:
   # Writes one version to the gh-pages branch. Runs for the same ref queue one
   # behind the other, and a newer push to main replaces a waiting one. Runs for
-  # different refs can overlap, so the push retries on a rejected update.
+  # different refs can overlap, so the push retries on a rejected update, and a
+  # tag run skips publishing when a newer release of its minor is tagged.
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -90,8 +91,11 @@ jobs:
               exit 1
             fi
             printf 'version=%s\nchannel=release\nlatest=%s\n' "$INPUT_VERSION" "$INPUT_LATEST" >> "$GITHUB_OUTPUT"
-          else
+          elif [ "$GITHUB_REF" = refs/heads/main ]; then
             printf 'version=dev\nchannel=dev\nlatest=false\n' >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Only main publishes dev. Give a ref and a version to publish $GITHUB_REF_NAME."
+            exit 1
           fi
 
       - name: Install uv
@@ -120,13 +124,28 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           LATEST: ${{ steps.version.outputs.latest }}
           PROTEAN_DOCS_CHANNEL: ${{ steps.version.outputs.channel }}
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           config="$(python3 ../tools/scripts/docs_versions.py prepare .)"
-          aliases=()
-          if [ "$LATEST" = true ]; then aliases=(latest); fi
           for attempt in 1 2 3; do
+            # A tag run decides again on each attempt from the current tags. A
+            # newer release tagged meanwhile may own this minor or `latest`.
+            # The tags are fetched before gh-pages, so a push that a newer
+            # release beat is rejected and decided again here.
+            if [ "$REF_TYPE" = tag ]; then
+              git -C ../tools fetch --quiet --force --tags origin
+              release="$(python3 ../tools/scripts/docs_versions.py tag "$TAG")"
+              if grep -qx publish=false <<< "$release"; then
+                echo "::notice::A newer release of $VERSION is tagged, so $TAG leaves the docs as published"
+                exit 0
+              fi
+              LATEST="$(sed -n 's/^latest=//p' <<< "$release")"
+            fi
+            aliases=()
+            if [ "$LATEST" = true ]; then aliases=(latest); fi
             git fetch origin gh-pages:gh-pages --force || true
             if uv run --project ../tools --no-sync mike deploy \
                 --config-file "$config" --update-aliases --push \
@@ -139,9 +158,9 @@ jobs:
           exit 1
 
       # The github-pages environment accepts deployments from main only, so a
-      # tag run hands the deployment to a run on main.
+      # run on a tag or another branch hands the deployment to a run on main.
       - name: Start the deployment on main
-        if: github.ref_type == 'tag'
+        if: github.ref != 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run docs.yml --repo "$GITHUB_REPOSITORY" --ref main

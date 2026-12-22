@@ -384,15 +384,17 @@ def _package_files_for(name: str, root: Path, packages: dict[str, Path]) -> set[
 class _MkDocsLoader(yaml.SafeLoader): ...
 
 
-# mkdocs.yml names Python callables with ``!!python/name:`` tags, which
-# ``SafeLoader`` refuses. The tests read only plain keys, so the tags load as None.
+# mkdocs.yml names Python callables with ``!!python/name:`` tags and reads
+# environment variables with ``!ENV``, which ``SafeLoader`` refuses. The tests
+# read only plain keys, so both tags load as None.
 _MkDocsLoader.add_multi_constructor(
     "tag:yaml.org,2002:python/", lambda loader, suffix, node: None
 )
+_MkDocsLoader.add_constructor("!ENV", lambda loader, node: None)
 
 
 def load_mkdocs_config() -> dict:
-    """Return ``mkdocs.yml`` as a dict, with each ``!!python/`` tag loaded as None."""
+    """Return ``mkdocs.yml`` as a dict, with each ``!!python/`` and ``!ENV`` as None."""
     return yaml.load(
         (REPO_ROOT / "mkdocs.yml").read_text(encoding="utf-8"), Loader=_MkDocsLoader
     )

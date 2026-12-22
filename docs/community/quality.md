@@ -247,7 +247,8 @@ and deployed to [docs.proteanhq.com](https://docs.proteanhq.com), which keeps
 one copy of the docs per minor release. `/latest/` serves the newest release,
 `/dev/` serves `main`, and the version selector in the header lists every
 published version. Each merge to `main` publishes `/dev/`, and each release
-publishes its own version.
+publishes its own version. A release candidate publishes its minor only until
+that minor has a final release.
 
 ---
 

@@ -30,6 +30,7 @@ class TestDocsVersion:
             "version": "0.19",
             "channel": "release",
             "latest": "true",
+            "publish": "true",
         }
 
     def test_a_patch_of_the_newest_minor_stays_latest(self):
@@ -45,10 +46,38 @@ class TestDocsVersion:
             "version": "0.19",
             "channel": "pre",
             "latest": "false",
+            "publish": "true",
         }
 
     def test_a_tag_missing_from_the_tag_list_still_counts(self):
         assert docs_versions.docs_version("v0.20.0", TAGS)["latest"] == "true"
+
+    def test_an_older_patch_skips_once_a_newer_patch_is_tagged(self):
+        result = docs_versions.docs_version("v0.18.0", TAGS)
+        assert result["publish"] == "false"
+        assert result["latest"] == "false"
+
+    def test_a_minor_stops_being_latest_once_a_newer_minor_is_released(self):
+        result = docs_versions.docs_version("v0.18.2", [*TAGS, "v0.19.0"])
+        assert result == {
+            "version": "0.18",
+            "channel": "release",
+            "latest": "false",
+            "publish": "true",
+        }
+
+    def test_a_release_candidate_skips_once_its_minor_has_a_final_release(self):
+        result = docs_versions.docs_version("v0.18.3rc1", TAGS)
+        assert result["publish"] == "false"
+
+    def test_a_release_candidate_skips_once_a_newer_candidate_is_tagged(self):
+        tags = [*TAGS, "v0.19.0rc2"]
+        assert docs_versions.docs_version("v0.19.0rc1", tags)["publish"] == "false"
+        assert docs_versions.docs_version("v0.19.0rc2", tags)["publish"] == "true"
+
+    def test_a_beta_orders_before_a_release_candidate(self):
+        tags = [*TAGS, "v0.19.0b1"]
+        assert docs_versions.docs_version("v0.19.0b1", tags)["publish"] == "false"
 
     def test_a_tag_that_is_not_a_release_raises(self):
         with pytest.raises(ValueError, match="not a release tag"):
@@ -78,6 +107,7 @@ class TestPrepare:
         overlay = (checkout / docs_versions.OVERLAY_CONFIG).read_text()
         assert "INHERIT: mkdocs.yml" in overlay
         assert "provider: mike" in overlay
+        assert "docs_channel: !ENV [PROTEAN_DOCS_CHANNEL, release]" in overlay
 
     def test_a_missing_template_is_created_with_the_banner(self, tmp_path):
         checkout = self.checkout(tmp_path, "site_name: Protean\n", None)

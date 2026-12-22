@@ -5,8 +5,8 @@
     uv run python scripts/docs_versions.py prepare <checkout>
     uv run python scripts/docs_versions.py assemble <gh-pages checkout> <out dir>
 
-`tag` prints the docs version, channel and whether the tag becomes `latest`, as
-`key=value` lines for `$GITHUB_OUTPUT`. `prepare` adds the version selector and
+`tag` prints the docs version, channel, whether the tag becomes `latest` and
+whether it publishes at all, as `key=value` lines for `$GITHUB_OUTPUT`. `prepare` adds the version selector and
 the version banner to a checkout of an older release, and prints the config file
 to build it with. `assemble` copies the published versions into a Pages artifact
 and adds the site root: a redirect to the default version, a redirect for every
@@ -37,6 +37,7 @@ extra:
     provider: mike
     default: latest
     alias: true
+  docs_channel: !ENV [PROTEAN_DOCS_CHANNEL, release]
 """
 
 ROOT_FILES = ("llms.txt", "llms-full.txt", "sitemap.xml", "sitemap.xml.gz")
@@ -55,7 +56,11 @@ REDIRECT = """\
 </html>
 """
 
-TAG = re.compile(r"^v(?P<major>\d+)\.(?P<minor>\d+)\.\d+(?P<pre>(a|b|rc)\d+)?$")
+TAG = re.compile(
+    r"^v(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)"
+    r"(?:(?P<pre>a|b|rc)(?P<pre_number>\d+))?$"
+)
+PRE_ORDER = {"a": 0, "b": 1, "rc": 2}
 BANNER_BLOCK = re.compile(r"\{% block outdated %\}.*?\{% endblock %\}", re.DOTALL)
 
 
@@ -63,25 +68,38 @@ def _minor(match: re.Match[str]) -> tuple[int, int]:
     return int(match["major"]), int(match["minor"])
 
 
-def docs_version(tag: str, tags: list[str]) -> dict[str, str]:
-    """Return the docs version, channel and `latest` flag for a release tag.
+def _release_order(match: re.Match[str]) -> tuple[int, ...]:
+    if not match["pre"]:
+        return (int(match["patch"]), 1, 0, 0)
+    return (int(match["patch"]), 0, PRE_ORDER[match["pre"]], int(match["pre_number"]))
 
-    A tag becomes `latest` when it is a final release of the newest minor that
-    has a final release. Raises ValueError for a tag that is not a release tag.
+
+def docs_version(tag: str, tags: list[str]) -> dict[str, str]:
+    """Return the docs version, channel, `latest` flag and `publish` flag for a tag.
+
+    A tag publishes when it is the newest release of its minor. Once a minor
+    has a final release, only final releases count, so a later release
+    candidate never replaces final docs. A tag becomes `latest` when it is a
+    final release of the newest minor that has a final release. Raises
+    ValueError for a tag that is not a release tag.
     """
     match = TAG.match(tag)
     if not match:
         raise ValueError(f"{tag} is not a release tag such as v0.19.0 or v0.19.0rc1")
     is_final = not match["pre"]
-    finals = [_minor(m) for m in map(TAG.match, tags) if m and not m["pre"]]
-    if is_final:
-        finals.append(_minor(match))
-    is_latest = is_final and _minor(match) == max(finals)
+    releases = [m for m in map(TAG.match, {*tags, tag}) if m]
+    finals = [m for m in releases if not m["pre"]]
+    same_minor = [m for m in releases if _minor(m) == _minor(match)]
+    if any(not m["pre"] for m in same_minor):
+        same_minor = [m for m in same_minor if not m["pre"]]
+    is_newest = match.group(0) == max(same_minor, key=_release_order).group(0)
+    is_latest = is_final and is_newest and _minor(match) == max(map(_minor, finals))
     major, minor = _minor(match)
     return {
         "version": f"{major}.{minor}",
         "channel": "release" if is_final else "pre",
         "latest": "true" if is_latest else "false",
+        "publish": "true" if is_newest else "false",
     }
 
 
