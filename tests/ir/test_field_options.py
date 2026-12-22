@@ -107,6 +107,7 @@ class Order(Aggregate):
     called: str = field(validators=[CallOnly()])
     plain_field: str
     billing = ValueObjectField(Address, description="Billing address")
+    shipping = ValueObjectField(Address, error_messages={"required": "Need one"})
 
 
 def _build(*aggregates, entities=()):
@@ -194,6 +195,10 @@ class TestOptionKeys:
     def test_error_messages_are_recorded(self, fields):
         assert fields["name"]["error_messages"] == {"max_length": "Too long"}
         assert "error_messages" not in fields["plain_field"]
+
+    def test_value_object_descriptor_records_only_its_own_error_messages(self, fields):
+        assert fields["shipping"]["error_messages"] == {"required": "Need one"}
+        assert "error_messages" not in fields["billing"]
 
     def test_a_plain_field_has_no_new_key(self, fields):
         new_keys = {

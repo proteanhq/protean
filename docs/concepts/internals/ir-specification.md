@@ -498,7 +498,7 @@ All possible keys (no single field has all of them):
 | `unique` | Uniqueness constraint |
 | `default` | Default value (see serialization rules below) |
 | `description` | Human-readable description |
-| `max_length`, `min_length` | The length bounds of a string, or the item or key count of a `List`, `Set` or `Dict` field or of a value-object collection (counts on `List` and `Dict` added in v0.4.0, on `Set` in v0.5.0). A `has_many` entry records the declared `min_length`, or `min_length: 1` for a child list declared by annotation with no default and no `min_length` |
+| `max_length`, `min_length` | The length bounds of a string, or the item or key count of a `List`, `Set` or `Dict` field or of a value-object collection (counts on `List` and `Dict` added in v0.4.0, on `Set` in v0.5.0). A `has_many` entry records a declared `min_length` above zero. A child list declared by annotation with no default and no `min_length` records `min_length: 1` |
 | `max_value`, `min_value` | Value bounds. A `decimal.Decimal` bound on a field whose `type` is `Decimal` (a `Decimal` field, or a `Custom` field over `decimal.Decimal`) is written as a decimal string (`"0.01"`). An `Integer` field writes an integral `decimal.Decimal` or numeric-string bound as an integer. Any other `decimal.Decimal` bound, and a numeric-string bound on a `Float` field, is written as a float. An `int` or `float` bound stays a number. A field raises `ValidationError` when it is declared with a NaN or infinite bound, or with a bound that this rule would write as an infinite float or an integer with more digits than Python writes as text |
 | `greater_than`, `less_than` | Exclusive value bounds: the bound itself fails. The builder writes them by the rule for `max_value` and `min_value`, so a `decimal.Decimal` bound on a `Decimal` field is a decimal string (added in v0.4.0) |
 | `pattern` | Regular expression that the whole string value must match, as declared on `field()` or `String()` (added in v0.4.0). It writes no `validators` entry |
@@ -515,7 +515,7 @@ All possible keys (no single field has all of them):
 | `error_messages` | The `error_messages` the field declares, with its keys as written (added in v0.5.0) |
 | `validators` | One [validator entry](#validator-entries) per callable in `validators=`, in declared order (added in v0.5.0) |
 | `content_type` | IR type of the items of a `List` or `Set` field, or of the values of a typed `Dict` field. An item or value type the IR has no type name for gives its Python name, such as `dict` or `Any`. On a value-object collection, the short name of the value object, with its FQN in `target`. When the item type accepts `None`, `content_type` names it with `None` removed |
-| `content_nullable` | `true` on a collection whose item or value annotation accepts `None`, such as `list[str \| None]` (added in v0.5.0) |
+| `content_nullable` | `true` on a collection whose item or value annotation accepts `None`, such as <code>list[str &#124; None]</code> (added in v0.5.0) |
 | `content_choices`, `content_enum_type` | The sorted values and the FQN of an `Enum` item or value type, such as `list[Size]` or `dict[str, Size]` (added in v0.5.0) |
 | `transitions` | Map of each value to the values it may change to, on a field declared with `Status(...)` and `transitions` |
 | `auto_generated` | `true` for framework-injected fields |

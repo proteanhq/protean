@@ -320,6 +320,20 @@ def validate_lint_table(lint_config: Any) -> str | None:
     return None
 
 
+def _authored_error_messages(field_obj: Any) -> dict[str, str]:
+    """Return the ``error_messages`` of a field descriptor that differ from its class defaults."""
+    # ``Field.__init__`` merges the class defaults into ``error_messages``, so
+    # a message the author repeats word for word cannot be told apart.
+    defaults: dict[str, str] = {}
+    for klass in reversed(type(field_obj).__mro__):
+        defaults.update(getattr(klass, "default_error_messages", {}))
+    return {
+        key: message
+        for key, message in getattr(field_obj, "error_messages", {}).items()
+        if defaults.get(key) != message
+    }
+
+
 def _child_list_floor(field_obj: HasOne | HasMany) -> int | None:
     """Return ``1`` for a required child entity list with no declared ``min_length``, else ``None``."""
     rules = child_rules(field_obj)
@@ -1231,9 +1245,10 @@ class IRBuilder:
                 "error_messages": field_obj._error_messages,
                 "validators": field_obj._validators,
             }
-        # A ``ValueObject`` descriptor's ``error_messages`` also holds the class
-        # defaults, so only its ``validators`` are the author's own.
-        return {"validators": getattr(field_obj, "_validators", ())}
+        return {
+            "error_messages": _authored_error_messages(field_obj),
+            "validators": getattr(field_obj, "_validators", ()),
+        }
 
     def _value_object_descriptor_entry(
         self, cls: Any, field_obj: ValueObject | ValueObjectList
