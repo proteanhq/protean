@@ -7,7 +7,7 @@
 
 `tag` prints the docs version, channel, whether the tag becomes `latest` and
 whether it publishes at all, as `key=value` lines for `$GITHUB_OUTPUT`. `prepare` adds the version selector and
-the version banner to a checkout of an older release, and prints the config file
+the version banner, with its script, to a checkout of an older release, and prints the config file
 to build it with. `assemble` copies the published versions into a Pages artifact
 and adds the site root: a redirect to the default version, a redirect for every
 page URL from before the docs were versioned, the files crawlers expect at the
@@ -28,6 +28,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 BANNER_SOURCE = REPO / "docs" / "overrides" / "main.html"
+BANNER_SCRIPT = (
+    Path("docs") / "overrides" / "partials" / "javascripts" / "outdated.html"
+)
 
 OVERLAY_CONFIG = "mkdocs.versioned.yml"
 OVERLAY = """\
@@ -131,6 +134,9 @@ def prepare(checkout: Path) -> str:
     )
     if "block outdated" not in existing:
         template.write_text(f"{existing.rstrip()}\n\n{block.group(0)}\n")
+    script = checkout / BANNER_SCRIPT
+    script.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(REPO / BANNER_SCRIPT, script)
     return OVERLAY_CONFIG
 
 
