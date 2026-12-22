@@ -480,7 +480,7 @@ All possible keys (no single field has all of them):
 | `auto_now` | `true` on a `Date` or `DateTime` field that is set to the current time on every save (added in v0.3.0) |
 | `auto_now_add` | `true` on a `Date` or `DateTime` field that is set to the current time on the save that creates the record (added in v0.3.0) |
 | `content_type` | IR type of the items of a `List` or `Set` field, or of the values of a typed `Dict` field. An item or value type the IR has no type name for gives its Python name, such as `dict` or `Any`. On a value-object collection, the short name of the value object, with its FQN in `target` |
-| `transitions` | Map of each `Status` value to the values it may change to |
+| `transitions` | Map of each value to the values it may change to, on a field declared with `Status(...)` and `transitions` |
 | `auto_generated` | `true` for framework-injected fields |
 | `target` | FQN of the associated element (associations), or of the value object a `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` field holds |
 | `via` | FK field name on the child entity |
@@ -958,7 +958,9 @@ that an earlier step places keeps that cluster:
    ones the first three steps placed, in the order they placed them. It visits
    each VO once.
 
-If none of the four steps places the VO, it appears only in the elements index.
+If none of the four steps places the VO, the IR lists it in the top-level
+`value_objects` section and in the elements index. An abstract or internal VO
+is left out of the `value_objects` section.
 
 ### Diagnostics in Checksum
 

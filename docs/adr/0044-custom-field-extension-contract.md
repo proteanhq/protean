@@ -133,6 +133,8 @@ when each applied.
 - A custom field emits `"kind": "custom"` in the IR, so the IR schema carries a
   `field_custom` definition for it. Without that definition every IR document from a
   domain holding one custom field failed schema validation.
+  IR v0.5.0 later gave a custom field the kind `standard` and dropped the
+  `field_custom` definition.
 - The IR type name for a custom field comes from the field's Python type, not from
   a blanket fallback: `Custom(int, ...)` is `Integer`, `Custom(float, ...)` is
   `Float`. The JSON Schema, Avro and Protobuf generators read that name, so the

@@ -110,18 +110,14 @@ is not reported. These changes give no entry:
 
 - A value object swapped for another value object with the same class name
   from a different module.
-- A change inside a nested or generic value type that keeps its outer name,
-  such as `list[list[int]]` to `list[list[str]]`, `list[dict[str, int]]` to
-  `list[dict[str, str]]`, or `Optional[int]` to `Optional[str]`.
-- A change between two `choices` lists, which the IR records as `Literal`.
-
-`Optional` and `Union` are different names, so a change between them is
-breaking. Before Python 3.14, `Optional[int]` records `Optional` and
-`Union[int, str]` records `Union`. A change from the first to the second means
-a list that took `None` no longer does. Python 3.14 records `Optional[int]`
-itself as `Union`, so a diff of an IR built on 3.13 against one built on 3.14
-also reports the unchanged field. Build both IRs on the same Python version to
-avoid it.
+- A change inside a nested value type that keeps its outer name, such as
+  `list[list[int]]` to `list[list[str]]` or `list[dict[str, int]]` to
+  `list[dict[str, str]]`.
+- A change that adds `None` to an item type or removes it, such as
+  `list[int]` to `list[int | None]`. The IR records the item type without
+  `None`, as `Integer`.
+- A change between two `choices` lists of one value type. The IR records the
+  value type, such as `String`.
 
 ### Published event contracts
 
