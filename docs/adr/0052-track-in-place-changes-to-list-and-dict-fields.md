@@ -84,8 +84,9 @@ nested at any depth. A change to a nested value had the same faults.
 - An invariant that changes a list or dict field in place runs the invariants
   again, as an assignment inside an invariant does.
 - Tracking covers the `List` and `Dict` fields of entities and aggregates. An
-  in-place change to a `set` field or to a projection's list field is lost,
-  and a value object's list accepts an in-place change.
+  in-place change to a `set` field or to a projection's list field is lost.
+  A value object's list refuses an in-place change with
+  `IncorrectUsageError`, as do the lists of events, commands and queries.
 
 ## Alternatives Considered
 

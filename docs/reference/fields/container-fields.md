@@ -256,8 +256,8 @@ value refuses every in-place change, nested values included. The change raises
 the `IncorrectUsageError` that assignment to the field raises, and the value
 stays as it was built. To change a copy, call `list()`, `dict()` or `set()` on
 the value. A copy made this way keeps nested values read-only, and
-`copy.deepcopy()` copies every level. An aggregate or entity field assigned such a value holds its own
-copy, which accepts changes.
+`copy.deepcopy()` copies every level. An aggregate or entity field assigned
+such a value holds its own copy, which accepts changes.
 
 When a rule or an invariant refuses the change, the call raises
 `ValidationError` and the field keeps its value from before the call:

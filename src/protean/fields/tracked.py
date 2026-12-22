@@ -124,7 +124,7 @@ def freeze(value: Any, message: str) -> Any:
 
     A change to a copy raises ``IncorrectUsageError`` with ``message``. A
     read-only container that already refuses with ``message`` is kept as it
-    is, because nothing nested in it can change. A container that appears
+    is, because nothing nested in it can change. A list or dict that appears
     twice in ``value`` is copied once.
     """
     freezer = _Freezer(message)
