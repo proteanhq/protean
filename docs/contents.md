@@ -355,7 +355,7 @@ Architectural theory and the building blocks of domain-driven systems.
 - [Domain-Driven Design](./concepts/architecture/ddd.md): Tactical elements and their roles in the DDD pattern.
 - [CQRS](./concepts/architecture/cqrs.md): Separating read and write responsibilities.
 - [Event Sourcing](./concepts/architecture/event-sourcing.md): Deriving state from replaying event sequences.
-- [Choosing an Architecture](./concepts/architecture/architecture-decision.md): When to use CQRS vs Event Sourcing.
+- [Choosing an Aggregate's Storage](./concepts/architecture/architecture-decision.md): When to event-source an aggregate and when to store its current state.
 
 ### Building Blocks
 
