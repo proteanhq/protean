@@ -227,8 +227,9 @@ prior successful commands:
 ### conftest.py for Event-Sourced Tests
 
 Event-sourced tests use the same `DomainFixture` setup as other Protean
-tests. The domain must have `event_processing` and `command_processing`
-set to `"sync"`. In your project these fixtures go in `tests/conftest.py`,
+tests. `.process(command)` passes `asynchronous=False` to `domain.process()`,
+so the handler runs in process whatever `command_processing` is set to. In
+your project these fixtures go in `tests/conftest.py`,
 and they import `domain` from your application's package (`ordering_es`
 here):
 
@@ -282,42 +283,10 @@ aggregate internals change, chained tests survive untouched.
 
 Following the convention of `django.test`, `flask.testing`, and
 `unittest.mock`, a top-level testing module for test utilities. Separate from
-the pytest plugin in `protean.integrations.pytest`, which handles fixture
-lifecycle (`DomainFixture`), not domain-level test DSL.
+`protean.integrations.pytest`, which holds the pytest plugin and the fixture
+lifecycle manager (`DomainFixture`).
 
 ## API Reference
 
-### `given(aggregate_cls, *events) -> AggregateResult`
-
-Start an event-sourcing test sentence.
-
-### `AggregateResult`
-
-| Property/Method | Description |
-|-----------------|-------------|
-| `.after(*events)` | Accumulate more history events. Returns self. |
-| `.process(command)` | Dispatch command through `domain.process()`. Can be called multiple times. Returns self. |
-| `.events` | `EventLog` of new events raised by the last command. |
-| `.all_events` | `EventLog` of all events raised across all `.process()` calls. |
-| `.rejection` | The exception if rejected, or `None`. |
-| `.accepted` | `True` if the last command succeeded. |
-| `.rejected` | `True` if the last command raised an exception. |
-| `.rejection_messages` | Flat list of error strings from the rejection, or `[]`. |
-| `.aggregate` | The raw aggregate instance. |
-| `.<attr>` | Proxied to the underlying aggregate. |
-
-### `EventLog`
-
-| Operation | Description |
-|-----------|-------------|
-| `EventCls in log` | Check if an event of this type exists. |
-| `log[EventCls]` | First event of type (raises `KeyError` if missing). |
-| `log[index]` | Event by position. |
-| `log.get(EventCls)` | Safe access, returns `None` if not found. |
-| `log.of_type(EventCls)` | All events of the given type. |
-| `log.types` | Ordered list of event classes. |
-| `log.first` | First event, or `None` if empty. |
-| `log.last` | Last event, or `None` if empty. |
-| `len(log)` | Number of events. |
-| `bool(log)` | `True` if non-empty, `False` if empty. |
-| `for e in log` | Iterate over events. |
+[Testing DSL](../../api/testing.md) documents `given()`, `AggregateResult`,
+`EventLog` and the other result objects.

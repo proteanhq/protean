@@ -61,34 +61,40 @@ The goal is **100% test coverage** on all business logic:
 ## Pytest Plugin and `DomainFixture`
 
 Protean ships with a **pytest plugin** that is automatically activated when
-Protean is installed. It sets `PROTEAN_ENV` before test collection (so
-`domain.toml` environment overlays are applied) and registers standard
-test-category markers.
+Protean is installed. It sets `PROTEAN_ENV` from the `--protean-env` option
+before test collection (so `domain.toml` environment overlays are applied) and
+registers standard test-category markers. The plugin sets `PROTEAN_ENV` only
+when it is unset, so a value already set in your shell wins over the option.
+Run `unset PROTEAN_ENV` before `pytest --protean-env`.
 
 Protean also provides `DomainFixture`, a test lifecycle manager that
-initializes the domain, sets up and tears down the database schema, and cleans
-up per-test data across all adapters. See
+initializes the domain, sets up and tears down the database schema, and after
+each test clears the data in the database providers, the brokers and the event
+store. Caches keep their data. See
 [Fixtures and Patterns](./fixtures-and-patterns.md) for full details and
 recipes.
 
 ## Dual-Mode Testing
 
-Protean's memory adapters are complete implementations (not stubs) that behave
-identically to real adapters for domain logic. This enables
-**dual-mode testing**: run the same test suite with in-memory adapters for
-fast feedback and with real infrastructure for final validation.
+Each memory adapter implements its port and the capabilities it declares. The
+memory database, for example, simulates transactions and has no native JSON
+column. Its
+[capability list](../../reference/adapters/database/memory.md#capabilities)
+names what it supports. **Dual-mode testing** runs the same test suite with
+in-memory adapters for fast feedback and with real infrastructure for final
+validation.
 
 ```shell
 # Fast — no Docker, no databases
 pytest --protean-env memory
 
-# Thorough — real PostgreSQL, Redis, Message DB
+# Real PostgreSQL, Redis, Message DB, when the [test] overlay names them
 pytest
 ```
 
-Switch modes with a single CLI flag and **zero test code changes**. Add a
+Switch modes with a single CLI flag, with no change to test code. Add a
 `[memory]` overlay to your `domain.toml` and every test, fixture, and BDD
-scenario works in both modes automatically.
+scenario runs in both modes.
 
 See the [Dual-Mode Testing](../../patterns/dual-mode-testing.md)
 guide for the full setup, CI configuration, and guidance on when modes
