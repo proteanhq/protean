@@ -87,7 +87,8 @@ Rollback applies to every kind of field, on the aggregate and on its child
 entities: plain fields, `ValueObject` fields with their embedded attributes,
 `Reference` fields with their `<name>_id` attribute, and `HasOne` and
 `HasMany` fields. A failed `add_<field>()` or `remove_<field>()` call is undone
-the same way, including the removal of the child's own children. The
+the same way, including the removal of the child's own children. So is a failed
+list call on a `HasMany` field, such as `order.items.append(item)`. The
 assignment is also undone when an invariant fails with an error other than
 `ValidationError`, such as a `TypeError` from comparing `None`.
 

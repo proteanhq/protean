@@ -328,9 +328,9 @@ lives, and the old state cannot be read the new way. Dropping an `@apply`
 handler while its event survives leaves historical events of that type with
 nothing to apply them, and the rebuild raises. Dropping a name from `reserved`
 makes the earlier removal of that field breaking again. Replay then stops
-dropping an assignment to the name and a call to its `add_<name>` or
-`remove_<name>` helper, so a retained handler that still makes either call
-raises again.
+dropping an assignment to the name, a call to its `add_<name>` or
+`remove_<name>` helper, and a list call that changes it. A retained handler that
+still does one of these raises again.
 
 Some related cases are already covered by the general rules above and are not
 reported again here: a change to the identity field's *type* is a
@@ -348,10 +348,11 @@ The checker understands three evolution mechanisms:
   replay, Protean drops an assignment to a reserved name (from a retained
   `@apply` handler for a retired event) instead of raising, so the aggregate
   still rebuilds. Protean also drops a call to the `add_<name>` or
-  `remove_<name>` helper of a removed association, so the child entities that
-  call would have added are not rebuilt. `get_one_from_<name>` and
-  `filter_<name>` still raise. The safe rating assumes the retained handlers
-  only write the removed name: a handler that reads the removed collection
+  `remove_<name>` helper of a removed association, and a list call that changes
+  it: `append`, `extend`, `+=`, `remove`, `pop`, `clear` or `del`. The child
+  entities those calls would have added are not rebuilt.
+  `get_one_from_<name>` and `filter_<name>` still raise. The safe rating
+  assumes the retained handlers only write the removed name: a handler that reads the removed collection
   still breaks replay, and a handler that builds a child entity needs that
   entity class to stay in the domain. The checker rates only the aggregate's
   own field removal safe this way, and only when the aggregate is event-sourced

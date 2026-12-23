@@ -109,9 +109,12 @@ def _apply(self, event):
 field name drop instead of raising. `Aggregate.__getattr__` reads the same
 flag: while it is set, a call to the `add_<name>` or `remove_<name>` helper of
 a reserved association does nothing, so the child entities that the call would
-have added are not rebuilt. `get_one_from_<name>` and `filter_<name>` still
-raise. The live `raise_()` path calls `_apply_handler()` directly and never
-sets the flag, so a live write or helper call on a removed field still raises.
+have added are not rebuilt. The list calls `append`, `extend`, `+=`, `remove`,
+`pop`, `clear` and `del` on a reserved name do nothing either, and `pop` returns
+`None`. Every other use of a reserved name raises `AttributeError`, as do
+`get_one_from_<name>` and `filter_<name>`. The live `raise_()` path calls
+`_apply_handler()` directly and never sets the flag, so a live write, list call
+or helper call on a removed field still raises.
 
 ## Aggregate Construction
 

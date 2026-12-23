@@ -148,10 +148,11 @@ writes in the method's own body. It does not report these writes:
   `List()` field, such as `self.rows[0].add("x")`.
 - A field assignment in a `model_post_init` override, after the call to
   `super().model_post_init(context)`.
+- A list call on a `HasMany` field, such as `self.entries.append(entry)`.
 
 Protean still raises `IncorrectUsageError` at run time for each of these
 writes. The rule also leaves out an in-place change to a container that
-Protean does not track, such as `self.entries.sort()` on a `HasMany` field.
+Protean does not track, such as `self.labels.add("vip")` on a `set` field.
 
 **Fix.** Raise an event that carries the new value, and change the field in
 that event's `@apply` method:

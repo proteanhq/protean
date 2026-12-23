@@ -113,6 +113,13 @@ Out[4]:
  '_version': -1}
 ```
 
+The field returns a list, and its `append`, `extend`, `+=`, `remove`, `pop`,
+`clear` and `del` add and remove child entities too. Assigning a list replaces
+the child entities. `insert`, `sort`, `reverse`, `*=` and an assignment to an
+index or a slice raise `NotSupportedError`. The
+[relationships guide](../../guides/domain-definition/relationships.md#changing-the-list-directly)
+describes each operation.
+
 You can also use helper methods that begin with `get_one_from_` and `filter_`
 to filter for specific child entities in the `HasMany` relationship.
 
@@ -175,20 +182,21 @@ and the option. `unique=False` and `identifier=False` pass.
 |--------|---------------------------------|
 | `min_length`, `max_length` | Fewest and most children a list holds. A single child refuses both. |
 | `validators` | Callables that take the list of children, or the single child when it is set. A `ValueError` or `ValidationError` they raise becomes an error under the field. |
-| `frozen` | Refuses an assignment and each `add_` or `remove_` call after construction. The constructor, a repository load, an event replay and an `@apply` method set the field. |
+| `frozen` | Refuses an assignment, each `add_` or `remove_` call and each list call that adds or removes a child after construction. The constructor, a repository load, an event replay and an `@apply` method set the field. |
 | `init` | `init=False` leaves the field out of the constructor. A list then needs `default_factory=list`, and a single child needs <code>&#124; None</code>. |
 | `error_messages` | Replaces the text of a check the field has: `required`, `min_length`, `max_length` or `frozen`. |
 | `description`, `deprecated`, `renamed_from` | Behave as on any field. |
 | `via` | Names the link on the child. |
 
 The required check, `min_length`, `max_length` and `validators` run with the
-`@invariant.post` checks. They run in the constructor, on an assignment and on
-each `add_` or `remove_` call. Inside an `atomic_change` block they run once at
+`@invariant.post` checks. They run in the constructor, on an assignment, on
+each `add_` or `remove_` call and on each list call that adds or removes a
+child. Inside an `atomic_change` block they run once at
 exit. A refused change leaves the field as it was.
 
-Assigning a whole list adds each child in it to the list, so the checks count
-the children already in the list too. An `Order` with `max_length=2` that
-holds two items refuses `order.items = [item_c]`.
+Assigning a whole list replaces the children, so the checks count only the
+children in the assigned list. An `Order` with `max_length=2` that holds two
+items accepts `order.items = [item_c]` and removes the two.
 
 A repository load builds the aggregate through its constructor, so a stored
 list that breaks a check raises `ValidationError` on load. A rebuild from
@@ -197,9 +205,11 @@ an event store snapshot also goes through the constructor and runs the checks.
 When the snapshot breaks a check, the event store discards the snapshot and
 replays the events.
 
-A child sits in one field of its parent, once. The checks raise
-`ValidationError` under the field when a list holds one child twice, or when
-a child is in a second field of the parent. Moving a child from one field to
+A child sits in one field of its parent, once. The constructor raises
+`ValidationError` under the field when a list holds one child twice. An
+assignment, `append`, `extend` or `+=` that would put a child in the list twice
+raises `IncorrectUsageError`. The checks raise `ValidationError` under the field
+when a child is in a second field of the parent. Moving a child from one field to
 another keeps its row and updates its link on save.
 
 ### Link to the parent

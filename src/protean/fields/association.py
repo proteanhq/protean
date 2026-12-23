@@ -1,10 +1,11 @@
 """Fields that link an entity to other entities."""
 
+import copy
 from abc import abstractmethod
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, NoReturn, Self, SupportsIndex, override
 
 from protean import exceptions
 from protean.exceptions import ValidationError
@@ -440,7 +441,8 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
     def _cast_to_type(self, value: Any) -> Any:
         """Return ``value`` without validation.
 
-        ``HasOne.__set__``, ``HasMany.__set__`` and ``HasMany.add()`` check the type against ``to_cls``.
+        ``HasOne.__set__``, ``HasMany.__set__``, ``HasMany.add()`` and the child
+        list check the type against ``to_cls``.
         """
         return value
 
@@ -627,19 +629,195 @@ class HasOne(Association):
             return value.to_dict()
 
 
+class _ChildList(list[Any]):
+    """The list of child entities that a ``HasMany`` field returns.
+
+    ``append``, ``extend``, ``+=``, ``remove``, ``pop``, ``clear`` and ``del``
+    record each added and removed child on the parent, link an added child to it
+    and run the aggregate's invariants. A call that raises leaves the list, the
+    record and the children as they were. ``remove`` finds a child by its
+    identity.
+
+    Raises:
+        IncorrectUsageError: An added child is in the list, or another object
+            with its identity is, or a call adds one identity twice. The parent
+            is in an event-sourced aggregate, and no ``@apply`` method runs.
+        NotSupportedError: A call places, repeats or reorders children.
+        ValidationError: An added item is not an instance of the target entity,
+            the field is frozen, or a rule or an invariant fails.
+    """
+
+    __slots__ = ("_field", "_owner")
+
+    def __init__(self, owner: Any, field: "HasMany", items: Iterable[Any]) -> None:
+        super().__init__(items)
+        self._owner = owner
+        self._field = field
+
+    def _belongs_to(self, instance: Any) -> bool:
+        # A shallow copy of an entity shares its state, and with it this list and
+        # the record of its changes, so the list stays with the first entity.
+        return self._owner is instance or self._owner._state is instance._state
+
+    @override
+    def __reduce_ex__(self, protocol: SupportsIndex) -> Any:
+        return (list, (list(self),))
+
+    def __copy__(self) -> list[Any]:
+        return list(self)
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> list[Any]:
+        copied: list[Any] = []
+        # Each child refers back to the parent that holds this list.
+        memo[id(self)] = copied
+        copied.extend(copy.deepcopy(item, memo) for item in self)
+        return copied
+
+    @override
+    def append(self, item: Any) -> None:
+        self._add([item])
+
+    @override
+    def extend(self, items: Iterable[Any]) -> None:
+        self._add(list(items))
+
+    @override
+    def __iadd__(self, items: Iterable[Any]) -> Self:
+        self._add(list(items))
+        return self
+
+    @override
+    def remove(self, item: Any) -> None:
+        self._open()
+        try:
+            index = self.index(item)
+        except ValueError:
+            raise ValueError(f"{item!r} is not in {self._name()}") from None
+        self._take_out(index)
+
+    @override
+    def pop(self, index: SupportsIndex = -1) -> Any:
+        self._open()
+        item = list(self).pop(index)
+        self._take_out(index)
+        return item
+
+    @override
+    def clear(self) -> None:
+        self._open()
+        self._take_out(slice(None))
+
+    @override
+    def __delitem__(self, index: SupportsIndex | slice) -> None:
+        self._open()
+        self._take_out(index)
+
+    @override
+    def insert(self, index: SupportsIndex, item: Any) -> NoReturn:
+        self._refuse_placing()
+
+    @override
+    def __setitem__(self, index: Any, value: Any) -> NoReturn:
+        self._refuse_placing()
+
+    @override
+    def sort(self, *, key: Any = None, reverse: bool = False) -> NoReturn:
+        self._refuse_ordering()
+
+    @override
+    def reverse(self) -> NoReturn:
+        self._refuse_ordering()
+
+    @override
+    def __imul__(self, count: SupportsIndex) -> NoReturn:
+        raise exceptions.NotSupportedError(
+            f"{self._name()} cannot repeat its children, because a child sits in "
+            f"the list once. Add new children with `extend`."
+        )
+
+    def _name(self) -> str:
+        return f"`{type(self._owner).__name__}.{self._field.field_name}`"
+
+    def _refuse_placing(self) -> NoReturn:
+        raise exceptions.NotSupportedError(
+            f"{self._name()} cannot place a child at a position, because stored "
+            f"children keep no order. Add the child with `append`."
+        )
+
+    def _refuse_ordering(self) -> NoReturn:
+        raise exceptions.NotSupportedError(
+            f"{self._name()} cannot be reordered, because stored children keep no "
+            f"order. Read the children in order with "
+            f"`sorted({underscore(type(self._owner).__name__)}."
+            f"{self._field.field_name}, key=...)`."
+        )
+
+    def _open(self) -> None:
+        """Raise when the parent refuses a change to the field, and make this the list the field holds."""
+        assert self._field.field_name is not None
+        self._owner._refuse_child_change(self._field.field_name)
+        held = getattr(self._owner, self._field.field_name)
+        # An undo drops a list that was first read inside the undone block, and
+        # the next read builds another one.
+        if held is not self:
+            list.__setitem__(self, slice(None), held)
+            _hold(self._field, self._owner, self)
+
+    def _add(self, items: list[Any]) -> None:
+        self._open()
+        if not items:
+            return
+        _check_item_types(self._field, items)
+        _refuse_duplicates(self._field, self._owner, items)
+        _refuse_held_identities(self._field, self._owner, self, items)
+        for item in items:
+            if any(child is item for child in self):
+                raise exceptions.IncorrectUsageError(
+                    f"The {_describe_child(item)} is already in {self._name()}."
+                )
+        _replace_children(self._field, self._owner, self, [*self, *items])
+
+    def _take_out(self, index: SupportsIndex | slice) -> None:
+        children = list(self)
+        del children[index]
+        if len(children) != len(self):
+            _replace_children(self._field, self._owner, self, children)
+
+
 class HasMany(Association):
     """A field that holds the many child entities of an aggregate.
 
-    Assigning a list, as in ``order.items = [item1, item2]``, adds its items as
-    ``add()`` does. The field builds an instance of the target entity from each dict
-    item.
+    Reading the field returns a list that records its changes. ``append``,
+    ``extend``, ``+=``, ``remove``, ``pop``, ``clear`` and ``del`` add and remove
+    children. The calls that place or reorder a child raise ``NotSupportedError``.
+
+    Assigning a list, as in ``order.items = [item1, item2]``, replaces the
+    children. It adds each new child, removes each child missing from the list
+    and leaves a child that is in both alone. The field builds an instance of the
+    target entity from each dict item. Assigning the field the list it holds
+    changes nothing.
 
     Args:
         to_cls: The target entity class, or its name.
         **kwargs: ``description``, ``referenced_as``, and ``via``: the attribute on
             the target entity that holds the parent's identifier, in place of
             ``<parent>_<identifier>``.
+
+    Raises:
+        IncorrectUsageError: An assigned list holds one identity twice, or holds
+            another object with the identity of a current child.
+        ValidationError: An assigned item is not an instance of the target entity.
     """
+
+    @override
+    def __get__(self, instance: Any, owner: Any) -> Any:
+        value = super().__get__(instance, owner)
+        if isinstance(value, _ChildList) and value._belongs_to(instance):
+            return value
+        if isinstance(value, list):
+            value = _ChildList(instance, self, value)
+            _hold(self, instance, value)
+        return value
 
     @override
     def __set__(self, instance: Any, value: Any) -> None:
@@ -653,17 +831,19 @@ class HasMany(Association):
                 values.append(item)
 
         _check_item_types(self, values)
-        super().__set__(instance, values)
 
-        if value is not None:
-            # ``add()`` reads the field through ``__get__``, which queries the
-            # database on an empty cache. An event-sourced aggregate has no tables,
-            # so the cache starts as an empty list.
-            try:
-                self.get_cached_value(instance)
-            except KeyError:
-                self.set_cached_value(instance, [])
-            self.add(instance, values)
+        # A new parent has no stored children, so the read below needs no query.
+        if instance.state_.is_new and not self.is_cached(instance):
+            self.set_cached_value(instance, [])
+        assert self.field_name is not None
+        held = getattr(instance, self.field_name)
+
+        # The constructor reports a child given twice with the parent's other
+        # errors, through the field's rules.
+        if instance._initialized:
+            _refuse_duplicates(self, instance, values)
+        _refuse_held_identities(self, instance, held, values)
+        _replace_children(self, instance, held, values)
 
     def add(self, instance: Any, items: Any) -> None:
         """Add one or more child entities to the parent.
@@ -687,7 +867,8 @@ class HasMany(Association):
         Raises:
             ValidationError: An item is not an instance of the target entity.
         """
-        items = [items] if not isinstance(items, list) else items
+        # A copy, because the caller can pass the list this call changes.
+        items = list(items) if isinstance(items, list) else [items]
         _check_item_types(self, items)
 
         super().__set__(instance, items)
@@ -704,22 +885,12 @@ class HasMany(Association):
         if len(items) == 0 and len(current_value_ids) > 0:
             self.remove(instance, data)
 
-        # ``remove()`` may have changed the cache, so ``new_data`` starts from it.
-        try:
-            cached = self.get_cached_value(instance)
-            new_data = list(cached) if isinstance(cached, list) else [cached]
-        except KeyError:
-            new_data = list(data)
-
         cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
         for item in items:
             identity = getattr(item, entity_id_name)
             if identity not in current_value_ids:
-                # When one item is added twice, the cache keeps the last one.
-                cache.added[identity] = item
-                _link_has_many_child(self, instance, item, instance_id_name)
-                item._stamp_added()
-                new_data.append(item)
+                _record_added(self, instance, cache, item)
+                list.append(data, item)
             elif (
                 identity in current_value_ids
                 and item.state_.is_persisted
@@ -727,12 +898,7 @@ class HasMany(Association):
             ):
                 _link_has_many_child(self, instance, item, instance_id_name)
                 cache.updated[identity] = item
-                _replace_by_identity(new_data, item, entity_id_name, identity)
-
-        # The full list in the cache makes the items visible through ``__get__``
-        # with no database query. An event-sourced aggregate needs this, because it
-        # has no tables.
-        self.set_cached_value(instance, new_data)
+                _replace_by_identity(data, item, entity_id_name, identity)
 
         _postcheck_root(instance)
 
@@ -756,7 +922,8 @@ class HasMany(Association):
 
         assert self.field_name is not None
         data = getattr(instance, self.field_name)
-        items = [items] if not isinstance(items, list) else items
+        # A copy, because the caller can pass the list this call changes.
+        items = list(items) if isinstance(items, list) else [items]
         _check_item_types(self, items)
 
         entity_id_name = _id_field_name(self._target_cls)
@@ -771,17 +938,10 @@ class HasMany(Association):
             # time, so it would get a delete it may not need.
             if identity in removed_ids:
                 continue
-            # A removed child needs no update, or the save would write it again.
-            cache.updated.pop(identity, None)
-            if identity in cache.added:
-                # The code deletes the child from ``cache.added``. Only a stored child
-                # needs a delete.
-                added_item = cache.added.pop(identity)
-                if added_item.state_.is_persisted:
-                    cache.removed[identity] = added_item
-                removed_ids.add(identity)
-            elif identity in current_value_ids and identity not in cache.removed:
-                cache.removed[identity] = item
+            if identity in cache.added or (
+                identity in current_value_ids and identity not in cache.removed
+            ):
+                _record_removed(cache, identity, item)
                 removed_ids.add(identity)
 
         for item in items:
@@ -789,12 +949,12 @@ class HasMany(Association):
                 _unlink_from_shared_child(self, instance, item)
 
         if removed_ids:
-            new_data = [
+            children = [
                 item
                 for item in data
                 if getattr(item, entity_id_name) not in removed_ids
             ]
-            self.set_cached_value(instance, new_data)
+            list.__setitem__(data, slice(None), children)
 
         _postcheck_root(instance)
 
@@ -916,6 +1076,99 @@ def _check_item_types(field: Association, items: list[Any]) -> None:
     for item in items:
         if not isinstance(item, field._target_cls):
             raise _wrong_type_error(field.field_name, field._target_cls)
+
+
+def _hold(field: HasMany, instance: Any, children: _ChildList) -> None:
+    # The undo of a failed change relies on the two places holding one list.
+    instance.__dict__[field.field_name] = children
+    field.set_cached_value(instance, children)
+
+
+def _child_key(child: Any) -> Any:
+    """Return what tells ``child`` apart from the other children of its parent."""
+    identity = _identity_or_none(child)
+    return identity if identity is not None else ("unsaved", id(child))
+
+
+def _describe_child(child: Any) -> str:
+    identity = _identity_or_none(child)
+    name = f"`{type(child).__name__}`"
+    return f"{name} `{identity}`" if identity is not None else f"unsaved {name}"
+
+
+def _refuse_duplicates(field: HasMany, instance: Any, items: list[Any]) -> None:
+    """Raise ``IncorrectUsageError`` when ``items`` holds one identity twice."""
+    seen: set[Any] = set()
+    for item in items:
+        key = _child_key(item)
+        if key in seen:
+            raise exceptions.IncorrectUsageError(
+                f"The {_describe_child(item)} is given twice to "
+                f"`{type(instance).__name__}.{field.field_name}`. A child sits in "
+                f"the list once."
+            )
+        seen.add(key)
+
+
+def _refuse_held_identities(
+    field: HasMany, instance: Any, held: list[Any], items: list[Any]
+) -> None:
+    """Raise ``IncorrectUsageError`` when an item is another object with the identity of a child in ``held``."""
+    held_by_key = {_child_key(child): child for child in held}
+    for item in items:
+        current = held_by_key.get(_child_key(item), item)
+        if current is not item:
+            raise exceptions.IncorrectUsageError(
+                f"`{type(instance).__name__}.{field.field_name}` already holds the "
+                f"{_describe_child(item)} as another object. Change that child in "
+                f"place, where Protean checks its status transitions."
+            )
+
+
+def _replace_children(
+    field: HasMany, instance: Any, held: _ChildList, children: list[Any]
+) -> None:
+    """Make ``held`` hold ``children``, as one change of ``instance``.
+
+    Records and links each child that ``held`` gains, and records each child it
+    loses. The aggregate runs its invariants once before and once after.
+    """
+    before = {_child_key(child): child for child in held}
+    after = {_child_key(child) for child in children}
+    added = [child for child in children if _child_key(child) not in before]
+    removed = [child for key, child in before.items() if key not in after]
+
+    def change() -> None:
+        Association.__set__(field, instance, added)
+        cache = instance._temp_cache.setdefault(field.field_name, HasManyChanges())
+        for child in removed:
+            _record_removed(cache, _identity_or_none(child), child)
+            _unlink_from_shared_child(field, instance, child)
+        for child in added:
+            _record_added(field, instance, cache, child)
+        list.__setitem__(held, slice(None), children)
+
+    instance._change_children(field, [*added, *removed], change)
+
+
+def _record_added(
+    field: HasMany, instance: Any, cache: HasManyChanges, item: Any
+) -> None:
+    # When one item is added twice, the cache keeps the last one.
+    cache.added[_identity_or_none(item)] = item
+    _link_has_many_child(field, instance, item, _id_field_name(instance))
+    item._stamp_added()
+
+
+def _record_removed(cache: HasManyChanges, identity: Any, item: Any) -> None:
+    # A removed child needs no update, or the save would write it again.
+    cache.updated.pop(identity, None)
+    added_item = cache.added.pop(identity, None)
+    if added_item is None:
+        cache.removed.setdefault(identity, item)
+    elif added_item.state_.is_persisted:
+        # Only a stored child needs a delete.
+        cache.removed[identity] = added_item
 
 
 def _id_field_name(entity_or_cls: Any) -> str:
@@ -1053,5 +1306,6 @@ def _replace_by_identity(
 ) -> None:
     for i, existing in enumerate(entities):
         if getattr(existing, id_field_name) == identity:
-            entities[i] = item
+            # The child list refuses an assignment to an index.
+            list.__setitem__(entities, i, item)
             break

@@ -416,7 +416,8 @@ def _restore_entities(snapshots: list[_EntitySnapshot]) -> None:
         cache.clear()
         cache.update(snapshot.cache)
         for name, items in snapshot.cache_items.items():
-            cache[name][:] = items
+            # A child list refuses a slice assignment.
+            list.__setitem__(cache[name], slice(None), items)
 
         entity._temp_cache.clear()
         entity._temp_cache.update(
@@ -432,6 +433,21 @@ def _undo_on_failure(snapshots: list[_EntitySnapshot]) -> Iterator[None]:
     except BaseException:
         _restore_entities(snapshots)
         raise
+
+
+@contextmanager
+def _checks_off(target: Any) -> Iterator[None]:
+    """Run the block with the invariant checks of ``target`` off.
+
+    Writing a child's link to its parent assigns a field of the child, which
+    would check the aggregate halfway through the change.
+    """
+    previous = target._disable_invariant_checks
+    target._disable_invariant_checks = True
+    try:
+        yield
+    finally:
+        target._disable_invariant_checks = previous
 
 
 class _FieldsCacheDescriptor:
@@ -639,8 +655,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     # Set True only for the duration of an ``@apply`` handler during event
     # replay (by ``BaseAggregate._apply``). While set, ``__setattr__`` drops an
     # assignment to a reserved (removed) field name instead of raising, and
-    # ``BaseAggregate.__getattr__`` turns the ``add_``/``remove_`` helpers of a
-    # reserved name into no-ops.
+    # ``BaseAggregate.__getattr__`` turns the ``add_``/``remove_`` helpers and
+    # the list calls of a reserved name into no-ops.
     _replaying: bool = PrivateAttr(default=False)
 
     @override
@@ -1132,9 +1148,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         That is this entity and the ``incoming`` children with their own
         children, because the association links each incoming child to this
-        entity. A ``HasOne`` replacement or an empty ``HasMany`` assignment
-        also drops the current children, so those and their own children are
-        included too. Children the change cannot touch are left out, so
+        entity. A ``HasOne`` replacement or an ``add_<name>`` call with an
+        empty list also drops the current children, so those and their own
+        children are included too. A child list change passes the children it
+        drops in ``incoming``. Children the change cannot touch are left out, so
         repeated ``add_<field>()`` calls do not copy the whole aggregate each
         time.
 
@@ -1172,8 +1189,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         When one of them fails, the field's children and pending changes go
         back to what they were before the call.
         """
-        refuse_event_sourced_assignment(self, name)
-        refuse_frozen_child_change(self, name)
+        self._refuse_child_change(name)
         target = self._root if self._root is not None else self
         snapshots = self._snapshot_association_change(
             target, name, self._get_class_descriptor(type(self), name), items
@@ -1181,6 +1197,35 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         target._add_to_open_blocks(snapshots)
         with _undo_on_failure(snapshots):
             operation(self, items)
+
+    def _refuse_child_change(self, name: str) -> None:
+        """Raise when the child field ``name`` cannot change now."""
+        refuse_event_sourced_assignment(self, name)
+        refuse_frozen_child_change(self, name)
+
+    def _change_children(
+        self, field_obj: HasMany, children: list[Any], change: Callable[[], None]
+    ) -> None:
+        """Run ``change`` on the child list of ``field_obj``, undoing it on failure.
+
+        ``children`` holds every child the change adds or removes. The root
+        runs its invariant checks once before and once after the change. The
+        constructor runs its own checks and undoes nothing.
+        """
+        if not self._initialized:
+            change()
+            return
+        assert field_obj.field_name is not None
+        target = self._root if self._root is not None else self
+        target._precheck()
+        snapshots = self._snapshot_association_change(
+            target, field_obj.field_name, field_obj, children
+        )
+        target._add_to_open_blocks(snapshots)
+        with _undo_on_failure(snapshots):
+            with _checks_off(target):
+                change()
+            target._postcheck()
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:
@@ -1191,7 +1236,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         # ``extra="forbid"``. A name that is neither a field nor reserved raises
         # too. A typo in a retained handler then stays an error.
         # ``BaseAggregate.__getattr__`` drops calls to the ``add_`` and
-        # ``remove_`` helpers of a reserved name.
+        # ``remove_`` helpers of a reserved name, and changes to it as a list.
         if _drops_reserved_on_replay(self, name):
             return
 
@@ -1276,9 +1321,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     def _stamp_added(self) -> None:
         """Set this entity's time roles when an ``@apply`` handler adds it to its parent.
 
-        ``HasMany.add`` and the ``HasOne`` assignment call it. ``on="create"``
-        takes the event time while it holds no value, and ``on="save"`` takes
-        it unless the handler assigned it in this run. Outside an ``@apply``
+        ``HasMany.add``, a child list change and the ``HasOne`` assignment
+        call it. ``on="create"`` takes the event time while it holds no value,
+        and ``on="save"`` takes it unless the handler assigned it in this run. Outside an ``@apply``
         handler of the entity's aggregate, nothing changes.
         """
         run = _apply_run.get()
@@ -2126,9 +2171,17 @@ def _set_descriptor_field(
 ) -> None:
     """Write a descriptor field through the descriptor protocol, with checks.
 
-    The write is undone when the write or the post-check raises.
+    The write is undone when the write or the post-check raises. Assigning a
+    ``HasMany`` field the list it holds changes nothing, so ``items += [item]``
+    records one add.
     """
     refuse_frozen_child_change(entity, name)
+    if isinstance(descriptor, HasMany):
+        if value is None or value is not descriptor.get_cached_value(entity, None):
+            # The field checks and undoes the change itself.
+            object.__setattr__(entity, name, value)
+            entity._state.mark_changed()
+        return
     target = entity._root if entity._root is not None else entity
     target._precheck()
     if isinstance(descriptor, Association):
