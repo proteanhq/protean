@@ -310,15 +310,17 @@ class UnitOfWork:
         self._queued_commands: list[BaseCommand] = []
 
         # The provider whose outbox gets each queued command's row, by command
-        # id. A second save after a failed commit must use the same outbox. One
-        # database can have committed the row before another failed, and two
-        # outboxes would publish the command twice.
+        # id.
         self._queued_command_providers: dict[str, str] = {}
 
-        # True once those rows could not be saved although the commit stands. The
-        # after-commit callbacks then leave the commands' idempotency keys
-        # unrecorded, so a repeat of the key submits the command again.
-        self._queued_commands_lost = False
+        # The providers whose session this commit has committed. One database can
+        # commit before another fails, and its rows are then not saved again.
+        self._committed_providers: set[str] = set()
+
+        # The ids of the commands whose rows could not be saved although the
+        # commit stands. The after-commit callbacks then leave their idempotency
+        # keys unrecorded, so a repeat of the key submits the command again.
+        self._lost_command_ids: set[str] = set()
 
         # Results of commands processed inside this transaction, by idempotency
         # key, with None for a deferred command. Their keys reach the
@@ -824,29 +826,32 @@ class UnitOfWork:
         self._resave_queued_commands()
 
     def _resave_queued_commands(self) -> None:
-        """Save the queued commands' outbox rows again, in a transaction of their own.
+        """Save again the queued commands' outbox rows that no database committed.
 
-        When that fails, logs the command ids and sets ``_queued_commands_lost``.
+        Each provider's rows get a transaction of their own. When one fails, logs
+        its command ids and adds them to ``_lost_command_ids``.
         """
         # Reconciliation cannot rebuild these rows: a stored command with no row
         # may also come from a transaction that rolled back.
-        if not self._queued_commands:
-            return
-        try:
-            with UnitOfWork() as uow:
-                uow._queued_commands.extend(self._queued_commands)
-                uow._queued_command_providers.update(self._queued_command_providers)
-        except Exception:
-            self._queued_commands_lost = True
-            logger.exception(
-                "uow.queued_commands_lost",
-                extra={
-                    "command_ids": [
-                        command._metadata.headers.id
-                        for command in self._queued_commands
-                    ]
-                },
-            )
+        unsaved: defaultdict[str, list[BaseCommand]] = defaultdict(list)
+        for command in self._queued_commands:
+            provider_name = self._queued_command_providers[command._metadata.headers.id]
+            if provider_name not in self._committed_providers:
+                unsaved[provider_name].append(command)
+
+        for provider_name, commands in unsaved.items():
+            command_ids = [command._metadata.headers.id for command in commands]
+            try:
+                with UnitOfWork() as uow:
+                    uow._queued_commands.extend(commands)
+                    uow._queued_command_providers.update(
+                        dict.fromkeys(command_ids, provider_name)
+                    )
+            except Exception:
+                self._lost_command_ids.update(command_ids)
+                logger.exception(
+                    "uow.queued_commands_lost", extra={"command_ids": command_ids}
+                )
 
     def _run_post_commit_work(
         self, span: Any, all_events: defaultdict[str, list[Any]]
@@ -1014,7 +1019,8 @@ class UnitOfWork:
         self._deferred_commands = []
         self._queued_commands = []
         self._queued_command_providers = {}
-        self._queued_commands_lost = False
+        self._committed_providers = set()
+        self._lost_command_ids = set()
         self._pending_idempotency_results = {}
         self._state_undo = _StateUndo()
         self._in_progress = False
@@ -1487,6 +1493,7 @@ def _commit_sessions(uow: UnitOfWork) -> None:
     ordered = sorted(uow._sessions.items(), key=lambda item: item[0] != "default")
     for provider_name, session in ordered:
         uow.domain.databases[provider_name]._commit(session)
+        uow._committed_providers.add(provider_name)
         # ``dropped_rows`` is an optional part of the session contract.
         uow._dropped_rows.update(getattr(session, "dropped_rows", ()))
         uow._advance_next_versions(provider_name)

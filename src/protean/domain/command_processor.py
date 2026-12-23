@@ -732,7 +732,7 @@ class CommandProcessor:
             outer_uow._queued_commands.append(command)
 
             def accept_key_of_saved_row() -> None:
-                if not outer_uow._queued_commands_lost:
+                if command._metadata.headers.id not in outer_uow._lost_command_ids:
                     accept_key()
 
             run_after_commit(accept_key_of_saved_row)

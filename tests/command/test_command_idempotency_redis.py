@@ -3,6 +3,7 @@
 These tests need a running Redis and the ``--redis`` pytest flag.
 """
 
+import logging
 from uuid import uuid4
 
 import pytest
@@ -331,14 +332,18 @@ class Wallet(Aggregate, event_sourced=True):
 class TestAKeyWhoseCommandIsLost:
     """A command whose outbox row could not be saved is submitted again under its key."""
 
+    @staticmethod
+    def _init_outbox(domain):
+        domain.config["server"]["default_subscription_type"] = "stream"
+        domain.config["command_processing"] = "async"
+        domain.config["event_processing"] = "async"
+        domain.register(Wallet)
+        domain.register(WalletOpened)
+        domain.init(traverse=False)
+
     @pytest.fixture
     def outbox_domain(self, test_domain):
-        test_domain.config["server"]["default_subscription_type"] = "stream"
-        test_domain.config["command_processing"] = "async"
-        test_domain.config["event_processing"] = "async"
-        test_domain.register(Wallet)
-        test_domain.register(WalletOpened)
-        test_domain.init(traverse=False)
+        self._init_outbox(test_domain)
         return test_domain
 
     @pytest.fixture
@@ -372,6 +377,54 @@ class TestAKeyWhoseCommandIsLost:
 
         broken_outbox.undo()
         self._assert_a_repeat_queues_the_command(outbox_domain)
+
+    def test_only_the_command_of_the_failed_database_is_lost(
+        self, test_domain, monkeypatch, caplog
+    ):
+        class LedgerOpened(Event, part_of="Ledger"):
+            ledger_id: Identifier()
+
+        class Ledger(Aggregate, event_sourced=True, database="ledgers"):
+            ledger_id: Identifier(identifier=True)
+
+            @apply
+            def opened(self, event: LedgerOpened) -> None:
+                self.ledger_id = event.ledger_id
+
+        class AuditLedger(Command, part_of=Ledger):
+            ledger_id: Identifier(identifier=True)
+
+        test_domain.config["databases"]["ledgers"] = {"provider": "memory"}
+        for element in (Ledger, LedgerOpened, AuditLedger):
+            test_domain.register(element)
+        self._init_outbox(test_domain)
+
+        def fail(session):
+            raise RuntimeError("ledgers is down")
+
+        # ``default`` commits before ``ledgers``.
+        monkeypatch.setattr(test_domain.databases["ledgers"], "_commit", fail)
+
+        with caplog.at_level(logging.ERROR), UnitOfWork():
+            wallet = Wallet(wallet_id="W1")
+            wallet.raise_(WalletOpened(wallet_id="W1"))
+            test_domain.repository_for(Wallet).add(wallet)
+            ledger = Ledger(ledger_id="L1")
+            ledger.raise_(LedgerOpened(ledger_id="L1"))
+            test_domain.repository_for(Ledger).add(ledger)
+            self._submit(test_domain)
+            test_domain.process(AuditLedger(ledger_id="L1"), idempotency_key="audit")
+
+        store = test_domain.idempotency_store
+        assert store.check("lost")["status"] == ACCEPTED
+        assert store.check("audit") is None
+        (audit,) = test_domain.event_store.read("test::ledger:command")
+        (record,) = [r for r in caplog.records if r.msg == "uow.queued_commands_lost"]
+        assert record.command_ids == [audit.metadata.headers.id]
+
+        self._submit(test_domain)
+        rows = test_domain._get_outbox_repo("default").query.all().items
+        assert [row.type for row in rows].count(Register.__type__) == 1
 
     def test_after_the_commit_of_another_domain(self, outbox_domain, broken_outbox):
         shop = Domain(name="Shop")
