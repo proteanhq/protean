@@ -112,8 +112,8 @@ A temporal query creates no snapshot. See
 
 Once a snapshot exists, a load replays only the events after it, whatever the
 length of the stream. When that number reaches `snapshot_threshold`, the load
-writes a new snapshot. An aggregate that is loaded regularly therefore replays
-at most about `snapshot_threshold` events per load:
+writes a new snapshot after the replay. The threshold does not cap a load: when
+one save appends 100 events, the next load replays all 100.
 
 | Threshold | Loads | Snapshot writes | Choose it when |
 |-----------|-------|-----------------|----------------|
