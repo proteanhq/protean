@@ -88,6 +88,9 @@ plugins:
   - meta
   - privacy
   - search
+  - redirects:
+      redirect_maps:
+        guides/domain-behavior/message-tracing.md: guides/observability/correlation-and-causation.md
   - llmstxt:
       full_output: llms-full.txt
       markdown_description: >-
@@ -219,7 +222,7 @@ nav:
       - "Part IV: Production Operations":
         - "16. Message Tracing": guides/getting-started/tutorial/16-message-tracing.md
         - "17. Dead Letter Queues": guides/getting-started/tutorial/17-dead-letter-queues.md
-        - "18. Monitoring Health": guides/getting-started/tutorial/18-monitoring.md
+        - "18. Monitoring Subscription Health": guides/getting-started/tutorial/18-monitoring.md
         - "19. Priority Lanes": guides/getting-started/tutorial/19-priority-lanes.md
       - "Part V: System Mastery":
         - "20. Process Managers": guides/getting-started/tutorial/20-process-managers.md
@@ -248,7 +251,7 @@ nav:
         - "15. Fact Events": guides/getting-started/es-tutorial/15-fact-events.md
         - "16. Message Tracing": guides/getting-started/es-tutorial/16-message-tracing.md
         - "17. Dead Letter Queues": guides/getting-started/es-tutorial/17-dead-letter-queues.md
-        - "18. Monitoring Health": guides/getting-started/es-tutorial/18-monitoring-health.md
+        - "18. Monitoring Subscription Health": guides/getting-started/es-tutorial/18-monitoring-health.md
         - "19. Priority Lanes": guides/getting-started/es-tutorial/19-priority-lanes.md
       - "Part V: Mastery":
         - "20. Rebuilding Projections": guides/getting-started/es-tutorial/20-rebuilding-projections.md
@@ -289,7 +292,6 @@ nav:
       - guides/domain-behavior/aggregate-mutation.md
       - guides/domain-behavior/status-transitions.md
       - guides/domain-behavior/raising-events.md
-      - guides/domain-behavior/message-tracing.md
       - guides/domain-behavior/message-enrichment.md
       - guides/domain-behavior/domain-services.md
       - guides/domain-behavior/error-handling.md
@@ -424,6 +426,7 @@ nav:
       - reference/fitness-functions.md
     - Init & Runtime Diagnostics:
       - "Diagnostics": reference/init-diagnostics.md
+    - Exceptions: reference/exceptions.md
     - Server:
       - reference/server/index.md
       - reference/server/subscription-types.md
@@ -674,6 +677,7 @@ nav:
       - api/ports/event-store.md
       - api/ports/cache.md
     - Utilities:
+      - api/exceptions.md
       - api/testing.md
       - api/processing.md
       - api/eventing.md
@@ -690,4 +694,5 @@ nav:
       - community/contributing/changelog.md
       - community/contributing/docstrings.md
       - community/contributing/mutation-testing.md
+      - community/contributing/telemetry.md
     - Quality Report: community/quality.md

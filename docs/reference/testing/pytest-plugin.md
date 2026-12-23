@@ -22,11 +22,11 @@ without configuration:
 
 | Marker | Intent |
 |---|---|
-| `domain` | Pure domain logic tests, no database |
-| `application` | Command/event handler tests, uses database |
-| `integration` | Cross-aggregate tests with real adapters |
-| `slow` | Tests taking more than a second or two |
-| `bdd` | Behavior-driven scenarios |
+| `domain` | Pure domain logic tests (no DB) |
+| `application` | Command handler tests (with DB) |
+| `integration` | Cross-domain event/projection tests |
+| `slow` | Slow-running tests |
+| `bdd` | Behavior-driven tests |
 
 Markers are tags for filtering with `-m`; they do not change test
 behavior on their own.
@@ -34,7 +34,7 @@ behavior on their own.
 ## Domain fixtures
 
 The plugin defines no domain fixture. Application tests build the domain
-lifecycle with [`DomainFixture`](../../guides/testing/fixtures-and-patterns.md#domainfixture).
+lifecycle with [`DomainFixture`](../../api/testing.md#domainfixture).
 The `test_domain` fixture of the deprecated `adapter_conformance` plugin is
 described in [Adapter Conformance Testing](./conformance.md#pytest-plugin).
 

@@ -1,7 +1,7 @@
 from protean import Domain
 
 # --8<-- [start:imports]
-from protean.utils.telemetry import get_tracer, set_span_error
+from protean.utils.telemetry import set_span_error
 
 # --8<-- [end:imports]
 
@@ -15,9 +15,7 @@ _cache = {"sku-1": "Blue mug"}
 
 # --8<-- [start:span]
 def cache_get(key: str) -> str:
-    tracer = get_tracer(domain)  # or self._domain.tracer, current_domain.tracer
-
-    with tracer.start_as_current_span(
+    with domain.tracer.start_as_current_span(
         "protean.cache.get",
         record_exception=False,
         set_status_on_exception=False,

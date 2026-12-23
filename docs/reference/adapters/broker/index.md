@@ -48,10 +48,10 @@ how Protean finds the file.
 --8<-- "adapters/broker/index/multiple_brokers.toml"
 ```
 
-`${REDIS_URL|...}` reads the Redis URI from the `REDIS_URL` environment
-variable, and uses the value after `|` when it is not set. The two defaults
-pick a separate Redis database for each broker. When `REDIS_URL` is set, both
-brokers connect to the URI it holds.
+See [Environment variables](../../configuration/index.md#environment-variables)
+for the `${NAME|default}` syntax. The two defaults pick a separate Redis
+database for each broker. When `REDIS_URL` is set, both brokers connect to the
+URI it holds.
 
 Each broker configuration must specify:
 
@@ -107,8 +107,9 @@ Messages are typically consumed through Subscribers. A subscriber is a class
 with a `__call__` method that receives the message as a dict. Register
 subscribers before you initialize the domain.
 
-By default, a published message waits for the message processing engine (see
-below). With `message_processing = "sync"`, the inline broker delivers each
+By default, a published message waits for the
+[server](../../../guides/server/index.md), which reads messages from the brokers and
+passes them to subscribers. With `message_processing = "sync"`, the inline broker delivers each
 message to its subscribers as soon as it is published. The examples on this
 page use that setting:
 
@@ -124,26 +125,6 @@ page use that setting:
 
 After the first publish, the subscriber above has recorded
 `user@example.com`.
-
-## Message Processing Engine
-
-Protean includes a built-in message processing engine that consumes messages from brokers:
-
-```bash
-# Start the message processing engine
-protean server
-
-# With specific domain
-protean server --domain path.to.domain
-```
-
-The engine automatically:
-
-- Discovers all registered subscribers
-- Manages consumer groups
-- Handles message acknowledgment
-- Implements retry logic based on broker capabilities
-- Provides graceful shutdown
 
 ## Error Handling
 
@@ -177,23 +158,21 @@ Monitor broker health and connectivity. `health()` returns a dict with
 --8<-- "adapters/broker/index/002/domain.py:health"
 ```
 
-## Configuring a broker
+## Operating guidance
 
-1. **A default broker is required**: Even if it's just the inline broker for development
+1. **Check capabilities before using features**: Not all brokers support all features
 
-2. **Check capabilities before using features**: Not all brokers support all features
+2. **Handle broker failures gracefully**: Implement retry logic and circuit breakers
 
-3. **Handle broker failures gracefully**: Implement retry logic and circuit breakers
-
-4. **Use appropriate brokers for different concerns**:
+3. **Use appropriate brokers for different concerns**:
 
     - Inline for tests
     - Redis PubSub for notifications
     - Redis Streams for reliable event processing
 
-5. **Monitor broker health**: Set up alerts for connection failures and high queue depths
+4. **Monitor broker health**: Set up alerts for connection failures and high queue depths
 
-6. **Consider message size limits**: Different brokers have different message size constraints
+5. **Consider message size limits**: Different brokers have different message size constraints
 
 ## Adapter registry
 

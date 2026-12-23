@@ -3,6 +3,10 @@
 provider = "postgresql"
 database_uri = "postgresql://localhost/myapp_local"
 
+[event_store]
+provider = "message_db"
+database_uri = "postgresql://localhost:5433/message_store"
+
 [brokers.default]
 provider = "redis"
 URI = "redis://localhost:6379/0"
@@ -15,7 +19,7 @@ command_processing = "sync"
 [test.databases.default]
 database_uri = "postgresql://localhost/myapp_test"
 
-# Memory overlay: all in-memory adapters, no Docker needed
+# Memory overlay: all in-memory adapters
 [memory]
 event_processing = "sync"
 command_processing = "sync"

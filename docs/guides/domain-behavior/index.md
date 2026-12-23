@@ -67,7 +67,7 @@ causation tree in code. Enrichment hooks let you attach your own metadata, such
 as user context, tenant ID, or audit data, to every message. The event store
 persists this metadata in a `metadata.extensions` dict.
 
-[Learn more about message tracing →](message-tracing.md) &nbsp;|&nbsp; [Learn more about message enrichment →](message-enrichment.md)
+[Learn more about message tracing →](../observability/correlation-and-causation.md) &nbsp;|&nbsp; [Learn more about message enrichment →](message-enrichment.md)
 
 ### Domain Services
 

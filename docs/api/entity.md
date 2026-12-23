@@ -12,3 +12,13 @@ design rationale.
     options:
       show_root_heading: false
       inherited_members: false
+
+## invariant
+
+`@invariant.pre` and `@invariant.post` mark methods of an aggregate, an entity, a
+value object or a domain service. See
+[Invariants](../guides/domain-behavior/invariants.md) for usage.
+
+::: protean.invariant
+    options:
+      show_root_heading: false

@@ -10,3 +10,16 @@ for usage examples.
 ---
 
 ::: protean.fields.containers.Dict
+
+---
+
+## ValueObjectList
+
+!!! warning "Internal"
+    `ValueObjectList` is an internal helper, and it can change in any release.
+    Declare a list of value objects with `List`. See
+    [Stable Surface](../../reference/stable-surface.md).
+
+::: protean.fields.ValueObjectList
+    options:
+      show_root_heading: false

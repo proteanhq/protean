@@ -9,7 +9,7 @@ import ast
 import pytest
 
 from tests.docs.support import DOCS_SRC, outcome_counts, run_example_tests
-from tests.shared import POSTGRES_URI
+from tests.shared import MESSAGE_DB_URI, POSTGRES_URI, REDIS_URI
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -35,16 +35,36 @@ def test_the_minimal_conftest_and_clock_examples_pass():
             id="postgresql",
             marks=pytest.mark.postgresql,
         ),
+        pytest.param({"REDIS_URL": REDIS_URI}, id="redis", marks=pytest.mark.redis),
+        pytest.param(
+            {"MESSAGE_DB_URL": MESSAGE_DB_URI},
+            id="message_db",
+            marks=pytest.mark.message_db,
+        ),
+        pytest.param(
+            {
+                "TEST_DB": "postgresql",
+                "DATABASE_URL": POSTGRES_URI,
+                "REDIS_URL": REDIS_URI,
+                "MESSAGE_DB_URL": MESSAGE_DB_URI,
+            },
+            id="every-adapter",
+            marks=[
+                pytest.mark.postgresql,
+                pytest.mark.redis,
+                pytest.mark.message_db,
+            ],
+        ),
     ],
 )
-def test_the_integration_ready_conftest_follows_test_db(env):
+def test_the_integration_ready_conftest_follows_the_environment(env):
     result = run_example_tests(
         "guides/testing/fixtures-and-patterns/integration_ready/test_provider.py",
         env=env,
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert outcome_counts(result) == {"passed": 3}
+    assert outcome_counts(result) == {"passed": 4}
 
 
 def test_the_manual_cleanup_resets_data_between_tests():
