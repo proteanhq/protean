@@ -15,8 +15,8 @@ events since the last snapshot.
    snapshot stream (`{category}:snapshot-{id}`)
 2. If a snapshot exists, the aggregate is initialized from the snapshot
    and only post-snapshot events are replayed
-3. After loading, if the number of new events reaches the **snapshot
-   threshold**, a fresh snapshot is automatically created
+3. After replaying the events, the load writes a fresh snapshot if enough new
+   events exist, as the [snapshot threshold](#configuration) sets
 
 Snapshots are an optimization. They are never the source of truth. The event
 stream is authoritative. You can delete all snapshots and rebuild them at any
@@ -65,8 +65,11 @@ Set the snapshot threshold globally in `domain.toml`:
 snapshot_threshold = 50
 ```
 
-When the number of events since the last snapshot meets or exceeds this value,
-the next load creates a new snapshot. The configuration reference states the
+A load of the latest version counts the events since the last snapshot, or all
+events when no usable snapshot exists. It writes a new snapshot when the count
+meets or exceeds this value. A load that starts from a snapshot also needs at
+least two new events, so after the first snapshot a threshold of 1 acts as 2.
+The configuration reference states the
 [default](../../reference/configuration/index.md#snapshot_threshold).
 
 ---
@@ -110,10 +113,10 @@ A temporal query creates no snapshot. See
 
 ## When to snapshot
 
-Once a snapshot exists, a load replays only the events after it, whatever the
-length of the stream. When that number reaches `snapshot_threshold`, the load
-writes a new snapshot after the replay. The threshold does not cap a load: when
-one save appends 100 events, the next load replays all 100.
+Once a snapshot that fits the current class exists, a load of the latest version
+replays only the events after it, whatever the length of the stream. The
+threshold does not cap a load: when one save appends 100 events, the next load
+replays all 100.
 
 | Threshold | Loads | Snapshot writes | Choose it when |
 |-----------|-------|-----------------|----------------|

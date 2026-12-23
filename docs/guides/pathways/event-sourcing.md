@@ -59,8 +59,9 @@ sequenceDiagram
 2. The Command Handler asks the **Event Sourced Repository** to load the
    aggregate
 3. The repository **fetches the events** for that aggregate from the Event
-   Store. When a [snapshot](../change-state/snapshots.md) exists, the load
-   starts from the last one and fetches only the events after it
+   Store. When the last [snapshot](../change-state/snapshots.md) still fits the
+   aggregate class, the load starts from it and fetches only the events after
+   it. Otherwise the load fetches the whole stream
 4. It **replays** them through the aggregate's `@apply` methods to rebuild
    current state
 5. The handler invokes the **domain method**, which calls `raise_()`, `raise_()`
@@ -92,7 +93,7 @@ aggregate. These elements are specific to event sourcing:
 An event-sourced aggregate stores its events through one of the [Event Store
 adapters](../../reference/adapters/index.md#event-store).
 The event store also carries commands and events on every path, and fact
-events, which capture the full aggregate state after each change, are
+events, which capture the full aggregate state at each save, are
 available on state-stored aggregates too.
 
 ## Guided Reading Order
@@ -171,9 +172,10 @@ handler. If one is missing, `raise_()` raises `IncorrectUsageError`.
 
 ### Fact Events
 
-When `fact_events=True` is set on an aggregate, Protean auto-generates a
-fact event after every state change. A fact event carries the complete current
-state of the aggregate, so downstream consumers can build
+When `fact_events=True` is set on an aggregate, Protean generates one fact
+event each time the repository saves the aggregate with new events, however many
+events the save holds. A fact event carries the complete state of the aggregate
+at that save, so downstream consumers can build
 projections without replaying the full event history.
 
 ### Mixing Patterns Per Aggregate

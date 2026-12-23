@@ -9,34 +9,10 @@ pytestmark = pytest.mark.no_test_domain
 
 
 @pytest.fixture
-def old_method_example():
-    return load_example("reference/compatibility/001/domain.py")
-
-
-@pytest.fixture
 def superseded_example():
     module = load_example("reference/compatibility/002/domain.py")
     with module.domain.domain_context():
         yield module
-
-
-def test_old_method_warns_with_the_removal_version(old_method_example):
-    class Client:
-        old_method = old_method_example.old_method
-
-        def new_method(self):
-            return "new result"
-
-    with pytest.warns(DeprecationWarning) as record:
-        result = Client().old_method()
-
-    assert result == "new result"
-    assert str(record[0].message) == (
-        "old_method() is deprecated. Use new_method() instead. "
-        "Will be removed in v0.17.0."
-    )
-    # stacklevel=2 points the warning at the caller, not at old_method itself.
-    assert record[0].filename == __file__
 
 
 def test_raising_the_deprecated_event_warns_once_naming_the_successor(

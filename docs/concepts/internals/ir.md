@@ -14,15 +14,18 @@ The IR answers three kinds of questions:
 - **Infrastructure**: What repositories persist which aggregates? What database
   models map them?
 
-The IR never captures **logic**: what happens inside method bodies, how
-invariants are evaluated, or what transformations handlers perform.
+The IR leaves out **logic**: how a method computes its result, how invariants
+are evaluated, and what transformations handlers perform. From method bodies it
+records only connections, as
+[method edges](../../reference/ir-specification.md#method-edges): the events an
+aggregate or entity method raises, and the element methods a handler calls.
 
 ---
 
 ## Philosophy & Principles
 
 **Topology, not logic.**
-The IR captures *what* and *how connected*, never *what happens inside*. For an
+The IR captures *what* exists and *how it connects*. For an
 aggregate with a post-invariant named `order_must_have_items`, the IR records
 that the guard exists and when it runs. It leaves out what the guard checks,
 and records a hash of the guard's source so that `protean ir diff` shows an
@@ -39,8 +42,9 @@ cross-cutting concerns (domain services, process managers, subscribers) in a
 separate section.
 
 **Deterministic and diffable.**
-The same domain model always produces byte-identical IR JSON. This is
-non-negotiable for git diffing, compatibility checking, and staleness detection.
+The same domain model always produces byte-identical IR JSON, apart from the
+`generated_at` timestamp. `protean ir show --canonical` omits the timestamp. Git
+diffing, compatibility checking and staleness detection depend on this.
 
 **One document, one bounded context.**
 A single IR document represents one `Domain` instance = one bounded context.
@@ -68,12 +72,13 @@ MUST ignore keys they don't recognize.
 
 ### What the IR Does Not Capture
 
-- Method implementations and handler bodies
+- Method implementations and handler bodies, apart from their method edges
 - Runtime state (aggregate instances, event store positions)
 - Adapter internals (connection strings, query implementations)
 - Python AST or source text. Invariants and validators carry a hash of their source
 - Element inheritance (Protean elements are flat, matched by `__type__`)
-- Aggregate business methods (not in framework metadata)
+- Aggregate and entity methods that raise no event. A method that raises one
+  appears by name in `method_edges`
 - Custom class keywords (framework uses a predefined set only)
 
 ### Key Trade-offs
