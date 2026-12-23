@@ -674,6 +674,24 @@ class TestDomainConfigureLoggingWiresSampling:
         for name in ("protean.access", "protean.access.http"):
             assert _sampling_filters(name) == []
 
+    @pytest.mark.parametrize(
+        ("sampling", "expected_rates"),
+        [({"enabled": True, "default_rate": 0.5}, [0.5]), ({"enabled": False}, [])],
+    )
+    def test_filter_attached_by_the_caller_is_replaced_or_removed(
+        self, sampling, expected_rates
+    ):
+        names = ("protean.access", "protean.access.http")
+        attached = {name: TailSamplingFilter(default_rate=0.1) for name in names}
+        for name in names:
+            logging.getLogger(name).addFilter(attached[name])
+
+        _domain_with_sampling("SamplingAttached", sampling).configure_logging()
+
+        for name in names:
+            assert attached[name] not in logging.getLogger(name).filters
+            assert [f.default_rate for f in _sampling_filters(name)] == expected_rates
+
     def test_changed_config_on_one_domain_replaces_filter(self):
         domain = _domain_with_sampling(
             "SamplingChanged", {"enabled": True, "default_rate": 0.1}
