@@ -4011,9 +4011,12 @@ def _collection_floors(
 
 
 def _declares_collection(annotation: Any, reader: _AnnotationReader) -> bool:
-    """Return whether a field's annotation, with or without ``None``, is a ``list``, ``set`` or ``dict``.
+    """Return whether a field's annotation, with or without ``None``, declares a collection.
 
-    A string is an annotation that does not evaluate yet. A ``ClassVar`` declares
+    An evaluated annotation declares one when it is a ``list``, a ``set``, a
+    ``dict``, or a union of lists and dicts such as ``dict[str, Any] | list[Any]``.
+    A string, alone or inside ``Optional``, does not evaluate yet. It declares one
+    when it names a single ``list``, ``set`` or ``dict``. A ``ClassVar`` declares
     no field.
     """
     if isinstance(annotation, str):
