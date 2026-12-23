@@ -31,7 +31,7 @@ from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.basic import ValueObjectList
 from protean.fields.child import child_rules
 from protean.fields.embedded import ValueObject
-from protean.fields.resolved import ResolvedField
+from protean.fields.resolved import ResolvedField, json_form
 from protean.fields.spec import _UNSET, _choice_values
 from protean.ir import SCHEMA_URL, SCHEMA_VERSION
 from protean.ir.analysis import (
@@ -58,6 +58,7 @@ from protean.ir.constants import (
     is_persistence_call,
 )
 from protean.ir.diagnostics import Diagnostic, DiagnosticCode, build_diagnostic
+from protean.ir.source_hash import source_hash, validator_entry
 from protean.port.database import element_database
 from protean.utils import (
     DomainObjects,
@@ -317,6 +318,20 @@ def validate_lint_table(lint_config: Any) -> str | None:
             return f"[lint].{key} must be true or false, got {flag!r}."
 
     return None
+
+
+def _authored_error_messages(field_obj: Any) -> dict[str, str]:
+    """Return the ``error_messages`` of a field descriptor that differ from its class defaults."""
+    # ``Field.__init__`` merges the class defaults into ``error_messages``, so
+    # a message the author repeats word for word cannot be told apart.
+    defaults: dict[str, str] = {}
+    for klass in reversed(type(field_obj).__mro__):
+        defaults.update(getattr(klass, "default_error_messages", {}))
+    return {
+        key: message
+        for key, message in getattr(field_obj, "error_messages", {}).items()
+        if defaults.get(key) != message
+    }
 
 
 def _child_list_floor(field_obj: HasOne | HasMany) -> int | None:
@@ -1143,9 +1158,13 @@ class IRBuilder:
         field_meta: dict[str, Any] = getattr(cls, "__protean_field_meta__", {})
 
         for name, field_obj in sorted(declared_fields(cls).items()):
-            entry = self._field_entry(cls, field_obj, field_meta.get(name))
+            spec = field_meta.get(name)
+            entry = self._field_entry(cls, field_obj, spec)
             if entry is None:
                 continue
+            self._add_field_options(
+                f"field `{cls.__name__}.{name}`", field_obj, spec, entry
+            )
 
             # A ``ResolvedField`` gets ``deprecated`` from its FieldSpec in
             # ``_extract_resolved_field``.
@@ -1181,6 +1200,56 @@ class IRBuilder:
             return self._resolved_field_entry(cls, field_obj, spec)
         return None
 
+    def _add_field_options(
+        self, owner: str, field_obj: Any, spec: Any | None, entry: dict[str, Any]
+    ) -> None:
+        """Add ``init``, ``frozen``, ``timestamp``, ``error_messages`` and ``validators``, each only when the field sets it.
+
+        ``owner`` names the field in an error message.
+
+        Raises:
+            IncorrectUsageError: As ``validator_entry`` raises.
+        """
+        options = self._declared_options(field_obj, spec)
+        if options.get("init") is False:
+            entry["init"] = False
+        if options.get("frozen"):
+            entry["frozen"] = True
+        if options.get("timestamp") is not None:
+            entry["timestamp"] = options["timestamp"]
+        if options.get("error_messages"):
+            entry["error_messages"] = dict(options["error_messages"])
+        if options.get("validators"):
+            entry["validators"] = [
+                validator_entry(validator, owner) for validator in options["validators"]
+            ]
+
+    @staticmethod
+    def _declared_options(field_obj: Any, spec: Any | None) -> dict[str, Any]:
+        """Return the options of ``_add_field_options`` that ``field_obj`` or its FieldSpec holds."""
+        rules = child_rules(field_obj)
+        if rules is not None:
+            return {
+                "init": rules.init,
+                "frozen": rules.frozen,
+                "error_messages": rules.error_messages,
+                "validators": rules.validators,
+            }
+        if isinstance(field_obj, ResolvedField):
+            # A field rebuilt from ``FieldInfo``, such as a fact event's, has no
+            # FieldSpec, so ``init`` and ``timestamp`` come only from a spec.
+            return {
+                "init": getattr(spec, "init", True),
+                "frozen": field_obj.frozen,
+                "timestamp": getattr(spec, "time_role", None),
+                "error_messages": field_obj._error_messages,
+                "validators": field_obj._validators,
+            }
+        return {
+            "error_messages": _authored_error_messages(field_obj),
+            "validators": getattr(field_obj, "_validators", ()),
+        }
+
     def _value_object_descriptor_entry(
         self, cls: Any, field_obj: ValueObject | ValueObjectList
     ) -> dict[str, Any]:
@@ -1202,6 +1271,8 @@ class IRBuilder:
             entry["required"] = True
         if not field_obj.required:
             entry["nullable"] = True
+        if field_obj.description:
+            entry["description"] = field_obj.description
         return entry
 
     def _association_entry(self, field_obj: HasOne | HasMany) -> dict[str, Any]:
@@ -1217,13 +1288,18 @@ class IRBuilder:
         }
         if field_obj.via is not None:
             entry["via"] = field_obj.via
+        rules = child_rules(field_obj)
         min_length = _child_list_floor(field_obj)
-        if min_length:
+        if rules is not None and rules.min_length is not None:
+            min_length = rules.min_length
+        if min_length is not None:
             entry["min_length"] = min_length
-        if isinstance(field_obj, HasOne):
-            rules = child_rules(field_obj)
-            if rules is None or rules.accepts_none:
-                entry["nullable"] = True
+        if rules is not None and rules.max_length is not None:
+            entry["max_length"] = rules.max_length
+        if isinstance(field_obj, HasOne) and (rules is None or rules.accepts_none):
+            entry["nullable"] = True
+        if field_obj.description:
+            entry["description"] = field_obj.description
         return entry
 
     def _reference_entry(self, field_obj: Reference) -> dict[str, Any]:
@@ -1250,11 +1326,42 @@ class IRBuilder:
         return entry
 
     def _standard_collection_entry(self, origin: type, item: Any) -> dict[str, Any]:
-        """Return the type keys of a list, set or dict of anything but a value object."""
+        """Return the type keys of a list, set or dict of anything but a value object.
+
+        ``item`` is the item annotation, or a dict's value annotation. An item
+        that accepts ``None`` adds ``content_nullable``, and an Enum item adds
+        its sorted values as ``content_choices`` and its FQN as
+        ``content_enum_type``.
+        """
         entry: dict[str, Any] = {"kind": "standard", "type": _COLLECTION_TYPES[origin]}
-        if item is not None:
-            entry["content_type"] = self._python_type_name(item)
+        if item is None:
+            return entry
+        entry["content_type"] = self._python_type_name(item)
+        if self._accepts_none(item):
+            entry["content_nullable"] = True
+        enum_cls = self._enum_class(item)
+        if enum_cls is not None:
+            entry["content_choices"] = [
+                json_form(value)
+                for value in self._sorted_choices(self._enum_values(enum_cls))
+            ]
+            entry["content_enum_type"] = fqn(enum_cls)
         return entry
+
+    @staticmethod
+    def _enum_class(python_type: Any) -> type[Enum] | None:
+        """Return the Enum class ``python_type`` names, looking through ``None``, ``Annotated`` and ``type`` aliases."""
+        base = ir_mapping.unwrap_type(python_type)
+        if isinstance(base, type) and issubclass(base, Enum):
+            return base
+        return None
+
+    @staticmethod
+    def _enum_values(enum_cls: type[Enum]) -> tuple[Any, ...]:
+        """Return the distinct member values of ``enum_cls``."""
+        # Iterating a ``Flag`` skips its zero-valued and composite members, and
+        # ``dict.fromkeys`` drops the repeated value of an alias.
+        return tuple(dict.fromkeys(m.value for m in enum_cls.__members__.values()))
 
     def _resolved_field_entry(
         self, cls: Any, field: ResolvedField, spec: Any | None
@@ -1457,17 +1564,34 @@ class IRBuilder:
     def _add_spec_attributes(
         field: Any, spec: Any | None, entry: dict[str, Any]
     ) -> None:
-        """Add choices, transitions and deprecation markers."""
-        if spec is not None and getattr(spec, "choices", None) is not None:
-            entry["choices"] = IRBuilder._choices_list(
-                field, _choice_values(spec.choices, spec.python_type)
-            )
+        """Add choices, the Enum's name, transitions and deprecation markers."""
+        IRBuilder._add_choices(field, spec, entry)
 
         if getattr(field, "transitions", None) is not None:
             entry["transitions"] = field.transitions
 
         if spec is not None and getattr(spec, "deprecated", None) is not None:
             entry["deprecated"] = spec.deprecated
+
+    @staticmethod
+    def _add_choices(field: Any, spec: Any | None, entry: dict[str, Any]) -> None:
+        """Add ``choices``, and ``enum_type`` when the choices or the field's type are an Enum class."""
+        choices = spec.choices if spec is not None else None
+        enum_cls = (
+            choices
+            if isinstance(choices, type) and issubclass(choices, Enum)
+            else IRBuilder._enum_class(field._python_type)
+        )
+        if spec is not None and choices is not None:
+            entry["choices"] = IRBuilder._choices_list(
+                field, _choice_values(choices, spec.python_type)
+            )
+        elif enum_cls is not None:
+            entry["choices"] = IRBuilder._choices_list(
+                field, IRBuilder._enum_values(enum_cls)
+            )
+        if enum_cls is not None:
+            entry["enum_type"] = fqn(enum_cls)
 
     @staticmethod
     def _choices_list(field: Any, choices: tuple[Any, ...]) -> list[Any]:
@@ -1481,6 +1605,11 @@ class IRBuilder:
         does: a ``decimal.Decimal`` becomes a decimal string and a date or
         datetime an ISO 8601 string.
         """
+        return [field.as_dict(value) for value in IRBuilder._sorted_choices(choices)]
+
+    @staticmethod
+    def _sorted_choices(choices: tuple[Any, ...]) -> list[Any]:
+        """Return ``choices`` in the order ``_choices_list`` gives them, before serialization."""
         values = [IRBuilder._orderable_choice(value) for value in choices]
 
         def type_name(value: Any) -> str:
@@ -1496,7 +1625,7 @@ class IRBuilder:
             ordered = sorted(sorted(values, key=type_name))
         except TypeError:
             ordered = sorted(values, key=lambda v: (type_name(v), is_aware(v), v))
-        return [field.as_dict(value) for value in ordered]
+        return ordered
 
     @staticmethod
     def _orderable_choice(value: Any) -> Any:
@@ -1585,12 +1714,26 @@ class IRBuilder:
         """Return the IR ``content_type`` name of a collection's item type."""
         return ir_mapping.content_type_name(python_type)
 
-    def _extract_invariants(self, cls: type[_ElementCls]) -> dict[str, list[str]]:
-        invariants = getattr(cls, "_invariants", {})
-        return {
-            "post": sorted(invariants.get("post", {}).keys()),
-            "pre": sorted(invariants.get("pre", {}).keys()),
-        }
+    @staticmethod
+    def _extract_invariants(
+        element_cls: type[_ElementCls],
+    ) -> dict[str, list[dict[str, str]]]:
+        """Return the pre and post invariants of ``element_cls`` as ``{"name", "hash"}`` entries sorted by name.
+
+        An entry leaves out ``hash`` when Python cannot return the method's source.
+        """
+        invariants = getattr(element_cls, "_invariants", {})
+        result: dict[str, list[dict[str, str]]] = {}
+        for stage in ("post", "pre"):
+            entries = []
+            for name, method in sorted(invariants.get(stage, {}).items()):
+                entry = {"name": name}
+                digest = source_hash(method)
+                if digest is not None:
+                    entry["hash"] = digest
+                entries.append(entry)
+            result[stage] = entries
+        return result
 
     def _extract_indexes(self, cls: type[_ElementCls]) -> list[dict[str, Any]]:
         """Return a JSON-safe summary of the element's portable index declarations.

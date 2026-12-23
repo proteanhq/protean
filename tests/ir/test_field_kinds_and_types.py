@@ -232,6 +232,7 @@ class TestKinds:
         assert fields["gems"] == {
             "kind": "value_object_list",
             "content_type": "Gem",
+            "content_nullable": True,
             "target": fqn(Gem),
             "nullable": True,
         }

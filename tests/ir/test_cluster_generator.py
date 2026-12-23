@@ -135,6 +135,19 @@ class TestInvariantNotes:
         assert 'note for app_Order "pre_check"' in result
         assert 'note for app_Order "post_check"' in result
 
+    def test_invariant_entries_render_their_names(self):
+        ir = _ir_with_clusters(
+            _minimal_aggregate(
+                invariants={
+                    "pre": [{"name": "pre_check", "hash": "sha256:" + "a" * 64}],
+                    "post": [{"name": "post_check"}],
+                }
+            )
+        )
+        result = generate_cluster_diagram(ir)
+        assert 'note for app_Order "pre_check"' in result
+        assert 'note for app_Order "post_check"' in result
+
 
 class TestEntities:
     @pytest.fixture()

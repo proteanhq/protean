@@ -57,6 +57,16 @@ class TestFieldRunValidators:
         field.field_name = "test_field"
         field._run_validators(None)
 
+    def test_validators_given_as_an_iterator_run_on_every_value(self):
+        def reject(value):
+            raise ValidationError({"test_field": ["is refused"]})
+
+        field = ConcreteField(validators=iter([reject]))
+        field.field_name = "test_field"
+        for _ in range(2):
+            with pytest.raises(ValidationError):
+                field._load("value")
+
 
 class TestFieldClone:
     def test_clone_preserves_attributes(self):

@@ -18,6 +18,9 @@ pytestmark = pytest.mark.usefixtures("isolated_git")
 
 runner = CliRunner()
 
+HASH_A = "sha256:" + "a" * 64
+HASH_B = "sha256:" + "b" * 64
+
 
 @pytest.fixture(autouse=True)
 def close_test7_domains():
@@ -368,23 +371,38 @@ class TestDiffTextNamesEachKindOfChange:
         assert "handles" in result.output
 
     @pytest.mark.parametrize(
-        "left_invariants, right_invariants, name",
+        "left_invariants, right_invariants, line",
         [
             (
                 {"pre": [], "post": []},
-                {"pre": [], "post": ["total_positive"]},
-                "total_positive",
+                {"pre": [], "post": [{"name": "total_positive", "hash": HASH_A}]},
+                "+ invariant (post): total_positive",
+            ),
+            (
+                {"pre": [{"name": "check_stock", "hash": HASH_A}], "post": []},
+                {"pre": [], "post": []},
+                "- invariant (pre): check_stock",
+            ),
+            (
+                {"pre": [{"name": "check_stock", "hash": HASH_A}], "post": []},
+                {"pre": [{"name": "check_stock", "hash": HASH_B}], "post": []},
+                "~ invariant (pre): check_stock",
+            ),
+            (
+                {"pre": [], "post": [{"name": "total_positive", "hash": HASH_A}]},
+                {"pre": [], "post": [{"name": "total_positive", "hash": HASH_B}]},
+                "~ invariant (post): total_positive",
             ),
             (
                 {"pre": ["check_stock"], "post": []},
                 {"pre": [], "post": []},
-                "check_stock",
+                "- invariant (pre): check_stock",
             ),
         ],
-        ids=["added", "removed"],
+        ids=["added", "removed", "changed-pre", "changed-post", "name-string"],
     )
     def test_text_shows_invariant_changes(
-        self, tmp_path, left_invariants, right_invariants, name
+        self, tmp_path, left_invariants, right_invariants, line
     ):
         left_cluster = _make_cluster("Order")
         left_cluster["aggregate"]["invariants"] = left_invariants
@@ -397,8 +415,33 @@ class TestDiffTextNamesEachKindOfChange:
             tmp_path, "right.json", _minimal_ir(clusters={"app.Order": right_cluster})
         )
         result = runner.invoke(app, ["ir", "diff", "-l", left, "-r", right])
-        assert "invariant" in result.output
-        assert name in result.output
+        assert line in result.output.replace("\n", " ")
+
+    def test_json_shows_a_changed_invariant_hash(self, tmp_path):
+        left_cluster = _make_cluster("Order")
+        left_cluster["aggregate"]["invariants"] = {
+            "pre": [],
+            "post": [{"name": "total_positive", "hash": HASH_A}],
+        }
+        right_cluster = _make_cluster("Order")
+        right_cluster["aggregate"]["invariants"] = {
+            "pre": [],
+            "post": [{"name": "total_positive", "hash": HASH_B}],
+        }
+        left = _write_ir(
+            tmp_path, "left.json", _minimal_ir(clusters={"app.Order": left_cluster})
+        )
+        right = _write_ir(
+            tmp_path, "right.json", _minimal_ir(clusters={"app.Order": right_cluster})
+        )
+        result = runner.invoke(
+            app, ["ir", "diff", "-l", left, "-r", right, "-f", "json"]
+        )
+        data = json.loads(result.output)
+        inv = data["clusters"]["changed"]["app.Order"]["aggregate"]["invariants"]
+        assert inv == {
+            "post": {"changed": {"total_positive": {"left": HASH_A, "right": HASH_B}}}
+        }
 
     @pytest.mark.parametrize(
         "left_types, right_types, exit_code",
@@ -1649,7 +1692,9 @@ class TestDiffEventModelClusterChanges:
             "Order", commands={"app.PlaceOrder": _em_command("PlaceOrder")}
         )
         right_cluster = copy.deepcopy(left_cluster)
-        right_cluster["aggregate"]["invariants"]["post"] = ["total_is_positive"]
+        right_cluster["aggregate"]["invariants"]["post"] = [
+            {"name": "total_is_positive"}
+        ]
         right_cluster["aggregate"]["options"]["limit"] = 50
         result = self._run(
             tmp_path,

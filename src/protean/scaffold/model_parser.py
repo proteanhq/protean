@@ -1093,7 +1093,12 @@ def _check_participant(
     name = element["name"]
 
     invariants = element.get("invariants") or {}
-    declared = sorted(invariant for names in invariants.values() for invariant in names)
+    # An IR built before invariants carried a hash lists each by its name.
+    declared = sorted(
+        entry if isinstance(entry, str) else entry["name"]
+        for entries in invariants.values()
+        for entry in entries
+    )
     if declared:
         raise ModelEmitError(
             f"the {keyword} {name!r} declares the invariants {declared}, which the "

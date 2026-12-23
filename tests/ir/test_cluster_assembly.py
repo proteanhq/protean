@@ -87,7 +87,7 @@ class TestAggregateExtraction:
 
     def test_invariants(self, order_cluster):
         inv = order_cluster["aggregate"]["invariants"]
-        assert "total_must_be_positive" in inv["post"]
+        assert [entry["name"] for entry in inv["post"]] == ["total_must_be_positive"]
         assert inv["pre"] == []
 
     def test_options_present(self, order_cluster):

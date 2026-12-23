@@ -45,13 +45,17 @@ def _aggregate_stereotype(aggregate: dict[str, Any]) -> str:
     return ", ".join(parts)
 
 
-def _render_invariant_notes(sid: str, invariants: dict[str, list[str]]) -> list[str]:
+def _render_invariant_notes(sid: str, invariants: dict[str, list[Any]]) -> list[str]:
     """Render each pre and post invariant name as a ``note for`` line on class ``sid``.
 
     Mermaid's ``classDiagram`` fails to parse a ``note for`` text without quotes, so
-    each name is always double-quoted.
+    each name is always double-quoted. An entry is a ``{"name", "hash"}`` dict, or
+    a name string in an IR built before invariants carried a hash.
     """
-    names = invariants.get("pre", []) + invariants.get("post", [])
+    names = [
+        entry if isinstance(entry, str) else entry["name"]
+        for entry in invariants.get("pre", []) + invariants.get("post", [])
+    ]
     if not names:
         return []
     return [f'    note for {sid} "{name.replace(chr(34), "#quot;")}"' for name in names]

@@ -666,13 +666,15 @@ def _print_handler_changes(handlers: dict[str, Any], pad: str) -> None:
 
 
 def _print_invariant_changes(invariants: dict[str, Any], pad: str) -> None:
-    """Print the pre and post invariants added and removed."""
+    """Print the pre and post invariants added, removed and changed."""
     for category in ("pre", "post"):
         cat_changes = invariants.get(category, {})
         for name in cat_changes.get("added", []):
             print(f"{pad}[green]+ invariant ({category}): {name}[/green]")
         for name in cat_changes.get("removed", []):
             print(f"{pad}[red]- invariant ({category}): {name}[/red]")
+        for name in cat_changes.get("changed", {}):
+            print(f"{pad}[yellow]~ invariant ({category}): {name}[/yellow]")
 
 
 @app.command()

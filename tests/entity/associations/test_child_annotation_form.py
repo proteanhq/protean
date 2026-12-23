@@ -517,17 +517,10 @@ class TestIR:
 
         assert _items_entry(test_domain, Basket)["min_length"] == 1
 
-    @pytest.mark.parametrize(
-        "declaration",
-        [field(default_factory=list), field(min_length=0)],
-        ids=["default", "min_length_zero"],
-    )
-    def test_an_optional_child_list_records_no_min_length(
-        self, test_domain, declaration
-    ):
+    def test_a_child_list_with_a_default_records_no_min_length(self, test_domain):
         @test_domain.aggregate
         class Basket(Aggregate):
-            items: list["Line"] = declaration
+            items: list["Line"] = field(default_factory=list)
 
         @test_domain.entity(part_of=Basket)
         class Line(Entity):

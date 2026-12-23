@@ -1284,12 +1284,22 @@ class TestEmitter:
     def test_aggregate_invariants_raise(self):
         ir = _synthetic_ir()
         ir["clusters"]["m.Order"]["aggregate"]["invariants"] = {
+            "pre": [{"name": "stock_is_reserved", "hash": "sha256:" + "a" * 64}],
+            "post": [{"name": "name_is_not_blank", "hash": "sha256:" + "b" * 64}],
+        }
+        with pytest.raises(ModelEmitError) as exc:
+            emit_model(ir, "m.Order")
+        assert "['name_is_not_blank', 'stock_is_reserved']" in str(exc.value)
+
+    def test_aggregate_invariant_names_from_an_older_ir_raise(self):
+        ir = _synthetic_ir()
+        ir["clusters"]["m.Order"]["aggregate"]["invariants"] = {
             "pre": [],
             "post": ["name_is_not_blank"],
         }
         with pytest.raises(ModelEmitError) as exc:
             emit_model(ir, "m.Order")
-        assert "name_is_not_blank" in str(exc.value)
+        assert "['name_is_not_blank']" in str(exc.value)
 
     def test_empty_invariants_are_not_a_refusal(self):
         ir = _synthetic_ir()

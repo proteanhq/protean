@@ -215,21 +215,47 @@ def _diff_invariants(
     left_inv: dict[str, Any],
     right_inv: dict[str, Any],
 ) -> dict[str, Any]:
-    """Diff invariant sections (pre/post lists of names)."""
-    changed: dict[str, Any] = {}
+    """Diff the pre and post invariants of two element entries, matched by name.
+
+    Each category lists the ``added`` and ``removed`` names, and under
+    ``changed`` each invariant whose ``hash`` differs, when both sides carry a
+    hash. A name string, the form of an IR built before invariants carried a
+    hash, reads as an entry with that name and no hash.
+    """
+    result: dict[str, Any] = {}
     for category in ("pre", "post"):
-        left_set = set(left_inv.get(category, []))
-        right_set = set(right_inv.get(category, []))
-        added = sorted(right_set - left_set)
-        removed = sorted(left_set - right_set)
-        if added or removed:
-            entry: dict[str, Any] = {}
-            if added:
-                entry["added"] = added
-            if removed:
-                entry["removed"] = removed
-            changed[category] = entry
-    return changed
+        left = _invariant_hashes(left_inv.get(category, []))
+        right = _invariant_hashes(right_inv.get(category, []))
+        entry: dict[str, Any] = {}
+        added = sorted(right.keys() - left.keys())
+        removed = sorted(left.keys() - right.keys())
+        if added:
+            entry["added"] = added
+        if removed:
+            entry["removed"] = removed
+        changed = {
+            name: {"left": left[name], "right": right[name]}
+            for name in sorted(left.keys() & right.keys())
+            if left[name] is not None
+            and right[name] is not None
+            and left[name] != right[name]
+        }
+        if changed:
+            entry["changed"] = changed
+        if entry:
+            result[category] = entry
+    return result
+
+
+def _invariant_hashes(entries: list[Any]) -> dict[str, str | None]:
+    """Return each invariant's hash by name, ``None`` for an entry with no hash."""
+    hashes: dict[str, str | None] = {}
+    for entry in entries:
+        if isinstance(entry, str):
+            hashes[entry] = None
+        else:
+            hashes[entry["name"]] = entry.get("hash")
+    return hashes
 
 
 def _diff_handlers(
