@@ -796,9 +796,10 @@ class DAO:
                 row holds the unique key.
             ValidationError: ``save`` rejected the entity, and no other row
                 holds the unique key.
-            ExpectedVersionError: A save that flushes the session, as one with
-                child entities does, found an earlier staged row of an
-                aggregate with events whose key another session took.
+            ExpectedVersionError: The stored version of a saved aggregate
+                differs from the version it was loaded at. On a SQL provider,
+                also when an earlier write in the session is stale, because
+                this method flushes the session first.
         """
         return dao_write.save_if_absent(self, entity_obj, apply_hooks=apply_hooks)
 

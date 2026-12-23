@@ -268,7 +268,7 @@ never save leaves a gap in the sequence.
 | `IncorrectUsageError` | A `field(identifier=True)` identifier is annotated with a type other than `str`, `int` or `uuid.UUID`, accepts `None`, or sets a `default`. Raised when the class is created. |
 | `IncorrectUsageError` | An aggregate, an entity or a projection declares a field named `id` without `identifier=True`. Mark `id` with `identifier=True`, or rename the field. Raised when the class is created. |
 | `ConfigurationError` | `identity_strategy="function"` is configured but no `identity_function` was passed to `Domain(...)` or `Auto(...)`. |
-| `ConfigurationError` | `Domain(...)` gets an `identity_function`, but the domain's `identity_strategy` is not `"function"` and no `Auto` field sets `identity_strategy="function"` without a function or default of its own. Raised by `Domain.init()`. |
+| `ConfigurationError` | `Domain(...)` gets an `identity_function`, but the domain's `identity_strategy` is not `"function"` and no `Auto` field uses the function. An `Auto` field uses it when the field sets `identity_strategy="function"` and has no `identity_function`, `default` or `default_factory`. Raised by `Domain.init()`. |
 | `ConfigurationError` | An unknown `identity_strategy` or `identity_type` value is set in configuration. |
 | `ConfigurationError` | On a SQL provider, a generated identifier gets an `integer` identity under the `uuid` strategy. Raised by `Domain.init()`. |
 

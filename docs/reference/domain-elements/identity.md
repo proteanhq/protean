@@ -93,10 +93,10 @@ Pydantic validates the generated value against the annotation.
 Protean holds identity values in `auto()` declarations and in `Auto` and
 `Identifier` fields.
 
-An `Auto` field gets a generated value whenever the caller passes none. An
-`Identifier` field gets one only with `identifier=True`, and a plain
-`Identifier()` that the caller leaves out holds `None`. `Identifier` takes no
-`identity_*` options.
+When the caller passes no value, Protean generates one for an `Auto` field and
+for an `Identifier(identifier=True)` field. A field with a `default` or a
+`default_factory` takes its default instead. A plain `Identifier()` with no
+default holds `None`. `Identifier` takes no `identity_*` options.
 
 Each entity and aggregate in Protean has to have a unique identity field. A
 field can be designated as the identity by setting `identifier=True`

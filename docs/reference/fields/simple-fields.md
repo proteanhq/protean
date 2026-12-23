@@ -445,10 +445,10 @@ domain takes `uuid.UUID` or `str`.
 
 Automatically-generated unique identifiers.
 
-An `Auto` field gets a generated value whenever the caller passes none. An
-`Identifier` field gets one only with `identifier=True`, and a plain
-`Identifier()` that the caller leaves out holds `None`. `Identifier` takes
-no `identity_*` options. `Auto` sets `required=False`, so
+When the caller passes no value, Protean generates one for an `Auto` field and
+for an `Identifier(identifier=True)` field. A field with a `default` or a
+`default_factory` takes its default instead. A plain `Identifier()` with no
+default holds `None`. `Identifier` takes no `identity_*` options. `Auto` sets `required=False`, so
 Protean ignores `required=True` on an `Auto` field.
 
 `Auto` takes keyword arguments only. Declare a sequence number as
