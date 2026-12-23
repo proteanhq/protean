@@ -1684,6 +1684,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="[logging.sampling]">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#loggers-created-before-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Loggers created before configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#events-that-carry-sampling_decision" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Events that carry sampling_decision
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -6427,6 +6455,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="[logging.sampling]">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#loggers-created-before-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Loggers created before configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#events-that-carry-sampling_decision" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Events that carry sampling_decision
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -7190,8 +7246,11 @@ cost concern at scale, enable sampling.</p>
 <li>Random sampling at <code>default_rate</code>, kept with <code>sampling_rule="random"</code>.</li>
 <li>Otherwise dropped.</li>
 </ol>
-<p>Every kept event carries three sampling-metadata fields so aggregators can
-compute accurate throughput, <code>actual_count = sampled_count / sampling_rate</code>:</p>
+<p>Every event that sampling keeps carries three sampling-metadata fields. Two kinds
+of <code>structlog.get_logger()</code> event can lack them in the output: an event on which
+your code sets <code>sampling_decision</code>, and an event from a logger with an
+<a href="#loggers-created-before-configuration">old processor chain</a>.
+Aggregators use the fields to compute accurate throughput, <code>actual_count = sampled_count / sampling_rate</code>:</p>
 <table>
 <thead>
 <tr>
@@ -7221,10 +7280,40 @@ compute accurate throughput, <code>actual_count = sampled_count / sampling_rate<
 <p>Sampling applies to the <code>protean.access</code> and <code>protean.access.http</code> loggers.
 A stdlib record on any other logger, including one nested under
 <code>protean.access</code>, reaches the handlers unsampled. A <code>structlog.get_logger()</code>
-event on <code>protean.access</code> or a logger under it is sampled in the structlog
-chain.</p>
+event on <code>protean.access</code> or a logger under it is sampled once, in the structlog
+chain. The two exceptions are a logger with an old processor chain and an event
+that already carries <code>sampling_decision</code>.</p>
 <p>See <a href="../../concepts/observability/logging/#tail-sampling-keep-what-matters-at-scale">Logging concepts → Tail sampling</a>
 for the design rationale.</p>
+<h4 id="loggers-created-before-configuration">Loggers created before configuration</h4>
+<p>Create and bind your loggers after <code>domain.configure_logging()</code> runs. A logger
+keeps its old processor chain when your code binds it before that call, or first
+uses it between an earlier <code>configure_logging()</code> call and that call. Sampling can
+then drop its slow events, its failed events below level <code>ERROR</code>, and its events
+that match <code>critical_streams</code>. The events it keeps can lack the sampling fields
+in the output.</p>
+<h4 id="events-that-carry-sampling_decision">Events that carry <code>sampling_decision</code></h4>
+<p>Leave <code>sampling_decision</code> for Protean to set. When your code sets it on a
+<code>structlog.get_logger()</code> event, the output holds only the sampling fields you set,
+and the logger's name determines which events are kept:</p>
+<table>
+<thead>
+<tr>
+<th>Logger</th>
+<th>Event kept</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>protean.access</code>, <code>protean.access.http</code></td>
+<td>Always, when your code also sets <code>sampling_rule</code> and <code>sampling_rate</code>. Otherwise at level <code>ERROR</code> or above with <code>always_keep_errors</code> on, and at <code>default_rate</code> for the rest.</td>
+</tr>
+<tr>
+<td>Any other logger under <code>protean.access</code></td>
+<td>Always.</td>
+</tr>
+</tbody>
+</table>
 <h3 id="logginghttp"><code>[logging.http]</code></h3>
 <p>Controls HTTP-layer wide event emission by
 <a href="../../guides/fastapi/http-wide-events/"><code>DomainContextMiddleware</code></a>. Enabled by

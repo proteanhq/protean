@@ -72,7 +72,7 @@ Rules apply in this order; first match wins:
 1. Random sampling at `default_rate`, kept with `sampling_rule="random"`.
 1. Otherwise dropped.
 
-Every kept event carries three sampling-metadata fields so aggregators can compute accurate throughput, `actual_count = sampled_count / sampling_rate`:
+Every event that sampling keeps carries three sampling-metadata fields. Two kinds of `structlog.get_logger()` event can lack them in the output: an event on which your code sets `sampling_decision`, and an event from a logger with an [old processor chain](#loggers-created-before-configuration). Aggregators use the fields to compute accurate throughput, `actual_count = sampled_count / sampling_rate`:
 
 | Field               | Type    | Values                                                      |
 | ------------------- | ------- | ----------------------------------------------------------- |
@@ -80,9 +80,22 @@ Every kept event carries three sampling-metadata fields so aggregators can compu
 | `sampling_rule`     | `str`   | `"error"`, `"slow"`, `"critical_stream"`, or `"random"`.    |
 | `sampling_rate`     | `float` | `1.0` for always-kept rules; `default_rate` for `"random"`. |
 
-Sampling applies to the `protean.access` and `protean.access.http` loggers. A stdlib record on any other logger, including one nested under `protean.access`, reaches the handlers unsampled. A `structlog.get_logger()` event on `protean.access` or a logger under it is sampled in the structlog chain.
+Sampling applies to the `protean.access` and `protean.access.http` loggers. A stdlib record on any other logger, including one nested under `protean.access`, reaches the handlers unsampled. A `structlog.get_logger()` event on `protean.access` or a logger under it is sampled once, in the structlog chain. The two exceptions are a logger with an old processor chain and an event that already carries `sampling_decision`.
 
 See [Logging concepts → Tail sampling](https://docs.proteanhq.com/dev/concepts/observability/logging/#tail-sampling-keep-what-matters-at-scale) for the design rationale.
+
+#### Loggers created before configuration
+
+Create and bind your loggers after `domain.configure_logging()` runs. A logger keeps its old processor chain when your code binds it before that call, or first uses it between an earlier `configure_logging()` call and that call. Sampling can then drop its slow events, its failed events below level `ERROR`, and its events that match `critical_streams`. The events it keeps can lack the sampling fields in the output.
+
+#### Events that carry `sampling_decision`
+
+Leave `sampling_decision` for Protean to set. When your code sets it on a `structlog.get_logger()` event, the output holds only the sampling fields you set, and the logger's name determines which events are kept:
+
+| Logger                                  | Event kept                                                                                                                                                                  |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `protean.access`, `protean.access.http` | Always, when your code also sets `sampling_rule` and `sampling_rate`. Otherwise at level `ERROR` or above with `always_keep_errors` on, and at `default_rate` for the rest. |
+| Any other logger under `protean.access` | Always.                                                                                                                                                                     |
 
 ### `[logging.http]`
 
