@@ -268,16 +268,16 @@ class TestAvro:
         assert [f["name"] for f in record["fields"]] == ["city", "street"]
 
     @pytest.mark.parametrize(
-        ("aggregate", "name"),
-        [(Contact, "tags"), (Score, "counts")],
-        ids=["untyped-dict", "dict-of-a-non-value-object"],
+        ("aggregate", "name", "value_type"),
+        [(Contact, "tags", "string"), (Score, "counts", "long")],
+        ids=["untyped-dict", "dict-of-integers"],
     )
-    def test_dict_without_a_value_object_stays_a_string_map(
-        self, flat, aggregate, name
+    def test_dict_without_a_value_object_maps_its_content_type(
+        self, flat, aggregate, name, value_type
     ):
         _, index = flat
         schema = generate_avro_schema(_element(index, aggregate), all_elements=index)
-        assert self._field_type(schema, name) == {"type": "map", "values": "string"}
+        assert self._field_type(schema, name) == {"type": "map", "values": value_type}
 
     def test_two_addresses_round_trip(self, flat):
         _, index = flat

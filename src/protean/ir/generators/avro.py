@@ -180,13 +180,11 @@ def _field_to_avro_type(
             ),
         }
 
-    if field.get("type") in ("List", "Set"):
-        content_type = field.get("content_type")
-        items = _TYPE_MAP.get(content_type, "string") if content_type else "string"
-        return {"type": "array", "items": items}
-
-    if field.get("type") == "Dict":
-        return {"type": "map", "values": "string"}
+    if field.get("type") in ("List", "Set", "Dict"):
+        item_type = _TYPE_MAP.get(field.get("content_type", ""), "string")
+        if field["type"] == "Dict":
+            return {"type": "map", "values": item_type}
+        return {"type": "array", "items": item_type}
 
     return _scalar_avro_type(field)
 
