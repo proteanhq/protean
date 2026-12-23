@@ -1,4 +1,7 @@
-"""A projection's unique or stored identifier ``str`` needs a ``max_length``."""
+"""A projection's unique or stored identifier ``str`` needs a ``max_length``.
+
+An ``auto()`` identifier annotated ``str`` on the ``uuid`` strategy needs none.
+"""
 
 import pytest
 

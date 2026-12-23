@@ -1,4 +1,7 @@
-"""A unique, identifier or index key ``str`` needs a ``max_length``, on the memory adapter."""
+"""A unique, identifier or index key ``str`` needs a ``max_length``, on the memory adapter.
+
+An ``auto()`` identifier annotated ``str`` on the ``uuid`` strategy needs none.
+"""
 
 import pytest
 
