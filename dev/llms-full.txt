@@ -38029,7 +38029,7 @@ The subscription type decides where a failed message goes and which commands act
 | `stream` or `broker`       | The `{stream}:dlq` stream on the broker                                                                           | [`protean dlq`](https://docs.proteanhq.com/dev/reference/cli/data/dlq/index.md)                       |
 | `event_store`, the default | The event stays in the event store. The subscription records its position as `Exhausted` in its `failed-*` stream | [`protean eventstore dlq`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore-dlq/index.md) |
 
-A subscriber always has a broker subscription. `protean subscriptions status` shows the type of every other handler. `protean dlq` reads the `default` broker only, so it does not show the DLQ of a subscriber that names another broker. For an event-store subscription, go to [Fix and replay an event store position](#fix-and-replay-an-event-store-position).
+A subscriber always has a broker subscription. `protean subscriptions status` shows the type of every other handler. For an event-store subscription, go to [Fix and replay an event store position](#fix-and-replay-an-event-store-position).
 
 ## When messages end up in the DLQ
 
@@ -38084,13 +38084,15 @@ $ protean dlq list --domain=library
 
 This output comes from the inline broker, with the commands and the engine in one process. That broker gives each entry a UUID. On Redis Streams the DLQ ID is the stream entry ID, such as `1708768400000-0`.
 
-`list` cuts an ID after 16 characters. When an ID ends in `...`, get the full one from the Observatory's [`GET /api/dlq`](https://docs.proteanhq.com/dev/reference/server/observability/#dlq-messages-get-apidlq), or from the broker in `protean shell`:
+`list` cuts an ID after 16 characters. When an ID ends in `...`, get the full one from the broker in `protean shell`. For a subscriber that names another broker, use that name in place of `default`:
 
 ```
 # fragment
 for entry in domain.brokers["default"].dlq_list(["library::book:dlq"]):
     print(entry.dlq_id)
 ```
+
+For a stream on the `default` broker, the Observatory's [`GET /api/dlq`](https://docs.proteanhq.com/dev/reference/server/observability/#dlq-messages-get-apidlq) also returns the full ID.
 
 Stream and broker subscriptions write no failure reason, so the column shows `unknown`. For a stream subscription, the exception text is in the `engine.message_failed` error log and the `handler.failed` trace event. For a broker subscription, it is in the `broker.message_failed` error log. Match the entry by handler and failure time.
 
@@ -38277,6 +38279,8 @@ Every `protean dlq` operation has an equivalent in the [Observatory dashboard](h
 - Replay a single message or all messages for a subscription.
 - Purge messages for a subscription.
 
+The tab and the REST endpoints read the `default` broker only. For a subscriber that names another broker, use `protean dlq`.
+
 The tab auto-refreshes every 5 seconds, so a long-running incident shows up in near-real-time without re-running `dlq list`.
 
 For programmatic access (scripting replays from an incident runbook, for example) the same actions are exposed as REST endpoints under `/api/dlq`. See [Observability: DLQ endpoints](https://docs.proteanhq.com/dev/reference/server/observability/#dlq-messages-get-apidlq).
@@ -38363,12 +38367,12 @@ ______________________________________________________________________
 
 ## Common errors
 
-| Condition                  | Behavior                                                                                                                                                                                                                                                                                          |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Broker doesn't support DLQ | `inspect`, `replay`, and `purge` abort with "does not support dead letter queues". Only the inline and Redis Streams brokers implement the DLQ contract. The inline broker keeps its DLQ in memory in its own process, so a separate `protean dlq` process cannot see a running worker's entries. |
-| Subscription not found     | Aborts with "No subscription found for stream category". Check the `--subscription` value against `protean subscriptions status`.                                                                                                                                                                 |
-| DLQ message not found      | `inspect` and `replay` abort with "not found", usually because the ID was already replayed or purged. Re-run `list` to get current IDs.                                                                                                                                                           |
-| No DLQ messages            | `list` prints "No DLQ messages found", nothing to do.                                                                                                                                                                                                                                             |
+| Condition                  | Behavior                                                                                                                                                                                                                                                                                                                                                                                                  |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Broker doesn't support DLQ | Every command skips a stream on such a broker and prints its name. When no selected stream is on a broker with DLQ support, the command aborts with "does not support dead letter queues". Only the inline and Redis Streams brokers implement the DLQ contract. The inline broker keeps its DLQ in memory in its own process, so a separate `protean dlq` process cannot see a running worker's entries. |
+| Subscription not found     | Aborts with "No subscription found for stream category". Check the `--subscription` value against `protean subscriptions status`.                                                                                                                                                                                                                                                                         |
+| DLQ message not found      | `inspect` and `replay` abort with "not found", usually because the ID was already replayed or purged. Re-run `list` to get current IDs.                                                                                                                                                                                                                                                                   |
+| No DLQ messages            | `list` prints "No DLQ messages found", nothing to do.                                                                                                                                                                                                                                                                                                                                                     |
 
 ______________________________________________________________________
 
@@ -81720,6 +81724,8 @@ On a database under migrations, run `protean db downgrade base` and then `protea
 
 The `protean dlq` command group provides tools for managing dead letter queues (DLQs). When messages fail processing after exhausting retries, the subscription moves them to DLQ streams. These commands let you list, inspect, replay, and purge those failed messages, both from the terminal and via the [Observatory dashboard](https://docs.proteanhq.com/dev/reference/cli/runtime/observatory/index.md).
 
+Each command reads and writes a DLQ stream on the broker that holds it. A subscriber's stream is on the broker that its `broker=` option names. Every other DLQ stream is on the `default` broker.
+
 All commands accept a `--domain` option to specify the domain module path (defaults to the current directory).
 
 ## Commands
@@ -81753,7 +81759,7 @@ protean dlq list --limit=50 --domain=my_domain
 | ---------------- | ---------------------------------------------- | ----------------------- |
 | `--domain`       | Domain module path                             | `.` (current directory) |
 | `--subscription` | Filter by stream category (e.g. `shop::order`) | All subscriptions       |
-| `--limit`        | Maximum number of messages to show             | `100`                   |
+| `--limit`        | Maximum number of messages to show, at least 1 | `100`                   |
 
 **Output**
 
@@ -81824,7 +81830,7 @@ protean dlq replay-all --subscription=shop::order --yes --domain=my_domain
 
 ## `protean dlq purge`
 
-Permanently removes all DLQ messages for a subscription. **This cannot be undone.**
+Permanently removes all DLQ messages for a subscription. **This cannot be undone.** When `purge` or `replay-all` acts on more than one stream, it names each stream and its broker before it asks for confirmation. It then prints a count for each stream and the total.
 
 ```
 # Interactive (prompts for confirmation)
@@ -81851,6 +81857,8 @@ In addition to the CLI, the [Observatory dashboard](https://docs.proteanhq.com/d
 - **Replay**: Replay individual messages or all messages for a subscription
 - **Purge**: Clear all DLQ messages for a subscription
 
+The tab and the REST API read the `default` broker only. For a subscriber on another broker, use the CLI.
+
 The DLQ tab auto-refreshes every 5 seconds alongside other dashboard panels.
 
 ## Observatory REST API
@@ -81859,15 +81867,16 @@ The Observatory exposes the same operations under `/api/dlq`. See [Observability
 
 ## Error Handling
 
-| Condition                                                            | Behavior                                                |
-| -------------------------------------------------------------------- | ------------------------------------------------------- |
-| Invalid domain path                                                  | Aborts with "Error loading Protean domain"              |
-| No default broker configured                                         | Aborts with "No default broker configured"              |
-| Broker doesn't support DLQ                                           | Aborts with "does not support dead letter queues"       |
-| Subscription not found                                               | Aborts with "No subscription found for stream category" |
-| DLQ message not found (`inspect`, `replay`)                          | Aborts with "not found"                                 |
-| No DLQ messages (`list`)                                             | Prints "No DLQ messages found"                          |
-| Broker error, such as `WRONGTYPE` for a DLQ key that is not a stream | Logs `cli.command_failed` and exits with an error       |
+| Condition                                                                                                | Behavior                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Invalid domain path                                                                                      | Aborts with "Error loading Protean domain"                                                                                                                        |
+| No default broker configured                                                                             | Aborts with "No default broker configured"                                                                                                                        |
+| Some of the selected streams are on a broker without DLQ support                                         | Prints one line for each such stream, "Skipped '<stream>': broker '<name>' does not support dead letter queues", and continues with the other streams             |
+| None of the selected streams is on a broker with DLQ support                                             | Aborts with "does not support dead letter queues"                                                                                                                 |
+| Subscription not found                                                                                   | Aborts with "No subscription found for stream category"                                                                                                           |
+| DLQ message not found (`inspect`, `replay`)                                                              | Aborts with "not found"                                                                                                                                           |
+| No DLQ messages (`list`)                                                                                 | Prints "No DLQ messages found"                                                                                                                                    |
+| Broker error, such as `WRONGTYPE` for a DLQ key that is not a stream, or a broker that cannot be reached | Logs `cli.command_failed` and exits with an error. `--subscription` limits a command to one stream category, so it leaves out the brokers of the other categories |
 
 ## How Messages Enter the DLQ
 
@@ -97711,7 +97720,7 @@ The sidebar links to these pages:
 | `GET /infrastructure` | Status of each adapter                                                            |
 | `GET /domain`         | Domain Visualizer: topology, event flows and process managers                     |
 
-The DLQ tab has a filter and buttons to inspect, replay, or purge entries. These are the same operations available through the [`protean dlq`](https://docs.proteanhq.com/dev/reference/cli/data/dlq/index.md) CLI commands and the `/api/dlq/*` REST endpoints documented below.
+The DLQ tab has a filter and buttons to inspect, replay, or purge entries. These are the same operations available through the [`protean dlq`](https://docs.proteanhq.com/dev/reference/cli/data/dlq/index.md) CLI commands and the `/api/dlq/*` REST endpoints documented below. The tab and the endpoints read the `default` broker only.
 
 #### SSE stream: `GET /stream`
 
@@ -98011,7 +98020,7 @@ curl http://localhost:9000/api/subscriptions
 
 #### DLQ Messages: `GET /api/dlq`
 
-List dead letter queue messages across all subscriptions. Returns messages sorted by failure time (newest first).
+List the dead letter queue messages on the `default` broker, across subscriptions. Returns messages sorted by failure time (newest first).
 
 | Parameter      | Description               | Default |
 | -------------- | ------------------------- | ------- |
@@ -98020,7 +98029,7 @@ List dead letter queue messages across all subscriptions. Returns messages sorte
 | `offset`       | Number of entries to skip | `0`     |
 
 ```
-# List all DLQ messages
+# List the DLQ messages of every subscription on the default broker
 curl http://localhost:9000/api/dlq
 
 # Filter by subscription

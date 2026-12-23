@@ -5048,8 +5048,7 @@ on it:</p>
 </tbody>
 </table>
 <p>A subscriber always has a broker subscription. <code>protean subscriptions status</code>
-shows the type of every other handler. <code>protean dlq</code> reads the <code>default</code> broker
-only, so it does not show the DLQ of a subscriber that names another broker. For an event-store subscription, go to
+shows the type of every other handler. For an event-store subscription, go to
 <a href="#fix-and-replay-an-event-store-position">Fix and replay an event store
 position</a>.</p>
 <h2 id="when-messages-end-up-in-the-dlq">When messages end up in the DLQ</h2>
@@ -5105,13 +5104,15 @@ poison</a>.</p>
 process. That broker gives each entry a UUID. On Redis Streams the DLQ ID is the
 stream entry ID, such as <code>1708768400000-0</code>.</p>
 <p><code>list</code> cuts an ID after 16 characters. When an ID ends in <code>...</code>, get the full
-one from the Observatory's
-<a href="../../../reference/server/observability/#dlq-messages-get-apidlq"><code>GET /api/dlq</code></a>,
-or from the broker in <code>protean shell</code>:</p>
+one from the broker in <code>protean shell</code>. For a subscriber that names another
+broker, use that name in place of <code>default</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">domain</span><span class="o">.</span><span class="n">brokers</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span><span class="o">.</span><span class="n">dlq_list</span><span class="p">([</span><span class="s2">"library::book:dlq"</span><span class="p">]):</span>
     <span class="nb">print</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">dlq_id</span><span class="p">)</span>
 </code></pre></div>
+<p>For a stream on the <code>default</code> broker, the Observatory's
+<a href="../../../reference/server/observability/#dlq-messages-get-apidlq"><code>GET /api/dlq</code></a>
+also returns the full ID.</p>
 <p>Stream and broker subscriptions write no failure reason, so the column shows
 <code>unknown</code>. For a stream subscription, the exception text is in the
 <code>engine.message_failed</code> error log and the <code>handler.failed</code> trace event. For a
@@ -5284,6 +5285,8 @@ Purged<span class="w"> </span>position<span class="w"> </span><span class="m">1<
 <li>Replay a single message or all messages for a subscription.</li>
 <li>Purge messages for a subscription.</li>
 </ul>
+<p>The tab and the REST endpoints read the <code>default</code> broker only. For a subscriber
+that names another broker, use <code>protean dlq</code>.</p>
 <p>The tab auto-refreshes every 5 seconds, so a long-running incident
 shows up in near-real-time without re-running <code>dlq list</code>.</p>
 <p>For programmatic access (scripting replays from an incident runbook, for
@@ -5373,7 +5376,7 @@ stream category share one DLQ stream, so give each of them the same values.</p>
 <tbody>
 <tr>
 <td>Broker doesn't support DLQ</td>
-<td><code>inspect</code>, <code>replay</code>, and <code>purge</code> abort with "does not support dead letter queues". Only the inline and Redis Streams brokers implement the DLQ contract. The inline broker keeps its DLQ in memory in its own process, so a separate <code>protean dlq</code> process cannot see a running worker's entries.</td>
+<td>Every command skips a stream on such a broker and prints its name. When no selected stream is on a broker with DLQ support, the command aborts with "does not support dead letter queues". Only the inline and Redis Streams brokers implement the DLQ contract. The inline broker keeps its DLQ in memory in its own process, so a separate <code>protean dlq</code> process cannot see a running worker's entries.</td>
 </tr>
 <tr>
 <td>Subscription not found</td>

@@ -6396,6 +6396,9 @@ queues (DLQs). When messages fail processing after exhausting retries, the
 subscription moves them to DLQ streams. These commands let you list, inspect,
 replay, and purge those failed messages, both from the terminal and via the
 <a href="../../runtime/observatory/">Observatory dashboard</a>.</p>
+<p>Each command reads and writes a DLQ stream on the broker that holds it. A
+subscriber's stream is on the broker that its <code>broker=</code> option names. Every other
+DLQ stream is on the <code>default</code> broker.</p>
 <p>All commands accept a <code>--domain</code> option to specify the domain module path
 (defaults to the current directory).</p>
 <h2 id="commands">Commands</h2>
@@ -6462,7 +6465,7 @@ protean<span class="w"> </span>dlq<span class="w"> </span>list<span class="w"> <
 </tr>
 <tr>
 <td><code>--limit</code></td>
-<td>Maximum number of messages to show</td>
+<td>Maximum number of messages to show, at least 1</td>
 <td><code>100</code></td>
 </tr>
 </tbody>
@@ -6585,7 +6588,9 @@ protean<span class="w"> </span>dlq<span class="w"> </span>replay-all<span class=
 </table>
 <h2 id="protean-dlq-purge"><code>protean dlq purge</code></h2>
 <p>Permanently removes all DLQ messages for a subscription. <strong>This cannot
-be undone.</strong></p>
+be undone.</strong> When <code>purge</code> or <code>replay-all</code> acts on more than one stream, it names
+each stream and its broker before it asks for confirmation. It then prints a
+count for each stream and the total.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Interactive (prompts for confirmation)</span>
 protean<span class="w"> </span>dlq<span class="w"> </span>purge<span class="w"> </span>--subscription<span class="o">=</span>shop::order<span class="w"> </span>--domain<span class="o">=</span>my_domain
 
@@ -6628,6 +6633,8 @@ provides a <strong>DLQ tab</strong> for visual management:</p>
 <li><strong>Replay</strong>: Replay individual messages or all messages for a subscription</li>
 <li><strong>Purge</strong>: Clear all DLQ messages for a subscription</li>
 </ul>
+<p>The tab and the REST API read the <code>default</code> broker only. For a subscriber on
+another broker, use the CLI.</p>
 <p>The DLQ tab auto-refreshes every 5 seconds alongside other dashboard panels.</p>
 <h2 id="observatory-rest-api">Observatory REST API</h2>
 <p>The Observatory exposes the same operations under <code>/api/dlq</code>. See
@@ -6651,7 +6658,11 @@ endpoint.</p>
 <td>Aborts with "No default broker configured"</td>
 </tr>
 <tr>
-<td>Broker doesn't support DLQ</td>
+<td>Some of the selected streams are on a broker without DLQ support</td>
+<td>Prints one line for each such stream, "Skipped '&lt;stream&gt;': broker '&lt;name&gt;' does not support dead letter queues", and continues with the other streams</td>
+</tr>
+<tr>
+<td>None of the selected streams is on a broker with DLQ support</td>
 <td>Aborts with "does not support dead letter queues"</td>
 </tr>
 <tr>
@@ -6667,8 +6678,8 @@ endpoint.</p>
 <td>Prints "No DLQ messages found"</td>
 </tr>
 <tr>
-<td>Broker error, such as <code>WRONGTYPE</code> for a DLQ key that is not a stream</td>
-<td>Logs <code>cli.command_failed</code> and exits with an error</td>
+<td>Broker error, such as <code>WRONGTYPE</code> for a DLQ key that is not a stream, or a broker that cannot be reached</td>
+<td>Logs <code>cli.command_failed</code> and exits with an error. <code>--subscription</code> limits a command to one stream category, so it leaves out the brokers of the other categories</td>
 </tr>
 </tbody>
 </table>

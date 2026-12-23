@@ -141,7 +141,7 @@ The sidebar links to these pages:
 | `GET /infrastructure` | Status of each adapter                                                            |
 | `GET /domain`         | Domain Visualizer: topology, event flows and process managers                     |
 
-The DLQ tab has a filter and buttons to inspect, replay, or purge entries. These are the same operations available through the [`protean dlq`](https://docs.proteanhq.com/dev/reference/cli/data/dlq/index.md) CLI commands and the `/api/dlq/*` REST endpoints documented below.
+The DLQ tab has a filter and buttons to inspect, replay, or purge entries. These are the same operations available through the [`protean dlq`](https://docs.proteanhq.com/dev/reference/cli/data/dlq/index.md) CLI commands and the `/api/dlq/*` REST endpoints documented below. The tab and the endpoints read the `default` broker only.
 
 #### SSE stream: `GET /stream`
 
@@ -441,7 +441,7 @@ curl http://localhost:9000/api/subscriptions
 
 #### DLQ Messages: `GET /api/dlq`
 
-List dead letter queue messages across all subscriptions. Returns messages sorted by failure time (newest first).
+List the dead letter queue messages on the `default` broker, across subscriptions. Returns messages sorted by failure time (newest first).
 
 | Parameter      | Description               | Default |
 | -------------- | ------------------------- | ------- |
@@ -450,7 +450,7 @@ List dead letter queue messages across all subscriptions. Returns messages sorte
 | `offset`       | Number of entries to skip | `0`     |
 
 ```
-# List all DLQ messages
+# List the DLQ messages of every subscription on the default broker
 curl http://localhost:9000/api/dlq
 
 # Filter by subscription

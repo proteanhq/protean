@@ -7170,7 +7170,8 @@ real-time message flow. Open <code>http://localhost:9000</code> in your browser.
 </table>
 <p>The DLQ tab has a filter and buttons to inspect, replay, or purge entries. These
 are the same operations available through the <a href="../../cli/data/dlq/"><code>protean dlq</code></a>
-CLI commands and the <code>/api/dlq/*</code> REST endpoints documented below.</p>
+CLI commands and the <code>/api/dlq/*</code> REST endpoints documented below. The tab and
+the endpoints read the <code>default</code> broker only.</p>
 <h4 id="sse-stream-get-stream">SSE stream: <code>GET /stream</code></h4>
 <p>Server-Sent Events endpoint for real-time trace streaming. Supports
 server-side filtering via query parameters:</p>
@@ -7611,8 +7612,8 @@ infrastructure directly, so it works without the engine running.</p>
 <span class="p">}</span>
 </code></pre></div>
 <h4 id="dlq-messages-get-apidlq">DLQ Messages: <code>GET /api/dlq</code></h4>
-<p>List dead letter queue messages across all subscriptions. Returns messages
-sorted by failure time (newest first).</p>
+<p>List the dead letter queue messages on the <code>default</code> broker, across
+subscriptions. Returns messages sorted by failure time (newest first).</p>
 <table>
 <thead>
 <tr>
@@ -7639,7 +7640,7 @@ sorted by failure time (newest first).</p>
 </tr>
 </tbody>
 </table>
-<div class="highlight"><pre><span></span><code><span class="c1"># List all DLQ messages</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># List the DLQ messages of every subscription on the default broker</span>
 curl<span class="w"> </span>http://localhost:9000/api/dlq
 
 <span class="c1"># Filter by subscription</span>
