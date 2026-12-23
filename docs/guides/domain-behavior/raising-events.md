@@ -49,8 +49,8 @@ it), the events remain in memory and are never dispatched.
 
 Any entity in the aggregate cluster can raise events. But the events are
 collected in the aggregate alone. Aggregates are also responsible for
-consuming events and performing state changes on underlying entities, as we
-will see in the future.
+consuming events and performing state changes on underlying entities (see
+[below](#es-raise-apply)).
 
 An entity that generates an event can reach its parent through the `_owner`
 property. `_owner` is the aggregate only when the entity is a direct child of
@@ -202,7 +202,7 @@ name.
     - [Projections](../consume-state/projections.md): Building read models from event streams.
     - [Message Enrichment](message-enrichment.md): Automatically add custom metadata (user context, tenant ID, audit data) to every event.
     - [Correlation and Causation IDs](../observability/correlation-and-causation.md): Follow causal chains of commands and events.
-    - [Evolving Events Over Time](../evolving-events.md): Evolve an event safely over time. Raising a **deprecated** event (marked with `deprecated=`/`superseded_by=`) emits a `DeprecationWarning` at runtime that names its replacement.
+    - [Evolving Events Over Time](../evolving-events.md): Evolve an event safely over time. Raising a **deprecated** event (marked with `deprecated=`/`superseded_by=`) emits a [`ProteanDeprecationWarning`](../../reference/versioning-policy.md#enforce-it-in-ci) at runtime that names its replacement.
 
     **Patterns:**
 

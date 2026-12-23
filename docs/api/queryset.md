@@ -13,6 +13,19 @@ for practical usage.
 
 ---
 
+## ResultSet
+
+The value that `QuerySet.all()` returns. `bool()` is true when the current page
+has items, `iter()` goes over those items, and `len()` counts them. `total`
+counts every match across all pages.
+
+::: protean.core.queryset.ResultSet
+    options:
+      show_root_heading: false
+      inherited_members: false
+
+---
+
 ## Record
 
 The read-only value type returned by [`QuerySet.only()`](#protean.core.queryset.QuerySet.only).

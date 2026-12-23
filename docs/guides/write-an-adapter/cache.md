@@ -106,49 +106,28 @@ the `[project.entry-points."protean.caches"]` table in Protean's
 --8<-- "guides/write-an-adapter/cache/entry-points.toml"
 ```
 
-After you edit `pyproject.toml`, run `uv sync --all-extras --all-groups`.
-The installed package then lists the new entry point.
-
-The example module also calls `register()` when it is imported, so a test run
-can load it with `-p delegating_cache`. Leave that call out of your adapter.
-
-When the store needs an optional extra, such as a client library, put
-`register()` in `src/protean/adapters/cache/__init__.py`, as Redis does, and
-point the entry point at it. The registry stores the class's dotted path, so
-registering the name does not import the client library. Without the extra,
-looking up the name then fails on the missing module instead of reporting an
-unknown cache.
+Then follow the shared steps in
+[Register an adapter](index.md#register-an-adapter).
 
 ## Run the conformance suite
 
-The cache conformance suite checks the adapter against the Port and against
-each flag it declares. Run it from a source checkout of Protean. The suite is
-in `tests/conformance/cache/`. The wheel that `pip install protean` fetches
-does not include the `tests/` folder.
+The suite is in `tests/conformance/cache/`. Run it from a source checkout, as
+[Run the conformance suite](index.md#run-the-conformance-suite) describes:
 
 ```shell
 protean test test-adapter --port cache --provider <name>
 ```
 
-`<name>` is the name `register()` uses. The command prints a row for the
-tests that need no flag and a row for each flag the adapter declares. Each
-flag the adapter does not declare shows as `SKIP (not declared)`. When the
-store needs a connection URI or other settings, pass `--uri` or `--config`.
 The suite clears the cache after each test, so point it only at a cache that
 holds nothing else.
 
-The command finds the adapter through its entry point, so the adapter must be
-installed. The example is not installed, so its test run puts the example's
-folder on `PYTHONPATH` and loads the module as a pytest plugin:
+This command runs the suite against the example:
 
 ```shell
 PYTHONPATH=docs_src/guides/write-an-adapter/cache \
     python -m pytest tests/conformance/cache -p delegating_cache \
     --port cache --adapter delegating_memory
 ```
-
-[Adapter Conformance Testing](../../reference/testing/conformance.md#cli-protean-test-test-adapter)
-lists every option of the command.
 
 ## Configure it in `domain.toml`
 

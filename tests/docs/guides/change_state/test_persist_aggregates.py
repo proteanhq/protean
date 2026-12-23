@@ -42,21 +42,6 @@ def test_version_2_add_inside_a_unit_of_work_persists(versions):
         assert person.email == "jane.doe@localhost"
 
 
-def test_add_persists_the_post_and_both_comments():
-    module = load_example("guides/change-state/002/domain.py")
-
-    with module.domain.domain_context():
-        post = module.domain.repository_for(module.Post).get("1")
-
-        assert post.title == "A Great Post"
-        assert post.body == "This is the body of a great post"
-        comments = sorted(post.comments, key=lambda comment: comment.id)
-        assert [(c.id, c.content, c.rating) for c in comments] == [
-            ("1", "Amazing!", 5.0),
-            ("2", "Great!", 4.5),
-        ]
-
-
 @pytest.fixture
 def events():
     module = load_example("guides/change-state/003/domain.py")

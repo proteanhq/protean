@@ -78,11 +78,4 @@ def mixed_currency_margin():
 # --8<-- [end:usage]
 
 
-# --8<-- [start:equality]
-money1 = Money(amount=100.0, currency="USD")
-money2 = Money(amount=100.0, currency="USD")
-
-assert money1 == money2  # True: same attributes, same value object
-# --8<-- [end:equality]
-
 domain.init()

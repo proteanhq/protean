@@ -50,22 +50,42 @@ pathway page is a curated reading list for the architecture you choose.
 
 | Element              | DDD | CQRS | Event Sourcing |
 |----------------------|:---:|:----:|:--------------:|
-| Aggregates           |  ✓  |  ✓   |  ✓             |
-| Entities             |  ✓  |  ✓   |  ✓             |
-| Value Objects        |  ✓  |  ✓   |  ✓             |
-| Domain Services      |  ✓  |  ✓   |  ✓             |
-| Repositories         |  ✓  |  ✓   |  ✓             |
-| Application Services |  ✓  |  ✓   |  ✓             |
-| Commands             |     |  ✓   |  ✓             |
-| Command Handlers     |     |  ✓   |  ✓             |
-| Events               |  ✓  |  ✓   |  ✓             |
-| Event Handlers       |  ✓  |  ✓   |  ✓             |
-| Subscribers          |  ✓  |  ✓   |  ✓             |
-| Projections          |     |  ✓   |  ✓             |
-| Projectors           |     |  ✓   |  ✓             |
-| Queries              |     |  ✓   |  ✓             |
-| Query Handlers       |     |  ✓   |  ✓             |
-| Process Managers     |     |  ✓   |  ✓             |
+| [Aggregates](../../concepts/building-blocks/aggregates.md) |  ✓  |  ✓   |  ✓             |
+| [Entities](../../concepts/building-blocks/entities.md) |  ✓  |  ✓   |  ✓             |
+| [Value Objects](../../concepts/building-blocks/value-objects.md) |  ✓  |  ✓   |  ✓             |
+| [Domain Services](../../concepts/building-blocks/domain-services.md) |  ✓  |  ✓   |  ✓             |
+| [Repositories](../../concepts/building-blocks/repositories.md) |  ✓  |  ✓   |  ✓             |
+| [Application Services](../../concepts/building-blocks/application-services.md) |  ✓  |  ✓   |  ✓             |
+| [Commands](../../concepts/building-blocks/commands.md) |     |  ✓   |  ✓             |
+| [Command Handlers](../../concepts/building-blocks/command-handlers.md) |     |  ✓   |  ✓             |
+| [Events](../../concepts/building-blocks/events.md) |  ✓  |  ✓   |  ✓             |
+| [Event Handlers](../../concepts/building-blocks/event-handlers.md) |  ✓  |  ✓   |  ✓             |
+| [Subscribers](../../concepts/building-blocks/subscribers.md) |  ✓  |  ✓   |  ✓             |
+| [Projections](../../concepts/building-blocks/projections.md) |     |  ✓   |  ✓             |
+| [Projectors](../../concepts/building-blocks/projectors.md) |     |  ✓   |  ✓             |
+| [Queries](../../concepts/building-blocks/queries.md) |     |  ✓   |  ✓             |
+| [Query Handlers](../../concepts/building-blocks/query-handlers.md) |     |  ✓   |  ✓             |
+| [Process Managers](../../concepts/building-blocks/process-managers.md) |     |  ✓   |  ✓             |
 | `@apply` decorator   |     |      |  ✓             |
 
 ✓ = the pathway's reading order covers this element. An empty cell means that pathway does not cover it, and you can still add the element to a domain on that path.
+
+## Relevant patterns
+
+| Pattern | What It Covers | DDD | CQRS | Event Sourcing |
+|---------|---------------|:---:|:----:|:--------------:|
+| [Design Small Aggregates](../../patterns/design-small-aggregates.md) | Keep aggregates focused and performant | ✓ | ✓ | ✓ |
+| [Encapsulate State Changes](../../patterns/encapsulate-state-changes.md) | Protect aggregate internals with controlled mutation | ✓ | ✓ | ✓ |
+| [Replace Primitives with Value Objects](../../patterns/replace-primitives-with-value-objects.md) | Use rich types instead of raw strings and numbers | ✓ | ✓ | ✓ |
+| [Validation Layering](../../patterns/validation-layering.md) | Apply validation at the right layer | ✓ | ✓ | ✓ |
+| [Thin Handlers, Rich Domain](../../patterns/thin-handlers-rich-domain.md) | Keep handlers lean, push logic into the domain model | ✓ | ✓ | ✓ |
+| [Testing Domain Logic in Isolation](../../patterns/testing-domain-logic-in-isolation.md) | Test domain rules without infrastructure | ✓ | ✓ | ✓ |
+| [Organize by Domain Concept](../../patterns/organize-by-domain-concept.md) | Structure your project around business concepts | ✓ | ✓ | ✓ |
+| [Creating Identities Early](../../patterns/creating-identities-early.md) | Generate aggregate IDs before persistence | ✓ | ✓ | ✓ |
+| [Command Idempotency](../../patterns/command-idempotency.md) | Ensure commands can be safely retried | | ✓ | ✓ |
+| [Design Events for Consumers](../../patterns/design-events-for-consumers.md) | Shape events around downstream needs | | ✓ | ✓ |
+| [Idempotent Event Handlers](../../patterns/idempotent-event-handlers.md) | Handle duplicate events gracefully | | ✓ | ✓ |
+| [Coordinating Long-Running Processes](../../patterns/coordinating-long-running-processes.md) | Manage multi-step workflows with process managers | | ✓ | ✓ |
+| [Event Versioning and Evolution](../../patterns/event-versioning-and-evolution.md) | Evolve event schemas over time | | | ✓ |
+
+✓ = the pattern addresses a concern of that pathway.

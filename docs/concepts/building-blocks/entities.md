@@ -36,10 +36,11 @@ This mutability is essential for modeling real-world objects that undergo
 various state changes.
 
 ### Entities can contain other entities or value objects. { data-toc-label="Composition" }
-Entities can compose other entities and [value objects](./value-objects.md),
-enabling the modeling of complex domain relationships. However, keep the
-composed structure manageable. Keep every composed object inside the boundaries
-of its aggregate.
+Entities can hold other entities and [value objects](./value-objects.md), which
+form hierarchies inside the boundaries of the aggregate. The aggregate controls
+these nested objects as part of its lifecycle, and their values form part of the
+overall state of the entity. Keep the whole graph small. If an aggregate becomes
+too large, consider splitting it into smaller aggregates.
 
 ### Entities enforce business rules. { data-toc-label="Business Rules" }
 Entities are responsible for ensuring that business rules and invariants are
@@ -61,18 +62,6 @@ checks. The entity can then end up in an invalid state.
 ### Entities are related through associations. { data-toc-label="Associations" }
 Associations define how entities are connected. The aggregate typically
 controls these associations, so it can keep them consistent and intact.
-
-### Entities can contain nested entities and value objects. { data-toc-label="Nested Objects" }
-Entities can nest other entities and value objects to form hierarchical
-structures. The aggregate controls these nested objects as part of its
-lifecycle. Their values form part of the overall state of the entity.
-
-### Entity graphs should be kept manageable. { data-toc-label="Nesting" }
-While entities can form complex graphs, it is crucial to maintain manageable
-structures to avoid excessive complexity. To ensure performance and
-manageability, entities should be part of aggregates that are appropriately
-sized. If an aggregate becomes too large, consider splitting it into smaller,
-more manageable aggregates.
 
 ---
 

@@ -178,70 +178,14 @@ and utility functions.
 
 ## How Protean Supports This
 
-### The `ValueObject` Field
+The value objects guide shows each mechanic:
 
-Protean's `ValueObject` association field embeds a value object directly inside
-an aggregate or entity:
-
-```python
---8<-- "patterns/replace-primitives-with-value-objects/009/domain.py:order"
-```
-
-The value object is stored as part of the aggregate's data. When the aggregate
-is persisted, the value object's fields are persisted alongside it. When loaded,
-the value object is reconstructed automatically.
-
-### Immutability Is Enforced
-
-Protean enforces immutability on value objects. After construction, fields
-cannot be changed:
-
-```python
---8<-- "patterns/replace-primitives-with-value-objects/003/domain.py:immutable"
-```
-
-To "change" a value object, you replace it entirely:
-
-```python
---8<-- "patterns/replace-primitives-with-value-objects/007/domain.py:replace"
-```
-
-This aligns with the DDD principle: value objects are replaced, not mutated.
-
-### No Identity Allowed
-
-Protean explicitly rejects identifier fields on value objects:
-
-```python
-# fragment
-class Money(ValueObject):
-    id: Auto(identifier=True)  # Raises IncorrectUsageError
-    amount: Float()
-    currency: String()
-```
-
-This enforces the distinction between entities (which have identity) and value
-objects (which are defined by their attributes).
-
-### Equality by Value
-
-Two value objects with the same attributes are equal:
-
-```python
---8<-- "patterns/replace-primitives-with-value-objects/005/domain.py:equality"
-```
-
-This is automatic in Protean. You don't need to implement `__eq__`.
-
-### Invariants on Value Objects
-
-Value objects support `@invariant.post`, just like aggregates:
-
-```python
---8<-- "patterns/replace-primitives-with-value-objects/010/domain.py:percentage"
-```
-
-The invariant fires at construction time. An invalid `Percentage` cannot exist.
+- [Embedding value objects](../guides/domain-definition/value-objects.md#embedding-value-objects): Hold a value object in an aggregate or entity.
+- [Immutability](../guides/domain-definition/value-objects.md#immutability): What happens when code assigns to a field after construction.
+- [Replacing fields](../guides/domain-definition/value-objects.md#replacing-fields): Build a changed copy.
+- [Identity](../guides/domain-definition/value-objects.md#identity): Why an identifier field is refused.
+- [Equality](../guides/domain-definition/value-objects.md#equality): How two value objects compare.
+- [Invariants](../guides/domain-definition/value-objects.md#invariants): Rules that a value object checks at construction.
 
 ---
 

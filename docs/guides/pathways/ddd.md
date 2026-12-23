@@ -116,18 +116,9 @@ To handle side effects and coordinate across aggregates:
 
 ## Relevant Patterns
 
-These patterns complement the DDD approach:
-
-| Pattern | What It Covers |
-|---------|---------------|
-| [Design Small Aggregates](../../patterns/design-small-aggregates.md) | Keep aggregates focused and performant |
-| [Encapsulate State Changes](../../patterns/encapsulate-state-changes.md) | Protect aggregate internals with controlled mutation |
-| [Replace Primitives with Value Objects](../../patterns/replace-primitives-with-value-objects.md) | Use rich types instead of raw strings and numbers |
-| [Validation Layering](../../patterns/validation-layering.md) | Apply validation at the right layer |
-| [Thin Handlers, Rich Domain](../../patterns/thin-handlers-rich-domain.md) | Keep handlers lean, push logic into the domain model |
-| [Testing Domain Logic in Isolation](../../patterns/testing-domain-logic-in-isolation.md) | Test domain rules without infrastructure |
-| [Organize by Domain Concept](../../patterns/organize-by-domain-concept.md) | Structure your project around business concepts |
-| [Creating Identities Early](../../patterns/creating-identities-early.md) | Generate aggregate IDs before persistence |
+The DDD column of the
+[relevant patterns table](./index.md#relevant-patterns) lists the patterns for this
+pathway.
 
 ## When to add commands or projections
 

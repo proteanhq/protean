@@ -208,7 +208,8 @@ In code:
 --8<-- "guides/change-state/commands/003/domain.py:sync_config"
 ```
 
-By default, Protean sets `command_processing` to `async` in the domain configuration.
+See [`command_processing`](../../reference/configuration/index.md#command_processing)
+for the default.
 
 With `command_processing` set to `"sync"`, Protean itself handles every command
 that has a registered handler, even one submitted with `asynchronous=True`.
@@ -296,7 +297,7 @@ and is readable in a handler:
 
 The behavior differs by processing mode, a deliberate asymmetry:
 
-| | Synchronous (`asynchronous=False`) | Asynchronous (default) |
+| | Synchronous (`asynchronous=False`) | Asynchronous (`asynchronous=True`) |
 |---|---|---|
 | Contract | "Fail fast, caller decides" | "Don't run stale work" |
 | On expiry | `domain.process()` raises `CommandExpiredError` **to the caller**, before the command is written to the event store | The command was already stored and acknowledged; the engine **skips** it (read position advances, so it is **not** retried) and emits a `handler.skipped` trace |

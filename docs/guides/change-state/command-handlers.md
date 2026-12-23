@@ -123,7 +123,7 @@ Example of a command handler that returns a value:
 
 ### Asynchronous Processing
 
-When commands are processed asynchronously (the default behavior), the command handler's return value is not passed back to the caller. Instead, the domain's `process` method returns the position of the command in the event store. Inside a unit of work, a `sql` event store that shares the `default` database holds the command until the commit, and `process` returns `None`:
+When commands are processed asynchronously, the command handler's return value is not passed back to the caller. Instead, the domain's `process` method returns the position of the command in the event store. Inside a unit of work, a `sql` event store that shares the `default` database holds the command until the commit, and `process` returns `None`:
 
 ```python
 --8<-- "guides/change-state/command-handlers/001/domain.py:process_async"
@@ -133,18 +133,9 @@ In asynchronous processing, commands are handled in the background by the Protea
 
 ### Configuring Default Processing Behavior
 
-The default command processing behavior can be configured in the domain's configuration:
-
-```toml
-# ...
-command_processing = "sync"  # or "async"
-# ...
-```
-
-When set to `"sync"`, every command is handled at once, except one submitted
-with `asynchronous=True` while a Unit of Work is active. That command runs after
-the Unit of Work commits, in its own Unit of Work. When set to `"async"`,
-commands are queued for the server unless submitted with `asynchronous=False`.
+See
+[Synchronous vs Asynchronous Processing](commands.md#synchronous-vs-asynchronous-processing)
+to set the mode for the whole domain.
 
 ## Idempotency in Handlers
 
@@ -171,22 +162,9 @@ event-sourced aggregate strategies, see the
 
 ## Unit of Work
 
-Each command handler method runs within a `UnitOfWork` context. If the method
-completes successfully, Protean commits all changes. If the method raises an
-exception, Protean rolls everything back.
-
-For details on how the Unit of Work pattern works, see the
-[Unit of Work](unit-of-work.md) guide.
-
-!!!note
-    Change one aggregate per transaction. The Unit of Work does not enforce
-    this design rule: it commits every aggregate it holds. When aggregates of
-    more than one class raise events in one Unit of Work, it logs this warning:
-    "Multiple aggregate types modified in a single UnitOfWork". See
-    [One transaction, one aggregate](unit-of-work.md#one-transaction-one-aggregate). A Command Handler method can load multiple
-    aggregates to perform the business process, but should never persist more
-    than one at a time. Other aggregates should be synced eventually through
-    domain events.
+Each command handler method runs in a Unit of Work, which commits every
+aggregate that `add()` saved in it. See
+[One transaction, one aggregate](unit-of-work.md#one-transaction-one-aggregate).
 
 ## Error Handling
 
@@ -197,7 +175,7 @@ Error handling differs between synchronous and asynchronous command processing:
   The UoW is rolled back automatically. There is no `handle_error` hook. The
   caller is responsible for catching and handling the exception.
 
-- **Asynchronous** (default): The Protean Engine catches exceptions during
+- **Asynchronous**: The Protean Engine catches exceptions during
   background processing and invokes the handler's `handle_error` class method
   (if defined). Since there is no caller waiting for a response, the
   `handle_error` hook is the only mechanism for custom error recovery. See

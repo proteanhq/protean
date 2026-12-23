@@ -18,73 +18,15 @@ Invariants operate at different levels of granularity:
 
 - **Aggregate-level invariants**: Rules spanning multiple objects within the aggregate cluster. The sum of line item totals must equal the order total. A reservation cannot overlap with another reservation for the same resource. These are the invariants that define why certain objects are grouped into the same aggregate.
 
-- **Cross-aggregate invariants**: Rules spanning multiple aggregates. An order can only be placed if the customer's credit limit allows it, but the customer and the order are separate aggregates. A single transaction cannot enforce these invariants, so you enforce them through eventual consistency via [domain events](../building-blocks/events.md).
+- **Cross-aggregate invariants**: Rules spanning multiple aggregates. A rule that reads another aggregate, such as "the customer's credit limit covers this order", is checked in a [domain service](../building-blocks/domain-services.md), which is Layer 4 in [Validation Layering](../../patterns/validation-layering.md#layer-4-handler-and-service-guards). A rule that changes two aggregates uses [domain events](../building-blocks/events.md), as [One Aggregate Per Transaction](../../patterns/one-aggregate-per-transaction.md) describes.
 
 ## The Always-Valid Guarantee
 
-Protean enforces a strict design principle: **an aggregate cluster can never
-exist in an invalid state.** Protean checks the field constraints, value object
-rules, and aggregate invariants you define after every single field change.
-They hold at all times, and you do not need to ask for validation explicitly.
-
-This works because Protean intercepts every attribute assignment on aggregates
-and entities. When you write `order.total_amount = 50.0`, the framework
-automatically:
-
-1. **Runs pre-invariants** (`@invariant.pre`) on the aggregate root before
-   the field is set.
-2. **Validates the field value** against its type, constraints (`required`,
-   `max_length`, `min_value`, `choices`), and any custom validators.
-3. **Sets the field.**
-4. **Runs post-invariants** (`@invariant.post`) on the aggregate root after
-   the field is set.
-
-If any check fails, a `ValidationError` is raised and the field is not
-changed. The aggregate stays in its previous valid state.
-
-This enforcement is **recursive across the entire aggregate cluster.** When an
-invariant runs on the aggregate root, Protean also runs invariants on all
-associated entities (via `HasOne` and `HasMany`). A child entity deep within
-the cluster cannot silently violate its own invariants. They are checked
-whenever the aggregate root's invariants are checked.
-
-```python
---8<-- "concepts/foundations/invariants/001/domain.py:model"
-```
-
-### Batching Changes with `atomic_change`
-
-Sometimes you need to make multiple related changes that would individually
-violate an invariant but are collectively valid. Protean provides the
-`atomic_change` context manager for this:
-
-```python
---8<-- "concepts/foundations/invariants/001/domain.py:atomic_change"
-```
-
-Inside the block, invariant checks are suspended. A pre-check runs on entry
-and a post-check runs on exit. If the post-check fails, a `ValidationError`
-is raised.
-
-### Why This Matters
-
-The always-valid guarantee means you can mutate aggregates safely anywhere in
-your code without worrying about putting them into an inconsistent state. You
-don't need to remember to call a `validate()` method. You don't need to check
-validity before persisting. The aggregate refuses to accept invalid
-changes.
-
-The always-valid guarantee has several consequences for application design:
-
-- **Named methods on aggregates are safe by default**: A method like
-  `order.place()` can set multiple fields, and Protean checks invariants on
-  each assignment to catch any inconsistency (or use `atomic_change` for
-  batched mutations).
-- **Handlers can't corrupt domain state**: Even if a command handler sets
-  fields directly rather than using named methods, invariants will still fire.
-- **Testing is simpler**: You can test invariants by directly setting fields
-  and asserting that `ValidationError` is raised. No need to go through
-  handlers or repositories.
+An aggregate cluster can never exist in an invalid state, because Protean checks
+its rules on every field assignment, as
+[How it works](../philosophy/always-valid.md#how-it-works) describes. To change
+several fields that are valid only together, use
+[`atomic_change`](../../guides/domain-behavior/invariants.md#atomic-changes).
 
 ## Invariants Define Aggregate Boundaries
 
@@ -96,11 +38,10 @@ This is why aggregates should be small. The fewer invariants an aggregate enforc
 
 ## Invariants and Domain Events
 
-When invariants span aggregate boundaries, they cannot be enforced
-synchronously. Instead, one aggregate raises an event, and another aggregate
-reacts by enforcing its own invariants based on the event data. This leads to
-eventual consistency, a deliberate trade-off between strict transactional
-consistency and system scalability.
+When a rule changes two aggregates, the first aggregate raises an event. The
+second aggregate reacts by enforcing its own invariants based on the event data.
+This leads to eventual consistency, a deliberate trade-off between strict
+transactional consistency and system scalability.
 
 For example, when an `Order` is placed, it raises an `OrderPlaced` event. An event handler for the `Inventory` aggregate reacts by checking whether sufficient stock exists and reserving it. If stock is insufficient, the inventory aggregate raises its own event, which may trigger a compensation action on the order.
 

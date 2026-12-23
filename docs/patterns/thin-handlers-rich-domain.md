@@ -365,17 +365,16 @@ just orchestrating.
 # fragment
 @handle(PlaceOrder)
 def place_order(self, command: PlaceOrder):
-    order = Order(
-        order_id=command.order_id,
+    order = Order.from_cart(
         customer_id=command.customer_id,
+        cart_items=command.items,
+        shipping_address=Address(**command.shipping_address),
     )
-    for item in command.items:
-        order.add_item(**item)  # Aggregate method
-    order.place()               # Aggregate method
     repo.add(order)
 ```
 
-Building the order with multiple `add_item` calls is still orchestration.
+The factory classmethod builds the order and its items. See
+[Factory Methods for Aggregate Creation](factory-methods-for-aggregate-creation.md).
 
 ### Layer 4 Guards
 

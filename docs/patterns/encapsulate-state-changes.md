@@ -285,16 +285,12 @@ sets `account_id` and `balance`.
 
 ### The `atomic_change` Context Manager
 
-When multiple state changes must happen together without triggering intermediate
-invariant checks, Protean provides `atomic_change`:
+[`atomic_change`](../guides/domain-behavior/invariants.md#atomic-changes) holds
+the invariant checks until its block ends:
 
 ```python
 --8<-- "patterns/encapsulate-state-changes/004/domain.py:atomic_change"
 ```
-
-Without `atomic_change`, emptying `items` would fail the
-`total_must_match_items` invariant before the new items and total are in
-place. Inside the block the checks wait until the block ends.
 
 `restructure_order` is still an encapsulated method on the aggregate. The
 handler doesn't need to know about `atomic_change`. It calls

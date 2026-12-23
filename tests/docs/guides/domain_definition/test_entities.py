@@ -106,26 +106,6 @@ def test_a_base_class_shares_its_fields_with_the_concrete_entity(capsys):
     assert all(record.cls is not example.BaseLineItem for record in registered.values())
 
 
-def test_an_event_raised_by_an_entity_lands_on_the_aggregate():
-    example = load_example("guides/domain-definition/entities/003/domain.py")
-
-    with example.domain.domain_context():
-        order = example.Order(
-            number="ORD-1",
-            items=[example.OrderItem(product_name="Widget", quantity=2)],
-        )
-        item = order.items[0]
-        item.update_quantity(5)
-
-    (event,) = order._events
-    assert isinstance(event, example.OrderItemQuantityChanged)
-    assert event.order_id == str(order.id)
-    assert event.product_name == "Widget"
-    assert event.new_quantity == 5
-    assert item.quantity == 5
-    assert item._events == []
-
-
 def test_the_entity_invariant_rejects_a_non_positive_quantity():
     example = load_example("guides/domain-definition/entities/004/domain.py")
 

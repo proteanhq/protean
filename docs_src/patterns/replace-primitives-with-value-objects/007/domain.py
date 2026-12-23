@@ -55,17 +55,4 @@ def register_customer():
 # --8<-- [end:usage]
 
 
-# --8<-- [start:replace]
-def move_customer(customer):
-    customer.shipping_address = Address(
-        street="789 Pine St",
-        city="Oakland",
-        state="CA",
-        postal_code="94607",
-        country="US",
-    )
-
-
-# --8<-- [end:replace]
-
 domain.init()

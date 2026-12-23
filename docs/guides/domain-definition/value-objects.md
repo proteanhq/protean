@@ -252,19 +252,17 @@ for the overall strategy.
 
 ## Defaults from other fields
 
-When an attribute's default depends on other attribute values, compute it
-in a factory classmethod named after the domain action. The factory
-computes the value only when the caller passes `None`, and returns
-`cls(...)`:
+Compute a default that depends on other attributes in a factory classmethod, by
+the rule in
+[Defaults from other fields](./aggregates.md#defaults-from-other-fields) in the
+aggregates guide:
 
 ```python
 --8<-- "guides/domain-definition/value-objects/004/domain.py:value_object"
 ```
 
 `Duration.between` sets `total_seconds` to `3600.0` for a start and end one
-hour apart. A `total_seconds` that the caller passes stays. Field
-validation and the `post` invariants check the computed value like any
-other argument.
+hour apart.
 
 ## Equality
 

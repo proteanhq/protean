@@ -101,18 +101,10 @@ the aggregate marks surviving entities as *persisted*.
 
 ## Raising Events from Entities
 
-Entities can raise domain events using the `raise_()` method, just like
-aggregates. However, the event is always registered on the **aggregate root**,
-not on the entity itself. The root is the owner of the event stream.
-
-```python
---8<-- "guides/domain-definition/entities/003/domain.py:raise_event"
-```
-
-The event must be associated with the aggregate (`part_of=Order`), not
-with the entity. `self._owner` is the entity's parent, which is the aggregate
-only when the entity is a direct child. Once the entity belongs to an
-aggregate, `self._root` is always that aggregate.
+An entity can call `raise_()`, and Protean registers the event on the aggregate
+root, as
+[Raising Events from Entities](../domain-behavior/raising-events.md#raising-events-from-entities)
+shows.
 
 ## Invariants
 
@@ -130,19 +122,16 @@ guide for details.
 
 ## Defaults from other fields
 
-When a field's default depends on other field values, compute it in a
-factory classmethod named after the domain action. The factory computes
-the value only when the caller passes `None`, and returns `cls(...)`:
+Compute a default that depends on other fields in a factory classmethod, by the
+rule in [Defaults from other fields](./aggregates.md#defaults-from-other-fields)
+in the aggregates guide:
 
 ```python
 --8<-- "guides/domain-definition/entities/005/domain.py:factory"
 ```
 
 `OrderItem.for_product(product_name="Widget", quantity=3, unit_price=Decimal("2.5"))`
-sets `line_total` to `Decimal("7.5")`. A `line_total` that the caller passes
-stays. Field validation and invariants check the computed value like any
-other argument. See [Defaults from other fields](./aggregates.md#defaults-from-other-fields)
-in the aggregates guide.
+sets `line_total` to `Decimal("7.5")`.
 
 ## Persistence
 

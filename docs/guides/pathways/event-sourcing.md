@@ -104,7 +104,7 @@ handlers, if requests reach your aggregates that way. Then read these guides:
 
 | Step | Guide | What You'll Learn |
 |------|-------|-------------------|
-| 1 | [Event Sourcing Concepts](../../concepts/architecture/event-sourcing.md) | Theory and workflow of event sourcing |
+| 1 | [Event Sourcing Concepts](../../concepts/architecture/event-sourcing.md) | What event sourcing is, with a workflow diagram |
 | 2 | [Events](../domain-definition/events.md) | Delta events vs. fact events |
 | 3 | [Raising Events](../domain-behavior/raising-events.md) | How aggregates raise events and the `@apply` decorator |
 
@@ -143,24 +143,9 @@ verify everything works:
 
 ## Relevant Patterns
 
-These patterns complement the Event Sourcing approach. They span aggregate
-design, command and event handling, and event schema evolution:
-
-| Pattern | What It Covers |
-|---------|---------------|
-| [Design Small Aggregates](../../patterns/design-small-aggregates.md) | Keep aggregates focused and performant |
-| [Encapsulate State Changes](../../patterns/encapsulate-state-changes.md) | Protect aggregate internals with controlled mutation |
-| [Replace Primitives with Value Objects](../../patterns/replace-primitives-with-value-objects.md) | Use rich types instead of raw strings and numbers |
-| [Validation Layering](../../patterns/validation-layering.md) | Apply validation at the right layer |
-| [Thin Handlers, Rich Domain](../../patterns/thin-handlers-rich-domain.md) | Keep handlers lean, push logic into the domain model |
-| [Testing Domain Logic in Isolation](../../patterns/testing-domain-logic-in-isolation.md) | Test domain rules without infrastructure |
-| [Organize by Domain Concept](../../patterns/organize-by-domain-concept.md) | Structure your project around business concepts |
-| [Creating Identities Early](../../patterns/creating-identities-early.md) | Generate aggregate IDs before persistence |
-| [Command Idempotency](../../patterns/command-idempotency.md) | Ensure commands can be safely retried |
-| [Design Events for Consumers](../../patterns/design-events-for-consumers.md) | Shape events around downstream needs |
-| [Idempotent Event Handlers](../../patterns/idempotent-event-handlers.md) | Handle duplicate events gracefully |
-| [Coordinating Long-Running Processes](../../patterns/coordinating-long-running-processes.md) | Manage multi-step workflows with process managers |
-| [Event Versioning and Evolution](../../patterns/event-versioning-and-evolution.md) | Evolve event schemas over time |
+The Event Sourcing column of the
+[relevant patterns table](./index.md#relevant-patterns) lists the patterns for this
+pathway.
 
 ## Key Concepts
 
