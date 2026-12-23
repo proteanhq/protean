@@ -392,6 +392,15 @@ class TestCopiesOfTheValueObject:
             updated.prefs["email"]["daily"] = True
         assert updated.prefs == {"email": {"daily": False}}
 
+    def test_model_construct_builds_a_value_object_that_refuses_changes(self):
+        palette = Palette.model_construct(tags=["a"])
+
+        with pytest.raises(IncorrectUsageError, match=MESSAGE):
+            palette.tags.append("x")
+        with pytest.raises(IncorrectUsageError, match=MESSAGE):
+            palette.tags = []
+        assert palette.tags == ["a"]
+
     def test_replace_builds_a_value_object_that_refuses_changes(self):
         palette = _palette()
 

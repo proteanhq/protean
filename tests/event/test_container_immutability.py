@@ -160,6 +160,8 @@ def test_model_construct_builds_an_event_that_refuses_changes():
 
     with pytest.raises(IncorrectUsageError, match=MESSAGE):
         event.tags.append("x")
+    with pytest.raises(IncorrectUsageError, match=MESSAGE):
+        event.tags = []
 
     assert event.tags == ["a"]
 

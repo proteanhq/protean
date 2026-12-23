@@ -318,6 +318,8 @@ class ReadOnlyFields(BaseModel):
     ) -> Self:
         built = super().model_construct(_fields_set, **values)
         built._freeze_fields()
+        # A message or query sets this in ``__init__``, which did not run.
+        object.__setattr__(built, "_initialized", True)
         return built
 
     @override

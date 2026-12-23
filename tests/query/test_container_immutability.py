@@ -106,3 +106,14 @@ def test_a_copy_compares_equal_and_refuses_changes(make_copy):
         copied.tags.append("x")
     with pytest.raises(IncorrectUsageError, match=MESSAGE):
         copied.labels.add("x")
+
+
+def test_model_construct_builds_a_query_that_refuses_changes():
+    query = FindPeople.model_construct(tags=["a"])
+
+    with pytest.raises(IncorrectUsageError, match=MESSAGE):
+        query.tags.append("x")
+    with pytest.raises(IncorrectUsageError, match=MESSAGE):
+        query.tags = []
+
+    assert query.tags == ["a"]

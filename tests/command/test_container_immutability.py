@@ -137,3 +137,14 @@ def test_the_handler_receives_a_command_that_refuses_changes(test_domain):
         handled.tags.append("x")
     with pytest.raises(IncorrectUsageError, match=MESSAGE):
         handled.attrs["c"] = 3
+
+
+def test_model_construct_builds_a_command_that_refuses_changes():
+    command = Tag.model_construct(person_id="p-1", tags=["a"])
+
+    with pytest.raises(IncorrectUsageError, match=MESSAGE):
+        command.tags.append("x")
+    with pytest.raises(IncorrectUsageError, match=MESSAGE):
+        command.tags = []
+
+    assert command.tags == ["a"]
