@@ -78,34 +78,11 @@ ValidationError: {'_entity': ['Balance cannot be below overdraft limit']}
 
 ## How It Works {#how-it-works}
 
-Every field assignment on an aggregate or entity (`self.x = value`) is
-intercepted by `__setattr__`, which runs a full validation cycle:
-
-1. **Pre-invariants fire**: `@invariant.pre` methods check whether the
-   current state allows the proposed change.
-2. **Protean validates the assignment**: The field's type, constraints
-   (`required`, `max_length`, `choices`, etc.) are enforced. If validation
-   fails, a `ValidationError` is raised and the assignment never takes
-   effect.
-3. **Post-invariants fire**: `@invariant.post` methods verify the aggregate
-   remains in a valid state after the change. If one fails, a
-   `ValidationError` is raised and the field goes back to its previous value.
-4. **The entity is marked as changed**: Protean's internal `_EntityState`
-   tracks the mutation so the Unit of Work knows to persist it.
-
-Because `__setattr__` intercepts each field assignment, **every individual
-assignment** triggers the full invariant cycle. If you need to change multiple
-fields together (where intermediate states would be invalid), use
-`atomic_change`. This example uses the `Order`
-aggregate from the [Invariants](invariants.md) guide:
-
-```python
---8<-- "guides/domain-behavior/001/domain.py:atomic_change"
-```
-
-Within `atomic_change`, pre-invariants fire on entry, individual assignment
-checks are suspended, and post-invariants fire on exit. See
-[Invariants, Atomic Changes](invariants.md#atomic-changes) for details.
+Every field assignment on an aggregate or entity (`self.x = value`) runs the full
+cycle of checks that
+[The Always-Valid Domain](../../concepts/philosophy/always-valid.md#how-it-works)
+describes. To change several fields whose intermediate states would be invalid,
+use [`atomic_change`](invariants.md#atomic-changes).
 
 ### Identifier Immutability
 

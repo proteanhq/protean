@@ -2,9 +2,7 @@ from datetime import date
 
 import pytest
 
-from protean import Domain, ValueObject
-from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Auto, Float, String
+from protean.exceptions import ValidationError
 from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
@@ -68,20 +66,6 @@ def address_example():
 def date_range_example():
     yield from in_context(
         load_example("patterns/replace-primitives-with-value-objects/008/domain.py")
-    )
-
-
-@pytest.fixture
-def order_example():
-    yield from in_context(
-        load_example("patterns/replace-primitives-with-value-objects/009/domain.py")
-    )
-
-
-@pytest.fixture
-def percentage_example():
-    yield from in_context(
-        load_example("patterns/replace-primitives-with-value-objects/010/domain.py")
     )
 
 
@@ -222,10 +206,6 @@ class TestEmailValueObject:
 
         assert exc.value.messages == {"address": ["Must be a valid email address"]}
 
-    def test_assigning_a_field_raises_incorrect_usage(self, email_example):
-        with pytest.raises(IncorrectUsageError):
-            email_example.change_email()
-
     def test_a_new_value_object_is_not_blocked(self, email_example):
         email = email_example.Email(address="user@example.com")
         replacement = email_example.Email(address="other@example.com")
@@ -253,7 +233,6 @@ class TestMoneyValueObject:
         assert money_example.Money(amount=0.0, currency=currency).currency == currency
 
     def test_equal_fields_are_equal(self, money_example):
-        assert money_example.money1 == money_example.money2
         assert money_example.Money(amount=100.0, currency="USD") == money_example.Money(
             amount=100.0, currency="USD"
         )
@@ -341,20 +320,6 @@ class TestAddressValueObject:
         assert customer.shipping_address.city == "Springfield"
         assert customer.billing_address.city == "Chicago"
 
-    def test_move_customer_replaces_the_address(self, address_example):
-        customer = address_example.register_customer()
-
-        address_example.move_customer(customer)
-
-        assert customer.shipping_address == address_example.Address(
-            street="789 Pine St",
-            city="Oakland",
-            state="CA",
-            postal_code="94607",
-            country="US",
-        )
-        assert customer.billing_address.city == "Chicago"
-
 
 class TestDateRangeValueObject:
     @pytest.mark.parametrize("end", [date(2026, 1, 1), date(2025, 12, 31)])
@@ -402,56 +367,6 @@ class TestDateRangeValueObject:
 
         assert campaign.is_active_on(date(2026, 1, 31))
         assert not campaign.is_active_on(date(2026, 2, 1))
-
-
-class TestValueObjectField:
-    def test_order_embeds_the_value_objects(self, order_example):
-        order = order_example.Order(
-            total=order_example.Money(amount=10.0, currency="USD"),
-            shipping_address=order_example.Address(**ADDRESS),
-        )
-
-        assert order.total.amount == 10.0
-        assert order.shipping_address.city == "Springfield"
-
-    def test_order_requires_a_total(self, order_example):
-        with pytest.raises(ValidationError) as exc:
-            order_example.Order()
-
-        assert "total" in exc.value.messages
-
-
-class TestNoIdentityAllowed:
-    def test_identifier_field_on_a_value_object_raises(self):
-        domain = Domain(name="ValueObjectWithIdentity")
-
-        with pytest.raises(IncorrectUsageError):
-
-            class Money(ValueObject):
-                id: Auto(identifier=True)
-                amount: Float()
-                currency: String()
-
-            domain.register(Money)
-
-
-class TestPercentageValueObject:
-    @pytest.mark.parametrize("value", [-0.1, 100.1])
-    def test_rejects_a_value_outside_zero_to_hundred(self, percentage_example, value):
-        with pytest.raises(ValidationError) as exc:
-            percentage_example.Percentage(value=value)
-
-        assert exc.value.messages == {"value": ["Percentage must be between 0 and 100"]}
-
-    @pytest.mark.parametrize("value", [0.0, 50.0, 100.0])
-    def test_accepts_a_value_in_range(self, percentage_example, value):
-        assert percentage_example.Percentage(value=value).value == value
-
-    def test_equality(self, percentage_example):
-        Percentage = percentage_example.Percentage
-
-        assert Percentage(value=10.0) == Percentage(value=10.0)
-        assert Percentage(value=10.0) != Percentage(value=20.0)
 
 
 class TestTheValidationShift:

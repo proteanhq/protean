@@ -138,7 +138,7 @@ flags:
 | Flag | Description |
 |------|-------------|
 | `TRANSACTIONS` | Real commit/rollback atomicity (database-level ACID) |
-| `SIMULATED_TRANSACTIONS` | Copy-on-write UoW semantics (no true rollback) |
+| `SIMULATED_TRANSACTIONS` | Commit and rollback inside the process, with no durability |
 | `OPTIMISTIC_LOCKING` | Version-based concurrency control |
 
 **Tier 3: Query Power**

@@ -39,111 +39,38 @@ Layer 4: Handler/Service Guards   →  Contextual rules, authorization
 Each layer checks a different kind of rule. A layer relies on the
 lower-numbered layers and adds the checks they don't cover.
 
-Let's build up an Order domain step by step to see each layer in action.
-
 ---
 
 ## Layer 1: Field constraints
 
-The simplest layer. Declare types, ranges, required-ness, and allowed values
-directly on the field. Protean enforces them on construction and on every
-assignment.
-
-```python
---8<-- "concepts/philosophy/always-valid/001/domain.py:fields"
-```
-
-These constraints catch the most basic errors immediately:
-
-```python
---8<-- "concepts/philosophy/always-valid/001/domain.py:field_checks"
-```
-
-Field constraints are **declarative**, visible right in the field definition,
-enforced automatically, never forgotten.
-
-**What belongs here:** Type checks, required-ness, string length limits,
-numeric ranges, enumerated choices.
-
-**What doesn't:** Business rules, format patterns for domain concepts,
-cross-field validation.
+Declare types, ranges, required-ness, and allowed values on the field. Protean
+enforces them on construction and on every assignment. The pattern page shows
+[which rules belong in Layer 1](../../patterns/validation-layering.md#layer-1-field-constraints).
 
 ---
 
 ## Layer 2: Value object invariants
 
-Some concepts deserve their own validation. An email address isn't just a
-string. It has structure. A monetary amount isn't just a float. It has a
-currency and rules about sign. When a concept has internal rules, wrap it in a
-**value object** with invariants.
-
-```python
---8<-- "concepts/philosophy/always-valid/002/domain.py:money"
-```
-
-Now use the `Money` value object in the Order:
-
-```python hl_lines="8"
---8<-- "concepts/philosophy/always-valid/002/domain.py:order"
-```
-
-The `Money` value object validates itself at construction. If someone tries to
-create `Money(amount=-5, currency="XYZ")`, the invariants fire immediately, before the value ever reaches the
-aggregate.
-
-```python
---8<-- "concepts/philosophy/always-valid/002/domain.py:money_checks"
-```
-
-Value object invariants are **context-free**. An `Email` is either valid or
-not, regardless of which aggregate uses it. This eliminates duplication. The
-format rule is defined in one place and reused everywhere.
-
-**What belongs here:** Format patterns (email, phone, SKU), internal
-consistency (end date after start date), concept-level rules (non-negative
-money).
-
-**What doesn't:** Business rules about how the value is used in context
-("discount cannot exceed order total").
+When a concept such as an email address or a monetary amount has rules of its
+own, wrap it in a value object with invariants. The value object checks itself at
+construction, before the value reaches an aggregate, and every aggregate that
+uses it gets the same rules. The pattern page shows
+[which rules belong in Layer 2](../../patterns/validation-layering.md#layer-2-value-object-invariants).
 
 ---
 
 ## Layer 3: Aggregate invariants
 
-Business rules that span multiple fields or entities within the aggregate.
-These rules define what makes an Order _valid_ as a business concept: beyond
-having fields of the right types, the Order must be internally consistent.
-
-```python
-# fragment
---8<-- "concepts/philosophy/always-valid/003/domain.py:setup"
---8<-- "concepts/philosophy/always-valid/003/domain.py:aggregate"
-```
-
-These invariants run automatically:
-
-```python
---8<-- "concepts/philosophy/always-valid/003/domain.py:invariant_checks"
-```
+Business rules that span multiple fields or entities within the aggregate
+define what makes the aggregate valid as a business concept. Protean runs them on
+construction and on every assignment. The pattern page shows
+[which rules belong in Layer 3](../../patterns/validation-layering.md#layer-3-aggregate-invariants).
 
 ### Batching changes with `atomic_change`
 
-Sometimes multiple changes are individually invalid but collectively valid.
-Protean provides `atomic_change` for this:
-
-```python
---8<-- "concepts/philosophy/always-valid/003/domain.py:atomic_change"
-```
-
-Inside the block, invariant checks are suspended. A pre-check runs on entry
-and a post-check runs on exit. If the final state is invalid, a
-`ValidationError` is raised.
-
-**What belongs here:** Cross-field consistency, state machine guards,
-collection rules ("at least one item"), aggregate-level business rules.
-
-**What doesn't:** Authorization checks, cross-aggregate constraints,
-context-dependent rules.
+`atomic_change` holds the invariant checks until the end of a block, for changes
+that are valid only together. See
+[Atomic Changes](../../guides/domain-behavior/invariants.md#atomic-changes).
 
 ---
 
@@ -151,18 +78,8 @@ context-dependent rules.
 
 Some rules depend on context: who is making the request, what time it is,
 what state other aggregates are in. You write these rules in command handlers,
-application services, or domain services, outside the aggregate.
-
-```python
---8<-- "concepts/philosophy/always-valid/004/domain.py:handler"
-```
-
-**What belongs here:** Authorization ("only admins can..."), time-based rules,
-cross-aggregate constraints, external state checks.
-
-**What doesn't:** Field validation, value format rules, single-aggregate
-business rules. Those belong in lower layers where they protect _every_ code
-path, not just the handler.
+application services, or domain services, outside the aggregate. The pattern page
+shows [which rules belong in Layer 4](../../patterns/validation-layering.md#layer-4-handler-and-service-guards).
 
 ---
 
@@ -180,9 +97,11 @@ implementation does more than set a field:
 3. **The field is set.**
 4. **Post-invariants** (`@invariant.post`) run on the aggregate root: the rules
    that must hold _after_ the change.
+5. **An entity saved before is marked as changed**, so the next `add()` writes it.
 
-If any step fails, the change is rolled back. The aggregate stays in its
-previous valid state.
+If step 1 or 2 fails, the assignment never takes effect. If step 4 fails, the
+field goes back to its previous value. In each case Protean raises
+`ValidationError` and the aggregate stays in its previous valid state.
 
 This enforcement is **recursive**. When invariants run on the aggregate root,
 Protean also walks all associated entities (via `HasOne` and `HasMany`) and
@@ -225,7 +144,7 @@ The always-valid guarantee changes how you write and think about domain code:
 - **Invalid data is caught at the boundary**: Field constraints on commands
   catch bad data before handlers even run. Value object invariants catch format
   errors at construction. Aggregate invariants catch business rule violations
-  immediately. Each layer pushes validation as early as possible.
+  immediately.
 
 ---
 

@@ -42,12 +42,4 @@ def sign_up_invalid_user():
 # --8<-- [end:usage]
 
 
-# --8<-- [start:immutable]
-def change_email():
-    email = Email(address="user@example.com")
-    email.address = "other@example.com"  # Raises IncorrectUsageError
-
-
-# --8<-- [end:immutable]
-
 domain.init()

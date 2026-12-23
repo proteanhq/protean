@@ -140,10 +140,9 @@ query, no central coordinator.
 The aggregate reads the identity settings from the domain, so construct it
 inside `domain.domain_context()`.
 
-Declare no identity field and Protean adds a field named `id`. Under the
-`uuid` strategy, the value it generates is a `str` under
-`identity_type = "string"`, an `int` under `"integer"` and a `uuid.UUID` under
-`"uuid"`:
+Declare no identity field and Protean adds a field named `id`, whose Python value
+depends on the
+[identity type](../reference/domain-elements/identity.md#identity-types):
 
 ```python
 # fragment
@@ -172,9 +171,13 @@ per field.
 For the domain, in `domain.toml`:
 
 ```toml
-identity_strategy = "uuid"    # "uuid" (default) or "function"
-identity_type = "string"      # "string" (default), "integer", or "uuid"
+identity_strategy = "uuid"    # or "function"
+identity_type = "string"      # or "integer" or "uuid"
 ```
+
+See [`identity_strategy`](../reference/configuration/index.md#identity_strategy)
+and [`identity_type`](../reference/configuration/index.md#identity_type) for the
+defaults.
 
 UUIDs are the default because anyone can generate one anywhere, in the client, in
 the API layer, in the handler, without checking with anything else. That is what

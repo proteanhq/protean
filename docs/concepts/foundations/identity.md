@@ -33,13 +33,14 @@ To choose between entity and value object, you often ask one question: does iden
 
 ## Generate Identity Early
 
-A best practice in DDD is to generate identity at the point of creation, not at the database. When identity is assigned immediately, it is available for use in commands, events, and cross-aggregate references before the object is ever persisted. This eliminates an entire class of problems in distributed systems where objects need to be referenced before a round-trip to the database can occur.
-
-Protean generates identities on object creation by default, following this principle.
+Protean generates an identity when it creates the object, before any database
+save, for the reasons in
+[Creating Identities Early](../../patterns/creating-identities-early.md).
 
 ## Further Reading
 
 - [Aggregates](../building-blocks/aggregates.md): Identity as the aggregate root's distinguishing property
 - [Value Objects](../building-blocks/value-objects.md): The identity-less counterpart
-- [Identity Guide](../../reference/domain-elements/identity.md): Protean-specific identity configuration and strategies
+- [Identity guide](../../guides/domain-definition/identity.md): How to name the identifier, choose its type and supply your own values
+- [Identity reference](../../reference/domain-elements/identity.md): Strategies, types, generated values and errors
 - [Creating Identities Early](../../patterns/creating-identities-early.md): The pattern in depth

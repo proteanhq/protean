@@ -175,8 +175,8 @@ ValidationError: {'_entity': ['Total should be sum of item prices']}
 
 Validation runs on every assignment because `__setattr__` intercepts every
 field assignment and runs the full pre-check → validate → post-check cycle. See
-[Aggregate Mutation](aggregate-mutation.md#how-it-works) for the complete
-mechanism.
+[The Always-Valid Domain](../../concepts/philosophy/always-valid.md#how-it-works)
+for the complete mechanism.
 
 ### Entity-to-Root Delegation
 
@@ -393,7 +393,8 @@ for the built-in codes.
 
     - [Validations](validations.md): Field-level constraints (Layer 1).
     - [Status Transitions](status-transitions.md): Enforcing state machine rules with the `Status` field.
-    - [Aggregate Mutation](aggregate-mutation.md): The `__setattr__` mechanism that triggers invariants.
+    - [Aggregate Mutation](aggregate-mutation.md): Changing state through methods on the aggregate.
+    - [How assignments are checked](../../concepts/philosophy/always-valid.md#how-it-works): The `__setattr__` mechanism that triggers invariants.
     - [Domain Services](domain-services.md): Cross-aggregate invariants in domain services.
 
     **Patterns:** [Validation Layering](../../patterns/validation-layering.md): Choosing the right layer for each kind of validation rule.

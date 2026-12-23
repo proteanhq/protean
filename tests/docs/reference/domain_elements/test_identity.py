@@ -1,111 +1,203 @@
-import time
+"""Each test checks one table of the identity reference page."""
+
 import uuid
 
 import pytest
 
-from protean import Aggregate, Domain
-from protean.exceptions import NotSupportedError
-from protean.fields import Auto, Identifier, String
-from protean.utils.reflection import attributes, declared_fields, id_field
-from tests.docs.support import load_example
+from protean import Aggregate, Domain, Event
+from protean.exceptions import (
+    ConfigurationError,
+    NotSupportedError,
+    ValidationError,
+)
+from protean.fields import Auto, Identifier, String, auto, field
 
 pytestmark = pytest.mark.no_test_domain
 
-
-def test_user_id_is_the_declared_identity_field():
-    example = load_example("guides/compose-a-domain/023/domain.py")
-
-    assert list(declared_fields(example.User)) == ["user_id", "name"]
-    assert id_field(example.User).field_name == "user_id"
-    assert id_field(example.User).identifier is True
-    assert list(attributes(example.User)) == ["user_id", "name", "_version"]
+TEXT = "9cf4ddc4-2919-4021-bd1a-c8083b5fdda7"
 
 
-def test_user_id_is_generated_as_a_uuid_string():
-    example = load_example("guides/compose-a-domain/023/domain.py")
-
-    with example.domain.domain_context():
-        user = example.User(name="John Doe")
-
-    data = user.to_dict()
-    assert list(data) == ["user_id", "name", "_version"]
-    assert isinstance(data["user_id"], str)
-    assert str(uuid.UUID(data["user_id"])) == data["user_id"]
-    assert data["name"] == "John Doe"
-    assert data["_version"] == -1
+class Person(Aggregate):
+    name: String(max_length=50)
 
 
-def test_an_id_field_is_added_when_none_is_declared():
-    example = load_example(
-        "guides/domain-definition/fields/simple-fields/001/domain.py"
-    )
+class WithAuto(Aggregate):
+    ref: Auto(identifier=True)
 
-    assert list(declared_fields(example.Person)) == ["name", "id"]
-    assert id_field(example.Person).field_name == "id"
-    assert id_field(example.Person).identifier is True
 
-    with example.domain.domain_context():
-        person = example.Person(name="John Doe")
+class WithIdentifier(Aggregate):
+    ref: Identifier(identifier=True)
 
-    assert uuid.UUID(person.id)
+
+class AutoStr(Aggregate):
+    ref: str = auto(identifier=True)
+
+
+class AutoInt(Aggregate):
+    ref: int = auto(identifier=True)
+
+
+class AutoUUID(Aggregate):
+    ref: uuid.UUID = auto(identifier=True)
+
+
+@pytest.fixture
+def make_domain():
+    """Return a function that builds a domain, and close each domain after the test."""
+    domains = []
+
+    def make(identity_type: str, *elements: type) -> Domain:
+        domain = Domain(name="People", config={"identity_type": identity_type})
+        domains.append(domain)
+        for element in elements:
+            domain.register(element)
+        domain.init(traverse=False)
+        return domain
+
+    yield make
+
+    for domain in domains:
+        domain.close()
+
+
+@pytest.mark.parametrize(
+    ("identity_type", "element", "held", "written"),
+    [
+        ("string", Person, str, str),
+        ("string", AutoStr, str, str),
+        ("string", WithAuto, str, str),
+        ("string", WithIdentifier, str, str),
+        ("integer", Person, int, int),
+        ("integer", AutoInt, int, int),
+        ("integer", WithAuto, str, str),
+        ("integer", WithIdentifier, str, str),
+        ("uuid", Person, uuid.UUID, str),
+        ("uuid", AutoUUID, uuid.UUID, str),
+        ("uuid", AutoStr, str, str),
+        ("uuid", WithAuto, str, str),
+        ("uuid", WithIdentifier, str, str),
+    ],
+)
+def test_the_python_value_and_the_written_form_of_a_generated_identity(
+    make_domain, identity_type, element, held, written
+):
+    class Recorded(Event, part_of=element):
+        ref: held
+
+    name = "id" if element is Person else "ref"
+    with make_domain(identity_type, element, Recorded).domain_context():
+        instance = element()
+        value = getattr(instance, name)
+        event = Recorded(ref=value)
+
+    assert type(value) is held
+    assert type(instance.to_dict()[name]) is written
+    assert type(event.payload["ref"]) is written
+    if identity_type == "integer":
+        assert int(value) > 0
+    else:
+        assert uuid.UUID(str(value)).version == 4
+
+
+@pytest.mark.parametrize(
+    ("identity_type", "element"),
+    [
+        ("string", AutoInt),
+        ("string", AutoUUID),
+        ("integer", AutoStr),
+        ("integer", AutoUUID),
+        ("uuid", AutoInt),
+    ],
+)
+def test_init_refuses_an_auto_annotation_the_table_does_not_list(
+    make_domain, identity_type, element
+):
+    with pytest.raises(ConfigurationError) as exc:
+        make_domain(identity_type, element)
+
+    assert f"the domain's `identity_type` is `{identity_type}`" in str(exc.value)
 
 
 @pytest.mark.parametrize(
     ("identity_type", "passed", "expected"),
     [
-        ("uuid", "9cf4ddc4-2919-4021-bd1a-c8083b5fdda7", uuid.UUID),
-        ("string", uuid.uuid4(), str),
-        ("integer", 42, int),
+        ("string", uuid.UUID(TEXT), TEXT),
+        ("integer", 42, 42),
+        ("integer", "42", "42"),
+        ("uuid", TEXT, uuid.UUID(TEXT)),
+        ("uuid", uuid.UUID(TEXT), uuid.UUID(TEXT)),
     ],
 )
 def test_a_passed_id_takes_the_form_of_the_identity_type(
-    identity_type, passed, expected
+    make_domain, identity_type, passed, expected
 ):
-    domain = Domain(name="People", config={"identity_type": identity_type})
-
-    class Person(Aggregate):
-        name: String(max_length=50)
-
-    domain.register(Person)
-    domain.init(traverse=False)
-
-    with domain.domain_context():
+    with make_domain(identity_type, Person).domain_context():
         person = Person(id=passed, name="John Doe")
 
-    assert type(person.id) is expected
-    assert str(person.id) == str(passed)
+    assert type(person.id) is type(expected)
+    assert person.id == expected
+
+
+@pytest.mark.parametrize("passed", ["user-1", 42])
+def test_a_uuid_domain_refuses_an_id_that_is_not_a_uuid(make_domain, passed):
+    with make_domain("uuid", Person).domain_context():
+        with pytest.raises(ValidationError) as exc:
+            Person(id=passed, name="John Doe")
+
+    assert set(exc.value.messages) == {"id"}
+
+
+def test_get_accepts_a_uuid_or_its_text(make_domain):
+    domain = make_domain("uuid", Person)
+
+    with domain.domain_context():
+        repo = domain.repository_for(Person)
+        person = Person(name="John Doe")
+        repo.add(person)
+
+        assert repo.get(person.id).id == person.id
+        assert repo.get(str(person.id)).id == person.id
+
+
+@pytest.mark.filterwarnings("ignore:Working outside of domain context")
+def test_an_id_passed_outside_a_domain_context_keeps_its_value(make_domain):
+    make_domain("uuid", Person)
+
+    assert Person(id=TEXT, name="John Doe").id == TEXT
+
+
+def test_a_plain_identifier_holds_none(make_domain):
+    class Order(Aggregate):
+        customer_id: Identifier()
+
+    with make_domain("string", Order).domain_context():
+        assert Order().customer_id is None
+
+
+def test_field_generates_a_value_only_through_a_default_factory(make_domain):
+    class Customer(Aggregate):
+        email: str = field(identifier=True)
+
+    class Order(Aggregate):
+        order_id: str = field(identifier=True, default_factory=lambda: "A-1")
+
+    with make_domain("string", Customer, Order).domain_context():
+        with pytest.raises(ValidationError) as exc:
+            Customer()
+        assert Order().order_id == "A-1"
+
+    assert exc.value.messages == {"email": ["is required"]}
 
 
 def test_two_identifier_fields_are_rejected():
-    example = load_example("guides/compose-a-domain/023/domain.py")
-
     with pytest.raises(NotSupportedError) as exc:
 
         class Order(Aggregate):
             order_id = Auto(identifier=True)
             customer_id = Identifier(identifier=True)
 
-        example.domain.register(Order)
-
     message = (
         "Multiple identifier fields found in entity Order. "
         "Only one identifier field is allowed."
     )
     assert str(exc.value) == str({"_entity": [message]})
-
-
-def test_custom_function_generates_an_epoch_millisecond_identity():
-    example = load_example("guides/compose-a-domain/024/domain.py")
-
-    before = int(time.time() * 1000)
-    with example.domain.domain_context():
-        user = example.User(name="John Doe")
-    after = int(time.time() * 1000)
-
-    data = user.to_dict()
-    assert list(data) == ["user_id", "name", "_version"]
-    # The function returns an int. The Auto field holds it as a digit string.
-    assert isinstance(data["user_id"], str)
-    assert data["user_id"].isdigit()
-    assert before <= int(data["user_id"]) <= after
-    assert data["name"] == "John Doe"

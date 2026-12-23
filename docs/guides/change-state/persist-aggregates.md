@@ -2,10 +2,6 @@
 
 <span class="pathway-tag pathway-tag-ddd">DDD</span> <span class="pathway-tag pathway-tag-cqrs">CQRS</span> <span class="pathway-tag pathway-tag-es">ES</span>
 
-Repositories are how aggregates reach the database. Here is how to save one,
-what a transaction does around it, how events are published on the way out,
-and how updates differ from inserts.
-
 Aggregates are saved into the configured database using `add` method of the
 repository.
 
@@ -25,11 +21,9 @@ Out[2]: {'name': 'John Doe', 'email': 'john.doe@localhost', 'id': '1', '_version
 
 ## Transaction
 
-The `add` method is enclosed in a [Unit of Work](unit-of-work.md) context by
-default. Changes are committed to the persistence store when the Unit of Work
-context exits.
-
-The following calls are equivalent in behavior:
+`add` runs in a Unit of Work, and
+[Who creates the UoW?](unit-of-work.md#who-creates-the-uow) shows which one. The
+following calls are equivalent in behavior:
 
 ```python
 --8<-- "guides/change-state/persist-aggregates/001/domain.py:version_1"
@@ -37,17 +31,6 @@ The following calls are equivalent in behavior:
 --8<-- "guides/change-state/persist-aggregates/001/domain.py:version_2_import"
 --8<-- "guides/change-state/persist-aggregates/001/domain.py:version_2"
 ```
-
-Changes across the aggregate cluster are therefore committed as a single
-transaction, when the underlying database supports transactions.
-
-```python hl_lines="20-28 31"
---8<-- "guides/change-state/002/domain.py:full"
-```
-
-!!!note
-    A single transaction is especially useful in ***Relational databases***
-    because each entity is a separate table.
 
 ## Events
 

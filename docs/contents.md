@@ -156,7 +156,7 @@ in detail.
 - [Association Fields](./reference/fields/association-fields.md): HasOne, HasMany, and Reference fields for relationships.
 - [Common Arguments](./reference/fields/arguments.md): Shared field arguments like `required`, `default`, and `description`.
 - [Custom Fields](./reference/fields/custom-fields.md): Build a field over a Python type that has no built-in factory.
-- [Identity Reference](./reference/domain-elements/identity.md): Identity strategies, types, and per-field customization.
+- [Identity Reference](./reference/domain-elements/identity.md): Identity strategies, types, generated values and errors.
 - [Indexes Reference](./reference/domain-elements/indexes.md): The `Index` API, options, dialect support matrix, and `Index.from_sql` escape hatch.
 
 ### Add Rules and Behavior
@@ -321,7 +321,7 @@ Auto-generated documentation from source code docstrings.
 - [Services](./api/services.md): ApplicationService and DomainService.
 - [Repository](./api/repository.md): Repository base class.
 - [UnitOfWork](./api/unit-of-work.md): Transaction boundary.
-- [QuerySet](./api/queryset.md): Chainable query builder.
+- [QuerySet](./api/queryset.md): Chainable query builder, and the `ResultSet` it returns.
 - [DatabaseModel](./api/database-model.md): Database model base class.
 - [Read Models](./api/read-models.md): Projection and Projector.
 - [Event Processing](./api/event-processing.md): Subscriber, ProcessManager and Upcaster.
@@ -353,7 +353,7 @@ Architectural theory and the building blocks of domain-driven systems.
 ### Architecture Patterns
 
 - [Architecture Patterns](./concepts/architecture/index.md): The three architectural approaches Protean supports, each building on the previous one.
-- [Domain-Driven Design](./concepts/architecture/ddd.md): Tactical elements and their roles in the DDD pattern.
+- [Domain-Driven Design](./concepts/architecture/ddd.md): The core DDD pattern, with a workflow diagram.
 - [CQRS](./concepts/architecture/cqrs.md): Separating read and write responsibilities.
 - [Event Sourcing](./concepts/architecture/event-sourcing.md): Deriving state from replaying event sequences.
 - [Choosing an Aggregate's Storage](./concepts/architecture/architecture-decision.md): When to event-source an aggregate and when to store its current state.

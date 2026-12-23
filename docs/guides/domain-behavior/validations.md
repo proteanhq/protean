@@ -8,21 +8,8 @@ object into a state that violates its rules. Protean enforces this guarantee
 starting at the field level: every field declaration carries constraints that
 are checked automatically on construction and on every subsequent assignment.
 
-Field-level validation is the **first layer** of a broader validation
-architecture. Protean organizes validation into four layers, each catching
-a different category of invalid state:
-
-| Layer | What it validates | Where it lives |
-|-------|-------------------|----------------|
-| **1, Field constraints** | Type, format, range, required | Field declarations (this guide) |
-| **2, Value object invariants** | Concept-level rules (e.g. email format) | [`@invariant.post` on VOs](invariants.md) |
-| **3, Aggregate invariants** | Business rules, cross-field consistency | [`@invariant` on aggregates](invariants.md) |
-| **4, Handler/service guards** | Authorization, cross-aggregate checks | [Command handlers](../change-state/command-handlers.md), [domain services](domain-services.md) |
-
-Each layer trusts the lower-numbered layers and adds what they don't cover. This
-guide focuses on Layer 1, field constraints, built-in validators, and custom
-validators. For the complete picture, see the [Validation
-Layering](../../patterns/validation-layering.md) pattern.
+Field constraints are the first of the four validation layers that
+[Validation Layering](../../patterns/validation-layering.md) describes.
 
 ## Field Restrictions
 
@@ -62,21 +49,8 @@ Every Protean field also has options that help constrain the field value.
 For example, we can specify that the field is mandatory with the `required`
 option and stores a unique value with the `unique` option.
 
-The four options to constrain values are:
-
-- **`required`**: Indicates if the field is required (must have a value). If
-`True`, the field is not allowed to be blank. The default is `False` for a field
-function such as `String()`. A plain annotation such as `code: str` is
-required.
-- **`identifier`**: If True, the field is an identifier for the entity. These
-fields are `unique` and `required` by default. An identifier that Protean
-generates, such as an `Auto` field or an `Identifier` field with no default,
-is not required.
-- **`unique`**: Indicates if the field values must be unique within the
-repository. If `True`, this field's value is validated to be unique among
-all entities of same category.
-- **`choices`**: A set of allowed choices for the field value, supplied as an
-`Enum` or `list`.
+[Field arguments](../../reference/fields/arguments.md) defines these options,
+along with `identifier` and `choices`.
 
 !!!note
     Note that some constraints, like uniqueness, will only be enforced when the
@@ -212,19 +186,8 @@ option for customizing error text, see the
 ## How It Works
 
 A value object is immutable: an assignment after construction raises
-`IncorrectUsageError`. An aggregate or entity validates its fields at two
-points:
-
-1. **On construction**: Protean validates all fields when the object is created.
-   After field validation passes, any `@invariant.post` methods run.
-2. **On attribute assignment**: Every `self.field = value` goes through
-   `__setattr__`, which triggers field validation. If the value doesn't match
-   the field's type or constraints, a `ValidationError` is raised immediately.
-   The assignment never takes effect.
-
-This means an aggregate can never hold an invalid field value, even
-momentarily. The "always valid" guarantee is enforced at the Python runtime
-level, not just at persistence time.
+`IncorrectUsageError`. For an aggregate or entity, see
+[how Protean checks each assignment](../../concepts/philosophy/always-valid.md#how-it-works).
 
 ---
 
