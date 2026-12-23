@@ -232,6 +232,8 @@ class TestComparisonsNotReported:
             "int_field",
             "property_compared",
             "no_member_value",
+            "value_through_an_instance",
+            "value_from_a_module_not_imported",
             "local_construction",
             "member_compared",
             "nested_function",
@@ -251,6 +253,10 @@ class TestComparisonsNotReported:
     @pytest.mark.parametrize("method", ["status_field", "choices_field"])
     def test_text_field_declared_with_an_enum_is_not_reported(self, corpus_ir, method):
         assert ("TextOrder", method) not in _by_method(corpus_ir)
+
+    def test_generated_id_of_several_types_is_not_reported(self, corpus_ir):
+        """The generated ``id`` is typed ``str | int | UUID``, a union with no Enum."""
+        assert ("TextOrder", "generated_id") not in _by_method(corpus_ir)
 
     @pytest.mark.parametrize(
         "cls", ["OrderCommandHandler", "OrderRepository", "ShipOrder"]

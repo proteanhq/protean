@@ -147,6 +147,14 @@ class Order(Aggregate):
     def no_member_value(self):
         return self.status == config.Defaults.DEFAULT.value
 
+    def value_through_an_instance(self):
+        return self.status == config.Defaults.DEFAULT.EXTRA.value
+
+    def value_from_a_module_not_imported(self):
+        from unimported_statuses import OrderStatus
+
+        return self.status == OrderStatus.SHIPPED.value
+
     def raising_metaclass(self):
         return self.status == config.Lazy.BROKEN.value
 
@@ -215,6 +223,9 @@ class TextOrder(Aggregate):
 
     def choices_field(self):
         return self.kind == "shipped"
+
+    def generated_id(self):
+        return self.id == "shipped"
 
 
 class ShipOrder(Command, part_of=Order):

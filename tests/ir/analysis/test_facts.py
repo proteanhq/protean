@@ -687,6 +687,9 @@ class TestComparisonFacts:
     def test_a_container_with_no_recognized_item_gives_no_fact(self, tmp_path):
         assert _comparisons(tmp_path, "return self.status in (a, 1.5)") == ()
 
+    def test_membership_in_a_name_gives_no_fact(self, tmp_path):
+        assert _comparisons(tmp_path, "return self.status in a") == ()
+
     def test_a_container_compared_by_equality_gives_no_fact(self, tmp_path):
         assert _comparisons(tmp_path, 'return self.status == ("a",)') == ()
 
@@ -1363,6 +1366,11 @@ class TestRepr:
         assert repr(by_name["status"]) == "<AttributeFact status write line 5>"
         assert repr(by_name["total"]) == "<AttributeFact total read line 6>"
         assert repr(by_name["city"]) == "<AttributeFact city delete line 7>"
+
+    def test_a_comparison_names_its_attribute_operator_and_line(self, tmp_path):
+        fact = _only(_comparisons(tmp_path, 'return self.status not in ("x",)'))
+
+        assert repr(fact) == "<ComparisonFact status not in line 10>"
 
     def test_a_construction_names_its_element_and_line(self, order_catalog):
         facts = order_catalog.element_facts(behavior.OrderRepository)["seed"]
