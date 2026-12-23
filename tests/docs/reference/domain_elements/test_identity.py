@@ -174,6 +174,24 @@ def test_a_plain_identifier_holds_none(make_domain):
         assert Order().customer_id is None
 
 
+@pytest.mark.parametrize(
+    "arguments", [{"default": "A-1"}, {"default_factory": lambda: "A-1"}]
+)
+@pytest.mark.parametrize("field_type", [Auto, Identifier])
+def test_an_identifier_with_a_default_takes_its_default(
+    make_domain, field_type, arguments
+):
+    class Order(Aggregate):
+        order_id = field_type(identifier=True, **arguments)
+        reference = field_type(**arguments)
+
+    with make_domain("string", Order).domain_context():
+        order = Order()
+
+    assert order.order_id == "A-1"
+    assert order.reference == "A-1"
+
+
 def test_field_generates_a_value_only_through_a_default_factory(make_domain):
     class Customer(Aggregate):
         email: str = field(identifier=True)
@@ -201,3 +219,26 @@ def test_two_identifier_fields_are_rejected():
         "Only one identifier field is allowed."
     )
     assert str(exc.value) == str({"_entity": [message]})
+
+
+def test_a_function_on_an_auto_field_does_not_satisfy_the_domain_strategy():
+    class Order(Aggregate):
+        order_id = Auto(identifier=True, identity_function=lambda: "A-1")
+
+    domain = Domain(name="Orders", config={"identity_strategy": "function"})
+    try:
+        domain.register(Order)
+        with pytest.raises(ConfigurationError, match="no Identity Function"):
+            domain.init(traverse=False)
+    finally:
+        domain.close()
+
+
+def test_an_auto_field_without_any_function_raises_when_it_generates(make_domain):
+    class Order(Aggregate):
+        order_id = Auto(identifier=True, identity_strategy="function")
+
+    with make_domain("string", Order).domain_context():
+        assert Order(order_id="A-1").order_id == "A-1"
+        with pytest.raises(ConfigurationError, match="Identity function is invalid"):
+            Order()
