@@ -82,11 +82,11 @@ Protean element nor a Pydantic model. A mixin with `body: str` gives
 empty value, declare the field on the element class with `field(min_length=0)`.
 For a `str` field, `| None` also accepts `""`.
 
-A mixin can come before a base element that has a field with the same name and
-type, as in `class Memo(BodyMixin, Note)`. `Memo` then refuses an empty `body`,
-even when `Note` declares `min_length=0`. When neither the mixin nor `Memo`
-gives `body` a value, the field keeps the default and the other constraints that
-`Note` declares.
+A mixin can come before a base element that has a field with the same name, as
+in `class Memo(BodyMixin, Note)`. When `body` is a `str` on both, `Memo` refuses
+`""`, even when `Note` declares `min_length=0` or the choice `""`. When neither
+the mixin nor `Memo` gives `body` a value, the field keeps the type, the default
+and the other constraints that `Note` declares.
 
 The rules skip a mixin field in these cases:
 

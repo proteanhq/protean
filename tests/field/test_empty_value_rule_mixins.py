@@ -1,4 +1,4 @@
-"""The empty-value rule on a field from a plain mixin that another base also declares or holds."""
+"""The empty-value rule on a field that an element takes from a plain mixin."""
 
 from typing import Generic, TypeVar
 
@@ -116,6 +116,41 @@ class TestAMixinBeforeABaseElementThatHasTheField:
 
         assert memo_cls().body is None
         assert _messages(memo_cls, body="") == {"body": [_TOO_SHORT]}
+
+    @pytest.mark.parametrize(
+        "declared",
+        [
+            lambda: field(choices=["", "a"], min_length=0),
+            lambda: String(choices=["", "a"]),
+        ],
+        ids=["field", "field-function"],
+    )
+    def test_a_base_field_with_the_empty_choice_refuses_it(self, register, declared):
+        class Note(Aggregate):
+            body: str = declared()
+
+        class Memo(BodyMixin, Note):
+            pass
+
+        register(Note, Memo)
+
+        assert Note(body="").body == ""
+        assert Memo(body="a").body == "a"
+        assert _messages(Memo, body="") == {
+            "body": ["Value should have at least 1 item after validation, not 0"]
+        }
+        assert _messages(Memo, body="b") == {"body": ["Input should be '' or 'a'"]}
+
+    def test_a_base_field_with_number_choices_stays_as_the_base_declares_it(
+        self, register
+    ):
+        class Note(Aggregate):
+            body: int = field(choices=[1, 2])
+
+        class Memo(BodyMixin, Note):
+            pass
+
+        assert register(Memo)(body=1).body == 1
 
     def test_a_field_of_another_type_stays_as_the_base_declares_it(self, register):
         class Note(Aggregate):

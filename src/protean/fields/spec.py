@@ -4076,14 +4076,15 @@ def _apply_mixin_floors(
     A field with a floor becomes a Pydantic ``FieldInfo`` on ``cls``. Pydantic
     rebuilds a field with a default from the mixin's annotation in every
     subclass, so each subclass gets the floors again. A string annotation that
-    does not evaluate yet gets the floor ``_collection_floors`` gives it. A
-    ``field()`` or a field function on the mixin gets no floor.
+    does not evaluate yet gets the floor ``_collection_floors`` gives it.
+    ``_mixin_fields`` leaves out the fields that take no floor.
 
     Returns the annotation of each floored field that ``cls`` copies from
     another base, because the mixin's annotation would replace the field's type.
 
     Raises:
-        IncorrectUsageError: A floor refuses the field's default.
+        IncorrectUsageError: A field with a floor has a mutable or callable
+            default, or a default that its validation or its floor refuses.
     """
     copied_annots: dict[str, Any] = {}
     for mixin, name, annotation, value in _mixin_fields(cls, own_annots):
@@ -4115,10 +4116,11 @@ def _mixin_fields(
 
 
 def _can_take_mixin_floor(cls: type, name: str, value: Any) -> bool:
-    """Return whether ``name`` is a field with a plain default or no default.
+    """Return whether the name and class value of a mixin annotation allow a floor.
 
-    The ``id`` of an aggregate, an entity or a projection returns ``False``: a
-    field with that name on the class itself must be its identifier.
+    A private name, a ``field()`` value and a descriptor return ``False``. So
+    does the ``id`` of an aggregate, an entity or a projection, because a field
+    with that name on the class itself must be its identifier.
     """
     if name.startswith("_"):
         return False
@@ -4186,16 +4188,15 @@ def _floored_field(
 def _floored_copy(annotation: Any, copied: FieldInfo) -> FieldInfo | None:
     """Return a copy of another base's field with the floors of the mixin's ``annotation``, or ``None`` when it adds none.
 
-    The copy keeps the field's type, default and other constraints. A floor
-    applies only to the type it is for, so a ``str`` floor leaves an ``int``
-    field as it is.
+    The copy keeps the field's type, default and other constraints. A ``str``
+    floor applies to a ``str`` field, with or without ``choices``. A collection
+    floor applies to the same kind of collection, whatever its item type, and an
+    item floor only to the same item type.
     """
     min_length, item_type = _mixin_floors(annotation, not copied.is_required())
     python_type = _split_optional(annotation)[0]
     copied_type, accepts_none = _split_optional(copied.annotation)
-    if (get_origin(copied_type) or copied_type) is not (
-        get_origin(python_type) or python_type
-    ):
+    if _floor_type(copied_type) is not _floor_type(python_type):
         return None
     metadata = list(copied.metadata)
     if min_length is not None and not any(
@@ -4217,6 +4218,14 @@ def _floored_copy(annotation: Any, copied: FieldInfo) -> FieldInfo | None:
     floored = copy.copy(copied)
     floored.metadata = metadata
     return floored
+
+
+def _floor_type(python_type: Any) -> Any:
+    """Return ``str`` for a ``Literal`` of strings, the class of a collection, or the type itself."""
+    origin = get_origin(python_type)
+    if origin is Literal and all(isinstance(c, str) for c in get_args(python_type)):
+        return str
+    return origin or python_type
 
 
 def _check_floored_default(
@@ -4451,11 +4460,17 @@ def resolve_fieldspecs(
     field with no default refuses an empty value. ``field(min_length=0)`` sets
     the field's minimum length to 0 and leaves each item's minimum of 1
     character. A default or default factory removes the collection's minimum
-    of 1 item. A field built from a bare annotation on a plain mixin follows the
-    same rule. A ``field()`` or a field function on the mixin does not. When the
-    mixin gives no value and comes before a base that has a field of the same
-    type, the rule applies to that base's field, which keeps its type, default
-    and other constraints.
+    of 1 item.
+
+    A field built from a bare annotation on a plain mixin follows the same rule,
+    with two exceptions: the ``id`` of an aggregate, an entity or a projection,
+    and a mixin that a Pydantic model outside Protean already inherits. A
+    ``field()`` or a field function on the mixin does not follow it. When the
+    mixin gives no value and comes before a base that has the field, the rule
+    applies to that base's field, which keeps its type, default and other
+    constraints. Both fields must be a ``str``, with or without ``choices``, or
+    the same kind of collection. The items of the base's collection get a floor
+    only when both item types are the same.
 
     Raises:
         IncorrectUsageError: A ``field()`` declaration has no annotation, or
