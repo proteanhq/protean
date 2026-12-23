@@ -336,7 +336,7 @@ class BehavioralView:
                 writes_by_call[call] = index
             scope = self._resolver.method_scope(entry.module, method.node)
             suppressing_calls = frozenset(
-                call for call in body_calls if scope.resolve(call.func) == _SUPPRESS_FQN
+                call for call in body_calls if _stops_an_exception(scope, call)
             )
             pairs = find_write_pairs(method.node, writes_by_call, suppressing_calls)
             result[method.name] = tuple(
@@ -427,6 +427,15 @@ def _calls_in_body(method: FunctionNode) -> list[ast.Call]:
             calls.append(node)
         stack.extend(ast.iter_child_nodes(node))
     return sorted(calls, key=lambda call: (call.lineno, call.col_offset))
+
+
+def _stops_an_exception(scope: MethodScope, call: ast.Call) -> bool:
+    """Return whether a call builds a ``contextlib.suppress`` that names an exception."""
+    return (
+        bool(call.args)
+        and not scope.binds_locally(call.func)
+        and scope.resolve(call.func) == _SUPPRESS_FQN
+    )
 
 
 def _single_value(flow: MethodFlow, node: ast.expr) -> ast.expr | None:

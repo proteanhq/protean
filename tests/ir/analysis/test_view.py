@@ -328,6 +328,7 @@ class TestRepositoryWritePairs:
             "function_decorator_exception",
             "suppress_through_module",
             "suppress_stops_inner_exit",
+            "suppress_imported_in_method",
             "except_star_leaves_rest_of_group",
             "for_target_write",
             "with_target_write",
@@ -365,6 +366,8 @@ class TestRepositoryWritePairs:
             "literal_default_cannot_raise",
             "suppress_inside_other_manager",
             "other_manager_lets_exception_out",
+            "shadowed_suppress",
+            "suppress_of_nothing",
             "endless_loop_test_cannot_raise",
         ],
     )

@@ -1263,6 +1263,30 @@ class FlowCoverageHandler(EventHandler, part_of=Account):
             raise SomeError
         current_domain.repository_for(Account).add(Account(name="a"))
 
+    def shadowed_suppress(self, flag):
+        """Negative: a local name hides the imported ``suppress``."""
+        suppress = flag.suppress
+        with suppress(SomeError):
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+            raise SomeError
+        current_domain.repository_for(Account).add(Account(name="a"))
+
+    def suppress_of_nothing(self, flag):
+        """Negative: ``suppress()`` with no exception type stops nothing."""
+        with suppress():  # noqa: B022
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+            raise SomeError
+        current_domain.repository_for(Account).add(Account(name="a"))
+
+    def suppress_imported_in_method(self, flag):
+        """Positive: an import in the method binds ``contextlib.suppress``."""
+        from contextlib import suppress as ignore
+
+        with ignore(SomeError):
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+            raise SomeError
+        current_domain.repository_for(Account).add(Account(name="a"))
+
     def except_star_leaves_rest_of_group(self, flag):
         """Positive: the rest of a group leaves after an ``except*`` handler finishes."""
         try:
