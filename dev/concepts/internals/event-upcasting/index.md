@@ -202,7 +202,7 @@ while v in adjacency:
     chain.append(upcaster_cls())  # instantiate once
     v = to_v
 
-assert v == terminal_version  # or ConfigurationError (gap)
+assert v == terminal_version  # or ConfigurationError
 ```
 
 Upcasters are instantiated once during chain building and reused for every subsequent upcast call. Since `upcast()` should be stateless and side-effect- free, this is safe and avoids per-event instantiation overhead.
@@ -221,13 +221,14 @@ After building, `_edges` is cleared. It is no longer needed.
 
 All validation runs at startup during `domain.init()`. No validation happens at runtime during deserialization. The following errors are caught:
 
-| Error                | Cause                                                | Example                                             |
-| -------------------- | ---------------------------------------------------- | --------------------------------------------------- |
-| Duplicate upcaster   | Two upcasters with same `(event_type, from_version)` | Two classes both claiming `1→2`                     |
-| Non-convergent chain | Multiple terminal versions                           | `1→2` and `3→4`, terminals are `2` and `4`          |
-| Cycle                | Version graph contains a loop                        | `1→2` and `2→1`                                     |
-| Gap                  | Chain doesn't reach terminal                         | `1→2` registered but `2→3` missing, terminal is `3` |
-| Missing event class  | Terminal version not in `_events_and_commands`       | Chain ends at `99` but event `__version__` is `2`   |
+| Error                | Cause                                                | Example                                           |
+| -------------------- | ---------------------------------------------------- | ------------------------------------------------- |
+| Duplicate upcaster   | Two upcasters with same `(event_type, from_version)` | Two classes both claiming `1→2`                   |
+| Non-convergent chain | Multiple terminal versions                           | `1→2` and `3→4`, terminals are `2` and `4`        |
+| Cycle                | Version graph contains a loop                        | `1→2` and `2→1`                                   |
+| Missing event class  | Terminal version not in `_events_and_commands`       | Chain ends at `99` but event `__version__` is `2` |
+
+A version gap passes `domain.init()`. The chain build walks only from versions that have an upcaster. An event at version `3` with a single `1→3` upcaster therefore builds, although version `2` has no path. `build_chains()` cannot tell whether a payload at version `2` was ever stored. `protean check` reports the gap as an `UPCASTER_GAP` warning. See [Version gaps](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/#version-gaps-protean-check).
 
 ## Runtime Execution
 

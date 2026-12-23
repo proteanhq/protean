@@ -4232,7 +4232,7 @@ collecting upcaster instances until reaching the terminal:</p>
     <span class="n">chain</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">upcaster_cls</span><span class="p">())</span>  <span class="c1"># instantiate once</span>
     <span class="n">v</span> <span class="o">=</span> <span class="n">to_v</span>
 
-<span class="k">assert</span> <span class="n">v</span> <span class="o">==</span> <span class="n">terminal_version</span>  <span class="c1"># or ConfigurationError (gap)</span>
+<span class="k">assert</span> <span class="n">v</span> <span class="o">==</span> <span class="n">terminal_version</span>  <span class="c1"># or ConfigurationError</span>
 </code></pre></div>
 <p>Upcasters are instantiated once during chain building and reused for every
 subsequent upcast call. Since <code>upcast()</code> should be stateless and side-effect-
@@ -4271,17 +4271,17 @@ at runtime during deserialization. The following errors are caught:</p>
 <td><code>1→2</code> and <code>2→1</code></td>
 </tr>
 <tr>
-<td>Gap</td>
-<td>Chain doesn't reach terminal</td>
-<td><code>1→2</code> registered but <code>2→3</code> missing, terminal is <code>3</code></td>
-</tr>
-<tr>
 <td>Missing event class</td>
 <td>Terminal version not in <code>_events_and_commands</code></td>
 <td>Chain ends at <code>99</code> but event <code>__version__</code> is <code>2</code></td>
 </tr>
 </tbody>
 </table>
+<p>A version gap passes <code>domain.init()</code>. The chain build walks only from versions
+that have an upcaster. An event at version <code>3</code> with a single <code>1→3</code> upcaster
+therefore builds, although version <code>2</code> has no path. <code>build_chains()</code> cannot tell whether a payload at version <code>2</code> was ever
+stored. <code>protean check</code> reports the gap as an <code>UPCASTER_GAP</code> warning. See
+<a href="../../../guides/consume-state/event-upcasting/#version-gaps-protean-check">Version gaps</a>.</p>
 <h2 id="runtime-execution">Runtime Execution</h2>
 <h3 id="the-to_domain_object-integration">The <code>to_domain_object()</code> Integration</h3>
 <p>The integration lives in <code>Message.to_domain_object()</code> in

@@ -100,9 +100,10 @@ During `domain.init()`, Protean validates upcaster chains:
 - **No duplicate registrations**: Two upcasters for the same `from_version → to_version` transition
 - **No cycles**: V1 → v2 → v1 would loop forever
 - **Convergent chains**: All paths must reach the same terminal version (the current `__version__`)
-- **No gaps**: V1 → v3 without a v2 intermediate is invalid if v2 exists
 
 If any validation fails, `domain.init()` raises an error immediately.
+
+A chain that reaches the current version but leaves out an older one passes `domain.init()`. If `DepositMade` at version 3 had only a v1 → v3 upcaster, the domain would start and a stored v2 event would fail to load. `protean check` reports the uncovered version as an `UPCASTER_GAP` warning. See [Version gaps](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/#version-gaps-protean-check).
 
 ## Performance
 

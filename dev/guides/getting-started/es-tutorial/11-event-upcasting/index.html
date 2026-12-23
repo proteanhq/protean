@@ -2733,10 +2733,13 @@ passes through both upcasters before reaching the handler.</p>
 <li><strong>No cycles</strong>: V1 → v2 → v1 would loop forever</li>
 <li><strong>Convergent chains</strong>: All paths must reach the same terminal version
   (the current <code>__version__</code>)</li>
-<li><strong>No gaps</strong>: V1 → v3 without a v2 intermediate is invalid if v2
-  exists</li>
 </ul>
 <p>If any validation fails, <code>domain.init()</code> raises an error immediately.</p>
+<p>A chain that reaches the current version but leaves out an older one passes
+<code>domain.init()</code>. If <code>DepositMade</code> at version 3 had only a v1 → v3 upcaster, the
+domain would start and a stored v2 event would fail to load. <code>protean check</code>
+reports the uncovered version as an <code>UPCASTER_GAP</code> warning. See <a href="../../../consume-state/event-upcasting/#version-gaps-protean-check">Version
+gaps</a>.</p>
 <h2 id="performance">Performance</h2>
 <ul>
 <li><strong>Current events (v2 reading v2)</strong>: Zero overhead. Direct type lookup,

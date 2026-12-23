@@ -103,7 +103,7 @@ class OrderPlacedV2toV3(Upcaster, event_type=OrderPlaced, from_version=2, to_ver
         return data
 ```
 
-Protean validates the upcaster chain at `domain.init()`. A *broken* chain (upcasters that exist but leave no path to the current version, such as a gap, a cycle, or a duplicate edge) raises `ConfigurationError` immediately. If you bump `__version__` and forget the upcasters entirely, `domain.init()` still succeeds. But at build time `protean check` reports an `UPCASTER_GAP` warning, so you catch the gap before a stored `v1` payload fails to read in production. See the [Event Upcasting guide](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md) for the full mechanism.
+Protean validates the upcaster chain at `domain.init()`. A *broken* chain (a cycle, a duplicate edge, or a chain that does not end at the current version) raises `ConfigurationError` immediately. If you bump `__version__` and register no upcasters, or the chain that reaches the current version leaves out an older one, `domain.init()` still succeeds. `protean check` reports an `UPCASTER_GAP` warning, so you catch the gap before a stored payload at that version fails to read in production. See [Version gaps](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/#version-gaps-protean-check) for when a gap is valid.
 
 Note
 
