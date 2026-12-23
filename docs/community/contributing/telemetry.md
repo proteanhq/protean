@@ -18,15 +18,16 @@ gives the reasons.
 
 ## No-op fallbacks
 
-With telemetry off, or without the `opentelemetry` packages, every call does
-nothing:
+Instrumented code runs without a check for telemetry:
 
 - The module imports `opentelemetry` once, at the top, and continues when the
   packages are missing.
 - Without the packages, `domain.tracer` and `domain.meter` return `_NoOpTracer`
   and `_NoOpMeter`, whose methods do nothing.
 - With the packages and telemetry off, they return the tracer and meter of the
-  OpenTelemetry API, which record nothing until a provider is set.
+  OpenTelemetry API. The tracer records nothing until the application sets a
+  global `TracerProvider`, and the meter records nothing until it sets a global
+  `MeterProvider`.
 - `with tracer.start_as_current_span()` works with each of these tracers, so
   instrumented code needs no condition around it.
 
