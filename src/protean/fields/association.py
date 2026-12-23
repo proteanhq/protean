@@ -19,7 +19,7 @@ from protean.utils.reflection import (
 
 from .base import Field, FieldBase, flatten_field_messages
 from .mixins import FieldCacheMixin, FieldDescriptorMixin
-from .tempdata import HasManyChanges, HasOneChanges
+from .tempdata import HasManyChanges, HasOneChanges, child_key
 
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
@@ -696,9 +696,9 @@ class _ChildList(list[Any]):
         def without(children: list[Any]) -> list[Any]:
             # ``list.remove`` compares with ``==``, which a child class can redefine.
             if isinstance(item, self._field._target_cls):
-                key = _child_key(item)
+                key = child_key(item)
                 for index, child in enumerate(children):
-                    if _child_key(child) == key:
+                    if child_key(child) == key:
                         del children[index]
                         return children
             raise ValueError(f"{item!r} is not in {self._name()}")
@@ -726,9 +726,10 @@ class _ChildList(list[Any]):
     @override
     def __delitem__(self, index: SupportsIndex | slice) -> None:
         self._open()
+        position = _read_index(index)
 
         def without(children: list[Any]) -> list[Any]:
-            del children[index]
+            del children[position]
             return children
 
         if len(without(list(self))) != len(self):
@@ -904,28 +905,28 @@ class HasMany(Association):
         assert self.field_name is not None
         data = getattr(instance, self.field_name)
 
-        entity_id_name = _id_field_name(self._target_cls)
         instance_id_name = _id_field_name(instance)
 
-        current_value_ids = [getattr(value, entity_id_name) for value in data]
+        current_keys = [child_key(value) for value in data]
 
-        if len(items) == 0 and len(current_value_ids) > 0:
+        if len(items) == 0 and len(current_keys) > 0:
             self.remove(instance, data)
 
         cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
+        cache.rekey()
         for item in items:
-            identity = getattr(item, entity_id_name)
-            if identity not in current_value_ids:
+            key = child_key(item)
+            if key not in current_keys:
                 _record_added(self, instance, cache, item)
                 list.append(data, item)
             elif (
-                identity in current_value_ids
+                key in current_keys
                 and item.state_.is_persisted
                 and item.state_.is_changed
             ):
                 _link_has_many_child(self, instance, item, instance_id_name)
-                cache.updated[identity] = item
-                _replace_by_identity(data, item, entity_id_name, identity)
+                cache.updated[key] = item
+                _replace_by_identity(data, item)
 
         _postcheck_root(instance)
 
@@ -953,34 +954,27 @@ class HasMany(Association):
         items = list(items) if isinstance(items, list) else [items]
         _check_item_types(self, items)
 
-        entity_id_name = _id_field_name(self._target_cls)
-
-        current_value_ids = [getattr(value, entity_id_name) for value in data]
+        current_keys = [child_key(value) for value in data]
 
         cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
-        removed_ids: set[Any] = set()
+        cache.rekey()
+        removed_keys: set[Any] = set()
         for item in items:
-            identity = getattr(item, entity_id_name)
-            # A child passed twice is still in ``current_value_ids`` the second
+            key = child_key(item)
+            # A child passed twice is still in ``current_keys`` the second
             # time, so it would get a delete it may not need.
-            if identity in removed_ids:
+            if key in removed_keys:
                 continue
-            if identity in cache.added or (
-                identity in current_value_ids and identity not in cache.removed
-            ):
-                _record_removed(cache, identity, item)
-                removed_ids.add(identity)
+            if key in cache.added or (key in current_keys and key not in cache.removed):
+                _record_removed(cache, item)
+                removed_keys.add(key)
 
         for item in items:
-            if getattr(item, entity_id_name) in removed_ids:
+            if child_key(item) in removed_keys:
                 _unlink_from_shared_child(self, instance, item)
 
-        if removed_ids:
-            children = [
-                item
-                for item in data
-                if getattr(item, entity_id_name) not in removed_ids
-            ]
+        if removed_keys:
+            children = [item for item in data if child_key(item) not in removed_keys]
             list.__setitem__(data, slice(None), children)
 
         _postcheck_root(instance)
@@ -988,10 +982,6 @@ class HasMany(Association):
     @override
     def _fetch_objects(self, instance: Any, key: str, value: Any) -> list[Any]:
         """Return the stored children with the pending ``_temp_cache`` changes applied."""
-        entity_id_fld = id_field(self._target_cls)
-        assert entity_id_fld is not None
-        assert entity_id_fld.field_name is not None
-
         children_repo = _repository_for(self._target_cls)
         with _loading_children_of(instance):
             data = children_repo._dao.query.filter(**{key: value}).all().items
@@ -1009,24 +999,12 @@ class HasMany(Association):
         for item in cache.added.values():
             data.append(item)
 
-        updated_objects = []
-        for obj in data:
-            identity = getattr(obj, entity_id_fld.field_name)
-            if identity in cache.updated:
-                updated_objects.append(cache.updated[identity])
-            else:
-                updated_objects.append(obj)
-        data = updated_objects
-
-        for item in cache.removed.values():
-            data[:] = [
-                value
-                for value in data
-                if getattr(value, entity_id_fld.field_name)
-                != getattr(item, entity_id_fld.field_name)
-            ]
-
-        return data
+        removed_keys = {child_key(item) for item in cache.removed.values()}
+        return [
+            cache.updated.get(child_key(obj), obj)
+            for obj in data
+            if child_key(obj) not in removed_keys
+        ]
 
     @override
     def as_dict(self, value: Any) -> list[Any]:
@@ -1111,10 +1089,16 @@ def _hold(field: HasMany, instance: Any, children: _ChildList) -> None:
     field.set_cached_value(instance, children)
 
 
-def _child_key(child: Any) -> Any:
-    """Return what tells ``child`` apart from the other children of its parent."""
-    identity = _identity_or_none(child)
-    return identity if identity is not None else ("unsaved", id(child))
+def _read_index(index: SupportsIndex | slice) -> int | slice:
+    """Return ``index`` as plain integers, calling each ``__index__`` once."""
+    if isinstance(index, slice):
+        return slice(
+            *(
+                None if part is None else operator.index(part)
+                for part in (index.start, index.stop, index.step)
+            )
+        )
+    return operator.index(index)
 
 
 def _describe_child(child: Any) -> str:
@@ -1127,7 +1111,7 @@ def _refuse_duplicates(field: HasMany, instance: Any, items: list[Any]) -> None:
     """Raise ``IncorrectUsageError`` when ``items`` holds one identity twice."""
     seen: set[Any] = set()
     for item in items:
-        key = _child_key(item)
+        key = child_key(item)
         if key in seen:
             raise exceptions.IncorrectUsageError(
                 f"The {_describe_child(item)} is given twice to "
@@ -1141,9 +1125,9 @@ def _refuse_held_identities(
     field: HasMany, instance: Any, held: list[Any], items: list[Any]
 ) -> None:
     """Raise ``IncorrectUsageError`` when an item is another object with the identity of a child in ``held``."""
-    held_by_key = {_child_key(child): child for child in held}
+    held_by_key = {child_key(child): child for child in held}
     for item in items:
-        current = held_by_key.get(_child_key(item), item)
+        current = held_by_key.get(child_key(item), item)
         if current is not item:
             raise exceptions.IncorrectUsageError(
                 f"`{type(instance).__name__}.{field.field_name}` already holds the "
@@ -1167,16 +1151,17 @@ def _replace_children(
 
     def plan() -> tuple[list[Any], Callable[[], None]]:
         children = edit(list(held))
-        before = {_child_key(child): child for child in held}
-        after = {_child_key(child) for child in children}
-        added = [child for child in children if _child_key(child) not in before]
+        before = {child_key(child): child for child in held}
+        after = {child_key(child) for child in children}
+        added = [child for child in children if child_key(child) not in before]
         removed = [child for key, child in before.items() if key not in after]
 
         def change() -> None:
             Association.__set__(field, instance, added)
             cache = instance._temp_cache.setdefault(field.field_name, HasManyChanges())
+            cache.rekey()
             for child in removed:
-                _record_removed(cache, _identity_or_none(child), child)
+                _record_removed(cache, child)
                 _unlink_from_shared_child(field, instance, child)
             for child in added:
                 if _cancels_removal(cache, child):
@@ -1196,7 +1181,7 @@ def _cancels_removal(cache: HasManyChanges, child: Any) -> bool:
     # child.
     return (
         child.state_.is_persisted
-        and cache.removed.pop(_identity_or_none(child), None) is not None
+        and cache.removed.pop(child_key(child), None) is not None
     )
 
 
@@ -1204,7 +1189,7 @@ def _record_added(
     field: HasMany, instance: Any, cache: HasManyChanges, item: Any
 ) -> None:
     # When one item is added twice, the cache keeps the last one.
-    cache.added[_identity_or_none(item)] = item
+    cache.added[child_key(item)] = item
     _link_added(field, instance, item)
 
 
@@ -1213,15 +1198,16 @@ def _link_added(field: HasMany, instance: Any, item: Any) -> None:
     item._stamp_added()
 
 
-def _record_removed(cache: HasManyChanges, identity: Any, item: Any) -> None:
+def _record_removed(cache: HasManyChanges, item: Any) -> None:
+    key = child_key(item)
     # A removed child needs no update, or the save would write it again.
-    cache.updated.pop(identity, None)
-    added_item = cache.added.pop(identity, None)
+    cache.updated.pop(key, None)
+    added_item = cache.added.pop(key, None)
     if added_item is None:
-        cache.removed.setdefault(identity, item)
+        cache.removed.setdefault(key, item)
     elif added_item.state_.is_persisted:
         # Only a stored child needs a delete.
-        cache.removed[identity] = added_item
+        cache.removed[key] = added_item
 
 
 def _id_field_name(entity_or_cls: Any) -> str:
@@ -1354,11 +1340,9 @@ def _cache_link(reference: Reference, child: Any, parent: Any) -> None:
     reference.set_cached_value(child, parent)
 
 
-def _replace_by_identity(
-    entities: list[Any], item: Any, id_field_name: str, identity: Any
-) -> None:
+def _replace_by_identity(entities: list[Any], item: Any) -> None:
     for i, existing in enumerate(entities):
-        if getattr(existing, id_field_name) == identity:
+        if child_key(existing) == child_key(item):
             # The child list refuses an assignment to an index.
             list.__setitem__(entities, i, item)
             break

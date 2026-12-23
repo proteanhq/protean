@@ -13,7 +13,8 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import HasMany, Identifier, String, field, timestamp
+from protean.fields import Auto, HasMany, Identifier, String, field, timestamp
+from protean.fields.tempdata import HasManyChanges, _merge_has_many
 from protean.utils.globals import current_domain
 
 
@@ -46,12 +47,32 @@ class Order(Aggregate):
             raise ValidationError({"_entity": ["An order keeps its pinned item"]})
 
 
+class Shifting:
+    """An index that is one higher on each read."""
+
+    def __init__(self, first=0):
+        self.next = first
+
+    def __index__(self):
+        self.next += 1
+        return self.next - 1
+
+
 class Line(Entity, part_of="Cart"):
     sku: String()
 
 
 class Cart(Aggregate):
     lines = HasMany("Line")
+
+
+class Ticket(Entity, part_of="Queue"):
+    number = Auto(identifier=True, default=None)
+    title: str
+
+
+class Queue(Aggregate):
+    tickets: list[Ticket] = field(default_factory=list)
 
 
 class RequiredItem(Entity, part_of="RequiredOrder"):
@@ -141,6 +162,8 @@ def register_elements(test_domain):
         Part,
         Cart,
         Line,
+        Queue,
+        Ticket,
         RequiredOrder,
         RequiredItem,
         LimitedOrder,
@@ -388,18 +411,27 @@ class TestRecordedCalls:
         assert stored_skus(OrderItem) == []
 
     def test_pop_reads_its_index_once(self):
-        class Shifting:
-            reads = 0
-
-            def __index__(self):
-                self.reads += 1
-                return self.reads - 1
-
         order = stored_order("a", "b")
         first, second = order.items
 
         assert order.items.pop(Shifting()) is first
         assert order.items == [second]
+
+    @pytest.mark.parametrize(
+        ("index", "left"),
+        [
+            pytest.param(lambda: Shifting(), ["b", "c", "d"], id="index"),
+            pytest.param(lambda: slice(Shifting(), 1), ["b", "c", "d"], id="start"),
+            pytest.param(lambda: slice(Shifting(1)), ["b", "c", "d"], id="stop"),
+            pytest.param(lambda: slice(0, 4, Shifting(2)), ["b", "d"], id="step"),
+        ],
+    )
+    def test_del_reads_its_index_once(self, index, left):
+        order = Cart(lines=[Line(sku=sku) for sku in "abcd"])
+
+        del order.lines[index()]
+
+        assert [line.sku for line in order.lines] == left
 
     def test_remove_matches_a_separately_loaded_copy(self):
         order = stored_order("a", "b")
@@ -470,6 +502,88 @@ class TestRecordedCalls:
         order.items.pop(0)
 
         assert skus(store(order)) == ["b"]
+
+
+class TestChildrenWithNoIdentity:
+    """Each child whose identity is ``None`` is tracked as its own object."""
+
+    def two_tickets(self):
+        return Ticket(title="a"), Ticket(title="b")
+
+    @pytest.mark.parametrize(
+        "add",
+        [
+            lambda queue, items: queue.tickets.extend(items),
+            lambda queue, items: [queue.tickets.append(item) for item in items],
+            lambda queue, items: setattr(queue, "tickets", items),
+            lambda queue, items: queue.add_tickets(items),
+            lambda queue, items: [queue.add_tickets(item) for item in items],
+        ],
+        ids=["extend", "append", "assign", "add", "add-each"],
+    )
+    @pytest.mark.parametrize(
+        "remove",
+        [
+            lambda queue, item: queue.tickets.remove(item),
+            lambda queue, item: queue.remove_tickets(item),
+        ],
+        ids=["list", "helper"],
+    )
+    @pytest.mark.parametrize("numbered", [False, True])
+    def test_removing_one_keeps_the_other_pending(self, add, remove, numbered):
+        queue = Queue()
+        a, b = self.two_tickets()
+
+        add(queue, [a, b])
+        assert queue.tickets == [a, b]
+        assert changes(queue, "tickets") == ([a, b], [], [])
+
+        if numbered:
+            a.number, b.number = 1, 2
+        remove(queue, a)
+
+        assert [ticket.title for ticket in queue.tickets] == ["b"]
+        added, updated, removed = changes(queue, "tickets")
+        assert [ticket.title for ticket in added] == ["b"]
+        assert (updated, removed) == ([], [])
+
+    def test_children_numbered_after_the_add_are_stored(self):
+        queue = Queue()
+        a, b = self.two_tickets()
+        c = Ticket(title="c")
+        queue.tickets.extend([a, b, c])
+        for number, ticket in enumerate(queue.tickets):
+            ticket.number = number
+        queue.tickets.remove(a)
+
+        loaded = store(queue)
+
+        assert sorted(ticket.title for ticket in loaded.tickets) == ["b", "c"]
+
+    def test_removing_from_a_deep_copy_forgets_the_copied_child(self):
+        queue = Queue()
+        queue.tickets.extend(self.two_tickets())
+        clone = copy.deepcopy(queue)
+
+        clone.tickets.pop(0)
+
+        added, _, removed = changes(clone, "tickets")
+        assert [ticket.title for ticket in added] == ["b"]
+        assert removed == []
+        assert len(changes(queue, "tickets")[0]) == 2
+
+    def test_merging_two_records_keeps_every_added_child(self):
+        a, b = self.two_tickets()
+        older, newer = Queue(), Queue()
+        older.tickets.append(a)
+        newer.tickets.append(b)
+
+        merged = _merge_has_many(
+            older._temp_cache["tickets"], newer._temp_cache["tickets"]
+        )
+
+        assert isinstance(merged, HasManyChanges)
+        assert [ticket.title for ticket in merged.added.values()] == ["a", "b"]
 
 
 class TestChecks:

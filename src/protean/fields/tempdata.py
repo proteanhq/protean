@@ -10,7 +10,7 @@ from protean.utils.reflection import _ID_FIELD_NAME
 class HasManyChanges:
     """Track a HasMany field's pending child changes.
 
-    Each dict maps a child entity's identity value to the child entity.
+    Each dict maps the ``child_key`` of a child entity to the child entity.
     """
 
     __slots__ = ("added", "removed", "updated")
@@ -25,6 +25,16 @@ class HasManyChanges:
         self.added = {}
         self.updated = {}
         self.removed = {}
+
+    def rekey(self) -> None:
+        """Key each tracked child by its ``child_key`` now.
+
+        Call it before a lookup. A child can get its identity after it was
+        tracked, and a copied tracker holds other child objects.
+        """
+        self.added = _by_key(self.added)
+        self.updated = _by_key(self.updated)
+        self.removed = _by_key(self.removed)
 
     def copy(self) -> HasManyChanges:
         """Return a copy that later changes to this tracker do not affect."""
@@ -73,38 +83,48 @@ def _merge_has_many(older: HasManyChanges, newer: HasManyChanges) -> HasManyChan
     """Return one tracker that holds the changes of ``older`` and then ``newer``.
 
     Each child entity must carry the flags it had before ``older`` was saved.
-    The result keys each child by its identity now, because a tracker keys a
-    new child with no identifier by ``None``, and the child can get one later.
+    The result keys each child by its ``child_key`` now, because a new child can
+    get its identity after it was tracked.
     A child that ``older`` added and ``newer`` removed leaves ``added``, unless
     ``newer`` added it again. It leaves ``removed`` unless it is persisted,
     such as a stored child moved from another field.
     """
-    older_added, newer_added = _by_identity(older.added), _by_identity(newer.added)
-    newer_removed = _by_identity(newer.removed)
+    older_added, newer_added = _by_key(older.added), _by_key(newer.added)
+    newer_removed = _by_key(newer.removed)
 
     merged = HasManyChanges()
     merged.added = {**older_added, **newer_added}
-    merged.removed = {**_by_identity(older.removed), **newer_removed}
+    merged.removed = {**_by_key(older.removed), **newer_removed}
     # An added or removed child is written from ``added`` or ``removed``, so
     # an update of it would write the row twice or update a deleted row.
     merged.updated = {
-        identity: item
-        for identity, item in {
-            **_by_identity(older.updated),
-            **_by_identity(newer.updated),
+        key: item
+        for key, item in {
+            **_by_key(older.updated),
+            **_by_key(newer.updated),
         }.items()
-        if identity not in newer_removed and identity not in merged.added
+        if key not in newer_removed and key not in merged.added
     }
-    for identity in newer_removed.keys() & older_added.keys():
-        if identity not in newer_added:
-            del merged.added[identity]
-        if not merged.removed[identity].state_.is_persisted:
-            del merged.removed[identity]
+    for key in newer_removed.keys() & older_added.keys():
+        if key not in newer_added:
+            del merged.added[key]
+        if not merged.removed[key].state_.is_persisted:
+            del merged.removed[key]
     return merged
 
 
-def _by_identity(children: dict[Any, Any]) -> dict[Any, Any]:
-    return {_identity(child): child for child in children.values()}
+def _by_key(children: dict[Any, Any]) -> dict[Any, Any]:
+    return {child_key(child): child for child in children.values()}
+
+
+def child_key(child: Any) -> Any:
+    """Return what tells ``child`` apart from the other children of its parent.
+
+    The key is the child's identity, or one for the object itself while the
+    identity is ``None``.
+    """
+    identity = _identity(child)
+    return identity if identity is not None else ("unsaved", id(child))
 
 
 def _merge_has_one(
