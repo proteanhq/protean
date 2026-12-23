@@ -245,16 +245,17 @@ def configure_logging(
             handler.
         redact: Field names to mask in log output, matched case-insensitively.
             Their values become ``"[REDACTED]"`` on stdlib log records and on
-            structlog event dicts. ``None`` disables redaction. To turn it on, pass
-            a list or set ``[logging].redact`` in ``domain.toml``.
-            ``Domain.configure_logging()`` passes that setting here. Protean moves
-            every ``ProteanRedactionFilter`` on the root logger and its handlers
-            after the correlation and trace-context filters, so it can mask the ids
-            they write. This includes a filter that a ``dict_config`` declares.
+            structlog event dicts. Every list, an empty one included, also masks
+            ``protean.integrations.logging.DEFAULT_REDACT_KEYS``. ``None`` adds no
+            redaction. ``Domain.configure_logging()`` passes ``[logging].redact``
+            here. Protean moves every ``ProteanRedactionFilter`` on the root logger
+            and its handlers after the correlation and trace-context filters, so it
+            can mask the ids they write. This includes a filter that a
+            ``dict_config`` declares.
     """
     # The redaction processor goes after the caller's processors. It then masks a
     # sensitive field that any of them adds.
-    if redact:
+    if redact is not None:
         redaction_proc = make_redaction_processor(redact)
         extra_processors = [*list(extra_processors or []), redaction_proc]
 
@@ -278,7 +279,7 @@ def configure_logging(
 
     _setup_structlog(extra_processors=extra_processors)
 
-    if redact:
+    if redact is not None:
         _install_root_filter(ProteanRedactionFilter(redact))
         _move_redaction_filter_last()
 
@@ -320,7 +321,7 @@ def _configure_from_dict(
     # Every log record carries correlation_id and causation_id, as under
     # Domain.configure_logging().
     _install_root_filter(ProteanCorrelationFilter())
-    if redact:
+    if redact is not None:
         _install_root_filter(ProteanRedactionFilter(redact))
     _copy_root_filters_to_handlers()
     _move_redaction_filter_last()

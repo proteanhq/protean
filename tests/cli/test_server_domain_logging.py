@@ -130,6 +130,14 @@ class TestSingleWorkerServer:
         assert len(_root_filters(ProteanCorrelationFilter)) == 1
         assert logging.getLogger("some.logger").level == logging.WARNING
 
+    def test_empty_redact_list_keeps_redaction(self, tmp_path):
+        domain = _write_domain(tmp_path, "[logging]\nredact = []\n")
+
+        _run_server("server", "--domain", domain)
+
+        [redaction] = _root_filters(ProteanRedactionFilter)
+        assert "password" in redaction._keys
+
     def test_env_log_level_beats_logging_table(self, tmp_path, monkeypatch):
         monkeypatch.setenv("PROTEAN_LOG_LEVEL", "WARNING")
         domain = _write_domain(tmp_path, '[logging]\nlevel = "ERROR"\n')
