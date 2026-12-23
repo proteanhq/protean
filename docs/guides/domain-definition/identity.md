@@ -127,9 +127,10 @@ Out[2]: {'name': 'launch', 'id': 1718139167980, '_version': -1}
 Make the function return the type you configured: a function that returns a
 string while `identity_type="integer"` gives the aggregate a string `id`.
 
-With `identity_type="string"`, `Domain.init()` raises `ConfigurationError` for
-an aggregate, entity or database-backed projection that relies on the added
-`id`. Declare the identifier with the longest length your function returns:
+With `identity_strategy="function"` and `identity_type="string"`,
+`Domain.init()` raises `ConfigurationError` for an aggregate, entity or
+database-backed projection that relies on the added `id`. Declare the
+identifier with the longest length your function returns:
 `id: str = field(identifier=True, max_length=N, default_factory=...)`.
 
 ### Per aggregate

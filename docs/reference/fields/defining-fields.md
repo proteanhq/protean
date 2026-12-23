@@ -56,8 +56,8 @@ Server index a string column only when the column has a length, and MySQL
 counts four bytes for each character. Registration raises
 `IncorrectUsageError` for a `str` field with `unique=True` or
 `identifier=True` and no `max_length`, on an aggregate, an entity or a
-projection. `Domain.init()` raises it for a `str` field that an `Index` names
-as a key field. Declare the length with the rule:
+projection. `Domain.init()` raises it for a `str` field with no `max_length`
+that an `Index` lists in `fields`. Declare the length with the rule:
 
 ```python
 # fragment
@@ -76,12 +76,18 @@ cache-backed projection checks `unique=True` and skips the identifier. An
 setting is in place.
 
 Protean stores a UUID it generates as text in a `VARCHAR(36)` column, so a
-value over 36 characters for that identifier raises `ValidationError`. This
-applies to an identifier with no `max_length` on the `uuid` strategy. The
-added `id` and an `Auto()` or `Identifier()` identifier need the `string`
-identity type. An `auto()` identifier annotated `str` needs the `string` or
-`uuid` identity type. A row loaded from the database and an identifier set by
-an `@apply` handler skip this check.
+value over 36 characters for that identifier raises `ValidationError`. On the
+`uuid` strategy, this applies to each identifier below when it has no
+`max_length`:
+
+- the added `id`, on the `string` identity type
+- an `Auto()` or `Identifier()` identifier with no `default` or
+  `default_factory`, on the `string` identity type
+- an `auto()` identifier annotated `str`, on the `string` or `uuid` identity
+  type
+
+A row loaded from the database and an identifier set by an `@apply` handler
+skip this check.
 
 On the `function` strategy with the `string` identity type, the domain's
 identity function sets the length of each value. `Domain.init()` raises

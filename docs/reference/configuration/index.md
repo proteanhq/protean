@@ -172,8 +172,9 @@ Default: `string`
 
     On an `integer` domain, an `Auto` identifier that sets
     `identity_type="uuid"` itself gets a UUID column. One that sets
-    `identity_type="string"` gets `VARCHAR(36)` on the `uuid` strategy and
-    `VARCHAR(255)` on the `function` strategy.
+    `identity_type="string"` and has a `max_length=n` gets `VARCHAR(n)`. With
+    no `max_length`, `default` or `default_factory`, it gets `VARCHAR(36)` on
+    the `uuid` strategy. Any other gets `VARCHAR(255)`.
 
 ### `command_processing`
 
