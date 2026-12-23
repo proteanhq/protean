@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import typing
-from typing import Optional, Union
+from types import NoneType
+from typing import ClassVar, Optional, Union
 
 from protean import Aggregate, Entity, ValueObject
 from protean.fields import field
@@ -51,6 +52,24 @@ class FutureQuotedMaybeOrder(Aggregate):
     kept: Optional["typing.List[FutureLine]"]  # noqa: UP006, UP037, UP045
 
 
+class FutureNestedOrder(Aggregate):
+    quoted_twice: "'list[FutureLine]'"  # noqa: UP037
+
+
+class FutureNestedMaybeOrder(Aggregate):
+    quoted: Optional["Optional['list[FutureLine]']"]  # noqa: UP037, UP045
+    alias: Optional[typing.List[FutureLine]] | None  # noqa: PYI016, UP006, UP045
+    optional: Optional[Optional[list[FutureLine]]]  # noqa: PYI016, UP045
+    union: list[FutureLine] | None | None  # noqa: PYI016
+    type_call: "list[FutureLine] | type(None)"  # noqa: UP037
+    none_type: list[FutureLine] | NoneType
+
+
+class FutureClassVarOrder(Aggregate):
+    name: str
+    seen: ClassVar[list[FutureLine]]
+
+
 class FutureQuotedItemOrder(Aggregate):
     first: "FutureLine | None"  # noqa: UP037
     last: Optional["FutureLine"]  # noqa: UP037, UP045
@@ -59,6 +78,7 @@ class FutureQuotedItemOrder(Aggregate):
 class FutureQuotedLiftedOrder(Aggregate):
     lines: "list[FutureLine]" = field(default_factory=list)  # noqa: UP037
     picks: "list[FutureLine]" = field(min_length=0)  # noqa: UP037
+    kept: "list[FutureLine] | None" = None  # noqa: UP037
 
 
 class FutureQuotedBasket(Aggregate):

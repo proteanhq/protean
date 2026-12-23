@@ -4015,9 +4015,8 @@ def _declares_collection(annotation: Any, reader: _AnnotationReader) -> bool:
 
     An evaluated annotation declares one when it is a ``list``, a ``set``, a
     ``dict``, or a union of lists and dicts such as ``dict[str, Any] | list[Any]``.
-    A string, alone or inside ``Optional``, does not evaluate yet. It declares one
-    when it names a single ``list``, ``set`` or ``dict``. A ``ClassVar`` declares
-    no field.
+    A string, alone or inside ``Optional``, declares one when it names a single
+    ``list``, ``set`` or ``dict``. A ``ClassVar`` declares no field.
     """
     if isinstance(annotation, str):
         return _names_collection(annotation, reader)
@@ -4038,20 +4037,25 @@ def _names_collection(declared: str, reader: _AnnotationReader) -> bool:
     dict. The item may name a class that is declared later, so only the outer
     name is evaluated.
     """
-    node = _unquoted(ast.parse(declared, mode="eval").body)
-    # The quotes can sit around the whole union or around its collection arm.
-    node = _unquoted(_without_none_arm(node, reader))
+    node = _without_quotes_and_none(ast.parse(declared, mode="eval").body, reader)
     if not isinstance(node, ast.Subscript):
         return False
     outer = reader.evaluate(ast.unparse(node.value))
     return _is_one_of(get_origin(outer) or outer, (list, set, dict))
 
 
-def _unquoted(node: ast.expr) -> ast.expr:
-    """Return the expression a string constant holds, through every level of quotes, else ``node``."""
-    while isinstance(node, ast.Constant) and isinstance(node.value, str):
-        node = ast.parse(node.value, mode="eval").body
-    return node
+def _without_quotes_and_none(node: ast.expr, reader: _AnnotationReader) -> ast.expr:
+    """Return ``node`` without its outer quotes and ``None`` arms, at every level of nesting."""
+    while True:
+        # Quotes and ``None`` can wrap each other in any order, as in
+        # ``Optional["Optional['list[Line]']"]``.
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            inner = ast.parse(node.value, mode="eval").body
+        else:
+            inner = _without_none_arm(node, reader)
+        if inner is node:
+            return node
+        node = inner
 
 
 def _without_none_arm(node: ast.expr, reader: _AnnotationReader) -> ast.expr:
@@ -4064,12 +4068,14 @@ def _without_none_arm(node: ast.expr, reader: _AnnotationReader) -> ast.expr:
         arms = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
     else:
         return node
-    rest = [arm for arm in arms if not _is_none_node(arm)]
+    rest = [arm for arm in arms if not _is_none_node(arm, reader)]
     return rest[0] if len(rest) == 1 else node
 
 
-def _is_none_node(node: ast.expr) -> bool:
-    return isinstance(node, ast.Constant) and node.value is None
+def _is_none_node(node: ast.expr, reader: _AnnotationReader) -> bool:
+    """Return whether ``node`` evaluates to ``None`` or its type, such as ``type(None)``."""
+    value = reader.evaluate(ast.unparse(node))
+    return value is None or value is type(None)
 
 
 # Set while a framework site rebuilds an element from values it already holds,
