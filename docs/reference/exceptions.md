@@ -99,8 +99,9 @@ matches more than one object.
 **What raises it:** `domain.process()` with `raise_on_duplicate=True`, when the
 idempotency key was already submitted.
 
-**What to do:** Treat the command as done. `original_result` holds the result of
-the first call, when there is one.
+**What to do:** Do not submit the command again. The first submission may still
+wait for a worker, so the exception does not prove that the command ran.
+`original_result` holds what the first call returned, when there is a value.
 
 ### `CommandExpiredError`
 
@@ -128,11 +129,13 @@ describes.
 - The database commit fails for a reason other than a version conflict.
 - A nested Unit of Work called `rollback()` without an exception.
 - Another domain's context is active.
-- A synchronous event handler or a deferred command fails after the commit.
+- After the commit, publishing to a broker, a synchronous event handler or a
+  deferred command fails.
 
-**What to do:** Read `__cause__` for the original error. In the last case the
-changes are already stored, so a retry of the command can apply them
-twice. In the other cases nothing is committed.
+**What to do:** Read `__cause__` for the original error. Check what is stored
+before you retry, because a retry can apply the changes twice. In the last case
+the changes are already stored. When a Unit of Work writes to several
+databases, one can commit before another fails.
 
 ## Infrastructure
 
