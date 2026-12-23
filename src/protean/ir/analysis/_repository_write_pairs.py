@@ -6,7 +6,7 @@ import ast
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from protean.ir.analysis.symbols import NESTED_SCOPES, enclosing_scope_parts
+from protean.ir.analysis.symbols import NESTED_SCOPES, definition_expressions
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -135,18 +135,16 @@ class _RunWalker:
         statement: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef,
         state: _State,
     ) -> _Flow:
+        flow = self._walk_expressions(definition_expressions(statement), state)
         if isinstance(statement, ast.ClassDef):
-            # The class body runs here too, and it can raise.
-            return _with_implicit_exception(
-                self._walk_expressions(enclosing_scope_parts(statement), state)
+            body = self._walk_block(statement.body, cast("_State", flow.normal))
+            if statement.bases or statement.keywords:
+                # A base class or a metaclass can raise while it creates the class.
+                flow = _with_implicit_exception(flow)
+            flow = _Flow(
+                normal=body.normal,
+                exception=_join_states(flow.exception, body.exception),
             )
-        # Annotations are left out: a ``__future__`` import or a newer Python
-        # leaves them unevaluated, and the walk sees neither.
-        arguments = statement.args
-        flow = self._walk_expressions(
-            (*statement.decorator_list, *arguments.defaults, *arguments.kw_defaults),
-            state,
-        )
         return _with_implicit_exception(flow) if statement.decorator_list else flow
 
     def _walk_simple_statement(self, statement: ast.stmt, state: _State) -> _Flow:
@@ -451,8 +449,7 @@ class _RunWalker:
         ):
             return self._walk_comprehension_level(expression, 0, state)
         if isinstance(expression, ast.Lambda):
-            defaults = (*expression.args.defaults, *expression.args.kw_defaults)
-            return self._walk_expressions(defaults, state)
+            return self._walk_expressions(definition_expressions(expression), state)
         if isinstance(expression, ast.NamedExpr):
             return self._walk_expression(expression.value, state)
         if isinstance(expression, ast.Dict):

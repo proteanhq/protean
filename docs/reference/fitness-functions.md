@@ -666,8 +666,8 @@ handler's type is evaluated still leaves the `try`. The rule assumes that a
 call or a name lookup in any of those places can raise.
 
 The rule reads a write in a decorator, a default value or a base class of a
-nested definition. It leaves out a write in the body of a nested function,
-lambda or class.
+nested definition. It leaves out a write in an annotation, or in the body of a
+nested function, lambda or class.
 
 The rule also treats a generator expression as consumed where the expression
 appears, even when the method never iterates it. If nesting exceeds the

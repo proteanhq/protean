@@ -1274,6 +1274,55 @@ class FlowCoverageHandler(EventHandler, part_of=Account):
 
         current_domain.repository_for(Customer).add(Customer(name="c"))
 
+    def plain_class_cannot_raise(self, flag):
+        """Negative: a class with plain contents raises nothing."""
+        try:
+
+            class Nested:
+                """Plain contents."""
+
+                size: int = 1
+
+                def method(self):
+                    return flag.missing
+
+        except:  # noqa: E722
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+        current_domain.repository_for(Account).add(Account(name="a"))
+
+    def class_base_exception(self, flag):
+        """Positive: a base class can raise while the class is created."""
+        try:
+
+            class Nested(flag):
+                pass
+
+        except:  # noqa: E722
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+        current_domain.repository_for(Account).add(Account(name="a"))
+
+    def class_decorator_exception(self, flag):
+        """Positive: applying a class decorator can raise."""
+        try:
+
+            @flag
+            class Nested:
+                pass
+
+        except:  # noqa: E722
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+        current_domain.repository_for(Account).add(Account(name="a"))
+
+    def annotation_write(self, flag):
+        """Negative: the analysis leaves out a write in an annotation."""
+
+        def nested(
+            value: current_domain.repository_for(Account).add(Account(name="a")),
+        ):
+            return value
+
+        current_domain.repository_for(Customer).add(Customer(name="c"))
+
     def lambda_body_write(self, flag):
         """Negative: a lambda's body belongs to the lambda."""
         flag.set(lambda: current_domain.repository_for(Account).add(Account(name="a")))

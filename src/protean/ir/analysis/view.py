@@ -16,7 +16,7 @@ from protean.ir.analysis.symbols import (
     NESTED_SCOPES,
     MethodScope,
     SymbolResolver,
-    enclosing_scope_parts,
+    definition_expressions,
 )
 
 if TYPE_CHECKING:
@@ -420,7 +420,8 @@ def _calls_in_body(method: FunctionNode) -> list[ast.Call]:
     """Return the calls that run in a method's own scope, in source order.
 
     A decorator, default or base class of a nested definition runs in that scope.
-    The body of a nested function, lambda or class does not.
+    The body of a nested function, lambda or class does not, and an annotation
+    is left out.
 
     The walk keeps its own stack, so a deeply nested expression cannot exhaust
     the interpreter's recursion limit.
@@ -430,7 +431,7 @@ def _calls_in_body(method: FunctionNode) -> list[ast.Call]:
     while stack:
         node = stack.pop()
         if isinstance(node, NESTED_SCOPES):
-            stack.extend(enclosing_scope_parts(node))
+            stack.extend(definition_expressions(node))
             continue
         if isinstance(node, ast.Call):
             calls.append(node)
