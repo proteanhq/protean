@@ -8,7 +8,6 @@ import weakref
 from collections import defaultdict
 from collections.abc import Mapping
 from enum import Enum
-from functools import partial
 from types import TracebackType
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, cast, override
 from uuid import UUID
@@ -22,6 +21,7 @@ from protean._deprecation import warn_deprecated
 from protean.core.entity import (
     BaseEntity,
     _ApplyRun,
+    _bind_association_methods,
     _bind_reference_shadows,
     _EntitySnapshot,
     _EntityState,
@@ -68,7 +68,6 @@ from protean.utils.globals import current_domain
 from protean.utils.reflection import (
     _FIELDS,
     _ID_FIELD_NAME,
-    association_fields,
     declared_fields,
     fields,
     reference_fields,
@@ -362,6 +361,45 @@ class BaseAggregate(BaseEntity):
         self._next_version = self._version + 1
 
     @override
+    def __copy__(self) -> typing.Self:
+        """Return a shallow copy that is its own root and has its own state and events.
+
+        The copy holds the same child entities, which keep their root and owner.
+        """
+        copied = super().__copy__()
+        # ``_set_root_and_owner`` would also make the copy the root of the
+        # shared children.
+        copied._root = copied
+        copied._owner = copied
+        copied._state = self._state.copy()
+        copied._events = list(self._events)
+        copied._temp_cache = AssociationCache(
+            {name: changes.copy() for name, changes in self._temp_cache.items()}
+        )
+        copied._atomic_snapshots = []
+        # Event replay and an open ``atomic_change`` block reset these flags on
+        # this aggregate only.
+        copied._disable_invariant_checks = False
+        copied._replaying = False
+        # The pseudo-methods in the copied ``__dict__`` are bound to this
+        # aggregate.
+        _bind_association_methods(copied)
+        return copied
+
+    @override
+    def model_copy(
+        self, *, update: Mapping[str, Any] | None = None, deep: bool = False
+    ) -> typing.Self:
+        copied = super().model_copy(update=update, deep=deep)
+        if deep and update:
+            # Pydantic calls ``__copy__`` and then deep-copies what the copy
+            # holds. The copy's references to itself then name another object.
+            copied._root = copied
+            copied._owner = copied
+            _bind_association_methods(copied)
+        return copied
+
+    @override
     def raise_(self, event: Any) -> None:
         """Raise a domain event on this aggregate.
 
@@ -647,30 +685,7 @@ class BaseAggregate(BaseEntity):
             for shadow_name, _ in cast(Reference, ref_field).link_fields():
                 aggregate.__dict__[shadow_name] = None  # pyright: ignore[reportIndexIssue]
 
-        for field_name, field_obj in association_fields(cls).items():
-            if isinstance(field_obj, HasMany):
-                setattr(
-                    aggregate,
-                    f"add_{field_name}",
-                    partial(aggregate._change_association, field_name, field_obj.add),
-                )
-                setattr(
-                    aggregate,
-                    f"remove_{field_name}",
-                    partial(
-                        aggregate._change_association, field_name, field_obj.remove
-                    ),
-                )
-                setattr(
-                    aggregate,
-                    f"get_one_from_{field_name}",
-                    partial(field_obj.get, aggregate),
-                )
-                setattr(
-                    aggregate,
-                    f"filter_{field_name}",
-                    partial(field_obj.filter, aggregate),
-                )
+        _bind_association_methods(aggregate)
 
         aggregate._discover_invariants()
 
