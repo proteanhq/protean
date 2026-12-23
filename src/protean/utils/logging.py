@@ -440,6 +440,19 @@ def _get_correlation_context() -> tuple[str, str]:
     )
 
 
+def _http_request_id(app_context: dict[str, Any]) -> str | None:
+    """Return the ID of the HTTP request in progress, or ``None``.
+
+    The result is also ``None`` when the application has bound its own
+    ``request_id``, in *app_context* or in the surrounding structlog context.
+    """
+    if "request_id" in app_context or (
+        "request_id" in structlog.contextvars.get_contextvars()
+    ):
+        return None
+    return g.get("_http_request_id") if has_domain_context() else None
+
+
 def _extract_aggregate_info(item: Any, handler_cls: type) -> tuple[str, str]:
     """Return the aggregate name and id for *item*, or ``""`` for each one not found.
 
@@ -788,6 +801,10 @@ def _emit_wide_event(
             "causation_id": causation_id,
         }
     )
+
+    request_id = _http_request_id(app_context)
+    if request_id is not None:
+        wide_event["request_id"] = request_id
 
     _log_wide_event(status, error_info, wide_event)
 

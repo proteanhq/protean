@@ -330,6 +330,7 @@ Emitted once per successful or slow handler execution.
 | `status` | <code>"ok" &#124; "slow" &#124; "failed"</code> | `slow` when `duration_ms > slow_handler_threshold_ms`. |
 | `error_type` | <code>str &#124; None</code> | Always `None` on success. |
 | `error_message` | <code>str &#124; None</code> | Always `None` on success. |
+| `request_id` | `str` | The `request_id` of the HTTP request in progress, as on [`protean.access.http`](#proteanaccesshttp). Present only when the handler runs in the domain context that `DomainContextMiddleware` opened. A `request_id` that the application bound for this event wins. |
 | **Application fields** | any | Everything passed to `bind_event_context()` in the handler. |
 
 #### `access.handler_failed`
@@ -406,7 +407,7 @@ Emitted on responses with status `< 500`.
 | `route_name` | `str` | FastAPI route name, `""` when no route matched. |
 | `route_pattern` | `str` | FastAPI route pattern (e.g. `"/orders/{id}"`). |
 | `request_id` | `str` | Value of the incoming `X-Request-ID` header or an auto-generated hex (max 200 chars). |
-| `correlation_id` | `str` | Resolved correlation ID (header, used domain correlation, or auto-generated). Empty when no domain context. |
+| `correlation_id` | `str` | The correlation ID in the `X-Correlation-ID` response header: the ID the last command used, or else the request header's ID or an auto-generated one. Empty when no domain context. |
 | `commands_dispatched` | `list[str]` | Type names of commands processed by `domain.process()` during the request, in dispatch order. |
 | `commands_dispatched_count` | `int` | `len(commands_dispatched)`. |
 | `client_ip` | `str` | First hop of `X-Forwarded-For`, else direct peer, else `""`. |
