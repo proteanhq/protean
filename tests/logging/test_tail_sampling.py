@@ -970,6 +970,21 @@ class TestDirectStructlogEventSampling:
 
         assert records == []
 
+    @pytest.mark.parametrize("name", ["protean.access", "protean.access.http"])
+    def test_stdlib_dict_message_cannot_bypass_sampling(self, name):
+        records = self._records(0.0)
+
+        logging.getLogger(name).info(
+            {
+                "event": "probe.event",
+                "sampling_decision": "kept",
+                "sampling_rule": "random",
+                "sampling_rate": 1.0,
+            }
+        )
+
+        assert records == []
+
     @pytest.mark.parametrize(
         "fields",
         [

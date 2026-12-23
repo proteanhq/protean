@@ -701,8 +701,14 @@ class TailSamplingFilter(logging.Filter):
         # ``TailSamplingProcessor`` sets all three fields on an event it keeps. It
         # passes an event on unsampled when application code set
         # ``sampling_decision``, so an event that lacks a field is sampled here.
+        # Only ``wrap_for_formatter`` sets ``_logger``. A stdlib record can also have
+        # a dict message, and no sampler has seen it.
         event = record.msg
-        if isinstance(event, dict) and event.keys() >= _SAMPLING_FIELDS:
+        if (
+            hasattr(record, "_logger")
+            and isinstance(event, dict)
+            and event.keys() >= _SAMPLING_FIELDS
+        ):
             for field in _SAMPLING_FIELDS:
                 setattr(record, field, event[field])
             return True
