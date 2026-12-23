@@ -158,6 +158,62 @@ class TestACopyKeepsTheSourceFloor:
         assert fact["fields"]["caption"]["min_length"] == 0
 
 
+class TestACopyKeepsTheFloorOfAMixinField:
+    @pytest.fixture
+    def note_cls(self, test_domain):
+        class NoteMixin:
+            body: str
+            slots: list[str]
+            meta: dict[str, int]
+            tags: list[str] | None = None
+
+        class Note(NoteMixin, Aggregate, fact_events=True):
+            pass
+
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+        return Note
+
+    @pytest.fixture(params=["fact_event", "value_object"])
+    def copy_cls(self, request, note_cls):
+        if request.param == "fact_event":
+            return note_cls._fact_event_cls
+        return value_object_from_entity(note_cls)
+
+    _VALID = {"body": "b", "slots": ["a"], "meta": {"a": 1}}
+
+    @pytest.mark.parametrize(
+        "change, message",
+        [
+            ({"body": ""}, "String should have at least 1 character"),
+            ({"slots": []}, "List should have at least 1 item after validation, not 0"),
+            ({"slots": [""]}, "item 0: String should have at least 1 character"),
+            ({"tags": [""]}, "item 0: String should have at least 1 character"),
+            (
+                {"meta": {}},
+                "Dictionary should have at least 1 item after validation, not 0",
+            ),
+        ],
+        ids=["body", "slots", "slot-item", "tag-item", "meta"],
+    )
+    def test_the_copy_refuses_what_the_source_refuses(self, copy_cls, change, message):
+        with pytest.raises(ValidationError) as exc:
+            copy_cls(**{**self._VALID, **change})
+
+        [name] = change
+        assert exc.value.messages == {name: [message]}
+
+    def test_the_copy_holds_what_the_source_accepts(self, copy_cls):
+        copy = copy_cls(**self._VALID, tags=None)
+
+        assert (copy.body, copy.slots, copy.meta, copy.tags) == (
+            "b",
+            ["a"],
+            {"a": 1},
+            None,
+        )
+
+
 class TestValueObjectFromEntity:
     def test_the_value_object_accepts_the_empty_values_its_entity_accepts(
         self, test_domain

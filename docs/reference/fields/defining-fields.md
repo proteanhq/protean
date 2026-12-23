@@ -75,6 +75,11 @@ A field declared by its annotation refuses an empty value:
 - A `list`, `set` or `dict` field with no default refuses `[]`, `set()` or
   `{}`. `tags: list[str] | None = None` has a default, so it accepts `[]`.
 
+The same rules cover a field that an element class takes from a plain mixin, a
+base class that is not a Protean element. A mixin with `body: str` gives each
+class that uses it a `body` that refuses `""`. To accept an empty value, declare
+the field again on the element class.
+
 Two declarations lift the rule for a field whose empty value is valid:
 
 - `caption: str = field(min_length=0)` accepts `""`, and

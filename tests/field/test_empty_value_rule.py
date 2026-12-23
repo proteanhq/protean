@@ -1,5 +1,6 @@
 """A required ``str`` or collection refuses an empty value (ADR-0050, decision 2)."""
 
+import warnings
 from typing import Any, ClassVar
 
 import pytest
@@ -637,3 +638,376 @@ class TestTheRuleHoldsOnEveryElementKind:
         built = cls(body="b", slots=["a"], **extra)
         assert built.body == "b"
         assert built.slots == ["a"]
+
+
+class SlotsMixin:
+    slots: list[str]
+    body: str
+    meta: dict[str, int]
+
+
+class Slotted(SlotsMixin, Aggregate):
+    pass
+
+
+class SlottedPart(SlotsMixin, Entity, part_of=Slotted):
+    pass
+
+
+class SlottedValue(SlotsMixin, ValueObject):
+    pass
+
+
+class SlotThing(SlotsMixin, Command, part_of=Slotted):
+    pass
+
+
+class ThingSlotted(SlotsMixin, Event, part_of=Slotted):
+    pass
+
+
+class SlottedView(SlotsMixin, Projection):
+    slotted_id = Identifier(identifier=True)
+
+
+class FindSlotted(SlotsMixin, Query, part_of=SlottedView):
+    pass
+
+
+class SlottedFlow(SlotsMixin, ProcessManager, stream_categories=["test::slotted"]):
+    @handle(ThingSlotted, start=True, correlate="body")
+    def on_slotted(self, event: ThingSlotted) -> None:
+        pass
+
+
+_MIXIN_KINDS = [
+    (Slotted, {}),
+    (SlottedPart, {}),
+    (SlottedValue, {}),
+    (SlotThing, {}),
+    (ThingSlotted, {}),
+    (SlottedView, {"slotted_id": "s1"}),
+    (FindSlotted, {}),
+    (SlottedFlow, {}),
+]
+
+
+_MUTABLE_MIXIN_KINDS = [
+    (Slotted, {}),
+    (SlottedPart, {}),
+    (SlottedView, {"slotted_id": "s1"}),
+    (SlottedFlow, {}),
+]
+
+
+class TestTheRuleHoldsForAPlainMixinOnEveryElementKind:
+    _VALID = {"slots": ["a"], "body": "b", "meta": {"a": 1}}
+
+    @pytest.fixture(autouse=True)
+    def register(self, test_domain):
+        for cls, _ in _MIXIN_KINDS:
+            test_domain.register(cls)
+        test_domain.init(traverse=False)
+
+    @pytest.mark.parametrize("cls, extra", _MIXIN_KINDS, ids=_kind_id)
+    @pytest.mark.parametrize(
+        "change, message",
+        [
+            ({"slots": []}, "List should have at least 1 item after validation, not 0"),
+            ({"slots": ["a", ""]}, "item 1: String should have at least 1 character"),
+            ({"body": ""}, "String should have at least 1 character"),
+            (
+                {"meta": {}},
+                "Dictionary should have at least 1 item after validation, not 0",
+            ),
+        ],
+        ids=["slots", "slot-item", "body", "meta"],
+    )
+    def test_an_empty_value_raises_naming_the_field(self, cls, extra, change, message):
+        [name] = change
+
+        assert _messages(cls, **{**self._VALID, **extra, **change}) == {name: [message]}
+
+    @pytest.mark.parametrize("cls, extra", _MUTABLE_MIXIN_KINDS, ids=_kind_id)
+    def test_assigning_an_empty_body_raises(self, cls, extra):
+        built = cls(**self._VALID, **extra)
+
+        with pytest.raises(ValidationError) as exc:
+            built.body = ""
+
+        assert exc.value.messages == {
+            "body": ["String should have at least 1 character"]
+        }
+        assert built.body == "b"
+
+    @pytest.mark.parametrize("cls, extra", _MIXIN_KINDS, ids=_kind_id)
+    def test_non_empty_values_build(self, cls, extra):
+        built = cls(**self._VALID, **extra)
+
+        assert (built.slots, built.body, built.meta) == (["a"], "b", {"a": 1})
+
+    def test_the_ir_records_a_min_length_of_one(self, test_domain):
+        fields = IRBuilder(test_domain)._extract_fields(Slotted)
+
+        assert fields["body"]["min_length"] == 1
+        assert fields["slots"]["min_length"] == 1
+
+
+_TOO_SHORT = "String should have at least 1 character"
+
+
+class TestAPlainMixinFieldWithADefault:
+    def test_an_empty_string_default_raises_and_points_at_the_element_class(self):
+        class NickMixin:
+            nick: str = ""
+
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Nicked(NickMixin, Aggregate):
+                pass
+
+        assert str(exc.value) == (
+            'Field `nick` has the default `""`, and a `str` with no `| None` '
+            'refuses `""`. To allow an empty value, declare the field on '
+            "`Nicked` with `min_length=0`, as in "
+            '`nick: str = field(default="", min_length=0)`.'
+        )
+
+    def test_the_suggested_declaration_holds_the_empty_string(self, test_domain):
+        class NickMixin:
+            nick: str = ""
+
+        class Nicked(NickMixin, Aggregate):
+            nick: str = field(default="", min_length=0)
+
+        test_domain.register(Nicked)
+        test_domain.init(traverse=False)
+
+        assert Nicked().nick == ""
+
+    def test_defaults_build_with_no_arguments_and_no_warning(self, test_domain):
+        class NickMixin:
+            nick: str = "n"
+            labels: set[str] | None = None
+            maybe: str | None = ""
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+
+            class Nicked(NickMixin, Aggregate):
+                pass
+
+        test_domain.register(Nicked)
+        test_domain.init(traverse=False)
+        nicked = Nicked()
+
+        assert (nicked.nick, nicked.labels, nicked.maybe) == ("n", None, "")
+        assert _messages(Nicked, nick="") == {"nick": [_TOO_SHORT]}
+
+    def test_a_subclass_of_the_element_keeps_the_floor(self, test_domain):
+        class NickMixin:
+            nick: str = "n"
+            tags: list[str] | None = None
+
+        class Nicked(NickMixin, Aggregate):
+            pass
+
+        class Renicked(Nicked):
+            pass
+
+        test_domain.register(Renicked)
+        test_domain.init(traverse=False)
+
+        assert Renicked().nick == "n"
+        assert _messages(Renicked, nick="", tags=[""]) == {
+            "nick": [_TOO_SHORT],
+            "tags": [f"item 0: {_TOO_SHORT}"],
+        }
+
+    def test_an_optional_list_accepts_none_and_empty_but_no_empty_item(
+        self, test_domain
+    ):
+        class TagsMixin:
+            tags: list[str] | None = None
+
+        class Tagged(TagsMixin, Aggregate):
+            pass
+
+        test_domain.register(Tagged)
+        test_domain.init(traverse=False)
+
+        assert Tagged(tags=None).tags is None
+        assert Tagged(tags=[]).tags == []
+        assert _messages(Tagged, tags=[""]) == {"tags": [f"item 0: {_TOO_SHORT}"]}
+
+    def test_an_ellipsis_default_declares_a_required_field(self, test_domain):
+        class SlotsMixin:
+            body: str = ...
+            meta: dict[str, Any] = ...
+
+        class Slotted(SlotsMixin, Aggregate):
+            pass
+
+        test_domain.register(Slotted)
+        test_domain.init(traverse=False)
+
+        assert _messages(Slotted) == {"body": ["is required"], "meta": ["is required"]}
+        assert list(_messages(Slotted, body="", meta={})) == ["body", "meta"]
+
+    def test_a_value_the_class_body_assigns_is_the_default(self, test_domain):
+        class BodyMixin:
+            body: str
+
+        class Note(BodyMixin, Aggregate):
+            body = "text"
+
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+
+        assert Note().body == "text"
+        assert _messages(Note, body="") == {"body": [_TOO_SHORT]}
+
+
+class TestWhichClassDeclaresAPlainMixinField:
+    def test_the_element_class_replaces_the_mixin_field(self, test_domain):
+        class SlotsMixin:
+            slots: list[str]
+
+        class Overrides(SlotsMixin, Aggregate):
+            slots: list[str] | None = None
+
+        test_domain.register(Overrides)
+        test_domain.init(traverse=False)
+
+        assert Overrides().slots is None
+        assert Overrides(slots=[]).slots == []
+
+    def test_a_field_function_on_the_element_class_replaces_the_mixin_field(
+        self, test_domain
+    ):
+        class BodyMixin:
+            body: str
+
+        class Note(BodyMixin, Aggregate):
+            body = String()
+
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+
+        assert Note(body="").body == ""
+
+    @pytest.mark.parametrize("strict_first", [True, False])
+    def test_the_first_of_two_mixins_declares_the_field(
+        self, test_domain, strict_first
+    ):
+        class Strict:
+            body: str
+
+        class Loose:
+            body: str | None
+
+        bases = (Strict, Loose) if strict_first else (Loose, Strict)
+
+        class Note(*bases, Aggregate):
+            pass
+
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+
+        if strict_first:
+            assert _messages(Note, body="") == {"body": [_TOO_SHORT]}
+        else:
+            assert Note(body="").body == ""
+
+    @pytest.mark.parametrize("mixin_first", [True, False])
+    def test_a_field_of_a_base_element_stays_as_the_base_declares_it(
+        self, test_domain, mixin_first
+    ):
+        class BodyMixin:
+            body: str
+
+        class Note(Aggregate):
+            body: str = field(min_length=0)
+
+        bases = (BodyMixin, Note) if mixin_first else (Note, BodyMixin)
+
+        class Memo(*bases):
+            pass
+
+        test_domain.register(Memo)
+        test_domain.init(traverse=False)
+
+        assert Memo(body="").body == ""
+
+    def test_a_mixin_default_before_a_base_element_declares_the_field(
+        self, test_domain
+    ):
+        class BodyMixin:
+            body: str = "text"
+
+        class Note(Aggregate):
+            body: str = field(min_length=0)
+
+        class Memo(BodyMixin, Note):
+            pass
+
+        test_domain.register(Memo)
+        test_domain.init(traverse=False)
+
+        assert Memo().body == "text"
+        assert _messages(Memo, body="") == {"body": [_TOO_SHORT]}
+
+    def test_a_private_name_and_a_class_variable_are_no_fields(self, test_domain):
+        class KindMixin:
+            _note: str = ""
+            kind: ClassVar[str] = ""
+
+        class Kinded(KindMixin, Aggregate):
+            pass
+
+        test_domain.register(Kinded)
+        test_domain.init(traverse=False)
+
+        assert Kinded.kind == ""
+        assert Kinded()._note == ""
+        assert set(Kinded.model_fields) == {"id"}
+
+    @pytest.mark.parametrize(
+        "declaration", [field(), String()], ids=["field", "String"]
+    )
+    def test_a_field_declaration_on_the_mixin_gets_no_floor(
+        self, test_domain, declaration
+    ):
+        class BodyMixin:
+            body: str = declaration
+
+        class Note(BodyMixin, Aggregate):
+            pass
+
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+
+        assert Note(body="").body == ""
+
+    def test_a_list_of_a_class_declared_later_refuses_the_empty_list(self, test_domain):
+        test_domain.register(Shipment)
+        test_domain.register(Parcel)
+        test_domain.init(traverse=False)
+
+        assert _messages(Shipment, parcels=[]) == {
+            "parcels": ["List should have at least 1 item after validation, not 0"]
+        }
+        parcel = Parcel(weight=1)
+        assert Shipment(parcels=[parcel]).parcels == [parcel]
+
+
+class ParcelsMixin:
+    parcels: list["Parcel"]
+
+
+class Shipment(ParcelsMixin, Aggregate):
+    pass
+
+
+class Parcel(ValueObject):
+    weight: int
