@@ -539,6 +539,46 @@ def row_count(url: str, table: str) -> int:
         engine.dispose()
 
 
+def execute(url: str, *statements: str) -> None:
+    """Run each SQL statement in one transaction."""
+    engine = sqlalchemy.create_engine(url)
+    try:
+        with engine.begin() as connection:
+            for statement in statements:
+                connection.execute(sqlalchemy.text(statement))
+    finally:
+        engine.dispose()
+
+
+def add_unowned_table(url: str) -> None:
+    """Create ``legacy_invoice``, a table no domain defines, with one row."""
+    execute(
+        url,
+        "CREATE TABLE legacy_invoice (id INTEGER)",
+        "INSERT INTO legacy_invoice VALUES (1)",
+    )
+
+
+def assert_db_drop_leaves_the_unowned_table(
+    project: MigrationsProject, url: str
+) -> None:
+    """Create the ``product`` table with ``db setup`` and drop it with ``db drop``.
+
+    Each command loads the domain again, as a new process does. ``url`` names a
+    database made for the test, because the drop deletes tables.
+    """
+    project.write(PRODUCT)
+    project.run_ok("setup")
+    add_unowned_table(url)
+    assert table_names(url) == {"product", "legacy_invoice"}
+
+    result = project.run_ok("drop", "--yes")
+
+    assert "Database tables dropped successfully." in result.output
+    assert table_names(url) == {"legacy_invoice"}
+    assert row_count(url, "legacy_invoice") == 1
+
+
 def _database_name() -> str:
     return f"protean_migrations_{uuid.uuid4().hex[:12]}"
 
