@@ -1,10 +1,10 @@
 # ADR-0011: Engine Shutdown and Resource Lifecycle Contract
 
-| Field      | Value           |
-| ---------- | --------------- |
-| **Status** | Accepted        |
-| **Date**   | 2026-04-23      |
-| **Author** | Subhash Bhushan |
+**Status:** Accepted
+
+**Date:** 2026-04-23
+
+**Author:** Subhash Bhushan
 
 ## Context
 

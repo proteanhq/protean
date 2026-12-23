@@ -1,6 +1,8 @@
 # ADR-0002: Event Publication and Visibility for Cross-BC Boundaries
 
-**Status:** Proposed
+**Status:** Accepted
+
+> Amended December 2026, see the amendment on external broker routing in Consequences.
 
 **Date:** March 2026
 
@@ -42,6 +44,8 @@ The dual representation (inline + contracts section) means some information is p
 The limitation is that `published` is a boolean. An event is either published or it isn't. We considered using `visibility` with string values (`"internal"`, `"published"`, `"deprecated"`) for future extensibility. The `visibility` approach would allow finer-grained control (e.g., marking an event as visible to specific consumers or deprecated-but-still- supported). However, the simpler boolean is enough for the immediate need. Under the compatibility contract, Protean can add a `visibility` attribute alongside `published` in a future minor version if developers need richer semantics.
 
 This ADR remains in **Proposed** status because the exact mechanism for external broker routing of published events is still under evaluation. The `published` declaration exists in the framework, but the server's dispatch logic for routing published events to external brokers is being refined.
+
+*Amended (December 2026, #2991): Protean routes published events to external brokers through the outbox, and the status is Accepted. With the outbox on, the Unit of Work writes one outbox row per published event for each broker listed in `outbox.external_brokers`, beside the row for the internal broker. See [External Event Dispatch](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md).*
 
 ## Alternatives Considered
 

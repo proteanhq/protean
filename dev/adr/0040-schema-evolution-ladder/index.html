@@ -6117,6 +6117,7 @@
 <p><strong>Status:</strong> Accepted</p>
 <blockquote>
 <p>Amended November 2026, see the amendment to rung 1.</p>
+<p>Amended December 2026, see the amendment on snapshots.</p>
 </blockquote>
 <p><strong>Date:</strong> September 2026</p>
 <h2 id="context">Context</h2>
@@ -6238,6 +6239,14 @@ field renamed or removed, or a required field added. (A field added with a
 default still constructs, since the default fills the gap.) The ladder settles
 what "the same treatment events get" means, so the snapshot fix (#1362) can
 align a snapshot with the rung that matches its change.</p>
+<p><em>Amended (December 2026, #2991): the snapshot gap is closed. Since 0.18.0
+(#1362), a load that finds a snapshot the current class cannot construct
+discards the snapshot, logs a warning and rebuilds the aggregate from its event
+stream, where all three mechanisms apply. Since 0.19.0, <code>protean eventstore
+prune</code> can delete the early events of a stream. A load that needs a pruned event
+raises <code>ObjectNotFoundError</code>. See
+<a href="../../guides/change-state/snapshots/#snapshots-and-schema-changes">Snapshots and schema changes</a>.
+<code>create_snapshot</code> is in <code>src/protean/infra/event_store.py</code>.</em></p>
 <h3 id="reserved-names-on-an-event-sourced-aggregate">Reserved names on an event-sourced aggregate</h3>
 <p>Removing a field from an event-sourced aggregate is its own rung. The three
 mechanisms above act on a payload as it is decoded; this one acts on the
@@ -6276,6 +6285,8 @@ the current schema does not declare, so it tolerates a missing field without
 recovering it. Rung 3 rewrites a store and belongs to operators, so a long chain
 becomes a migration project.</p>
 <p>The snapshot gap is not fixed here. #1362 tracks that work.</p>
+<p><em>Amended (December 2026, #2991): #1362 shipped in 0.18.0, see the amendment
+under "What this means for snapshots".</em></p>
 <h2 id="alternatives-considered">Alternatives Considered</h2>
 <p><strong>Collapse to a single mechanism.</strong> Route every change through upcasters, or
 through weak schema alone. Rejected because neither covers the other's cases:

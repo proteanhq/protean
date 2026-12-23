@@ -1,6 +1,6 @@
 # ADR-0048: Protean stores events in SQLite and PostgreSQL through SQLAlchemy
 
-**Status:** Proposed
+**Status:** Accepted
 
 **Date:** November 2026
 

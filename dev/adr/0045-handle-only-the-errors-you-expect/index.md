@@ -2,6 +2,8 @@
 
 **Status:** Accepted
 
+> Amended December 2026 (#2991): the title names no scope. This decision governs the `except` blocks inside `src/protean`. It sets no rule for the code of an application built on Protean.
+
 **Date:** October 2026
 
 ## Context

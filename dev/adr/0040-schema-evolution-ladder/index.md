@@ -3,6 +3,8 @@
 **Status:** Accepted
 
 > Amended November 2026, see the amendment to rung 1.
+>
+> Amended December 2026, see the amendment on snapshots.
 
 **Date:** September 2026
 
@@ -61,6 +63,8 @@ ADR-0001's versioning decision stands: monotonic integers, version in the `__typ
 
 An event-sourced aggregate snapshot gets none of these three mechanisms. A snapshot is written (for example by `create_snapshot` in `port/event_store.py`) with the fixed type `SNAPSHOT` and no metadata. An aggregate carries a `_version` (its event position, used for optimistic concurrency), but no schema version to upcast from. `renamed_from`, lenient mode, and upcasters are all consumed by `Message.to_domain_object`, which a snapshot never reaches. So an adopter who declares `renamed_from`, enables lenient mode, and registers upcasters still has unloadable snapshots after a snapshot-breaking change: a field renamed or removed, or a required field added. (A field added with a default still constructs, since the default fills the gap.) The ladder settles what "the same treatment events get" means, so the snapshot fix (#1362) can align a snapshot with the rung that matches its change.
 
+*Amended (December 2026, #2991): the snapshot gap is closed. Since 0.18.0 (#1362), a load that finds a snapshot the current class cannot construct discards the snapshot, logs a warning and rebuilds the aggregate from its event stream, where all three mechanisms apply. Since 0.19.0, `protean eventstore prune` can delete the early events of a stream. A load that needs a pruned event raises `ObjectNotFoundError`. See [Snapshots and schema changes](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#snapshots-and-schema-changes). `create_snapshot` is in `src/protean/infra/event_store.py`.*
+
 ### Reserved names on an event-sourced aggregate
 
 Removing a field from an event-sourced aggregate is its own rung. The three mechanisms above act on a payload as it is decoded; this one acts on the aggregate as its stream replays. An event-sourced aggregate's authoritative state is its event stream. During replay, a retained `@apply` handler for a retired event can still assign a field that has since been removed. That assignment would raise under `extra="forbid"` and stop the rebuild.
@@ -78,6 +82,8 @@ An adopter facing a schema change now has one place that says which mechanism ap
 Each rung carries a cost. Weak schema is cheap and needs no version bump, except for an event change that moves a Protobuf field number. It cannot transform a value, so a type change or a newly required field still forces rung 2. Lenient mode reads old payloads without raising, and it drops any data the current schema does not declare, so it tolerates a missing field without recovering it. Rung 3 rewrites a store and belongs to operators, so a long chain becomes a migration project.
 
 The snapshot gap is not fixed here. #1362 tracks that work.
+
+*Amended (December 2026, #2991): #1362 shipped in 0.18.0, see the amendment under "What this means for snapshots".*
 
 ## Alternatives Considered
 

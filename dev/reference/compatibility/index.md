@@ -144,15 +144,15 @@ def old_method(self):
 
 Same signature, different behavior.
 
-**Mitigation:** Introduce new behavior behind a configuration flag, defaulting to old behavior. Keep the old behavior available for at least **3 minor versions**. Before 1.0, a minor release may also change a Stable behavior without this sequence, as the [versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/#the-contract) states.
+**Mitigation:** Introduce new behavior behind a configuration flag, defaulting to old behavior. Each step below ships in its own release, and no fixed number of releases applies between the steps. Before 1.0, a minor release may also change a Stable behavior without this sequence, and a patch release may carry a defect fix that changes documented behavior, as the [versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/#the-contract) states.
 
-Transition timeline:
+Transition steps:
 
-| Version | State                                         |
-| ------- | --------------------------------------------- |
-| v0.N    | New behavior is opt-in (flag defaults to old) |
-| v0.N+1  | Warning emitted if flag is unset              |
-| v0.N+2  | Default flips to new behavior                 |
+| Step   | State                                         |
+| ------ | --------------------------------------------- |
+| Opt-in | New behavior is opt-in (flag defaults to old) |
+| Warn   | Warning emitted if flag is unset              |
+| Flip   | Default flips to new behavior                 |
 
 ### Tier 3: Structural breaks
 

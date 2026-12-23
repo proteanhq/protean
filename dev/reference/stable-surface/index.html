@@ -6002,14 +6002,16 @@ break code that ran warning-free. A security fix may remove or change a Stable
 name sooner, in the release that carries the fix.</p>
 <p>Before 1.0, a minor release may also change a Stable name, signature or
 documented behaviour without a deprecation period, as the
-<a href="../versioning-policy/#the-contract">versioning policy</a> states. Every
-deprecation still keeps the two-minor window.</p>
+<a href="../versioning-policy/#the-contract">versioning policy</a> states. A patch release
+may carry a defect fix that changes documented behaviour. Every deprecation
+still keeps the two-minor window.</p>
 <p><strong>Provisional.</strong> Usable, documented, and supported, but may change in a minor
-release with a changelog notice and no deprecation period. These are extension
-points whose shape is still settling, mostly because the people using them
-(adapter authors, custom field authors) are few enough to coordinate with
-directly. A provisional name graduates to Stable once its contract has held
-across real third-party use.</p>
+release with a changelog notice and no deprecation period. Before 1.0, a patch
+release may also carry a defect fix that changes its documented behaviour.
+These are extension points whose shape is still settling, mostly because the
+people using them (adapter authors, custom field authors) are few enough to
+coordinate with directly. A provisional name graduates to Stable once its
+contract has held across real third-party use.</p>
 <p><strong>Internal.</strong> No contract at all. May change or disappear in any release,
 including a patch. You may import Internal names, but Protean does not support
 that use. <code>protean check</code> will not warn you before an Internal name changes or
@@ -6026,13 +6028,13 @@ disappears.</p>
 <tbody>
 <tr>
 <td>Stable</td>
-<td>No</td>
+<td>From 1.0, only in a security fix. Before 1.0, also in a defect fix that changes documented behaviour, with a migration-guide entry</td>
 <td>From 1.0, only through deprecation. Before 1.0, yes, with a migration-guide entry</td>
 <td>From 1.0, yes, in at least two earlier minor releases, naming the removal version. Before 1.0, not guaranteed</td>
 </tr>
 <tr>
 <td>Provisional</td>
-<td>No</td>
+<td>From 1.0, only in a security fix. Before 1.0, also in a defect fix that changes documented behaviour, with a migration-guide entry</td>
 <td>Yes, with a changelog notice</td>
 <td>Not guaranteed</td>
 </tr>

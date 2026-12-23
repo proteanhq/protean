@@ -6771,8 +6771,7 @@ by its per-stream <code>position</code>, and a category or <code>$all</code> rea
 </tr>
 </tbody>
 </table>
-<p>The <code>sql</code> store's design record,
-<a href="../../adr/0048-sql-event-store/">ADR-0048</a>, is still <em>Proposed</em>.</p>
+<p><a href="../../adr/0048-sql-event-store/">ADR-0048</a> is the <code>sql</code> store's design record.</p>
 <h3 id="event-store-exceptions">Known exceptions</h3>
 <ul>
 <li><strong>Append is per message</strong>: A Unit of Work that raises several events makes
@@ -6805,8 +6804,8 @@ transactional provider its aggregate row commits or rolls back together
 with its outbox rows. On a provider without transactions, such as
 Elasticsearch, the row can be saved while its outbox row is lost, and that
 event stays unpublished.
-<a href="../../adr/0015-event-store-append-as-durable-anchor/">ADR-0015</a> is still
-<em>Proposed</em>, and this behavior can change.</p>
+<a href="../../adr/0015-event-store-append-as-durable-anchor/">ADR-0015</a> records the
+commit order. This behavior can change.</p>
 </div>
 <hr />
 <h2 id="subscriptions-delivery">Subscriptions &amp; delivery</h2>
@@ -7141,8 +7140,9 @@ not part of CI.</p>
 <ul>
 <li><strong>Delivery of <code>published</code> events across bounded contexts</strong>: Whether a
   <code>published=True</code> event carries a delivery guarantee to external subscribers
-  is not settled yet
-  (<a href="../../adr/0002-event-publication-visibility/">ADR-0002</a>, <em>Proposed</em>).</li>
+  is not settled yet. <a href="../../adr/0002-event-publication-visibility/">ADR-0002</a>
+  records the <code>published</code> option and the broker routing, and does not decide
+  this guarantee.</li>
 <li><strong>Nested Units of Work</strong>: An inner Unit of Work has no commit of its own; see
   <a href="#persistence-exceptions">Known exceptions</a> under Aggregate persistence.</li>
 </ul>

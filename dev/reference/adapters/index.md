@@ -60,7 +60,7 @@ Current Implementations:
 
 - Memory: Default in-memory event store, with no external dependencies.
 - [Message DB](https://docs.proteanhq.com/dev/reference/adapters/eventstore/message-db/index.md): An event store on PostgreSQL with the Message DB extension. Extra: `message-db`.
-- [SQL](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/index.md): An event store on a SQLite file or PostgreSQL, with no database extension. Extra: `sqlite` or `postgresql`. Its design record, [ADR-0048](https://docs.proteanhq.com/dev/adr/0048-sql-event-store/index.md), has the status Proposed.
+- [SQL](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/index.md): An event store on a SQLite file or PostgreSQL, with no database extension. Extra: `sqlite` or `postgresql`. Its design record is [ADR-0048](https://docs.proteanhq.com/dev/adr/0048-sql-event-store/index.md).
 
 ______________________________________________________________________
 

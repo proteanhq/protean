@@ -6419,30 +6419,31 @@ the <a href="../versioning-policy/#the-contract">versioning policy</a> states.</
 </code></pre></div>
 <h3 id="tier-2-behavioral-breaks">Tier 2: Behavioral breaks</h3>
 <p>Same signature, different behavior.</p>
-<p><strong>Mitigation:</strong> Introduce new behavior behind a configuration flag,
-defaulting to old behavior. Keep the old behavior available for at least <strong>3
-minor versions</strong>. Before 1.0, a minor release may also change a Stable behavior
-without this sequence, as the
-<a href="../versioning-policy/#the-contract">versioning policy</a> states.</p>
-<p>Transition timeline:</p>
+<p><strong>Mitigation:</strong> Introduce new behavior behind a configuration flag, defaulting
+to old behavior. Each step below ships in its own release, and no fixed number
+of releases applies between the steps. Before 1.0, a minor release may also
+change a Stable behavior without this sequence, and a patch release may carry a
+defect fix that changes documented behavior, as the <a href="../versioning-policy/#the-contract">versioning
+policy</a> states.</p>
+<p>Transition steps:</p>
 <table>
 <thead>
 <tr>
-<th>Version</th>
+<th>Step</th>
 <th>State</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>v0.N</td>
+<td>Opt-in</td>
 <td>New behavior is opt-in (flag defaults to old)</td>
 </tr>
 <tr>
-<td>v0.N+1</td>
+<td>Warn</td>
 <td>Warning emitted if flag is unset</td>
 </tr>
 <tr>
-<td>v0.N+2</td>
+<td>Flip</td>
 <td>Default flips to new behavior</td>
 </tr>
 </tbody>

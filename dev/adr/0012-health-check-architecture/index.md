@@ -1,10 +1,10 @@
 # ADR-0012: Health Check Architecture
 
-| Field      | Value           |
-| ---------- | --------------- |
-| **Status** | Accepted        |
-| **Date**   | 2026-04-23      |
-| **Author** | Subhash Bhushan |
+**Status:** Accepted
+
+**Date:** 2026-04-23
+
+**Author:** Subhash Bhushan
 
 ## Context
 

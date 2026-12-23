@@ -5970,28 +5970,9 @@
 
 
 <h1 id="adr-0011-engine-shutdown-and-resource-lifecycle-contract">ADR-0011: Engine Shutdown and Resource Lifecycle Contract</h1>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Value</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>Status</strong></td>
-<td>Accepted</td>
-</tr>
-<tr>
-<td><strong>Date</strong></td>
-<td>2026-04-23</td>
-</tr>
-<tr>
-<td><strong>Author</strong></td>
-<td>Subhash Bhushan</td>
-</tr>
-</tbody>
-</table>
+<p><strong>Status:</strong> Accepted</p>
+<p><strong>Date:</strong> 2026-04-23</p>
+<p><strong>Author:</strong> Subhash Bhushan</p>
 <h2 id="context">Context</h2>
 <p>Before this ADR, <code>Engine.shutdown()</code> was optimistic: it
 called <code>subscription.shutdown()</code> on each subscription, then stopped the

@@ -5971,6 +5971,9 @@
 
 <h1 id="adr-0051-declare-an-element-with-a-class-statement-that-names-its-base">ADR-0051: Declare an element with a class statement that names its base</h1>
 <p><strong>Status:</strong> Accepted</p>
+<blockquote>
+<p>Amended December 2026, see the amendment to decision 1.</p>
+</blockquote>
 <p><strong>Date:</strong> December 2026</p>
 <h2 id="context">Context</h2>
 <p>Before this decision, an application declared a domain element with a
@@ -6031,6 +6034,9 @@ registry maps it.</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">stream_category</span><span class="o">=</span><span class="s2">"orders"</span><span class="p">):</span>
     <span class="n">customer</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
 </code></pre></div>
+<p><em>Amended (December 2026, #2991): <code>field</code> is exported by <code>protean.fields</code>,
+and <code>protean</code> does not export it. The example's import is
+<code>from protean import Aggregate</code> and <code>from protean.fields import field</code>.</em></p>
 <ul>
 <li>Every element kind takes this form, the handlers, services, repositories,
   database models, subscribers and upcasters included.</li>

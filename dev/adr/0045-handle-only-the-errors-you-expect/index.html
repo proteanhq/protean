@@ -5949,6 +5949,11 @@
 
 <h1 id="adr-0045-handle-only-the-errors-you-expect">ADR-0045: Handle only the errors you expect</h1>
 <p><strong>Status:</strong> Accepted</p>
+<blockquote>
+<p>Amended December 2026 (#2991): the title names no scope. This decision
+governs the <code>except</code> blocks inside <code>src/protean</code>. It sets no rule for the
+code of an application built on Protean.</p>
+</blockquote>
 <p><strong>Date:</strong> October 2026</p>
 <h2 id="context">Context</h2>
 <p>Several paths in <code>src/protean</code> caught every exception and dropped it with <code>pass</code>

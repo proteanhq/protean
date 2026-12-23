@@ -6226,28 +6226,16 @@
 
 
 <h1 id="adr-0009-concurrent-event-processing-strategy">ADR-0009: Concurrent Event Processing Strategy</h1>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Value</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>Status</strong></td>
-<td>Accepted</td>
-</tr>
-<tr>
-<td><strong>Date</strong></td>
-<td>2026-03-24</td>
-</tr>
-<tr>
-<td><strong>Author</strong></td>
-<td>Subhash Bhushan</td>
-</tr>
-</tbody>
-</table>
+<p><strong>Status:</strong> Accepted. Section 4 is superseded by
+<a href="../0028-partition-per-key-sequential-processing/">ADR-0028</a>.</p>
+<blockquote>
+<p>Amended December 2026 (#2991): the status names the superseded section.
+ADR-0028 replaced the deferral of <code>sequential_by</code> in section 4 in July 2026.
+The statements under Consequences that <code>sequential_by</code> is deferred or
+unavailable are superseded with it.</p>
+</blockquote>
+<p><strong>Date:</strong> 2026-03-24</p>
+<p><strong>Author:</strong> Subhash Bhushan</p>
 <h2 id="context">Context</h2>
 <p>A production incident in a HubSpot integration exposed a class of
 concurrency bugs in event-driven systems. Two webhooks, Client Creation (CC)

@@ -6324,32 +6324,15 @@
 
 
 <h1 id="adr-0010-logging-overhaul-and-wide-event-architecture">ADR-0010: Logging Overhaul and Wide Event Architecture</h1>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Value</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>Status</strong></td>
-<td>Accepted</td>
-</tr>
-<tr>
-<td><strong>Date</strong></td>
-<td>2026-04-23</td>
-</tr>
-<tr>
-<td><strong>Author</strong></td>
-<td>Subhash Bhushan</td>
-</tr>
-<tr>
-<td><strong>Epic</strong></td>
-<td>6.6 Logging Overhaul (#912)</td>
-</tr>
-</tbody>
-</table>
+<p><strong>Status:</strong> Accepted</p>
+<blockquote>
+<p>Amended December 2026, see the amendment on configuration precedence in
+decision 6 and the
+<a href="#amendment-december-2026-sampling-filter-on-both-access-loggers">amendment on the sampling filter</a>.</p>
+</blockquote>
+<p><strong>Date:</strong> 2026-04-23</p>
+<p><strong>Author:</strong> Subhash Bhushan</p>
+<p><strong>Epic:</strong> 6.6 Logging Overhaul (#912)</p>
 <h2 id="context">Context</h2>
 <p>Before this epic, Protean had strong logging infrastructure on paper: <code>structlog&gt;=24.1.0</code> was a core dependency, <code>protean.utils.logging.configure_logging()</code> shipped environment-aware defaults, and Epic 6.5 had wired a <code>ProteanCorrelationFilter</code> and <code>protean_correlation_processor</code> so that every log record could carry <code>correlation_id</code> and <code>causation_id</code>. The operational experience lagged the infrastructure in thirteen concrete ways, catalogued in the epic description:</p>
 <ol>
@@ -6507,6 +6490,13 @@ environment-based defaults (<code>_ENV_LEVEL_MAP</code>). Before this epic,
 <code>configure_logging()</code> already applied this precedence chain to the <code>level</code>
 parameter. Extending the same chain to every logging setting was the
 natural step.</p>
+<p><em>Amended (December 2026, #2991): Protean reads no <code>PROTEAN_LOG_FORMAT</code>
+variable. <code>PROTEAN_LOG_LEVEL</code> is the only environment variable that sets a
+<code>[logging]</code> value directly, and it sets the level only. <code>PROTEAN_ENV</code> can select
+a config overlay, such as <code>[production.logging]</code>, that Protean merges over
+<code>[logging]</code>. The format comes from the keyword
+argument, then <code>[logging].format</code>, then the default for the environment that
+<code>PROTEAN_ENV</code>, <code>ENV</code> or <code>ENVIRONMENT</code> names.</em></p>
 <h3 id="7-opentelemetry-trace-context-opt-in-via-telemetryenabled">7. OpenTelemetry trace context: opt-in via <code>telemetry.enabled</code></h3>
 <p>Epic 6.1 added OTel spans across the framework; Epic 6.5 added correlation IDs to log records. Epic 6.6 closes the gap between the two: when <code>telemetry.enabled=True</code>, <code>Domain.configure_logging()</code> installs an <code>OTelTraceContextFilter</code> on the root logger and appends a <code>protean_otel_processor</code> to the structlog pipeline. Both read the active span via <code>opentelemetry.trace.get_current_span()</code> and inject <code>trace_id</code>, <code>span_id</code>, and <code>trace_flags</code> into every log record. Outside a valid span, or when the <code>opentelemetry</code> extra is not installed, the fields default to empty strings / <code>0</code>.</p>
 <p>The processor is opt-in <em>per the existing telemetry gate</em>, not behind a new

@@ -1085,6 +1085,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#supported-releases" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported releases
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#why-not-strict-semantic-versioning" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5977,6 +5988,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#supported-releases" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported releases
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#why-not-strict-semantic-versioning" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6069,6 +6091,10 @@ documented behavior without a deprecation period or a behavior flag. The
 migration guide for that release lists each such change and its fix.
 Protean deprecates a name first where a shim is practical, and every
 deprecation keeps the two-minor window under <a href="#removals">Removals</a>.</p>
+<p>Before 1.0, a patch release may carry a defect fix that changes documented
+behavior. The changelog marks each such entry <strong>Breaking</strong>, and the
+migration guide for that minor gives the upgrade step under the patch
+version.</p>
 </div>
 <h2 id="enforce-it-in-ci">Enforce it in CI</h2>
 <p>Do not read release notes hoping to spot what applies to you. Make the contract
@@ -6097,7 +6123,7 @@ check</code> holds no rule for a framework deprecation, so it reports none of th
 <tr>
 <td><strong>Patch</strong></td>
 <td>1.2.0 → 1.2.1</td>
-<td>Bug fixes only. Never an API change, except a security fix.</td>
+<td>From 1.0, bug fixes only. Never an API change, except a security fix. Before 1.0, the same rule holds with one exception: a defect fix may change documented behavior, as <a href="#the-contract">Before 1.0</a> states.</td>
 </tr>
 <tr>
 <td><strong>Minor</strong></td>
@@ -6137,12 +6163,17 @@ and removes.</p>
 warning-driven upgrade path. In both projects, an application that runs clean
 under the deprecation warnings is ready for the next series. Protean uses
 per-version warning classes for the same reason SQLAlchemy does.</p>
-<p>Both projects follow the same pattern. Patches change no API, breaking changes
-arrive in minor versions, and majors are kept for a categorical shift.</p>
+<p>Both projects follow the same pattern. Breaking changes arrive in minor
+versions, majors are kept for a categorical shift, and patches change no API.
+For Protean, the patch rule applies in full from 1.0. Before 1.0, a defect fix in
+a patch may change documented behavior.</p>
 <p>The two projects differ on the deprecation window. SQLAlchemy may remove a
 deprecated API in the next minor, and its minors come about once a year.
-Protean ships a minor every quarter, so it keeps a deprecated API for at least
-two minors.</p>
+Protean's minors come more often, so it keeps a deprecated API for at least two
+minors. Each minor has a target date in the first week of a quarter, as
+<a href="../../adr/0004-release-workflow-and-breaking-change-policy/#release-cadence">ADR-0004</a>
+states. The 2026 minors shipped on 10 April (0.15.0), 29 June (0.16.0),
+4 August (0.17.0) and 21 October (0.18.0).</p>
 <p>Protean also differs from SQLAlchemy in its contract. SQLAlchemy allows "some risk of
 non-backwards compatibility" in a minor even outside previously-deprecated
 APIs. From 1.0, Protean does not: a minor may remove a deprecated API, but it
@@ -6155,6 +6186,12 @@ holds and protects for you), or a change in the concurrency and deployment
 model. Those are shifts you need to think about rather than mechanically patch.</p>
 <p>A renamed parameter will never cost you a major upgrade. Nor will it be left
 permanently wrong to avoid one.</p>
+<hr />
+<h2 id="supported-releases">Supported releases</h2>
+<p>Only the latest minor line receives security and bug-fix patches. When a new
+minor ships, the previous line stops receiving them.
+<a href="https://github.com/proteanhq/protean/blob/main/SECURITY.md#supported-versions"><code>SECURITY.md</code></a>
+lists the supported versions.</p>
 <hr />
 <h2 id="why-not-strict-semantic-versioning">Why not strict semantic versioning</h2>
 <p>Strict SemVer says breaking changes only in majors. For a framework, that

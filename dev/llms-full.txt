@@ -107,7 +107,7 @@ ______________________________________________________________________
 
 Protean is under the [Apache License 2.0](https://github.com/proteanhq/protean/blob/main/LICENSE). It is pre-1.0 and has one maintainer.
 
-A deprecated Stable API keeps working, with a warning, for at least two minor releases: an API deprecated in 0.N still works in 0.N+1 and is removed in 0.N+2 at the earliest. The warning names the release that removes it. A security fix may remove an API sooner. Before 1.0, a minor release may also change a Stable API without a deprecation period, and its migration guide lists each change. The [versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/index.md) states the full contract. The [stable surface](https://docs.proteanhq.com/dev/reference/stable-surface/index.md) lists the names it covers.
+A deprecated Stable API keeps working, with a warning, for at least two minor releases: an API deprecated in 0.N still works in 0.N+1 and is removed in 0.N+2 at the earliest. The warning names the release that removes it. A security fix may remove an API sooner. Before 1.0, a minor release may also change a Stable API without a deprecation period, and a patch release may carry a defect fix that changes documented behavior. The migration guide for that minor lists each change. The [versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/index.md) states the full contract. The [stable surface](https://docs.proteanhq.com/dev/reference/stable-surface/index.md) lists the names it covers.
 
 The [applicability charter](https://docs.proteanhq.com/dev/reference/applicability/index.md) describes the systems Protean is built for and the systems it does not suit.
 
@@ -74162,7 +74162,7 @@ Work through these:
 - **Do the [guarantees](https://docs.proteanhq.com/dev/reference/guarantees/index.md) cover what your system relies on?** If you need something they place out of scope, plan for it or pick another tool.
 - **Is your team ready to learn the modeling approach?** Protean is built around Domain-Driven Design. Those are standard, widely documented patterns, so the skills transfer, but expect a learning curve if they are new to your team.
 - **Do you call the event store or a broker directly?** `domain.event_store.append(...)` and `domain.brokers["default"].publish(...)` are [Provisional](https://docs.proteanhq.com/dev/reference/stable-surface/#what-is-provisional): a minor release can change them with a changelog notice and no deprecation period.
-- **Is a pre-1.0 framework acceptable for your commitment?** Protean's public surface changes only under a written [versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/index.md). Before 1.0, that policy lets a minor release change a Stable API without a deprecation period, and a few promises are still marked interim. Weigh that against how long-lived your system needs to be.
+- **Is a pre-1.0 framework acceptable for your commitment?** Protean's public surface changes only under a written [versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/index.md). Before 1.0, that policy lets a minor release change a Stable API without a deprecation period. It also lets a patch release carry a defect fix that changes documented behavior. A few promises are still marked interim. Weigh that against how long-lived your system needs to be.
 
 For the thinking behind these boundaries, see the [philosophy](https://docs.proteanhq.com/dev/concepts/philosophy/index.md), which applies the same test to Protean itself.
 
@@ -75027,7 +75027,7 @@ The event store is the source of truth for event-sourced aggregates. Reads follo
 | **MessageDB** | Gapless `position` | `global_position`, gap-free within a category                                                                                                                                                                                           | `write_message` stored procedure with `expected_version`                                                                                                                                                                                                                                                                    | Read-your-writes once `append` returns                                                                                                                                                 |
 | **sql**       | Gapless `position` | `global_position`, ordered within a category. A shared PostgreSQL store can commit a lower position after a higher one across categories ([limitations](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/#limitations)) | One transaction checks the expected version and inserts under a lock (per category on PostgreSQL, the whole file on SQLite), and a unique `(stream_name, position)` constraint backs the check ([how writes stay consistent](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/#how-writes-stay-consistent)) | Read-your-writes once the write commits. A store that shares `default` holds its events until the Unit of Work commits. A store with its own `database_uri` commits each write at once |
 
-The `sql` store's design record, [ADR-0048](https://docs.proteanhq.com/dev/adr/0048-sql-event-store/index.md), is still *Proposed*.
+[ADR-0048](https://docs.proteanhq.com/dev/adr/0048-sql-event-store/index.md) is the `sql` store's design record.
 
 ### Known exceptions
 
@@ -75037,7 +75037,7 @@ The `sql` store's design record, [ADR-0048](https://docs.proteanhq.com/dev/adr/0
 
 Interim: not yet a stable contract
 
-The event-store append is written first, and the relational and outbox commit follows it without a shared transaction. A `sql` event store that shares the `default` database is the exception: it writes the append in the Unit of Work's transaction on `default`, so the append and the relational and outbox rows on that database commit together. For event-sourced aggregates, a reconciliation sweep at startup closes the window between the append and the commit. The sweep checks each recent event of an event-sourced aggregate. When the event has lost its internal outbox row, the sweep rebuilds its rows, including the external-broker rows of a `published` event. It skips events older than the cleanup retention. A state-based aggregate's event with no outbox row is not rebuilt. On a transactional provider its aggregate row commits or rolls back together with its outbox rows. On a provider without transactions, such as Elasticsearch, the row can be saved while its outbox row is lost, and that event stays unpublished. [ADR-0015](https://docs.proteanhq.com/dev/adr/0015-event-store-append-as-durable-anchor/index.md) is still *Proposed*, and this behavior can change.
+The event-store append is written first, and the relational and outbox commit follows it without a shared transaction. A `sql` event store that shares the `default` database is the exception: it writes the append in the Unit of Work's transaction on `default`, so the append and the relational and outbox rows on that database commit together. For event-sourced aggregates, a reconciliation sweep at startup closes the window between the append and the commit. The sweep checks each recent event of an event-sourced aggregate. When the event has lost its internal outbox row, the sweep rebuilds its rows, including the external-broker rows of a `published` event. It skips events older than the cleanup retention. A state-based aggregate's event with no outbox row is not rebuilt. On a transactional provider its aggregate row commits or rolls back together with its outbox rows. On a provider without transactions, such as Elasticsearch, the row can be saved while its outbox row is lost, and that event stays unpublished. [ADR-0015](https://docs.proteanhq.com/dev/adr/0015-event-store-append-as-durable-anchor/index.md) records the commit order. This behavior can change.
 
 ______________________________________________________________________
 
@@ -75185,7 +75185,7 @@ ______________________________________________________________________
 
 ## Out of scope
 
-- **Delivery of `published` events across bounded contexts**: Whether a `published=True` event carries a delivery guarantee to external subscribers is not settled yet ([ADR-0002](https://docs.proteanhq.com/dev/adr/0002-event-publication-visibility/index.md), *Proposed*).
+- **Delivery of `published` events across bounded contexts**: Whether a `published=True` event carries a delivery guarantee to external subscribers is not settled yet. [ADR-0002](https://docs.proteanhq.com/dev/adr/0002-event-publication-visibility/index.md) records the `published` option and the broker routing, and does not decide this guarantee.
 - **Nested Units of Work**: An inner Unit of Work has no commit of its own; see [Known exceptions](#persistence-exceptions) under Aggregate persistence.
 
 ______________________________________________________________________
@@ -76303,17 +76303,17 @@ ______________________________________________________________________
 
 **Stable.** From 1.0, the compatibility contract applies. These names, their signatures, and their documented behaviour change only through the deprecation process. In that process, at least two minor releases before the removal ship a `DeprecationWarning` that names the removal version. A minor release may remove a Stable name after it has gone through that process. A minor release may not break code that ran warning-free. A security fix may remove or change a Stable name sooner, in the release that carries the fix.
 
-Before 1.0, a minor release may also change a Stable name, signature or documented behaviour without a deprecation period, as the [versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/#the-contract) states. Every deprecation still keeps the two-minor window.
+Before 1.0, a minor release may also change a Stable name, signature or documented behaviour without a deprecation period, as the [versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/#the-contract) states. A patch release may carry a defect fix that changes documented behaviour. Every deprecation still keeps the two-minor window.
 
-**Provisional.** Usable, documented, and supported, but may change in a minor release with a changelog notice and no deprecation period. These are extension points whose shape is still settling, mostly because the people using them (adapter authors, custom field authors) are few enough to coordinate with directly. A provisional name graduates to Stable once its contract has held across real third-party use.
+**Provisional.** Usable, documented, and supported, but may change in a minor release with a changelog notice and no deprecation period. Before 1.0, a patch release may also carry a defect fix that changes its documented behaviour. These are extension points whose shape is still settling, mostly because the people using them (adapter authors, custom field authors) are few enough to coordinate with directly. A provisional name graduates to Stable once its contract has held across real third-party use.
 
 **Internal.** No contract at all. May change or disappear in any release, including a patch. You may import Internal names, but Protean does not support that use. `protean check` will not warn you before an Internal name changes or disappears.
 
-| Tier        | May change in a patch | May change in a minor                                                             | Warned first                                                                                                  |
-| ----------- | --------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Stable      | No                    | From 1.0, only through deprecation. Before 1.0, yes, with a migration-guide entry | From 1.0, yes, in at least two earlier minor releases, naming the removal version. Before 1.0, not guaranteed |
-| Provisional | No                    | Yes, with a changelog notice                                                      | Not guaranteed                                                                                                |
-| Internal    | Yes                   | Yes                                                                               | No                                                                                                            |
+| Tier        | May change in a patch                                                                                                              | May change in a minor                                                             | Warned first                                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Stable      | From 1.0, only in a security fix. Before 1.0, also in a defect fix that changes documented behaviour, with a migration-guide entry | From 1.0, only through deprecation. Before 1.0, yes, with a migration-guide entry | From 1.0, yes, in at least two earlier minor releases, naming the removal version. Before 1.0, not guaranteed |
+| Provisional | From 1.0, only in a security fix. Before 1.0, also in a defect fix that changes documented behaviour, with a migration-guide entry | Yes, with a changelog notice                                                      | Not guaranteed                                                                                                |
+| Internal    | Yes                                                                                                                                | Yes                                                                               | No                                                                                                            |
 
 ______________________________________________________________________
 
@@ -76959,6 +76959,8 @@ Before 1.0
 
 The contract applies from 1.0, and no release or date is set for 1.0. Before 1.0, a minor release may also change a Stable name, signature or documented behavior without a deprecation period or a behavior flag. The migration guide for that release lists each such change and its fix. Protean deprecates a name first where a shim is practical, and every deprecation keeps the two-minor window under [Removals](#removals).
 
+Before 1.0, a patch release may carry a defect fix that changes documented behavior. The changelog marks each such entry **Breaking**, and the migration guide for that minor gives the upgrade step under the patch version.
+
 ## Enforce it in CI
 
 Do not read release notes hoping to spot what applies to you. Make the contract a test failure:
@@ -76981,7 +76983,7 @@ ______________________________________________________________________
 
 | Position  | Example       | What it may contain                                                                                                                                                                                                                                                         |
 | --------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Patch** | 1.2.0 → 1.2.1 | Bug fixes only. Never an API change, except a security fix.                                                                                                                                                                                                                 |
+| **Patch** | 1.2.0 → 1.2.1 | From 1.0, bug fixes only. Never an API change, except a security fix. Before 1.0, the same rule holds with one exception: a defect fix may change documented behavior, as [Before 1.0](#the-contract) states.                                                               |
 | **Minor** | 1.2 → 1.3     | Where change lands: new features, new deprecations, behavior flags flipped after their warning release, schema changes with shipped migrations, and the removal of anything already deprecated. May break code that ignored its warnings. May not break code that had none. |
 | **Major** | 1.x → 2.0     | A shift in what Protean claims to do. See below.                                                                                                                                                                                                                            |
 
@@ -77006,9 +77008,9 @@ The warnings reach you only if you run the versions that emit them. Going from 1
 
 SQLAlchemy also uses a "modified semantic versioning scheme" and the same warning-driven upgrade path. In both projects, an application that runs clean under the deprecation warnings is ready for the next series. Protean uses per-version warning classes for the same reason SQLAlchemy does.
 
-Both projects follow the same pattern. Patches change no API, breaking changes arrive in minor versions, and majors are kept for a categorical shift.
+Both projects follow the same pattern. Breaking changes arrive in minor versions, majors are kept for a categorical shift, and patches change no API. For Protean, the patch rule applies in full from 1.0. Before 1.0, a defect fix in a patch may change documented behavior.
 
-The two projects differ on the deprecation window. SQLAlchemy may remove a deprecated API in the next minor, and its minors come about once a year. Protean ships a minor every quarter, so it keeps a deprecated API for at least two minors.
+The two projects differ on the deprecation window. SQLAlchemy may remove a deprecated API in the next minor, and its minors come about once a year. Protean's minors come more often, so it keeps a deprecated API for at least two minors. Each minor has a target date in the first week of a quarter, as [ADR-0004](https://docs.proteanhq.com/dev/adr/0004-release-workflow-and-breaking-change-policy/#release-cadence) states. The 2026 minors shipped on 10 April (0.15.0), 29 June (0.16.0), 4 August (0.17.0) and 21 October (0.18.0).
 
 Protean also differs from SQLAlchemy in its contract. SQLAlchemy allows "some risk of non-backwards compatibility" in a minor even outside previously-deprecated APIs. From 1.0, Protean does not: a minor may remove a deprecated API, but it may not break code that was running warning-free. That is the whole point of the contract at the top of this page.
 
@@ -77017,6 +77019,12 @@ Protean also differs from SQLAlchemy in its contract. SQLAlchemy allows "some ri
 A major version does not mean "we saved up breaking changes." It means Protean's scope has changed: a change in the security posture (what Protean holds and protects for you), or a change in the concurrency and deployment model. Those are shifts you need to think about rather than mechanically patch.
 
 A renamed parameter will never cost you a major upgrade. Nor will it be left permanently wrong to avoid one.
+
+______________________________________________________________________
+
+## Supported releases
+
+Only the latest minor line receives security and bug-fix patches. When a new minor ships, the previous line stops receiving them. [`SECURITY.md`](https://github.com/proteanhq/protean/blob/main/SECURITY.md#supported-versions) lists the supported versions.
 
 ______________________________________________________________________
 
@@ -77132,7 +77140,7 @@ Current Implementations:
 
 - Memory: Default in-memory event store, with no external dependencies.
 - [Message DB](https://docs.proteanhq.com/dev/reference/adapters/eventstore/message-db/index.md): An event store on PostgreSQL with the Message DB extension. Extra: `message-db`.
-- [SQL](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/index.md): An event store on a SQLite file or PostgreSQL, with no database extension. Extra: `sqlite` or `postgresql`. Its design record, [ADR-0048](https://docs.proteanhq.com/dev/adr/0048-sql-event-store/index.md), has the status Proposed.
+- [SQL](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/index.md): An event store on a SQLite file or PostgreSQL, with no database extension. Extra: `sqlite` or `postgresql`. Its design record is [ADR-0048](https://docs.proteanhq.com/dev/adr/0048-sql-event-store/index.md).
 
 ______________________________________________________________________
 
@@ -85148,15 +85156,15 @@ def old_method(self):
 
 Same signature, different behavior.
 
-**Mitigation:** Introduce new behavior behind a configuration flag, defaulting to old behavior. Keep the old behavior available for at least **3 minor versions**. Before 1.0, a minor release may also change a Stable behavior without this sequence, as the [versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/#the-contract) states.
+**Mitigation:** Introduce new behavior behind a configuration flag, defaulting to old behavior. Each step below ships in its own release, and no fixed number of releases applies between the steps. Before 1.0, a minor release may also change a Stable behavior without this sequence, and a patch release may carry a defect fix that changes documented behavior, as the [versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/#the-contract) states.
 
-Transition timeline:
+Transition steps:
 
-| Version | State                                         |
-| ------- | --------------------------------------------- |
-| v0.N    | New behavior is opt-in (flag defaults to old) |
-| v0.N+1  | Warning emitted if flag is unset              |
-| v0.N+2  | Default flips to new behavior                 |
+| Step   | State                                         |
+| ------ | --------------------------------------------- |
+| Opt-in | New behavior is opt-in (flag defaults to old) |
+| Warn   | Warning emitted if flag is unset              |
+| Flip   | Default flips to new behavior                 |
 
 ### Tier 3: Structural breaks
 
@@ -117278,7 +117286,7 @@ Each ADR has one of the following statuses:
 - **Deprecated**: The decision is no longer relevant (technology changed, feature removed).
 - **Superseded by ADR-XXXX**: Replaced by a newer decision.
 
-Status changes are recorded by editing the ADR's Status field. The original ADR is never deleted; it remains as historical context.
+Status changes are recorded by editing the ADR's `**Status:**` line and its row in the index below. The original ADR is never deleted; it remains as historical context.
 
 ## An ADR states each decision with its reason
 
@@ -117326,63 +117334,63 @@ See `TEMPLATE.md` in the `adr/` directory for the ADR template.
 
 ## Current ADRs
 
-| #                                                                                                                       | Title                                                                                |
-| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [0000](https://docs.proteanhq.com/dev/adr/0000-guiding-principles/index.md)                                             | Guiding Principles                                                                   |
-| [0001](https://docs.proteanhq.com/dev/adr/0001-monotonic-integer-event-versioning/index.md)                             | Monotonic Integer Event Versioning                                                   |
-| [0002](https://docs.proteanhq.com/dev/adr/0002-event-publication-visibility/index.md)                                   | Event Publication Visibility                                                         |
-| [0003](https://docs.proteanhq.com/dev/adr/0003-one-ir-document-per-bounded-context/index.md)                            | One IR Document per Bounded Context                                                  |
-| [0004](https://docs.proteanhq.com/dev/adr/0004-release-workflow-and-breaking-change-policy/index.md)                    | Release Workflow and Breaking Change Policy                                          |
-| [0005](https://docs.proteanhq.com/dev/adr/0005-ir-first-schema-generation/index.md)                                     | IR-First Schema Generation                                                           |
-| [0006](https://docs.proteanhq.com/dev/adr/0006-standard-json-schema-with-x-extensions/index.md)                         | Standard JSON Schema with X-Extensions                                               |
-| [0007](https://docs.proteanhq.com/dev/adr/0007-domain-scoped-opentelemetry-providers/index.md)                          | Domain-Scoped OpenTelemetry Providers                                                |
-| [0008](https://docs.proteanhq.com/dev/adr/0008-centralized-telemetry-gateway-and-traceparent-bridging/index.md)         | Centralized Telemetry Gateway and TraceParent Bridging                               |
-| [0009](https://docs.proteanhq.com/dev/adr/0009-concurrent-event-processing-strategy/index.md)                           | Concurrent Event Processing Strategy                                                 |
-| [0010](https://docs.proteanhq.com/dev/adr/0010-logging-overhaul-and-wide-event-architecture/index.md)                   | Logging Overhaul and Wide Event Architecture                                         |
-| [0011](https://docs.proteanhq.com/dev/adr/0011-engine-shutdown-and-resource-lifecycle-contract/index.md)                | Engine Shutdown and Resource Lifecycle Contract                                      |
-| [0012](https://docs.proteanhq.com/dev/adr/0012-health-check-architecture/index.md)                                      | Health Check Architecture                                                            |
-| [0013](https://docs.proteanhq.com/dev/adr/0013-optimistic-concurrency-and-claim-contract/index.md)                      | Optimistic Concurrency and Claim Contract                                            |
-| [0014](https://docs.proteanhq.com/dev/adr/0014-aggregate-metadata-decorator-params-over-meta-class/index.md)            | Aggregate Metadata via Decorator Parameters                                          |
-| [0015](https://docs.proteanhq.com/dev/adr/0015-event-store-append-as-durable-anchor/index.md)                           | Event-Store Append as the Durable Anchor in the Commit Sequence                      |
-| [0016](https://docs.proteanhq.com/dev/adr/0016-breadth-first-synchronous-event-dispatch/index.md)                       | Breadth-First Synchronous Event Dispatch                                             |
-| [0017](https://docs.proteanhq.com/dev/adr/0017-consume-side-idempotency-for-projectors/index.md)                        | Consume-Side Idempotency for Projectors                                              |
-| [0018](https://docs.proteanhq.com/dev/adr/0018-type-safety-strategy/index.md)                                           | Type-safety adoption strategy                                                        |
-| [0019](https://docs.proteanhq.com/dev/adr/0019-check-engine-determinism-boundary-and-behavioral-substrate/index.md)     | Check-engine determinism boundary and a behavioral analysis substrate                |
-| [0020](https://docs.proteanhq.com/dev/adr/0020-dependency-floor-policy/index.md)                                        | Dependency Floor Policy                                                              |
-| [0021](https://docs.proteanhq.com/dev/adr/0021-uuid-identity-is-a-string-in-python/index.md)                            | A uuid identity is a string in Python                                                |
-| [0022](https://docs.proteanhq.com/dev/adr/0022-pre-persist-aggregate-enricher/index.md)                                 | Pre-Persist Aggregate Enricher for Lifecycle/Audit Fields                            |
-| [0023](https://docs.proteanhq.com/dev/adr/0023-query-api-conformance-contract-and-capability-tiers/index.md)            | Query API Conformance Contract and Capability Tiers                                  |
-| [0024](https://docs.proteanhq.com/dev/adr/0024-event-store-read-position-contract/index.md)                             | Event Store Read Position Contract                                                   |
-| [0025](https://docs.proteanhq.com/dev/adr/0025-all-subscription-gap-safety/index.md)                                    | Gap-Safe Checkpointing for `$all` Subscriptions                                      |
-| [0026](https://docs.proteanhq.com/dev/adr/0026-max-length-bounds-the-sanitized-value/index.md)                          | Sanitized String Values Satisfy Their Field's Length Bounds                          |
-| [0027](https://docs.proteanhq.com/dev/adr/0027-unit-of-work-is-a-real-transaction/index.md)                             | The Unit of Work is a Real Database Transaction                                      |
-| [0028](https://docs.proteanhq.com/dev/adr/0028-partition-per-key-sequential-processing/index.md)                        | Partition-Per-Key Sequential Processing (`sequential_by`)                            |
-| [0029](https://docs.proteanhq.com/dev/adr/0029-runtime-dependency-boundary-and-extras/index.md)                         | Runtime Dependency Boundary and Feature Extras                                       |
-| [0030](https://docs.proteanhq.com/dev/adr/0030-canonical-project-layout/index.md)                                       | Canonical Generated Project Layout                                                   |
-| [0031](https://docs.proteanhq.com/dev/adr/0031-handlers-persist-or-call-out/index.md)                                   | A Handler Method Persists or Calls Out, Never Both                                   |
-| [0032](https://docs.proteanhq.com/dev/adr/0032-annotation-file-for-the-event-model/index.md)                            | Annotation File for the Event Model Renderer                                         |
-| [0033](https://docs.proteanhq.com/dev/adr/0033-change-plan-versioned-structural-contract/index.md)                      | ChangePlan is a Versioned Structural Contract                                        |
-| [0034](https://docs.proteanhq.com/dev/adr/0034-project-manifest/index.md)                                               | Derived Project Manifest                                                             |
-| [0035](https://docs.proteanhq.com/dev/adr/0035-generation-gap-seam/index.md)                                            | Generation-Gap Seam Between Generated Wiring and Hand-Owned Logic                    |
-| [0036](https://docs.proteanhq.com/dev/adr/0036-configurable-graceful-drain-window/index.md)                             | Configurable Graceful Drain Window                                                   |
-| [0037](https://docs.proteanhq.com/dev/adr/0037-idempotent-file-projection/index.md)                                     | Idempotent Managed Files and the `dx` State File                                     |
-| [0038](https://docs.proteanhq.com/dev/adr/0038-canonical-field-style-for-mypy-strict/index.md)                          | Canonical field-declaration style for mypy-strict domains                            |
-| [0039](https://docs.proteanhq.com/dev/adr/0039-dx-pack-ships-as-package-data/index.md)                                  | Ship the developer-experience pack as package data                                   |
-| [0040](https://docs.proteanhq.com/dev/adr/0040-schema-evolution-ladder/index.md)                                        | The Schema-Evolution Ladder                                                          |
-| [0041](https://docs.proteanhq.com/dev/adr/0041-textual-event-model-grammar-over-ir/index.md)                            | Textual Event-Model Grammar over the IR                                              |
-| [0042](https://docs.proteanhq.com/dev/adr/0042-subscription-owns-retry-and-dead-lettering/index.md)                     | The Subscription Owns Retry and Dead-Lettering                                       |
-| [0043](https://docs.proteanhq.com/dev/adr/0043-typed-query-dispatch/index.md)                                           | Typed query dispatch through a generic query base                                    |
-| [0044](https://docs.proteanhq.com/dev/adr/0044-custom-field-extension-contract/index.md)                                | The custom-field extension point is a public `Custom` factory                        |
-| [0045](https://docs.proteanhq.com/dev/adr/0045-handle-only-the-errors-you-expect/index.md)                              | Handle only the errors you expect                                                    |
-| [0046](https://docs.proteanhq.com/dev/adr/0046-one-aggregate-instance-per-unit-of-work/index.md)                        | One aggregate instance per Unit of Work                                              |
-| [0047](https://docs.proteanhq.com/dev/adr/0047-mypy-plugin-subclasses-decorated-elements/index.md)                      | The mypy plugin makes a decorated element a subclass of its base                     |
-| [0048](https://docs.proteanhq.com/dev/adr/0048-sql-event-store/index.md)                                                | Protean stores events in SQLite and PostgreSQL through SQLAlchemy                    |
-| [0049](https://docs.proteanhq.com/dev/adr/0049-adapter-ports-as-protocols/index.md)                                     | An adapter port is a Protocol of adapter operations, wrapped by a framework service  |
-| [0050](https://docs.proteanhq.com/dev/adr/0050-annotation-states-the-type-field-states-the-rules/index.md)              | The annotation states a field's type, and `field()` states its constraints and roles |
-| [0051](https://docs.proteanhq.com/dev/adr/0051-declare-an-element-with-a-class-statement/index.md)                      | Declare an element with a class statement that names its base                        |
-| [0052](https://docs.proteanhq.com/dev/adr/0052-track-in-place-changes-to-list-and-dict-fields/index.md)                 | Track in-place changes to list and dict fields                                       |
-| [0053](https://docs.proteanhq.com/dev/adr/0053-run-each-sync-event-handler-under-its-event/index.md)                    | Run each synchronous handler with its event as the current message                   |
-| [0054](https://docs.proteanhq.com/dev/adr/0054-refuse-field-changes-outside-apply-on-event-sourced-aggregates/index.md) | Refuse a field change outside `@apply` on an event-sourced aggregate                 |
+| #                                                                                                                       | Title                                                                                | Status                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| [0000](https://docs.proteanhq.com/dev/adr/0000-guiding-principles/index.md)                                             | Guiding Principles                                                                   | Accepted                                                                                                                     |
+| [0001](https://docs.proteanhq.com/dev/adr/0001-monotonic-integer-event-versioning/index.md)                             | Monotonic Integer Event Versioning                                                   | Accepted                                                                                                                     |
+| [0002](https://docs.proteanhq.com/dev/adr/0002-event-publication-visibility/index.md)                                   | Event Publication Visibility                                                         | Accepted                                                                                                                     |
+| [0003](https://docs.proteanhq.com/dev/adr/0003-one-ir-document-per-bounded-context/index.md)                            | One IR Document per Bounded Context                                                  | Accepted                                                                                                                     |
+| [0004](https://docs.proteanhq.com/dev/adr/0004-release-workflow-and-breaking-change-policy/index.md)                    | Release Workflow and Breaking Change Policy                                          | Accepted                                                                                                                     |
+| [0005](https://docs.proteanhq.com/dev/adr/0005-ir-first-schema-generation/index.md)                                     | IR-First Schema Generation                                                           | Accepted                                                                                                                     |
+| [0006](https://docs.proteanhq.com/dev/adr/0006-standard-json-schema-with-x-extensions/index.md)                         | Standard JSON Schema with X-Extensions                                               | Accepted                                                                                                                     |
+| [0007](https://docs.proteanhq.com/dev/adr/0007-domain-scoped-opentelemetry-providers/index.md)                          | Domain-Scoped OpenTelemetry Providers                                                | Accepted                                                                                                                     |
+| [0008](https://docs.proteanhq.com/dev/adr/0008-centralized-telemetry-gateway-and-traceparent-bridging/index.md)         | Centralized Telemetry Gateway and TraceParent Bridging                               | Accepted                                                                                                                     |
+| [0009](https://docs.proteanhq.com/dev/adr/0009-concurrent-event-processing-strategy/index.md)                           | Concurrent Event Processing Strategy                                                 | Accepted                                                                                                                     |
+| [0010](https://docs.proteanhq.com/dev/adr/0010-logging-overhaul-and-wide-event-architecture/index.md)                   | Logging Overhaul and Wide Event Architecture                                         | Accepted                                                                                                                     |
+| [0011](https://docs.proteanhq.com/dev/adr/0011-engine-shutdown-and-resource-lifecycle-contract/index.md)                | Engine Shutdown and Resource Lifecycle Contract                                      | Accepted                                                                                                                     |
+| [0012](https://docs.proteanhq.com/dev/adr/0012-health-check-architecture/index.md)                                      | Health Check Architecture                                                            | Accepted                                                                                                                     |
+| [0013](https://docs.proteanhq.com/dev/adr/0013-optimistic-concurrency-and-claim-contract/index.md)                      | Optimistic Concurrency and Claim Contract                                            | Accepted                                                                                                                     |
+| [0014](https://docs.proteanhq.com/dev/adr/0014-aggregate-metadata-decorator-params-over-meta-class/index.md)            | Aggregate Metadata via Decorator Parameters                                          | Accepted                                                                                                                     |
+| [0015](https://docs.proteanhq.com/dev/adr/0015-event-store-append-as-durable-anchor/index.md)                           | Event-Store Append as the Durable Anchor in the Commit Sequence                      | Accepted                                                                                                                     |
+| [0016](https://docs.proteanhq.com/dev/adr/0016-breadth-first-synchronous-event-dispatch/index.md)                       | Breadth-First Synchronous Event Dispatch                                             | Superseded by [ADR-0053](https://docs.proteanhq.com/dev/adr/0053-run-each-sync-event-handler-under-its-event/index.md)       |
+| [0017](https://docs.proteanhq.com/dev/adr/0017-consume-side-idempotency-for-projectors/index.md)                        | Consume-Side Idempotency for Projectors                                              | Accepted                                                                                                                     |
+| [0018](https://docs.proteanhq.com/dev/adr/0018-type-safety-strategy/index.md)                                           | Type-safety adoption strategy                                                        | Accepted                                                                                                                     |
+| [0019](https://docs.proteanhq.com/dev/adr/0019-check-engine-determinism-boundary-and-behavioral-substrate/index.md)     | Check-engine determinism boundary and a behavioral analysis substrate                | Accepted                                                                                                                     |
+| [0020](https://docs.proteanhq.com/dev/adr/0020-dependency-floor-policy/index.md)                                        | Dependency Floor Policy                                                              | Accepted                                                                                                                     |
+| [0021](https://docs.proteanhq.com/dev/adr/0021-uuid-identity-is-a-string-in-python/index.md)                            | A uuid identity is a string in Python                                                | Accepted                                                                                                                     |
+| [0022](https://docs.proteanhq.com/dev/adr/0022-pre-persist-aggregate-enricher/index.md)                                 | Pre-Persist Aggregate Enricher for Lifecycle/Audit Fields                            | Accepted                                                                                                                     |
+| [0023](https://docs.proteanhq.com/dev/adr/0023-query-api-conformance-contract-and-capability-tiers/index.md)            | Query API Conformance Contract and Capability Tiers                                  | Accepted                                                                                                                     |
+| [0024](https://docs.proteanhq.com/dev/adr/0024-event-store-read-position-contract/index.md)                             | Event Store Read Position Contract                                                   | Accepted                                                                                                                     |
+| [0025](https://docs.proteanhq.com/dev/adr/0025-all-subscription-gap-safety/index.md)                                    | Gap-Safe Checkpointing for `$all` Subscriptions                                      | Accepted                                                                                                                     |
+| [0026](https://docs.proteanhq.com/dev/adr/0026-max-length-bounds-the-sanitized-value/index.md)                          | Sanitized String Values Satisfy Their Field's Length Bounds                          | Accepted                                                                                                                     |
+| [0027](https://docs.proteanhq.com/dev/adr/0027-unit-of-work-is-a-real-transaction/index.md)                             | The Unit of Work is a Real Database Transaction                                      | Accepted                                                                                                                     |
+| [0028](https://docs.proteanhq.com/dev/adr/0028-partition-per-key-sequential-processing/index.md)                        | Partition-Per-Key Sequential Processing (`sequential_by`)                            | Accepted                                                                                                                     |
+| [0029](https://docs.proteanhq.com/dev/adr/0029-runtime-dependency-boundary-and-extras/index.md)                         | Runtime Dependency Boundary and Feature Extras                                       | Accepted                                                                                                                     |
+| [0030](https://docs.proteanhq.com/dev/adr/0030-canonical-project-layout/index.md)                                       | Canonical Generated Project Layout                                                   | Accepted                                                                                                                     |
+| [0031](https://docs.proteanhq.com/dev/adr/0031-handlers-persist-or-call-out/index.md)                                   | A Handler Method Persists or Calls Out, Never Both                                   | Accepted                                                                                                                     |
+| [0032](https://docs.proteanhq.com/dev/adr/0032-annotation-file-for-the-event-model/index.md)                            | Annotation File for the Event Model Renderer                                         | Accepted                                                                                                                     |
+| [0033](https://docs.proteanhq.com/dev/adr/0033-change-plan-versioned-structural-contract/index.md)                      | ChangePlan is a Versioned Structural Contract                                        | Accepted                                                                                                                     |
+| [0034](https://docs.proteanhq.com/dev/adr/0034-project-manifest/index.md)                                               | Derived Project Manifest                                                             | Accepted                                                                                                                     |
+| [0035](https://docs.proteanhq.com/dev/adr/0035-generation-gap-seam/index.md)                                            | Generation-Gap Seam Between Generated Wiring and Hand-Owned Logic                    | Accepted                                                                                                                     |
+| [0036](https://docs.proteanhq.com/dev/adr/0036-configurable-graceful-drain-window/index.md)                             | Configurable Graceful Drain Window                                                   | Accepted                                                                                                                     |
+| [0037](https://docs.proteanhq.com/dev/adr/0037-idempotent-file-projection/index.md)                                     | Idempotent Managed Files and the `dx` State File                                     | Accepted                                                                                                                     |
+| [0038](https://docs.proteanhq.com/dev/adr/0038-canonical-field-style-for-mypy-strict/index.md)                          | Canonical field-declaration style for mypy-strict domains                            | Superseded by [ADR-0050](https://docs.proteanhq.com/dev/adr/0050-annotation-states-the-type-field-states-the-rules/index.md) |
+| [0039](https://docs.proteanhq.com/dev/adr/0039-dx-pack-ships-as-package-data/index.md)                                  | Ship the developer-experience pack as package data                                   | Accepted                                                                                                                     |
+| [0040](https://docs.proteanhq.com/dev/adr/0040-schema-evolution-ladder/index.md)                                        | The Schema-Evolution Ladder                                                          | Accepted                                                                                                                     |
+| [0041](https://docs.proteanhq.com/dev/adr/0041-textual-event-model-grammar-over-ir/index.md)                            | Textual Event-Model Grammar over the IR                                              | Accepted                                                                                                                     |
+| [0042](https://docs.proteanhq.com/dev/adr/0042-subscription-owns-retry-and-dead-lettering/index.md)                     | The Subscription Owns Retry and Dead-Lettering                                       | Accepted                                                                                                                     |
+| [0043](https://docs.proteanhq.com/dev/adr/0043-typed-query-dispatch/index.md)                                           | Typed query dispatch through a generic query base                                    | Accepted                                                                                                                     |
+| [0044](https://docs.proteanhq.com/dev/adr/0044-custom-field-extension-contract/index.md)                                | The custom-field extension point is a public `Custom` factory                        | Superseded by [ADR-0050](https://docs.proteanhq.com/dev/adr/0050-annotation-states-the-type-field-states-the-rules/index.md) |
+| [0045](https://docs.proteanhq.com/dev/adr/0045-handle-only-the-errors-you-expect/index.md)                              | Handle only the errors you expect                                                    | Accepted                                                                                                                     |
+| [0046](https://docs.proteanhq.com/dev/adr/0046-one-aggregate-instance-per-unit-of-work/index.md)                        | One aggregate instance per Unit of Work                                              | Accepted                                                                                                                     |
+| [0047](https://docs.proteanhq.com/dev/adr/0047-mypy-plugin-subclasses-decorated-elements/index.md)                      | The mypy plugin makes a decorated element a subclass of its base                     | Superseded by [ADR-0051](https://docs.proteanhq.com/dev/adr/0051-declare-an-element-with-a-class-statement/index.md)         |
+| [0048](https://docs.proteanhq.com/dev/adr/0048-sql-event-store/index.md)                                                | Protean stores events in SQLite and PostgreSQL through SQLAlchemy                    | Accepted                                                                                                                     |
+| [0049](https://docs.proteanhq.com/dev/adr/0049-adapter-ports-as-protocols/index.md)                                     | An adapter port is a Protocol of adapter operations, wrapped by a framework service  | Accepted                                                                                                                     |
+| [0050](https://docs.proteanhq.com/dev/adr/0050-annotation-states-the-type-field-states-the-rules/index.md)              | The annotation states a field's type, and `field()` states its constraints and roles | Accepted                                                                                                                     |
+| [0051](https://docs.proteanhq.com/dev/adr/0051-declare-an-element-with-a-class-statement/index.md)                      | Declare an element with a class statement that names its base                        | Accepted                                                                                                                     |
+| [0052](https://docs.proteanhq.com/dev/adr/0052-track-in-place-changes-to-list-and-dict-fields/index.md)                 | Track in-place changes to list and dict fields                                       | Accepted                                                                                                                     |
+| [0053](https://docs.proteanhq.com/dev/adr/0053-run-each-sync-event-handler-under-its-event/index.md)                    | Run each synchronous handler with its event as the current message                   | Accepted                                                                                                                     |
+| [0054](https://docs.proteanhq.com/dev/adr/0054-refuse-field-changes-outside-apply-on-event-sourced-aggregates/index.md) | Refuse a field change outside `@apply` on an event-sourced aggregate                 | Accepted                                                                                                                     |
 
 # ADR-0000: Guiding Principles
 
@@ -117496,7 +117504,9 @@ Validation is strict: `__version__` must be a positive integer. Strings, floats,
 
 # ADR-0002: Event Publication and Visibility for Cross-BC Boundaries
 
-**Status:** Proposed
+**Status:** Accepted
+
+> Amended December 2026, see the amendment on external broker routing in Consequences.
 
 **Date:** March 2026
 
@@ -117539,6 +117549,8 @@ The limitation is that `published` is a boolean. An event is either published or
 
 This ADR remains in **Proposed** status because the exact mechanism for external broker routing of published events is still under evaluation. The `published` declaration exists in the framework, but the server's dispatch logic for routing published events to external brokers is being refined.
 
+*Amended (December 2026, #2991): Protean routes published events to external brokers through the outbox, and the status is Accepted. With the outbox on, the Unit of Work writes one outbox row per published event for each broker listed in `outbox.external_brokers`, beside the row for the internal broker. See [External Event Dispatch](https://docs.proteanhq.com/dev/guides/server/external-event-dispatch/index.md).*
+
 ## Alternatives Considered
 
 **`visibility` with string values** (`"internal"`, `"published"`, `"deprecated"`) offers more expressiveness. However, it introduces vocabulary decisions (what other visibility levels might exist?) and adds complexity for the common case (most events are internal, some are published). We may revisit this if the boolean proves insufficient.
@@ -117579,14 +117591,19 @@ The limit of one bounded context per `Domain` also means that Protean does not s
 
 # ADR: Release Workflow and Breaking Change Policy
 
-| Field            | Value                                                                                          |
-| ---------------- | ---------------------------------------------------------------------------------------------- |
-| **Status**       | Accepted                                                                                       |
-| **Date**         | 2026-03-11                                                                                     |
-| **Last updated** | 2026-12-21 (before 1.0, a minor release may change a Stable name without a deprecation period) |
-| **Author**       | Subhash Bhushan                                                                                |
-| **Applies to**   | Protean Framework                                                                              |
-| **Supersedes**   | None                                                                                           |
+**Status:** Accepted
+
+> Amended December 2026, see the amendments on patch releases in [Section 6](#6-pre-10-vs-post-10) and in Tier 2, the silent correctness bug exception, Hotfix Release, the SQLAlchemy precedent and "What hardens at 1.0".
+
+**Date:** 2026-03-11
+
+**Last updated:** 2026-12-22 (before 1.0, a patch release may carry a defect fix that changes documented behavior)
+
+**Author:** Subhash Bhushan
+
+**Applies to:** Protean Framework
+
+**Supersedes:** None
 
 ______________________________________________________________________
 
@@ -117700,6 +117717,8 @@ class MyAggregate(BaseAggregate):
 
 Each step is a separate release, so a user who sets the flag when warned is never surprised. The maintainer picks the number of releases between the steps by judging how widely users rely on the behavior. No fixed number applies. Before 1.0, a minor release may change documented behavior without this sequence, as Section 6 states.
 
+*Amended (December 2026, #2993): before 1.0, a patch release may also carry a defect fix that changes documented behavior without this sequence, as Section 6 states. The "3-version transition" in the two exceptions below means this three-step sequence, with no fixed number of releases between the steps.*
+
 ### Tier 3: Structural Breaks
 
 **What they are:** Changes to persistence formats, event schemas, serialization conventions, or configuration structures that affect stored data or deployed infrastructure. For a framework with an event store, this is the highest-consequence category.
@@ -117750,6 +117769,8 @@ An opt-out is offered only when a legitimate use of the old behaviour may exist;
 This exception exists for the same reason as the one for operational defaults: a loud, immediate, mechanically-fixable failure carries none of the danger the 3-version transition is designed to absorb. A transition window here would *prolong* incorrect behaviour and would not protect against it. The exception is deliberately narrow. It covers bugs and leaves out disliked-but-intentional API. The author of the change must show that the old behaviour was never a contract.
 
 Behaviour that stores or accepts invalid state always falls under this exception. A save that writes a row the aggregate's own invariants reject, and a field declaration that accepts a bound the IR cannot write, are two examples. The fix raises in the next minor release, and it ships with an entry in that release's migration guide. A raise at runtime meets condition 2 when its message names the fix.
+
+*Amended (December 2026, #2993): before 1.0, a silent correctness fix may also ship in a patch release. Its upgrade step then goes in the migration guide for that minor, under the patch version, as Section 6 states.*
 
 This exception has been applied to two changes. For multi-worker event-store double-processing (#1089), the server now refuses to start, with an `--allow-event-store-multiworker` opt-out for the rare legitimate case. `@handle` on a Query Handler method (#1104) now raises `IncorrectUsageError` at `domain.init()` naming `@read`, with no opt-out, since a stateless read must never run in a UnitOfWork.
 
@@ -117826,6 +117847,8 @@ For bugs discovered after a minor ships:
 
 Patch releases need no ceremony. The changelog entry on the release branch is the documentation. The release branch pattern keeps minor-version consumers on a stable line even while `main` continues to move.
 
+*Amended (December 2026, #2993): before 1.0, a defect fix that changes documented behavior also needs a **Breaking** changelog entry and an upgrade step in the migration guide, as Section 6 states.*
+
 ______________________________________________________________________
 
 ## 5. Communication
@@ -117857,6 +117880,8 @@ ______________________________________________________________________
 ## 6. Pre-1.0 vs. Post-1.0
 
 The policies in this ADR apply to the current pre-1.0 phase, with one exception. Before 1.0, a minor release may change a Stable name, signature or documented behavior without a deprecation period or a behavior flag, and the migration guide for that release lists each such change and its fix. Protean deprecates a name first where a shim is practical, and every deprecation keeps the two-minor window from Section 2. The contract below applies from 1.0. No release or date is set for 1.0. The goal is to build the habits and tooling now, so that the process is mature by 1.0.
+
+*Amended (December 2026, #2993): a second pre-1.0 exception covers patch releases. Before 1.0, a patch release may carry a defect fix that changes documented behavior. The changelog marks each such entry **Breaking**, and the migration guide for that minor gives the upgrade step under the patch version. Only the latest minor line receives patches, so holding such a fix for the next minor would leave every user on the defect until then.*
 
 ### The post-1.0 model: deprecation-managed, not strict SemVer
 
@@ -117911,6 +117936,8 @@ Its upgrade mechanism is the one adopted here, almost exactly:
 
 We follow SQLAlchemy's version scheme: **breaking changes ship in minors**, patches change no API, and majors are reserved for a categorical shift. We differ on the deprecation window. SQLAlchemy may remove a deprecated API in the next minor, and its minors come about once a year. Protean's minors come every quarter, so Protean keeps a deprecated name for two minors.
 
+*Amended (December 2026, #2993): for Protean, "patches change no API" applies in full from 1.0. Before 1.0, it holds except for the defect fixes that Section 6 allows, which change documented behavior. The quarter is the target date for each minor, as Release Cadence states. The 2026 minors did not all ship on it.*
+
 The one place we promise **more** is the contract itself. SQLAlchemy accepts "some risk of non-backwards compatibility" in a minor even outside previously-deprecated APIs. We do not: a minor may remove a deprecated API, but it may not break code that was running warning-free. We can afford the stricter promise because our public API is smaller and younger, and because the per-deprecation removal targets make the promise checkable.
 
 An earlier draft of this section reserved removals for "cleanup releases" and fixed a two-minor survival window. The cleanup release was dropped as a distinction without a difference: it was a minor that had been announced, and writing it down produced a contradiction between this ADR and the reference page within a day. The two-minor window was dropped as redundant with the removal version each deprecation declares, and later restored. A declared version can still be the next minor, and only a floor protects a user who skips a release.
@@ -117919,7 +117946,7 @@ An earlier draft of this section reserved removals for "cleanup releases" and fi
 
 The taxonomy and its three exceptions (operational defaults, silent correctness bugs, security fixes) carry over unchanged, as do the invariant that a removal is never in the same release as its deprecation and the two-minor window. Two items are already in force: the guarantees specification is part of the API, apart from the section `docs/reference/guarantees.md` marks Interim, and `docs/reference/stable-surface.md` enumerates the public surface in three tiers. Three things become stricter:
 
-- **The pre-1.0 exception ends**: A Stable name, signature or documented behavior changes only through deprecation or a behavior flag.
+- **The pre-1.0 exception ends**: A Stable name, signature or documented behavior changes only through deprecation or a behavior flag. *Amended (December 2026, #2993): the patch exception in Section 6 ends at 1.0 too.*
 - **Tier 3 migration tooling becomes mandatory** where it was optional before. A persistence or event-schema change ships with a migration or it does not ship.
 - **A deprecation may not ship without a `protean check` rule that detects it**: The warning and the detector ship in the same release, so the mechanical upgrade path exists from the moment the deprecation does.
 
@@ -118089,12 +118116,13 @@ The `x-` prefix is explicitly sanctioned by JSON Schema and OpenAPI specificatio
 
 # ADR-0007: Domain-Scoped OpenTelemetry Providers
 
-| Field      | Value                                |
-| ---------- | ------------------------------------ |
-| **Status** | Accepted                             |
-| **Date**   | 2026-03-16                           |
-| **Author** | Subhash Bhushan                      |
-| **Epic**   | 6.1 OpenTelemetry Integration (#742) |
+**Status:** Accepted
+
+**Date:** 2026-03-16
+
+**Author:** Subhash Bhushan
+
+**Epic:** 6.1 OpenTelemetry Integration (#742)
 
 ## Context
 
@@ -118169,12 +118197,13 @@ Telemetry is **disabled by default** (`telemetry.enabled: False` in domain confi
 
 # ADR-0008: Centralized Telemetry Gateway and TraceParent Bridging
 
-| Field      | Value                                |
-| ---------- | ------------------------------------ |
-| **Status** | Accepted                             |
-| **Date**   | 2026-03-16                           |
-| **Author** | Subhash Bhushan                      |
-| **Epic**   | 6.1 OpenTelemetry Integration (#742) |
+**Status:** Accepted
+
+**Date:** 2026-03-16
+
+**Author:** Subhash Bhushan
+
+**Epic:** 6.1 OpenTelemetry Integration (#742)
 
 ## Context
 
@@ -118321,11 +118350,13 @@ Together, the two additions complete the promise Epic 6.5 made that logs work en
 
 # ADR-0009: Concurrent Event Processing Strategy
 
-| Field      | Value           |
-| ---------- | --------------- |
-| **Status** | Accepted        |
-| **Date**   | 2026-03-24      |
-| **Author** | Subhash Bhushan |
+**Status:** Accepted. Section 4 is superseded by [ADR-0028](https://docs.proteanhq.com/dev/adr/0028-partition-per-key-sequential-processing/index.md).
+
+> Amended December 2026 (#2991): the status names the superseded section. ADR-0028 replaced the deferral of `sequential_by` in section 4 in July 2026. The statements under Consequences that `sequential_by` is deferred or unavailable are superseded with it.
+
+**Date:** 2026-03-24
+
+**Author:** Subhash Bhushan
 
 ## Context
 
@@ -118419,12 +118450,15 @@ A lint rule matching handlers by shared field names (e.g., both handlers have `o
 
 # ADR-0010: Logging Overhaul and Wide Event Architecture
 
-| Field      | Value                       |
-| ---------- | --------------------------- |
-| **Status** | Accepted                    |
-| **Date**   | 2026-04-23                  |
-| **Author** | Subhash Bhushan             |
-| **Epic**   | 6.6 Logging Overhaul (#912) |
+**Status:** Accepted
+
+> Amended December 2026, see the amendment on configuration precedence in decision 6 and the [amendment on the sampling filter](#amendment-december-2026-sampling-filter-on-both-access-loggers).
+
+**Date:** 2026-04-23
+
+**Author:** Subhash Bhushan
+
+**Epic:** 6.6 Logging Overhaul (#912)
 
 ## Context
 
@@ -118521,6 +118555,8 @@ Django calls `dictConfig` during `Django.setup()`. Protean did not. The previous
 1. **Non-fatal degradation**: Auto-configuration is wrapped in a try/except so logging misconfiguration never breaks `Domain.init()`. The framework emits a warning to stderr and continues.
 
 Configuration precedence is: explicit `Domain.configure_logging(**kwargs)` > `PROTEAN_LOG_LEVEL` / `PROTEAN_LOG_FORMAT` env vars > `domain.toml [logging]` section > environment-based defaults (`_ENV_LEVEL_MAP`). Before this epic, `configure_logging()` already applied this precedence chain to the `level` parameter. Extending the same chain to every logging setting was the natural step.
+
+*Amended (December 2026, #2991): Protean reads no `PROTEAN_LOG_FORMAT` variable. `PROTEAN_LOG_LEVEL` is the only environment variable that sets a `[logging]` value directly, and it sets the level only. `PROTEAN_ENV` can select a config overlay, such as `[production.logging]`, that Protean merges over `[logging]`. The format comes from the keyword argument, then `[logging].format`, then the default for the environment that `PROTEAN_ENV`, `ENV` or `ENVIRONMENT` names.*
 
 ### 7. OpenTelemetry trace context: opt-in via `telemetry.enabled`
 
@@ -118644,11 +118680,11 @@ Decision point 6 names a `PROTEAN_LOG_FORMAT` environment variable in the preced
 
 # ADR-0011: Engine Shutdown and Resource Lifecycle Contract
 
-| Field      | Value           |
-| ---------- | --------------- |
-| **Status** | Accepted        |
-| **Date**   | 2026-04-23      |
-| **Author** | Subhash Bhushan |
+**Status:** Accepted
+
+**Date:** 2026-04-23
+
+**Author:** Subhash Bhushan
 
 ## Context
 
@@ -118726,11 +118762,11 @@ The operational value of a predictable upper bound outweighs the flexibility of 
 
 # ADR-0012: Health Check Architecture
 
-| Field      | Value           |
-| ---------- | --------------- |
-| **Status** | Accepted        |
-| **Date**   | 2026-04-23      |
-| **Author** | Subhash Bhushan |
+**Status:** Accepted
+
+**Date:** 2026-04-23
+
+**Author:** Subhash Bhushan
 
 ## Context
 
@@ -118995,7 +119031,7 @@ We revisit the convention only if **four or more** orthogonal aggregate-level me
 
 # ADR-0015: Event-Store Append as the Durable Anchor in the Commit Sequence
 
-**Status:** Proposed
+**Status:** Accepted
 
 > Amended November and December 2026, see the amendments to decision 1 and [ADR-0048](https://docs.proteanhq.com/dev/adr/0048-sql-event-store/index.md).
 
@@ -120747,6 +120783,8 @@ The wheel grows with the pack. The skills corpus is text, so the added wheel siz
 **Status:** Accepted
 
 > Amended November 2026, see the amendment to rung 1.
+>
+> Amended December 2026, see the amendment on snapshots.
 
 **Date:** September 2026
 
@@ -120805,6 +120843,8 @@ ADR-0001's versioning decision stands: monotonic integers, version in the `__typ
 
 An event-sourced aggregate snapshot gets none of these three mechanisms. A snapshot is written (for example by `create_snapshot` in `port/event_store.py`) with the fixed type `SNAPSHOT` and no metadata. An aggregate carries a `_version` (its event position, used for optimistic concurrency), but no schema version to upcast from. `renamed_from`, lenient mode, and upcasters are all consumed by `Message.to_domain_object`, which a snapshot never reaches. So an adopter who declares `renamed_from`, enables lenient mode, and registers upcasters still has unloadable snapshots after a snapshot-breaking change: a field renamed or removed, or a required field added. (A field added with a default still constructs, since the default fills the gap.) The ladder settles what "the same treatment events get" means, so the snapshot fix (#1362) can align a snapshot with the rung that matches its change.
 
+*Amended (December 2026, #2991): the snapshot gap is closed. Since 0.18.0 (#1362), a load that finds a snapshot the current class cannot construct discards the snapshot, logs a warning and rebuilds the aggregate from its event stream, where all three mechanisms apply. Since 0.19.0, `protean eventstore prune` can delete the early events of a stream. A load that needs a pruned event raises `ObjectNotFoundError`. See [Snapshots and schema changes](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#snapshots-and-schema-changes). `create_snapshot` is in `src/protean/infra/event_store.py`.*
+
 ### Reserved names on an event-sourced aggregate
 
 Removing a field from an event-sourced aggregate is its own rung. The three mechanisms above act on a payload as it is decoded; this one acts on the aggregate as its stream replays. An event-sourced aggregate's authoritative state is its event stream. During replay, a retained `@apply` handler for a retired event can still assign a field that has since been removed. That assignment would raise under `extra="forbid"` and stop the rebuild.
@@ -120822,6 +120862,8 @@ An adopter facing a schema change now has one place that says which mechanism ap
 Each rung carries a cost. Weak schema is cheap and needs no version bump, except for an event change that moves a Protobuf field number. It cannot transform a value, so a type change or a newly required field still forces rung 2. Lenient mode reads old payloads without raising, and it drops any data the current schema does not declare, so it tolerates a missing field without recovering it. Rung 3 rewrites a store and belongs to operators, so a long chain becomes a migration project.
 
 The snapshot gap is not fixed here. #1362 tracks that work.
+
+*Amended (December 2026, #2991): #1362 shipped in 0.18.0, see the amendment under "What this means for snapshots".*
 
 ## Alternatives Considered
 
@@ -121209,6 +121251,8 @@ This decision kept the escape hatch. Until 0.19, a custom type that needed no Pr
 
 **Status:** Accepted
 
+> Amended December 2026 (#2991): the title names no scope. This decision governs the `except` blocks inside `src/protean`. It sets no rule for the code of an application built on Protean.
+
 **Date:** October 2026
 
 ## Context
@@ -121352,7 +121396,7 @@ A synthetic intermediate base per element kind, carrying its own `dataclass_tran
 
 # ADR-0048: Protean stores events in SQLite and PostgreSQL through SQLAlchemy
 
-**Status:** Proposed
+**Status:** Accepted
 
 **Date:** November 2026
 
@@ -122176,6 +122220,8 @@ The IR may change where long-term correctness needs it, and these changes ship u
 
 **Status:** Accepted
 
+> Amended December 2026, see the amendment to decision 1.
+
 **Date:** December 2026
 
 ## Context
@@ -122217,6 +122263,8 @@ The reference frameworks are Pydantic v2, attrs, dataclasses and SQLAlchemy 2.0.
    class Order(Aggregate, stream_category="orders"):
        customer: str = field(max_length=100)
    ```
+
+   *Amended (December 2026, #2991): `field` is exported by `protean.fields`, and `protean` does not export it. The example's import is `from protean import Aggregate` and `from protean.fields import field`.*
 
    - Every element kind takes this form, the handlers, services, repositories, database models, subscribers and upcasters included.
    - Every public option of a kind is a class keyword with the same name and meaning.

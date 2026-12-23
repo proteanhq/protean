@@ -1,10 +1,12 @@
 # ADR-0009: Concurrent Event Processing Strategy
 
-| Field      | Value           |
-| ---------- | --------------- |
-| **Status** | Accepted        |
-| **Date**   | 2026-03-24      |
-| **Author** | Subhash Bhushan |
+**Status:** Accepted. Section 4 is superseded by [ADR-0028](https://docs.proteanhq.com/dev/adr/0028-partition-per-key-sequential-processing/index.md).
+
+> Amended December 2026 (#2991): the status names the superseded section. ADR-0028 replaced the deferral of `sequential_by` in section 4 in July 2026. The statements under Consequences that `sequential_by` is deferred or unavailable are superseded with it.
+
+**Date:** 2026-03-24
+
+**Author:** Subhash Bhushan
 
 ## Context
 

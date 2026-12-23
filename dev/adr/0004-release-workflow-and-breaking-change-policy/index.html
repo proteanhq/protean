@@ -6714,40 +6714,17 @@
 
 
 <h1 id="adr-release-workflow-and-breaking-change-policy">ADR: Release Workflow and Breaking Change Policy</h1>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Value</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>Status</strong></td>
-<td>Accepted</td>
-</tr>
-<tr>
-<td><strong>Date</strong></td>
-<td>2026-03-11</td>
-</tr>
-<tr>
-<td><strong>Last updated</strong></td>
-<td>2026-12-21 (before 1.0, a minor release may change a Stable name without a deprecation period)</td>
-</tr>
-<tr>
-<td><strong>Author</strong></td>
-<td>Subhash Bhushan</td>
-</tr>
-<tr>
-<td><strong>Applies to</strong></td>
-<td>Protean Framework</td>
-</tr>
-<tr>
-<td><strong>Supersedes</strong></td>
-<td>None</td>
-</tr>
-</tbody>
-</table>
+<p><strong>Status:</strong> Accepted</p>
+<blockquote>
+<p>Amended December 2026, see the amendments on patch releases in
+<a href="#6-pre-10-vs-post-10">Section 6</a> and in Tier 2, the silent correctness bug
+exception, Hotfix Release, the SQLAlchemy precedent and "What hardens at 1.0".</p>
+</blockquote>
+<p><strong>Date:</strong> 2026-03-11</p>
+<p><strong>Last updated:</strong> 2026-12-22 (before 1.0, a patch release may carry a defect fix that changes documented behavior)</p>
+<p><strong>Author:</strong> Subhash Bhushan</p>
+<p><strong>Applies to:</strong> Protean Framework</p>
+<p><strong>Supersedes:</strong> None</p>
 <hr />
 <h2 id="context">Context</h2>
 <p>Protean now has enough features and enough complexity that it is close to ready
@@ -6853,6 +6830,7 @@ incorrect results. This is the most dangerous category.</p>
 <li><strong>Flip</strong>: Change the default. Users who set the flag explicitly are unaffected.</li>
 </ol>
 <p>Each step is a separate release, so a user who sets the flag when warned is never surprised. The maintainer picks the number of releases between the steps by judging how widely users rely on the behavior. No fixed number applies. Before 1.0, a minor release may change documented behavior without this sequence, as Section 6 states.</p>
+<p><em>Amended (December 2026, #2993): before 1.0, a patch release may also carry a defect fix that changes documented behavior without this sequence, as Section 6 states. The "3-version transition" in the two exceptions below means this three-step sequence, with no fixed number of releases between the steps.</em></p>
 <h3 id="tier-3-structural-breaks">Tier 3: Structural Breaks</h3>
 <p><strong>What they are:</strong> Changes to persistence formats, event schemas, serialization conventions, or configuration structures that affect stored data or deployed infrastructure. For a framework with an event store, this is the highest-consequence category.</p>
 <p><strong>Detection:</strong> Varies, may be loud (deserialization errors) or silent (data
@@ -6952,6 +6930,9 @@ a field declaration that accepts a bound the IR cannot write, are two examples.
 The fix raises in the next minor release, and it ships with an entry in that
 release's migration guide. A raise at runtime meets condition 2 when its
 message names the fix.</p>
+<p><em>Amended (December 2026, #2993): before 1.0, a silent correctness fix may
+also ship in a patch release. Its upgrade step then goes in the migration guide
+for that minor, under the patch version, as Section 6 states.</em></p>
 <p>This exception has been applied to two changes. For multi-worker event-store
 double-processing (#1089), the server now refuses to start, with an
 <code>--allow-event-store-multiworker</code> opt-out for the rare legitimate case.
@@ -7015,6 +6996,7 @@ name the vulnerability once it is disclosed.</p>
 <li>Publish to PyPI.</li>
 </ol>
 <p>Patch releases need no ceremony. The changelog entry on the release branch is the documentation. The release branch pattern keeps minor-version consumers on a stable line even while <code>main</code> continues to move.</p>
+<p><em>Amended (December 2026, #2993): before 1.0, a defect fix that changes documented behavior also needs a <strong>Breaking</strong> changelog entry and an upgrade step in the migration guide, as Section 6 states.</em></p>
 <hr />
 <h2 id="5-communication">5. Communication</h2>
 <h3 id="changelogmd">CHANGELOG.md</h3>
@@ -7039,6 +7021,7 @@ name the vulnerability once it is disclosed.</p>
 <hr />
 <h2 id="6-pre-10-vs-post-10">6. Pre-1.0 vs. Post-1.0</h2>
 <p>The policies in this ADR apply to the current pre-1.0 phase, with one exception. Before 1.0, a minor release may change a Stable name, signature or documented behavior without a deprecation period or a behavior flag, and the migration guide for that release lists each such change and its fix. Protean deprecates a name first where a shim is practical, and every deprecation keeps the two-minor window from Section 2. The contract below applies from 1.0. No release or date is set for 1.0. The goal is to build the habits and tooling now, so that the process is mature by 1.0.</p>
+<p><em>Amended (December 2026, #2993): a second pre-1.0 exception covers patch releases. Before 1.0, a patch release may carry a defect fix that changes documented behavior. The changelog marks each such entry <strong>Breaking</strong>, and the migration guide for that minor gives the upgrade step under the patch version. Only the latest minor line receives patches, so holding such a fix for the next minor would leave every user on the defect until then.</em></p>
 <h3 id="the-post-10-model-deprecation-managed-not-strict-semver">The post-1.0 model: deprecation-managed, not strict SemVer</h3>
 <p>At 1.0 Protean adopts a <strong>deprecation-managed</strong> model for the 1.x series, in the style of Django, Rails, and SQLAlchemy rather than strict semantic versioning.</p>
 <p><strong>The contract, in one sentence:</strong> Code that runs warning-free on 1.N runs unmodified on 1.N+1.</p>
@@ -7073,12 +7056,13 @@ name the vulnerability once it is disclosed.</p>
 <li><strong>Opt-in flags for behavioral change</strong>: SQLAlchemy's <code>future=True</code> let 1.4 users run 2.0 semantics early. That is exactly our Tier 2 flag sequence.</li>
 </ul>
 <p>We follow SQLAlchemy's version scheme: <strong>breaking changes ship in minors</strong>, patches change no API, and majors are reserved for a categorical shift. We differ on the deprecation window. SQLAlchemy may remove a deprecated API in the next minor, and its minors come about once a year. Protean's minors come every quarter, so Protean keeps a deprecated name for two minors.</p>
+<p><em>Amended (December 2026, #2993): for Protean, "patches change no API" applies in full from 1.0. Before 1.0, it holds except for the defect fixes that Section 6 allows, which change documented behavior. The quarter is the target date for each minor, as Release Cadence states. The 2026 minors did not all ship on it.</em></p>
 <p>The one place we promise <strong>more</strong> is the contract itself. SQLAlchemy accepts "some risk of non-backwards compatibility" in a minor even outside previously-deprecated APIs. We do not: a minor may remove a deprecated API, but it may not break code that was running warning-free. We can afford the stricter promise because our public API is smaller and younger, and because the per-deprecation removal targets make the promise checkable.</p>
 <p>An earlier draft of this section reserved removals for "cleanup releases" and fixed a two-minor survival window. The cleanup release was dropped as a distinction without a difference: it was a minor that had been announced, and writing it down produced a contradiction between this ADR and the reference page within a day. The two-minor window was dropped as redundant with the removal version each deprecation declares, and later restored. A declared version can still be the next minor, and only a floor protects a user who skips a release.</p>
 <h3 id="what-hardens-at-10">What hardens at 1.0</h3>
 <p>The taxonomy and its three exceptions (operational defaults, silent correctness bugs, security fixes) carry over unchanged, as do the invariant that a removal is never in the same release as its deprecation and the two-minor window. Two items are already in force: the guarantees specification is part of the API, apart from the section <code>docs/reference/guarantees.md</code> marks Interim, and <code>docs/reference/stable-surface.md</code> enumerates the public surface in three tiers. Three things become stricter:</p>
 <ul>
-<li><strong>The pre-1.0 exception ends</strong>: A Stable name, signature or documented behavior changes only through deprecation or a behavior flag.</li>
+<li><strong>The pre-1.0 exception ends</strong>: A Stable name, signature or documented behavior changes only through deprecation or a behavior flag. <em>Amended (December 2026, #2993): the patch exception in Section 6 ends at 1.0 too.</em></li>
 <li><strong>Tier 3 migration tooling becomes mandatory</strong> where it was optional before. A persistence or event-schema change ships with a migration or it does not ship.</li>
 <li><strong>A deprecation may not ship without a <code>protean check</code> rule that detects it</strong>: The warning and the detector ship in the same release, so the mechanical upgrade path exists from the moment the deprecation does.</li>
 </ul>

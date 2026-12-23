@@ -5945,8 +5945,8 @@ but a meta-document that captures the principles governing all Protean architect
 <li><strong>Deprecated</strong>: The decision is no longer relevant (technology changed, feature removed).</li>
 <li><strong>Superseded by ADR-XXXX</strong>: Replaced by a newer decision.</li>
 </ul>
-<p>Status changes are recorded by editing the ADR's Status field. The original ADR is never deleted;
-it remains as historical context.</p>
+<p>Status changes are recorded by editing the ADR's <code>**Status:**</code> line and its row in the index
+below. The original ADR is never deleted; it remains as historical context.</p>
 <h2 id="an-adr-states-each-decision-with-its-reason">An ADR states each decision with its reason</h2>
 <p>An ADR follows <code>TEMPLATE.md</code>.</p>
 <ul>
@@ -6005,228 +6005,284 @@ sentence in it holds. So an ADR leaves out:</p>
 <tr>
 <th>#</th>
 <th>Title</th>
+<th>Status</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><a href="0000-guiding-principles/">0000</a></td>
 <td>Guiding Principles</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0001-monotonic-integer-event-versioning/">0001</a></td>
 <td>Monotonic Integer Event Versioning</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0002-event-publication-visibility/">0002</a></td>
 <td>Event Publication Visibility</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0003-one-ir-document-per-bounded-context/">0003</a></td>
 <td>One IR Document per Bounded Context</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0004-release-workflow-and-breaking-change-policy/">0004</a></td>
 <td>Release Workflow and Breaking Change Policy</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0005-ir-first-schema-generation/">0005</a></td>
 <td>IR-First Schema Generation</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0006-standard-json-schema-with-x-extensions/">0006</a></td>
 <td>Standard JSON Schema with X-Extensions</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0007-domain-scoped-opentelemetry-providers/">0007</a></td>
 <td>Domain-Scoped OpenTelemetry Providers</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0008-centralized-telemetry-gateway-and-traceparent-bridging/">0008</a></td>
 <td>Centralized Telemetry Gateway and TraceParent Bridging</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0009-concurrent-event-processing-strategy/">0009</a></td>
 <td>Concurrent Event Processing Strategy</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0010-logging-overhaul-and-wide-event-architecture/">0010</a></td>
 <td>Logging Overhaul and Wide Event Architecture</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0011-engine-shutdown-and-resource-lifecycle-contract/">0011</a></td>
 <td>Engine Shutdown and Resource Lifecycle Contract</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0012-health-check-architecture/">0012</a></td>
 <td>Health Check Architecture</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0013-optimistic-concurrency-and-claim-contract/">0013</a></td>
 <td>Optimistic Concurrency and Claim Contract</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0014-aggregate-metadata-decorator-params-over-meta-class/">0014</a></td>
 <td>Aggregate Metadata via Decorator Parameters</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0015-event-store-append-as-durable-anchor/">0015</a></td>
 <td>Event-Store Append as the Durable Anchor in the Commit Sequence</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0016-breadth-first-synchronous-event-dispatch/">0016</a></td>
 <td>Breadth-First Synchronous Event Dispatch</td>
+<td>Superseded by <a href="0053-run-each-sync-event-handler-under-its-event/">ADR-0053</a></td>
 </tr>
 <tr>
 <td><a href="0017-consume-side-idempotency-for-projectors/">0017</a></td>
 <td>Consume-Side Idempotency for Projectors</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0018-type-safety-strategy/">0018</a></td>
 <td>Type-safety adoption strategy</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0019-check-engine-determinism-boundary-and-behavioral-substrate/">0019</a></td>
 <td>Check-engine determinism boundary and a behavioral analysis substrate</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0020-dependency-floor-policy/">0020</a></td>
 <td>Dependency Floor Policy</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0021-uuid-identity-is-a-string-in-python/">0021</a></td>
 <td>A uuid identity is a string in Python</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0022-pre-persist-aggregate-enricher/">0022</a></td>
 <td>Pre-Persist Aggregate Enricher for Lifecycle/Audit Fields</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0023-query-api-conformance-contract-and-capability-tiers/">0023</a></td>
 <td>Query API Conformance Contract and Capability Tiers</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0024-event-store-read-position-contract/">0024</a></td>
 <td>Event Store Read Position Contract</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0025-all-subscription-gap-safety/">0025</a></td>
 <td>Gap-Safe Checkpointing for <code>$all</code> Subscriptions</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0026-max-length-bounds-the-sanitized-value/">0026</a></td>
 <td>Sanitized String Values Satisfy Their Field's Length Bounds</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0027-unit-of-work-is-a-real-transaction/">0027</a></td>
 <td>The Unit of Work is a Real Database Transaction</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0028-partition-per-key-sequential-processing/">0028</a></td>
 <td>Partition-Per-Key Sequential Processing (<code>sequential_by</code>)</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0029-runtime-dependency-boundary-and-extras/">0029</a></td>
 <td>Runtime Dependency Boundary and Feature Extras</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0030-canonical-project-layout/">0030</a></td>
 <td>Canonical Generated Project Layout</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0031-handlers-persist-or-call-out/">0031</a></td>
 <td>A Handler Method Persists or Calls Out, Never Both</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0032-annotation-file-for-the-event-model/">0032</a></td>
 <td>Annotation File for the Event Model Renderer</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0033-change-plan-versioned-structural-contract/">0033</a></td>
 <td>ChangePlan is a Versioned Structural Contract</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0034-project-manifest/">0034</a></td>
 <td>Derived Project Manifest</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0035-generation-gap-seam/">0035</a></td>
 <td>Generation-Gap Seam Between Generated Wiring and Hand-Owned Logic</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0036-configurable-graceful-drain-window/">0036</a></td>
 <td>Configurable Graceful Drain Window</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0037-idempotent-file-projection/">0037</a></td>
 <td>Idempotent Managed Files and the <code>dx</code> State File</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0038-canonical-field-style-for-mypy-strict/">0038</a></td>
 <td>Canonical field-declaration style for mypy-strict domains</td>
+<td>Superseded by <a href="0050-annotation-states-the-type-field-states-the-rules/">ADR-0050</a></td>
 </tr>
 <tr>
 <td><a href="0039-dx-pack-ships-as-package-data/">0039</a></td>
 <td>Ship the developer-experience pack as package data</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0040-schema-evolution-ladder/">0040</a></td>
 <td>The Schema-Evolution Ladder</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0041-textual-event-model-grammar-over-ir/">0041</a></td>
 <td>Textual Event-Model Grammar over the IR</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0042-subscription-owns-retry-and-dead-lettering/">0042</a></td>
 <td>The Subscription Owns Retry and Dead-Lettering</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0043-typed-query-dispatch/">0043</a></td>
 <td>Typed query dispatch through a generic query base</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0044-custom-field-extension-contract/">0044</a></td>
 <td>The custom-field extension point is a public <code>Custom</code> factory</td>
+<td>Superseded by <a href="0050-annotation-states-the-type-field-states-the-rules/">ADR-0050</a></td>
 </tr>
 <tr>
 <td><a href="0045-handle-only-the-errors-you-expect/">0045</a></td>
 <td>Handle only the errors you expect</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0046-one-aggregate-instance-per-unit-of-work/">0046</a></td>
 <td>One aggregate instance per Unit of Work</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0047-mypy-plugin-subclasses-decorated-elements/">0047</a></td>
 <td>The mypy plugin makes a decorated element a subclass of its base</td>
+<td>Superseded by <a href="0051-declare-an-element-with-a-class-statement/">ADR-0051</a></td>
 </tr>
 <tr>
 <td><a href="0048-sql-event-store/">0048</a></td>
 <td>Protean stores events in SQLite and PostgreSQL through SQLAlchemy</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0049-adapter-ports-as-protocols/">0049</a></td>
 <td>An adapter port is a Protocol of adapter operations, wrapped by a framework service</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0050-annotation-states-the-type-field-states-the-rules/">0050</a></td>
 <td>The annotation states a field's type, and <code>field()</code> states its constraints and roles</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0051-declare-an-element-with-a-class-statement/">0051</a></td>
 <td>Declare an element with a class statement that names its base</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0052-track-in-place-changes-to-list-and-dict-fields/">0052</a></td>
 <td>Track in-place changes to list and dict fields</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0053-run-each-sync-event-handler-under-its-event/">0053</a></td>
 <td>Run each synchronous handler with its event as the current message</td>
+<td>Accepted</td>
 </tr>
 <tr>
 <td><a href="0054-refuse-field-changes-outside-apply-on-event-sourced-aggregates/">0054</a></td>
 <td>Refuse a field change outside <code>@apply</code> on an event-sourced aggregate</td>
+<td>Accepted</td>
 </tr>
 </tbody>
 </table>

@@ -1,11 +1,14 @@
 # ADR-0010: Logging Overhaul and Wide Event Architecture
 
-| Field      | Value                       |
-| ---------- | --------------------------- |
-| **Status** | Accepted                    |
-| **Date**   | 2026-04-23                  |
-| **Author** | Subhash Bhushan             |
-| **Epic**   | 6.6 Logging Overhaul (#912) |
+**Status:** Accepted
+
+> Amended December 2026, see the amendment on configuration precedence in decision 6 and the [amendment on the sampling filter](#amendment-december-2026-sampling-filter-on-both-access-loggers).
+
+**Date:** 2026-04-23
+
+**Author:** Subhash Bhushan
+
+**Epic:** 6.6 Logging Overhaul (#912)
 
 ## Context
 
@@ -102,6 +105,8 @@ Django calls `dictConfig` during `Django.setup()`. Protean did not. The previous
 1. **Non-fatal degradation**: Auto-configuration is wrapped in a try/except so logging misconfiguration never breaks `Domain.init()`. The framework emits a warning to stderr and continues.
 
 Configuration precedence is: explicit `Domain.configure_logging(**kwargs)` > `PROTEAN_LOG_LEVEL` / `PROTEAN_LOG_FORMAT` env vars > `domain.toml [logging]` section > environment-based defaults (`_ENV_LEVEL_MAP`). Before this epic, `configure_logging()` already applied this precedence chain to the `level` parameter. Extending the same chain to every logging setting was the natural step.
+
+*Amended (December 2026, #2991): Protean reads no `PROTEAN_LOG_FORMAT` variable. `PROTEAN_LOG_LEVEL` is the only environment variable that sets a `[logging]` value directly, and it sets the level only. `PROTEAN_ENV` can select a config overlay, such as `[production.logging]`, that Protean merges over `[logging]`. The format comes from the keyword argument, then `[logging].format`, then the default for the environment that `PROTEAN_ENV`, `ENV` or `ENVIRONMENT` names.*
 
 ### 7. OpenTelemetry trace context: opt-in via `telemetry.enabled`
 

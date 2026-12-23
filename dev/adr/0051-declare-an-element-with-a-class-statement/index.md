@@ -2,6 +2,8 @@
 
 **Status:** Accepted
 
+> Amended December 2026, see the amendment to decision 1.
+
 **Date:** December 2026
 
 ## Context
@@ -43,6 +45,8 @@ The reference frameworks are Pydantic v2, attrs, dataclasses and SQLAlchemy 2.0.
    class Order(Aggregate, stream_category="orders"):
        customer: str = field(max_length=100)
    ```
+
+   *Amended (December 2026, #2991): `field` is exported by `protean.fields`, and `protean` does not export it. The example's import is `from protean import Aggregate` and `from protean.fields import field`.*
 
    - Every element kind takes this form, the handlers, services, repositories, database models, subscribers and upcasters included.
    - Every public option of a kind is a class keyword with the same name and meaning.

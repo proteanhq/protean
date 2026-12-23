@@ -5948,7 +5948,10 @@
 
 
 <h1 id="adr-0002-event-publication-and-visibility-for-cross-bc-boundaries">ADR-0002: Event Publication and Visibility for Cross-BC Boundaries</h1>
-<p><strong>Status:</strong> Proposed</p>
+<p><strong>Status:</strong> Accepted</p>
+<blockquote>
+<p>Amended December 2026, see the amendment on external broker routing in Consequences.</p>
+</blockquote>
 <p><strong>Date:</strong> March 2026</p>
 <h2 id="context">Context</h2>
 <p>Domain events in Protean are raised by aggregates and processed by event handlers within
@@ -6013,6 +6016,12 @@ minor version if developers need richer semantics.</p>
 routing of published events is still under evaluation. The <code>published</code> declaration exists
 in the framework, but the server's dispatch logic for routing published events to external
 brokers is being refined.</p>
+<p><em>Amended (December 2026, #2991): Protean routes published events to
+external brokers through the outbox, and the status is Accepted. With the
+outbox on, the Unit of Work writes one outbox row per published event for each
+broker listed in <code>outbox.external_brokers</code>, beside the row for the internal
+broker. See
+<a href="../../guides/server/external-event-dispatch/">External Event Dispatch</a>.</em></p>
 <h2 id="alternatives-considered">Alternatives Considered</h2>
 <p><strong><code>visibility</code> with string values</strong> (<code>"internal"</code>, <code>"published"</code>,
 <code>"deprecated"</code>) offers more expressiveness. However, it introduces vocabulary
