@@ -47,6 +47,8 @@ TEST_SUITE_ACTION = REPO_ROOT / ".github" / "actions" / "test-suite" / "action.y
 # The opt-in markers that need an adapter's flag and, through it, its service.
 ADAPTER_MARKERS = frozenset(OPT_IN_MARKERS) - {"slow", "pending"}
 
+ADAPTER_NAME = re.compile(rf"\b(?:{'|'.join(sorted(ADAPTER_MARKERS))})\b")
+
 # The pytest options in a suite's command that take the next argument.
 VALUE_OPTIONS = {"-m", "--port", "--adapter", "--adapter-config"}
 
@@ -80,13 +82,39 @@ def _entry(name: str, lane: str = "touched", **kwargs) -> AdapterEntry:
     return AdapterEntry(name=name, lane=lane, **fields)
 
 
+def _is_test_file(path: Path) -> bool:
+    return path.name.startswith("test_") or path.name.endswith(("_test.py", "tests.py"))
+
+
+def _adapter_names(test_file: Path, tests_dir: Path) -> set[str]:
+    """Return the adapter markers a test in ``test_file`` could carry.
+
+    The names come from the file's text, its folder names and the ``conftest.py``
+    of each folder below ``tests_dir``.
+    """
+    folders = [p for p in test_file.parents if p.is_relative_to(tests_dir)]
+    # The conftest.py of tests_dir names every marker, to skip the tests that carry it.
+    conftests = [p / "conftest.py" for p in folders if p != tests_dir]
+    sources = [test_file, *(c for c in conftests if c.exists())]
+    names = ADAPTER_MARKERS & {p.name for p in folders}
+    for source in sources:
+        names |= set(ADAPTER_NAME.findall(source.read_text(encoding="utf-8")))
+    return names
+
+
 @pytest.fixture(scope="module")
 def collected_markers(tmp_path_factory) -> dict[str, dict[str, list[str]]]:
-    """Return the markers and marker-name keywords of every test under tests/.
+    """Return the markers and marker-name keywords of each possible two-adapter test.
 
-    pytest collects tests/ in a child process, so the parent run's ``-m`` and
+    pytest collects the tests in a child process, so the parent run's ``-m`` and
     flags do not change what it finds.
     """
+    # Collecting all of tests/ imports every test module, which is slow.
+    candidates = [
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in sorted(TESTS_DIR.rglob("*.py"))
+        if _is_test_file(path) and len(_adapter_names(path, TESTS_DIR)) > 1
+    ]
     out = tmp_path_factory.mktemp("markers") / "markers.json"
     env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}
     env[MARKERS_FILE] = str(out)
@@ -104,7 +132,7 @@ def collected_markers(tmp_path_factory) -> dict[str, dict[str, list[str]]]:
             "-p",
             "tests.support.adapter_markers",
             "--ignore=tests/support/",
-            "tests",
+            *candidates,
         ],
         cwd=REPO_ROOT,
         env=env,
@@ -412,6 +440,45 @@ class TestManifestIsCurrent:
             f"enables in {ADAPTER_MANIFEST.name}, and those markers' services "
             f"to its services: {uncovered}"
         )
+
+    def test_adapter_markers_are_written_only_in_test_files_and_conftests(self):
+        # The guard above looks for adapter names in those files only.
+        mark = re.compile(rf"pytest\.mark\.{ADAPTER_NAME.pattern}")
+        helpers = [
+            path.relative_to(REPO_ROOT).as_posix()
+            for path in sorted(TESTS_DIR.rglob("*.py"))
+            if not _is_test_file(path)
+            and path.name != "conftest.py"
+            and mark.search(path.read_text(encoding="utf-8"))
+        ]
+        assert not helpers, (
+            f"Move these markers to the test files that use them, or to a "
+            f"conftest.py: {helpers}"
+        )
+
+
+class TestAdapterNames:
+    @pytest.fixture
+    def tests_dir(self, tmp_path) -> Path:
+        (tmp_path / "conftest.py").write_text("NAMES = ['mysql', 'mssql']")
+        (tmp_path / "redis").mkdir()
+        return tmp_path
+
+    def test_names_come_from_the_text_and_the_folders(self, tests_dir):
+        test_file = tests_dir / "redis" / "test_it.py"
+        test_file.write_text("FLAG = 'postgresql'")
+        assert _adapter_names(test_file, tests_dir) == {"redis", "postgresql"}
+
+    def test_names_come_from_a_folder_conftest(self, tests_dir):
+        (tests_dir / "redis" / "conftest.py").write_text("PARAMS = ['sqlite']")
+        test_file = tests_dir / "redis" / "test_it.py"
+        test_file.write_text("")
+        assert _adapter_names(test_file, tests_dir) == {"redis", "sqlite"}
+
+    def test_a_longer_word_is_not_a_name(self, tests_dir):
+        test_file = tests_dir / "test_it.py"
+        test_file.write_text("redis_pubsub = sqlite3")
+        assert _adapter_names(test_file, tests_dir) == set()
 
 
 class TestDualMarkedGuard:
