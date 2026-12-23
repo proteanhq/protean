@@ -67,7 +67,7 @@ CONVERT_TIMEDELTA = """\
 CREATE FUNCTION pg_temp.durations(varchar[]) RETURNS interval[]
 LANGUAGE sql STRICT AS $$
   SELECT coalesce(array_agg(
-    CASE WHEN x LIKE '-%' THEN -(substr(x, 2)::interval) ELSE x::interval END
+    CASE WHEN x LIKE '-P%' THEN -(substr(x, 2)::interval) ELSE x::interval END
     ORDER BY o), '{}')
   FROM unnest($1) WITH ORDINALITY u(x, o)
 $$;
@@ -160,7 +160,7 @@ class TestOptionalItems:
 
 
 class TestConvertingAVarcharArray:
-    """The statements in the 0.19 migration guide convert a 0.18 column."""
+    """The statements in the 0.19 migration guide convert a ``VARCHAR[]`` column."""
 
     def convert(self, domain, attribute, stored, statements):
         """Store ``stored`` as text items, run ``statements``, and load the field.
@@ -211,10 +211,16 @@ class TestConvertingAVarcharArray:
         assert column_type == "integer[]"
         assert items == [2, None, 10]
 
-    def test_timedelta_items(self, domain):
-        column_type, items = self.convert(
-            domain, "breaks", ["P2DT2H", None, "-PT1H"], CONVERT_TIMEDELTA
-        )
+    @pytest.mark.parametrize(
+        "stored",
+        [
+            ["P2DT2H", None, "-PT1H"],
+            ["2 days 02:00:00", None, "-1 days +23:00:00"],
+        ],
+        ids=["iso-8601", "interval-text-of-0.18"],
+    )
+    def test_timedelta_items(self, domain, stored):
+        column_type, items = self.convert(domain, "breaks", stored, CONVERT_TIMEDELTA)
 
         assert column_type == "interval[]"
         assert items == [
