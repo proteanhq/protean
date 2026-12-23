@@ -95,7 +95,7 @@ adds an event handler and a read-optimized projection, and runs it in memory.
 ## Is Protean ready for my project?
 
 Protean is under the [Apache License 2.0](https://github.com/proteanhq/protean/blob/main/LICENSE).
-It is pre-1.0 and has one maintainer.
+It is pre-1.0 and has [one maintainer](community/index.md#maintenance-and-support).
 
 A deprecated Stable API keeps working, with a warning, for at least two minor
 releases: an API deprecated in 0.N still works in 0.N+1 and is removed in 0.N+2
