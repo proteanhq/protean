@@ -74,7 +74,7 @@ compute accurate throughput, `actual_count = sampled_count / sampling_rate`:
 Sampling applies to the `protean.access` and `protean.access.http` loggers.
 A stdlib record on any other logger, including one nested under
 `protean.access`, reaches the handlers unsampled. A `structlog.get_logger()`
-event on `protean.access` or a logger under it is sampled in the structlog
+event on `protean.access` or a logger under it is sampled once, in the structlog
 chain.
 
 See [Logging concepts → Tail sampling](../concepts/observability/logging.md#tail-sampling-keep-what-matters-at-scale)

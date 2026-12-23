@@ -535,6 +535,11 @@ def _get_slow_handler_threshold() -> float:
 #: documented ``level >= ERROR`` rule must include it.
 _ERROR_LEVEL_NAMES: frozenset[str] = frozenset({"error", "critical", "fatal"})
 
+#: Fields that a sampler sets on each event it keeps.
+_SAMPLING_FIELDS: frozenset[str] = frozenset(
+    {"sampling_decision", "sampling_rule", "sampling_rate"}
+)
+
 
 def _match_critical_stream(message_type: Any, patterns: Iterable[str]) -> bool:
     """Return whether ``message_type`` matches any ``fnmatch`` glob in ``patterns``.
@@ -545,6 +550,31 @@ def _match_critical_stream(message_type: Any, patterns: Iterable[str]) -> bool:
     if not isinstance(message_type, str) or not message_type:
         return False
     return any(fnmatch.fnmatchcase(message_type, pattern) for pattern in patterns)
+
+
+def _sample(
+    status: Any,
+    message_type: Any,
+    is_error: bool,
+    settings: "TailSamplingProcessor | TailSamplingFilter",
+) -> tuple[str, float] | None:
+    """Return the rule that keeps an event and its rate, or ``None`` to drop it.
+
+    ``is_error`` says whether the event was logged at ``ERROR`` or above.
+    """
+    if settings.always_keep_errors and (status == "failed" or is_error):
+        return "error", 1.0
+
+    if settings.always_keep_slow and status == "slow":
+        return "slow", 1.0
+
+    if _match_critical_stream(message_type, settings.critical_streams):
+        return "critical_stream", 1.0
+
+    if random.random() < settings.default_rate:
+        return "random", settings.default_rate
+
+    return None
 
 
 class TailSamplingProcessor:
@@ -603,26 +633,16 @@ class TailSamplingProcessor:
         if "_record" in event_dict or "sampling_decision" in event_dict:
             return event_dict
 
-        status = event_dict.get("status")
         level = str(event_dict.get("level", "")).lower()
-
-        if self.always_keep_errors and (
-            status == "failed" or level in _ERROR_LEVEL_NAMES
-        ):
-            return _kept(event_dict, "error", 1.0)
-
-        if self.always_keep_slow and status == "slow":
-            return _kept(event_dict, "slow", 1.0)
-
-        if self.critical_streams:
-            message_type = event_dict.get("message_type") or ""
-            if _match_critical_stream(message_type, self.critical_streams):
-                return _kept(event_dict, "critical_stream", 1.0)
-
-        if random.random() < self.default_rate:
-            return _kept(event_dict, "random", self.default_rate)
-
-        raise structlog.DropEvent
+        sampled = _sample(
+            event_dict.get("status"),
+            event_dict.get("message_type"),
+            level in _ERROR_LEVEL_NAMES,
+            self,
+        )
+        if sampled is None:
+            raise structlog.DropEvent
+        return _kept(event_dict, *sampled)
 
 
 def _kept(event_dict: dict[str, Any], rule: str, rate: float) -> dict[str, Any]:
@@ -640,6 +660,10 @@ class TailSamplingFilter(logging.Filter):
     any handler sees the record.
     Records outside the ``protean.access`` namespace are never dropped and get no
     sampling fields.
+
+    A ``structlog.get_logger()`` event whose event dict carries
+    ``sampling_decision``, ``sampling_rule`` and ``sampling_rate`` passes. The filter
+    copies the three fields to the record and does not sample the event again.
 
     The filter sets ``sampling_decision``, ``sampling_rule`` and ``sampling_rate``
     on a kept record. ``ProcessorFormatter`` and ``ExtraAdder`` carry them into the
@@ -673,29 +697,25 @@ class TailSamplingFilter(logging.Filter):
         if name != _ACCESS_LOGGER_NAME and not name.startswith(_ACCESS_LOGGER_PREFIX):
             return True
 
-        status = getattr(record, "status", None)
-
-        if self.always_keep_errors and (
-            status == "failed" or record.levelno >= logging.ERROR
-        ):
-            _annotate_record(record, "error", 1.0)
+        # Application code can set ``sampling_decision`` alone, and
+        # ``TailSamplingProcessor`` passes that event on unsampled. Only all three
+        # fields together show that the processor sampled the event.
+        event = record.msg
+        if isinstance(event, dict) and event.keys() >= _SAMPLING_FIELDS:
+            for field in _SAMPLING_FIELDS:
+                setattr(record, field, event[field])
             return True
 
-        if self.always_keep_slow and status == "slow":
-            _annotate_record(record, "slow", 1.0)
-            return True
-
-        if self.critical_streams:
-            message_type = getattr(record, "message_type", None) or ""
-            if _match_critical_stream(message_type, self.critical_streams):
-                _annotate_record(record, "critical_stream", 1.0)
-                return True
-
-        if random.random() < self.default_rate:
-            _annotate_record(record, "random", self.default_rate)
-            return True
-
-        return False
+        sampled = _sample(
+            getattr(record, "status", None),
+            getattr(record, "message_type", None),
+            record.levelno >= logging.ERROR,
+            self,
+        )
+        if sampled is None:
+            return False
+        _annotate_record(record, *sampled)
+        return True
 
 
 def _annotate_record(record: logging.LogRecord, rule: str, rate: float) -> None:
