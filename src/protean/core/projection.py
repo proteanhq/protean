@@ -54,6 +54,7 @@ from protean.fields.spec import (
     refuse_init_false,
     resolve_fieldspecs,
 )
+from protean.fields.tracked import bind, bind_fields, is_tracked
 from protean.utils import (
     DomainObjects,
     _declares_identifier,
@@ -424,28 +425,13 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         _assign_descriptor_values(self, descriptor_kwargs, failures)
         _raise_descriptor_failures(self, failures, descriptor_kwargs, shadow_kwargs)
 
+        bind_fields(self)
         self._initialized = True
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
-            refuse_frozen_assignment(self, name)
-            id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
-            if name == id_field_name:
-                existing = getattr(self, name, None)
-                if existing is not None and value != existing:
-                    raise InvalidOperationError(
-                        "Identifiers cannot be changed once set"
-                    )
-
-            check_status_assignment(self, name, getattr(self, name, None), value)
-            try:
-                super().__setattr__(name, value)
-            except PydanticValidationError as e:
-                raise validation_error_from_pydantic(e, type(self)) from e
-
-            # Mark projection as changed so repository persists updates
-            self._state.mark_changed()
+            self._set_model_field(name, value)
         elif getattr(self, "_initialized", False) and self._is_vo_descriptor(
             type(self), name
         ):
@@ -457,11 +443,67 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             _refuse_flattened_value_object_name(self, name)
             super().__setattr__(name, value)
 
+    def _set_model_field(self, name: str, value: Any) -> None:
+        refuse_frozen_assignment(self, name)
+        if (
+            is_tracked(value)
+            and value._take_write_back()
+            and value is self.__dict__.get(name)
+        ):
+            # ``tags += [...]`` ends by assigning the field its own list. The
+            # ``+=`` call already checked the change.
+            self._state.mark_changed()
+            return
+        if name == getattr(type(self), _ID_FIELD_NAME, None):
+            existing = getattr(self, name, None)
+            if existing is not None and value != existing:
+                raise InvalidOperationError("Identifiers cannot be changed once set")
+
+        check_status_assignment(self, name, getattr(self, name, None), value)
+        try:
+            super().__setattr__(name, value)
+        except PydanticValidationError as e:
+            raise validation_error_from_pydantic(e, type(self)) from e
+        self.__dict__[name] = bind(self.__dict__[name], self, name)
+
+        # Mark projection as changed so repository persists updates
+        self._state.mark_changed()
+
     @override
     def __delattr__(self, name: str) -> None:
         if name in type(self).model_fields and getattr(self, "_initialized", False):
             refuse_frozen_assignment(self, name)
         super().__delattr__(name)
+
+    @override
+    def __copy__(self) -> Self:
+        copied = super().__copy__()
+        # A shallow copy shares the field's lists, dicts and sets, which belong
+        # to this projection, so a change through the copy would assign this one.
+        bind_fields(copied)
+        return copied
+
+    @override
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:
+        copied = super().__deepcopy__(memo)
+        bind_fields(copied)
+        return copied
+
+    @override
+    def model_copy(
+        self, *, update: Mapping[str, Any] | None = None, deep: bool = False
+    ) -> Self:
+        copied = super().model_copy(update=update, deep=deep)
+        # Pydantic writes ``update`` into the copy's ``__dict__``, past
+        # ``__setattr__``.
+        bind_fields(copied)
+        return copied
+
+    @override
+    def __setstate__(self, state: dict[Any, Any]) -> None:
+        super().__setstate__(state)
+        # Unpickling skips ``model_post_init``.
+        bind_fields(self)
 
     @override
     def __eq__(self, other: object) -> bool:

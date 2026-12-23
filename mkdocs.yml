@@ -529,7 +529,7 @@ nav:
       - "0049 · Adapter ports as Protocols with framework services": adr/0049-adapter-ports-as-protocols.md
       - "0050 · The annotation states the type, field() the rules": adr/0050-annotation-states-the-type-field-states-the-rules.md
       - "0051 · Declare an element with a class statement": adr/0051-declare-an-element-with-a-class-statement.md
-      - "0052 · Track in-place changes to list and dict fields": adr/0052-track-in-place-changes-to-list-and-dict-fields.md
+      - "0052 · Track in-place changes to list, dict and set fields": adr/0052-track-in-place-changes-to-list-and-dict-fields.md
       - "0053 · Sync handlers run under their event": adr/0053-run-each-sync-event-handler-under-its-event.md
       - "0054 · Refuse field changes outside @apply on event-sourced aggregates": adr/0054-refuse-field-changes-outside-apply-on-event-sourced-aggregates.md
     - Troubleshooting:

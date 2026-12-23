@@ -91,7 +91,7 @@ from protean.fields.spec import (
     time_role_fields,
 )
 from protean.fields.tempdata import AssociationCache, HasManyChanges, HasOneChanges
-from protean.fields.tracked import bind, bind_fields, is_tracked
+from protean.fields.tracked import bind, bind_fields, is_set, is_tracked
 from protean.integrations.logging import (
     SECURITY_EVENT_INVARIANT_FAILED,
     log_security_event,
@@ -284,7 +284,7 @@ class _EntitySnapshot(NamedTuple):
 
     entity: Any
     values: dict[str, Any]
-    # Maps the id of each list or dict copied into ``values`` to the field's
+    # Maps the id of each list, dict or set copied into ``values`` to the field's
     # container it was copied from. ``None`` when ``values`` holds the
     # containers themselves.
     origin: dict[int, Any] | None
@@ -298,17 +298,19 @@ class _EntitySnapshot(NamedTuple):
 
 
 def _copy_containers(value: Any, origin: dict[int, Any] | None = None) -> Any:
-    """Copy nested lists and dicts, sharing the values inside them.
+    """Copy nested lists, dicts and sets, sharing the values inside them.
 
     A snapshot has to survive in-place changes such as ``tags.append(...)``,
     which a plain ``dict(__dict__)`` copy would share with the live entity.
-    With ``origin``, records each copy of a field's list or dict against the
+    With ``origin``, records each copy of a field's list, dict or set against the
     container it was copied from.
     """
     if isinstance(value, list):
         copied: Any = [_copy_containers(item, origin) for item in value]
     elif isinstance(value, dict):
         copied = {key: _copy_containers(item, origin) for key, item in value.items()}
+    elif is_set(value):
+        copied = set(value)
     else:
         return value
     if origin is not None and is_tracked(value):
@@ -333,8 +335,8 @@ def _snapshot_entity(entity: Any, copy_containers: bool = True) -> _EntitySnapsh
     """Capture what a change can alter on ``entity``.
 
     Pass ``copy_containers=False`` when the snapshot is restored right after
-    one assignment. An assignment replaces a value and never changes a list
-    or dict in place, so the copy is only needed for a snapshot that has to
+    one assignment. An assignment replaces a value and never changes a
+    container in place, so the copy is only needed for a snapshot that has to
     outlast arbitrary code, such as an ``atomic_change`` block.
     """
     state = entity._state
@@ -397,7 +399,7 @@ def _restore_entities(snapshots: list[_EntitySnapshot]) -> None:
         entity = snapshot.entity
         entity.__dict__.clear()
         entity.__dict__.update(_copy_values(entity, snapshot.values))
-        # Each list and dict of a field takes back the container that held it
+        # Each list, dict and set of a field takes back the container that held it
         # when the snapshot was taken, so a reference taken before the change
         # follows its own item.
         bind_fields(entity, reuse=snapshot.values, origin=snapshot.origin)
@@ -1445,7 +1447,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     @override
     def __copy__(self) -> Self:
         copied = super().__copy__()
-        # A shallow copy shares the field's lists and dicts, which belong to
+        # A shallow copy shares the field's lists, dicts and sets, which belong to
         # this entity, so a change through the copy would assign this entity.
         bind_fields(copied)
         return copied

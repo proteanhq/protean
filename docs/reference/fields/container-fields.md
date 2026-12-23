@@ -246,21 +246,22 @@ Out[7]: 3
 
 ### In-place changes
 
-On an aggregate or an entity, an in-place change, such as `append()` on a
-`List` field or `d["key"] = value` on a `Dict` field, counts as an assignment
-to the field. It runs the field's rules and the entity's invariants, and it
-marks the entity changed. A change to a list or dict nested inside the field's
-value counts the same way.
+On an aggregate, an entity or a projection, an in-place change counts as an
+assignment to the field. `append()` on a `List` field, `d["key"] = value` on a
+`Dict` field and `add()` on a `set` field are such changes. The change runs the
+field's rules and marks the element changed, so the next save stores it. On an
+aggregate or an entity it also runs the invariants. A change to a list, dict or
+set nested inside the field's value counts the same way.
 
-A projection and a process manager hold a plain list or dict. `append()` on
-the list, or `d["key"] = value` on the dict, runs no check. When the field is
-assigned a value from a value object, an event, a command or a query, a list,
-dict or set nested where the field's type says `Any` stays read-only, and a
-change to it raises `IncorrectUsageError`. An untyped `List()` or `Dict()`
-field follows the same rule. In a `list[Any]` field, each nested dict stays
-read-only. In a `list[dict[str, Any]]` field, each dict accepts changes, and a
-list inside that dict stays read-only. To change the nested values, assign a
-`copy.deepcopy()` of the value.
+A process manager holds a plain list, dict or set. A change to it, such as
+`append()` on the list, runs no check. When the field is assigned a value from
+a value object, an event, a command or a query, a list, dict or set nested
+where the field's type says `Any` stays read-only, and a change to it raises
+`IncorrectUsageError`. An untyped `List()` or `Dict()` field follows the same
+rule. In a `list[Any]` field, each nested dict stays read-only. In a
+`list[dict[str, Any]]` field, each dict accepts changes, and a list inside that
+dict stays read-only. To change the nested values, assign a `copy.deepcopy()`
+of the value.
 
 On a value object, an event, a command or a query, a list, dict or set field
 value refuses in-place changes. A list, dict or set nested in lists and dicts
@@ -268,8 +269,9 @@ inside the value refuses them too. The change raises the `IncorrectUsageError`
 that assignment to the field raises, and the value stays as it was built. To
 change a copy, call `list()`, `dict()` or `set()` on the value. A copy made
 this way keeps nested values read-only, and `copy.deepcopy()` copies every
-level. An aggregate or entity field assigned such a value holds its own copy of
-these lists, dicts and sets, and the copy accepts changes.
+level. A field of an aggregate, an entity or a projection that is assigned such
+a value holds its own copy of these lists, dicts and sets, and the copy accepts
+changes.
 
 Two kinds of call still change such a value, because they write its storage
 directly: a `heapq` function, such as `heapq.heappush(event.tags, "rush")`, and
@@ -287,9 +289,9 @@ every kind of element. A list taken from a field of a value object, an event, a
 command or a query stays read-only inside the tuple. An aggregate field assigned
 the value shares the object.
 
-When a rule or an invariant of an aggregate or an entity refuses the change,
-the call raises `ValidationError` and the field keeps its value from before the
-call:
+On an aggregate, an entity or a projection, when a field rule or an invariant
+refuses the change, the call raises `ValidationError` and the field keeps its
+value from before the call:
 
 ```python
 # fragment
@@ -301,20 +303,20 @@ basket = Basket(items=["apple", "pear"])
 basket.items.append("plum")  # raises ValidationError, items stays two long
 ```
 
-A list or dict that the field no longer holds, because the field was assigned
-a new value or the item was removed from the field's value, is a plain value.
-Protean does not mark the entity changed when it changes.
+A list, dict or set that the field no longer holds, because the field was
+assigned a new value or the item was removed from the field's value, is a plain
+value. Protean does not mark the element changed when it changes.
 
 Protean does not track these changes:
 
 - A call through a `heapq` function, such as `heapq.heappush(order.tags,
   "rush")`, which writes the list's storage directly.
-- A change to a `list` or `dict` subclass nested in the value, such as an
-  `OrderedDict`, or to a list or dict inside a tuple.
+- A change to a `list`, `dict` or `set` subclass nested in the value, such as
+  an `OrderedDict`, or to a list, dict or set inside a tuple.
 
-To mark the entity changed after such a call, assign the field its own value,
+To mark the element changed after such a call, assign the field its own value,
 as in `order.tags = order.tags`. That assignment runs the same checks as any
-other assignment: the `frozen` check, the field's validation and the invariants.
+other assignment.
 
 Each in-place call copies the field's whole value and runs its checks. A loop
 of many calls on a long list takes longer than one assignment of the final

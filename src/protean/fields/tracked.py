@@ -1,14 +1,14 @@
-"""The list and dict an entity's ``List`` and ``Dict`` fields hold.
+"""The list, dict and set values that the fields of an entity or a projection hold.
 
 An in-place change to one of them, such as ``person.tags.append("a")``, is an
 assignment of the changed value to the field. It runs the checks an
-assignment runs and marks the entity changed, and when a check fails the
-container keeps its value from before the call. A list or dict nested inside
-the field's value routes its changes to the same field.
+assignment runs and marks the element changed, and when a check fails the
+container keeps its value from before the call. A list, dict or set nested
+inside the field's value routes its changes to the same field.
 
 A container that no longer belongs to its field, because the field was
 assigned a new value or the container was taken out of the value, behaves as
-a built-in ``list`` or ``dict``.
+a built-in ``list``, ``dict`` or ``set``.
 
 ``freeze`` builds the read-only copies that the fields of a value object, an
 event, a command and a query hold.
@@ -36,12 +36,17 @@ def is_dict(value: Any) -> bool:
     return type(value) in (dict, _TrackedDict, FrozenDict)
 
 
-def _is_set(value: Any) -> bool:
-    return type(value) in (set, FrozenSet)
+def is_set(value: Any) -> bool:
+    """Return whether ``value`` is a built-in ``set``, a tracked one or a read-only one."""
+    return type(value) in (set, _TrackedSet, FrozenSet)
+
+
+def _is_container(value: Any) -> bool:
+    return is_list(value) or is_dict(value) or is_set(value)
 
 
 def is_tracked(value: Any) -> bool:
-    """Return whether ``value`` is a list or dict bound to a field."""
+    """Return whether ``value`` is a list, dict or set bound to a field."""
     return isinstance(value, _Tracked)
 
 
@@ -54,15 +59,18 @@ class _Copier:
         self.pending: list[tuple[Any, Any]] = []
 
     def copy_of(self, item: Any) -> Any:
-        if not (is_list(item) or is_dict(item)):
+        if not _is_container(item):
             return item
         copied = self.memo.get(id(item))
         if copied is None:
-            copied = [] if is_list(item) else {}
+            # A set's items are hashable, so none of them needs a copy.
+            whole = is_set(item)
+            copied = set(item) if whole else [] if is_list(item) else {}
             self.memo[id(item)] = copied
             if self.origin is not None:
                 self.origin[id(copied)] = item
-            self.pending.append((item, copied))
+            if not whole:
+                self.pending.append((item, copied))
         return copied
 
 
@@ -71,11 +79,11 @@ def plain(
     memo: dict[int, Any] | None = None,
     origin: dict[int, Any] | None = None,
 ) -> Any:
-    """Copy the lists and dicts in ``value`` into built-in ones, sharing every other value.
+    """Copy the lists, dicts and sets in ``value`` into built-in ones, sharing every other value.
 
-    ``memo`` maps the id of each list or dict in ``value`` to its copy, so a
+    ``memo`` maps the id of each container in ``value`` to its copy, so a
     container that appears twice is copied once. ``origin`` maps the id of
-    each copy back to the list or dict it was copied from.
+    each copy back to the container it was copied from.
     """
     copier = _Copier({} if memo is None else memo, origin)
     result = copier.copy_of(value)
@@ -104,7 +112,7 @@ class _Freezer:
             return item
         if frozen_with(item, self.message):
             return item
-        if _is_set(item):
+        if is_set(item):
             return FrozenSet(item, self.message)
         if not (is_list(item) or is_dict(item)):
             return item
@@ -193,15 +201,15 @@ class _Tracked:
     _owner: Any
     _field: str
     _top: Any
-    # Set by ``+=``, ``*=`` and ``|=`` after the change passed its checks,
-    # when the statement ends by storing the container to an attribute or an
+    # Set by an augmented assignment, such as ``+=``, after the change passed
+    # its checks, when the statement ends by storing the container to an attribute or an
     # item. It holds the frame that runs the statement and the offset of that
     # store, so only that store takes it instead of checking the change again.
     _write_back: tuple[FrameType, int] | None
 
     def _set_write_back(self, site: tuple[FrameType, int] | None) -> None:
-        # The slot is declared on the subclasses, because ``list`` and
-        # ``dict`` cannot share a base that declares one.
+        # The slot is declared on the subclasses, because ``list``,
+        # ``dict`` and ``set`` cannot share a base that declares one.
         object.__setattr__(self, "_write_back", site)
 
     def _changed_in_place(self, frame: FrameType) -> Self:
@@ -209,7 +217,7 @@ class _Tracked:
         return self
 
     def _take_write_back(self) -> bool:
-        """Return whether this store ends a ``+=``, ``*=`` or ``|=`` on the container, and clear it."""
+        """Return whether this store ends an augmented assignment on the container, and clear it."""
         site = getattr(self, "_write_back", None)
         self._set_write_back(None)
         return site is not None and site[0].f_lasti == site[1]
@@ -220,18 +228,18 @@ class _Tracked:
     def _change(self, operation: _Operation) -> Any:
         """Run ``operation`` as an assignment of the changed value to the field.
 
-        ``operation`` takes a list or dict and a function that prepares a
-        value to put in it, and changes the list or dict in place with the
-        built-in methods. When this container belongs to its field, the
+        ``operation`` takes a container and a function that prepares a value
+        to put in it, and changes the container in place with the built-in
+        methods. When this container belongs to its field, the
         operation runs once, on a copy of the field's value, and the copy goes
         through the field's assignment. When the assignment raises, this
-        container is unchanged. When it passes, this container and every list
-        or dict nested in the field's value take the validated value. Returns
-        what ``operation`` returned, with a copied list or dict replaced by
-        the one it was copied from.
+        container is unchanged. When it passes, this container and every
+        container nested in the field's value take the validated value.
+        Returns what ``operation`` returned, with a copied container replaced
+        by the one it was copied from.
 
         A container that no longer belongs to its field runs ``operation`` on
-        itself, as a built-in ``list`` or ``dict`` would.
+        itself, as a built-in ``list``, ``dict`` or ``set`` would.
         """
         self._set_write_back(None)
         owner = getattr(self, "_owner", None)
@@ -245,7 +253,7 @@ class _Tracked:
             # The container was taken out of the field's value.
             return operation(self, _same)
 
-        # A list or dict from the field's value maps to its copy, so the
+        # A container from the field's value maps to its copy, so the
         # candidate holds one copy where the field held one container.
         result = operation(target, lambda value: plain(value, memo))
         setattr(owner, self._field, candidate)
@@ -408,6 +416,108 @@ class _TrackedDict(_Tracked, dict[Any, Any]):
         return self._changed_in_place(sys._getframe(1))
 
 
+def _read(items: Iterable[Any]) -> Iterable[Any]:
+    """Return ``items`` as a set when it is one, and as a list otherwise."""
+    return items if isinstance(items, (set, frozenset)) else list(items)
+
+
+class _TrackedSet(_Tracked, set[Any]):
+    """A ``set`` whose in-place changes assign the field that holds it."""
+
+    __slots__ = ("_field", "_owner", "_top", "_write_back")
+
+    @override
+    def __reduce_ex__(self, protocol: SupportsIndex) -> Any:
+        return (set, (list(self),))
+
+    @override
+    def __repr__(self) -> str:
+        # The inherited text names the subclass.
+        return repr(set(self))
+
+    def __copy__(self) -> set[Any]:
+        return set(self)
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> set[Any]:
+        copied: set[Any] = set()
+        memo[id(self)] = copied
+        copied.update(copy.deepcopy(item, memo) for item in self)
+        return copied
+
+    @override
+    def add(self, item: Any) -> None:
+        self._change(lambda c, prepare: set.add(c, item))
+
+    @override
+    def remove(self, item: Any) -> None:
+        self._change(lambda c, prepare: set.remove(c, item))
+
+    @override
+    def discard(self, item: Any) -> None:
+        self._change(lambda c, prepare: set.discard(c, item))
+
+    @override
+    def pop(self) -> Any:
+        if not self:
+            raise KeyError("pop from an empty set")
+        # ``_change`` works on a copy, which can iterate in another order.
+        item = next(iter(self))
+        self.remove(item)
+        return item
+
+    @override
+    def clear(self) -> None:
+        self._change(lambda c, prepare: set.clear(c))
+
+    @override
+    def update(self, *others: Iterable[Any]) -> None:
+        new = [_read(other) for other in others]
+        self._change(lambda c, prepare: set.update(c, *new))
+
+    @override
+    def intersection_update(self, *others: Iterable[Any]) -> None:
+        kept = [_read(other) for other in others]
+        self._change(lambda c, prepare: set.intersection_update(c, *kept))
+
+    @override
+    def difference_update(self, *others: Iterable[Any]) -> None:
+        dropped = [_read(other) for other in others]
+        self._change(lambda c, prepare: set.difference_update(c, *dropped))
+
+    @override
+    def symmetric_difference_update(self, other: Iterable[Any]) -> None:
+        toggled = _read(other)
+        self._change(lambda c, prepare: set.symmetric_difference_update(c, toggled))
+
+    @override
+    def __ior__(self, other: Any) -> Self:
+        if not isinstance(other, (set, frozenset)):
+            return NotImplemented
+        self.update(other)
+        return self._changed_in_place(sys._getframe(1))
+
+    @override
+    def __iand__(self, other: Any) -> Self:
+        if not isinstance(other, (set, frozenset)):
+            return NotImplemented
+        self.intersection_update(other)
+        return self._changed_in_place(sys._getframe(1))
+
+    @override
+    def __isub__(self, other: Any) -> Self:
+        if not isinstance(other, (set, frozenset)):
+            return NotImplemented
+        self.difference_update(other)
+        return self._changed_in_place(sys._getframe(1))
+
+    @override
+    def __ixor__(self, other: Any) -> Self:
+        if not isinstance(other, (set, frozenset)):
+            return NotImplemented
+        self.symmetric_difference_update(other)
+        return self._changed_in_place(sys._getframe(1))
+
+
 def _written_back(container: Any, key: Any, value: Any) -> bool:
     """Return whether setting ``key`` to ``value`` ends an augmented assignment.
 
@@ -426,6 +536,16 @@ def _written_back(container: Any, key: Any, value: Any) -> bool:
     return held is value
 
 
+type _TrackedKind = type[_TrackedList | _TrackedDict | _TrackedSet]
+
+
+def _tracked_kind(value: Any) -> _TrackedKind:
+    """Return the tracked type for ``value``, a list, a dict or a set."""
+    if is_list(value):
+        return _TrackedList
+    return _TrackedDict if is_dict(value) else _TrackedSet
+
+
 class _Binder:
     """One walk of ``bind`` over a value, with the containers it has built."""
 
@@ -434,13 +554,13 @@ class _Binder:
         self.field = field
         self.origin = origin
         self.top: Any = None
-        # The container built for each list or dict in the value, by id, so a
-        # value that appears twice maps to one container.
+        # The container built for each list, dict or set in the value, by id,
+        # so a value that appears twice maps to one container.
         self.built: dict[int, Any] = {}
         self.used: set[int] = set()
         self.pending: list[tuple[Any, Any, Any]] = []
 
-    def _reusable(self, guide: Any, kind: type[_TrackedList | _TrackedDict]) -> Any:
+    def _reusable(self, guide: Any, kind: _TrackedKind) -> Any:
         """Return the container ``guide`` stands for when it can be reused, or ``None``."""
         old = guide if self.origin is None else self.origin.get(id(guide))
         if (
@@ -453,16 +573,12 @@ class _Binder:
 
     def container_for(self, item: Any, guide: Any) -> Any:
         """Return the container for ``item``, taking the one ``guide`` stands for when it fits."""
-        if type(item) is FrozenSet:
-            return set(item)
-        if not (is_list(item) or is_dict(item)):
+        if not _is_container(item):
             return item
         existing = self.built.get(id(item))
         if existing is not None:
             return existing
-        kind: type[_TrackedList | _TrackedDict] = (
-            _TrackedList if is_list(item) else _TrackedDict
-        )
+        kind = _tracked_kind(item)
         container = self._reusable(guide, kind)
         if container is None:
             container, guide = kind(), None
@@ -483,6 +599,9 @@ class _Binder:
                 for i, item in enumerate(source)
             ]
             list.__setitem__(container, slice(None), items)
+        elif isinstance(container, set):
+            set.clear(container)
+            set.update(container, source)
         else:
             guides_by_key = dict(guide) if guide is not None else {}
             values = {
@@ -500,20 +619,17 @@ def bind(
     reuse: Any = None,
     origin: dict[int, Any] | None = None,
 ) -> Any:
-    """Return ``value`` with each list and dict in it bound to ``owner`` and ``field``.
+    """Return ``value`` with each list, dict and set in it bound to ``owner`` and ``field``.
 
-    ``reuse`` is a value laid out as ``value``. A list or dict of ``value``
+    ``reuse`` is a value laid out as ``value``. A container of ``value``
     takes the container found at the same index or key of ``reuse`` when that
     container is bound to the same field, has the same kind and is not taken
     yet, so a reference to it stays live. With ``origin``, ``reuse`` holds
     copies, and ``origin`` maps each copy's id to the container to take. Every
-    other list or dict becomes a new container. A read-only set, ``value``
-    itself or one nested in it, becomes a built-in ``set``. Any other value is
+    other list, dict or set becomes a new container. Any other value is
     returned as it is.
     """
-    if type(value) is FrozenSet:
-        return set(value)
-    if not (is_list(value) or is_dict(value)):
+    if not _is_container(value):
         return value
     if reuse is not None:
         # A copy, so filling a reused container never changes a value that
@@ -529,21 +645,19 @@ def bind(
 
 
 def bind_fields(
-    entity: Any,
+    element: Any,
     reuse: dict[str, Any] | None = None,
     origin: dict[int, Any] | None = None,
 ) -> None:
-    """Bind the list and dict values of ``entity``'s model fields.
-
-    A read-only set value becomes a built-in ``set``.
+    """Bind the list, dict and set values of ``element``'s model fields.
 
     ``reuse`` maps a field name to a container to keep, and ``origin`` maps
     copies in ``reuse`` to containers, as ``bind`` does.
     """
-    values = entity.__dict__
-    for name in type(entity).model_fields:
+    values = element.__dict__
+    for name in type(element).model_fields:
         value = values.get(name)
-        if is_list(value) or is_dict(value) or type(value) is FrozenSet:
+        if _is_container(value):
             values[name] = bind(
-                value, entity, name, reuse.get(name) if reuse else None, origin
+                value, element, name, reuse.get(name) if reuse else None, origin
             )

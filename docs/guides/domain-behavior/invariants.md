@@ -91,15 +91,12 @@ the same way, including the removal of the child's own children. The
 assignment is also undone when an invariant fails with an error other than
 `ValidationError`, such as a `TypeError` from comparing `None`.
 
-A change made to a `List` or `Dict` field in place, such as
-`self.tags.append("x")` or `self.tags += ["x"]`, counts as an assignment of the
-changed value. When a check fails, the call raises `ValidationError` and the
-field keeps its value from before the call. An in-place change to a `set`
-field, such as `self.labels.add("x")` on a `labels: set[str]` field, runs no
-check. To have the change checked, assign a new value:
-`self.labels = self.labels | {"x"}`.
-Inside an `atomic_change` block, in-place changes are undone as well, because
-the block keeps a copy of every field from block entry.
+A change made to a list, dict or set field in place, such as
+`self.tags.append("x")`, `self.tags += ["x"]` or `self.labels.add("x")`, counts
+as an assignment of the changed value. When a check fails, the call raises
+`ValidationError` and the field keeps its value from before the call. Inside an
+`atomic_change` block, in-place changes are undone as well, because the block
+keeps a copy of every field from block entry.
 
 An `atomic_change` block is rolled back as a whole: when the check at its end
 fails, the aggregate and its child entities go back to their state from block

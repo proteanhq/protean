@@ -1,0 +1,216 @@
+"""An in-place change to a projection's list, dict or set field is an assignment to the field."""
+
+import copy
+import pickle
+from typing import Any
+
+import pytest
+
+from protean import Domain, Projection
+from protean.exceptions import ValidationError
+from protean.fields import Identifier, field
+from tests.shared import provider_adapter
+
+
+class PersonView(Projection):
+    person_id = Identifier(identifier=True)
+    tags: list[str] = field(default_factory=list)
+    prefs: dict[str, Any] = field(default_factory=dict)
+    marks: set[str] = field(default_factory=set)
+
+
+class CappedView(Projection):
+    person_id = Identifier(identifier=True)
+    tags: list[str] = field(default_factory=list, max_length=2)
+
+
+class FrozenView(Projection):
+    person_id = Identifier(identifier=True)
+    tags: list[str] = field(default_factory=list, frozen=True)
+
+
+@pytest.fixture(
+    params=[
+        pytest.param("memory"),
+        pytest.param("sqlite", marks=pytest.mark.sqlite),
+    ]
+)
+def views(request, tmp_path):
+    """Return the ``PersonView`` repository of a domain on the memory provider or on SQLite."""
+    config: dict[str, Any] = {"provider": "memory"}
+    if request.param == "sqlite":
+        config = {
+            "provider": "sqlite",
+            "database_uri": f"sqlite:///{tmp_path / 'views.db'}",
+        }
+    domain = Domain(name="Views", config={"databases": {"default": config}})
+    domain.register(PersonView)
+    domain.init(traverse=False)
+    with domain.domain_context():
+        repository = domain.repository_for(PersonView)
+        assert repository._dao  # Builds the table definition.
+        if request.param == "sqlite":
+            provider_adapter(domain).create_schema()
+        yield repository
+    domain.close()
+
+
+@pytest.fixture
+def registered(test_domain):
+    for element in (PersonView, CappedView, FrozenView):
+        test_domain.register(element)
+    test_domain.init(traverse=False)
+
+
+def _loaded(cls=PersonView, **values):
+    """Build ``cls`` and return it in the state of a projection loaded from a store."""
+    view = cls(person_id="1", **values)
+    view.state_.mark_saved()
+    return view
+
+
+def _set_nested(view):
+    view.prefs["email"]["daily"] = True
+
+
+_CHANGES = [
+    pytest.param(
+        lambda view: view.tags.append("b"), "tags", ["a", "b"], id="list-append"
+    ),
+    pytest.param(
+        lambda view: view.prefs.update(sms=True),
+        "prefs",
+        {"email": {"daily": False}, "sms": True},
+        id="dict-update",
+    ),
+    pytest.param(_set_nested, "prefs", {"email": {"daily": True}}, id="nested-dict"),
+    pytest.param(lambda view: view.marks.add("b"), "marks", {"a", "b"}, id="set-add"),
+]
+
+
+class TestSavedChange:
+    @pytest.fixture(autouse=True)
+    def stored(self, views):
+        views.add(
+            PersonView(
+                person_id="1",
+                tags=["a"],
+                prefs={"email": {"daily": False}},
+                marks={"a"},
+            )
+        )
+
+    @pytest.mark.parametrize(("change", "name", "expected"), _CHANGES)
+    def test_a_change_to_a_loaded_projection(self, views, change, name, expected):
+        view = views.get("1")
+        assert view.state_.is_changed is False
+
+        change(view)
+        views.add(view)
+
+        assert getattr(views.get("1"), name) == expected
+
+    @pytest.mark.parametrize(("change", "name", "expected"), _CHANGES)
+    def test_a_change_to_a_projection_read_through_a_query(
+        self, views, change, name, expected
+    ):
+        view = views.query.filter(person_id="1").all().first
+        assert view.state_.is_changed is False
+
+        change(view)
+        assert view.state_.is_changed is True
+        views.add(view)
+
+        assert getattr(views.get("1"), name) == expected
+
+
+@pytest.mark.usefixtures("registered")
+class TestChecks:
+    def test_max_length_refuses_the_change(self):
+        view = _loaded(CappedView, tags=["a", "b"])
+
+        with pytest.raises(ValidationError) as exc:
+            view.tags.append("c")
+
+        assert list(exc.value.messages) == ["tags"]
+        assert view.tags == ["a", "b"]
+        assert view.state_.is_changed is False
+
+    def test_frozen_field_refuses_the_change(self):
+        view = _loaded(FrozenView, tags=["a"])
+
+        with pytest.raises(ValidationError) as exc:
+            view.tags.append("b")
+        with pytest.raises(ValidationError):
+            view.tags += ["b"]
+
+        assert exc.value.messages == {"tags": ["is frozen and cannot be changed"]}
+        assert view.tags == ["a"]
+        assert view.state_.is_changed is False
+
+    def test_augmented_assignment_keeps_the_container(self):
+        view = _loaded(tags=["a"], prefs={"a": 1}, marks={"a"})
+        held = (view.tags, view.prefs, view.marks)
+
+        view.tags += ["b"]
+        view.prefs |= {"b": 2}
+        view.marks |= {"b"}
+
+        assert view.tags is held[0] and view.tags == ["a", "b"]
+        assert view.prefs is held[1] and view.prefs == {"a": 1, "b": 2}
+        assert view.marks is held[2] and view.marks == {"a", "b"}
+        assert view.state_.is_changed is True
+
+    def test_building_a_projection_does_not_mark_it_changed(self):
+        view = PersonView(person_id="1", tags=["a"], marks={"a"})
+
+        assert view.state_.is_changed is False
+
+    def test_the_old_list_is_detached_after_an_assignment(self):
+        view = _loaded(tags=["a"])
+        old = view.tags
+
+        view.tags = ["b"]
+        view.state_.mark_saved()
+        old.append("c")
+
+        assert view.tags == ["b"]
+        assert view.state_.is_changed is False
+
+
+@pytest.mark.usefixtures("registered")
+class TestCopies:
+    @pytest.mark.parametrize(
+        "copied",
+        [
+            pytest.param(copy.copy, id="copy"),
+            pytest.param(copy.deepcopy, id="deepcopy"),
+            pytest.param(lambda view: view.model_copy(), id="model_copy"),
+            pytest.param(lambda view: view.model_copy(deep=True), id="model_copy_deep"),
+            pytest.param(lambda view: pickle.loads(pickle.dumps(view)), id="pickle"),
+        ],
+    )
+    def test_a_copy_holds_its_own_values(self, copied):
+        first = _loaded(tags=["a"], prefs={"email": {"daily": False}}, marks={"a"})
+
+        second = copied(first)
+        second.tags.append("b")
+        second.prefs["email"]["daily"] = True
+        second.marks.add("b")
+
+        assert second.tags == ["a", "b"]
+        assert second.prefs == {"email": {"daily": True}}
+        assert second.marks == {"a", "b"}
+        assert second.state_.is_changed is True
+        assert first.tags == ["a"]
+        assert first.prefs == {"email": {"daily": False}}
+        assert first.marks == {"a"}
+
+    def test_model_copy_with_an_update_tracks_the_new_value(self):
+        second = _loaded(tags=["a"]).model_copy(update={"tags": ["b"]})
+        second.state_.mark_saved()
+
+        second.tags.append("c")
+
+        assert second.tags == ["b", "c"]
+        assert second.state_.is_changed is True
