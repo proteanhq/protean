@@ -171,8 +171,9 @@ endpoint.
 ## How Messages Enter the DLQ
 
 A stream or broker subscription moves a message to the `{stream_category}:dlq`
-stream after its last failed attempt. See [Dead Letter
-Queues](../../../guides/server/dead-letter-queues.md#when-messages-end-up-in-the-dlq)
+stream after its last failed attempt, unless `enable_dlq` is off. A handler with
+`sequential_by` halts the partition instead and leaves the message pending. See
+[Dead Letter Queues](../../../guides/server/dead-letter-queues.md#when-messages-end-up-in-the-dlq)
 for the rules and [Server
 Configuration](../../server/configuration.md#configuration-options-reference) for
 the retry and DLQ options.

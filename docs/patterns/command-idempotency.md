@@ -205,8 +205,8 @@ An entry has one of three statuses, named in `protean.utils.idempotency`:
 | Status | Written by | Layer 1 on a repeat submission | Layer 2 on delivery |
 |---|---|---|---|
 | `accepted` | `domain.process()`, when it stores an async command for a worker. With `command_processing = "sync"`, a command that has a local handler is a sync command, even with `asynchronous=True` | Duplicate: returns the stored result | Runs the handler |
-| `success` | `domain.process()` after a sync handler succeeds, or the event store subscription after an async handler succeeds | Duplicate: returns the stored result | Skips the handler |
-| `error` | `domain.process()` after a sync handler fails, or after a sync command expires | Processes the command again | Does not apply. A sync command is never delivered to a subscription |
+| `success` | `domain.process()` after a sync handler succeeds, or the event store subscription after an async handler succeeds or after it skips an expired async command | Duplicate: returns the stored result | Skips the handler |
+| `error` | `domain.process()` after a sync handler fails, or after a command that waits for the caller's Unit of Work to commit expires | Processes the command again | Does not apply. The subscription skips a sync command |
 
 1. **Cache hit (status `accepted` or `success`)**: Return the cached result
    immediately. For sync commands, this is the handler's return value. For
@@ -293,10 +293,10 @@ command for processing:
 3. If not found, or found with status `accepted`, process the message via the
    handler. An `accepted` entry means that no successful run is recorded yet.
 4. Advance the position, whether or not the handler succeeded.
-5. When the handler succeeded, record the key as `success`. An `accepted` entry
-   keeps its result, so a repeat submission still returns what
-   `domain.process()` returned. With no `accepted` entry, the result is the
-   command's position in its stream.
+5. When the handler succeeded, or the command expired before it ran, record the
+   key as `success`. An `accepted` entry keeps its result, so a repeat
+   submission still returns what `domain.process()` returned. With no `accepted`
+   entry, the result is the command's position in its stream.
 
 If the server stops after step 4 has saved the position and before step 5, the
 entry stays `accepted` until its TTL ends. The command has run, and a repeat

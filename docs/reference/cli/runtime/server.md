@@ -103,7 +103,7 @@ the rest of the section still applies. `--log-config` and
 |-----------|---------|
 | `0` | The server stopped on a signal, or finished its `--test-mode` run, or the domain has no handler to run. With `--workers` above 1, no worker failed before shutdown started. |
 | `1` | The server did not start, such as when no domain is found, when `--workers` is below 1, or when `--reload` is given with several workers. An unhandled error stopped the engine. With `--workers` above 1, a worker exited with a non-zero code before shutdown started. |
-| `2` | The command line has an unknown option or a value of the wrong type. |
+| `2` | The command line has an unknown option or a value that the option does not accept, or the `--log-config` file cannot be read or holds invalid JSON. |
 
 A handler that fails does not change the exit code. Its message follows the
 [subscription error flow](../../../guides/server/error-handling.md#subscription-error-flows).

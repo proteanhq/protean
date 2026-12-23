@@ -3,9 +3,10 @@
 Taking a Protean domain to production means a handful of operational steps:
 raising connection pools, exposing Kubernetes health probes, enabling DLQ
 maintenance, picking subscription profiles, emitting OpenTelemetry metrics,
-and shutting down gracefully. For the
-full catalogue of options, defaults, metric names, and profile values,
-see the [Server Hardening reference](../../reference/server/hardening.md).
+and shutting down gracefully. The
+[Server Hardening reference](../../reference/server/hardening.md) lists the
+options, defaults and metric names, and links to the subscription profiles and
+the DLQ settings.
 
 ## Raise connection pool limits
 

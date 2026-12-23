@@ -304,8 +304,9 @@ fails, another operator retries or discards it, or the row is deleted.
 When a handler category declares
 [`sequential_by`](../../reference/server/sequential-by.md), each outbox row
 carries a partition key, and the processor publishes a key's rows in commit
-order. An abandoned row halts its key: the key's later rows in the same priority
-lane, for the same broker, do not publish until you release it.
+order. An abandoned row halts its key: the key's later rows in the same stream
+category and priority lane, for the same broker, do not publish until you
+release it.
 [How the outbox keeps a key in order](../../reference/server/sequential-by.md#how-the-outbox-keeps-a-key-in-order)
 gives the full rules, including what a failed row holds back.
 

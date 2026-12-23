@@ -344,7 +344,7 @@ up.
 | **Delivery** | At-least-once to the broker |
 | **Ordering** | By priority, then write order within a priority |
 | **Deduplication** | One row per `(message_id, target_broker)` |
-| **Terminal state** | `abandoned` after [`[outbox.retry].max_attempts`](configuration/index.md#outbox) failed publishes, with exponential backoff. A row with an invalid partition key is `abandoned` at once |
+| **Terminal state** | `abandoned` after [`[outbox.retry].max_attempts`](configuration/index.md#outbox) failed publishes, with exponential backoff. On a broker that partitions streams, a row with an invalid partition key is `abandoned` at once |
 | **Crash recovery** | A startup sweep rebuilds missing internal rows of event-sourced aggregates' events from the event store |
 
 ### Outbox ordering
