@@ -1,12 +1,6 @@
-from protean import Aggregate, Command, CommandHandler, Entity, Event, handle
+from protean import Aggregate, Command, CommandHandler, Domain, Entity, Event, handle
 from protean.exceptions import ValidationError
 from protean.fields import Auto, Float, HasMany, Identifier, Integer, List, String
-
-# isort: split
-
-# domain.py -- Domain initialization with enrichers
-
-from protean import Domain
 from protean.utils.globals import g
 
 domain = Domain(name="SaasApp")

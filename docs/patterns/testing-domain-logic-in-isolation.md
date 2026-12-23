@@ -8,6 +8,7 @@ A developer writes tests for an order placement feature:
 # fragment
 from isolation_shop.domain import domain
 
+
 class TestPlaceOrder:
 
     def test_place_order(self):
@@ -124,10 +125,11 @@ needs the pipeline.
 
 Domain logic is the most important code in your system. Test it directly,
 without infrastructure, in isolation. Construct aggregates, call their methods,
-and assert the results. Save integration tests for verifying the plumbing.
+and assert the results. Use application tests to
+check the pipeline, and integration tests to check real infrastructure.
 
 !!! tip "Run all test layers in both modes"
-    Domain model tests already use in-memory adapters. Integration tests can use
+    Domain model tests need no adapters. Application and integration tests can use
     them too, with Protean's [Dual-Mode Testing](dual-mode-testing.md). A
     single `pytest --protean-env memory` flag switches every adapter to its
     in-memory equivalent. Run fast during development, then validate against

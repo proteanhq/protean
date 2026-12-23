@@ -256,6 +256,7 @@ from protean.integrations.pytest import DomainFixture
 
 from myapp import domain
 
+
 @pytest.fixture(scope="session")
 def app_fixture():
     domain.config["databases"]["default"] = {
@@ -273,6 +274,7 @@ def app_fixture():
     fixture.setup()
     yield fixture
     fixture.teardown()
+
 
 @pytest.fixture(autouse=True)
 def _ctx(app_fixture):

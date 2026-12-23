@@ -7,9 +7,12 @@ instrumentation to the framework. To turn telemetry on in an application, see
 
 ## Import rule
 
-Only `src/protean/utils/telemetry.py` imports `opentelemetry`. When you need a
-new OpenTelemetry capability, such as span links or baggage, add a helper to
-that module and call the helper from the instrumented code.
+Instrumented code never imports `opentelemetry`. The imports are in
+`src/protean/utils/telemetry.py`. The one exception is
+`src/protean/integrations/logging/`, which reads the current span's IDs for log
+records. When you need a new OpenTelemetry capability, such as span links or
+baggage, add a helper to `telemetry.py` and call the helper from the
+instrumented code.
 [ADR-0008](../../adr/0008-centralized-telemetry-gateway-and-traceparent-bridging.md)
 gives the reasons.
 
@@ -18,11 +21,13 @@ gives the reasons.
 With telemetry off, or without the `opentelemetry` packages, every call does
 nothing:
 
-- The module imports `opentelemetry` inside functions, and only when telemetry
-  is on.
-- `domain.tracer` and `domain.meter` return `_NoOpTracer` and `_NoOpMeter`,
-  whose methods do nothing.
-- `with tracer.start_as_current_span()` works with either tracer, so
+- The module imports `opentelemetry` once, at the top, and continues when the
+  packages are missing.
+- Without the packages, `domain.tracer` and `domain.meter` return `_NoOpTracer`
+  and `_NoOpMeter`, whose methods do nothing.
+- With the packages and telemetry off, they return the tracer and meter of the
+  OpenTelemetry API, which record nothing until a provider is set.
+- `with tracer.start_as_current_span()` works with each of these tracers, so
   instrumented code needs no condition around it.
 
 ## Adding a span
@@ -76,6 +81,8 @@ instrument.
 
 3. Add a row to the
    [metrics reference](../../reference/server/hardening.md#opentelemetry-metrics).
+
+Name and type the instrument by these conventions:
 
 - **Metric name**: `protean.<subsystem>.<metric>`, such as
   `protean.cache.hits`.

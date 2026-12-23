@@ -51,6 +51,7 @@ writes:
 ```toml
 --8<-- "reference/configuration/index/sample.toml"
 ```
+
 ## Environment variables
 
 A string value in a configuration file can take its content from environment
@@ -77,6 +78,7 @@ takes a string.
 
 Only a configuration file is substituted. In a dictionary passed as `config`,
 `${NAME}` stays as literal text.
+
 ## Basic Configuration Parameters
 
 ### `debug`
@@ -719,6 +721,7 @@ test suite against in-memory adapters for speed and real infrastructure for
 confidence. A `[test]` overlay and a `[memory]` overlay hold the two setups.
 [Environment overlays in `domain.toml`](../../patterns/dual-mode-testing.md#2-environment-overlays-in-domaintoml)
 has the complete file.
+
 Protean's pytest plugin sets `PROTEAN_ENV` before test collection via the
 `--protean-env` option (default: `test`), unless the shell already set it. See the
 [Dual-Mode Testing](../../patterns/dual-mode-testing.md) pattern for the

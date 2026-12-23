@@ -148,10 +148,8 @@ service boundaries. When the Engine delivers a broker message, it already puts
 the message's `correlation_id` in context before it calls the subscriber. So a
 command the subscriber processes picks up that `correlation_id`. Passing it
 explicitly keeps the link when the subscriber runs some other way, such as a
-direct call in a test or a script. The Engine looks for the ID at
-`metadata.domain.correlation_id`, then `metadata.correlation_id`, then a
-top-level `correlation_id`. A message with none of these starts a new chain
-with a generated ID.
+direct call in a test or a script. [Automatic bridging in subscribers](../guides/observability/correlation-and-causation.md#automatic-bridging-in-subscribers)
+says where the Engine looks for the ID.
 
 ## Key Takeaways
 

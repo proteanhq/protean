@@ -366,6 +366,7 @@ curl "http://localhost:9000/api/traces/stats?window=24h"
 The `error_rate` is the percentage of trace events that are error types
 (`handler.failed` or `message.dlq`). The `avg_latency_ms` is calculated from
 `handler.completed` events only.
+
 #### Trace timeline: `GET /api/traces/timeline`
 
 Counts of trace events in equal time buckets across the window. It takes the
@@ -461,6 +462,18 @@ These endpoints read the event store.
 | `GET /api/timeline/aggregate/{stream_category}/{aggregate_id}` | The event history of one aggregate instance |
 | `GET /api/timeline/traces/recent` | The most recent correlation chains |
 | `GET /api/timeline/traces/search` | Chains that match an aggregate, event, command or stream |
+
+Three of them take query parameters:
+
+- `/api/timeline/events`: `cursor`, `limit`, `order` (`asc` or `desc`),
+  `stream_category`, `event_type`, `aggregate_id` and `kind` (`EVENT` or
+  `COMMAND`).
+- `/api/timeline/traces/recent`: `limit`.
+- `/api/timeline/traces/search`: `aggregate_id`, `event_type`, `command_type`,
+  `stream_category` and `limit`. A request with none of the first four returns
+  400.
+
+`limit` defaults to 50 and is at most 200.
 
 #### Subscriptions: `GET /api/subscriptions`
 
@@ -715,8 +728,8 @@ repositories, event store, server, outbox). The `/metrics` endpoint then
 switches automatically to OTel-powered Prometheus exposition.
 
 See [OpenTelemetry Integration](../../guides/server/opentelemetry.md) for
-configuration, span and metric catalogs, APM setup guides, and TraceParent
-propagation details.
+configuration, the span catalog, APM setup guides and TraceParent propagation.
+The [hardening reference](hardening.md#opentelemetry-metrics) lists the metrics.
 
 ## Next steps
 

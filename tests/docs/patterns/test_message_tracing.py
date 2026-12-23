@@ -58,6 +58,21 @@ def test_endpoint_generates_a_correlation_id_when_the_header_is_missing(
     assert placed.metadata.domain.correlation_id == generated
 
 
+def test_the_event_handler_reserves_the_stock_of_a_placed_order(example, client):
+    order_id = _place_through_api(client, "req-abc-123")
+
+    Engine(example.domain, test_mode=True).run()
+
+    messages = _order_messages(example, order_id)
+    assert [m.metadata.headers.type for m in messages] == [
+        "MyApp.OrderPlaced.v1",
+        "MyApp.InventoryReserved.v1",
+    ]
+    assert {m.metadata.domain.correlation_id for m in messages} == {"req-abc-123"}
+    order = example.domain.repository_for(example.Order).get(order_id)
+    assert order.status == "RESERVED"
+
+
 def _confirmations(example, order_id):
     return [
         m

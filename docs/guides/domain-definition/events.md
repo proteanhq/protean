@@ -359,6 +359,7 @@ class OrderLine(ValueObject):
     sku: String(required=True)
     quantity: Integer(required=True)
 
+
 class OrderPlaced(Event, part_of=Order):
     order_id: Identifier(required=True)
     lines: List(content_type=OrderLine)

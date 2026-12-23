@@ -46,6 +46,25 @@ def test_without_context_the_enrichers_write_none_values():
     }
 
 
+def test_the_event_enrichers_add_tenant_user_and_request():
+    example, context = _context(
+        load_example("patterns/message-enrichment/001/domain.py")
+    )
+    with context:
+        g.tenant_id = "acme-corp"
+        g.user_id = "user-42"
+        g.request_id = "req-abc-123"
+        order = example.Order(customer_id="cust-1")
+        order.add_item(product_id="prod-1", quantity=1, price=5.0)
+        order.place()
+
+    assert order._events[0]._metadata.extensions == {
+        "tenant_id": "acme-corp",
+        "user_id": "user-42",
+        "request_id": "req-abc-123",
+    }
+
+
 def test_the_command_enrichers_add_tenant_user_and_request():
     example, context = _context(
         load_example("patterns/message-enrichment/001/domain.py")

@@ -484,7 +484,7 @@ Protean supports but does not enforce.
 ### Testing & Infrastructure
 
 - [Dual-Mode Testing with Memory and Real Adapters](./patterns/dual-mode-testing.md): Run the same tests against in-memory adapters or real infrastructure with `--protean-env`.
-- [Test Event-Driven Flows End-to-End](./patterns/testing-event-driven-flows.md): Three testing levels for event chains: domain unit tests, sync flow tests, and async E2E tests with the Engine in test mode.
+- [Test Event-Driven Flows End-to-End](./patterns/testing-event-driven-flows.md): Three testing levels for event chains: domain model tests, application tests with sync processing, and integration tests with the async engine.
 - [Setting Up and Tearing Down Databases for Tests](./patterns/setting-up-and-tearing-down-database-for-tests.md): Set up and tear down the database schema separately from test data, for fast, isolated integration tests.
 
 ### Operations

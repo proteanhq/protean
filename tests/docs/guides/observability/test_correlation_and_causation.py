@@ -24,7 +24,9 @@ def _chain_messages(domain, correlation_id):
         for m in domain.event_store.read("$all")
         if m.metadata.domain.correlation_id == correlation_id
     ]
-    return {m.metadata.headers.type: m for m in messages}
+    by_type = {m.metadata.headers.type: m for m in messages}
+    assert len(by_type) == len(messages), "a message type is stored twice"
+    return by_type
 
 
 def test_place_order_gives_every_message_one_generated_correlation_id():
@@ -203,12 +205,11 @@ def test_the_dsl_groups_both_commands_under_one_correlation_id():
 
     with example.domain.domain_context():
         result = example.place_and_reserve()
-        messages = {
-            m.metadata.headers.type: m for m in example.domain.event_store.read("$all")
-        }
+        stored = example.domain.event_store.read("$all")
 
+    messages = {m.metadata.headers.type: m for m in stored}
     assert result.aggregate.status == "RESERVED"
-    assert sorted(messages) == [
+    assert sorted(m.metadata.headers.type for m in stored) == [
         "Shipping.InventoryReserved.v1",
         "Shipping.OrderPlaced.v1",
         "Shipping.PlaceOrder.v1",

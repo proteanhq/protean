@@ -131,6 +131,9 @@ or `PROTEAN_LOG_LEVEL=DEBUG`, pass the global flag as
 `protean --log-level DEBUG <command>`, or set `level = "DEBUG"` under
 `[logging]` in `domain.toml`.
 
+At `INFO`, Protean holds the `protean.core` and `protean.adapters` loggers at
+`WARNING`, so their `INFO` lines, such as `Executing use case`, do not show.
+
 ---
 
 ## CLI flags

@@ -72,7 +72,6 @@ pytest
 
 ## Environment variable substitution
 
-Use `${VAR_NAME}` syntax in TOML values. Provide a default with
 Keep connection strings and secrets out of the file. `${NAME}` in a string value
 reads the environment variable `NAME`:
 
