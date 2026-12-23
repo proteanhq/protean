@@ -203,7 +203,6 @@ _FAMILY_CODE_TEACHING_SKILLS = {
         "HANDLER_PERSISTS_AND_CALLS_OUT",
         "HANDLER_TOO_BROAD",
     ],
-    "refactor-extract-value-object": ["VALUE_OBJECT_MUTABLE_FIELD"],
     "refactor-introduce-events": ["EVENT_WITHOUT_DATA", "UNRAISED_EVENT"],
     "refactor-move-logic-to-aggregate": ["AGGREGATE_NO_INVARIANTS"],
     "split-aggregate": ["AGGREGATE_TOO_LARGE", "CROSS_AGGREGATE_REFERENCE"],
@@ -217,6 +216,7 @@ _FAMILY_NO_CODE_SKILLS = [
     "add-subscriber-flow",
     "coverage-analysis",
     "generate-test-scaffold",
+    "refactor-extract-value-object",
 ]
 
 
@@ -314,7 +314,7 @@ _BUILDING_BLOCK_CODE_TEACHING_SKILLS = {
         "AGGREGATE_WITHOUT_COMMAND_HANDLER",
         "CROSS_AGGREGATE_REFERENCE",
     ],
-    "value-object": ["VALUE_OBJECT_MUTABLE_FIELD", "VALUE_OBJECT_INVARIANT_FAILED"],
+    "value-object": ["VALUE_OBJECT_INVARIANT_FAILED"],
     "command": ["COMMAND_NOT_IMPERATIVE", "UNUSED_COMMAND"],
     "event": [
         "EVENT_NOT_PAST_TENSE",

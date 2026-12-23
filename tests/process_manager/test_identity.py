@@ -217,8 +217,9 @@ class TestStreamWrittenWithAnIdField:
         OldShape._handle(Placed(order_id="o-9"))
         stream_name = f"{OldShape.meta_.stream_category}-o-9"
         message = test_domain.event_store.read(stream_name)[0]
-        transition = message.to_domain_object()
-        del transition.state["id"]
+        stored = message.to_domain_object()
+        state = {key: value for key, value in stored.state.items() if key != "id"}
+        transition = stored.model_copy(update={"state": state})
         stored_without_id = type(message).from_domain_object(transition)
 
         pm = OldShape._from_transitions([stored_without_id], "o-9")

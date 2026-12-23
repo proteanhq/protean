@@ -451,10 +451,6 @@ def _diagnostics(ir: dict[str, Any], code: str) -> list[dict[str, Any]]:
     return [d for d in ir["diagnostics"] if d["code"] == code]
 
 
-class Tags(ValueObject):
-    labels = List()
-
-
 class DeprecatedTagsOfHolderWithLabel(
     ValueObject, part_of=HolderWithLabel, deprecated={"since": "0.15"}
 ):
@@ -466,14 +462,6 @@ class OldAddress(ValueObject, deprecated={"since": "0.15"}):
 
 
 class TestCheckFindings:
-    def test_mutable_field_on_an_unplaced_value_object(self):
-
-        ir = _ir(Tags)
-
-        assert fqn(Tags) in ir["value_objects"]
-        findings = _diagnostics(ir, "VALUE_OBJECT_MUTABLE_FIELD")
-        assert [(d["element"], d["field"]) for d in findings] == [(fqn(Tags), "labels")]
-
     def test_deprecated_unplaced_value_object(self):
 
         ir = _ir(OldAddress)
@@ -482,7 +470,7 @@ class TestCheckFindings:
         findings = _diagnostics(ir, "DEPRECATED_ELEMENT")
         assert [d["element"] for d in findings] == [fqn(OldAddress)]
 
-    def test_placed_value_object_gets_each_finding_once(self):
+    def test_deprecated_placed_value_object_is_reported_once(self):
 
         ir = _ir(
             HolderWithLabel,
@@ -490,8 +478,6 @@ class TestCheckFindings:
         )
 
         assert "value_objects" not in ir
-        mutable = _diagnostics(ir, "VALUE_OBJECT_MUTABLE_FIELD")
-        assert [d["element"] for d in mutable] == [fqn(DeprecatedTagsOfHolderWithLabel)]
         deprecated = _diagnostics(ir, "DEPRECATED_ELEMENT")
         assert [d["element"] for d in deprecated] == [
             fqn(DeprecatedTagsOfHolderWithLabel)

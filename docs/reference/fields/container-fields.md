@@ -244,15 +244,52 @@ In [7]: len(domain.repository_for(Order).get(order.id).customer.addresses)
 Out[7]: 3
 ```
 
+### In-place changes
+
 On an aggregate or an entity, an in-place change, such as `append()` on a
 `List` field or `d["key"] = value` on a `Dict` field, counts as an assignment
 to the field. It runs the field's rules and the entity's invariants, and it
 marks the entity changed. A change to a list or dict nested inside the field's
-value counts the same way. A projection, a value object and a process manager
-hold a plain list or dict, and an in-place change to it runs no check.
+value counts the same way.
 
-When a rule or an invariant refuses the change, the call raises
-`ValidationError` and the field keeps its value from before the call:
+A projection and a process manager hold a plain list or dict. `append()` on
+the list, or `d["key"] = value` on the dict, runs no check. When the field is
+assigned a value from a value object, an event, a command or a query, a list,
+dict or set nested where the field's type says `Any` stays read-only, and a
+change to it raises `IncorrectUsageError`. An untyped `List()` or `Dict()`
+field follows the same rule. In a `list[Any]` field, each nested dict stays
+read-only. In a `list[dict[str, Any]]` field, each dict accepts changes, and a
+list inside that dict stays read-only. To change the nested values, assign a
+`copy.deepcopy()` of the value.
+
+On a value object, an event, a command or a query, a list, dict or set field
+value refuses in-place changes. A list, dict or set nested in lists and dicts
+inside the value refuses them too. The change raises the `IncorrectUsageError`
+that assignment to the field raises, and the value stays as it was built. To
+change a copy, call `list()`, `dict()` or `set()` on the value. A copy made
+this way keeps nested values read-only, and `copy.deepcopy()` copies every
+level. An aggregate or entity field assigned such a value holds its own copy of
+these lists, dicts and sets, and the copy accepts changes.
+
+Two kinds of call still change such a value, because they write its storage
+directly: a `heapq` function, such as `heapq.heappush(event.tags, "rush")`, and
+a call through the built-in class, such as `list.append(event.tags, "rush")`.
+They run no check, so the list can grow past its `max_length`. To use `heapq`,
+copy the value with `list()` first.
+
+Protean copies the lists, dicts and sets passed to a value object, an event, a
+command or a query. An element with a longer value takes longer to build.
+
+An untyped `List()` field can also hold other Python objects, such as a tuple
+or an `OrderedDict`. Protean stores such an object as it is. The
+`OrderedDict`, and a plain list inside the tuple, accept in-place changes on
+every kind of element. A list taken from a field of a value object, an event, a
+command or a query stays read-only inside the tuple. An aggregate field assigned
+the value shares the object.
+
+When a rule or an invariant of an aggregate or an entity refuses the change,
+the call raises `ValidationError` and the field keeps its value from before the
+call:
 
 ```python
 # fragment

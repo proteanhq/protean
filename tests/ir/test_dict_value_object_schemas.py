@@ -829,23 +829,6 @@ class TestNestedValueObjectCluster:
             fqn(cls) for cls in (Rock, Lode, Core, Ore, Vein, Seam, Pebble)
         )
 
-    def test_mutable_field_on_a_walked_value_object_is_reported(self, test_domain):
-        _held_by_aggregate_field(test_domain)
-        _register_nested(test_domain)
-        test_domain.init(traverse=False)
-        findings = sorted(
-            (d["element"], d["field"])
-            for d in test_domain.to_ir()["diagnostics"]
-            if d["code"] == "VALUE_OBJECT_MUTABLE_FIELD"
-        )
-        assert findings == sorted(
-            [
-                (fqn(Rock), "cores"),
-                (fqn(Rock), "veins"),
-                (fqn(Seam), "pebbles"),
-            ]
-        )
-
 
 class Peak(ValueObject):
     name = String()

@@ -198,7 +198,7 @@ class TestItemsOfAContainer:
         loaded = self._loaded(test_domain, Basket(labels=labels))
 
         assert loaded.labels == labels
-        assert type(loaded.labels.names) is set
+        assert isinstance(loaded.labels.names, set)
 
     def test_a_negative_zero_loads_equal(self, test_domain, db):
         loaded = self._loaded(test_domain, Basket(weights={-0.0, 1.5}))

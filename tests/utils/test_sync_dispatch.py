@@ -700,7 +700,10 @@ def test_a_handler_change_to_an_external_event_message_stays_with_that_handler(
         class Writer:
             @classmethod
             def _handle(cls, event):
-                g.message_in_context.metadata.extensions["written"] = True
+                message = g.message_in_context
+                message.metadata = message.metadata.replace(
+                    extensions={"written": True}
+                )
 
         class Reader:
             @classmethod

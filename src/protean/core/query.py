@@ -5,10 +5,11 @@ import inspect
 import json
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Self, cast, override
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import ConfigDict
 from pydantic import ValidationError as PydanticValidationError
 from typing_extensions import TypeVar
 
+from protean.core.value_object import ReadOnlyFields
 from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
@@ -57,8 +58,15 @@ if TYPE_CHECKING:
 TResult = TypeVar("TResult", default=Any)
 
 
+_QUERY_IMMUTABLE = "Query objects are immutable and cannot be modified once created"
+
+
 class BaseQuery(
-    Element, BaseModel, OptionsMixin, Generic[TResult], metaclass=ElementModelMetaclass
+    Element,
+    ReadOnlyFields,
+    OptionsMixin,
+    Generic[TResult],
+    metaclass=ElementModelMetaclass,
 ):
     """Base class for queries, immutable objects that carry a request to read a projection.
 
@@ -96,6 +104,7 @@ class BaseQuery(
     """
 
     element_type: ClassVar[str] = DomainObjects.QUERY
+    _immutable_message: ClassVar[str] = _QUERY_IMMUTABLE
 
     if TYPE_CHECKING:
 
@@ -244,6 +253,7 @@ class BaseQuery(
         except PydanticValidationError as e:
             raise validation_error_from_pydantic(e, type(self)) from e
 
+        self._freeze_fields()
         object.__setattr__(self, "_initialized", True)
 
     @classmethod
@@ -284,9 +294,7 @@ class BaseQuery(
         if not getattr(self, "_initialized", False):
             super().__setattr__(name, value)
         else:
-            raise IncorrectUsageError(
-                "Query objects are immutable and cannot be modified once created"
-            )
+            raise IncorrectUsageError(_QUERY_IMMUTABLE)
 
     @property
     def payload(self) -> dict[str, Any]:

@@ -38,8 +38,7 @@ The coded exceptions raised at init and by runtime accessors (the `kind =
 
 ## Aggregate Design
 
-Rules that keep aggregates within their consistency boundary and value objects
-immutable.
+Rules on the design of aggregates and of the other elements in a domain.
 
 ### CROSS_AGGREGATE_REFERENCE { #cross-aggregate-reference }
 
@@ -165,23 +164,6 @@ class Account(Aggregate, event_sourced=True):
     def deposited(self, event: Deposited) -> None:
         self.balance += event.amount
 ```
-
-### VALUE_OBJECT_MUTABLE_FIELD { #value-object-mutable-field }
-
-| | |
-|---|---|
-| **Category** | `aggregate_design` |
-| **Level** | `warning` |
-
-**Why.** Value objects are compared by value and must be immutable. A `List`,
-`Set` or `Dict` field, or a list, set or dict of value objects, gives the value
-object mutable internal state, so two instances that
-should be equal can diverge and value equality no longer holds.
-
-**Fix.** Replace the mutable collection with an immutable representation, or move
-the collection onto the containing entity or aggregate. If the values form a
-concept with its own identity, model them as an entity referenced by the
-aggregate instead.
 
 ### POST_INIT_NEVER_CALLED { #post-init-never-called }
 

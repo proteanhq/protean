@@ -134,8 +134,9 @@ class TestStartingState:
             current_domain.repository_for(Ticket).add(ticket)
         stream_name = f"{TicketPM.meta_.stream_category}-{ticket.id}"
         message = test_domain.event_store.read(stream_name)[0]
-        transition = message.to_domain_object()
-        del transition.state["ticket_id"]
+        loaded = message.to_domain_object()
+        state = {k: v for k, v in loaded.state.items() if k != "ticket_id"}
+        transition = loaded.model_copy(update={"state": state})
         stored = type(message).from_domain_object(transition)
 
         pm = TicketPM._from_transitions([stored], str(ticket.id))

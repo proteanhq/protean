@@ -3249,7 +3249,6 @@ class IRBuilder:
         self._diagnose_upcaster_gap(ir)
         self._diagnose_cross_aggregate_reference(ir)
         self._diagnose_es_aggregate_no_events(ir)
-        self._diagnose_value_object_mutable_field(ir)
         self._diagnose_circular_cluster_dependencies(ir)
         self._diagnose_infra_imports(ir)
         self._diagnose_adapter_calls(ir)
@@ -5010,66 +5009,6 @@ class IRBuilder:
                         f"handler but no query to serve",
                     )
                 )
-
-    def _diagnose_value_object_mutable_field(self, ir: dict[str, Any]) -> None:
-        """Report VALUE_OBJECT_MUTABLE_FIELD for each list, set or dict field.
-
-        A list, set or dict field is a ``standard`` field of type ``List``,
-        ``Set`` or ``Dict``, or a field of kind ``value_object_list``,
-        ``value_object_set`` or ``value_object_dict``. The message names the
-        type of a ``standard`` field and the kind of any other.
-
-        A value object with such a field has mutable state. Mutable state breaks
-        equality by value.
-
-        The rule checks the value objects placed in a non-abstract aggregate
-        cluster. It also checks the ones in the top-level ``value_objects``
-        section, which no cluster places. A cluster places these value objects:
-
-        - one that carries ``part_of``
-        - one an aggregate or an entity holds in a field
-        - one a command or an event holds in a field
-        - one a placed value object holds in a field
-
-        The rule skips a value object whose ``part_of`` names an abstract
-        aggregate, because it goes into that abstract cluster. The skip holds
-        even when a concrete aggregate holds it in a field. The rule emits one
-        finding per offending field and names it in the optional ``field`` key,
-        as ``DEPRECATED_FIELD`` does.
-        """
-        abstract_fqns = self._abstract_aggregate_fqns()
-        value_objects = [
-            vo
-            for cluster in ir["clusters"].values()
-            if cluster["aggregate"]["fqn"] not in abstract_fqns
-            for vo in cluster["value_objects"].values()
-        ]
-        value_objects.extend(ir.get("value_objects", {}).values())
-        for vo in value_objects:
-            for field_name, field in vo["fields"].items():
-                shape = self._collection_shape(field)
-                if shape is None:
-                    continue
-                self._diagnostics.append(
-                    build_diagnostic(
-                        DiagnosticCode.VALUE_OBJECT_MUTABLE_FIELD,
-                        element=vo["fqn"],
-                        message=f"Value object `{vo['name']}` has mutable field "
-                        f"`{field_name}` (`{shape}`); value "
-                        f"objects must be immutable.",
-                        field=field_name,
-                    )
-                )
-
-    @staticmethod
-    def _collection_shape(field: dict[str, Any]) -> str | None:
-        """Return the IR type of a ``standard`` collection field or a value-object collection kind, else ``None``."""
-        kind = field.get("kind")
-        if kind in _VALUE_OBJECT_COLLECTION_KINDS.values():
-            return typing.cast(str, kind)
-        if kind == "standard" and field.get("type") in _COLLECTION_TYPES.values():
-            return typing.cast(str, field["type"])
-        return None
 
     def _diagnose_projector_handles_orphaned_event(self, ir: dict[str, Any]) -> None:
         """Report PROJECTOR_HANDLES_ORPHANED_EVENT for each unregistered handled event.

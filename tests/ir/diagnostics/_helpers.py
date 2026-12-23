@@ -16,7 +16,7 @@ from protean import (
     handle,
 )
 from protean.core.aggregate import apply
-from protean.fields import Identifier, List, Reference
+from protean.fields import Identifier, Reference
 from protean.fields.simple import Float, String
 from protean.ir.builder import IRBuilder
 from tests.ir.support import (
@@ -44,7 +44,6 @@ _BUILTIN_CODES = frozenset(
         "DEPRECATED_FIELD",
         "CROSS_AGGREGATE_REFERENCE",
         "ES_AGGREGATE_NO_EVENTS",
-        "VALUE_OBJECT_MUTABLE_FIELD",
         "AGGREGATE_NO_INVARIANTS",
         "CIRCULAR_CLUSTER_DEPENDENCY",
         "INFRA_IMPORT_IN_DOMAIN",
@@ -140,7 +139,6 @@ def _build_aggregate_design_domain() -> Domain:
 
     class ShippingLabel(ValueObject, part_of=Order, domain=domain):
         carrier = String()
-        tags = List()  # VALUE_OBJECT_MUTABLE_FIELD
 
         def __post_init__(self):  # POST_INIT_NEVER_CALLED
             pass

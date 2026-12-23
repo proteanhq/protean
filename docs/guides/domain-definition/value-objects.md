@@ -337,6 +337,11 @@ In [2]: bal1.currency = "CAD"
 IncorrectUsageError: "Value Objects are immutable and cannot be modified once created"
 ```
 
+A list, dict or set field value refuses in-place changes too. A call such as
+`append()` or an item assignment raises the same `IncorrectUsageError`. Build the new value and pass it to `replace()`.
+[Container fields](../../reference/fields/container-fields.md#in-place-changes) states which nested
+values refuse changes.
+
 ## Replacing Fields
 
 Since value objects are immutable, you cannot modify them after creation.

@@ -475,6 +475,11 @@ In [3]: renamed.name = "John Doe Sr."
 IncorrectUsageError: 'Event/Command Objects are immutable and cannot be modified once created'
 ```
 
+A list, dict or set field value refuses in-place changes too. A call such as
+`append()` or an item assignment raises the same `IncorrectUsageError`.
+[Container fields](../../reference/fields/container-fields.md#in-place-changes) states which nested
+values refuse changes.
+
 ---
 
 ## Common Errors

@@ -370,6 +370,8 @@ _LEVEL_ERROR_WITH_ERROR_DOMAIN = "tests/support/domains/test35/domain35.py:domai
 _ERROR_DIAGNOSTIC_DOMAIN = "tests/support/domains/test43/domain43.py:domain"
 # Domain with a value object that defines __post_init__
 _POST_INIT_DOMAIN = "tests/support/domains/test44/domain44.py:domain"
+# Domain with a value object that has list, dict and set fields
+_COLLECTION_FIELDS_DOMAIN = "tests/support/domains/test45/domain45.py:domain"
 # Domain with a malformed [lint].suppressions value
 _BAD_SUPPRESSIONS_DOMAIN = "tests/support/domains/test36/domain36.py:domain"
 # Domain with a malformed [lint] value (not a table at all)
@@ -431,6 +433,17 @@ class TestCheckLintLevelExitCode:
         ]
         assert "`__post_init__`" in findings[0]["message"]
         assert "MailEnvelope" not in result.output
+
+    def test_collection_fields_on_a_value_object_get_no_finding(self):
+        result = runner.invoke(
+            app, ["check", "-d", _COLLECTION_FIELDS_DOMAIN, "-f", "json"]
+        )
+        findings = [
+            (d["element"].rsplit(".", 1)[-1], d["code"])
+            for d in json.loads(result.output)["diagnostics"]
+        ]
+        assert ("Shipment", "AGGREGATE_WITHOUT_COMMAND_HANDLER") in findings
+        assert [f for f in findings if f[0] == "ShippingLabel"] == []
 
     def test_malformed_suppressions_exits_with_clean_error(self):
         """A non-integer ``[lint].suppressions`` count fails before the IR build runs.

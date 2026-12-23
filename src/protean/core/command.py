@@ -130,6 +130,7 @@ class BaseCommand(BaseMessageType):
 
         self._build_metadata(incoming_metadata, rebuild=rebuild)
 
+        self._freeze_fields()
         object.__setattr__(self, "_initialized", True)
 
     @override
