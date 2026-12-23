@@ -728,6 +728,48 @@ class TestDomainConfigureLoggingWiresSampling:
                 access.removeFilter(before)
                 access.removeFilter(after)
 
+    def test_reenabled_sampling_goes_before_redaction(self):
+        domain = _domain_with_sampling(
+            "SamplingReenabled",
+            {"enabled": True, "default_rate": 0.0, "critical_streams": ["Pay*"]},
+        )
+        before, redaction = logging.Filter(), ProteanRedactionFilter(["message_type"])
+        loggers = [
+            logging.getLogger(name)
+            for name in ("protean.access", "protean.access.http")
+        ]
+        try:
+            domain.configure_logging()
+            for access in loggers:
+                access.addFilter(before)
+                access.addFilter(redaction)
+
+            domain.config["logging"]["sampling"]["enabled"] = False
+            domain.configure_logging()
+            for access in loggers:
+                assert access.filters == [before, redaction]
+
+            domain.config["logging"]["sampling"]["enabled"] = True
+            domain.configure_logging()
+
+            for access in loggers:
+                [sampling] = _sampling_filters(access.name)
+                assert access.filters == [before, sampling, redaction]
+                record = logging.makeLogRecord(
+                    {
+                        "name": access.name,
+                        "levelno": logging.INFO,
+                        "message_type": "Payment.Made.v1",
+                    }
+                )
+                assert access.filter(record)
+                assert record.sampling_rule == "critical_stream"  # type: ignore[attr-defined]
+                assert record.message_type == "[REDACTED]"  # type: ignore[attr-defined]
+        finally:
+            for access in loggers:
+                access.removeFilter(before)
+                access.removeFilter(redaction)
+
     @pytest.mark.parametrize("later", [{"enabled": True}, {"enabled": False}])
     def test_later_call_binds_a_new_filter_list(self, later):
         _domain_with_sampling("SamplingOn", {"enabled": True}).configure_logging()
@@ -1038,6 +1080,7 @@ class TestHttpWideEventSampling:
         assert response.status_code == 200
         captured = capsys.readouterr()
         assert _http_lines(captured.out + captured.err, "access.http_completed") == []
+
 
 class _RecordingHandler(logging.Handler):
     def __init__(self) -> None:

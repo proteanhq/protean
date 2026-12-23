@@ -104,6 +104,7 @@ from protean.infra.event_store import EventStore
 from protean.integrations.logging import (
     OTelTraceContextFilter,
     ProteanCorrelationFilter,
+    ProteanRedactionFilter,
     protean_correlation_processor,
     protean_otel_processor,
 )
@@ -3491,9 +3492,10 @@ def _replace_sampling_filters(
 ) -> None:
     """Replace every ``TailSamplingFilter`` on *logger* with one new filter.
 
-    The new filter takes the position of the first one removed, or the end of the
-    list when there was none. Empty *sampling_kwargs* add no filter. The logger gets
-    a new list, and the old list is left unchanged.
+    The new filter takes the position of the first one removed. When there was none,
+    it goes before the first ``ProteanRedactionFilter``, or at the end of the list.
+    Empty *sampling_kwargs* add no filter. The logger gets a new list, and the old
+    list is left unchanged.
     """
     current = list(logger.filters)
     filters = [f for f in current if not isinstance(f, TailSamplingFilter)]
@@ -3501,7 +3503,12 @@ def _replace_sampling_filters(
         # A filter after the sampling filter can change the fields that sampling
         # reads, such as ``message_type``, so the order has to hold.
         position = next(
-            (i for i, f in enumerate(current) if isinstance(f, TailSamplingFilter)),
+            (
+                i
+                for filter_cls in (TailSamplingFilter, ProteanRedactionFilter)
+                for i, f in enumerate(current)
+                if isinstance(f, filter_cls)
+            ),
             len(current),
         )
         filters.insert(position, TailSamplingFilter(**sampling_kwargs))
