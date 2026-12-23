@@ -151,15 +151,12 @@ of failures:
 --8<-- "guides/server/hardening/003/domain.py:audit"
 ```
 
-!!! warning "Known issue: per-handler DLQ overrides have no effect yet"
-    Protean builds a subscription config for each handler, and that config does
-    not carry `dlq_retention_hours` or `dlq_alert_threshold`. As a result, the
-    engine applies the `[server.dlq]` values to every handler. The dead-letter
-    queue also needs a stream subscription. A handler with no profile, like
-    `AuditHandler` above, uses `server.default_subscription_type`. That is
-    `"event_store"` unless you change it. An event store subscription has no
-    `{stream}:dlq` stream and records exhausted positions in its `failed-*`
-    stream instead. [`protean eventstore dlq`](../../reference/cli/data/eventstore-dlq.md)
+!!! note "The overrides need a stream subscription"
+    A handler with no profile, like `AuditHandler` above, uses
+    `server.default_subscription_type`. That is `"event_store"` unless you
+    change it. An event store subscription has no `{stream}:dlq` stream and
+    records exhausted positions in its `failed-*` stream instead.
+    [`protean eventstore dlq`](../../reference/cli/data/eventstore-dlq.md)
     lists and clears them.
 
 For discovery, inspection, and replay of individual DLQ messages, see

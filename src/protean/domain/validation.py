@@ -13,6 +13,7 @@ from protean.core.index import (
     validate_indexes,
 )
 from protean.core.projection import validate_order_by
+from protean.domain.config import _default_config
 from protean.domain.helpers import get_env
 from protean.exceptions import (
     ConfigurationError,
@@ -329,6 +330,7 @@ class DomainValidator:
         self._validate_projection_order_by()
         self._validate_stored_column_names()
         self._warn_low_pool_size()
+        self._warn_unknown_server_keys()
         self._warn_unhandled_commands()
         self._warn_missing_apply_handlers()
         self._warn_published_events_without_external_brokers()
@@ -852,6 +854,47 @@ class DomainValidator:
                 )
                 logger.warning(message)
 
+    def _warn_unknown_server_keys(self) -> None:
+        """Warn about each server and subscription key that Protean does not read.
+
+        Covers the keys directly under ``[server]``, every
+        ``[server.subscriptions.<Handler>]`` section and every handler's
+        ``subscription_config``. Other nested tables, such as ``[server.dlq]``,
+        are not checked.
+        """
+        # A module-level import would be circular, because ``protean.server``
+        # imports the domain package.
+        from protean.server.subscription.profiles import (  # noqa: PLC0415
+            HANDLER_CONFIG_KEYS,
+        )
+
+        server_config = self._domain.config.get("server", {})
+        _warn_unknown_keys(
+            server_config, frozenset(_default_config()["server"]), "`[server]`"
+        )
+
+        subscriptions = server_config.get("subscriptions")
+        if isinstance(subscriptions, dict):
+            for handler_name, section in subscriptions.items():
+                _warn_unknown_keys(
+                    section,
+                    HANDLER_CONFIG_KEYS,
+                    f"`[server.subscriptions.{handler_name}]`",
+                )
+
+        for element_type in (
+            DomainObjects.EVENT_HANDLER,
+            DomainObjects.COMMAND_HANDLER,
+            DomainObjects.PROJECTOR,
+            DomainObjects.PROCESS_MANAGER,
+        ):
+            for record in self._domain.registry._elements[element_type.value].values():
+                _warn_unknown_keys(
+                    record.cls.meta_.subscription_config,
+                    HANDLER_CONFIG_KEYS,
+                    f"the `subscription_config` of `{record.cls.__name__}`",
+                )
+
     def _warn_published_events_without_external_brokers(self) -> None:
         """Warn when events are published but ``outbox.external_brokers`` is empty."""
         external_brokers = self._domain.config.get("outbox", {}).get(
@@ -880,6 +923,23 @@ class DomainValidator:
                 }
             )
             logger.warning(message)
+
+
+def _warn_unknown_keys(section: Any, known: frozenset[str], location: str) -> None:
+    """Log a warning for each key of ``section`` outside ``known``.
+
+    A section that is not a dict logs nothing.
+    """
+    if not isinstance(section, dict):
+        return
+    # A config built in code can mix key types, which ``sorted`` cannot order.
+    for key in sorted(str(key) for key in section if key not in known):
+        logger.warning(
+            "Unknown key `%s` in %s is ignored. Known keys: %s",
+            key,
+            location,
+            ", ".join(sorted(known)),
+        )
 
 
 def _check_association_target(owner_cls: Any, field_obj: Any) -> None:

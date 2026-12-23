@@ -101,14 +101,6 @@ def test_a_field_override_keeps_the_rest_of_the_profile():
     assert config.blocking_timeout_ms == 5000
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "ConfigResolver builds SubscriptionConfig from a field list that leaves "
-        "out dlq_retention_hours and dlq_alert_threshold, so the per-handler "
-        "DLQ overrides are dropped"
-    ),
-)
 def test_per_handler_dlq_overrides_reach_the_subscription_config():
     example = load_example("guides/server/hardening/003/domain.py")
 

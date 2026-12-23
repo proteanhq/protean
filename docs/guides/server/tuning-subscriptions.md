@@ -18,8 +18,8 @@ way to change how a handler consumes, and it is usually enough:
 
 ```toml
 # domain.toml
-[server]
-subscription_profile = "batch"
+[server.subscriptions.OrderReportProjector]
+profile = "batch"
 ```
 
 Five profiles ship with Protean:
@@ -32,12 +32,10 @@ Five profiles ship with Protean:
 | `debug` | You are watching one message at a time in development. |
 | `projection` | The handler rebuilds a read model and you want event-store replay rather than stream consumption. |
 
-Set it per handler when only one needs it:
-
-```toml
-[server.subscriptions.OrderReportProjector]
-subscription_profile = "batch"
-```
+Name the profile under each handler that needs it. A built-in profile named in
+`default_subscription_profile` under `[server]` changes nothing, because the
+server-level defaults override it. See the
+[caveat](../../reference/server/configuration.md#custom-profiles).
 
 ## Override one setting
 
@@ -46,7 +44,7 @@ win over the profile:
 
 ```toml
 [server.subscriptions.NotificationHandler]
-subscription_profile = "fast"
+profile = "fast"
 messages_per_tick = 25          # everything else stays as `fast` sets it
 ```
 
@@ -60,7 +58,7 @@ messages_per_tick = 1000
 max_retries = 10
 
 [server.subscriptions.OrderReportProjector]
-subscription_profile = "reporting"
+profile = "reporting"
 ```
 
 A custom profile inherits from a built-in, not from another custom profile.
