@@ -8,10 +8,10 @@ from protean.server.subscription.profiles import SubscriptionProfile
 domain = Domain(name="Orders")
 
 
+# --8<-- [start:profile]
 class Order(Aggregate): ...
 
 
-# --8<-- [start:profile]
 class OrderEventHandler(
     EventHandler,
     part_of=Order,

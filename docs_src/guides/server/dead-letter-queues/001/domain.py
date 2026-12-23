@@ -42,6 +42,7 @@ def page_oncall(dlq_stream: str, depth: int, threshold: int) -> None:
 # --8<-- [end:page_oncall]
 
 
+# --8<-- [start:handler]
 class Book(Aggregate):
     isbn: String(max_length=13)
 
@@ -54,7 +55,6 @@ class BookAdded(Event, part_of=Book):
 shelf_labels: dict[str, str] = {}
 
 
-# --8<-- [start:handler]
 def shelf_label(isbn: str) -> str:
     return isbn[-4:]
 

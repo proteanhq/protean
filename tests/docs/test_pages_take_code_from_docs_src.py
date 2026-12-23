@@ -23,7 +23,6 @@ PAGES = (
     "community/contributing/testing.md",
     "concepts/async-processing/engine.md",
     "concepts/async-processing/outbox.md",
-    "concepts/async-processing/priority-lanes.md",
     "concepts/async-processing/stream-categories.md",
     "concepts/async-processing/subscriptions.md",
     "concepts/building-blocks/choosing-element-types.md",
