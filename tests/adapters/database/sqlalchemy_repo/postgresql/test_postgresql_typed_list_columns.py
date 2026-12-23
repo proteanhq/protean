@@ -243,3 +243,18 @@ class TestConvertingAVarcharArray:
             None,
             datetime.datetime(2026, 1, 1, 9, tzinfo=datetime.UTC),
         ]
+
+    def test_datetime_items_load_as_stored_before_conversion(self, domain):
+        column_type, items = self.convert(
+            domain,
+            "checkins",
+            ["2026-01-01T09:00:00+02:00", None, "2026-01-01T09:00:00"],
+            "SELECT 1",
+        )
+
+        assert column_type == "character varying[]"
+        assert [item and item.isoformat() for item in items] == [
+            "2026-01-01T09:00:00+02:00",
+            None,
+            "2026-01-01T09:00:00",
+        ]
