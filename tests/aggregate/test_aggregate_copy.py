@@ -9,7 +9,7 @@ from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
 from protean.core.event import BaseEvent
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, HasOne, Identifier, List, String
+from protean.fields import HasMany, HasOne, Identifier, List, String, field
 
 
 class BoxPacked(BaseEvent):
@@ -259,6 +259,69 @@ class TestChildren:
         assert _skus(copy_) == ["first"]
         assert copy_._temp_cache["items"].added == {}
         assert copy_._temp_cache["items"].removed == {}
+
+    def test_a_change_to_a_shared_child_shows_on_both(self, source, shallow_copy):
+        copy_ = shallow_copy(source)
+
+        copy_.items[0].sku = "renamed"
+
+        assert _skus(copy_) == ["renamed"]
+        assert _skus(source) == ["renamed"]
+
+    def test_adding_a_shared_child_to_the_copy_moves_its_root(
+        self, source, shallow_copy
+    ):
+        copy_ = shallow_copy(source)
+        assert source.items[0]._root is source
+
+        copy_.add_items(source.items[0])
+
+        assert source.items[0]._root is copy_
+        assert _skus(source) == ["first"]
+
+    def test_removing_a_child_that_two_fields_can_hold_clears_its_link(
+        self, test_domain, shallow_copy
+    ):
+        @test_domain.aggregate
+        class Firm(Aggregate):
+            employees: list["Clerk"] = field(default_factory=list)
+            contractors: list["Clerk"] = field(default_factory=list, via="client_id")
+
+        @test_domain.entity(part_of=Firm)
+        class Clerk(Entity):
+            name: str
+
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Firm)
+        repo.add(Firm(id="1", employees=[Clerk(name="Al")]))
+        source = repo.get("1")
+        clerk = source.employees[0]
+        assert clerk.firm_id == "1"
+
+        copy_ = shallow_copy(source)
+        copy_.remove_employees(clerk)
+
+        assert copy_.employees == []
+        assert source.employees == [clerk]
+        assert clerk.firm_id is None
+
+        repo.add(source)
+        assert repo.get("1").employees == []
+
+    def test_removing_a_child_from_a_deep_copy_leaves_the_child_of_the_source(
+        self, test_domain
+    ):
+        repo = test_domain.repository_for(Box)
+        repo.add(Box(id="1", name="a", items=[Item(sku="first")]))
+        source = repo.get("1")
+        assert _skus(source) == ["first"]
+
+        copy_ = copy.deepcopy(source)
+        copy_.remove_items(copy_.items[0])
+
+        assert copy_.items == []
+        assert _skus(source) == ["first"]
+        assert source.items[0].state_.is_changed is False
 
     def test_replacing_the_has_one_child_of_the_copy_leaves_the_source(
         self, source, shallow_copy
