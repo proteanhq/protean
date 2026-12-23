@@ -57,6 +57,46 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
     self._next_version = self._version + 1
 ```
 
+## __copy__
+
+```
+__copy__() -> Self
+```
+
+Return a shallow copy that is its own root and has its own state and events.
+
+The copy holds the same child entities, which keep their root and owner.
+
+Source code in `src/protean/core/aggregate.py`
+
+```
+@override
+def __copy__(self) -> typing.Self:
+    """Return a shallow copy that is its own root and has its own state and events.
+
+    The copy holds the same child entities, which keep their root and owner.
+    """
+    copied = super().__copy__()
+    # ``_set_root_and_owner`` would also make the copy the root of the
+    # shared children.
+    copied._root = copied
+    copied._owner = copied
+    copied._state = self._state.copy()
+    copied._events = list(self._events)
+    copied._temp_cache = AssociationCache(
+        {name: changes.copy() for name, changes in self._temp_cache.items()}
+    )
+    copied._atomic_snapshots = []
+    # Event replay and an open ``atomic_change`` block reset these flags on
+    # this aggregate only.
+    copied._disable_invariant_checks = False
+    copied._replaying = False
+    # The pseudo-methods in the copied ``__dict__`` are bound to this
+    # aggregate.
+    _bind_association_methods(copied)
+    return copied
+```
+
 ## raise\_
 
 ```
