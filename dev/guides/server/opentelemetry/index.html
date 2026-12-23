@@ -5388,8 +5388,14 @@ lists every key with its default.</p>
 <span class="s2">"team.name"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"platform"</span>
 </code></pre></div>
 <p>These attributes appear on every span and metric exported by the domain.</p>
-<p>With telemetry off, or without the <code>opentelemetry</code> packages, the
-instrumentation does nothing.</p>
+<p>Without the <code>opentelemetry</code> packages, the instrumentation does nothing. With the
+packages installed and telemetry off, Protean sets up no exporter or FastAPI
+instrumentation, and registers no Observatory gauges with OpenTelemetry. Its
+domain and engine instrumentation still uses OpenTelemetry's global providers.
+If your application sets a global <code>TracerProvider</code>, it receives those spans. If
+it sets a global <code>MeterProvider</code>, it receives those metrics.</p>
+<p>In both cases, the Observatory still serves its infrastructure gauges at
+<a href="#the-metrics-endpoint"><code>/metrics</code></a>.</p>
 <hr />
 <h2 id="automatic-tracing">Automatic tracing</h2>
 <p>Protean instruments key operations across every layer of the stack. Each

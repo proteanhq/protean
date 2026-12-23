@@ -7260,7 +7260,7 @@ each batch commits before the next.</p>
 <td><code>enabled</code></td>
 <td>bool</td>
 <td><code>false</code></td>
-<td>Master switch for all OTel instrumentation</td>
+<td>Set up Protean's own tracer and meter providers and exporters</td>
 </tr>
 <tr>
 <td><code>service_name</code></td>
@@ -7288,8 +7288,12 @@ each batch commits before the next.</p>
 </tr>
 </tbody>
 </table>
-<p>When disabled (the default), all tracing and metrics are no-ops with zero
-overhead. Requires <code>pip install "protean[telemetry]"</code>.</p>
+<p>When disabled (the default), Protean sets up no exporter. A global
+<code>TracerProvider</code> that the application sets still receives the spans of Protean's
+domain and engine code, and a global <code>MeterProvider</code> receives the metrics. These
+global providers need only the OpenTelemetry API and SDK packages.
+<code>pip install "protean[telemetry]"</code> installs both, with the exporters and the
+FastAPI instrumentation.</p>
 <p>Read more in <a href="../../guides/server/opentelemetry/">OpenTelemetry Integration</a>.</p>
 <h3 id="idempotency"><code>idempotency</code></h3>
 <p>This section configures command idempotency deduplication. When configured with

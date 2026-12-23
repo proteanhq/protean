@@ -39502,7 +39502,9 @@ enabled = true
 
 These attributes appear on every span and metric exported by the domain.
 
-With telemetry off, or without the `opentelemetry` packages, the instrumentation does nothing.
+Without the `opentelemetry` packages, the instrumentation does nothing. With the packages installed and telemetry off, Protean sets up no exporter or FastAPI instrumentation, and registers no Observatory gauges with OpenTelemetry. Its domain and engine instrumentation still uses OpenTelemetry's global providers. If your application sets a global `TracerProvider`, it receives those spans. If it sets a global `MeterProvider`, it receives those metrics.
+
+In both cases, the Observatory still serves its infrastructure gauges at [`/metrics`](#the-metrics-endpoint).
 
 ______________________________________________________________________
 
@@ -85692,15 +85694,15 @@ endpoint = "http://localhost:4317"
 "deployment.environment" = "production"
 ```
 
-| Key                   | Type   | Default     | Description                                          |
-| --------------------- | ------ | ----------- | ---------------------------------------------------- |
-| `enabled`             | bool   | `false`     | Master switch for all OTel instrumentation           |
-| `service_name`        | string | domain name | Populates the OTel `service.name` resource attribute |
-| `exporter`            | string | `"otlp"`    | Span and metric exporter: `"otlp"` or `"console"`    |
-| `endpoint`            | string | SDK default | OTLP collector endpoint (gRPC)                       |
-| `resource_attributes` | table  | `{}`        | Additional OTel resource attributes                  |
+| Key                   | Type   | Default     | Description                                                   |
+| --------------------- | ------ | ----------- | ------------------------------------------------------------- |
+| `enabled`             | bool   | `false`     | Set up Protean's own tracer and meter providers and exporters |
+| `service_name`        | string | domain name | Populates the OTel `service.name` resource attribute          |
+| `exporter`            | string | `"otlp"`    | Span and metric exporter: `"otlp"` or `"console"`             |
+| `endpoint`            | string | SDK default | OTLP collector endpoint (gRPC)                                |
+| `resource_attributes` | table  | `{}`        | Additional OTel resource attributes                           |
 
-When disabled (the default), all tracing and metrics are no-ops with zero overhead. Requires `pip install "protean[telemetry]"`.
+When disabled (the default), Protean sets up no exporter. A global `TracerProvider` that the application sets still receives the spans of Protean's domain and engine code, and a global `MeterProvider` receives the metrics. These global providers need only the OpenTelemetry API and SDK packages. `pip install "protean[telemetry]"` installs both, with the exporters and the FastAPI instrumentation.
 
 Read more in [OpenTelemetry Integration](https://docs.proteanhq.com/dev/guides/server/opentelemetry/index.md).
 
@@ -116331,11 +116333,11 @@ Instrumented code never imports `opentelemetry`. The imports are in `src/protean
 
 ## No-op fallbacks
 
-With telemetry off, or without the `opentelemetry` packages, every call does nothing:
+Instrumented code runs without a check for telemetry:
 
 - The module imports `opentelemetry` once, at the top, and continues when the packages are missing.
 - Without the packages, `domain.tracer` and `domain.meter` return `_NoOpTracer` and `_NoOpMeter`, whose methods do nothing.
-- With the packages and telemetry off, they return the tracer and meter of the OpenTelemetry API, which record nothing until a provider is set.
+- With the packages and telemetry off, they return the tracer and meter of the OpenTelemetry API. The tracer records nothing until the application sets a global `TracerProvider`, and the meter records nothing until it sets a global `MeterProvider`.
 - `with tracer.start_as_current_span()` works with each of these tracers, so instrumented code needs no condition around it.
 
 ## Adding a span

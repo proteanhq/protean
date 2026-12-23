@@ -47,7 +47,9 @@ enabled = true
 
 These attributes appear on every span and metric exported by the domain.
 
-With telemetry off, or without the `opentelemetry` packages, the instrumentation does nothing.
+Without the `opentelemetry` packages, the instrumentation does nothing. With the packages installed and telemetry off, Protean sets up no exporter or FastAPI instrumentation, and registers no Observatory gauges with OpenTelemetry. Its domain and engine instrumentation still uses OpenTelemetry's global providers. If your application sets a global `TracerProvider`, it receives those spans. If it sets a global `MeterProvider`, it receives those metrics.
+
+In both cases, the Observatory still serves its infrastructure gauges at [`/metrics`](#the-metrics-endpoint).
 
 ______________________________________________________________________
 

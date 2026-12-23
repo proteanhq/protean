@@ -1797,15 +1797,16 @@ instrumented code.
 <a href="../../../adr/0008-centralized-telemetry-gateway-and-traceparent-bridging/">ADR-0008</a>
 gives the reasons.</p>
 <h2 id="no-op-fallbacks">No-op fallbacks</h2>
-<p>With telemetry off, or without the <code>opentelemetry</code> packages, every call does
-nothing:</p>
+<p>Instrumented code runs without a check for telemetry:</p>
 <ul>
 <li>The module imports <code>opentelemetry</code> once, at the top, and continues when the
   packages are missing.</li>
 <li>Without the packages, <code>domain.tracer</code> and <code>domain.meter</code> return <code>_NoOpTracer</code>
   and <code>_NoOpMeter</code>, whose methods do nothing.</li>
 <li>With the packages and telemetry off, they return the tracer and meter of the
-  OpenTelemetry API, which record nothing until a provider is set.</li>
+  OpenTelemetry API. The tracer records nothing until the application sets a
+  global <code>TracerProvider</code>, and the meter records nothing until it sets a global
+  <code>MeterProvider</code>.</li>
 <li><code>with tracer.start_as_current_span()</code> works with each of these tracers, so
   instrumented code needs no condition around it.</li>
 </ul>
