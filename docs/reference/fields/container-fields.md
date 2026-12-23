@@ -244,6 +244,8 @@ In [7]: len(domain.repository_for(Order).get(order.id).customer.addresses)
 Out[7]: 3
 ```
 
+### In-place changes
+
 On an aggregate or an entity, an in-place change, such as `append()` on a
 `List` field or `d["key"] = value` on a `Dict` field, counts as an assignment
 to the field. It runs the field's rules and the entity's invariants, and it
@@ -253,20 +255,27 @@ value counts the same way.
 A projection and a process manager hold a plain list or dict. `append()` on
 the list, or `d["key"] = value` on the dict, runs no check. When the field is
 assigned a value from a value object, an event, a command or a query, the
-lists and dicts nested inside it stay read-only, and a change to one raises
-`IncorrectUsageError`. To change the nested values, assign a
+lists, dicts and sets nested inside it stay read-only, and a change to one
+raises `IncorrectUsageError`. To change the nested values, assign a
 `copy.deepcopy()` of the value.
 
 On a value object, an event, a command or a query, a list, dict or set field
-value refuses every in-place change, nested values included. The change raises
-the `IncorrectUsageError` that assignment to the field raises, and the value
-stays as it was built. To change a copy, call `list()`, `dict()` or `set()` on
-the value. A copy made this way keeps nested values read-only, and
-`copy.deepcopy()` copies every level. An aggregate or entity field assigned
-such a value holds its own copy, which accepts changes.
+value refuses in-place changes. A list, dict or set nested in lists and dicts
+inside the value refuses them too. The change raises the `IncorrectUsageError`
+that assignment to the field raises, and the value stays as it was built. To
+change a copy, call `list()`, `dict()` or `set()` on the value. A copy made
+this way keeps nested values read-only, and `copy.deepcopy()` copies every
+level. An aggregate or entity field assigned such a value holds its own copy of
+these lists, dicts and sets, and the copy accepts changes.
 
-When a rule or an invariant refuses the change, the call raises
-`ValidationError` and the field keeps its value from before the call:
+An untyped `List()` field can also hold other Python objects, such as a tuple
+or an `OrderedDict`. Protean stores such an object as it is. The
+`OrderedDict`, and a list inside the tuple, accept in-place changes on every
+kind of element. An aggregate field assigned the value shares the object.
+
+When a rule or an invariant of an aggregate or an entity refuses the change,
+the call raises `ValidationError` and the field keeps its value from before the
+call:
 
 ```python
 # fragment

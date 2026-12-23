@@ -21,7 +21,9 @@ subclasses `Query`, and it must be associated with a projection via `part_of`:
 
 Queries are immutable once created, attempting to modify a field after
 construction raises `IncorrectUsageError`. An in-place change to a list, dict
-or set field value, nested values included, raises the same error. Fields support the same validation constraints as
+or set field value raises the same error.
+[Container fields](../../reference/fields/container-fields.md#in-place-changes) states which nested
+values refuse changes. Fields support the same validation constraints as
 other domain elements (`required`, `max_length`, `min_value`, `max_value`, `choices`). Invalid inputs raise `ValidationError` at
 construction time, before the query reaches the handler.
 

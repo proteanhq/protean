@@ -124,8 +124,9 @@ def freeze(value: Any, message: str) -> Any:
 
     A change to a copy raises ``IncorrectUsageError`` with ``message``. A
     read-only container that already refuses with ``message`` is kept as it
-    is, because nothing nested in it can change. A list or dict that appears
-    twice in ``value`` is copied once.
+    is. A list or dict that appears twice in ``value`` is copied once. A tuple
+    or an instance of a ``list``, ``dict`` or ``set`` subclass, such as an
+    ``OrderedDict``, is shared, and so is a list inside it.
     """
     freezer = _Freezer(message)
     result = freezer.copy_of(value)
@@ -450,6 +451,8 @@ class _Binder:
 
     def container_for(self, item: Any, guide: Any) -> Any:
         """Return the container for ``item``, taking the one ``guide`` stands for when it fits."""
+        if type(item) is FrozenSet:
+            return set(item)
         if not (is_list(item) or is_dict(item)):
             return item
         existing = self.built.get(id(item))
@@ -502,8 +505,8 @@ def bind(
     container is bound to the same field, has the same kind and is not taken
     yet, so a reference to it stays live. With ``origin``, ``reuse`` holds
     copies, and ``origin`` maps each copy's id to the container to take. Every
-    other list or dict becomes a new container. Any other value is returned
-    as it is.
+    other list or dict becomes a new container. A read-only set nested in
+    ``value`` becomes a built-in ``set``. Any other value is returned as it is.
     """
     if not (is_list(value) or is_dict(value)):
         return value

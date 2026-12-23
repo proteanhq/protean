@@ -1,10 +1,11 @@
 """The lists, dicts and sets that the fields of an immutable element hold.
 
 A value object, an event, a command and a query refuse assignment to a field
-after construction. Their list, dict and set values refuse every in-place
-change too: each method or operator that would change one raises
+after construction. Their list, dict and set field values are of the types
+here: each method or operator that would change one raises
 ``IncorrectUsageError`` with the message the element's assignment raises, and
 the value stays as it was built.
+``protean.fields.tracked.freeze`` states which nested values get these types.
 
 Each type subclasses the built-in it stands for, so ``isinstance`` checks,
 iteration, comparison and JSON encoding behave as for the built-in. A copy,

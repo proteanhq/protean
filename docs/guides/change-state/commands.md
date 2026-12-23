@@ -407,9 +407,10 @@ IncorrectUsageError: 'Event/Command Objects are immutable and cannot be modified
 }
 ```
 
-A list, dict or set field value refuses in-place changes too, nested values
-included. A call such as `append()` or an item assignment raises the same
-`IncorrectUsageError`.
+A list, dict or set field value refuses in-place changes too. A call such as
+`append()` or an item assignment raises the same `IncorrectUsageError`.
+[Container fields](../../reference/fields/container-fields.md#in-place-changes) states which nested
+values refuse changes.
 
 ## Relationship with Event Processing
 

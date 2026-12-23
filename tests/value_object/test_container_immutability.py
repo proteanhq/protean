@@ -3,13 +3,14 @@
 import copy
 import operator
 import pickle
+from collections import OrderedDict
 from typing import Any
 
 import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import field
+from protean.fields import List, field
 from tests.support.read_only_containers import (
     DICT_VALUE,
     FIELD_CHANGES,
@@ -129,6 +130,36 @@ class TestNestedValues:
             settings.rows[0]["n"] = 2
 
         assert settings.rows == [{"n": 1}]
+
+    def test_a_set_in_an_untyped_list_refuses_a_change(self, test_domain):
+        class Layout(ValueObject):
+            cells = List()
+
+        test_domain.register(Layout)
+        layout = Layout(cells=[{"a"}])
+
+        with pytest.raises(IncorrectUsageError, match=MESSAGE):
+            layout.cells[0].add("b")
+
+        assert layout.cells == [{"a"}]
+
+    def test_an_untyped_list_stores_a_tuple_and_an_ordered_dict_as_they_are(
+        self, test_domain
+    ):
+        class Layout(ValueObject):
+            cells = List()
+
+        test_domain.register(Layout)
+        pair = (["a"],)
+        ordered = OrderedDict(a=1)
+
+        layout = Layout(cells=[pair, ordered])
+        layout.cells[0][0].append("b")
+        layout.cells[1]["b"] = 2
+
+        assert layout.cells[0] is pair
+        assert layout.cells[1] is ordered
+        assert layout.cells == [(["a", "b"],), {"a": 1, "b": 2}]
 
     def test_a_dict_passed_in_stays_the_callers(self):
         prefs = {"email": {"daily": False}}

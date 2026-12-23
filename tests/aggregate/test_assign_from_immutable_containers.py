@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from protean import Aggregate, Command, Entity, Event, ValueObject
-from protean.fields import HasMany, field
+from protean.fields import HasMany, List, field
 
 
 class Contact(Entity):
@@ -128,3 +128,26 @@ def test_a_free_form_json_field_holding_a_nested_dict_changes_on_the_aggregate_o
 
     assert person.extra["email"]["daily"] is True
     assert event.prefs["email"]["daily"] is False
+
+
+def test_a_set_nested_in_an_untyped_list_changes_on_the_aggregate_only(test_domain):
+    class Board(Aggregate):
+        cells = List()
+
+    class Layout(ValueObject):
+        cells = List()
+
+    test_domain.register(Board)
+    test_domain.register(Layout)
+    test_domain.init(traverse=False)
+    layout = Layout(cells=[{"a"}, {"labels": {"b"}}])
+    board = Board()
+
+    board.cells = layout.cells
+    board.cells[0].add("x")
+    board.cells[1]["labels"].add("y")
+    board.cells.append(layout.cells[0])
+    board.cells[2].add("z")
+
+    assert board.cells == [{"a", "x"}, {"labels": {"b", "y"}}, {"a", "z"}]
+    assert layout.cells == [{"a"}, {"labels": {"b"}}]
