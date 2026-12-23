@@ -104,6 +104,7 @@ from protean.infra.event_store import EventStore
 from protean.integrations.logging import (
     OTelTraceContextFilter,
     ProteanCorrelationFilter,
+    ProteanRedactionFilter,
     protean_correlation_processor,
     protean_otel_processor,
 )
@@ -3242,10 +3243,12 @@ class Domain:
         # sampling filter of their own. Python skips a parent logger's filters
         # for a child's records, so ``protean.access.http`` gets its own copy.
         # Without it, HTTP wide events would reach the handlers unsampled.
-        if sampling_kwargs:
-            for logger in (access_logger, http_access_logger):
-                if not any(isinstance(f, TailSamplingFilter) for f in logger.filters):
-                    logger.addFilter(TailSamplingFilter(**sampling_kwargs))
+        #
+        # Logging configuration is process-wide. ``configure_logging`` rebuilt the
+        # structlog chain from this call's settings, so the filters are rebuilt
+        # from them too.
+        for logger in (access_logger, http_access_logger):
+            _replace_sampling_filters(logger, sampling_kwargs)
 
 
 # The helpers below are module functions, because a subclass of ``Domain``
@@ -3482,6 +3485,36 @@ def _logging_kwargs_from_config(logging_config: dict[str, Any]) -> dict[str, Any
         config_kwargs["redact"] = list(redact or [])
 
     return config_kwargs
+
+
+def _replace_sampling_filters(
+    logger: logging.Logger, sampling_kwargs: dict[str, Any]
+) -> None:
+    """Replace every ``TailSamplingFilter`` on *logger* with one new filter.
+
+    The new filter takes the position of the first one removed. When there was none,
+    it goes before the first ``ProteanRedactionFilter``, or at the end of the list.
+    Empty *sampling_kwargs* add no filter. The logger gets a new list, and the old
+    list is left unchanged.
+    """
+    current = list(logger.filters)
+    filters = [f for f in current if not isinstance(f, TailSamplingFilter)]
+    if sampling_kwargs:
+        # A filter after the sampling filter can change the fields that sampling
+        # reads, such as ``message_type``, so the order has to hold.
+        position = next(
+            (
+                i
+                for filter_cls in (TailSamplingFilter, ProteanRedactionFilter)
+                for i, f in enumerate(current)
+                if isinstance(f, filter_cls)
+            ),
+            len(current),
+        )
+        filters.insert(position, TailSamplingFilter(**sampling_kwargs))
+    # Bind a new list instead of mutating the old one, so a record being
+    # filtered on another thread finishes its pass over the old list.
+    logger.filters = filters
 
 
 def _tail_sampling_kwargs(logging_config: dict[str, Any]) -> dict[str, Any]:
