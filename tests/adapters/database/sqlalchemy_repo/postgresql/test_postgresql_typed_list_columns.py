@@ -2,6 +2,7 @@ import datetime
 import decimal
 import enum
 import pathlib
+import uuid
 
 import pytest
 from sqlalchemy import text
@@ -13,6 +14,14 @@ from protean.domain import Domain
 from protean.exceptions import ValidationError
 from protean.fields import List, String, field
 from tests.shared import POSTGRES_URI, provider_adapter
+
+pytest.importorskip("alembic")
+from alembic.runtime.migration import MigrationContext
+
+from protean.adapters.database.schema_migrator.autogenerate import (
+    _compare,
+    configure_options,
+)
 
 pytestmark = [pytest.mark.postgresql, pytest.mark.no_test_domain]
 
@@ -30,6 +39,10 @@ class TypedScoreHolder(Aggregate):
 class Size(enum.Enum):
     SMALL = 2
     LARGE = 10
+
+
+class Color(enum.Enum):
+    RED = "red"
 
 
 class Money(ValueObject):
@@ -61,6 +74,9 @@ class Shift(Aggregate):
     checkins: list[datetime.datetime | None] | None = None
     badges: set[int | None] | None = None
     labels: set[str] | None = None
+    digests: set[bytes] | None = None
+    tokens: set[uuid.UUID] | None = None
+    colors: set[Color] | None = None
     sizes: list[Size | None] | None = None
     ratios: list[float | None] | None = None
     flags: list[bool | None] | None = None
@@ -443,3 +459,50 @@ class TestBeforeConversion:
         shift_id = store_as_text(domain, "labels", "{urgent}", "varchar")
 
         assert domain.repository_for(Shift).get(shift_id).labels == set("{urgent}")
+
+
+class TestGeneratedMigration:
+    """The 0.19 migration guide says which columns a generated migration alters."""
+
+    def differences(self, domain):
+        """Return the lines ``protean db check`` reports for the database."""
+        provider = provider_adapter(domain, "default")
+        metadata = provider.metadata
+        with provider._engine.connect() as connection:
+            context = MigrationContext.configure(
+                connection, opts=configure_options(metadata, "postgresql", connection)
+            )
+            return _compare(context, metadata)
+
+    @pytest.mark.parametrize(
+        "attribute",
+        [
+            "headcounts",
+            "sizes",
+            "breaks",
+            "checkins",
+            "ratios",
+            "flags",
+            "days",
+            "opens",
+            "rates",
+            "prices",
+        ],
+    )
+    def test_it_alters_a_list_column(self, domain, attribute):
+        store_as_text(domain, attribute, None)
+
+        assert self.differences(domain) == [f"modify_type shift.{attribute}"]
+
+    def test_it_alters_a_set_column_with_int_items(self, domain):
+        store_as_text(domain, "badges", None, "varchar")
+
+        assert self.differences(domain) == ["modify_type shift.badges"]
+
+    @pytest.mark.parametrize("attribute", ["labels", "digests", "tokens", "colors"])
+    def test_it_leaves_out_a_set_column_with_text_items(self, domain, attribute):
+        assert column_type_of(domain, "shift", attribute) == "character varying[]"
+        store_as_text(domain, attribute, None, "varchar")
+
+        assert column_type_of(domain, "shift", attribute) == "character varying"
+        assert self.differences(domain) == []
