@@ -910,7 +910,11 @@ class TestVerifyEnv:
         assert result.exit_code == 0, result.tests_output
         assert result.stages["tests"]["passed"] == 1
 
-    @pytest.mark.parametrize("addopts", ["", "-n1"], ids=["one-process", "xdist"])
+    @pytest.mark.parametrize(
+        "addopts",
+        ["", "-n1", "-p no:protean"],
+        ids=["one-process", "xdist", "plugin-off"],
+    )
     def test_a_pytest_run_the_tests_start_uses_its_own_option(
         self, tmp_path, monkeypatch, addopts
     ):

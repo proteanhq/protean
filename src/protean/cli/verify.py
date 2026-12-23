@@ -87,7 +87,6 @@ from protean.cli.result import (
     route_logs_to_stderr,
     stdout_to_stderr,
 )
-from protean.domain.helpers import ENV_PINNED_VAR
 from protean.exceptions import NoDomainException
 from protean.utils.domain_discovery import derive_domain
 
@@ -484,13 +483,10 @@ def _run_tests(path: str, env: str) -> tuple[dict[str, Any], str]:
     # source tree other than the one of ``sys.executable``. Dropping
     # PROTEAN_DEBUG keeps a value exported in the parent shell out of the
     # project's own test run. PROTEAN_ENV is the environment verify chose for all
-    # stages. The pinned variable makes this value win over a ``--protean-env`` in
-    # the project's pytest options. Passing ``--protean-env`` here instead fails
-    # in a project that turns the Protean pytest plugin off.
+    # stages.
     for var in ("VIRTUAL_ENV", "PROTEAN_DEBUG"):
         child_env.pop(var, None)
     child_env["PROTEAN_ENV"] = env
-    child_env[ENV_PINNED_VAR] = "1"
     # Right after ``protean new``, a src-layout project is usually not installed.
     # Its tests then need ``src`` on the path to import the package. The
     # prepended path does no harm to an installed project.
@@ -502,8 +498,19 @@ def _run_tests(path: str, env: str) -> tuple[dict[str, Any], str]:
     # ``--verbosity`` sets the level outright, where ``-q`` only lowers it: a
     # project with ``addopts = -q`` plus a forced ``-q`` runs at -2, and pytest
     # prints no summary line at that level.
+    # The ``pinned_env`` plugin makes ``env`` win over a ``--protean-env`` in the
+    # project's pytest options. Passing ``--protean-env`` here instead fails in a
+    # project that turns the Protean pytest plugin off. An environment variable
+    # would reach every pytest run that the project's tests start.
     completed = subprocess.run(
-        [sys.executable, "-m", "pytest", "--verbosity=-1"],
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "--verbosity=-1",
+            "-p",
+            "protean.integrations.pytest.pinned_env",
+        ],
         cwd=path,
         capture_output=True,
         text=True,

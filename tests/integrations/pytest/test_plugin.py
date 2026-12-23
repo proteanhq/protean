@@ -7,7 +7,7 @@ from unittest import mock
 
 import pytest
 
-from protean.domain.helpers import ENV_PINNED_VAR
+from protean.integrations.pytest import pinned_env
 from protean.integrations.pytest.plugin import (
     pytest_addoption,
     pytest_configure,
@@ -19,7 +19,9 @@ def _early_config(*args: str) -> SimpleNamespace:
     parser = argparse.ArgumentParser()
     pytest_addoption(SimpleNamespace(addoption=parser.add_argument))
     return SimpleNamespace(
-        known_args_namespace=parser.parse_args(args), stash=pytest.Stash()
+        known_args_namespace=parser.parse_args(args),
+        pluginmanager=pytest.PytestPluginManager(),
+        stash=pytest.Stash(),
     )
 
 
@@ -61,27 +63,14 @@ class TestProteanEnv:
 class TestPinnedEnvironment:
     """``protean verify`` pins ``PROTEAN_ENV`` for the pytest run it starts."""
 
-    @pytest.mark.parametrize(
-        "dist, pin_left",
-        [("no", False), ("load", True)],
-        ids=["process-that-runs-tests", "xdist-controller"],
-    )
-    def test_the_pin_stays_only_for_xdist_workers(self, monkeypatch, dist, pin_left):
+    def test_the_pin_wins_over_the_option(self, monkeypatch):
         monkeypatch.setenv("PROTEAN_ENV", "staging")
-        monkeypatch.setenv(ENV_PINNED_VAR, "1")
-        early = _early_config("--protean-env=memory")
-        config = SimpleNamespace(
-            option=early.known_args_namespace,
-            stash=early.stash,
-            getoption=lambda name, default=None: dist if name == "dist" else default,
-            addinivalue_line=lambda name, line: None,
-        )
+        config = _early_config("--protean-env=memory")
+        config.pluginmanager.register(pinned_env, pinned_env.__name__)
 
-        pytest_load_initial_conftests(early)
-        pytest_configure(config)
+        pytest_load_initial_conftests(config)
 
         assert os.environ["PROTEAN_ENV"] == "staging"
-        assert (ENV_PINNED_VAR in os.environ) is pin_left
 
 
 class TestPluginHooks:

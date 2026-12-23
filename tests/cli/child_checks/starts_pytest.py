@@ -17,6 +17,8 @@ def test_a_nested_run_uses_its_own_option(dropped):
             "pytest",
             "-p",
             "no:randomly",
+            "-p",
+            "protean",
             str(inner),
             "--protean-env=memory",
         ],
