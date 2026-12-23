@@ -355,6 +355,7 @@
         "identifier": { "type": "boolean" },
         "unique": { "type": "boolean" },
         "auto_generated": { "type": "boolean" },
+        "max_length": { "type": "integer", "description": "The most characters the field holds. An identifier that holds generated UUID text records 36." },
         "init": { "const": false, "description": "Set only when the field is declared with init=False." },
         "frozen": { "const": true, "description": "Set only when the field is declared with frozen=True." },
         "error_messages": { "$ref": "#/$defs/error_messages" },
