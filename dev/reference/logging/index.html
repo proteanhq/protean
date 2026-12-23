@@ -7051,7 +7051,7 @@ page.</p>
 <td><code>redact</code></td>
 <td>list[str]</td>
 <td>see <a href="#redaction">Redaction</a></td>
-<td>Additional keys (case-insensitive) to mask with <code>[REDACTED]</code>. Unioned with the built-in defaults, never replaces them. One exception: <code>redact = []</code> currently turns redaction off, which is a bug.</td>
+<td>Additional keys (case-insensitive) to mask with <code>[REDACTED]</code>. Unioned with the built-in defaults, never replaces them. <code>redact = []</code> masks the defaults alone.</td>
 </tr>
 <tr>
 <td><code>per_logger</code></td>
@@ -7442,7 +7442,7 @@ adds the logger name, level and timestamp to a stdlib record.</p>
 <td><code>redact</code></td>
 <td><code>list[str] &#124; None</code></td>
 <td><code>None</code></td>
-<td>Adds keys (case-insensitive) to the redact list; always unioned with <a href="#redaction"><code>DEFAULT_REDACT_KEYS</code></a>. <code>None</code> or an empty list turns redaction off. <code>Domain.configure_logging()</code> passes <code>[logging].redact</code>, which holds the default keys unless <code>domain.toml</code> sets it.</td>
+<td>Keys (case-insensitive) to mask. A list is always unioned with <a href="#redaction"><code>DEFAULT_REDACT_KEYS</code></a>, so an empty list masks the default keys. <code>None</code> adds no redaction. <code>Domain.configure_logging()</code> passes <code>[logging].redact</code>, which holds the default keys unless <code>domain.toml</code> sets it.</td>
 </tr>
 </tbody>
 </table>
@@ -8488,9 +8488,10 @@ left untouched.</p>
 <h3 id="default-redact-keys">Default redact keys</h3>
 <div class="highlight"><pre><span></span><code>password, token, secret, api_key, authorization, cookie, session, csrf
 </code></pre></div>
-<p>These defaults are always applied. The <code>[logging].redact</code> list is
-<strong>unioned</strong> with them. Operators cannot disable a core protection by supplying
-their own list.</p>
+<p>The <code>[logging].redact</code> list is <strong>unioned</strong> with these defaults. Operators
+cannot disable a core protection by supplying their own list, even an empty
+one. <code>protean.utils.logging.configure_logging()</code> adds no redaction when you
+call it without <code>redact</code>.</p>
 <h3 id="extending-the-list">Extending the list</h3>
 <div class="highlight"><pre><span></span><code><span class="k">[logging]</span>
 <span class="n">redact</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"x-internal-token"</span><span class="p">,</span><span class="w"> </span><span class="s2">"customer_ssn"</span><span class="p">]</span>

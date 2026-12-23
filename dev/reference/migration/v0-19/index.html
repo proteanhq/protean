@@ -8423,6 +8423,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>After <code>configure_logging()</code>, a <code>get_logger()</code> JSON line holds the event's fields at the top level. A query that parses the <code>event</code> field as JSON stops matching. A <code>caplog</code> record holds the event dict in <code>record.msg</code>. A <code>dict_config</code> handler with a plain <code>logging.Formatter</code> writes the event dict's <code>repr</code>. Under a <code>dict_config</code>, a field that a logging filter writes, such as <code>trace_id</code>, is missing from <code>get_logger()</code> lines. A stock <code>QueueHandler</code> in front of Protean's handlers writes the event's fields inside the line's <code>event</code> string.</td>
 <td>Read log fields from the top level of the line. In tests, read <code>record.msg["event"]</code>. Give a <code>dict_config</code> handler a <code>structlog.stdlib.ProcessorFormatter</code> with a renderer. Pass <code>extra_processors=[protean_otel_processor]</code> to <code>configure_logging()</code> to put the trace ids on <code>get_logger()</code> lines. Override <code>QueueHandler.prepare()</code> to return a copy of the record that keeps the event dict in <code>record.msg</code>.</td>
 </tr>
+<tr>
+<td><strong id="an-empty-redact-list-masks-the-default-keys">An empty <code>redact</code> list masks the default keys</strong></td>
+<td>With <code>redact = []</code> or <code>redact = false</code> under <code>[logging]</code>, or <code>configure_logging(redact=[])</code>, the values of the <a href="../../logging/#default-redact-keys">default redact keys</a>, such as <code>password</code> and <code>session</code>, are logged as <code>[REDACTED]</code>. In 0.18 these settings turned redaction off.</td>
+<td>Log a value you need to read under a field name that is not a default redact key. To turn redaction off in your own process, call <code>domain.configure_logging(redact=None)</code> before <code>domain.init()</code>. Commands that apply <code>[logging]</code>, such as <code>protean server</code>, still mask the keys.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="database-names-before-and-after">Database names before and after</h3>

@@ -25,19 +25,19 @@ redact = ["password", "token", "secret", "api_key", "authorization", "cookie", "
 "protean.server.engine" = "WARNING"
 ```
 
-| Key                         | Type      | Default                     | Description                                                                                                                                                                                        |
-| --------------------------- | --------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `level`                     | str       | `""` (environment default)  | Root log level. `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`. Empty = use the environment-based default.                                                                                     |
-| `format`                    | str       | `"auto"`                    | Output format. `"json"` forces JSON; `"console"` forces colored console; `"auto"` picks based on `PROTEAN_ENV`.                                                                                    |
-| `log_dir`                   | str       | `""`                        | Directory for rotating file handlers. Empty disables file logging, leaving only the console handler.                                                                                               |
-| `log_file_prefix`           | str       | `"protean"`                 | Prefix for log file names. Produces `<prefix>.log` and `<prefix>_error.log`.                                                                                                                       |
-| `max_bytes`                 | int       | `10485760` (10 MB)          | Max size per rotating log file before rotation.                                                                                                                                                    |
-| `backup_count`              | int       | `5`                         | Number of rotated files to retain.                                                                                                                                                                 |
-| `slow_handler_threshold_ms` | float     | `500`                       | Duration in ms above which a handler emits a `protean.perf.slow_handler` WARNING and the wide event is tagged `status="slow"`. Set to `0` to disable slow-handler tagging.                         |
-| `slow_query_threshold_ms`   | float     | `100`                       | Duration in ms above which a SQLAlchemy query emits a `protean.adapters.database.sqlalchemy.slow_query` WARNING.                                                                                   |
-| `slow_query_truncate_chars` | int       | `500`                       | Max SQL statement length in the slow-query log event. Trailing characters are replaced with `...`. `0` disables truncation.                                                                        |
-| `redact`                    | list[str] | see [Redaction](#redaction) | Additional keys (case-insensitive) to mask with `[REDACTED]`. Unioned with the built-in defaults, never replaces them. One exception: `redact = []` currently turns redaction off, which is a bug. |
-| `per_logger`                | table     | `{}`                        | Map of logger name → level. Applied after the global setup so individual loggers can be tuned.                                                                                                     |
+| Key                         | Type      | Default                     | Description                                                                                                                                                                |
+| --------------------------- | --------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `level`                     | str       | `""` (environment default)  | Root log level. `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`. Empty = use the environment-based default.                                                             |
+| `format`                    | str       | `"auto"`                    | Output format. `"json"` forces JSON; `"console"` forces colored console; `"auto"` picks based on `PROTEAN_ENV`.                                                            |
+| `log_dir`                   | str       | `""`                        | Directory for rotating file handlers. Empty disables file logging, leaving only the console handler.                                                                       |
+| `log_file_prefix`           | str       | `"protean"`                 | Prefix for log file names. Produces `<prefix>.log` and `<prefix>_error.log`.                                                                                               |
+| `max_bytes`                 | int       | `10485760` (10 MB)          | Max size per rotating log file before rotation.                                                                                                                            |
+| `backup_count`              | int       | `5`                         | Number of rotated files to retain.                                                                                                                                         |
+| `slow_handler_threshold_ms` | float     | `500`                       | Duration in ms above which a handler emits a `protean.perf.slow_handler` WARNING and the wide event is tagged `status="slow"`. Set to `0` to disable slow-handler tagging. |
+| `slow_query_threshold_ms`   | float     | `100`                       | Duration in ms above which a SQLAlchemy query emits a `protean.adapters.database.sqlalchemy.slow_query` WARNING.                                                           |
+| `slow_query_truncate_chars` | int       | `500`                       | Max SQL statement length in the slow-query log event. Trailing characters are replaced with `...`. `0` disables truncation.                                                |
+| `redact`                    | list[str] | see [Redaction](#redaction) | Additional keys (case-insensitive) to mask with `[REDACTED]`. Unioned with the built-in defaults, never replaces them. `redact = []` masks the defaults alone.             |
+| `per_logger`                | table     | `{}`                        | Map of logger name → level. Applied after the global setup so individual loggers can be tuned.                                                                             |
 
 Console logs go to stderr
 
@@ -695,7 +695,7 @@ Values whose keys match the configured list are replaced with the literal string
 password, token, secret, api_key, authorization, cookie, session, csrf
 ```
 
-These defaults are always applied. The `[logging].redact` list is **unioned** with them. Operators cannot disable a core protection by supplying their own list.
+The `[logging].redact` list is **unioned** with these defaults. Operators cannot disable a core protection by supplying their own list, even an empty one. `protean.utils.logging.configure_logging()` adds no redaction when you call it without `redact`.
 
 ### Extending the list
 
