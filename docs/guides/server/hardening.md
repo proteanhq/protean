@@ -185,6 +185,9 @@ at most
 [`server.drain_timeout`](../../reference/server/hardening.md#serverdrain_timeout).
 Redis messages left unhandled when it ends go to a later start, once they pass
 [`server.reclaim_idle_seconds`](../../reference/server/hardening.md#serverreclaim_idle_seconds).
+A partitioned subscription
+([`sequential_by`](../../reference/server/sequential-by.md)) does not wait for
+that threshold: the partition's next lease owner claims its pending messages.
 See the [shutdown
 sequence](../../reference/server/hardening.md#shutdown-sequence) for each step.
 

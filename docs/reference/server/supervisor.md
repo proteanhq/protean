@@ -126,6 +126,8 @@ available). When a signal is received:
 
 Messages that a stopped worker had read and not handled wait for a later start.
 See [`server.reclaim_idle_seconds`](hardening.md#serverreclaim_idle_seconds).
+A partitioned subscription ([`sequential_by`](sequential-by.md)) does not wait
+for a later start: the partition's next lease owner claims its pending messages.
 
 The Supervisor ignores a second signal that arrives while shutdown is already
 in progress.

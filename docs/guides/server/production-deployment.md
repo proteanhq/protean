@@ -43,7 +43,10 @@ and closes its connections. If you raise `server.drain_timeout` above 25, raise
 the messages it read and did not handle stay pending in Redis until a later
 start claims them. See
 [`server.reclaim_idle_seconds`](../../reference/server/hardening.md#serverreclaim_idle_seconds)
-and [Shut down gracefully](./hardening.md#shut-down-gracefully).
+and [Shut down gracefully](./hardening.md#shut-down-gracefully). A partitioned
+subscription ([`sequential_by`](../../reference/server/sequential-by.md)) does
+not wait for a later start: the partition's next lease owner claims its pending
+messages.
 
 To run several workers under one unit, add `--workers` to the command. Raise
 `TimeoutStopSec` above the time the Supervisor waits for its workers, which is
@@ -219,7 +222,9 @@ server is needed.
   starts later claims it once it has stayed pending for
   `server.reclaim_idle_seconds`, and delivers it again, so a handler can see a
   message twice. Claiming happens only at startup: a message still under the
-  threshold when a worker starts waits for the next start.
+  threshold when a worker starts waits for the next start. A partitioned
+  subscription (`sequential_by`) is the exception: the partition's next lease
+  owner claims its pending messages, with no threshold.
 
 **EventStoreSubscription** is single-writer:
 
