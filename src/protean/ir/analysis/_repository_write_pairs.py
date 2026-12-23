@@ -117,8 +117,8 @@ class _RunWalker:
         if isinstance(statement, ast.Continue):
             return _Flow(continue_=state)
         if isinstance(statement, NESTED_SCOPES):
-            # A decorator, a default, a base or a class body can raise.
-            return _Flow(normal=state, exception=state)
+            exception = state if _definition_can_raise(statement) else None
+            return _Flow(normal=state, exception=exception)
         return self._walk_simple_statement(statement, state)
 
     def _walk_simple_statement(self, statement: ast.stmt, state: _State) -> _Flow:
@@ -171,10 +171,13 @@ class _RunWalker:
 
     def _walk_match(self, statement: ast.Match, state: _State) -> _Flow:
         subject = self._walk_expression(statement.subject, state)
-        # Matching a pattern can raise.
-        result = _Flow(exception=_join_states(subject.exception, subject.normal))
+        result = _Flow(exception=subject.exception)
         remaining = cast("_State", subject.normal)
         for case in statement.cases:
+            matches_everything = _matches_everything(case.pattern)
+            if not matches_everything:
+                # Comparing the subject with the pattern can raise.
+                result = _merge_flows(result, _Flow(exception=remaining))
             guard = (
                 self._walk_expression(case.guard, remaining)
                 if case.guard is not None
@@ -187,7 +190,7 @@ class _RunWalker:
                 remaining = cast("_State", _join_states(remaining, guard.normal))
             body = self._walk_block(case.body, cast("_State", guard.normal))
             result = _merge_flows(result, body, _Flow(exception=guard_exception))
-            if case.guard is None and _matches_everything(case.pattern):
+            if case.guard is None and matches_everything:
                 return result
         return _merge_flows(result, _Flow(normal=remaining))
 
@@ -540,6 +543,15 @@ class _RunWalker:
             )
             body = self._walk_expressions(elements, current)
         return body.normal, skipped, _join_states(exception, body.exception)
+
+
+def _definition_can_raise(statement: ast.stmt) -> bool:
+    """Return whether running a nested definition evaluates any expression."""
+    if not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return True
+    return bool(statement.decorator_list or statement.returns) or any(
+        isinstance(node, ast.expr) for node in ast.walk(statement.args)
+    )
 
 
 def _is_true_constant(test: ast.expr) -> bool:

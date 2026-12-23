@@ -1166,6 +1166,38 @@ class FlowCoverageHandler(EventHandler, part_of=Account):
                 break
         current_domain.repository_for(Customer).add(Customer(name="c"))
 
+    def wildcard_pattern_cannot_raise(self, flag):
+        """Negative: a wildcard case compares nothing."""
+        current_domain.repository_for(Account).add(Account(name="a"))
+        try:
+            match 1:
+                case _:
+                    return
+        except:  # noqa: E722
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def plain_function_cannot_raise(self, flag):
+        """Negative: a function without defaults or decorators only binds a name."""
+        current_domain.repository_for(Account).add(Account(name="a"))
+        try:
+
+            def nested(value):
+                return value
+
+        except:  # noqa: E722
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
+    def function_default_exception(self, flag):
+        """Positive: a function's default is evaluated at its definition."""
+        current_domain.repository_for(Account).add(Account(name="a"))
+        try:
+
+            def nested(value=flag.default):
+                return value
+
+        except:  # noqa: E722
+            current_domain.repository_for(Customer).add(Customer(name="c"))
+
     def for_target_write(self, flag):
         """Positive: a for target runs before its loop body."""
         holder = {}

@@ -321,6 +321,7 @@ class TestRepositoryWritePairs:
             "except_star_type_write",
             "guarded_wildcard_falls_through",
             "endless_loop_breaks",
+            "function_default_exception",
             "for_target_write",
             "with_target_write",
         ],
@@ -352,6 +353,8 @@ class TestRepositoryWritePairs:
             "capture_case_returns",
             "endless_loop_raises",
             "endless_loop_skips_else",
+            "wildcard_pattern_cannot_raise",
+            "plain_function_cannot_raise",
         ],
     )
     def test_additional_shapes_have_no_mixed_pair(self, mixed_view, method):
