@@ -507,9 +507,12 @@ def bind(
     container is bound to the same field, has the same kind and is not taken
     yet, so a reference to it stays live. With ``origin``, ``reuse`` holds
     copies, and ``origin`` maps each copy's id to the container to take. Every
-    other list or dict becomes a new container. A read-only set nested in
-    ``value`` becomes a built-in ``set``. Any other value is returned as it is.
+    other list or dict becomes a new container. A read-only set, ``value``
+    itself or one nested in it, becomes a built-in ``set``. Any other value is
+    returned as it is.
     """
+    if type(value) is FrozenSet:
+        return set(value)
     if not (is_list(value) or is_dict(value)):
         return value
     if reuse is not None:
@@ -532,13 +535,15 @@ def bind_fields(
 ) -> None:
     """Bind the list and dict values of ``entity``'s model fields.
 
+    A read-only set value becomes a built-in ``set``.
+
     ``reuse`` maps a field name to a container to keep, and ``origin`` maps
     copies in ``reuse`` to containers, as ``bind`` does.
     """
     values = entity.__dict__
     for name in type(entity).model_fields:
         value = values.get(name)
-        if is_list(value) or is_dict(value):
+        if is_list(value) or is_dict(value) or type(value) is FrozenSet:
             values[name] = bind(
                 value, entity, name, reuse.get(name) if reuse else None, origin
             )

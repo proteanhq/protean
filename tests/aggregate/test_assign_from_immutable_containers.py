@@ -151,3 +151,15 @@ def test_a_set_nested_in_an_untyped_list_changes_on_the_aggregate_only(test_doma
 
     assert board.cells == [{"a", "x"}, {"labels": {"b", "y"}}, {"a", "z"}]
     assert layout.cells == [{"a"}, {"labels": {"b"}}]
+
+
+@pytest.mark.parametrize("source_cls", SOURCES)
+@pytest.mark.parametrize("deep", [False, True])
+def test_a_set_put_in_by_model_copy_changes_on_the_aggregate_only(source_cls, deep):
+    source = _source(source_cls)
+
+    person = Person().model_copy(update={"labels": source.labels}, deep=deep)
+    person.labels.add("b")
+
+    assert person.labels == {"a", "b"}
+    assert source.labels == {"a"}
