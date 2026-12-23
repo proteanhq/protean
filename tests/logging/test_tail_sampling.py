@@ -16,6 +16,7 @@ from protean.fields import Identifier, String
 from protean.integrations.fastapi import DomainContextMiddleware
 from protean.utils import logging as protean_logging
 from protean.utils.logging import (
+    ProteanRedactionFilter,
     TailSamplingFilter,
     TailSamplingProcessor,
     http_access_logger,
@@ -680,7 +681,7 @@ class TestDomainConfigureLoggingWiresSampling:
         domain.configure_logging()
 
         domain.config["logging"]["sampling"].update(
-            default_rate=0.5, always_keep_errors=False
+            default_rate=0.5, always_keep_errors=False, always_keep_slow=False
         )
         domain.configure_logging()
 
@@ -689,6 +690,57 @@ class TestDomainConfigureLoggingWiresSampling:
             assert len(installed) == 1
             assert installed[0].default_rate == 0.5
             assert installed[0].always_keep_errors is False
+            assert installed[0].always_keep_slow is False
+
+    def test_repeated_call_keeps_filter_order(self):
+        domain = _domain_with_sampling(
+            "SamplingOrder",
+            {"enabled": True, "default_rate": 0.0, "critical_streams": ["Pay*"]},
+        )
+        before, after = logging.Filter(), ProteanRedactionFilter(["message_type"])
+        loggers = [
+            logging.getLogger(name)
+            for name in ("protean.access", "protean.access.http")
+        ]
+        try:
+            for access in loggers:
+                access.addFilter(before)
+            domain.configure_logging()
+            for access in loggers:
+                access.addFilter(after)
+
+            domain.configure_logging()
+
+            for access in loggers:
+                [sampling] = _sampling_filters(access.name)
+                assert access.filters == [before, sampling, after]
+                record = logging.makeLogRecord(
+                    {
+                        "name": access.name,
+                        "levelno": logging.INFO,
+                        "message_type": "Payment.Made.v1",
+                    }
+                )
+                assert access.filter(record)
+                assert record.sampling_rule == "critical_stream"  # type: ignore[attr-defined]
+        finally:
+            for access in loggers:
+                access.removeFilter(before)
+                access.removeFilter(after)
+
+    @pytest.mark.parametrize("later", [{"enabled": True}, {"enabled": False}])
+    def test_later_call_binds_a_new_filter_list(self, later):
+        _domain_with_sampling("SamplingOn", {"enabled": True}).configure_logging()
+        names = ("protean.access", "protean.access.http")
+        originals = {name: logging.getLogger(name).filters for name in names}
+        copies = {name: list(filters) for name, filters in originals.items()}
+
+        _domain_with_sampling("SamplingLater", later).configure_logging()
+
+        for name in names:
+            assert _sampling_filters(name) != copies[name]
+            assert len(copies[name]) == 1
+            assert originals[name] == copies[name]
 
     def test_other_filters_survive_each_call(self):
         other = logging.Filter()

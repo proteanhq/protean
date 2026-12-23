@@ -263,8 +263,14 @@ Merges `domain.toml [logging]` with explicit kwargs, calls
 - `protean_correlation_processor` on the structlog pipeline
 - `OTelTraceContextFilter` + `protean_otel_processor` when
   `telemetry.enabled = true`
+- `TailSamplingProcessor` on the structlog pipeline, and a `TailSamplingFilter`
+  on each of the `protean.access` and `protean.access.http` loggers, when
+  `logging.sampling.enabled = true`
 
-Idempotent, calling it again replaces handlers and de-duplicates filters.
+Idempotent. Calling it again replaces the handlers and adds no duplicate of the
+root filters. Each call removes every `TailSamplingFilter` from the two access
+loggers, including one you attached yourself. When sampling is enabled, the new
+filter takes the position of the first one removed.
 
 The filters go on the handlers the root logger has at the time of the call. Add
 them yourself to these handlers:

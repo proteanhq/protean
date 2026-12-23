@@ -3247,14 +3247,7 @@ class Domain:
         # structlog chain from this call's settings, so the filters are rebuilt
         # from them too.
         for logger in (access_logger, http_access_logger):
-            filters = [
-                f for f in logger.filters if not isinstance(f, TailSamplingFilter)
-            ]
-            if sampling_kwargs:
-                filters.append(TailSamplingFilter(**sampling_kwargs))
-            # Bind a new list instead of mutating the old one, so a record being
-            # filtered on another thread finishes its pass over the old list.
-            logger.filters = filters
+            _replace_sampling_filters(logger, sampling_kwargs)
 
 
 # The helpers below are module functions, because a subclass of ``Domain``
@@ -3491,6 +3484,30 @@ def _logging_kwargs_from_config(logging_config: dict[str, Any]) -> dict[str, Any
         config_kwargs["redact"] = list(redact or [])
 
     return config_kwargs
+
+
+def _replace_sampling_filters(
+    logger: logging.Logger, sampling_kwargs: dict[str, Any]
+) -> None:
+    """Replace every ``TailSamplingFilter`` on *logger* with one new filter.
+
+    The new filter takes the position of the first one removed, or the end of the
+    list when there was none. Empty *sampling_kwargs* add no filter. The logger gets
+    a new list, and the old list is left unchanged.
+    """
+    current = list(logger.filters)
+    filters = [f for f in current if not isinstance(f, TailSamplingFilter)]
+    if sampling_kwargs:
+        # A filter after the sampling filter can change the fields that sampling
+        # reads, such as ``message_type``, so the order has to hold.
+        position = next(
+            (i for i, f in enumerate(current) if isinstance(f, TailSamplingFilter)),
+            len(current),
+        )
+        filters.insert(position, TailSamplingFilter(**sampling_kwargs))
+    # Bind a new list instead of mutating the old one, so a record being
+    # filtered on another thread finishes its pass over the old list.
+    logger.filters = filters
 
 
 def _tail_sampling_kwargs(logging_config: dict[str, Any]) -> dict[str, Any]:
