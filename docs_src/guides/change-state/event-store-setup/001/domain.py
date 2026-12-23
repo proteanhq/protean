@@ -1,7 +1,3 @@
-# --8<-- [start:datetime_import]
-from datetime import UTC, datetime
-
-# --8<-- [end:datetime_import]
 from protean import Aggregate, Domain, Event, apply
 from protean.fields import Float, Identifier
 
@@ -68,21 +64,6 @@ def read_account_events():
 
 # --8<-- [end:read]
 
-
-# --8<-- [start:temporal]
-def account_history(account_id):
-    repo = domain.repository_for(Account)
-
-    # Load at a specific version
-    at_version = repo.get(account_id, at_version=5)
-
-    # Load state as of a point in time
-    as_of = repo.get(account_id, as_of=datetime(2024, 6, 15, 12, 0, tzinfo=UTC))
-
-    return at_version, as_of
-
-
-# --8<-- [end:temporal]
 
 domain.init()
 

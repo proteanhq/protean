@@ -65,9 +65,9 @@ Set the snapshot threshold globally in `domain.toml`:
 snapshot_threshold = 50
 ```
 
-The default threshold is **10 events**. When the number of events
-since the last snapshot meets or exceeds this value, a new snapshot is
-auto-created on the next load.
+When the number of events since the last snapshot meets or exceeds this value,
+the next load creates a new snapshot. The configuration reference states the
+[default](../../reference/configuration/index.md#snapshot_threshold).
 
 ---
 
@@ -103,29 +103,23 @@ protean snapshot create --domain=myapp
 
 ## Interaction with temporal queries
 
-- **`at_version=N`**: Uses the snapshot if the snapshot version is
-  <= N, then applies remaining events up to version N.
-- **`as_of=datetime`**: Filters events by timestamp. On a stream that
-  holds every position from 0, it ignores snapshots, since snapshots don't carry
-  per-event timestamps. On a stream that
-  [`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
-  has trimmed, it loads the version of the last kept event written by that
-  time, as `at_version` does.
-
-No new snapshots are created during temporal queries.
+A temporal query creates no snapshot. See
+[how `at_version` and `as_of` use snapshots](./temporal-queries.md#interaction-with-snapshots).
 
 ---
 
 ## When to snapshot
 
-| Event volume | Strategy |
-|-------------|----------|
-| < 100 events/aggregate | Default threshold (10) is fine |
-| 100-10,000 events | Set threshold to 50-100 |
-| > 10,000 events | Set threshold to 100-500; run periodic CLI snapshots |
+A load replays at most about `snapshot_threshold` events after the last
+snapshot, whatever the length of the stream. The threshold therefore sets how
+much work each load does and how often a load writes a snapshot:
 
-For high-volume aggregates, schedule periodic snapshot creation as a
-cron job:
+| Threshold | Loads | Snapshot writes | Choose it when |
+|-----------|-------|-----------------|----------------|
+| Lower | Replay fewer events | More frequent | You load the aggregate often, or its `@apply` methods are slow |
+| Higher | Replay more events | Less frequent | The aggregate's serialized state is large |
+
+To write snapshots outside a load, schedule the CLI command as a cron job:
 
 ```bash
 # Nightly snapshot refresh

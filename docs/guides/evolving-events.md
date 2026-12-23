@@ -98,12 +98,11 @@ remove-plus-add (more on that [below](#check-compatibility-protean-ir-diff)).
 ## Bump the version and write upcasters
 
 A rename is handled by `renamed_from` alone, shown above, with no version bump,
-as long as it moves no Protobuf field number. Protean numbers an event's
-Protobuf fields in sorted name order. A rename that changes where a field sorts
-moves its own number and the numbers of the fields that sort between its old
-and new name, and `ir diff` reports that as breaking (`field_number_changed`).
-That rename also needs a version bump and an upcaster for the old version, which
-may return the payload unchanged.
+as long as it moves no Protobuf field number. A rename that does move one also
+needs a version bump and an upcaster, as the
+[`field_number_changed` rule](../reference/compatibility/index.md#breaking-change-rules)
+states.
+
 Weak schema cannot express some structural changes (a newly required field, a
 type change, a field split). For those changes, bump the version so that an
 upcaster transforms stored events on read. Set `__version__` and register an
@@ -137,14 +136,8 @@ gaps](consume-state/event-upcasting.md#version-gaps-protean-check) for when a
 gap is valid.
 
 !!! note
-    Upcasters run on replayed events, not on snapshots. A snapshot holds
-    aggregate state, so changing an event's schema leaves the snapshot usable as
-    long as the aggregate's own fields still construct from it. When they no
-    longer do, Protean discards the snapshot on load and rebuilds the aggregate
-    by replaying its event stream. On a stream that
-    [`protean eventstore prune`](../reference/cli/data/eventstore.md#protean-eventstore-prune)
-    has trimmed, the load raises `ObjectNotFoundError` instead. See [Snapshots
-    and schema changes](change-state/snapshots.md#snapshots-and-schema-changes).
+    A snapshot does not go through upcasters. See [Snapshots and schema
+    changes](change-state/snapshots.md#snapshots-and-schema-changes).
 
 ## Deprecate and supersede an old event
 
@@ -157,9 +150,11 @@ Sometimes an event is replaced wholesale rather than versioned. Mark it
 
 When code raises a deprecated event, Protean emits a
 `ProteanDeprecationWarning` at runtime that names the replacement, so callers
-still producing the old event find out. The warning fires once per event type.
-The IR and the event catalog also carry the deprecation metadata, and the
-compatibility checker's deprecation-aware removal rules read it.
+still producing the old event find out. The
+[deprecation lifecycle](../reference/compatibility/index.md#deprecation-lifecycle)
+states how often the warning fires and which `protean check` diagnostic reports
+the event. The IR and the event catalog also carry the deprecation metadata, and
+the compatibility checker's deprecation-aware removal rules read it.
 
 ## Read legacy payloads leniently
 
@@ -282,9 +277,9 @@ full output tree and format details.
 ## Check compatibility: `protean ir diff`
 
 Finally, gate the change in CI. `protean ir diff` compares two IR snapshots:
-your committed baseline and the current domain. It reports an **Avro-style
-compatibility verdict** (`BACKWARD`, `FORWARD`, `FULL`, or `NONE`) by the rules
-a schema registry enforces on the emitted Avro:
+your committed baseline and the current domain. Beside the list of changes, it
+prints an [Avro compatibility
+verdict](../reference/cli/ir.md#protean-ir-diff):
 
 ```console
 $ protean ir diff --left baseline.json --right current.json
@@ -294,33 +289,18 @@ Avro compatibility: BACKWARD
   breaks FORWARD: Type string changed for 'ordering.OrderPlaced': 'Ordering.OrderPlaced.v1' → 'Ordering.OrderPlaced.v3'
 ```
 
-`BACKWARD` is exactly right for this evolution: a consumer on the **new** schema
-can read **old** events, the Avro `aliases` entry resolves the renamed field on the
-wire, and the added fields are optional or defaulted. A consumer still on the
-**old** schema cannot yet read **new** events (it does not know the `customer` name),
-which is why `FORWARD` breaks. The verdict measures the emitted **Avro**
-schema, the same contract a registry enforces. Protean's **upcasters** do the
-equivalent job on Protean's own event-store replay path, which is a separate
-layer. The line-by-line breakdown names which change breaks which direction,
-and under `--format json` the report carries a per-event breakdown under
-`avro_verdicts`. See the [Compatibility Checking
-guide](compatibility-checking.md) to wire this into pre-commit hooks and CI.
+The verdict here is `BACKWARD`. The Avro `aliases` entry resolves the renamed
+field, and the added fields are optional or defaulted. `FORWARD` breaks because
+a consumer still on the old schema does not know the `customer` name. The CLI
+reference defines [each verdict](../reference/cli/ir.md#protean-ir-diff). See the
+[Compatibility Checking guide](compatibility-checking.md) to wire this into
+pre-commit hooks and CI.
 
 ## Putting it together
 
-The schema-evolution ladder below shows which of three mechanisms fits a
-change: weak schema, versioning with an upcaster, or an operator migration.
-
---8<-- "diagrams/schema-evolution-ladder.md"
-
-| Change | How | Compatibility |
-|--------|-----|---------------|
-| Add an optional / defaulted field | add it; also bump the version and add an upcaster if the new field moves a Protobuf field number | `FULL` for Avro readers |
-| Add a required field, no default | give it a default, an upcaster for a computable value, or a new event type | breaks `BACKWARD` if unmitigated |
-| Rename a field | `renamed_from=[...]`, with no version bump unless the rename moves a Protobuf field number | `BACKWARD` via Avro `aliases`; `FULL` if the field was optional or defaulted |
-| Change a field's type | new field or new event version + upcaster | `NONE` without an upcaster |
-| Retire an event | `deprecated=` + `superseded_by=` | deprecation-aware removal |
-| Read old payloads with dropped fields | `lenient_deserialization` (opt-in) | read-path escape hatch |
+The [decision
+guide](../patterns/event-versioning-and-evolution.md#decision-guide) lists which
+mechanism fits which change.
 
 **Declare** your evolution (`renamed_from`, `__version__`, `deprecated`,
 upcasters) so the diff does not have to infer it. Then let `events catalog`,

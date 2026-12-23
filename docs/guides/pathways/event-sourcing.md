@@ -16,7 +16,7 @@
 
 ## Overview
 
-In Event Sourcing, aggregate state is not stored as a snapshot in a
+In Event Sourcing, aggregate state is not stored as a row in a
 database. Instead, every state change is captured as an **event**, and the
 aggregate's current state is **reconstructed by replaying** its event
 history. This gives you a complete, immutable audit trail and the ability
@@ -58,8 +58,9 @@ sequenceDiagram
 1. The **API layer** submits a Command via `domain.process()`
 2. The Command Handler asks the **Event Sourced Repository** to load the
    aggregate
-3. The repository **fetches all events** for that aggregate from the Event
-   Store
+3. The repository **fetches the events** for that aggregate from the Event
+   Store. When a [snapshot](../change-state/snapshots.md) exists, the load
+   starts from the last one and fetches only the events after it
 4. It **replays** them through the aggregate's `@apply` methods to rebuild
    current state
 5. The handler invokes the **domain method**, which calls `raise_()`, `raise_()`
@@ -74,7 +75,7 @@ sequenceDiagram
 | `class X(Aggregate):` | Add `event_sourced=True` class keyword |
 | Aggregate methods | Use `@apply` decorator for event application |
 | `class X(Repository, part_of=Y):` | Replace with a subclass of `EventSourcedRepository`, with `part_of=<Aggregate>` as a class keyword |
-| Persistence Store | Replace with **Event Store** (e.g., Message DB) |
+| Persistence Store | Replace with an **Event Store** ([list](../../reference/adapters/index.md#event-store)) |
 | Application Services, Command Handlers, Projections, Projectors | Keep their code when they load the aggregate by identifier and change its state only through aggregate methods |
 
 ## Elements You'll Use
@@ -88,8 +89,8 @@ aggregate. These elements are specific to event sourcing:
 | `@apply` decorator | Methods that define how each event type mutates aggregate state, called automatically by `raise_()` and during replay |
 | Event Sourced Repository | Persists events and reconstructs aggregates from event streams |
 
-An event-sourced aggregate stores its events through an [Event Store
-adapter](../../reference/adapters/eventstore/index.md), such as Message DB.
+An event-sourced aggregate stores its events through one of the [Event Store
+adapters](../../reference/adapters/index.md#event-store).
 The event store also carries commands and events on every path, and fact
 events, which capture the full aggregate state after each change, are
 available on state-stored aggregates too.
@@ -127,7 +128,7 @@ views and asynchronous processing:
 |------|-------|-------------------|
 | 6 | [Projections](../consume-state/projections.md) | Build read models from event streams |
 | 7 | [Server](../../concepts/async-processing/index.md) | Process events asynchronously |
-| 8 | [Event Store adapters](../../reference/adapters/eventstore/index.md) | Configure Message DB or other event stores |
+| 8 | [Event Store adapters](../../reference/adapters/index.md#event-store) | Choose and configure an event store |
 
 ### Coordinate, evolve, and test
 
@@ -171,8 +172,8 @@ handler. If one is missing, `raise_()` raises `IncorrectUsageError`.
 ### Fact Events
 
 When `fact_events=True` is set on an aggregate, Protean auto-generates a
-snapshot event after every state change. This captures the complete current
-state of the aggregate, making it easy for downstream consumers to build
+fact event after every state change. A fact event carries the complete current
+state of the aggregate, so downstream consumers can build
 projections without replaying the full event history.
 
 ### Mixing Patterns Per Aggregate

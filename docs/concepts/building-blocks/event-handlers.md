@@ -92,6 +92,7 @@ Handlers](../../patterns/calling-external-systems-from-handlers.md).
 | **Consumes** | Domain events | Domain events | Raw `dict` payloads | Queries (synchronous) |
 | **Source** | Internal event store | Internal event store | External message broker | `domain.dispatch()` |
 | **Association** | `part_of` (aggregate) | `projector_for` (projection) | `stream` (broker stream) | `part_of` (projection) |
+| **Dispatch** | `@handle(EventClass)` | `@on(EventClass)` | `__call__(payload)` | `@read(QueryClass)` |
 | **Returns** | Nothing | Nothing | Nothing | Always returns data |
 | **UoW** | Yes (per handler method) | Yes (per handler method) | Only with `idempotent=True` | No |
 

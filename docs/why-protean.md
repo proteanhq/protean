@@ -179,7 +179,7 @@ specification that tools can analyze, compare, and generate from.
 documentation, API specs, and contracts from it. Detect breaking changes before
 they ship.
 
-[:material-arrow-right-box: IR Specification](./concepts/internals/ir-specification.md)
+[:material-arrow-right-box: IR Specification](./reference/ir-specification.md)
 
 ---
 

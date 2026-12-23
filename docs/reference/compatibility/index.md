@@ -1,8 +1,7 @@
 # Compatibility Reference
 
 Reference documentation for Protean's IR compatibility checking system, the
-rules that classify changes as safe or breaking, the three-tier taxonomy, and
-the deprecation lifecycle.
+rules that classify changes as safe or breaking, and the deprecation lifecycle.
 
 For the how-to guide on setting up compatibility checks, pre-commit hooks,
 and CI integration, see
@@ -165,11 +164,10 @@ contract message.
 ### Replay hazards on an event-sourced aggregate
 
 An event-sourced aggregate's authoritative state is a stream of events, rebuilt
-by reading that stream and applying the events in it. Protean may store a
-snapshot of serialized aggregate state alongside the stream. The snapshot is a
-rebuildable cache: when a snapshot no longer constructs, Protean discards it
-and replays the stream instead. On a stream that `protean eventstore prune`
-has trimmed, that replay raises `ObjectNotFoundError`. So the checker reports the changes that stop
+by reading that stream and applying the events in it. A snapshot is a
+rebuildable cache beside the stream, as
+[Snapshots and schema changes](../../guides/change-state/snapshots.md#snapshots-and-schema-changes)
+describes. So the checker reports the changes that stop
 Protean from rebuilding the aggregate from its stream, even when the
 aggregate's fields stay the same.
 
@@ -241,55 +239,11 @@ The checker understands three evolution mechanisms:
 
 ---
 
-## Three-tier breaking change taxonomy
+## Breaking changes in Protean itself
 
-Protean follows a tiered approach to breaking changes (see
-[ADR-0004](../../adr/0004-release-workflow-and-breaking-change-policy.md)
-for the full rationale):
-
-### Tier 1: Surface breaks
-
-Renamed classes, moved imports, changed signatures.
-
-**Mitigation:** Introduce the new API alongside the old. The old API emits
-`DeprecationWarning` with a specific removal version and delegates to the
-new implementation. Keep the old API for at least **2 minor versions**.
-Before 1.0, a minor release may also change a Stable name without this step, as
-the [versioning policy](../versioning-policy.md#the-contract) states.
-
-```python
---8<-- "reference/compatibility/001/domain.py:old_method"
-```
-
-### Tier 2: Behavioral breaks
-
-Same signature, different behavior.
-
-**Mitigation:** Introduce new behavior behind a configuration flag, defaulting
-to old behavior. Each step below ships in its own release, and no fixed number
-of releases applies between the steps. Before 1.0, a minor release may also
-change a Stable behavior without this sequence, and a patch release may carry a
-defect fix that changes documented behavior, as the [versioning
-policy](../versioning-policy.md#the-contract) states.
-
-Transition steps:
-
-| Step | State |
-|------|-------|
-| Opt-in | New behavior is opt-in (flag defaults to old) |
-| Warn | Warning emitted if flag is unset |
-| Flip | Default flips to new behavior |
-
-### Tier 3: Structural breaks
-
-Persistence format, event schema, serialization changes.
-
-**Mitigation:** Version the schema or format explicitly. Document exact
-migration steps in the release's Upgrade Notes. Provide a migration script
-or CLI command where feasible.
-
-The IR compatibility checker (`protean ir diff`) focuses on Tier 3
-structural changes.
+The versioning policy states the types of breaking change and how each one
+reaches you: see [How breaking changes are
+handled](../versioning-policy.md#how-breaking-changes-are-handled).
 
 ---
 
@@ -324,7 +278,8 @@ the `DEPRECATED_ELEMENT` diagnostic appends `superseded by \`<name>\``. The
 warning names an Event class by its class name (`OrderPlacedV2`). The
 diagnostic names it by its fully qualified name
 (`ordering.events.OrderPlacedV2` for a class defined in `ordering/events.py`).
-The successor is for documentation only and is never resolved to a link.
+The successor is for documentation only and is never resolved to a link, so a
+name string can point to an event in another bounded context.
 
 ---
 

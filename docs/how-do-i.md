@@ -340,8 +340,8 @@ need by what you're trying to accomplish.
 | I want to...                                    | Guide |
 |-------------------------------------------------|-------|
 | Generate the IR for my domain                  | [Inspecting the IR](./guides/compose-a-domain/inspecting-the-ir.md) |
-| Understand the IR format and compatibility     | [IR Specification](./concepts/internals/ir-specification.md) |
+| Understand the IR format and compatibility     | [IR Specification](./reference/ir-specification.md) |
 | Understand how the field system works           | [Field System](./concepts/internals/field-system.md) |
 | Learn why three field definition styles exist   | [Field System](./concepts/internals/field-system.md#why-three-definition-styles) |
-| Understand how the query system works internally | [Query System](./concepts/internals/query-system.md) |
+| Understand how the query system works internally | [QuerySet Internals](./concepts/internals/query-system.md) |
 | Understand causation chain traversal internals  | [Event Sourcing Internals](./concepts/internals/event-sourcing.md#causation-chain-traversal) |

@@ -1,66 +1,13 @@
-# Intermediate Representation (IR)
+# IR Specification
 
-The Protean IR captures the **topology** of a domain model (what elements
-exist, what shape they have, and how they connect) in a portable JSON format.
-It is the machine-readable representation of everything a `Domain` knows after
-`domain.init()` completes.
+The Intermediate Representation (IR) is the JSON document that Protean builds
+from an initialized `Domain`. Each document validates against a published
+[JSON Schema](#json-schema).
 
-The IR answers three kinds of questions:
-
-- **Structural**: What aggregates exist? What entities, value objects, fields,
-  and constraints do they contain?
-- **Behavioral**: What commands target which aggregates? What events do they
-  raise? What handlers process those commands and events?
-- **Infrastructure**: What repositories persist which aggregates? What database
-  models map them?
-
-The IR never captures **logic**: what happens inside method bodies, how
-invariants are evaluated, or what transformations handlers perform.
-
----
-
-## Philosophy & Principles
-
-**Topology, not logic.**
-The IR captures *what* and *how connected*, never *what happens inside*. For an
-aggregate with a post-invariant named `order_must_have_items`, the IR records
-that the guard exists and when it runs. It leaves out what the guard checks,
-and records a hash of the guard's source so that `protean ir diff` shows an
-edit to it.
-
-**Declare, don't detect.** Some information the IR needs cannot be found by
-introspection, such as whether an event is published. The developer declares
-that information explicitly through class keywords, and the IR does not detect
-it by static analysis of Python source.
-
-**Aggregate-centric, flow-aware.**
-The primary organization mirrors DDD's aggregate cluster concept. The IR places
-cross-cutting concerns (domain services, process managers, subscribers) in a
-separate section.
-
-**Deterministic and diffable.**
-The same domain model always produces byte-identical IR JSON. This is
-non-negotiable for git diffing, compatibility checking, and staleness detection.
-
-**One document, one bounded context.**
-A single IR document represents one `Domain` instance = one bounded context.
-Multiple aggregates within one bounded context are normal in DDD. For example,
-`Order` and `Payment` aggregates in the same domain are two clusters within one
-bounded context (BC).
-
-**Lossless within scope.**
-Every piece of structural and behavioral metadata available on the composite
-root after `domain.init()` is capturable in the IR. Downstream tools never need
-to go back to Python source for information they need.
-
-**Uniform over special-cased.**
-Every element carries an `element_type` discriminator. Handler wiring always
-uses lists (even for 1:1 cardinality). This makes generic IR processing
-possible without type-specific code paths.
-
-**Open for extension.**
-Every object in the IR can carry additional keys in future versions. Consumers
-MUST ignore keys they don't recognize.
+For the reasons behind the format, see
+[Intermediate Representation](../concepts/internals/ir.md). To generate an IR
+document, see
+[Inspecting the IR](../guides/compose-a-domain/inspecting-the-ir.md).
 
 ---
 
@@ -370,7 +317,7 @@ Command handlers include a `handlers` map (`__type__` → list of method names),
 is a non-empty string: the name of the message field used as the partition
 key. The key is absent when the option is unset. What the key does at runtime
 depends on the handler kind and the broker; see
-[`sequential_by`](../../reference/server/sequential-by.md).
+[`sequential_by`](server/sequential-by.md).
 
 ### Event Handler
 
@@ -740,7 +687,7 @@ Process managers are stateful, event-driven coordinators. They include:
   the event field that its handler's `correlate` maps to the correlation value.
   `false` has the same effect as leaving the option unset. The key is absent
   when the option is unset. See
-  [`sequential_by`](../../reference/server/sequential-by.md) for the runtime
+  [`sequential_by`](server/sequential-by.md) for the runtime
   guarantee.
 
 ### Subscribers
@@ -832,6 +779,31 @@ pairs.
 - The section is omitted when the domain registers no upcasters
 - The `UPCASTER_GAP` diagnostic and the compatibility checker read the edges
   from this section
+
+---
+
+## Value Objects Across Aggregates
+
+A VO declared `part_of=Order` appears in the Order cluster, even if Payment
+also references it. The Payment field references the VO by FQN. Cross-cluster
+references are valid. The IR builder places each VO in four steps, and a VO
+that an earlier step places keeps that cluster:
+
+1. A VO that declares `part_of` goes to that aggregate.
+2. A VO that an aggregate or entity holds in a `value_object`,
+   `value_object_list`, `value_object_set` or `value_object_dict` field goes
+   to that aggregate.
+3. A VO that a command or event holds in one of those four kinds of field goes
+   to the message's aggregate. The builder scans commands before events, each
+   in registration order.
+4. A VO that a placed VO holds in one of those four kinds of field goes to the
+   holder's cluster. The builder visits VOs breadth-first, starting with the
+   ones the first three steps placed, in the order they placed them. It visits
+   each VO once.
+
+If none of the four steps places the VO, the IR lists it in the top-level
+`value_objects` section and in the elements index. An abstract or internal VO
+is left out of the `value_objects` section.
 
 ---
 
@@ -993,63 +965,6 @@ metadata.
 Diagnostics are included in checksum computation (same domain = same
 diagnostics). They do not affect IR validity. An IR with error-level
 diagnostics is still a valid document.
-
----
-
-## Design Decisions
-
-### What the IR Does Not Capture
-
-- Method implementations and handler bodies
-- Runtime state (aggregate instances, event store positions)
-- Adapter internals (connection strings, query implementations)
-- Python AST or source text. Invariants and validators carry a hash of their source
-- Element inheritance (Protean elements are flat, matched by `__type__`)
-- Aggregate business methods (not in framework metadata)
-- Custom class keywords (framework uses a predefined set only)
-
-### Key Trade-offs
-
-**FQN refactoring fragility.**
-FQNs change when code is moved. Commands and events have the refactor-proof
-`__type__` string for behavioral identity. A future version may introduce
-`canonical_id` for structural elements.
-
-**Subscriber thinness.**
-Subscribers capture only `broker` and `stream`. Visualization tools cannot
-draw data flow edges through subscribers because internal dispatching is logic.
-A future version may add `dispatches` declarations.
-
-**Callable defaults.**
-Callables are not JSON-serializable. The sentinel `"<callable>"` indicates a
-default exists without revealing what it produces.
-
-**Float serialization.**
-Python's `json.dumps()` is the reference serializer. `0.0` serializes as
-`0.0` (not `0`), preserving type distinction across Python 3.12+.
-
-### Value Objects Across Aggregates
-
-A VO declared `part_of=Order` appears in the Order cluster, even if Payment
-also references it. The Payment field references the VO by FQN. Cross-cluster
-references are valid. The IR builder places each VO in four steps, and a VO
-that an earlier step places keeps that cluster:
-
-1. A VO that declares `part_of` goes to that aggregate.
-2. A VO that an aggregate or entity holds in a `value_object`,
-   `value_object_list`, `value_object_set` or `value_object_dict` field goes
-   to that aggregate.
-3. A VO that a command or event holds in one of those four kinds of field goes
-   to the message's aggregate. The builder scans commands before events, each
-   in registration order.
-4. A VO that a placed VO holds in one of those four kinds of field goes to the
-   holder's cluster. The builder visits VOs breadth-first, starting with the
-   ones the first three steps placed, in the order they placed them. It visits
-   each VO once.
-
-If none of the four steps places the VO, the IR lists it in the top-level
-`value_objects` section and in the elements index. An abstract or internal VO
-is left out of the `value_objects` section.
 
 ### Diagnostics in Checksum
 

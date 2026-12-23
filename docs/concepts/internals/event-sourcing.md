@@ -237,78 +237,29 @@ architecture, chain building algorithm, and integration details.
 
 ### Automatic Snapshots
 
-During `load_aggregate()`, Protean checks whether the number of events since
-the last snapshot (or total events if no snapshot exists) reaches the
-`snapshot_threshold` configuration (default: 10). If so, a new snapshot is
-written to the snapshot stream (`{category}:snapshot-{identifier}`).
-
-Snapshots contain the aggregate's full state via `to_dict()` and are stored
-with type `"SNAPSHOT"`. When loading an aggregate, the event store first
-checks for a snapshot, initializes the aggregate from it, then replays only
-events that occurred after the snapshot.
+`load_aggregate()` writes each snapshot to the snapshot stream,
+`{category}:snapshot-{identifier}`. A snapshot holds the aggregate's full state
+from `to_dict()` and has the type `"SNAPSHOT"`. The
+[Snapshots guide](../../guides/change-state/snapshots.md#how-snapshots-work)
+describes when a load reads or writes a snapshot, and
+[`snapshot_threshold`](../../reference/configuration/index.md#snapshot_threshold)
+sets how often a load writes one.
 
 ### Manual Snapshots
 
-Manual snapshot creation bypasses the threshold and produces a fresh snapshot
-by replaying the entire event stream. On a stream that
-[`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
-has trimmed, it keeps the existing snapshot. `create_snapshot` raises
-`ObjectNotFoundError` for such a stream. `create_snapshots` and
-`create_all_snapshots` log a warning, skip the stream and leave it out of the
-count:
-
-??? example "The domain this example uses"
-
-    ```python
-    --8<-- "concepts/internals/event-sourcing/002/domain.py:domain"
-    ```
-
-```python
---8<-- "concepts/internals/event-sourcing/002/domain.py:api"
-```
-
-Manual snapshots are useful after data migrations, bulk event imports, or
-to pre-warm snapshots for performance-critical aggregates.
-
-The same functionality is available via the CLI:
-
-```bash
-protean snapshot create --domain=my_domain --aggregate=User --identifier=abc-123
-protean snapshot create --domain=my_domain --aggregate=User
-protean snapshot create --domain=my_domain
-```
-
-See [CLI Snapshot Commands](../../reference/cli/data/snapshot.md) for full documentation.
+A manual snapshot ignores the threshold and replays the entire event stream.
+Manual snapshots are useful after data migrations or bulk event imports, or to
+write snapshots before the first load of a performance-critical aggregate. See
+[`protean snapshot`](../../reference/cli/data/snapshot.md) for the commands,
+the Python methods and the rules for pruned streams.
 
 ## Temporal queries
 
-Because all state changes are stored as events, event-sourced aggregates can
-be reconstituted at any historical point. The repository's `get()` method
-accepts two optional keyword arguments for this purpose:
-
-- **`at_version=N`**: Replay events up to version `N` (0-indexed). Snapshots
-  are used when the snapshot version is at or before the requested version.
-  Otherwise events are replayed from the beginning. When a prune deleted an
-  event in that range, the load raises `ObjectNotFoundError`.
-- **`as_of=datetime`**: Replay only events whose write timestamp is on or
-  before the given datetime. On a stream that holds every position from 0, snapshots
-  are skipped, because a snapshot's creation time does not correspond to a
-  specific aggregate state timestamp. On a pruned stream, the load finds the
-  last kept event written by the given time and loads its version as
-  `at_version` does. When a kept event before that one was written after the
-  given time, the load raises `ObjectNotFoundError`.
-
-A pruned stream is one that
-[`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
-has trimmed, so positions are missing from it.
-
-Temporal aggregates are marked as read-only: they have `_is_temporal = True`
-and `raise_()` will refuse to accept new events with an `IncorrectUsageError`.
-Temporal queries also bypass the Unit of Work's identity map to ensure
-historical accuracy.
-
-See [Temporal Queries](../../guides/change-state/temporal-queries.md) for the
-practical guide with examples.
+The repository's `get()` takes `at_version` or `as_of` to rebuild an
+event-sourced aggregate at a past point, and marks the result with
+`_is_temporal = True`. See
+[Temporal Queries](../../guides/change-state/temporal-queries.md) for the
+read-only rule, the use of snapshots and the identity map bypass.
 
 ## Causation chain traversal
 
@@ -373,64 +324,5 @@ for the CLI command.
 
 ## Projection rebuilding
 
-Projections are read-optimized views maintained by projectors in response to
-domain events. When a projector has a bug, or a new projection is added to an
-existing system, the projection data must be rebuilt from scratch by replaying
-all historical events through the projector handlers.
-
-### Rebuild process
-
-The rebuild performs three steps:
-
-1. **Discover projectors**: `domain.projectors_for(projection_cls)` finds all
-   projectors that target the given projection.
-2. **Truncate projection data**: All existing data is cleared. Database-backed
-   projections use the DAO's `delete_all()`; cache-backed projections use
-   `remove_by_key_pattern()` with the pattern `cache.pattern_for()` returns.
-3. **Replay events**: For each projector, events are read from all stream
-   categories and merged by `global_position` to maintain cross-aggregate
-   ordering. Each event is dispatched through `_handle()`, which converts the
-   stored `Message` to a domain object (applying upcasters), looks up the `@on`
-   handler, and executes it within a `UnitOfWork`.
-
-### Cross-aggregate ordering
-
-When a projector listens to multiple stream categories (e.g., both `user` and
-`transaction`), events must be processed in the order they were originally
-stored, not grouped by category. The rebuild reads all events from each
-category, then sorts the combined list by `global_position` before dispatching.
-Because of this sort, the rebuild processes a `Registered` event from the
-`user` category before a subsequent `Transacted` event from the
-`transaction` category.
-
-### Error handling during replay
-
-- **Unhandled event types**: Events whose type has no `@on` handler in the
-  projector are skipped without an error. The projector's handler map has no
-  entry for the event's type, so no method runs.
-- **Unresolvable event types**: Events that cannot be converted to a domain
-  object (deprecated types without upcaster chains) raise `ConfigurationError`,
-  which is caught, logged as a warning, and counted as `events_skipped`.
-- **Handler exceptions**: Other exceptions during handler execution are caught,
-  logged, and skipped, the rebuild continues with the remaining events.
-
-### Programmatic API
-
-??? example "The domain this example uses"
-
-    ```python
-    --8<-- "concepts/internals/event-sourcing/003/domain.py:domain"
-    ```
-
-```python
---8<-- "concepts/internals/event-sourcing/003/domain.py:api"
-```
-
-The same functionality is available via the CLI:
-
-```bash
-protean projection rebuild --domain=my_domain --projection=Balances
-protean projection rebuild --domain=my_domain
-```
-
-See [CLI Projection Commands](../../reference/cli/data/projection.md) for full documentation.
+See [`protean projection`](../../reference/cli/data/projection.md#how-it-works)
+for how a rebuild runs.

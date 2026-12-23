@@ -6,14 +6,12 @@ The tests at the end load the page's ``sql`` event store configurations.
 """
 
 import inspect
-from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy.engine import make_url
 
 from protean.adapters.event_store.sql.store import SqlEventStore
 from protean.core.unit_of_work import UnitOfWork
-from protean.exceptions import ObjectNotFoundError
 from tests.docs.support import domain_from_config, load_example
 from tests.shared import POSTGRES_URI, provider_adapter
 from tests.support.migrations import fresh_database
@@ -21,14 +19,6 @@ from tests.support.migrations import fresh_database
 pytestmark = pytest.mark.no_test_domain
 
 DEPOSITS = (10.0, 20.0, 30.0, 40.0, 50.0, 60.0)
-
-
-class FixedClock:
-    def __init__(self, now: datetime):
-        self._now = now
-
-    def now(self) -> datetime:
-        return self._now
 
 
 @pytest.fixture
@@ -131,33 +121,6 @@ def test_the_account_replays_from_its_events(example):
     assert account.id == "acc-001"
     assert account.balance == sum(DEPOSITS)
     assert account._version == 6
-
-
-def test_temporal_queries_load_the_account_at_a_version_and_a_time(example):
-    repo = example.domain.repository_for(example.Account)
-
-    # Two deposits before noon on 15 June 2024, four after it.
-    example.domain.clock = FixedClock(datetime(2024, 6, 15, 11, 0, tzinfo=UTC))
-    open_account(example, DEPOSITS[:2])
-    example.domain.clock = FixedClock(datetime(2024, 6, 15, 13, 0, tzinfo=UTC))
-    account = repo.get("acc-001")
-    for amount in DEPOSITS[2:]:
-        account.deposit(amount)
-    repo.add(account)
-
-    at_version, as_of = example.account_history("acc-001")
-
-    assert at_version._version == 5
-    assert at_version.balance == sum(DEPOSITS[:5])
-    assert as_of._version == 2
-    assert as_of.balance == sum(DEPOSITS[:2])
-
-
-def test_temporal_query_fails_when_no_event_is_that_old(example):
-    open_account(example, DEPOSITS)  # written now, long after June 2024
-
-    with pytest.raises(ObjectNotFoundError, match="no events on or before"):
-        example.account_history("acc-001")
 
 
 SQL_SHARED = "guides/change-state/event-store-setup/sql_shared.toml"

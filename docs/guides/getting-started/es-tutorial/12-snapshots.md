@@ -122,15 +122,8 @@ Snapshots are an **optimization**, not a replacement for events:
 
 ## When to Snapshot
 
-| Scenario | Threshold |
-|----------|----------|
-| Low-activity aggregates (< 100 events/year) | No snapshot needed |
-| Moderate activity (100–1,000 events/year) | 100–200 |
-| High activity (1,000+ events/year) | 50–100 |
-| Extreme activity (trading accounts) | 25–50 |
-
-The right threshold balances write overhead (creating snapshots) against
-read performance (replaying fewer events).
+See [When to snapshot](../../change-state/snapshots.md#when-to-snapshot) to
+choose a threshold for your own aggregates.
 
 ## What We Built
 

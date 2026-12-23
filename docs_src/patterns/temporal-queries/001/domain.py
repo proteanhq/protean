@@ -294,53 +294,6 @@ async def get_account_as_of(
 # --8<-- [end:api]
 
 
-# --8<-- [start:read_only]
-from protean.exceptions import IncorrectUsageError
-
-
-def try_to_change_a_past_version() -> None:
-    repo = current_domain.repository_for(Account)
-    account_v1 = repo.get("acct-1001", at_version=1)
-    assert account_v1._is_temporal is True
-
-    try:
-        account_v1.change_transaction_limit(999_999.00, "Attempted fraud")
-    except IncorrectUsageError as exc:
-        print(exc)
-        # "Cannot raise events on a temporally-loaded aggregate.
-        #  Temporal aggregates are read-only."
-
-
-# --8<-- [end:read_only]
-
-
-# --8<-- [start:identity_map]
-from protean.core.unit_of_work import UnitOfWork
-
-
-def load_current_and_past_in_one_unit_of_work() -> None:
-    with UnitOfWork():
-        repo = current_domain.repository_for(Account)
-
-        account_current = repo.get("acct-1001")
-        assert account_current._version == 4
-
-        account_current.change_transaction_limit(5_000.00, reason="Temporary cap")
-        repo.add(account_current)  # Tracked in the identity map until commit
-
-        # Temporal query returns a separate, historical object
-        account_v1 = repo.get("acct-1001", at_version=1)
-        assert account_v1._version == 1
-        assert account_v1 is not account_current
-
-        # The identity map still holds the current version
-        account_again = repo.get("acct-1001")
-        assert account_again is account_current  # Same object
-
-
-# --8<-- [end:identity_map]
-
-
 # --8<-- [start:restore]
 # Correct: model the reversal as a new event
 def restore_transaction_limit(account_id: str, version: int) -> None:

@@ -16,7 +16,7 @@ decisions that shaped it.
 - [Shadow fields](./shadow-fields.md): How ValueObject and Reference fields map to
   flat database columns through shadow fields, and why shadow fields are not
   part of Pydantic's model fields.
-- [Query system](./query-system.md): How the Repository → QuerySet → DAO service →
+- [QuerySet internals](./query-system.md): How the Repository → QuerySet → DAO service →
   adapter DAO chain works, Q object expression trees, lookup resolution, lazy
   evaluation, and entity state tracking.
 - [Event sourcing](./event-sourcing.md): How `raise_()` invokes `@apply`
@@ -27,6 +27,6 @@ decisions that shaped it.
   transparently transformed to the current schema during deserialization,
   chain building algorithm, validation, and integration with
   `Message.to_domain_object()`.
-- [Intermediate Representation (IR)](./ir-specification.md): The portable
-  JSON format that captures domain model topology, elements, their shape, and
-  how they connect.
+- [Intermediate Representation (IR)](./ir.md): What the IR records about a
+  domain model, what it leaves out, and why. The
+  [IR Specification](../../reference/ir-specification.md) lists every key.

@@ -57,6 +57,9 @@ order_v5 = repo.get("order-123", at_version=5)
 order_v5.raise_(SomeEvent(...))  # Raises IncorrectUsageError
 ```
 
+Assigning a field raises `IncorrectUsageError` too, as it does outside an
+`@apply` method on any event-sourced aggregate.
+
 You can check whether an aggregate was loaded temporally via the
 `_is_temporal` attribute:
 
@@ -81,9 +84,8 @@ repo.get("order-123", at_version=5, as_of=cutoff)
 
 ## Interaction with snapshots
 
-Protean's snapshot mechanism optimizes aggregate loading by caching state at
-periodic intervals (see
-[Event Sourcing Internals](../../concepts/internals/event-sourcing.md#snapshots)).
+A [snapshot](./snapshots.md) caches an aggregate's state so that a load replays
+fewer events.
 
 Temporal queries use a snapshot only when it gives the correct historical
 state:
