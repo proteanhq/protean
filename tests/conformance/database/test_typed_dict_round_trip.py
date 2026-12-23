@@ -10,11 +10,16 @@ import pytest
 from protean import Aggregate, ValueObject
 from protean.fields import ValueObject as ValueObjectField
 from protean.port.database import DatabaseCapabilities
+from protean.utils.query import Q
 
 
 class Size(Enum):
     SMALL = "S"
     LARGE = "L"
+
+
+class Slot(ValueObject):
+    opens: time
 
 
 class Rules(ValueObject):
@@ -37,6 +42,9 @@ class Shop(Aggregate):
     blobs: dict[str, bytes] | None = None
     keys: dict[str, UUID] | None = None
     sizes: dict[str, Size] | None = None
+    slots: dict[str, Slot] | None = None
+    stamp_list: list[datetime] | None = None
+    length_list: list[timedelta] | None = None
     rules = ValueObjectField(Rules)
 
 
@@ -65,6 +73,7 @@ VALUES = [
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
+    test_domain.register(Slot)
     test_domain.register(Rules)
     test_domain.register(Shop)
     test_domain.register(SparseShop)
@@ -120,6 +129,83 @@ class TestTypedDictRoundTrip:
         loaded = _saved_and_loaded(test_domain, Shop(rules=Rules(**{name: values})))
 
         _assert_same_values(getattr(loaded.rules, name), values)
+
+
+def _update_all(dao, values):
+    assert dao.update_all(Q(), values) == 1
+
+
+def _claim(dao, values):
+    (claimed,) = dao.claim(Q(), values, limit=1)
+    assert {name: getattr(claimed, name) for name in values} == values
+
+
+def _written_and_loaded(test_domain, write, aggregate_cls, values):
+    repo = test_domain.repository_for(aggregate_cls)
+    aggregate = aggregate_cls()
+    repo.add(aggregate)
+    write(repo._dao, values)
+    return repo.get(aggregate.id)
+
+
+@pytest.mark.requires(
+    DatabaseCapabilities.CRUD,
+    DatabaseCapabilities.FILTER,
+    DatabaseCapabilities.BULK_OPERATIONS,
+)
+@pytest.mark.parametrize("write", [_update_all, _claim])
+class TestTypedDictBulkWrite:
+    @pytest.mark.parametrize(("name", "value", "other"), VALUES)
+    def test_a_written_field_loads_each_value_equal(
+        self, test_domain, db, write, name, value, other
+    ):
+        values = {"mon": value, "tue": other}
+
+        loaded = _written_and_loaded(test_domain, write, Shop, {name: values})
+
+        _assert_same_values(getattr(loaded, name), values)
+
+    @pytest.mark.parametrize(("name", "value", "other"), VALUES)
+    def test_a_written_none_value_loads_as_none(
+        self, test_domain, db, write, name, value, other
+    ):
+        values = {"mon": value, "tue": None, "wed": other}
+
+        loaded = _written_and_loaded(test_domain, write, SparseShop, {name: values})
+
+        _assert_same_values(getattr(loaded, name), values)
+
+    def test_a_written_dict_of_value_objects_loads_equal(self, test_domain, db, write):
+        values = {"mon": Slot(opens=time(9, 30)), "tue": Slot(opens=time(17))}
+
+        loaded = _written_and_loaded(test_domain, write, Shop, {"slots": values})
+
+        _assert_same_values(loaded.slots, values)
+
+    def test_a_written_datetime_value_keeps_its_utc_offset(
+        self, test_domain, db, write
+    ):
+        at = datetime(2024, 5, 9, 11, tzinfo=timezone(timedelta(hours=2)))
+
+        loaded = _written_and_loaded(test_domain, write, Shop, {"stamps": {"mon": at}})
+
+        assert loaded.stamps == {"mon": at}
+        assert loaded.stamps["mon"].utcoffset() == timedelta(hours=2)
+
+    @pytest.mark.parametrize(
+        ("name", "values"),
+        [
+            (
+                "stamp_list",
+                [datetime(2024, 5, 9, 11, tzinfo=timezone(timedelta(hours=2)))],
+            ),
+            ("length_list", [timedelta(hours=-1), timedelta(days=2)]),
+        ],
+    )
+    def test_a_written_list_loads_equal(self, test_domain, db, write, name, values):
+        loaded = _written_and_loaded(test_domain, write, Shop, {name: values})
+
+        assert getattr(loaded, name) == values
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD)
