@@ -6,6 +6,7 @@ same logic as the chapter's ``if __name__ == "__main__"`` block.
 """
 
 import os
+import runpy
 import shutil
 import subprocess
 import sys
@@ -486,16 +487,18 @@ def _run_script(chapter: str, folder: Path) -> subprocess.CompletedProcess[str]:
 
 @pytest.mark.no_test_domain
 @pytest.mark.parametrize("chapter", _SYNC_DEMO_CHAPTERS)
-def test_import_keeps_the_processing_modes_from_domain_toml(chapter, tmp_path):
+def test_import_keeps_the_settings_from_domain_toml(chapter, tmp_path):
     shutil.copy(CHAPTERS / chapter / "domain.py", tmp_path / "fidelis.py")
     (tmp_path / "domain.toml").write_text(
         'event_processing = "async"\ncommand_processing = "async"\n'
+        "snapshot_threshold = 50\n"
     )
 
     fidelis = load_example("fidelis.py", root=tmp_path)
 
     assert fidelis.domain.config["event_processing"] == "async"
     assert fidelis.domain.config["command_processing"] == "async"
+    assert fidelis.domain.config["snapshot_threshold"] == 50
 
 
 @pytest.mark.no_test_domain
@@ -506,6 +509,27 @@ def test_script_runs_its_demo_without_a_server(chapter, tmp_path):
     assert run.returncode == 0, run.stderr
     assert run.stderr == ""
     assert run.stdout.splitlines()[-1] == "All checks passed!"
+
+
+@pytest.mark.no_test_domain
+def test_ch12_demo_writes_an_automatic_snapshot(tmp_path):
+    script = tmp_path / "fidelis.py"
+    shutil.copy(CHAPTERS / "ch12" / "domain.py", script)
+    (tmp_path / "domain.toml").write_text("snapshot_threshold = 50\n")
+
+    demo = runpy.run_path(str(script), run_name="__main__")
+    domain = demo["domain"]
+    try:
+        category = demo["Account"].meta_.stream_category
+        snapshots = domain.event_store._adapter.get_stream_messages(
+            f"{category}:snapshot-{demo['account_id']}"
+        )
+    finally:
+        domain.close()
+
+    # The fifth deposit's load writes the first snapshot, and
+    # ``create_snapshot()`` writes the second.
+    assert [row["data"]["balance"] for row in snapshots] == [1400.00, 1700.00]
 
 
 @pytest.mark.no_test_domain

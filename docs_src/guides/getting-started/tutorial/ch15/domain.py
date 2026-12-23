@@ -24,7 +24,6 @@ from protean.fields import ValueObject as ValueObjectField
 from protean.utils.globals import current_domain
 
 domain = Domain()
-domain.config["event_processing"] = "sync"
 
 
 class Money(ValueObject):
@@ -142,6 +141,8 @@ domain.init()
 
 # --8<-- [start:usage]
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
     with domain.domain_context():
         book_repo = domain.repository_for(Book)
 
