@@ -68,9 +68,19 @@ $ protean dlq list --domain=library
 ```
 
 This output comes from the inline broker, with the commands and the engine in one
-process. That broker gives each entry a UUID, and `list` shows its first 16
-characters. On Redis Streams the DLQ ID is the stream entry ID, such as
-`1708768400000-0`, and `list` shows it in full.
+process. That broker gives each entry a UUID. On Redis Streams the DLQ ID is the
+stream entry ID, such as `1708768400000-0`.
+
+`list` cuts an ID after 16 characters. When an ID ends in `...`, get the full
+one from the Observatory's
+[`GET /api/dlq`](../../reference/server/observability.md#dlq-messages-get-apidlq),
+or from the broker in `protean shell`:
+
+```python
+# fragment
+for entry in domain.brokers["default"].dlq_list(["library::book:dlq"]):
+    print(entry.dlq_id)
+```
 
 Stream and broker subscriptions write no failure reason, so the column shows
 `unknown`. For a stream subscription, the exception text is in the

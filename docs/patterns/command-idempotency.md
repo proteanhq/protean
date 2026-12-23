@@ -204,7 +204,7 @@ An entry has one of three statuses, named in `protean.utils.idempotency`:
 
 | Status | Written by | Layer 1 on a repeat submission | Layer 2 on delivery |
 |---|---|---|---|
-| `accepted` | `domain.process()`, when it stores an async command for a worker | Duplicate: returns the stored result | Runs the handler |
+| `accepted` | `domain.process()`, when it stores an async command for a worker. With `command_processing = "sync"`, a command that has a local handler is a sync command, even with `asynchronous=True` | Duplicate: returns the stored result | Runs the handler |
 | `success` | `domain.process()` after a sync handler succeeds, or the event store subscription after an async handler succeeds | Duplicate: returns the stored result | Skips the handler |
 | `error` | `domain.process()` after a sync handler fails, or after a sync command expires | Processes the command again | Does not apply. A sync command is never delivered to a subscription |
 
@@ -615,8 +615,8 @@ Redis, finds the `success` entry, and returns the cached identifier immediately.
 No event store write, no handler invocation. The client sees the same response
 as if the first call had succeeded normally.
 
-**Layer 2 (Subscription)**: Had the endpoint passed `asynchronous=True`,
-`domain.process()` would have cached
+**Layer 2 (Subscription)**: Had the endpoint passed `asynchronous=True` in a
+domain with `command_processing = "async"`, `domain.process()` would have cached
 `{status: "accepted", result: <position>}` and returned the position. The
 subscription picks up the command from the event store, reads the idempotency
 key from its metadata headers and checks Redis. The `accepted` entry does not
