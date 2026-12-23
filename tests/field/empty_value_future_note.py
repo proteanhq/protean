@@ -97,5 +97,16 @@ class FutureTypingItem(Entity, part_of=FutureTypingBasket):
     sku: str
 
 
+class FutureLinesMixin:
+    lines: list[FutureLine]
+    picks: Optional[list[FutureLine]]  # noqa: UP045
+    spare: list[FutureLine] | None = None
+    first: FutureLine | None
+
+
+class FutureMixedOrder(FutureLinesMixin, Aggregate):
+    pass
+
+
 class FutureLine(ValueObject):
     sku: str

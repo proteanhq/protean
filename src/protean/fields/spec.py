@@ -4068,8 +4068,9 @@ def _apply_mixin_floors(cls: type) -> None:
 
     A field with a floor becomes a Pydantic ``FieldInfo`` on ``cls``. Pydantic
     rebuilds a field with a default from the mixin's annotation in every
-    subclass, so each subclass gets the floors again. An annotation that does
-    not evaluate yet gets no floor.
+    subclass, so each subclass gets the floors again. A string annotation that
+    does not evaluate yet gets the floor ``_collection_floors`` gives it. A
+    ``field()`` or a field function on the mixin gets no floor.
     """
     if vars(cls).get(FRAMEWORK_BUILT):
         return
@@ -4079,12 +4080,22 @@ def _apply_mixin_floors(cls: type) -> None:
             continue
         reader = _AnnotationReader(mixin, annots)
         for name, raw in annots.items():
-            annotation = _resolve_nested(reader.evaluate(raw), reader)
+            annotation = _mixin_annotation(raw, reader)
             value = _class_value(cls, name)
             if _takes_mixin_floor(cls, name, annotation, value):
                 floored = _floored_field(annotation, value)
                 if floored is not None:
                     setattr(cls, name, floored)
+
+
+def _mixin_annotation(raw: Any, reader: _AnnotationReader) -> Any:
+    """Return the evaluated annotation, or ``list[Any]`` for a string that names a collection of a class declared later."""
+    annotation = _resolve_nested(reader.evaluate(raw), reader)
+    if annotation is _UNRESOLVED and _names_collection(raw, reader):
+        # Only the collection's own floor is known here, and it is the same for
+        # a ``list``, a ``set`` and a ``dict``.
+        return list[Any]
+    return annotation
 
 
 def _takes_mixin_floor(cls: type, name: str, annotation: Any, value: Any) -> bool:
@@ -4328,7 +4339,9 @@ def resolve_fieldspecs(
     field with no default refuses an empty value. ``field(min_length=0)`` sets
     the field's minimum length to 0 and leaves each item's minimum of 1
     character. A default or default factory removes the collection's minimum
-    of 1 item. A field that a plain mixin annotates follows the same rule.
+    of 1 item. A field built from a bare annotation on a plain mixin follows the
+    same rule. A ``field()`` or a field function on the mixin does not, and a
+    mixin annotation with no value leaves the field of a base element as it is.
 
     Raises:
         IncorrectUsageError: A ``field()`` declaration has no annotation, or

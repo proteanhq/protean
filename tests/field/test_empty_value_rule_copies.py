@@ -18,6 +18,7 @@ from tests.field.empty_value_future_note import (
     FutureClassVarOrder,
     FutureLine,
     FutureMaybeOrder,
+    FutureMixedOrder,
     FutureNestedMaybeOrder,
     FutureNestedOrder,
     FutureNote,
@@ -526,6 +527,40 @@ class TestPostponedAnnotations:
 
         assert isinstance(fields(basket_cls)["items"], HasMany)
         assert [item.sku for item in basket.items] == ["a"]
+
+    @pytest.fixture
+    def mixed_order_cls(self, test_domain):
+        test_domain.register(FutureMixedOrder)
+        test_domain.register(FutureLine)
+        test_domain.init(traverse=False)
+        return FutureMixedOrder
+
+    @pytest.mark.parametrize("name", ["lines", "picks"])
+    def test_a_mixin_list_of_a_class_declared_later_refuses_the_empty_list(
+        self, mixed_order_cls, name
+    ):
+        valid = {"lines": [FutureLine(sku="a")], "picks": None, "first": None}
+
+        with pytest.raises(ValidationError) as exc:
+            mixed_order_cls(**{**valid, name: []})
+
+        assert exc.value.messages == {
+            name: ["List should have at least 1 item after validation, not 0"]
+        }
+
+    def test_a_mixin_list_of_a_class_declared_later_holds_accepted_values(
+        self, mixed_order_cls
+    ):
+        line = FutureLine(sku="a")
+
+        order = mixed_order_cls(lines=[line], picks=None, spare=[], first=None)
+
+        assert (order.lines, order.picks, order.spare, order.first) == (
+            [line],
+            None,
+            [],
+            None,
+        )
 
 
 @pytest.mark.no_test_domain
