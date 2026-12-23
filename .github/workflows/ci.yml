@@ -120,7 +120,7 @@ jobs:
               tests
           } | grep -vE '^tests/(docs/|adapters/)' | sort -u > "$RUNNER_TEMP/docs-tests.txt"
           cat "$RUNNER_TEMP/docs-tests.txt"
-          xargs uv run pytest -q -p no:cacheprovider < "$RUNNER_TEMP/docs-tests.txt"
+          xargs uv run pytest -q --durations=20 -p no:cacheprovider < "$RUNNER_TEMP/docs-tests.txt"
 
   test:
     needs: [changes, docs-lane]
