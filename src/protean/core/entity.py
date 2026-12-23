@@ -1148,12 +1148,12 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         That is this entity and the ``incoming`` children with their own
         children, because the association links each incoming child to this
-        entity. A ``HasOne`` replacement or an ``add_<name>`` call with an
-        empty list also drops the current children, so those and their own
-        children are included too. A child list change passes the children it
-        drops in ``incoming``. Children the change cannot touch are left out, so
-        repeated ``add_<field>()`` calls do not copy the whole aggregate each
-        time.
+        entity. For a ``HasOne``, or when ``incoming`` holds no child, the current
+        children and their own children are included too, because a ``HasOne``
+        replacement and an ``add_<name>`` call with an empty list drop them. A
+        child list change passes the children it drops in ``incoming``. Other
+        children are left out, so repeated ``add_<field>()`` calls do not copy
+        the whole aggregate each time.
 
         With invariant checks off and no ``atomic_change`` block open, as in
         event replay, nothing can use the snapshot, so none is taken.
