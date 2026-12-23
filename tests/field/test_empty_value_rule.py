@@ -920,7 +920,7 @@ class TestWhichClassDeclaresAPlainMixinField:
             assert Note(body="").body == ""
 
     @pytest.mark.parametrize("mixin_first", [True, False])
-    def test_a_field_of_a_base_element_stays_as_the_base_declares_it(
+    def test_the_first_of_a_mixin_and_a_base_element_decides_the_floor(
         self, test_domain, mixin_first
     ):
         class BodyMixin:
@@ -937,7 +937,10 @@ class TestWhichClassDeclaresAPlainMixinField:
         test_domain.register(Memo)
         test_domain.init(traverse=False)
 
-        assert Memo(body="").body == ""
+        if mixin_first:
+            assert _messages(Memo, body="") == {"body": [_TOO_SHORT]}
+        else:
+            assert Memo(body="").body == ""
 
     def test_a_mixin_default_before_a_base_element_declares_the_field(
         self, test_domain

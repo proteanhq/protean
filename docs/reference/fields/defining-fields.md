@@ -75,15 +75,27 @@ A field declared by its annotation refuses an empty value:
 - A `list`, `set` or `dict` field with no default refuses `[]`, `set()` or
   `{}`. `tags: list[str] | None = None` has a default, so it accepts `[]`.
 
-The same rules cover an annotation on a plain mixin, a base class that is not a
-Protean element, when the annotation has no value or a plain default. A mixin
-with `body: str` gives `class Note(BodyMixin, Aggregate)` a `body` that refuses
-`""`. To accept an empty value, declare the field again on the element class. The
-rules skip two kinds of mixin field:
+The same rules cover an annotation on a plain mixin when the annotation has no
+value or a plain default. A plain mixin is a base class that is neither a
+Protean element nor a Pydantic model. A mixin with `body: str` gives
+`class Note(BodyMixin, Aggregate)` a `body` that refuses `""`. To accept an
+empty value, declare the field on the element class with `field(min_length=0)`.
+For a `str` field, `| None` also accepts `""`.
+
+A mixin can come before a base element that has a field with the same name and
+type, as in `class Memo(BodyMixin, Note)`. `Memo` then refuses an empty `body`,
+even when `Note` declares `min_length=0`. When neither the mixin nor `Memo`
+gives `body` a value, the field keeps the default and the other constraints that
+`Note` declares.
+
+The rules skip a mixin field in these cases:
 
 - The mixin declares the field with `field()` or a field function.
-- The mixin gives the field no value, and a base element of the class already has
-  a field with that name. The base element's field stays as declared.
+- The element class, or a base class listed before the mixin, declares a field
+  with the same name.
+- The field is the `id` of an aggregate, an entity or a projection.
+- A Pydantic model that is not a Protean element already inherits the mixin, and
+  the element class inherits that model.
 
 Two declarations lift the rule for a field whose empty value is valid:
 

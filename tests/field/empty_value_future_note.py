@@ -108,5 +108,13 @@ class FutureMixedOrder(FutureLinesMixin, Aggregate):
     pass
 
 
+class FutureItemMixin:
+    line: FutureLine
+
+
+class FutureItem(FutureItemMixin, Aggregate):
+    pass
+
+
 class FutureLine(ValueObject):
     sku: str

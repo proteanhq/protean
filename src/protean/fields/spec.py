@@ -482,11 +482,7 @@ def _has_item_floor(spec: FieldSpec) -> bool:
 
 @dataclass(frozen=True)
 class _ItemFloor:
-    """Field metadata that validates the field as ``annotation``, a type whose items have a floor.
-
-    It goes first in the metadata, because it replaces the schema of the field's
-    own type.
-    """
+    """Field metadata that validates the field as ``annotation``, a type whose items have a floor."""
 
     annotation: Any
 
@@ -2425,6 +2421,9 @@ _FACTORY_TYPES: tuple[type, ...] = (
 
 _ASSOCIATED_ELEMENTS = (DomainObjects.ENTITY, DomainObjects.AGGREGATE)
 
+# The element kinds whose ``id`` field is the identifier.
+_IDENTIFIED_ELEMENTS = (*_ASSOCIATED_ELEMENTS, DomainObjects.PROJECTION)
+
 # The annotation of a field whose string annotation does not evaluate.
 _UNRESOLVED = object()
 
@@ -2627,11 +2626,6 @@ def _spec_from_bare_annotation(
     default = namespace.get(name, _UNSET)
     if default is not _UNSET and _is_descriptor(default):
         return None
-    return _spec_from_plain_default(annotation, default)
-
-
-def _spec_from_plain_default(annotation: Any, default: Any) -> FieldSpec | None:
-    """Return the spec of an annotation with a plain default, or ``None`` when no factory covers the type."""
     if not _has_factory_type(_split_optional(annotation)[0]):
         return None
     if default is Ellipsis:
@@ -3621,21 +3615,38 @@ def _check_spec_default(cls: type, name: str, spec: FieldSpec, annotation: Any) 
     _check_default(declared, getattr(cls, "model_config", ConfigDict()))
 
 
+def _defaults_from_bases(
+    cls: type, own_annots: Mapping[str, Any]
+) -> Iterator[_DeclaredDefault]:
+    """Yield the defaults of fields that ``cls`` takes from its bases unchecked.
+
+    These are an inherited field that the class body assigns a plain value with
+    no annotation, and each annotated field of a base that is not a Pydantic
+    model. Pydantic folds both into the class's fields. A base that a Pydantic
+    base already holds was checked with that base.
+    """
+    yield from _reassigned_defaults(cls, own_annots)
+    for mixin, mixin_annots in _mixin_annotations(cls, own_annots):
+        yield from _mixin_defaults(cls, mixin, mixin_annots)
+
+
 def _mixin_annotations(
     cls: type, own_annots: Mapping[str, Any], include_held: bool = False
 ) -> Iterator[tuple[type, dict[str, Any]]]:
     """Yield each base of ``cls`` that is not a Pydantic model, with its fields.
 
     The fields are the base's annotations that no earlier class in the MRO
-    annotates. A base that a Pydantic base already holds is left out unless
-    ``include_held`` is true, because it was checked with that base.
+    annotates. A base that a Pydantic base already holds is left out. With
+    ``include_held``, a base that only domain elements hold is yielded too.
     """
-    checked: set[type] = set()
-    if not include_held:
-        models = [base for base in cls.__mro__[1:] if issubclass(base, BaseModel)]
-        checked.update(held for base in models for held in base.__mro__)
+    left_out: set[type] = set()
+    for model in cls.__mro__[1:]:
+        if issubclass(model, BaseModel) and not (
+            include_held and hasattr(model, "element_type")
+        ):
+            left_out.update(model.__mro__)
     for base, fields in _plain_base_annotations(cls, own_annots):
-        if base not in checked:
+        if base not in left_out:
             yield base, fields
 
 
@@ -3784,16 +3795,10 @@ def _check_defaults(
         _check_empty_default(declared, field_meta.get(declared.name))
         _check_default(declared, config)
     inherited_meta: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
-    for declared in _reassigned_defaults(cls, own_annots):
+    for declared in _defaults_from_bases(cls, own_annots):
         declared = _skip_type_check(declared, pre_validated)
         _check_empty_default(declared, inherited_meta.get(declared.name))
         _check_default(declared, config)
-    for mixin, mixin_annots in _mixin_annotations(cls, own_annots):
-        for declared in _mixin_defaults(cls, mixin, mixin_annots):
-            declared = _skip_type_check(declared, pre_validated)
-            spec = _spec_from_plain_default(declared.annotation, declared.default)
-            _check_empty_default(declared, spec, mixin_user=cls.__name__)
-            _check_default(declared, config)
 
 
 def _check_empty_default(
@@ -3819,7 +3824,7 @@ def _check_empty_default(
     ):
         return
     name = declared.name
-    # A plain mixin takes no ``field()``.
+    # Protean applies no rule to a ``field()`` on a plain mixin.
     remedy = (
         "add `min_length=0` to the field"
         if mixin_user is None
@@ -4063,7 +4068,9 @@ def _declares_collection(annotation: Any, reader: _AnnotationReader) -> bool:
     return _is_collection_type(bare)
 
 
-def _apply_mixin_floors(cls: type) -> None:
+def _apply_mixin_floors(
+    cls: type, own_annots: Mapping[str, Any], pre_validated: set[str]
+) -> dict[str, Any]:
     """Give each field that ``cls`` takes from a plain mixin the floors of a declared field.
 
     A field with a floor becomes a Pydantic ``FieldInfo`` on ``cls``. Pydantic
@@ -4071,21 +4078,53 @@ def _apply_mixin_floors(cls: type) -> None:
     subclass, so each subclass gets the floors again. A string annotation that
     does not evaluate yet gets the floor ``_collection_floors`` gives it. A
     ``field()`` or a field function on the mixin gets no floor.
+
+    Returns the annotation of each floored field that ``cls`` copies from
+    another base, because the mixin's annotation would replace the field's type.
+
+    Raises:
+        IncorrectUsageError: A floor refuses the field's default.
     """
-    if vars(cls).get(FRAMEWORK_BUILT):
-        return
-    own_annots = inspect.get_annotations(cls)
+    copied_annots: dict[str, Any] = {}
+    for mixin, name, annotation, value in _mixin_fields(cls, own_annots):
+        floored = _floored_field(cls, mixin, name, annotation, value)
+        if floored is None:
+            continue
+        _check_floored_default(cls, name, annotation, floored, pre_validated)
+        if floored.annotation is not None:
+            copied_annots[name] = floored.annotation
+        setattr(cls, name, floored)
+    return copied_annots
+
+
+def _mixin_fields(
+    cls: type, own_annots: Mapping[str, Any]
+) -> Iterator[tuple[type, str, Any, Any]]:
+    """Yield the mixin, name, evaluated annotation and class value of each mixin field that can take a floor."""
     for mixin, annots in _mixin_annotations(cls, own_annots, include_held=True):
         if _is_framework_class(mixin):
             continue
         reader = _AnnotationReader(mixin, annots)
         for name, raw in annots.items():
-            annotation = _mixin_annotation(raw, reader)
             value = _class_value(cls, name)
-            if _takes_mixin_floor(cls, name, annotation, value):
-                floored = _floored_field(annotation, value)
-                if floored is not None:
-                    setattr(cls, name, floored)
+            if not _can_take_mixin_floor(cls, name, value):
+                continue
+            annotation = _mixin_annotation(raw, reader)
+            if not _skips_legal_check(name, annotation, value):
+                yield mixin, name, annotation, value
+
+
+def _can_take_mixin_floor(cls: type, name: str, value: Any) -> bool:
+    """Return whether ``name`` is a field with a plain default or no default.
+
+    The ``id`` of an aggregate, an entity or a projection returns ``False``: a
+    field with that name on the class itself must be its identifier.
+    """
+    if name.startswith("_"):
+        return False
+    if name == "id" and getattr(cls, "element_type", None) in _IDENTIFIED_ELEMENTS:
+        return False
+    return not isinstance(value, _FieldDeclaration) and not _is_descriptor(value)
 
 
 def _mixin_annotation(raw: Any, reader: _AnnotationReader) -> Any:
@@ -4098,44 +4137,114 @@ def _mixin_annotation(raw: Any, reader: _AnnotationReader) -> Any:
     return annotation
 
 
-def _takes_mixin_floor(cls: type, name: str, annotation: Any, value: Any) -> bool:
-    """Return whether Pydantic builds the field from the mixin's annotation, with a plain default or no default.
+def _mixin_floors(annotation: Any, has_default: bool) -> tuple[int | None, Any]:
+    """Return the minimum length a bare annotation gives, and its type with an item floor.
 
-    An annotation that does not evaluate returns ``False``.
+    Each is ``None`` when the annotation gives no such floor.
     """
-    if _skips_legal_check(name, annotation, value):
-        return False
-    if isinstance(value, _FieldDeclaration) or _is_descriptor(value):
-        return False
-    # With no value on the class, Pydantic copies the field of a base model.
-    return value is not _UNSET or not any(
-        name in getattr(base, "model_fields", {}) for base in cls.__bases__
-    )
+    python_type, accepts_none = _split_optional(annotation)
+    is_collection = _is_collection_type(python_type)
+    if not _has_factory_type(python_type):
+        return (1 if is_collection and not has_default else None), None
+    spec = _spec_from_annotation(annotation, _UNSET, None)
+    min_length = None if is_collection and has_default else _effective_min_length(spec)
+    if not _has_item_floor(spec):
+        return min_length, None
+    item_type = _with_item_floor(spec)
+    return min_length, item_type | None if accepts_none else item_type
 
 
-def _floored_field(annotation: Any, value: Any) -> FieldInfo | None:
-    """Return the Pydantic field with the annotation's floors and the default ``value``, or ``None`` for no floor."""
+def _floored_field(
+    cls: type, mixin: type, name: str, annotation: Any, value: Any
+) -> FieldInfo | None:
+    """Return the Pydantic field with the floors of the mixin's annotation, or ``None`` for no floor to add.
+
+    The field's ``annotation`` is set only on a copy of another base's field.
+    """
+    if value is _UNSET:
+        # With no value on the class, Pydantic copies the field of the first
+        # base that has it.
+        for base in cls.__bases__:
+            fields: Mapping[str, FieldInfo] = getattr(base, "model_fields", {})
+            if name in fields:
+                # A base that holds the mixin already added the floors.
+                held = issubclass(base, mixin)
+                return None if held else _floored_copy(annotation, fields[name])
     has_default = value is not _UNSET and value is not Ellipsis
-    metadata: list[Any] = []
-    spec = _spec_from_plain_default(annotation, value)
-    if spec is not None:
-        min_length = _effective_min_length(spec)
-        if _has_item_floor(spec):
-            floored = _with_item_floor(spec)
-            metadata.append(
-                _ItemFloor(floored | None if spec._accepts_none else floored)
-            )
-    else:
-        is_collection = _is_collection_type(_split_optional(annotation)[0])
-        min_length = 1 if is_collection and not has_default else None
-    if min_length is None and not metadata:
+    min_length, item_type = _mixin_floors(annotation, has_default)
+    if min_length is None and item_type is None:
         return None
     options: dict[str, Any] = {"min_length": min_length}
     if has_default:
         options["default"] = value
     info: FieldInfo = PydanticField(**options)
-    info.metadata[:0] = metadata
+    if item_type is not None:
+        info.metadata.append(_ItemFloor(item_type))
     return info
+
+
+def _floored_copy(annotation: Any, copied: FieldInfo) -> FieldInfo | None:
+    """Return a copy of another base's field with the floors of the mixin's ``annotation``, or ``None`` when it adds none.
+
+    The copy keeps the field's type, default and other constraints. A floor
+    applies only to the type it is for, so a ``str`` floor leaves an ``int``
+    field as it is.
+    """
+    min_length, item_type = _mixin_floors(annotation, not copied.is_required())
+    python_type = _split_optional(annotation)[0]
+    copied_type, accepts_none = _split_optional(copied.annotation)
+    if (get_origin(copied_type) or copied_type) is not (
+        get_origin(python_type) or python_type
+    ):
+        return None
+    metadata = list(copied.metadata)
+    if min_length is not None and not any(
+        isinstance(item, MinLen) and item.min_length >= min_length for item in metadata
+    ):
+        # The floor goes before the field's validators, so Pydantic applies it to
+        # the type and the error counts characters for a ``str``.
+        rest = [item for item in metadata if not isinstance(item, MinLen)]
+        metadata = [MinLen(min_length), *rest]
+    if (
+        item_type is not None
+        and copied_type == python_type
+        and _item_floor(copied) is None
+    ):
+        item_type = _split_optional(item_type)[0]
+        metadata.append(_ItemFloor(item_type | None if accepts_none else item_type))
+    if metadata == copied.metadata:
+        return None
+    floored = copy.copy(copied)
+    floored.metadata = metadata
+    return floored
+
+
+def _check_floored_default(
+    cls: type,
+    name: str,
+    annotation: Any,
+    floored: FieldInfo,
+    pre_validated: set[str],
+) -> None:
+    """Raise when the default of a mixin field fails the field's validation or its floors."""
+    default = floored.default
+    if default is PydanticUndefined:
+        return
+    field_type = annotation if floored.annotation is None else floored.annotation
+    validated = (
+        _UNSET
+        if floored.validate_default is False
+        else Annotated[field_type, *floored.metadata]
+    )
+    declared = _skip_type_check(
+        _DeclaredDefault(name, default, validated, _type_name(annotation)),
+        pre_validated,
+    )
+    # Only a ``str`` or a collection of ``str`` has a floor and a default, so the
+    # annotation always has a spec.
+    spec = _spec_from_annotation(annotation, _UNSET, None)
+    _check_empty_default(declared, spec, mixin_user=cls.__name__)
+    _check_default(declared, getattr(cls, "model_config", ConfigDict()))
 
 
 def _item_floor(info: FieldInfo) -> _ItemFloor | None:
@@ -4343,8 +4452,10 @@ def resolve_fieldspecs(
     the field's minimum length to 0 and leaves each item's minimum of 1
     character. A default or default factory removes the collection's minimum
     of 1 item. A field built from a bare annotation on a plain mixin follows the
-    same rule. A ``field()`` or a field function on the mixin does not, and a
-    mixin annotation with no value leaves the field of a base element as it is.
+    same rule. A ``field()`` or a field function on the mixin does not. When the
+    mixin gives no value and comes before a base that has a field of the same
+    type, the rule applies to that base's field, which keeps its type, default
+    and other constraints.
 
     Raises:
         IncorrectUsageError: A ``field()`` declaration has no annotation, or
@@ -4421,12 +4532,18 @@ def resolve_fieldspecs(
         _check_counts(cls.__name__, name, spec)
         _check_choice_types(cls.__name__, name, spec)
         _check_error_messages(cls.__name__, name, spec)
-    _check_defaults(cls, own_annots, evaluated, field_meta, reader)
+    body_names = set(vars(cls))
+    # The floors come first, so an empty default on a mixin field raises the
+    # error that names the element class.
+    copied_annots = _apply_mixin_floors(
+        cls, own_annots, _fields_with_input_validators(cls)
+    )
+    _check_defaults(cls, {**own_annots, **copied_annots}, evaluated, field_meta, reader)
     for name, spec in field_meta.items():
         _check_frozen_init_false(cls.__name__, name, spec)
         _check_init_false(cls.__name__, name, spec)
 
-    resolved_annots = dict(own_annots)
+    resolved_annots = {**own_annots, **copied_annots}
     # A shared type whose base needs no spec still reaches Pydantic expanded.
     resolved_annots.update({name: evaluated[name] for name in shared_uses})
     for name, spec in field_meta.items():
@@ -4445,8 +4562,6 @@ def resolve_fieldspecs(
     # before inherited declarations are collected so they block the parent's
     # deferred ``field()`` just as an annotated override does.
     cls.__annotations__ = resolved_annots
-    body_names = set(vars(cls))
-    _apply_mixin_floors(cls)
     _defer_declarations(cls, deferred)
     _add_mixin_json_checks(cls, resolved_annots, body_names)
 
