@@ -1252,6 +1252,19 @@ class TestTutorialCh15(_TutorialBase):
             report = domain.repository_for(ch15.BookReport).get(book.id)
             assert report.price is None
 
+    def test_report_keeps_a_price_whose_values_are_all_falsy(self):
+        domain = ch15.domain
+        with domain.domain_context():
+            book = ch15.Book(
+                title="Dune",
+                author="Frank Herbert",
+                price=ch15.Money(currency="", amount=0),
+            )
+            domain.repository_for(ch15.Book).add(book)
+
+            report = domain.repository_for(ch15.BookReport).get(book.id)
+            assert report.price == 0
+
 
 _BOOK_CLASS = re.compile(
     r"^class Book\(\n.*?(?=^domain\.register\(Book\)$)", re.MULTILINE | re.DOTALL

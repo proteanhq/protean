@@ -45,7 +45,7 @@ class BookReportHandler(EventHandler, part_of=Book):
             return
 
         repo = current_domain.repository_for(BookReport)
-        price = event.price.amount if event.price else None
+        price = event.price.amount if event.price is not None else None
 
         try:
             report = repo.get(event.id)
