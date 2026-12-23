@@ -364,8 +364,7 @@ class BaseAggregate(BaseEntity):
     def __copy__(self) -> typing.Self:
         """Return a shallow copy that is its own root and has its own state and events.
 
-        The copy holds the same child entities, and this aggregate stays their
-        root and owner.
+        The copy holds the same child entities, which keep their root and owner.
         """
         copied = super().__copy__()
         # ``_set_root_and_owner`` would also make the copy the root of the
@@ -377,14 +376,27 @@ class BaseAggregate(BaseEntity):
         copied._temp_cache = AssociationCache(
             {name: changes.copy() for name, changes in self._temp_cache.items()}
         )
+        copied._atomic_snapshots = []
         if self._atomic_snapshots:
             # The open ``atomic_change`` block turns the checks back on for this
             # aggregate only.
-            copied._atomic_snapshots = []
             copied._disable_invariant_checks = False
         # The pseudo-methods in the copied ``__dict__`` are bound to this
         # aggregate.
         _bind_association_methods(copied)
+        return copied
+
+    @override
+    def model_copy(
+        self, *, update: Mapping[str, Any] | None = None, deep: bool = False
+    ) -> typing.Self:
+        copied = super().model_copy(update=update, deep=deep)
+        if deep and update:
+            # Pydantic calls ``__copy__`` and then deep-copies what the copy
+            # holds. The copy's references to itself then name another object.
+            copied._root = copied
+            copied._owner = copied
+            _bind_association_methods(copied)
         return copied
 
     @override

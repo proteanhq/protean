@@ -8,7 +8,7 @@ from protean import Aggregate, Entity
 from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
 from protean.core.event import BaseEvent
-from protean.exceptions import ValidationError
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import HasMany, HasOne, Identifier, List, String, field
 
 
@@ -24,10 +24,15 @@ class Label(Entity):
     text = String(max_length=20)
 
 
+class Stamp(Entity):
+    code = String(max_length=20)
+
+
 class Box(Aggregate):
     name = String(max_length=20)
     tags = List(content_type=String())
     items = HasMany(Item)
+    stamps = HasMany(Stamp)
     label = HasOne(Label)
 
     @invariant.post
@@ -65,6 +70,7 @@ def register_elements(test_domain):
     test_domain.register(Box)
     test_domain.register(Item, part_of=Box)
     test_domain.register(Label, part_of=Box)
+    test_domain.register(Stamp, part_of=Box)
     test_domain.register(BoxPacked, part_of=Box)
     test_domain.register(Account, event_sourced=True)
     test_domain.register(AccountOpened, part_of=Account)
@@ -182,6 +188,32 @@ class TestLifecycleAttributes:
         with pytest.raises(ValidationError):
             copy_.name = "x"
 
+    def test_a_deep_copy_with_an_update_is_its_own_root_and_owner(self, source):
+        copy_ = source.model_copy(update={"name": "b"}, deep=True)
+
+        assert copy_.name == "b"
+        assert copy_._root is copy_
+        assert copy_._owner is copy_
+        assert copy_.items[0] is not source.items[0]
+        assert copy_.items[0]._root is copy_
+        assert copy_.label._root is copy_
+
+        with pytest.raises(ValidationError):
+            copy_.name = "x"
+        assert copy_.name == "b"
+        assert source.name == "a"
+
+    def test_the_helpers_of_a_deep_copy_with_an_update_change_that_copy(self, source):
+        copy_ = source.model_copy(update={"name": "b"}, deep=True)
+        second = Item(sku="second")
+
+        copy_.add_items(second)
+
+        assert second._root is copy_
+        assert _skus(copy_) == ["first", "second"]
+        assert copy_.get_one_from_items(sku="second") is second
+        assert _skus(source) == ["first"]
+
     def test_a_copied_child_entity_keeps_its_root(self, source, shallow_copy):
         child = shallow_copy(source.items[0])
 
@@ -291,6 +323,115 @@ class TestChildren:
         assert _skus(source) == ["first"]
         assert source.state_.is_changed is False
 
+    def test_an_event_raised_through_a_shared_child_goes_to_the_source(
+        self, source, shallow_copy
+    ):
+        copy_ = shallow_copy(source)
+
+        copy_.items[0].raise_(BoxPacked(name="from child"))
+
+        assert [e.name for e in source._events] == ["from child"]
+        assert copy_._events == []
+
+    def test_a_write_to_a_shared_child_runs_the_invariants_of_the_source(
+        self, test_domain, shallow_copy
+    ):
+        @test_domain.aggregate
+        class Crate(Aggregate):
+            limit: int
+            parts = HasMany("Part")
+
+            @invariant.post
+            def within_limit(self):
+                if any(part.weight > self.limit for part in self.parts):
+                    raise ValidationError({"parts": ["too heavy"]})
+
+        @test_domain.entity(part_of=Crate)
+        class Part(Entity):
+            weight: int
+
+        test_domain.init(traverse=False)
+        source = Crate(limit=9, parts=[Part(weight=1)])
+        copy_ = shallow_copy(source)
+        copy_.limit = 2
+
+        copy_.parts[0].weight = 5
+        assert copy_.parts[0].weight == 5
+
+        with atomic_change(copy_):
+            with pytest.raises(ValidationError) as exc:
+                copy_.parts[0].weight = 10
+            assert exc.value.messages == {"parts": ["too heavy"]}
+            copy_.limit = 9
+
+    @pytest.mark.parametrize("action", ["add", "assign", "write"])
+    def test_an_event_sourced_copy_refuses_to_change_a_shared_child(
+        self, test_domain, shallow_copy, action
+    ):
+        class LineChanged(BaseEvent):
+            action = String()
+
+        class Line(Entity):
+            sku = String()
+
+        class Cart(Aggregate):
+            lines = HasMany(Line)
+
+            @apply
+            def changed(self, event: LineChanged) -> None:
+                if event.action == "create":
+                    self.add_lines(Line(sku="first"))
+                elif event.action == "add":
+                    self.add_lines(self.lines[0])
+                elif event.action == "assign":
+                    self.lines = [self.lines[0]]
+                else:
+                    self.lines[0].sku = "renamed"
+
+        test_domain.register(Cart, event_sourced=True)
+        test_domain.register(Line, part_of=Cart)
+        test_domain.register(LineChanged, part_of=Cart)
+        test_domain.init(traverse=False)
+        source = Cart(id="1")
+        source.raise_(LineChanged(action="create"))
+
+        with pytest.raises(IncorrectUsageError):
+            shallow_copy(source).raise_(LineChanged(action=action))
+        assert [line.sku for line in source.lines] == ["first"]
+
+        copy.deepcopy(source).raise_(LineChanged(action=action))
+        assert [line.sku for line in source.lines] == ["first"]
+
+    @pytest.mark.parametrize("remove_from", ["employees", "contractors"])
+    def test_removing_a_child_clears_its_link_when_one_field_is_annotated(
+        self, test_domain, shallow_copy, remove_from
+    ):
+        @test_domain.aggregate
+        class Firm(Aggregate):
+            employees = HasMany("Clerk")
+            contractors: list["Clerk"] = field(default_factory=list, via="client_id")
+
+        @test_domain.entity(part_of=Firm)
+        class Clerk(Entity):
+            name: str
+
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Firm)
+        repo.add(Firm(id="1", **{remove_from: [Clerk(name="Al")]}))
+        source = repo.get("1")
+        clerk = getattr(source, remove_from)[0]
+        link = {"employees": "firm_id", "contractors": "client_id"}[remove_from]
+        assert getattr(clerk, link) == "1"
+
+        copy_ = shallow_copy(source)
+        getattr(copy_, f"remove_{remove_from}")(clerk)
+
+        assert (clerk.firm_id, clerk.client_id) == (None, None)
+        assert getattr(source, remove_from) == [clerk]
+
+        repo.add(source)
+        assert getattr(repo.get("1"), remove_from) == []
+
     def test_removing_a_child_that_two_fields_can_hold_clears_its_link(
         self, test_domain, shallow_copy
     ):
@@ -359,10 +500,58 @@ class TestChildren:
         assert copy_.filter_items(sku="second") == [second]
         assert source.filter_items(sku="second") == []
 
+    def test_every_has_many_field_of_the_copy_has_its_own_helpers(
+        self, source, shallow_copy
+    ):
+        copy_ = shallow_copy(source)
+        stamp = Stamp(code="air")
+
+        copy_.add_stamps(stamp)
+
+        assert copy_.stamps == [stamp]
+        assert stamp._root is copy_
+        assert source.stamps == []
+
+    def test_an_empty_has_one_field_is_separate_on_the_copy(self, source, shallow_copy):
+        source.label = None
+        copy_ = shallow_copy(source)
+        assert copy_.label is None
+
+        copy_.label = Label(text="heavy")
+
+        assert copy_.label.text == "heavy"
+        assert source.label is None
+
+    def test_a_saved_copy_stores_the_changes_pending_on_the_source(
+        self, test_domain, shallow_copy
+    ):
+        repo = test_domain.repository_for(Box)
+        repo.add(
+            Box(
+                id="1",
+                name="a",
+                items=[Item(sku="kept"), Item(sku="removed")],
+                label=Label(text="fragile"),
+            )
+        )
+        source = repo.get("1")
+        source.add_items(Item(sku="added"))
+        source.remove_items(source.get_one_from_items(sku="removed"))
+        source.label = Label(text="heavy")
+
+        repo.add(shallow_copy(source))
+
+        stored = repo.get("1")
+        assert sorted(_skus(stored)) == ["added", "kept"]
+        assert stored.label.text == "heavy"
+        labels = test_domain.repository_for(Label)._dao.query.all().items
+        assert [label.text for label in labels] == ["heavy"]
+
     def test_a_pending_child_is_pending_on_both(self, source, shallow_copy):
         pending = Item(sku="pending")
         source.add_items(pending)
         copy_ = shallow_copy(source)
+        assert list(copy_._temp_cache["items"].added.values()) == [pending]
 
         copy_.remove_items(pending)
 
@@ -423,3 +612,52 @@ class TestAtomicChange:
 
         assert _skus(source) == ["first"]
         assert _skus(copy_) == ["first", "second"]
+
+    def test_a_later_block_on_the_source_leaves_the_children_of_the_copy(
+        self, source, shallow_copy
+    ):
+        copy_ = shallow_copy(source)
+
+        with pytest.raises(ValidationError):
+            with atomic_change(source):
+                copy_.add_items(Item(sku="second"))
+                source.name = "x"
+
+        assert _skus(copy_) == ["first", "second"]
+        assert _skus(source) == ["first"]
+
+    def test_an_open_block_on_one_does_not_block_a_save_of_the_other(
+        self, test_domain, shallow_copy
+    ):
+        repo = test_domain.repository_for(Box)
+        repo.add(Box(id="1", name="a"))
+        source = repo.get("1")
+        copy_ = shallow_copy(source)
+
+        with atomic_change(source):
+            copy_.name = "b"
+            repo.add(copy_)
+        assert repo.get("1").name == "b"
+
+        source = repo.get("1")
+        copy_ = shallow_copy(source)
+        with atomic_change(copy_):
+            source.name = "c"
+            repo.add(source)
+        assert repo.get("1").name == "c"
+
+    def test_a_copy_made_in_a_nested_block_runs_its_own_checks(
+        self, source, shallow_copy
+    ):
+        with atomic_change(source):
+            with atomic_change(source):
+                copy_ = shallow_copy(source)
+
+                with pytest.raises(ValidationError):
+                    copy_.name = "x"
+
+        assert copy_.name == "a"
+        with atomic_change(copy_):
+            copy_.name = "x"
+            copy_.name = "b"
+        assert copy_.name == "b"
