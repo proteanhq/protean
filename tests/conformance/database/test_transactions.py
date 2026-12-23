@@ -56,6 +56,45 @@ class TestBasicTransactions:
 @pytest.mark.requires_any(
     DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
 )
+class TestFlushBeforeCommit:
+    def test_an_insert_flushes_nothing_before_the_commit(
+        self, test_domain, monkeypatch
+    ):
+        adapter_cls = type(test_domain.repository_for(Person)._dao.provider._adapter)
+        # The memory adapter flushes early through its own method.
+        methods = [
+            name
+            for name in ("flush", "_flush_without_hold")
+            if hasattr(adapter_cls, name)
+        ]
+        flushes = []
+
+        def recording(name, original):
+            def record(self, *args, **kwargs):
+                flushes.append(name)
+                return original(self, *args, **kwargs)
+
+            return record
+
+        for name in methods:
+            monkeypatch.setattr(
+                adapter_cls, name, recording(name, getattr(adapter_cls, name))
+            )
+
+        with UnitOfWork():
+            test_domain.repository_for(Person).add(
+                Person(first_name="John", last_name="Doe")
+            )
+            # The commit flushes every session, so the list is read before it.
+            assert flushes == []
+
+        assert flushes != []
+
+
+@pytest.mark.requires(DatabaseCapabilities.CRUD)
+@pytest.mark.requires_any(
+    DatabaseCapabilities.TRANSACTIONS, DatabaseCapabilities.SIMULATED_TRANSACTIONS
+)
 class TestCommitAndRollback:
     @pytest.fixture
     def persisted_person(self, db, test_domain):

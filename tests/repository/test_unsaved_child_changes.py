@@ -219,18 +219,25 @@ class Ticket(Aggregate):
     title: String(required=True)
 
     receipt = HasOne("Receipt")
+    refund = HasOne("Refund")
 
 
 class Receipt(Entity, part_of=Ticket):
-    id = Auto(identifier=True, increment=True)
+    id = Auto(identifier=True)
     note: String()
 
 
-class TestAssigningAHasOneChildWithAnAutoIncrementIdentifier:
+class Refund(Entity, part_of=Ticket):
+    number = Auto(identifier=True, default=None)
+    note: String()
+
+
+class TestAssigningAHasOneChildWithAnAutoIdentifier:
     @pytest.fixture(autouse=True)
     def register_ticket(self, test_domain):
         test_domain.register(Ticket)
         test_domain.register(Receipt)
+        test_domain.register(Refund)
         test_domain.init(traverse=False)
 
     def test_the_save_stores_a_child_assigned_after_creation(self, test_domain):
@@ -246,3 +253,17 @@ class TestAssigningAHasOneChildWithAnAutoIncrementIdentifier:
             .items
         )
         assert [receipt.note for receipt in stored] == ["Paid"]
+
+    def test_the_save_stores_a_child_assigned_before_it_has_an_identifier(
+        self, test_domain
+    ):
+        ticket = Ticket(title="Test")
+        refund = Refund(note="Returned")
+        assert refund.number is None
+        ticket.refund = refund
+        refund.number = "R-1"
+
+        test_domain.repository_for(Ticket).add(ticket)
+
+        stored = test_domain.repository_for(Refund)._dao.query.all().items
+        assert [(item.number, item.note) for item in stored] == [("R-1", "Returned")]

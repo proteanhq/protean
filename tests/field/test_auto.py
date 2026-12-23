@@ -6,6 +6,7 @@ from uuid import UUID
 import pytest
 
 from protean import Aggregate, Projection
+from protean.exceptions import IncorrectUsageError
 from protean.fields import Auto, String
 from tests.shared import assert_int_is_uuid, assert_str_is_uuid
 
@@ -31,14 +32,6 @@ class AutoTest(Aggregate):
 class AutoTestWithTwoAutoFields(Aggregate):
     auto_field1: Auto()
     auto_field2: Auto()
-
-
-class AutoTestWithIncrementingIdentifier(Aggregate):
-    auto_field: Auto(identifier=True, increment=True)
-
-
-class AutoTestWithIncrementingField(Aggregate):
-    auto_field: Auto(increment=True)
 
 
 class AutoTestProjection(Projection):
@@ -111,6 +104,37 @@ class EqualityAggregate(Aggregate):
     name: String()
 
 
+class TestIncrementIsRemoved:
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            {"increment": True},
+            {"identifier": True, "increment": True},
+            {"increment": False},
+            {"increment": None},
+        ],
+        ids=[
+            "increment",
+            "increment-identifier",
+            "increment-false",
+            "increment-none",
+        ],
+    )
+    def test_a_field_with_increment_raises_and_names_the_replacement(self, arguments):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Ticket(Aggregate):
+                number = Auto(**arguments)
+
+        message = str(exc.value)
+        assert "field(default_factory=..., unique=True)" in message
+        assert "Leave `unique=True` out on an event-sourced aggregate" in message
+
+    def test_a_positional_argument_raises(self):
+        with pytest.raises(TypeError):
+            Auto(True)
+
+
 class TestValueGeneration:
     def test_automatic_uuid_generation_of_identity_field(self, test_domain):
         test_domain.register(AutoTest)
@@ -135,52 +159,6 @@ class TestValueGeneration:
             "auto_field1": str(auto.auto_field1),
             "auto_field2": str(auto.auto_field2),
         }
-
-    def test_automatic_incrementing_of_identifier_field(self, test_domain):
-        test_domain.register(AutoTestWithIncrementingIdentifier)
-
-        auto1 = AutoTestWithIncrementingIdentifier()
-        assert auto1.auto_field is None
-        test_domain.repository_for(AutoTestWithIncrementingIdentifier).add(auto1)
-        refreshed_auto1 = (
-            test_domain.repository_for(AutoTestWithIncrementingIdentifier)
-            .query.all()
-            .items[0]
-        )
-        assert refreshed_auto1.auto_field == 1
-
-        auto2 = AutoTestWithIncrementingIdentifier()
-        test_domain.repository_for(AutoTestWithIncrementingIdentifier).add(auto2)
-        # The memory provider keeps rows in insertion order.
-        refreshed_auto2 = (
-            test_domain.repository_for(AutoTestWithIncrementingIdentifier)
-            .query.all()
-            .items[1]
-        )
-        assert refreshed_auto2.auto_field == 2
-
-    def test_automatic_incrementing_of_non_identifier_fields(self, test_domain):
-        test_domain.register(AutoTestWithIncrementingField)
-
-        auto1 = AutoTestWithIncrementingField()
-        assert auto1.auto_field is None
-        test_domain.repository_for(AutoTestWithIncrementingField).add(auto1)
-        refreshed_auto1 = (
-            test_domain.repository_for(AutoTestWithIncrementingField)
-            .query.all()
-            .items[0]
-        )
-        assert refreshed_auto1.auto_field == 1
-
-        auto2 = AutoTestWithIncrementingField()
-        test_domain.repository_for(AutoTestWithIncrementingField).add(auto2)
-        # The memory provider keeps rows in insertion order.
-        refreshed_auto2 = (
-            test_domain.repository_for(AutoTestWithIncrementingField)
-            .query.all()
-            .items[1]
-        )
-        assert refreshed_auto2.auto_field == 2
 
     def test_automatic_uuid_generation_of_identifier_fields_in_projections(
         self, test_domain

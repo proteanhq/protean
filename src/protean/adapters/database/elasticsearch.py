@@ -419,8 +419,6 @@ def _es_resolved_field_mapping(
     """Return the Elasticsearch field for a ``ResolvedField``."""
     if field_obj.identifier:
         return Keyword()
-    if field_obj.increment:
-        return ESInteger()
 
     python_type = _resolve_python_type(field_obj)
 

@@ -158,19 +158,24 @@ def test_order_gets_its_identifier_from_its_default_factory():
     assert ids == ["A-1", "A-2", "X-9"]
 
 
-def test_audit_entry_gets_its_id_when_it_is_saved():
+def test_audit_entry_has_its_id_and_its_number_before_it_is_saved():
     example = load_example("guides/domain-definition/identity/007/domain.py")
 
     with example.domain.domain_context():
-        repo = example.domain.repository_for(example.AuditEntry)
         first = example.AuditEntry(message="Signed in")
         second = example.AuditEntry(message="Signed out")
 
-        assert first.entry_id is None
+        assert [first.entry_number, second.entry_number] == [1, 2]
+        assert uuid.UUID(first.entry_id)
+        assert uuid.UUID(second.entry_id)
+        assert first.entry_id != second.entry_id
 
+        repo = example.domain.repository_for(example.AuditEntry)
         repo.add(first)
         repo.add(second)
+        loaded = [repo.get(first.entry_id), repo.get(second.entry_id)]
 
-        assert first.entry_id == 1
-        assert second.entry_id == 2
-        assert repo.get(1).message == "Signed in"
+    assert [(e.entry_number, e.message) for e in loaded] == [
+        (1, "Signed in"),
+        (2, "Signed out"),
+    ]

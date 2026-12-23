@@ -25,7 +25,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import Float, Identifier, String, Text, field
+from protean.fields import Auto, Float, Identifier, String, Text, field
 from protean.infra import EventStore
 from protean.port.event_store import EventStorePort
 from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
@@ -503,6 +503,20 @@ def _is_event_sourced_option() -> None:
     Domain(name="Banking").aggregate(is_event_sourced=True)(Account)
 
 
+def _caching_a_projection_with_no_identifier() -> None:
+    class CartSummary(Projection, cache="default"):
+        cart_id = Auto(identifier=True, default=None)
+
+    domain = _domain()
+    domain.register(CartSummary)
+    domain.init(traverse=False)
+    try:
+        with domain.domain_context():
+            domain.cache_for(CartSummary).add(CartSummary())
+    finally:
+        domain.close()
+
+
 def _list_default() -> None:
     class Order(Aggregate):
         tags: list[str] = []
@@ -570,6 +584,11 @@ class TestRowsNameTheErrorProteanRaises:
                 "a-cache-backed-projection-rejects-a-database-model",
                 IncorrectUsageError,
                 _model_for_a_cache_projection,
+            ),
+            (
+                "a-cache-refuses-a-projection-whose-identifier-is-none",
+                IncorrectUsageError,
+                _caching_a_projection_with_no_identifier,
             ),
             (
                 "an-event-sourced-aggregate-cannot-declare-a-unique-field",
@@ -721,10 +740,10 @@ class TestEveryOldAnchorResolves:
             if line and not line.startswith("#")
         ]
 
-    def test_the_list_holds_the_224_old_sections_once(self):
+    def test_the_list_holds_the_222_old_sections_once(self):
         old = self._old_anchors()
 
-        assert len(old) == 224
+        assert len(old) == 222
         assert len(set(old)) == len(old)
 
     def test_each_old_anchor_is_a_heading_or_a_row_id(self):

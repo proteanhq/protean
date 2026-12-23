@@ -188,7 +188,7 @@ class TestOneFieldOnce:
             )
         ]
 
-    def test_an_unsaved_child_with_a_database_identifier_held_twice_raises(
+    def test_an_unsaved_child_with_an_unset_identifier_held_twice_raises(
         self, test_domain
     ):
         @test_domain.aggregate
@@ -198,7 +198,7 @@ class TestOneFieldOnce:
 
         @test_domain.entity(part_of=Ledger)
         class Line(Entity):
-            number = Auto(identifier=True, increment=True)
+            number = Auto(identifier=True, default=None)
             memo: str
 
         test_domain.init(traverse=False)

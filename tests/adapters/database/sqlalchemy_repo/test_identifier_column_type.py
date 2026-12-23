@@ -15,7 +15,7 @@ from protean.adapters.database.sqlalchemy import (
 )
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import Auto, Integer, Reference, String, field
+from protean.fields import Integer, Reference, String, field
 from protean.utils.reflection import attributes, fields
 
 pytestmark = pytest.mark.no_test_domain
@@ -37,7 +37,7 @@ class Invoice(Aggregate):
 
 
 class Counter(Aggregate):
-    seq: Auto(identifier=True, increment=True)
+    seq: int = field(identifier=True)
 
 
 class Tally(Aggregate):
@@ -69,7 +69,7 @@ def test_an_unknown_identity_type_is_refused():
         _identity_type_column("bigint")
 
 
-def test_an_integer_identifier_and_a_link_to_an_increment_bind_a_string_as_int():
+def test_an_integer_identifier_and_a_link_to_one_bind_a_string_as_int():
     # PostgreSQL has no ``integer = character varying`` operator, so a value
     # that arrives as a string has to bind as an integer.
     domain = Domain(name="Binding")

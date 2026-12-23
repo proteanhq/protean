@@ -283,7 +283,6 @@ class TestFieldSpecWarning:
 class TestFieldSpecValidateDefault:
     def test_identifier_field_has_validate_default(self):
         spec = FieldSpec(str, field_kind="auto", identifier=True)
-        spec._increment = False
         spec._identity_strategy = None
         spec._identity_function = None
         spec._identity_type = None
@@ -293,7 +292,6 @@ class TestFieldSpecValidateDefault:
 
     def test_non_identifier_field_has_validate_default(self):
         spec = FieldSpec(str, field_kind="auto", identifier=False)
-        spec._increment = False
         spec._identity_strategy = None
         spec._identity_function = None
         spec._identity_type = None
@@ -301,21 +299,9 @@ class TestFieldSpecValidateDefault:
         kwargs = spec.resolve_field_kwargs()
         assert kwargs.get("validate_default") is True
 
-    def test_increment_field_no_validate_default(self):
-        """An auto-increment identifier uses ``default=None`` and no ``default_factory``."""
-        spec = FieldSpec(int, field_kind="auto", identifier=True)
-        spec._increment = True
-        spec._identity_strategy = None
-        spec._identity_function = None
-        spec._identity_type = None
-
-        kwargs = spec.resolve_field_kwargs()
-        assert "validate_default" not in kwargs
-
     def test_identifier_field_with_explicit_default_no_validate_default(self):
         """An explicit default skips the ``default_factory`` path that sets ``validate_default``."""
         spec = FieldSpec(str, field_kind="auto", identifier=True, default="fixed-id")
-        spec._increment = False
         spec._identity_strategy = None
         spec._identity_function = None
         spec._identity_type = None

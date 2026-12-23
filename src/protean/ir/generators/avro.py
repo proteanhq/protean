@@ -57,7 +57,7 @@ def _scalar_avro_type(field: dict[str, Any]) -> Any:
     """Return the Avro type of a scalar or auto IR field, without the optional union."""
     ir_type = field.get("type", "")
     if field.get("kind") == "auto" or ir_type == "Auto":
-        return "long" if field.get("increment") else "string"
+        return "string"
     # Avro's ``decimal`` logical type requires a positive precision no smaller
     # than the scale, so any other Decimal stays a string.
     if ir_type == "Decimal" and field.get("precision") is not None:

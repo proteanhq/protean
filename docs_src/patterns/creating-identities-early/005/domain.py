@@ -1,12 +1,21 @@
+# --8<-- [start:sequence]
+import itertools
+
 from protean import Aggregate, Domain
-from protean.fields import Auto, String
+from protean.fields import Auto, String, field
 
 domain = Domain(name="CreatingIdentitiesEarlyInvoices")
 
+_invoice_numbers = itertools.count(1)
 
-# --8<-- [start:sequence]
+
+def next_invoice_number() -> int:
+    return next(_invoice_numbers)
+
+
 class Invoice(Aggregate):
-    invoice_number: Auto(identifier=True, increment=True)
+    invoice_id: Auto(identifier=True)
+    invoice_number: int = field(default_factory=next_invoice_number, unique=True)
     # ...
     # --8<-- [end:sequence]
     customer_name: String(max_length=100)

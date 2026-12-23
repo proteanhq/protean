@@ -77,7 +77,6 @@ from protean.utils.reflection import (
     _ID_FIELD_NAME,
     attributes,
     fields,
-    id_field,
     value_object_fields,
 )
 
@@ -603,8 +602,7 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
     Raises:
         IncorrectUsageError: The projection has a field named ``id`` that is
             not its identifier, or inherits an identifier from a base that is
-            not a projection, or it is not abstract, is stored in a cache,
-            and its identifier is assigned by a database (``increment=True``).
+            not a projection.
         NotSupportedError: The projection marks more than one identifier
             field, or names neither a database nor a cache.
     """
@@ -634,24 +632,8 @@ def projection_factory[T](element_cls: type[T], domain: Any, **opts: Any) -> typ
 
     if projection_cls.meta_.cache:
         projection_cls.meta_.database = None
-        if not projection_cls.meta_.abstract:
-            _check_cache_identifier(projection_cls)
 
     return element_cls
-
-
-def _check_cache_identifier(projection_cls: type[BaseProjection]) -> None:
-    # A cache never assigns an identifier, so a database-assigned one stays
-    # `None` and every entry is written under the same key.
-    id_f = id_field(projection_cls)
-    if id_f is not None and getattr(id_f, "increment", False):
-        raise IncorrectUsageError(
-            f"Projection `{projection_cls.__name__}` is stored in a cache, so its "
-            f"identifier `{id_f.field_name}` cannot be assigned by a database "
-            "(`increment=True`). Use `Auto(identifier=True)` so that it is "
-            "generated, or declare it as `Identifier(identifier=True)` and pass "
-            "the identifier when you create the projection."
-        )
 
 
 def validate_order_by(projection_cls: type[BaseProjection]) -> None:

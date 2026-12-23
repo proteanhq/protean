@@ -968,7 +968,7 @@ def _record_has_one_change(
     elif value is not current_value:
         # A child that was never stored and is assigned back skips this branch. It
         # keeps its pending change, or the save would drop it. The check compares
-        # objects, because an auto-increment identity is None until the save.
+        # objects, because an unsaved child's identity can be None.
         cache.change = "ADDED"
 
 

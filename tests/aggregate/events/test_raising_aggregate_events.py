@@ -4,8 +4,8 @@ import pytest
 
 from protean import Aggregate, Entity, Event
 from protean.core.unit_of_work import UnitOfWork
-from protean.exceptions import ConfigurationError, InvalidOperationError
-from protean.fields import Auto, HasMany, HasOne, Identifier, Integer, String
+from protean.exceptions import ConfigurationError
+from protean.fields import Auto, HasOne, Identifier, String
 from protean.utils.globals import current_domain
 
 
@@ -50,40 +50,17 @@ class UserRenamed(Event, part_of=User):
     name: String(required=True, max_length=50)
 
 
-class OrderLine(Entity, part_of="Order"):
-    sku: String(max_length=20)
-
-    def discontinue(self):
-        self.raise_(OrderPlaced(order_id=self._root.id, customer="n/a"))
-
-
 class Order(Aggregate):
-    id = Auto(identifier=True, increment=True)
+    id = Auto(identifier=True)
     customer: String(required=True)
-
-    lines = HasMany(OrderLine)
 
     def place(self):
         self.raise_(OrderPlaced(order_id=self.id, customer=self.customer))
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Integer()
+    order_id: Identifier()
     customer: String()
-
-
-class Ticket(Aggregate, fact_events=True):
-    id = Auto(identifier=True, increment=True)
-    title: String(required=True)
-
-
-class Ledger(Aggregate, event_sourced=True):
-    id = Auto(identifier=True, increment=True)
-    name: String()
-
-
-class LedgerOpened(Event, part_of=Ledger):
-    name: String()
 
 
 class Coupon(Aggregate):
@@ -103,11 +80,7 @@ def register_elements(test_domain):
     test_domain.register(UserRenamed)
     test_domain.register(PasswordChanged)
     test_domain.register(Order)
-    test_domain.register(OrderLine)
     test_domain.register(OrderPlaced)
-    test_domain.register(Ticket)
-    test_domain.register(Ledger)
-    test_domain.register(LedgerOpened)
     test_domain.register(Coupon)
     test_domain.register(CouponIssued)
     test_domain.init(traverse=False)
@@ -173,27 +146,17 @@ def test_events_can_be_raised_by_entities():
     assert len(user.account._events) == 0
 
 
-class TestAggregateWithDatabaseAssignedIdentifier:
-    def test_raising_an_event_before_the_first_save_fails(self, test_domain):
-        enricher_calls = []
-        test_domain.register_event_enricher(
-            lambda event, aggregate: enricher_calls.append(event) or {}
-        )
+class TestStreamOfARaisedEvent:
+    def test_an_unsaved_aggregate_raises_into_the_stream_of_its_identifier(self):
         order = Order(customer="ann")
-        version, position = order._version, order._event_position
 
-        with pytest.raises(InvalidOperationError) as exc:
-            order.place()
+        order.place()
 
-        assert "`Order`" in str(exc.value)
-        assert "`id`" in str(exc.value)
-        assert "repository.add()" in str(exc.value)
-        assert order._events == []
-        assert order._version == version
-        assert order._event_position == position
-        assert enricher_calls == []
+        assert order.id is not None
+        assert order._events[0].order_id == order.id
+        assert order._events[0]._metadata.headers.stream == f"test::order-{order.id}"
 
-    def test_the_part_of_check_runs_before_the_identifier_check(self):
+    def test_an_event_of_another_aggregate_raises(self):
         order = Order(customer="ann")
 
         with pytest.raises(ConfigurationError) as exc:
@@ -201,20 +164,7 @@ class TestAggregateWithDatabaseAssignedIdentifier:
 
         assert "not associated with aggregate `Order`" in str(exc.value)
 
-    def test_an_event_sourced_aggregate_is_told_to_generate_its_identifier(self):
-        ledger = Ledger(name="cash")
-
-        with pytest.raises(InvalidOperationError) as exc:
-            ledger.raise_(LedgerOpened(name="cash"))
-
-        assert str(exc.value) == (
-            "`Ledger` cannot raise an event: it is event-sourced, so no database"
-            " assigns its identifier `id`. Generate the identifier (for example,"
-            " a UUID) instead."
-        )
-        assert ledger._events == []
-
-    def test_an_unset_identifier_without_increment_is_not_rejected(self):
+    def test_an_unset_identifier_is_not_rejected(self):
         coupon = Coupon(name="spring")
         assert coupon.code is None
 
@@ -223,28 +173,10 @@ class TestAggregateWithDatabaseAssignedIdentifier:
         assert len(coupon._events) == 1
 
     def test_an_explicitly_supplied_identifier_can_raise_events(self):
-        order = Order(id=42, customer="ann")
+        order = Order(id="42", customer="ann")
         order.place()
 
         assert order._events[0]._metadata.headers.stream == "test::order-42"
-
-    @pytest.mark.eventstore
-    def test_raising_an_event_after_the_first_save_uses_the_assigned_identifier(
-        self, test_domain
-    ):
-        repo = test_domain.repository_for(Order)
-        order = Order(customer="ann")
-        repo.add(order)
-        assert order.id is not None
-
-        order.place()
-        assert order._events[0]._metadata.headers.stream == f"test::order-{order.id}"
-        repo.add(order)
-
-        stored = test_domain.event_store.read(f"test::order-{order.id}")
-        assert [message.metadata.headers.type for message in stored] == [
-            OrderPlaced.__type__
-        ]
 
     @pytest.mark.eventstore
     def test_two_saved_aggregates_write_to_their_own_streams(self, test_domain):
@@ -261,29 +193,3 @@ class TestAggregateWithDatabaseAssignedIdentifier:
         for order in (first, second):
             stored = test_domain.event_store.read(f"test::order-{order.id}")
             assert [message.data["customer"] for message in stored] == [order.customer]
-
-    @pytest.mark.eventstore
-    def test_fact_events_carry_the_assigned_identifier(self, test_domain):
-        ticket = Ticket(title="first")
-        test_domain.repository_for(Ticket).add(ticket)
-
-        stored = test_domain.event_store.read(f"test::ticket-fact-{ticket.id}")
-        assert len(stored) == 1
-        assert stored[0].data["id"] == ticket.id
-
-    def test_a_child_entity_of_an_unsaved_aggregate_fails_the_same_way(self):
-        # User code cannot reach this state: `add_lines()` and the constructor
-        # refuse to attach a child to an aggregate whose identifier is unset.
-        # The test sets the root through the internal hook to cover the
-        # delegation from entity `raise_` to the root.
-        order = Order(customer="ann")
-        line = OrderLine(sku="A1")
-        line._set_root_and_owner(order, order)
-
-        with pytest.raises(InvalidOperationError) as root_exc:
-            order.place()
-        with pytest.raises(InvalidOperationError) as child_exc:
-            line.discontinue()
-
-        assert str(child_exc.value) == str(root_exc.value)
-        assert order._events == []

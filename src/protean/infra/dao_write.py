@@ -15,10 +15,8 @@ The write operations keep these guarantees:
   does, unless the write runs through the `DAO` that `DAO.outside_uow` returns.
   While a Unit of Work is active, a saved or created aggregate enters its
   identity map as saved, unless the write runs through that standalone `DAO`.
-  A pending ``Auto(increment=True)`` key is flushed and copied back onto the
-  entity before the save returns. When the provider undoes the write, a
-  rollback puts back the new, changed and destroyed flags the write set. The
-  copied key stays on the entity.
+  When the provider undoes the write, a rollback puts back the new, changed
+  and destroyed flags the write set.
 - Pre-persist hooks. The save stamps ``auto_now``, ``auto_now_add`` and
   ``timestamp(on="save")`` fields first, then runs the domain's aggregate
   enrichers. The enrichers skip the framework's internal aggregates.
@@ -229,43 +227,6 @@ class _UniqueKeyTaken(Exception):
     """Raised when an ``InsertIfAbsentPort`` write finds a unique key taken."""
 
 
-def _is_pending_auto_field(entity_obj: Any, field_name: str, field_obj: Any) -> bool:
-    return getattr(field_obj, "increment", False) and (
-        getattr(entity_obj, field_name) is None
-    )
-
-
-def _has_pending_auto_field(entity_obj: Any) -> bool:
-    return any(
-        _is_pending_auto_field(entity_obj, field_name, field_obj)
-        for field_name, field_obj in declared_fields(entity_obj).items()
-    )
-
-
-def _reflect_auto_fields(entity_obj: Any, model_obj: Any) -> None:
-    """Copy store-generated ``Auto(increment=True)`` values onto ``entity_obj``.
-
-    The store produces such a value during the create. The copy gives the
-    caller the persisted identity. Only fields still unset on the entity change,
-    so a caller-supplied value is never overwritten.
-    """
-    for field_name, field_obj in declared_fields(entity_obj).items():
-        if _is_pending_auto_field(entity_obj, field_name, field_obj):
-            # The generated value sits under the attribute name, which differs
-            # from the field name when ``referenced_as`` is set. The memory
-            # adapter's model is a dict. An object model (SQLAlchemy) exposes
-            # the value as an attribute.
-            attribute_name = field_obj.attribute_name
-            assert attribute_name is not None
-            if isinstance(model_obj, dict):
-                field_val = model_obj[attribute_name]
-            else:
-                field_val = getattr(model_obj, attribute_name)
-
-            with filling_on_save(entity_obj, field_name):
-                setattr(entity_obj, field_name, field_val)
-
-
 def create(dao: DAO, /, *args: Any, **kwargs: Any) -> BaseEntity:
     """Build an entity from the arguments, check its unique fields and insert it."""
     logger.debug(f"Creating new `{dao.entity_cls.__name__}` object using data {kwargs}")
@@ -433,7 +394,7 @@ def _mark_written(dao: DAO, entity_obj: Any) -> None:
 
 
 def _write_insert(dao: DAO, entity_obj: Any, if_absent: bool) -> None:
-    """Check ``entity_obj``'s unique fields, insert it and copy generated keys onto it.
+    """Check ``entity_obj``'s unique fields and insert it.
 
     Raises:
         ValidationError: A unique field's value is taken.
@@ -449,17 +410,7 @@ def _write_insert(dao: DAO, entity_obj: Any, if_absent: bool) -> None:
             if not adapter.insert_if_absent(session, model_obj):
                 raise _UniqueKeyTaken
         else:
-            model_obj = dao._adapter.insert(session, model_obj)
-
-        # A relational adapter assigns an ``Auto(increment=True)`` key only when
-        # the INSERT is flushed. Under a Unit of Work, the flush would wait for the
-        # commit, after ``add()`` returns. This code flushes here instead. A
-        # standalone session flushes when its scope ends. The code skips the
-        # flush when no auto field is pending, as with a client-supplied identifier.
-        if not dao.is_standalone and _has_pending_auto_field(entity_obj):
-            dao.provider._flush_early(session)
-
-    _reflect_auto_fields(entity_obj, model_obj)
+            dao._adapter.insert(session, model_obj)
 
 
 def _write_update(
@@ -575,34 +526,32 @@ def _insert_all(dao: DAO, aggregates: Sequence[Any]) -> bool:
         _record_state(dao, aggregate)
         _validate_and_update_version(aggregate)
     try:
-        models = _write_all(dao, aggregates)
+        written = _write_all(dao, aggregates)
     except Exception as exc:
         _restore_versions(aggregates, versions)
         _log_save_failure(exc)
         raise
-    if models is None:
+    if not written:
         _restore_versions(aggregates, versions)
         return False
 
-    for aggregate, model_obj in zip(aggregates, models, strict=True):
-        _reflect_auto_fields(aggregate, model_obj)
+    for aggregate in aggregates:
         _mark_written(dao, aggregate)
     return True
 
 
-def _write_all(dao: DAO, aggregates: Sequence[Any]) -> list[Any] | None:
-    """Return the models of ``aggregates`` once written, or ``None`` when nothing was."""
+def _write_all(dao: DAO, aggregates: Sequence[Any]) -> bool:
+    """Insert the rows of ``aggregates`` in one savepoint, and return whether they were written."""
     try:
         for aggregate in aggregates:
             _validate_unique(dao, aggregate)
     except ValidationError:
         # ``save_if_absent`` tells a taken key from a real error, row by row.
-        return None
+        return False
     models = [dao.database_model_cls.from_entity(a) for a in aggregates]
     with dao._write_scope() as session:
         adapter = cast(InsertIfAbsentPort, dao._adapter)
-        written = adapter._insert_all_in_savepoint(session, models)
-    return models if written else None
+        return bool(adapter._insert_all_in_savepoint(session, models))
 
 
 def _restore_versions(aggregates: Sequence[Any], versions: list[int]) -> None:

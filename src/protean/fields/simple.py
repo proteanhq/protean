@@ -4,10 +4,10 @@ import datetime
 import decimal
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from enum import Enum as _Enum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Never
 
 from protean.exceptions import IncorrectUsageError
-from protean.fields.spec import FieldSpec, field
+from protean.fields.spec import _UNSET, FieldSpec, field
 
 
 def String(  # pyright: ignore[reportRedeclaration]
@@ -166,21 +166,20 @@ def Identifier(  # pyright: ignore[reportRedeclaration]
 
 
 def Auto(  # pyright: ignore[reportRedeclaration]
-    increment: bool = False,
+    *,
+    increment: Never = _UNSET,  # type: ignore[assignment]
     identifier: bool = False,
     identity_strategy: str | None = None,
     identity_function: str | Callable[..., Any] | None = None,
     identity_type: str | None = None,
     **kwargs: Any,
 ) -> FieldSpec:
-    """Declare an auto-generated field for an identity or an auto-increment sequence.
+    """Declare a string field whose value the domain's identity settings generate.
 
     The field is never required.
 
     Args:
-        increment: Whether the field holds an auto-increment integer. The memory
-            adapter and the DAO assign its value. Otherwise the field holds a string
-            identity.
+        increment: Removed. Any value raises ``IncorrectUsageError``.
         identifier: Whether the field is the entity's identity.
         identity_strategy: ``"uuid"`` or ``"function"``, in place of the domain's
             ``identity_strategy`` setting.
@@ -189,12 +188,22 @@ def Auto(  # pyright: ignore[reportRedeclaration]
         identity_type: ``"string"``, ``"integer"`` or ``"uuid"``, in place of the
             domain's ``identity_type`` setting.
         **kwargs: Field options, as listed on ``FieldSpec``.
+
+    Raises:
+        IncorrectUsageError: ``increment`` is passed.
     """
+    if increment is not _UNSET:
+        raise IncorrectUsageError(
+            "`Auto()` does not accept `increment`, because no database assigns "
+            "a field's value. Declare a sequence number as "
+            "`field(default_factory=..., unique=True)`, with a function that "
+            "returns the next number. Leave `unique=True` out on an "
+            "event-sourced aggregate, its entities and a value object, which "
+            "refuse it."
+        )
     kwargs["required"] = False
     kwargs["identifier"] = identifier
-    python_type = int if increment else str
-    spec = FieldSpec(python_type, field_kind="auto", **kwargs)
-    spec._increment = increment
+    spec = FieldSpec(str, field_kind="auto", **kwargs)
     spec._identity_strategy = identity_strategy
     spec._identity_function = identity_function
     spec._identity_type = identity_type
@@ -397,14 +406,15 @@ if TYPE_CHECKING:
         ...
 
     def Auto(  # type: ignore[misc]
-        increment: bool = False,
+        *,
+        increment: Never = ...,
         identifier: bool = False,
         identity_strategy: str | None = None,
         identity_function: str | Callable[..., Any] | None = None,
         identity_type: str | None = None,
         **kwargs: Any,
     ) -> str:
-        """Declare an auto-generated field for an identity or an auto-increment sequence."""
+        """Declare a string field whose value the domain's identity settings generate."""
         ...
 
     def auto(  # type: ignore[misc]

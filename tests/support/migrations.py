@@ -53,7 +53,7 @@ def block_alembic(monkeypatch: Any) -> None:
 
 DOMAIN_HEADER = """
 from protean import Aggregate, DatabaseModel, Domain, Index
-from protean.fields import Auto, DateTime, Dict, Integer, List, String
+from protean.fields import DateTime, Dict, Integer, List, String, auto
 from protean.utils.query import Q
 
 domain = Domain(name="Shop")
@@ -115,7 +115,7 @@ class Product(Aggregate, indexes=[{", ".join(indexes)}]):
 
 
 class Counter(Aggregate):
-    id = Auto(increment=True, identifier=True)
+    id: str = auto(identifier=True)
     label = String(max_length=20)
 """
 

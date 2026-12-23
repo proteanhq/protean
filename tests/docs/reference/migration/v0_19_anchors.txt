@@ -45,8 +45,6 @@ email-port-removed
 protean-db-setup-outbox-and-domainsetup_outbox-are-removed
 apis-deprecated-for-removal-in-0190-are-removed
 state-based-aggregates-save-their-events-only-through-add
-an-aggregate-with-a-database-generated-id-cannot-raise-an-event-before-its-first-save
-a-cache-backed-projection-cannot-use-a-database-generated-id
 a-cache-backed-projection-rejects-a-database-model
 the-ir-keeps-the-type-of-list-choices
 the-ir-follows-a-handlers-helpers-for-invokes-edges

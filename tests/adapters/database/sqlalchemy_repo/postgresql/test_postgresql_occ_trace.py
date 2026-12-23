@@ -24,7 +24,7 @@ from sqlalchemy.exc import IntegrityError
 
 from protean import Aggregate, Domain, UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Auto, Integer
+from protean.fields import Integer
 from protean.utils import occ_trace
 from tests.shared import POSTGRES_PORT, provider_adapter
 
@@ -36,7 +36,7 @@ class OCCTraceCounter(Aggregate):
 
 
 class OCCTraceTally(Aggregate):
-    id = Auto(identifier=True, increment=True)
+    id = Integer(identifier=True)
     value = Integer(default=0)
 
 
@@ -143,20 +143,15 @@ def test_an_update_to_a_row_inserted_in_the_same_unit_of_work_records_nothing(
     assert (stored.value, stored._version) == (1, 0)
 
 
-def test_an_update_to_an_inserted_row_with_a_database_assigned_key_records_nothing(
+def test_an_update_to_an_inserted_row_with_an_integer_key_records_nothing(
     trace_domain,
 ):
-    """The database assigns an ``Auto(increment=True)`` key at flush, after the insert.
-
-    The update still finds the row the Unit of Work inserted.
-    """
     repo = trace_domain.repository_for(OCCTraceTally)
 
     with occ_trace.capture() as events:
         with UnitOfWork():
-            tally = OCCTraceTally(value=0)
+            tally = OCCTraceTally(id=7, value=0)
             repo.add(tally)
-            assert tally.id is not None
             tally.value = 1
             repo.add(tally)
         recorded = list(events)

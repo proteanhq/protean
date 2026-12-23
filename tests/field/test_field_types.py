@@ -295,10 +295,6 @@ class TestAutoField:
         message_id = Auto(identifier=True)
         assert message_id.identifier is True
 
-    def test_auto_field_metadata(self):
-        auto_field = Auto(increment=True)
-        assert auto_field._increment is True
-
 
 class TestDateField:
     def test_init(self):

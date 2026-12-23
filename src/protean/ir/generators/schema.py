@@ -96,8 +96,6 @@ def _field_to_schema(
         return _dict_schema(field, None)
 
     if kind == "auto" or ir_type == "Auto":
-        if field.get("increment"):
-            return {"type": "integer"}
         return {"type": "string"}
 
     return _scalar_schema(field, ir_type)

@@ -47,7 +47,7 @@ class Cart(Aggregate):
 
 
 class Item(Entity, part_of=Cart):
-    no = Auto(increment=True, identifier=True)
+    number = Auto(identifier=True, default=None)
     name: String(default="i")
 
 
@@ -422,21 +422,43 @@ class TestRetryAfterRollback:
 
         assert sorted(line.name for line in _stored(Line)) == ["a", "b", "c2"]
 
+    def test_added_line_updated_by_a_second_save_is_stored_once(self):
+        order = _stored_order()
+        line_c = Line(name="c")
 
-class TestAutoIncrementChild:
-    """A tracker keys a new ``Auto(increment=True)`` child by ``None``, and the save fills its key."""
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            order.add_lines(line_c)
+            _add(order)
+            line_c.name = "c2"
+            order.add_lines(line_c)
+            _add(order)
+            raise RuntimeError("abort")
+
+        _add(order)
+
+        assert sorted(line.name for line in _stored(Line)) == ["a", "b", "c2"]
+
+
+class TestChildThatGetsItsIdentifierAfterItIsAdded:
+    """A tracker keys a child with no identifier by ``None``, and keeps that key when the child gets one."""
 
     def _stored_cart(self):
         cart = Cart()
-        current_domain.repository_for(Cart).add(cart)
+        _add(cart)
         return current_domain.repository_for(Cart).get(cart.id)
+
+    def _add_item(self, cart):
+        item = Item(name="i1")
+        assert item.number is None
+        cart.add_items(item)
+        item.number = "I-1"
+        return item
 
     def test_item_added_and_removed_between_two_saves_is_never_stored(self):
         cart = self._stored_cart()
-        item = Item(name="i1")
 
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
-            cart.add_items(item)
+            item = self._add_item(cart)
             _add(cart)
             cart.remove_items(item)
             _add(cart)
@@ -448,10 +470,9 @@ class TestAutoIncrementChild:
 
     def test_item_updated_by_a_second_save_is_stored_once(self):
         cart = self._stored_cart()
-        item = Item(name="i1")
 
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
-            cart.add_items(item)
+            item = self._add_item(cart)
             _add(cart)
             item.name = "i2"
             cart.add_items(item)

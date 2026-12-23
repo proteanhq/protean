@@ -7,6 +7,9 @@ the correct repository or the Pydantic kinds. The checkers run without the Prote
 A second fixture holds ``timestamp()`` declarations. Each checker reports the
 call with no ``on`` and the call with an unknown ``on``, and accepts a
 constructor call that passes no time-role field.
+
+A third fixture holds ``Auto()`` declarations. Each checker reports the calls that
+pass ``increment``.
 """
 
 import re
@@ -21,6 +24,7 @@ from tests.ext.test_typed_dispatch import _parse_pyright_report
 
 FIXTURE = Path(__file__).parent / "fixtures" / "repository_keywords.py"
 TIMESTAMP_FIXTURE = Path(__file__).parent / "fixtures" / "timestamp_keywords.py"
+AUTO_FIXTURE = Path(__file__).parent / "fixtures" / "auto_keywords.py"
 MYPY_CONFIG = (
     Path(__file__).parent.parent / "ext" / "typed_dispatch_mypy_no_plugin_config.ini"
 )
@@ -90,6 +94,21 @@ class TestTimestampDeclarations:
         assert error_lines == set(_marked_lines("# bad:", TIMESTAMP_FIXTURE)), (
             diagnostics
         )
+
+
+class TestAutoDeclarations:
+    def test_the_fixture_marks_two_bad_lines(self):
+        assert len(_marked_lines("# bad:", AUTO_FIXTURE)) == 2
+
+    def test_mypy_reports_each_call_with_increment(self):
+        error_lines, stdout = _mypy_error_lines(AUTO_FIXTURE)
+
+        assert error_lines == set(_marked_lines("# bad:", AUTO_FIXTURE)), stdout
+
+    def test_pyright_reports_each_call_with_increment(self):
+        error_lines, diagnostics = _pyright_error_lines(AUTO_FIXTURE)
+
+        assert error_lines == set(_marked_lines("# bad:", AUTO_FIXTURE)), diagnostics
 
 
 def test_mypy_reports_each_bad_keyword():

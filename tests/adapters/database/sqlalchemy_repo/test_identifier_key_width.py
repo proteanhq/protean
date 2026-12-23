@@ -7,7 +7,7 @@ from protean.adapters.database.sqlalchemy import (
     _mysql_field_key_width,
 )
 from protean.domain import Domain
-from protean.fields import Auto, DateTime, HasMany, Integer, Reference, String
+from protean.fields import DateTime, HasMany, Integer, Reference, String, field
 from protean.utils.reflection import attributes, fields
 
 pytestmark = pytest.mark.no_test_domain
@@ -34,7 +34,7 @@ class Line(Entity, part_of=Invoice):
 
 
 class Ticket(Aggregate):
-    ticket_id: Auto(identifier=True, increment=True)
+    ticket_id: int = field(identifier=True)
     notes: HasMany("Note")
 
 
@@ -96,7 +96,7 @@ def test_a_link_to_a_string_identifier_takes_a_varchar_255_key(domain):
     assert _key_width(page) == STRING_KEY_WIDTH
 
 
-def test_a_link_to_an_auto_increment_identifier_takes_four_bytes(domain):
+def test_a_link_to_a_field_declared_integer_identifier_takes_four_bytes(domain):
     note = attributes(_element(domain, "Note"))["ticket_ticket_id"]
 
     assert _key_width(note) == 4

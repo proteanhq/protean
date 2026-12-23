@@ -562,7 +562,7 @@ class TestSchemaGenerateCLI:
 
 
 class TestAvroFieldMetadata:
-    def test_increment_default_and_docs(self):
+    def test_auto_default_and_docs(self):
         schema = generate_avro_schema(
             {
                 "element_type": "EVENT",
@@ -573,7 +573,6 @@ class TestAvroFieldMetadata:
                     "seq": {
                         "kind": "auto",
                         "type": "Auto",
-                        "increment": True,
                         "required": True,
                     },
                     "status": _f("String", required=True, default="new"),
@@ -583,7 +582,7 @@ class TestAvroFieldMetadata:
         )
         assert schema["doc"] == "An event"
         by_name = {f["name"]: f for f in schema["fields"]}
-        assert by_name["seq"]["type"] == "long"
+        assert by_name["seq"]["type"] == "string"
         assert by_name["status"]["default"] == "new"
         assert by_name["note"]["doc"] == "a note"
 
@@ -640,7 +639,7 @@ class TestFlatElementSkips:
 
 
 class TestProtobufComplexFields:
-    def test_scalar_increment_reference_and_dict(self):
+    def test_auto_reference_and_dict(self):
         # The sorted field order is meta, ref, seq, so the numbers are 1, 2, 3.
         with pytest.warns(RemovedInProtean021Warning):
             proto = generate_proto_schema(
@@ -650,7 +649,6 @@ class TestProtobufComplexFields:
                         "seq": {
                             "kind": "auto",
                             "type": "Auto",
-                            "increment": True,
                             "required": True,
                         },
                         "ref": {"kind": "reference", "type": "Ref"},
@@ -658,11 +656,10 @@ class TestProtobufComplexFields:
                     },
                 )
             )
-        # A map takes no label, a reference maps to string, and an auto
-        # increment maps to int64.
+        # A map takes no label. A reference and an auto field map to string.
         assert "  map<string, string> meta = 1;" in proto
         assert "  optional string ref = 2;" in proto
-        assert "  int64 seq = 3;" in proto
+        assert "  string seq = 3;" in proto
 
     def test_unresolvable_value_object_target_becomes_map(self):
         with pytest.warns(RemovedInProtean021Warning):

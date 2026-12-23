@@ -33,8 +33,8 @@ class UniqueFieldKeyRow(Aggregate, indexes=[Index("email", unique=True)]):
     email: String(max_length=50, unique=True)
 
 
-class CountedRow(Aggregate):
-    row_no = Auto(increment=True, identifier=True)
+class UnnumberedRow(Aggregate):
+    row_no = Auto(identifier=True, default=None)
     code: String(max_length=50)
 
 
@@ -81,10 +81,8 @@ class UniqueFieldKeyRowModel(
     pass
 
 
-class CountedRowModel(
-    DatabaseModel,
-    part_of=CountedRow,
-    schema_name="batch_counted_row",
+class UnnumberedRowModel(
+    DatabaseModel, part_of=UnnumberedRow, schema_name="batch_unnumbered_row"
 ):
     pass
 
@@ -107,8 +105,8 @@ def register_elements(test_domain):
     test_domain.register(RawKeyedRowModel)
     test_domain.register(UniqueFieldKeyRow)
     test_domain.register(UniqueFieldKeyRowModel)
-    test_domain.register(CountedRow)
-    test_domain.register(CountedRowModel)
+    test_domain.register(UnnumberedRow)
+    test_domain.register(UnnumberedRowModel)
     test_domain.register(Shipment)
     test_domain.register(ShipmentModel)
     test_domain.register(ShipmentDispatched)
@@ -270,17 +268,6 @@ class TestOneSavepointPerCommit:
         assert _keys(test_domain) == [("m1", "b", "first")]
         assert len(savepoints) == 1
 
-    def test_a_batch_copies_generated_keys_onto_its_entities(self, test_domain):
-        rows = [CountedRow(code="a"), CountedRow(code="b")]
-
-        with _savepoints(test_domain) as savepoints, UnitOfWork():
-            _dao(test_domain, CountedRow)._save_all_if_absent(rows)
-
-        assert len(savepoints) == 1
-        assert all(row.row_no is not None for row in rows)
-        dao = _dao(test_domain, CountedRow)
-        assert [dao.get(row.row_no).code for row in rows] == ["a", "b"]
-
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.TRANSACTIONS)
 class TestSaveAllIfAbsentAtomicity:
@@ -327,9 +314,9 @@ class TestSaveAllIfAbsentAtomicity:
     ):
         raw_dao = _dao(test_domain, RawKeyedRow)
         raw_dao.save(RawKeyedRow(token="t1"))
-        # Each key is still unassigned, so the unique-field check sends no
-        # query and the batch's own flush is the first to run the duplicate.
-        rows = [CountedRow(code="a"), CountedRow(code="b")]
+        # A row with no key sends no unique-field query, so the flush before the
+        # batch's savepoint is the first to run the duplicate.
+        rows = [UnnumberedRow(code="a"), UnnumberedRow(code="b")]
 
         with (
             caplog.at_level(logging.ERROR, logger="protean.infra.dao"),
@@ -337,7 +324,7 @@ class TestSaveAllIfAbsentAtomicity:
             UnitOfWork(),
         ):
             raw_dao.save(RawKeyedRow(token="t1"))
-            _dao(test_domain, CountedRow)._save_all_if_absent(rows)
+            _dao(test_domain, UnnumberedRow)._save_all_if_absent(rows)
 
         assert [(row._version, row.state_.is_persisted) for row in rows] == [
             (-1, False),

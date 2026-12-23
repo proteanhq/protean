@@ -8,7 +8,7 @@ domain = Domain(name="Ordering", root_path=".")
 
 class Order(Aggregate, domain=domain):
     name = String(max_length=100, required=True)
-    sequence = Auto(increment=True)
+    sequence = Auto()
 
 
 class OrderCreated(Event, part_of=Order, domain=domain):

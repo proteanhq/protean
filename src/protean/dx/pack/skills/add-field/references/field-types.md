@@ -161,8 +161,9 @@ aggregate are covered in [Association Fields](associations.md).
 
 ### Auto
 
-**Purpose**: Auto-generated values. `Auto()` generates a UUID string; `Auto(increment=True)`
-holds an integer sequence that the repository assigns when you add the aggregate.
+**Purpose**: Auto-generated values. `Auto()` generates a UUID string. A sequence number is an
+`int` field with a `default_factory` that returns the next number, on an aggregate with its
+own identifier.
 
 **Examples**:
 ```python
@@ -170,8 +171,12 @@ holds an integer sequence that the repository assigns when you add the aggregate
 # `id`, typed `str | int | UUID`, that Protean fills the same way.
 order_id: Auto(identifier=True)
 
-# Auto-incrementing sequence
-sequence_number: Auto(increment=True)
+# A sequence number. You write the function that returns the next number.
+def next_invoice_number() -> int:
+    raise NotImplementedError("Read the next number from your own counter")
+
+
+invoice_number: int = field(default_factory=next_invoice_number, unique=True)
 ```
 
 For user-provided IDs, use a `String` or `Integer` with `identifier=True`.

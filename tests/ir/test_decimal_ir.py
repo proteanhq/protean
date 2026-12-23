@@ -12,7 +12,7 @@ import pytest
 from protean import Aggregate, Domain
 from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Custom, Decimal, Float, Integer, List, String
+from protean.fields import Custom, Decimal, Float, Integer, List, String
 from protean.ir import SCHEMA_PATH
 from protean.ir.builder import IRBuilder
 from protean.ir.constants import canonical_ir
@@ -337,10 +337,6 @@ class TestCheckMatchesTheIR:
     @pytest.mark.parametrize(
         "fields",
         [
-            pytest.param(
-                lambda: {"x": Auto(increment=True, max_value=_D("1E+400"))},
-                id="auto-increment",
-            ),
             pytest.param(
                 lambda: {"x": Decimal(choices=(1, 2), max_value=_D("1E+5000"))},
                 id="integer-choices",

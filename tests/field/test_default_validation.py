@@ -31,7 +31,6 @@ from protean import (
 )
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
-    Auto,
     DateTime,
     Identifier,
     Integer,
@@ -246,22 +245,11 @@ def test_a_datetime_list_with_a_default_of_none_starts_as_none(
 
 
 def test_an_identifier_with_a_default_of_none_starts_as_none(test_domain):
-    # The database assigns this identifier, so the object holds None until then.
     cls = _build(
         test_domain, "aggregate", {"code": Identifier(identifier=True, default=None)}
     )
 
     assert _construct(cls).code is None
-
-
-def test_an_auto_increment_identifier_starts_as_none(test_domain):
-    cls = _build(
-        test_domain,
-        "aggregate",
-        {"number": Auto(identifier=True, increment=True)},
-    )
-
-    assert _construct(cls).number is None
 
 
 def _declare(annotation: Any, value: Any = ..., name: str = "quantity") -> dict:

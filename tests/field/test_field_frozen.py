@@ -83,19 +83,14 @@ class Signup(Aggregate):
     created_at = DateTime(auto_now_add=True, frozen=True)
 
 
-class NumberedInvoice(Aggregate):
-    number = Auto(identifier=True, increment=True, frozen=True)
+class StampedLine(Entity, part_of=Cart):
+    added_at = DateTime(auto_now_add=True)
     channel: str = field(default="web", frozen=True)
 
     @invariant.post
-    def switch_channel_once_numbered(self):
-        if self.number is not None and self.channel == "web":
+    def switch_channel_once_added(self):
+        if self.added_at is not None and self.channel == "web":
             self.channel = "store"
-
-
-class Invoice(Aggregate):
-    number = Auto(identifier=True, increment=True, frozen=True)
-    customer = String(max_length=50)
 
 
 @pytest.fixture(autouse=True)
@@ -111,8 +106,7 @@ def register_elements(test_domain):
         GuardedAccount,
         Receipt,
         Signup,
-        NumberedInvoice,
-        Invoice,
+        StampedLine,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
@@ -308,24 +302,15 @@ class TestSavePath:
         assert exc.value.messages == {"created_at": FROZEN}
 
     def test_a_save_fill_lets_no_other_frozen_field_through(self, test_domain):
-        invoice = NumberedInvoice()
+        line = StampedLine()
 
+        # An entity saved on its own runs its invariants inside the stamp's own
+        # write. A save of an aggregate runs them after the stamp.
         with pytest.raises(ValidationError) as exc:
-            test_domain.repository_for(NumberedInvoice).add(invoice)
+            test_domain.repository_for(StampedLine)._dao.save(line)
 
         assert exc.value.messages == {"channel": FROZEN}
-        assert invoice.channel == "web"
-
-    def test_increment_identifier_takes_the_store_value(self, test_domain):
-        invoice = Invoice(customer="Acme")
-        assert invoice.number is None
-
-        test_domain.repository_for(Invoice).add(invoice)
-
-        assert invoice.number is not None
-        with pytest.raises(ValidationError) as exc:
-            invoice.number = 999
-        assert exc.value.messages == {"number": FROZEN}
+        assert line.channel == "web"
 
     def test_auto_now_with_frozen_raises_at_class_creation(self):
         with pytest.raises(ValidationError) as exc:

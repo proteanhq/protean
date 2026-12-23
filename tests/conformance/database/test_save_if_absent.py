@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from protean import Aggregate, DatabaseModel, Entity
 from protean.core.index import Index
 from protean.core.unit_of_work import UnitOfWork
+from protean.exceptions import ExpectedVersionError
 from protean.fields import HasMany, String
 from protean.infra.dao import DAO
 from protean.port.database import DatabaseCapabilities
@@ -234,6 +235,21 @@ class TestSaveIfAbsent:
         assert _dao(test_domain).save_if_absent(row) is row
         stored = test_domain.repository_for(KeyedRow).get(row.id)
         assert stored.note == "changed"
+
+    @pytest.mark.requires(DatabaseCapabilities.OPTIMISTIC_LOCKING)
+    def test_resaving_a_stale_copy_of_a_stored_row_raises(self, test_domain):
+        dao = _dao(test_domain)
+        row = KeyedRow(key_a="m1", key_b="default", note="first")
+        dao.save(row)
+        stale = _dao(test_domain).get(row.id)
+        row.note = "second"
+        dao.save(row)
+
+        stale.note = "third"
+        with pytest.raises(ExpectedVersionError):
+            _dao(test_domain).save_if_absent(stale)
+
+        assert _dao(test_domain).get(row.id).note == "second"
 
     def test_a_key_field_stored_under_another_name_is_matched(self, test_domain):
         dao = _dao(test_domain, RenamedKeyRow)

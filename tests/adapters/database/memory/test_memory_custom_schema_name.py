@@ -3,14 +3,13 @@
 import pytest
 
 from protean import Aggregate, DatabaseModel
-from protean.fields import Auto, String
+from protean.fields import String
 from protean.utils import occ_trace
 from tests.shared import provider_adapter
 
 
 class Customer(Aggregate):
     email: String(max_length=100)
-    sequence: Auto(increment=True)
 
 
 class CustomerModel(DatabaseModel, part_of=Customer, schema_name="crm_customers"):
@@ -30,14 +29,6 @@ def test_records_are_stored_under_the_model_schema_name(test_domain):
     session = provider_adapter(test_domain, "default").get_session()
 
     assert list(session._db["data"]) == ["crm_customers"]
-
-
-def test_the_auto_increment_counter_is_keyed_by_the_model_schema_name(test_domain):
-    test_domain.repository_for(Customer).add(Customer(email="jane@example.com"))
-
-    session = provider_adapter(test_domain, "default").get_session()
-
-    assert dict(session._db["counters"]) == {"crm_customers_sequence": 1}
 
 
 def test_the_occ_trace_stream_is_keyed_by_the_model_schema_name(test_domain):

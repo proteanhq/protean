@@ -8,7 +8,7 @@ from protean import Aggregate, Entity, Event
 from protean.adapters.database.memory import MemorySession
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Auto, HasMany, Identifier, Integer, Reference, String
+from protean.fields import HasMany, Identifier, Integer, Reference, String
 from tests.shared import provider_adapter
 
 
@@ -31,11 +31,6 @@ class Renamed(Event, part_of=User):
 
 class Gauge(Aggregate, database="secondary"):
     value: Integer(default=0)
-
-
-class Ticket(Aggregate):
-    ticket_no = Auto(increment=True, identifier=True)
-    subject: String()
 
 
 class Shelf(Aggregate):
@@ -452,23 +447,6 @@ def test_an_early_flush_lets_another_thread_commit_before_this_commit(test_domai
 
     assert _live_value(test_domain, identifier) == 3
     assert _live_value(test_domain, other) == 4
-
-
-def test_the_flush_for_an_auto_increment_key_lets_another_thread_commit(
-    test_domain,
-):
-    test_domain.register(Ticket)
-    test_domain.init(traverse=False)
-    identifier = _seed(test_domain)
-    ticket = Ticket(subject="first")
-
-    with UnitOfWork():
-        test_domain.repository_for(Ticket).add(ticket)
-
-        assert _in_other_thread(test_domain, _set_value(test_domain, identifier, 4))
-
-    assert ticket.ticket_no == 1
-    assert _live_value(test_domain, identifier) == 4
 
 
 def test_an_early_flush_of_a_stale_version_raises_and_holds_no_lock(test_domain):

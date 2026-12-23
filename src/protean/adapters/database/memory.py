@@ -234,8 +234,6 @@ class MemorySession:
     #
     # - ``data``: the deep-copied databases this session reads and writes.
     # - ``lock``: a reentrant lock shared per provider.
-    # - ``counters``: per auto-increment field, the highest number assigned or
-    #   stored so far.
     # - ``ops``: the pending changeset, ``(schema, identifier)`` -> "write" or
     #   "delete". The last op per record wins.
     # - ``version_checks``: ``(schema, identifier)`` -> the ``_version`` the
@@ -285,7 +283,6 @@ class MemorySession:
             self._db = {
                 "data": data,
                 "lock": lock,
-                "counters": self._provider._counters,
                 "ops": {},
                 "version_checks": {},
                 "row_checks": {},
@@ -503,8 +500,7 @@ class MemorySession:
         :meth:`close`. Changes nothing in the store. A Unit of Work calls it
         before it appends events. A stale write then fails before any event is
         durable. No other session can commit between this check and
-        :meth:`commit`. ``DAO.flush`` and the flush for an
-        ``Auto(increment=True)`` key call :meth:`_flush_without_hold`, which
+        :meth:`commit`. ``DAO.flush`` calls :meth:`_flush_without_hold`, which
         takes no hold.
 
         A ``*_if_absent`` row whose unique key another session committed first
@@ -656,7 +652,6 @@ class MemoryDatabase(RegisterLookupMixin, RawQueryDatabasePort):
         # takes the lock again on the same thread. A reentrant lock lets the
         # second acquire succeed with no deadlock.
         self._locks: dict[str, RLock] = defaultdict(RLock)
-        self._counters: dict[str, int] = defaultdict(int)
 
         # Caches each built or decorated model class by the entity's qualified name.
         self._database_model_classes: dict[str, type[typing.Any]] = {}
@@ -687,8 +682,7 @@ class MemoryDatabase(RegisterLookupMixin, RawQueryDatabasePort):
         """Check ``session``'s recorded versions, rows and unique keys, and hold the provider lock.
 
         The lock stays held until the session commits, rolls back or closes.
-        The Unit of Work's flush before commit calls it. ``DAO.flush`` and the
-        flush for an ``Auto(increment=True)`` key call
+        The Unit of Work's flush before commit calls it. ``DAO.flush`` calls
         :meth:`_flush_without_hold`, which takes no hold.
 
         Raises:
@@ -719,7 +713,6 @@ class MemoryDatabase(RegisterLookupMixin, RawQueryDatabasePort):
         """Remove every record and roll back the active Unit of Work, if any."""
         self._databases = defaultdict(dict)
         self._locks = defaultdict(RLock)
-        self._counters = defaultdict(int)
 
         if current_uow and current_uow.in_progress:
             current_uow.rollback()
@@ -944,51 +937,6 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         assert id_fld is not None and id_fld.field_name is not None
         return model_obj[self._storage_key(id_fld.field_name)]
 
-    def _set_auto_fields(
-        self, session: MemorySession, model_obj: dict[str, typing.Any]
-    ) -> dict[str, typing.Any]:
-        """Fill each empty auto-increment field with the next number, starting at 1.
-
-        When a field already holds a number, the method moves the field's counter
-        up to it, so a later empty save never reuses it.
-        """
-        counters = session._db["counters"]
-        # The read and the write of a counter must not interleave with another
-        # thread's. The lock is reentrant, so a caller that holds it can call this.
-        with session._db["lock"]:
-            for field_name in self._auto_increment_field_names():
-                storage_key = self._storage_key(field_name)
-                if model_obj.get(storage_key) is None:
-                    counter_key = f"{self.schema_name}_{field_name}"
-                    counters[counter_key] += 1
-                    model_obj[storage_key] = counters[counter_key]
-            self._advance_auto_counters(session, model_obj)
-
-        return model_obj
-
-    def _auto_increment_field_names(self) -> list[str]:
-        return [
-            field_name
-            for field_name, field_obj in fields(self.entity_cls).items()
-            if getattr(field_obj, "increment", False)
-        ]
-
-    def _advance_auto_counters(
-        self, session: MemorySession, model_obj: dict[str, typing.Any]
-    ) -> None:
-        """Move each auto-increment counter up to the number its field holds.
-
-        The caller holds the provider lock. A number below the counter leaves it
-        unchanged.
-        """
-        counters = session._db["counters"]
-        for field_name in self._auto_increment_field_names():
-            value = model_obj.get(self._storage_key(field_name))
-            # ``bool`` subclasses ``int``, and ``True`` is not a sequence number.
-            if isinstance(value, int) and not isinstance(value, bool):
-                counter_key = f"{self.schema_name}_{field_name}"
-                counters[counter_key] = max(counters[counter_key], value)
-
     def _storage_key(self, field_name: str) -> str:
         """Return the record key that an index field name is stored under.
 
@@ -1116,10 +1064,8 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         def stored_identifier(entity: typing.Any) -> typing.Any:
             return self._identifier(self.database_model_cls.from_entity(entity))
 
-        # Register under the identifier the write assigned, which an
-        # ``Auto(increment=True)`` field only has after ``insert``. The flush
-        # and the commit check the record as last written, after any later
-        # write in this session.
+        # The flush and the commit check the record as last written, after any
+        # later write in this session.
         session.write_if_absent(
             self.schema_name,
             self._identifier(model_obj),
@@ -1172,14 +1118,13 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
         memory_session = cast(MemorySession, session)
 
         with memory_session._db["lock"]:
-            model_obj = self._set_auto_fields(memory_session, model)
-            identifier = self._identifier(model_obj)
+            identifier = self._identifier(model)
             self._check_unique_indexes(
-                model_obj, memory_session._db["data"][self.schema_name], identifier
+                model, memory_session._db["data"][self.schema_name], identifier
             )
-            memory_session.write(self.schema_name, identifier, model_obj, is_new=True)
+            memory_session.write(self.schema_name, identifier, model, is_new=True)
 
-        return model_obj
+        return model
 
     def _filter_items(
         self,
@@ -1306,7 +1251,6 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
                 model_obj, conn._db["data"][self.schema_name], identifier
             )
 
-            self._advance_auto_counters(conn, model_obj)
             conn.write(self.schema_name, identifier, model_obj)
 
         return model_obj
@@ -1325,7 +1269,6 @@ class DictDAO(DAOPort, RawQueryDAOPort, BoundedDeletePort, InsertIfAbsentPort):
                 # A new dict, because after a commit the live store can hold
                 # the session copy's own dict.
                 item = {**items[key], **values}
-                self._advance_auto_counters(conn, item)
                 conn.write(self.schema_name, key, item)
                 conn.record_row_check(self.schema_name, key)
 

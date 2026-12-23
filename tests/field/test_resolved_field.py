@@ -28,7 +28,6 @@ class TestResolvedFieldNonDictExtra:
         assert rf.identifier is False
         assert rf.referenced_as is None
         assert rf.unique is False
-        assert rf.increment is False
         assert rf.sanitize is False
         assert rf.field_kind == "standard"
         assert rf._validators == []
@@ -43,7 +42,6 @@ class TestResolvedFieldNoneFieldInfo:
         assert rf.identifier is False
         assert rf.referenced_as is None
         assert rf.unique is False
-        assert rf.increment is False
         assert rf.required is False
         assert rf.default is None
 
