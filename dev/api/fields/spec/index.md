@@ -172,7 +172,7 @@ resolve_type() -> Any
 
 Return the type annotation Pydantic validates the field against.
 
-`choices` become a `Literal` of their values. A spec built from an annotation is Optional when the annotation has `| None`. For any other spec, a field that is not required, has no default and is not an identifier becomes Optional. An auto-increment identifier is Optional too, because the DAO assigns its value at persistence time. A field declared with a field function such as `Integer(default=None)` is Optional when its default is `None`, so the validated default passes.
+`choices` become a `Literal` of their values. A spec built from an annotation is Optional when the annotation has `| None`. For any other spec, a field that is not required, has no default and is not an identifier becomes Optional. A field declared with a field function such as `Integer(default=None)` is Optional when its default is `None`, so the validated default passes.
 
 Source code in `src/protean/fields/spec.py`
 
@@ -183,10 +183,9 @@ def resolve_type(self) -> Any:
     ``choices`` become a ``Literal`` of their values. A spec built from an
     annotation is Optional when the annotation has ``| None``. For any other
     spec, a field that is not required, has no default and is not an
-    identifier becomes Optional. An auto-increment identifier is Optional too,
-    because the DAO assigns its value at persistence time. A field declared
-    with a field function such as ``Integer(default=None)`` is Optional
-    when its default is ``None``, so the validated default passes.
+    identifier becomes Optional. A field declared with a field function such as
+    ``Integer(default=None)`` is Optional when its default is ``None``, so
+    the validated default passes.
     """
     resolved: Any = _with_item_floor(self)
 
@@ -200,12 +199,11 @@ def resolve_type(self) -> Any:
 
     accepts_none = self._accepts_none
     if accepts_none is None:
-        is_increment_id = self.identifier and getattr(self, "_increment", False)
         accepts_none = (
             not self.required
             and self.default is _UNSET
             and self.default_factory is None
-            and (not self.identifier or is_increment_id)
+            and not self.identifier
         ) or self.default is None
     if accepts_none:
         resolved = resolved | None

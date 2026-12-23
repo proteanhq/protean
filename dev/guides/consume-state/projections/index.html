@@ -4980,9 +4980,9 @@ simultaneously:</p>
 </code></pre></div>
 <p>When both <code>cache</code> and <code>database</code> are specified, the <code>cache</code> parameter takes
 precedence.</p>
-<p>A cache never assigns an identifier, so a cache-backed projection needs its id
-set before it is cached. Registering a cache-backed projection whose identifier
-has <code>increment=True</code> raises <code>IncorrectUsageError</code>.</p>
+<p>A cache stores each projection under its identifier. <code>Cache.add()</code> and
+<code>Cache.remove()</code> raise <code>IncorrectUsageError</code> for a projection whose identifier
+is <code>None</code>.</p>
 <h3 id="supported-field-types">Supported Field Types</h3>
 <p>Projections support basic field types (<code>String</code>, <code>Integer</code>, <code>Float</code>,
 <code>Identifier</code>, <code>DateTime</code>, <code>Boolean</code>, etc.) and <code>ValueObject</code> fields.

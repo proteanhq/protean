@@ -3206,7 +3206,8 @@ or <code>default_factory</code> is not callable.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/fields/spec.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">243</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">242</span>
+<span class="normal">243</span>
 <span class="normal">244</span>
 <span class="normal">245</span>
 <span class="normal">246</span>
@@ -3316,8 +3317,7 @@ or <code>default_factory</code> is not callable.</p>
 <span class="normal">350</span>
 <span class="normal">351</span>
 <span class="normal">352</span>
-<span class="normal">353</span>
-<span class="normal">354</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+<span class="normal">353</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">python_type</span><span class="p">:</span> <span class="nb">type</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
@@ -3462,15 +3462,15 @@ or <code>default_factory</code> is not callable.</p>
 <p><code>choices</code> become a <code>Literal</code> of their values. A spec built from an
 annotation is Optional when the annotation has <code>| None</code>. For any other
 spec, a field that is not required, has no default and is not an
-identifier becomes Optional. An auto-increment identifier is Optional too,
-because the DAO assigns its value at persistence time. A field declared
-with a field function such as <code>Integer(default=None)</code> is Optional
-when its default is <code>None</code>, so the validated default passes.</p>
+identifier becomes Optional. A field declared with a field function such as
+<code>Integer(default=None)</code> is Optional when its default is <code>None</code>, so
+the validated default passes.</p>
 
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/spec.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">356</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">355</span>
+<span class="normal">356</span>
 <span class="normal">357</span>
 <span class="normal">358</span>
 <span class="normal">359</span>
@@ -3500,19 +3500,15 @@ when its default is <code>None</code>, so the validated default passes.</p>
 <span class="normal">383</span>
 <span class="normal">384</span>
 <span class="normal">385</span>
-<span class="normal">386</span>
-<span class="normal">387</span>
-<span class="normal">388</span>
-<span class="normal">389</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">resolve_type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">386</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">resolve_type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the type annotation Pydantic validates the field against.</span>
 
 <span class="sd">    ``choices`` become a ``Literal`` of their values. A spec built from an</span>
 <span class="sd">    annotation is Optional when the annotation has ``| None``. For any other</span>
 <span class="sd">    spec, a field that is not required, has no default and is not an</span>
-<span class="sd">    identifier becomes Optional. An auto-increment identifier is Optional too,</span>
-<span class="sd">    because the DAO assigns its value at persistence time. A field declared</span>
-<span class="sd">    with a field function such as ``Integer(default=None)`` is Optional</span>
-<span class="sd">    when its default is ``None``, so the validated default passes.</span>
+<span class="sd">    identifier becomes Optional. A field declared with a field function such as</span>
+<span class="sd">    ``Integer(default=None)`` is Optional when its default is ``None``, so</span>
+<span class="sd">    the validated default passes.</span>
 <span class="sd">    """</span>
     <span class="n">resolved</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">_with_item_floor</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
 
@@ -3526,12 +3522,11 @@ when its default is <code>None</code>, so the validated default passes.</p>
 
     <span class="n">accepts_none</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_accepts_none</span>
     <span class="k">if</span> <span class="n">accepts_none</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">is_increment_id</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">identifier</span> <span class="ow">and</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_increment"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
         <span class="n">accepts_none</span> <span class="o">=</span> <span class="p">(</span>
             <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">required</span>
             <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">default</span> <span class="ow">is</span> <span class="n">_UNSET</span>
             <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">default_factory</span> <span class="ow">is</span> <span class="kc">None</span>
-            <span class="ow">and</span> <span class="p">(</span><span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">identifier</span> <span class="ow">or</span> <span class="n">is_increment_id</span><span class="p">)</span>
+            <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">identifier</span>
         <span class="p">)</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">default</span> <span class="ow">is</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="n">accepts_none</span><span class="p">:</span>
         <span class="n">resolved</span> <span class="o">=</span> <span class="n">resolved</span> <span class="o">|</span> <span class="kc">None</span>
@@ -3561,7 +3556,10 @@ when its default is <code>None</code>, so the validated default passes.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/spec.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">391</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">388</span>
+<span class="normal">389</span>
+<span class="normal">390</span>
+<span class="normal">391</span>
 <span class="normal">392</span>
 <span class="normal">393</span>
 <span class="normal">394</span>
@@ -3575,10 +3573,7 @@ when its default is <code>None</code>, so the validated default passes.</p>
 <span class="normal">402</span>
 <span class="normal">403</span>
 <span class="normal">404</span>
-<span class="normal">405</span>
-<span class="normal">406</span>
-<span class="normal">407</span>
-<span class="normal">408</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">resolve_field_kwargs</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="normal">405</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">resolve_field_kwargs</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the keyword arguments for ``pydantic.Field(...)``."""</span>
     <span class="n">kwargs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="n">json_extra</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
@@ -3628,7 +3623,10 @@ explicit <code>sanitize=False</code> gets no sanitizing validator.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/spec.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">410</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">407</span>
+<span class="normal">408</span>
+<span class="normal">409</span>
+<span class="normal">410</span>
 <span class="normal">411</span>
 <span class="normal">412</span>
 <span class="normal">413</span>
@@ -3637,10 +3635,7 @@ explicit <code>sanitize=False</code> gets no sanitizing validator.</p>
 <span class="normal">416</span>
 <span class="normal">417</span>
 <span class="normal">418</span>
-<span class="normal">419</span>
-<span class="normal">420</span>
-<span class="normal">421</span>
-<span class="normal">422</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">resolve_annotated</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">419</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">resolve_annotated</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the field as ``Annotated[type, Field(...)]``.</span>
 
 <span class="sd">    The field's ``validators`` run in an ``AfterValidator``. An explicit</span>

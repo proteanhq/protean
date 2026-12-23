@@ -188,23 +188,24 @@ ______________________________________________________________________
 ## Auto
 
 ```
-Auto(increment: bool = False, identifier: bool = False, identity_strategy: str | None = None, identity_function: str | Callable[..., Any] | None = None, identity_type: str | None = None, **kwargs: Any) -> str
+Auto(*, increment: Never = ..., identifier: bool = False, identity_strategy: str | None = None, identity_function: str | Callable[..., Any] | None = None, identity_type: str | None = None, **kwargs: Any) -> str
 ```
 
-Declare an auto-generated field for an identity or an auto-increment sequence.
+Declare a string field whose value the domain's identity settings generate.
 
 Source code in `src/protean/fields/simple.py`
 
 ```
 def Auto(  # type: ignore[misc]
-    increment: bool = False,
+    *,
+    increment: Never = ...,
     identifier: bool = False,
     identity_strategy: str | None = None,
     identity_function: str | Callable[..., Any] | None = None,
     identity_type: str | None = None,
     **kwargs: Any,
 ) -> str:
-    """Declare an auto-generated field for an identity or an auto-increment sequence."""
+    """Declare a string field whose value the domain's identity settings generate."""
     ...
 ```
 

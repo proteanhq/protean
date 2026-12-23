@@ -6484,8 +6484,9 @@ identifier. Declaring <code>id</code> without <code>identifier=True</code> raise
 primary identifier fields.</p>
 <p>Protean generates a value for the added <code>id</code>, an <code>auto()</code> field, an <code>Auto</code>
 field and an <code>Identifier(identifier=True)</code> field when the caller passes none.
-An <code>Auto(increment=True)</code> field gets its value from the database at the first
-save. Any other identifier field, such as <code>email</code> above, is required. The
+An <code>Auto</code> or <code>Identifier</code> field with a <code>default</code> or a <code>default_factory</code> takes
+its default instead. Any other identifier field, such as <code>email</code> above, is required unless it has a
+<code>default</code> or a <code>default_factory</code>. The
 <a href="../../configuration/#identity_strategy"><code>identity_strategy</code></a> setting
 picks how Protean generates the value, and
 <a href="../../configuration/#identity_type"><code>identity_type</code></a> picks its type.
@@ -7085,8 +7086,7 @@ yet added. On an event-sourced aggregate, a write outside a handler raises
 <code>IncorrectUsageError</code> before the frozen check runs. A handler write to a frozen field of another
 aggregate, a projection or a process manager raises too.</p>
 <p>A save sets a frozen field that the save owns. An <code>auto_now_add</code> field gets
-its stamp on the first save, and an <code>Auto(increment=True)</code> field gets the
-value the store generates. <code>auto_now=True</code> with <code>frozen=True</code> raises
+its stamp on the first save. <code>auto_now=True</code> with <code>frozen=True</code> raises
 <code>ValidationError</code> at class creation, because <code>auto_now</code> changes the value on
 every save.</p>
 <p>Protean builds a process manager from its start event and rebuilds it from

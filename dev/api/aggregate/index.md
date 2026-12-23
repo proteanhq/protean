@@ -67,8 +67,6 @@ Raise a domain event on this aggregate.
 
 Enriches the event with metadata (identity, stream, sequence, checksum) and appends it to `self._events`.
 
-Raises `InvalidOperationError` when the identifier is database-assigned (`increment=True`) and not yet set, and appends no event.
-
 On an event-sourced aggregate, the event's `@apply` handler then runs. If any step raises (an enricher, the handler, or an invariant check around it), `_events`, `_version` and `_event_position` go back to their values from before the call and the error propagates. When an invariant check fails, `atomic_change` also undoes the field changes the handler made. When the handler raises its own error, its field changes stay.
 
 Source code in `src/protean/core/aggregate.py`
@@ -80,10 +78,6 @@ def raise_(self, event: Any) -> None:
 
     Enriches the event with metadata (identity, stream, sequence,
     checksum) and appends it to ``self._events``.
-
-    Raises ``InvalidOperationError`` when the identifier is
-    database-assigned (``increment=True``) and not yet set, and appends
-    no event.
 
     On an event-sourced aggregate, the event's ``@apply`` handler then
     runs. If any step raises (an enricher, the handler, or an invariant
@@ -109,8 +103,6 @@ def raise_(self, event: Any) -> None:
 
     id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
     identifier = getattr(self, id_field_name) if id_field_name else None
-    if identifier is None and id_field_name:
-        self._require_assigned_identity(id_field_name)
 
     if event.__class__.meta_.is_fact_event:
         stream = f"{self.meta_.stream_category}-fact-{identifier}"

@@ -2281,9 +2281,10 @@ Pick one of the two paths the error names:
   needs a schema change. Existing rows keep their 128-bit ids, which do not
   fit the integer column, so this path suits a new table. In v0.18, columns
   in other tables that reference the aggregate follow the domain's
-  `identity_type` and stay text columns. In v0.19 they become integer columns,
-  as [the v0.19 guide](https://docs.proteanhq.com/dev/reference/migration/v0-19/#a-declared-identifier-gets-a-column-of-its-own-type)
-  describes.
+  `identity_type` and stay text columns. In v0.19, `Auto(increment=True)`
+  raises `IncorrectUsageError`.
+  [The v0.19 guide](https://docs.proteanhq.com/dev/reference/migration/v0-19/#autoincrementtrue-is-removed) gives the
+  replacement.
 
 The memory provider holds the 128-bit value. Elasticsearch stores it as a
 string. Neither is affected.

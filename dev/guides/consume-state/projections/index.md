@@ -66,7 +66,7 @@ class ProductInventory(Projection, cache="redis"):
 
 When both `cache` and `database` are specified, the `cache` parameter takes precedence.
 
-A cache never assigns an identifier, so a cache-backed projection needs its id set before it is cached. Registering a cache-backed projection whose identifier has `increment=True` raises `IncorrectUsageError`.
+A cache stores each projection under its identifier. `Cache.add()` and `Cache.remove()` raise `IncorrectUsageError` for a projection whose identifier is `None`.
 
 ### Supported Field Types
 

@@ -5120,11 +5120,11 @@ ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1"
 </code></pre></div>
 <p>Protean generates a value for an <code>Auto</code> field, an
 <code>Identifier(identifier=True)</code> field, an <code>auto()</code> field and the <code>id</code> field it
-adds when you don't provide one. An <code>Auto(increment=True)</code> identifier stays
-<code>None</code> until the database assigns its value on save. Any other identifier
-field, such as <code>String(identifier=True)</code>, is required. An identifier declared with
-<code>field(identifier=True)</code> and no <code>default_factory</code> is required like any other
-field. See <a href="../../../reference/domain-elements/identity/">Identity</a> for how
+adds when you don't provide one. An <code>Auto</code> or <code>Identifier</code> field with a
+<code>default</code> or a <code>default_factory</code> takes its default instead. Any other identifier field, such as
+<code>String(identifier=True)</code>, is required unless it has a <code>default</code> or a
+<code>default_factory</code>. An identifier declared with <code>field(identifier=True)</code> is
+required unless it has a <code>default_factory</code>, and it cannot have a <code>default</code>. See <a href="../../../reference/domain-elements/identity/">Identity</a> for how
 identity generation is configured.</p>
 <p>A field annotated with a Python type, such as <code>body: str</code>, is required unless
 it has a default or is declared with <code>auto()</code>. A <code>str</code> field with no <code>| None</code> refuses <code>""</code>, with or without

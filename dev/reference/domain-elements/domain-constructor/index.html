@@ -6065,9 +6065,9 @@ configuration parameters.</p>
 <code>identity_strategy</code> is set to <code>"function"</code> in configuration.</p>
 <p><code>Domain.init()</code> raises <code>ConfigurationError</code> when an <code>identity_function</code> is
 passed, the domain's <code>identity_strategy</code> is not <code>"function"</code>, and no <code>Auto</code>
-field sets
-<code>identity_strategy="function"</code> without a function, default or
-<code>increment=True</code> of its own.</p>
+field uses the function. An <code>Auto</code> field uses it when the field sets
+<code>identity_strategy="function"</code> and has no <code>identity_function</code>, <code>default</code> or
+<code>default_factory</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">generate_id</span><span class="p">():</span>
     <span class="k">return</span> <span class="s2">"custom-id-"</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="mi">9999</span><span class="p">))</span>
 

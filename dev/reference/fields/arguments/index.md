@@ -83,7 +83,7 @@ A field named `id` on an aggregate, an entity or a projection is always the iden
 
 Alternatively, you can use [`Identifier`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#identifier) field type for primary identifier fields.
 
-Protean generates a value for the added `id`, an `auto()` field, an `Auto` field and an `Identifier(identifier=True)` field when the caller passes none. An `Auto(increment=True)` field gets its value from the database at the first save. Any other identifier field, such as `email` above, is required. The [`identity_strategy`](https://docs.proteanhq.com/dev/reference/configuration/#identity_strategy) setting picks how Protean generates the value, and [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) picks its type. With the default settings, the value is a UUID string.
+Protean generates a value for the added `id`, an `auto()` field, an `Auto` field and an `Identifier(identifier=True)` field when the caller passes none. An `Auto` or `Identifier` field with a `default` or a `default_factory` takes its default instead. Any other identifier field, such as `email` above, is required unless it has a `default` or a `default_factory`. The [`identity_strategy`](https://docs.proteanhq.com/dev/reference/configuration/#identity_strategy) setting picks how Protean generates the value, and [`identity_type`](https://docs.proteanhq.com/dev/reference/configuration/#identity_type) picks its type. With the default settings, the value is a UUID string.
 
 ### Identifiers declared with `field()`
 
@@ -566,7 +566,7 @@ An aggregate, an entity, a projection and a process manager refuse the write. Th
 
 On an event-sourced aggregate, an `@apply` handler of that aggregate sets a frozen field on the aggregate or on its child entities, on the live path and in replay. The handler can also set the field on a child it has built and not yet added. On an event-sourced aggregate, a write outside a handler raises `IncorrectUsageError` before the frozen check runs. A handler write to a frozen field of another aggregate, a projection or a process manager raises too.
 
-A save sets a frozen field that the save owns. An `auto_now_add` field gets its stamp on the first save, and an `Auto(increment=True)` field gets the value the store generates. `auto_now=True` with `frozen=True` raises `ValidationError` at class creation, because `auto_now` changes the value on every save.
+A save sets a frozen field that the save owns. An `auto_now_add` field gets its stamp on the first save. `auto_now=True` with `frozen=True` raises `ValidationError` at class creation, because `auto_now` changes the value on every save.
 
 Protean builds a process manager from its start event and rebuilds it from its stored transitions. The build sets a frozen field to its default and the identifier field to the correlation value. A rebuild sets the stored values. Every handler write to a frozen field raises. So a frozen field with no default holds `None`, with two exceptions. The identifier field holds the correlation value. A `timestamp(on="create")` field holds the clock time of the start.
 

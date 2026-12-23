@@ -5377,8 +5377,7 @@ adds a state-based aggregate or a projection.</p>
   save. The aggregate loses the save's fact event. A <code>repo.add()</code> of the same
   object then writes every change again. Field values the save wrote stay on
   the objects: the <code>auto_now</code>, <code>auto_now_add</code> and <code>timestamp(on="save")</code>
-  stamps, the enricher writes and an <code>Auto(increment=True)</code> key the store
-  generated. On a provider without transactions, the write is already stored,
+  stamps and the enricher writes. On a provider without transactions, the write is already stored,
   and the objects keep the state the save gave them.</p>
 </li>
 </ul>

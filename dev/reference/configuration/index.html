@@ -6492,9 +6492,10 @@ of these:</p>
 <li><code>identity_strategy = "function"</code>, with an <code>identity_function</code> that
   returns integers that fit the column. The id is set when the object
   is created.</li>
-<li><a href="../fields/simple-fields/#auto"><code>Auto(increment=True)</code></a> on the
-  identifier. The database assigns the id, so it stays unset until the
-  first save.</li>
+<li>An identifier declared as
+  <a href="../fields/arguments/#identifiers-declared-with-field"><code>field(identifier=True, default_factory=...)</code></a>,
+  annotated <code>int</code>, with a function that returns integers that fit the
+  column.</li>
 </ul>
 <p>Otherwise <code>Domain.init()</code> raises <code>ConfigurationError</code>, naming the
 aggregate, entity or projection and its provider. An element whose

@@ -323,7 +323,6 @@
         "required": { "type": "boolean" },
         "identifier": { "type": "boolean" },
         "unique": { "type": "boolean" },
-        "increment": { "type": "boolean" },
         "auto_generated": { "type": "boolean" }
       },
       "required": ["kind", "type"],

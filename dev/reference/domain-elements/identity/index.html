@@ -6084,8 +6084,8 @@ are allowed.</p>
 <p><strong><code>integer</code></strong>: Anything that is castable to an integer
 is accepted. Strings like <code>1</code> are allowed. So are UUIDs because they can be
 represented as integer values. A SQL provider cannot store a UUID's 128-bit
-integer, so on SQL an <code>integer</code> identity needs the <code>function</code> strategy or
-<code>Auto(increment=True)</code> (see
+integer, so on SQL an <code>integer</code> identity needs the <code>function</code> strategy or an
+identifier declared as <code>field(identifier=True, default_factory=...)</code> (see
 <a href="../../configuration/#identity_type"><code>identity_type</code></a>).</p>
 </li>
 </ul>
@@ -6121,11 +6121,10 @@ Pydantic validates the generated value against the annotation.</p>
 <h2 id="fields">Fields</h2>
 <p>Protean holds identity values in <code>auto()</code> declarations and in <code>Auto</code> and
 <code>Identifier</code> fields.</p>
-<p>An <code>Auto</code> field gets a generated value whenever the caller passes none. With
-<code>increment=True</code>, the database assigns the value at the first save. An
-<code>Identifier</code> field gets one only with <code>identifier=True</code>, and a plain
-<code>Identifier()</code> that the caller leaves out holds <code>None</code>. <code>Identifier</code> takes no
-<code>increment</code> or <code>identity_*</code> options.</p>
+<p>When the caller passes no value, Protean generates one for an <code>Auto</code> field and
+for an <code>Identifier(identifier=True)</code> field. A field with a <code>default</code> or a
+<code>default_factory</code> takes its default instead. A plain <code>Identifier()</code> with no
+default holds <code>None</code>. <code>Identifier</code> takes no <code>identity_*</code> options.</p>
 <p>Each entity and aggregate in Protean has to have a unique identity field. A
 field can be designated as the identity by setting <code>identifier=True</code>
 in its properties.</p>

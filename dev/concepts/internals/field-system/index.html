@@ -4188,10 +4188,12 @@ However, <code>max_length</code> stays on the field, because database adapters s
 need it for VARCHAR column sizing. The constraint serves
 different purposes at different layers.</p>
 <h3 id="identifiertrue-on-non-string-fields"><code>identifier=True</code> on non-String fields</h3>
-<p>This is allowed. An <code>Integer(identifier=True)</code> is valid (auto-increment
-integers as IDs are common). The automatic UUID <code>default_factory</code> is only
-injected for string-typed identifiers. For non-string identifiers, the user
-must provide their own default or factory.</p>
+<p>This is allowed. An <code>Integer(identifier=True)</code> is valid. Protean adds a
+<code>default_factory</code> that generates the identity to an <code>auto()</code> field, an <code>Auto</code>
+field and an <code>Identifier(identifier=True)</code> field that have no default of their
+own. Any other identifier, such as <code>Integer(identifier=True)</code> or
+<code>String(identifier=True)</code>, is required unless the user gives it a <code>default</code> or
+a <code>default_factory</code>.</p>
 <h3 id="mutable-defaults">Mutable defaults</h3>
 <p>A field function such as <code>List(default=[])</code> takes a mutable default. Protean
 converts a <code>list</code> or <code>dict</code> default to a <code>default_factory</code> that copies the

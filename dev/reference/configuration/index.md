@@ -182,7 +182,7 @@ Note
 On a SQL provider (SQLite, PostgreSQL, MySQL/MariaDB or MSSQL), an `integer` identity cannot use the `uuid` strategy. That strategy makes a 128-bit integer, and the integer column an `integer` domain gets cannot hold it. The rule also applies when the identifier sets `identity_type="integer"` or `identity_strategy="uuid"` itself. Use one of these:
 
 - `identity_strategy = "function"`, with an `identity_function` that returns integers that fit the column. The id is set when the object is created.
-- [`Auto(increment=True)`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#auto) on the identifier. The database assigns the id, so it stays unset until the first save.
+- An identifier declared as [`field(identifier=True, default_factory=...)`](https://docs.proteanhq.com/dev/reference/fields/arguments/#identifiers-declared-with-field), annotated `int`, with a function that returns integers that fit the column.
 
 Otherwise `Domain.init()` raises `ConfigurationError`, naming the aggregate, entity or projection and its provider. An element whose custom database model declares the identity column is not checked, because the model sets that column's type. The memory provider holds the 128-bit value. Elasticsearch stores it as a string, so it loads back as a string. The rule does not apply to either provider.
 
