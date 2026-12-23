@@ -117,6 +117,25 @@ class TestARenamedField:
         ]
         assert ["full_name"] in unique_columns
 
+    @pytest.mark.parametrize(
+        "stated, nullable, unique",
+        [({}, False, True), ({"nullable": True, "unique": False}, True, False)],
+        ids=["unstated", "stated"],
+    )
+    def test_a_typed_column_takes_only_the_constraints_it_leaves_out(
+        self, test_domain, stated, nullable, unique
+    ):
+        class CustomerModel(DatabaseModel, part_of=Customer, database_type="sqlite"):
+            name = sa.Column("full_name", sa.String(50), **stated)
+
+        test_domain.register(Customer)
+        test_domain.register(CustomerModel)
+        inspector = _create_tables(test_domain, Customer)
+
+        assert _columns(inspector, "customer")["full_name"]["nullable"] is nullable
+        constraints = inspector.get_unique_constraints("customer")
+        assert (["full_name"] in [c["column_names"] for c in constraints]) is unique
+
     def test_a_trait_the_column_states_wins(self, test_domain):
         class NoteModel(
             DatabaseModel,

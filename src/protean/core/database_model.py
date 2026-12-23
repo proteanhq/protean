@@ -21,7 +21,11 @@ from protean.utils import (
     _check_part_of_kind,
     _derive_element_class,
 )
-from protean.utils.class_form import FRAMEWORK_BUILT, STORED_NAME_RENAMES
+from protean.utils.class_form import (
+    FRAMEWORK_BUILT,
+    RENAME_STRINGS,
+    STORED_NAME_RENAMES,
+)
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.reflection import (
     attributes,
@@ -145,7 +149,8 @@ class BaseDatabaseModel(Element, OptionsMixin):
 
         Raises:
             IncorrectUsageError: ``part_of``, or the value object of one of
-                its fields, is still a name, which ``domain.init()`` resolves.
+                its fields, is still a name, which ``domain.init()`` resolves,
+                or the model inherits a rename string.
             ConfigurationError: The model declares an attribute, and the
                 adapter of its ``database_type`` fails to load or no
                 registered adapter provides that ``database_type``.
@@ -537,12 +542,7 @@ def string_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
 
     The memory and Elasticsearch models read a declared string as the stored
     name of the attribute it is assigned to.
-
-    Raises:
-        IncorrectUsageError: ``model_cls`` inherits a string from a database
-            model it subclasses.
     """
-    _refuse_inherited_renames(model_cls)
     return {
         name: value
         for name in declared_attribute_names(model_cls)
@@ -551,12 +551,19 @@ def string_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
 
 
 def _refuse_inherited_renames(model_cls: type[BaseDatabaseModel]) -> None:
-    """Refuse a ``str`` attribute that ``model_cls`` inherits from a database model.
+    """Refuse a rename string that ``model_cls`` inherits from a database model.
+
+    A string that ``model_cls``, or a class between the two, declares again is
+    not inherited. A base that is already registered counts with the strings
+    that registration removed from it.
 
     Raises:
         IncorrectUsageError: A database model that ``model_cls`` subclasses
-            declares a ``str`` attribute.
+            declares a rename string that no nearer class declares again, or
+            ``model_cls`` stores an attribute under the name of such a string.
     """
+    stored = {value: name for name, value in string_renames(model_cls).items()}
+    declared = set(vars(model_cls))
     for base in model_cls.__mro__[1:]:
         if (
             not issubclass(base, BaseDatabaseModel)
@@ -564,17 +571,26 @@ def _refuse_inherited_renames(model_cls: type[BaseDatabaseModel]) -> None:
             or vars(base).get(FRAMEWORK_BUILT)
         ):
             continue
-        inherited = sorted(
-            name
-            for name in declared_attribute_names(base)
-            if isinstance(vars(base)[name], str)
-        )
+        strings = {**vars(base).get(RENAME_STRINGS, {}), **string_renames(base)}
+        inherited = sorted(strings.keys() - declared)
         if inherited:
             raise IncorrectUsageError(
                 f"Database Model `{model_cls.__name__}` inherits the rename "
                 f"`{inherited[0]}` from `{base.__name__}`. Declare the rename "
                 f"on `{model_cls.__name__}`, the class the domain registers."
             )
+        # An elasticsearch-dsl document drops a loaded value whose field name
+        # is a class attribute, and the base's string is one.
+        masked = sorted(strings.keys() & stored.keys())
+        if masked:
+            raise IncorrectUsageError(
+                f"Database Model `{model_cls.__name__}` stores "
+                f"`{stored[masked[0]]}` under `{masked[0]}`, and "
+                f"`{base.__name__}` declares the rename string `{masked[0]}`, "
+                f"which would hide the stored value. Remove `{masked[0]}` from "
+                f"`{base.__name__}`."
+            )
+        declared |= vars(base).keys() | strings.keys()
 
 
 def _renames_by_key(
@@ -628,15 +644,18 @@ def _model_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
     model's ``database_type`` reads them.
 
     Raises:
+        IncorrectUsageError: The model inherits a rename string.
         ConfigurationError: The model declares an attribute, and the adapter
             of its ``database_type`` fails to load.
     """
-    registered = getattr(model_cls, STORED_NAME_RENAMES, None)
+    # A model class an adapter builds declares no rename of its own, and takes
+    # those of the model it builds on. Any other class has only its own.
+    if vars(model_cls).get(FRAMEWORK_BUILT):
+        return cast("dict[str, str]", getattr(model_cls, STORED_NAME_RENAMES, {}))
+    registered = vars(model_cls).get(STORED_NAME_RENAMES)
     if registered is not None:
         return cast("dict[str, str]", registered)
-    # A model class an adapter builds declares no rename of its own.
-    if model_cls.__dict__.get(FRAMEWORK_BUILT):
-        return {}
+    _refuse_inherited_renames(model_cls)
     database_type = getattr(model_cls.meta_, "database_type", None)
     if database_type is None or not declared_attribute_names(model_cls):
         return {}
@@ -679,8 +698,8 @@ def register_stored_names(model_cls: type[BaseDatabaseModel]) -> None:
             ``database_type`` unset, declares a form its adapter cannot store,
             renames a name that stores no attribute, renames an attribute to
             an empty name, renames a field that sets ``referenced_as``, stores
-            two attributes under one name, or inherits a ``str`` attribute from
-            a database model it subclasses.
+            two attributes under one name, or ``_refuse_inherited_renames``
+            refuses it.
     """
     # A second registration finds no rename string, because the first one
     # removed them, and would replace the map with an empty one.
@@ -705,9 +724,14 @@ def register_stored_names(model_cls: type[BaseDatabaseModel]) -> None:
     declared = adapter_model._declared_renames(model_cls)
     renames = _renames_by_key(model_cls, declared)
     _check_rename_conflicts(model_cls, renames, adapter_model._version_stored_name())
-    for name in declared:
-        if isinstance(vars(model_cls)[name], str):
-            delattr(model_cls, name)
+    strings = {
+        name: value
+        for name, value in string_renames(model_cls).items()
+        if name in declared
+    }
+    for name in strings:
+        delattr(model_cls, name)
+    setattr(model_cls, RENAME_STRINGS, strings)
     setattr(model_cls, STORED_NAME_RENAMES, renames)
 
 

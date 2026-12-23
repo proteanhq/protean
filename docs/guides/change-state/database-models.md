@@ -146,8 +146,10 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
 - Registration raises `IncorrectUsageError` when a SQLAlchemy model declares a
   string, such as `name = "full_name"`. Use `sa.Column("full_name")`.
 - Registration raises `IncorrectUsageError` when a model inherits a rename
-  string from a database model it subclasses. Declare the rename on the class
-  the domain registers.
+  string from a database model it subclasses. Declare the attribute again on
+  the class the domain registers. That class cannot store an attribute under
+  the name of the base's string, such as `email = "name"` when the base
+  declares `name = "full_name"`.
 - A projection stored in a cache takes no database model. A model for
   one raises `IncorrectUsageError`. Registration raises when the model
   names the projection as a class and the projection already has its

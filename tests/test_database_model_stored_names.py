@@ -487,6 +487,95 @@ class TestTheDeclaredForm:
         assert "`name`" in message
 
 
+# A test id that holds ``elasticsearch`` would need a running server.
+@pytest.mark.parametrize(
+    "database_type", ["memory", "elasticsearch"], ids=["memory", "search"]
+)
+@pytest.mark.parametrize(
+    "base_is_registered", [False, True], ids=["unregistered", "registered"]
+)
+class TestAModelThatSubclassesARenamingModel:
+    @staticmethod
+    def _model(domain, database_type, base_is_registered, **declared):
+        class BaseContactModel(
+            DatabaseModel, part_of=Customer, database_type=database_type
+        ):
+            name = "full_name"
+
+        domain.register(Customer)
+        domain.register(Contact)
+        if base_is_registered:
+            domain.register(BaseContactModel)
+        return type(
+            "ContactModel",
+            (BaseContactModel,),
+            declared,
+            part_of=Contact,
+            database_type=database_type,
+        )
+
+    @pytest.mark.parametrize("declared", [{}, {"email": "mail"}], ids=["none", "other"])
+    def test_an_inherited_rename_is_refused(
+        self, test_domain, database_type, base_is_registered, declared
+    ):
+        model = self._model(test_domain, database_type, base_is_registered, **declared)
+
+        for call in (model.stored_names, lambda: test_domain.register(model)):
+            with pytest.raises(IncorrectUsageError) as exc:
+                call()
+            assert str(exc.value) == (
+                "Database Model `ContactModel` inherits the rename `name` from "
+                "`BaseContactModel`. Declare the rename on `ContactModel`, the "
+                "class the domain registers."
+            )
+
+    @pytest.mark.parametrize(
+        "declared, stored",
+        [("label", "label"), (ESText(), "name")],
+        ids=["str", "type"],
+    )
+    def test_an_attribute_declared_again_replaces_the_rename(
+        self, test_domain, database_type, base_is_registered, declared, stored
+    ):
+        model = self._model(
+            test_domain, database_type, base_is_registered, name=declared
+        )
+        expected = {"id": "id", "name": stored, "email": "email"}
+
+        assert model.stored_names() == expected
+        test_domain.register(model)
+        assert model.stored_names() == expected
+
+    def test_a_class_between_the_two_replaces_the_rename(
+        self, test_domain, database_type, base_is_registered
+    ):
+        middle = self._model(
+            test_domain, database_type, base_is_registered, name=ESText()
+        )
+        model = type(
+            "LeafModel", (middle,), {}, part_of=Contact, database_type=database_type
+        )
+        test_domain.register(model)
+
+        assert model.stored_names() == {"id": "id", "name": "name", "email": "email"}
+
+    @pytest.mark.parametrize(
+        "declared, attribute",
+        [({"name": "name"}, "name"), ({"name": "label", "email": "name"}, "email")],
+        ids=["itself", "another"],
+    )
+    def test_storing_under_the_name_of_the_bases_string_is_refused(
+        self, test_domain, database_type, base_is_registered, declared, attribute
+    ):
+        model = self._model(test_domain, database_type, base_is_registered, **declared)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(model)
+        message = str(exc.value)
+        assert f"stores `{attribute}` under `name`" in message
+        assert "`BaseContactModel`" in message
+
+
 class TestRenameWithoutDatabaseType:
     def test_a_named_column_is_refused(self, test_domain):
         class CustomerModel(DatabaseModel, part_of=Customer):
