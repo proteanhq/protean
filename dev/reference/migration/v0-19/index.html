@@ -8491,6 +8491,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Set <code>base_delay_seconds</code>, <code>backoff_multiplier</code> and <code>max_backoff_seconds</code> to the schedule you want, and <code>jitter = false</code> for exact waits. Correct or remove each key the startup error names.</td>
 </tr>
 <tr>
+<td><strong id="the-server-runs-async-commands-under-stream-subscriptions">The server runs async commands under stream subscriptions</strong></td>
+<td>With <code>default_subscription_type = "stream"</code>, the server runs the handler of every command submitted for asynchronous processing. In 0.18 the command was stored and its handler never ran. <code>domain.process()</code> raises <code>TransactionError</code> when no Unit of Work is active and the outbox row cannot be saved. It raises <code>ValidationError</code> when the command's <code>sequential_by</code> value cannot name a partition.</td>
+<td>Upgrade the server with the application. Submit again each command that was stored before the upgrade and is still needed. Give it a new idempotency key if it had one, because 0.18 recorded the old key as accepted and a repeat of that key is not queued. Before the upgrade, remove any code that repeats the work of an async command that never ran.</td>
+</tr>
+<tr>
 <td><strong id="outbox-reconcile-rejects-an-unknown-provider">Outbox reconcile rejects an unknown provider</strong></td>
 <td>When the domain has an outbox, <code>reconcile_outbox()</code> raises <code>ConfigurationError</code> for a provider with no outbox. <code>protean outbox reconcile --provider</code> prints the message on stderr and exits 2.</td>
 <td>Correct the provider name, or catch <code>ConfigurationError</code> where the provider may have no outbox.</td>
@@ -8522,7 +8527,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="an-async-commands-idempotency-key-is-accepted-until-a-worker-handles-it">An async command's idempotency key is <code>accepted</code> until a worker handles it</strong></td>
-<td>With <code>command_processing = "async"</code>, after <code>domain.process(command, asynchronous=True, idempotency_key=key)</code>, <code>domain.idempotency_store.check(key)</code> returns the status <code>accepted</code> until a worker's event store subscription handles the command. 0.18 recorded <code>success</code> before any handler ran. When the subscription records <code>success</code>, the entry keeps the position that <code>domain.process()</code> returned. With no <code>accepted</code> entry, its result is the command's position in its stream, where it was <code>True</code>.</td>
+<td>With <code>command_processing = "async"</code>, after <code>domain.process(command, asynchronous=True, idempotency_key=key)</code>, <code>domain.idempotency_store.check(key)</code> returns the status <code>accepted</code> until a worker's subscription handles the command. 0.18 recorded <code>success</code> before any handler ran. When the subscription records <code>success</code>, the entry keeps the position that <code>domain.process()</code> returned. With no <code>accepted</code> entry, an event store subscription records the command's position in its stream, where 0.18 recorded <code>True</code>, and a stream subscription records no result.</td>
 <td>Accept both <code>accepted</code> and <code>success</code> where code reads the status to find a submitted command. Wait for <code>success</code> where it needs a handled command. Update code that compares the result with <code>True</code>.</td>
 </tr>
 <tr>

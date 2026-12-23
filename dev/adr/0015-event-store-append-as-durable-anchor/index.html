@@ -6051,6 +6051,22 @@ sequence, and make the relational commit and outbox follow it.</p>
    aggregate's events, because a failed relational commit would keep the events and lose those
    writes. A SQL event store that shares <code>default</code> keeps the earlier
    behaviour: a failed commit rolls back the append and raises.</em></p>
+<p><em>Amended (December 2026, #2954): an asynchronous command follows the same
+   order when the server reads it from the broker. <code>domain.process()</code> appends
+   the command to the event store, and the outbox row of the command commits
+   with the caller's Unit of Work. A rollback drops the row, so the server
+   never runs the command. With no Unit of Work active, the row commits in a
+   transaction of its own, and a failure there raises to the caller. The
+   relational commit can fail after the append of an event-sourced aggregate's
+   events. That commit still counts as a success, so Protean saves the command
+   rows again in a new transaction. If that also fails, the rows are lost.
+   Protean then logs <code>uow.queued_commands_lost</code> with the command ids and does
+   not record their idempotency keys, so the caller can submit them again.
+   Each database commits on its own, so the row goes to the outbox of a
+   database the transaction already writes. It goes to the database of the
+   command's aggregate when the transaction writes none, or when the command
+   is partitioned by <code>sequential_by</code>. Reconciliation does not rebuild command
+   rows, because a stored command with no row can come from a rollback.</em></p>
 <ol>
 <li><strong>Idempotent on retry</strong>: Because a commit can be retried after a partial
    failure (the append succeeds, the relational commit fails), the append must be

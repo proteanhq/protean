@@ -175,7 +175,7 @@ An entry has one of three statuses, named in `protean.utils.idempotency`:
 | Status     | Written by                                                                                                                                                                                | Layer 1 on a repeat submission       | Layer 2 on delivery                                   |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------- |
 | `accepted` | `domain.process()`, when it stores an async command for a worker. With `command_processing = "sync"`, a command that has a local handler is a sync command, even with `asynchronous=True` | Duplicate: returns the stored result | Runs the handler                                      |
-| `success`  | `domain.process()` after a sync handler succeeds, or the event store subscription after an async handler succeeds or after it skips an expired async command                              | Duplicate: returns the stored result | Skips the handler                                     |
+| `success`  | `domain.process()` after a sync handler succeeds, or the subscription after an async handler succeeds or after it skips an expired async command                                          | Duplicate: returns the stored result | Skips the handler                                     |
 | `error`    | `domain.process()` after a sync handler fails, or after a command that waits for the caller's Unit of Work to commit expires                                                              | Processes the command again          | Does not apply. The subscription skips a sync command |
 
 1. **Cache hit (status `accepted` or `success`)**: Return the cached result immediately. For sync commands, this is the handler's return value. For async commands, this is the event store position. The caller sees exactly the same response as the original submission. The store keeps the result as JSON, so a sync handler called with an idempotency key should return a JSON-serializable value, such as an identifier or a count, and not an aggregate. When the result is not JSON-serializable, the store logs a warning that names the key and does not record the result, so a retry with the same key runs the command again.
@@ -223,25 +223,26 @@ When no key is provided, Layer 1 is bypassed entirely. Every call to `domain.pro
 
 ### Layer 2: Subscription-Level Deduplication
 
-The Protean server engine processes commands asynchronously through event store subscriptions. Each subscription tracks its read position in the stream so it knows where to resume after a restart.
+The Protean server engine processes asynchronous commands through event store subscriptions or stream subscriptions. An event store subscription tracks its read position in the stream so it knows where to resume after a restart. A stream subscription acknowledges each message to the broker.
 
-Position tracking alone is not sufficient. If the server processes a command but crashes before persisting the updated position, the command will be redelivered on restart.
+Neither is sufficient alone. If the server processes a command but crashes before it saves the position or acknowledges the message, the command is delivered again.
 
 To stop a redelivered command from running twice, Layer 2 checks the same Redis idempotency cache that Layer 1 writes to. When the subscription picks up a command for processing:
 
 1. If the command carries an idempotency key, check Redis.
-1. If found with status `success`, skip processing and advance the position.
+1. If found with status `success`, skip the handler, then advance the position or acknowledge the message.
 1. If not found, or found with status `accepted`, process the message via the handler. An `accepted` entry means that no successful run is recorded yet.
-1. Advance the position, whether or not the handler succeeded.
-1. When the handler succeeded, or the command expired before it ran, record the key as `success`. An `accepted` entry keeps its result, so a repeat submission still returns what `domain.process()` returned. With no `accepted` entry, the result is the command's position in its stream.
+1. When the handler succeeded, or the command expired before it ran, record the key as `success`. An `accepted` entry keeps its result, so a repeat submission still returns what `domain.process()` returned. With no `accepted` entry, an event store subscription records the command's position in its stream as the result, and a stream subscription records no result.
 
-If the server stops after step 4 has saved the position and before step 5, the entry stays `accepted` until its TTL ends. The command has run or expired, and a repeat submission still counts as a duplicate.
+An event store subscription advances its position before step 4, whether or not the handler succeeded. If the server stops between the two, the entry stays `accepted` until its TTL ends. The command has run or expired, and a repeat submission still counts as a duplicate.
 
-For commands **without** idempotency keys, Layer 2 relies on position tracking alone, the existing behavior. The subscription advances past messages it has already seen based on its stored position.
+A stream subscription acknowledges the message after step 4. If the server stops between the two, the broker delivers the message again and step 2 skips the handler.
+
+For commands **without** idempotency keys, Layer 2 relies on the stored position or the acknowledgement alone.
 
 #### What This Protects Against
 
-- Server crash between handler execution and position persistence.
+- Server crash between handler execution and position persistence, or between handler execution and acknowledgement.
 - Position update interval gaps (position is written periodically, not after every single message).
 - Any scenario where the subscription replays messages that were already successfully processed.
 
@@ -650,7 +651,7 @@ The command was stored in the event store, its key was recorded as `accepted`, a
 
 - The subscription advances its position past the failed message (to avoid blocking subsequent messages).
 - A stream subscription retries the message, up to `max_retries`, with a fixed `retry_delay_seconds` between attempts. An event store subscription retries on its recovery passes. See [Classify async processing errors](https://docs.proteanhq.com/dev/patterns/classify-async-processing-errors/#transient-errors-let-the-framework-retry) for how each subscription type counts and spaces its retries.
-- If a retry on an event store subscription succeeds, the subscription records the key as `success`.
+- If a retry succeeds, the subscription records the key as `success`.
 - If all retries are exhausted, a stream subscription moves the message to its dead-letter stream, unless [`enable_dlq`](https://docs.proteanhq.com/dev/reference/server/configuration/#streamsubscription-options) is off. An event store subscription instead marks the position exhausted in the event store's dead-letter queue.
 
 The key keeps its `accepted` entry while the retries run, and also after they are exhausted. Until the entry's TTL ends:
@@ -693,7 +694,7 @@ Consider a `PlaceOrder` command flowing through the system:
 
 **Client retries**: The client didn't receive the response (network issue) and retries with the same `Idempotency-Key: req-abc`. `domain.process()` checks Redis, finds the `success` entry, and returns the cached identifier immediately. No event store write, no handler invocation. The client sees the same response as if the first call had succeeded normally.
 
-**Layer 2 (Subscription)**: Had the endpoint passed `asynchronous=True` in a domain with `command_processing = "async"`, `domain.process()` would have cached `{status: "accepted", result: <position>}` and returned the position. The subscription picks up the command from the event store, reads the idempotency key from its metadata headers and checks Redis. The `accepted` entry does not stop it, so it invokes the handler and then changes the status to `success`. If the same command is delivered again, the subscription finds `success` and skips it.
+**Layer 2 (Subscription)**: Had the endpoint passed `asynchronous=True` in a domain with `command_processing = "async"`, `domain.process()` would have cached `{status: "accepted", result: <position>}` and returned the position. The subscription picks up the command from the event store or the broker, reads the idempotency key from its metadata headers and checks Redis. The `accepted` entry does not stop it, so it invokes the handler and then changes the status to `success`. If the same command is delivered again, the subscription finds `success` and skips it.
 
 **Layer 3 (Handler)**: Even if Redis were empty (fresh deployment, data loss), the handler's check-then-act logic (does `ord-42` already exist?) provides the final safety net. The order is created exactly once.
 

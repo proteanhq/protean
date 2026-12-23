@@ -3965,21 +3965,21 @@ for both.</p>
 <li>
 <p><strong>Command metadata</strong> (<code>DomainMeta.priority</code>): Embedded in the command when
    it is written to the event store. The command carries the priority across
-   process boundaries. When the Engine handles an asynchronous command on an
-   event-store subscription, it reads the priority from the metadata. It then
-   reconstructs the <code>processing_priority()</code> context before running the
-   handler. When the command handler resolves to a stream subscription, an
-   asynchronous command is never handled
-   (<a href="../../../guides/server/using-priority-lanes/#enable-priority-lanes">Using priority lanes</a>).</p>
+   process boundaries. When the Engine handles an asynchronous command, it reads
+   the priority from the metadata. It then reconstructs the
+   <code>processing_priority()</code> context before running the handler.</p>
 </li>
 <li>
 <p><strong>Outbox records</strong> (<code>Outbox.priority</code>): Written by <code>UoW.commit()</code> when
-   events are persisted to the outbox table. The OutboxProcessor reads this
-   value to decide which Redis Stream (primary or backfill) to publish to.</p>
+   events and asynchronous commands are persisted to the outbox table. The
+   OutboxProcessor reads this value to decide which Redis Stream (primary or
+   backfill) to publish to.</p>
 </li>
 </ol>
-<p>Lanes route only events, through the outbox. A command's priority reaches the
-lanes through the events its handler raises.</p>
+<p>Lanes route every message that goes through the outbox. An asynchronous command
+goes through the outbox when its handler uses a stream subscription. Any other
+command has no lane. Its priority reaches the lanes through the events its
+handler raises.</p>
 <hr />
 <h2 id="configuration">Configuration</h2>
 <p>Enable priority lanes in your <code>domain.toml</code>:</p>

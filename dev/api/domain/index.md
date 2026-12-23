@@ -465,7 +465,7 @@ process(command: Any, asynchronous: bool | None = None, idempotency_key: str | N
 
 Store a command in the event store and handle it now or later.
 
-The command is handled synchronously when `asynchronous` is `False` or when the `command_processing` config is `"sync"`. Otherwise the engine handles it later.
+The command is handled synchronously when `asynchronous` is `False` or when the `command_processing` config is `"sync"`. Otherwise the engine handles it later. When the engine reads the command from the broker, the command also goes through the outbox. Its row is saved with the active unit of work, so a rollback means it is never handled.
 
 With `command_processing` set to `"sync"`, Protean defers an asynchronous command that a caller processes inside an active unit of work. A handler, a `@use_case` method, a `with UnitOfWork():` block and an explicit `UnitOfWork.start()` each run in a unit of work. Protean stores a deferred command at once. It handles the command in a unit of work of its own, after the caller's unit of work commits. When the deferred command fails, the caller's commit raises `TransactionError`. A deadline that passed before the commit is one such failure. When the caller rolls back, the command never runs. The memory and Message DB stores write outside the unit of work, and so does a SQL store on its own database. With those stores, the command stays stored and unhandled. A SQL store that shares the `default` database writes inside the unit of work. The rollback then discards the command too.
 
@@ -489,10 +489,12 @@ With `command_processing` set to `"sync"`, Protean defers an asynchronous comman
 | \`Any   | None\`      |
 | \`Any   | None\`      |
 
-| RAISES                  | DESCRIPTION                                                                  |
-| ----------------------- | ---------------------------------------------------------------------------- |
-| `DuplicateCommandError` | If raise_on_duplicate is True and the idempotency key was already processed. |
-| `CommandExpiredError`   | If the deadline has passed when a synchronous handler is about to run.       |
+| RAISES                  | DESCRIPTION                                                                                                                                                                                                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DuplicateCommandError` | If raise_on_duplicate is True and the idempotency key was already processed.                                                                                                                                                                                      |
+| `CommandExpiredError`   | If the deadline has passed when a synchronous handler is about to run.                                                                                                                                                                                            |
+| `ValidationError`       | If the command goes through the outbox and its sequential_by value cannot name a partition. Nothing is stored.                                                                                                                                                    |
+| `TransactionError`      | If the command goes through the outbox, no unit of work is active, and its outbox row cannot be saved. The command is then stored and never handled. After the commit of another domain's unit of work, this failure is only logged, as uow.queued_commands_lost. |
 
 Source code in `src/protean/domain/__init__.py`
 
@@ -512,7 +514,9 @@ def process(
 
     The command is handled synchronously when ``asynchronous`` is ``False``
     or when the ``command_processing`` config is ``"sync"``. Otherwise the
-    engine handles it later.
+    engine handles it later. When the engine reads the command from the
+    broker, the command also goes through the outbox. Its row is saved with
+    the active unit of work, so a rollback means it is never handled.
 
     With ``command_processing`` set to ``"sync"``, Protean defers an
     asynchronous command that a caller processes inside an active unit of
@@ -560,6 +564,14 @@ def process(
             idempotency key was already processed.
         CommandExpiredError: If the deadline has passed when a synchronous
             handler is about to run.
+        ValidationError: If the command goes through the outbox and its
+            ``sequential_by`` value cannot name a partition. Nothing is
+            stored.
+        TransactionError: If the command goes through the outbox, no unit
+            of work is active, and its outbox row cannot be saved. The
+            command is then stored and never handled. After the commit of
+            another domain's unit of work, this failure is only logged, as
+            ``uow.queued_commands_lost``.
     """
     return self._command_processor.process(
         command,

@@ -23,7 +23,7 @@ threshold = 0              # Priority < 0 goes to backfill
 backfill_suffix = "backfill"
 ```
 
-The command handlers run in the calling process (`command_processing = "sync"`). With `default_subscription_type = "stream"`, the engine reads commands from a broker stream. Asynchronous commands never reach that stream, so an asynchronous command is stored and never handled.
+The command handlers run in the calling process (`command_processing = "sync"`), and the lanes route the events they raise. With `command_processing = "async"`, the engine reads the commands from the broker, and the lanes route the commands too.
 
 If you use environment overlays, you can enable lanes only in production:
 

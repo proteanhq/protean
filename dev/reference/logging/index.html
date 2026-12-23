@@ -8282,8 +8282,17 @@ failures use <code>logger.exception(...)</code> so stack traces are preserved.</
 <td>ERROR (exc)</td>
 <td></td>
 </tr>
+<tr>
+<td><code>uow.queued_commands_lost</code></td>
+<td>ERROR (exc)</td>
+<td><code>command_ids</code></td>
+</tr>
 </tbody>
 </table>
+<p><code>uow.queued_commands_lost</code> names the asynchronous commands whose outbox rows
+could not be saved after the transaction committed. The server does not run
+these commands. Submit them again. The <code>protean.domain.command_processor</code>
+logger writes the same event when the Unit of Work belongs to another domain.</p>
 <hr />
 <h3 id="proteanadaptersbrokerredis"><code>protean.adapters.broker.redis</code></h3>
 <p>Failures on the Redis broker adapter. Most events are emitted via

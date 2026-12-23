@@ -3173,9 +3173,7 @@ later entity of the same name replaced.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">671</span>
-<span class="normal">672</span>
-<span class="normal">673</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">673</span>
 <span class="normal">674</span>
 <span class="normal">675</span>
 <span class="normal">676</span>
@@ -3227,7 +3225,9 @@ later entity of the same name replaced.</p>
 <span class="normal">722</span>
 <span class="normal">723</span>
 <span class="normal">724</span>
-<span class="normal">725</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">init</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">traverse</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">725</span>
+<span class="normal">726</span>
+<span class="normal">727</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">init</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">traverse</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Load the domain's elements, validate them, and initialize its adapters.</span>
 
 <span class="sd">    Before loading, ``init`` configures logging with ``configure_logging()``.</span>
@@ -3311,16 +3311,16 @@ this domain::</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1259</span>
-<span class="normal">1260</span>
-<span class="normal">1261</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1261</span>
 <span class="normal">1262</span>
 <span class="normal">1263</span>
 <span class="normal">1264</span>
 <span class="normal">1265</span>
 <span class="normal">1266</span>
 <span class="normal">1267</span>
-<span class="normal">1268</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">domain_context</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DomainContext</span><span class="p">:</span>
+<span class="normal">1268</span>
+<span class="normal">1269</span>
+<span class="normal">1270</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">domain_context</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DomainContext</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a ``DomainContext`` for this domain.</span>
 
 <span class="sd">    A ``with`` block pushes the context, so ``current_domain`` points at</span>
@@ -3405,9 +3405,7 @@ string of a held class. The domain then stays closed.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1598</span>
-<span class="normal">1599</span>
-<span class="normal">1600</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1600</span>
 <span class="normal">1601</span>
 <span class="normal">1602</span>
 <span class="normal">1603</span>
@@ -3459,7 +3457,9 @@ string of a held class. The domain then stays closed.</p>
 <span class="normal">1649</span>
 <span class="normal">1650</span>
 <span class="normal">1651</span>
-<span class="normal">1652</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register</span><span class="p">(</span>
+<span class="normal">1652</span>
+<span class="normal">1653</span>
+<span class="normal">1654</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">register</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">element_cls</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
     <span class="n">internal</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
@@ -3557,9 +3557,7 @@ registers them again.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1043</span>
-<span class="normal">1044</span>
-<span class="normal">1045</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1045</span>
 <span class="normal">1046</span>
 <span class="normal">1047</span>
 <span class="normal">1048</span>
@@ -3587,7 +3585,9 @@ registers them again.</p>
 <span class="normal">1070</span>
 <span class="normal">1071</span>
 <span class="normal">1072</span>
-<span class="normal">1073</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1073</span>
+<span class="normal">1074</span>
+<span class="normal">1075</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Close the domain's adapter connections, and release its folder and classes.</span>
 
 <span class="sd">    Closes the adapters in reverse initialization order, so dependents close</span>
@@ -3640,7 +3640,9 @@ registers them again.</p>
         <p>Store a command in the event store and handle it now or later.</p>
 <p>The command is handled synchronously when <code>asynchronous</code> is <code>False</code>
 or when the <code>command_processing</code> config is <code>"sync"</code>. Otherwise the
-engine handles it later.</p>
+engine handles it later. When the engine reads the command from the
+broker, the command also goes through the outbox. Its row is saved with
+the active unit of work, so a rollback means it is never handled.</p>
 <p>With <code>command_processing</code> set to <code>"sync"</code>, Protean defers an
 asynchronous command that a caller processes inside an active unit of
 work. A handler, a <code>@use_case</code> method, a <code>with UnitOfWork():</code> block
@@ -3951,15 +3953,43 @@ handler is about to run.</p>
               </div>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code>ValidationError</code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>If the command goes through the outbox and its
+<code>sequential_by</code> value cannot name a partition. Nothing is
+stored.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code>TransactionError</code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>If the command goes through the outbox, no unit
+of work is active, and its outbox row cannot be saved. The
+command is then stored and never handled. After the commit of
+another domain's unit of work, this failure is only logged, as
+<code>uow.queued_commands_lost</code>.</p>
+              </div>
+            </td>
+          </tr>
       </tbody>
     </table>
 
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/domain/__init__.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2686</span>
-<span class="normal">2687</span>
-<span class="normal">2688</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2688</span>
 <span class="normal">2689</span>
 <span class="normal">2690</span>
 <span class="normal">2691</span>
@@ -4030,7 +4060,19 @@ handler is about to run.</p>
 <span class="normal">2756</span>
 <span class="normal">2757</span>
 <span class="normal">2758</span>
-<span class="normal">2759</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process</span><span class="p">(</span>
+<span class="normal">2759</span>
+<span class="normal">2760</span>
+<span class="normal">2761</span>
+<span class="normal">2762</span>
+<span class="normal">2763</span>
+<span class="normal">2764</span>
+<span class="normal">2765</span>
+<span class="normal">2766</span>
+<span class="normal">2767</span>
+<span class="normal">2768</span>
+<span class="normal">2769</span>
+<span class="normal">2770</span>
+<span class="normal">2771</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">command</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
     <span class="n">asynchronous</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -4045,7 +4087,9 @@ handler is about to run.</p>
 
 <span class="sd">    The command is handled synchronously when ``asynchronous`` is ``False``</span>
 <span class="sd">    or when the ``command_processing`` config is ``"sync"``. Otherwise the</span>
-<span class="sd">    engine handles it later.</span>
+<span class="sd">    engine handles it later. When the engine reads the command from the</span>
+<span class="sd">    broker, the command also goes through the outbox. Its row is saved with</span>
+<span class="sd">    the active unit of work, so a rollback means it is never handled.</span>
 
 <span class="sd">    With ``command_processing`` set to ``"sync"``, Protean defers an</span>
 <span class="sd">    asynchronous command that a caller processes inside an active unit of</span>
@@ -4093,6 +4137,14 @@ handler is about to run.</p>
 <span class="sd">            idempotency key was already processed.</span>
 <span class="sd">        CommandExpiredError: If the deadline has passed when a synchronous</span>
 <span class="sd">            handler is about to run.</span>
+<span class="sd">        ValidationError: If the command goes through the outbox and its</span>
+<span class="sd">            ``sequential_by`` value cannot name a partition. Nothing is</span>
+<span class="sd">            stored.</span>
+<span class="sd">        TransactionError: If the command goes through the outbox, no unit</span>
+<span class="sd">            of work is active, and its outbox row cannot be saved. The</span>
+<span class="sd">            command is then stored and never handled. After the commit of</span>
+<span class="sd">            another domain's unit of work, this failure is only logged, as</span>
+<span class="sd">            ``uow.queued_commands_lost``.</span>
 <span class="sd">    """</span>
     <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_command_processor</span><span class="o">.</span><span class="n">process</span><span class="p">(</span>
         <span class="n">command</span><span class="p">,</span>

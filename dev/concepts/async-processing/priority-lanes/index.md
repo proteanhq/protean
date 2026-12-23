@@ -77,10 +77,10 @@ When `domain.process()` is called, the priority is resolved as:
 
 The resolved priority is stored in two places:
 
-1. **Command metadata** (`DomainMeta.priority`): Embedded in the command when it is written to the event store. The command carries the priority across process boundaries. When the Engine handles an asynchronous command on an event-store subscription, it reads the priority from the metadata. It then reconstructs the `processing_priority()` context before running the handler. When the command handler resolves to a stream subscription, an asynchronous command is never handled ([Using priority lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/#enable-priority-lanes)).
-1. **Outbox records** (`Outbox.priority`): Written by `UoW.commit()` when events are persisted to the outbox table. The OutboxProcessor reads this value to decide which Redis Stream (primary or backfill) to publish to.
+1. **Command metadata** (`DomainMeta.priority`): Embedded in the command when it is written to the event store. The command carries the priority across process boundaries. When the Engine handles an asynchronous command, it reads the priority from the metadata. It then reconstructs the `processing_priority()` context before running the handler.
+1. **Outbox records** (`Outbox.priority`): Written by `UoW.commit()` when events and asynchronous commands are persisted to the outbox table. The OutboxProcessor reads this value to decide which Redis Stream (primary or backfill) to publish to.
 
-Lanes route only events, through the outbox. A command's priority reaches the lanes through the events its handler raises.
+Lanes route every message that goes through the outbox. An asynchronous command goes through the outbox when its handler uses a stream subscription. Any other command has no lane. Its priority reaches the lanes through the events its handler raises.
 
 ______________________________________________________________________
 

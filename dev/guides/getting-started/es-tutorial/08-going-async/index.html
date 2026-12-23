@@ -2817,9 +2817,8 @@ docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </sp
 Database<span class="w"> </span>tables<span class="w"> </span>created<span class="w"> </span>successfully.
 </code></pre></div>
 <h2 id="reading-commands-from-the-event-store">Reading Commands from the Event Store</h2>
-<p>Protean stores an async command in the event store and does not publish it
-to Redis. The command handler therefore reads its commands from the event
-store:</p>
+<p>Protean stores every async command in the event store. The command handler in
+this chapter reads its commands from there:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">AccountCommandHandler</span><span class="p">(</span>
     <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">,</span> <span class="n">subscription_type</span><span class="o">=</span><span class="s2">"event_store"</span>
@@ -2827,7 +2826,8 @@ store:</p>
 </code></pre></div>
 <p><code>subscription_type="event_store"</code> overrides <code>default_subscription_type</code>
 for this handler. The other handlers and the projector keep the
-<code>StreamSubscription</code> default.</p>
+<code>StreamSubscription</code> default. A command handler that keeps the default gets
+its commands through the outbox and Redis Streams, as events do.</p>
 <h2 id="starting-the-server">Starting the Server</h2>
 <p>The Protean server is a long-running process that reads commands from the
 event store and events from Redis Streams, and dispatches them to

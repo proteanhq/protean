@@ -2737,11 +2737,10 @@ operations.</p>
 </ul>
 <p>The <code>StreamSubscription</code> always drains the primary stream first. Backfill
 events are processed only when the primary is empty.</p>
-<p>Priority lanes route events that a stream subscription reads. The outbox
-records each event's priority and publishes the event to the matching stream.
-Commands do not go through the outbox, so they have no lane. The chapter's code
-processes commands synchronously and leaves events asynchronous, with these lines
-before <code>domain.init()</code>:</p>
+<p>Priority lanes route the messages that a stream subscription reads. The outbox
+records each message's priority and publishes the message to the matching
+stream. The chapter's code processes commands synchronously, so only events go
+through the outbox. These lines before <code>domain.init()</code> set that:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Commands run inline, so domain.process() returns after the handler.</span>
 <span class="c1"># Events go through the outbox to the server, which reads them by lane.</span>

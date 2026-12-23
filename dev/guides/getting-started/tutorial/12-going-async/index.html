@@ -2823,10 +2823,11 @@ returns without running the handler:</p>
     <span class="n">domain</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">AddBook</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Gatsby"</span><span class="p">,</span> <span class="n">author</span><span class="o">=</span><span class="s2">"Fitzgerald"</span><span class="p">,</span> <span class="n">price_amount</span><span class="o">=</span><span class="mf">12.99</span><span class="p">))</span>
 </code></pre></div>
 <p>Protean stores a queued command in the event store, in the aggregate's command
-stream. With <code>default_subscription_type = "stream"</code>, the server reads commands
-from Redis Streams, and nothing publishes a queued command there. The server
-therefore never runs a command queued with this configuration, so this
-tutorial keeps <code>command_processing = "sync"</code>.</p>
+stream. With <code>default_subscription_type = "stream"</code>, Protean also writes the
+command to the outbox. The outbox processor publishes the command to Redis
+Streams, and the server runs the command handler.</p>
+<p>This tutorial keeps <code>command_processing = "sync"</code>. The API then runs the
+command handler itself, and a client learns at once when a command fails.</p>
 <h2 id="verifying-async-processing">Verifying Async Processing</h2>
 <p>Start the server in one terminal and the API in another:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Terminal 1: start the server</span>

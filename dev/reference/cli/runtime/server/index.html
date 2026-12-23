@@ -6294,9 +6294,9 @@ server --workers N</code> (with <code>N &gt; 1</code>) refuses to start and name
 handlers. Resolve it by running a single worker, switching those handlers to
 stream subscriptions (<code>subscription_type = "stream"</code>), or passing
 <code>--allow-event-store-multiworker</code> to override (accepting that events will be
-double-processed). Do not switch a command handler that runs asynchronous
-commands: they are stored in the event store and never published to the broker,
-so a stream subscription never receives them.</p>
+double-processed). Switch a command handler that runs asynchronous
+commands only in a domain whose <code>default_subscription_type</code> is <code>"stream"</code>. In
+any other domain, a stream subscription never receives those commands.</p>
 <p>This check is <strong>per-process</strong>: it only sees the workers within a single
 <code>protean server</code> invocation. It cannot detect a second
 <code>protean server</code> (another container, host, or Kubernetes replica) running

@@ -6377,11 +6377,14 @@ exists. On a provider that keeps writes without a transaction, such as
 Elasticsearch, the aggregate row can be saved while its outbox row is lost.
 That change did happen, and its event stays unpublished.</p>
 <p>The command also skips messages that never get outbox rows in this provider:
-another domain's events in a shared store, commands, process manager transition
-events, and events of aggregates on other providers. A rebuilt row carries the
-same <code>partition_key</code> the original commit would have set. <code>reconcile</code> is the
-manual form of the <a href="#automatic-startup-sweep">automatic startup sweep</a>. Run it
-after a suspected crash, or from a cron job as a periodic safety net.</p>
+another domain's events in a shared store, process manager transition events,
+and events of aggregates on other providers. The command skips every stored
+domain command too. A domain command with no outbox row can come from a
+transaction that rolled back, and the server must not run it. A rebuilt row
+carries the same <code>partition_key</code> the original commit would have set.
+<code>reconcile</code> is the manual form of the
+<a href="#automatic-startup-sweep">automatic startup sweep</a>. Run it after a suspected
+crash, or from a cron job as a periodic safety net.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Reconcile the default provider's outbox</span>
 protean<span class="w"> </span>outbox<span class="w"> </span>reconcile<span class="w"> </span>--domain<span class="o">=</span>my_domain
 

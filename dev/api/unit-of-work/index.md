@@ -20,7 +20,7 @@ Command handlers and the `@use_case` decorator run inside a UnitOfWork of their 
 
 A UnitOfWork started while another is active on the same context joins the outermost one. Every write, read and event goes to the outermost UnitOfWork, and only that one commits or rolls back. A rollback in a nested UnitOfWork rolls back the whole transaction. There are no savepoints. An inner UnitOfWork cannot commit on its own. A commit of the outermost UnitOfWork then rolls back and raises. It raises the exception that failed the nested UnitOfWork, or `TransactionError` when the nested one called `rollback()` without an exception. To coordinate several aggregates, use domain events. Events reach the outbox in the same commit. The outbox delivers them only after the transaction commits (ADR-0015).
 
-Within one transaction, a second read of an aggregate returns the instance already loaded. On commit, the events raised on aggregates saved through `add()` are written to the outbox and dispatched to brokers and the event store. Events raised on an aggregate that was only read are not persisted.
+Within one transaction, a second read of an aggregate returns the instance already loaded. On commit, the events raised on aggregates saved through `add()` are written to the outbox and dispatched to brokers and the event store. Events raised on an aggregate that was only read are not persisted. The commit also writes an outbox row for each command submitted inside the block that the server reads from the broker. A rollback drops these rows.
 
 In a domain with `command_processing = "sync"`, `domain.process(command, asynchronous=True)` inside the block stores the command at once. The command is handled after the block commits, in its own UnitOfWork. A `sql` event store that shares the `default` database stores it at the commit instead. A rollback then discards it. The deferred commands run in the order they were processed, after the sync event handlers of this commit. When this UnitOfWork commits inside a sync event handler, its events wait for the dispatch already running. Its deferred commands then run before the handlers of those events. A command that a sync event handler defers belongs to the handler's own UnitOfWork. It runs before the deferred commands of the UnitOfWork that raised the event. A rollback means they never run.
 
@@ -86,6 +86,24 @@ def __init__(self) -> None:
     # in a sync domain. Each runs once this transaction has committed, in
     # its own UnitOfWork. A rollback discards them.
     self._deferred_commands: list[Callable[[], None]] = []
+
+    # Commands processed inside this transaction that the engine reads from
+    # the broker. The commit saves an outbox row for each. A rollback
+    # discards them.
+    self._queued_commands: list[BaseCommand] = []
+
+    # The provider whose outbox gets each queued command's row, by command
+    # id.
+    self._queued_command_providers: dict[str, str] = {}
+
+    # The providers whose session this commit has committed. One database can
+    # commit before another fails, and its rows are then not saved again.
+    self._committed_providers: set[str] = set()
+
+    # The ids of the commands whose rows could not be saved although the
+    # commit stands. The after-commit callbacks then leave their idempotency
+    # keys unrecorded, so a repeat of the key submits the command again.
+    self._lost_command_ids: set[str] = set()
 
     # Results of commands processed inside this transaction, by idempotency
     # key, with None for a deferred command. Their keys reach the

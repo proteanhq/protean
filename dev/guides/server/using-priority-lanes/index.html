@@ -4993,9 +4993,9 @@ Lanes</a>.</p>
 <span class="n">backfill_suffix</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"backfill"</span>
 </code></pre></div>
 <p>The command handlers run in the calling process (<code>command_processing =
-"sync"</code>). With <code>default_subscription_type = "stream"</code>, the engine reads
-commands from a broker stream. Asynchronous commands never reach that stream,
-so an asynchronous command is stored and never handled.</p>
+"sync"</code>), and the lanes route the events they raise. With <code>command_processing =
+"async"</code>, the engine reads the commands from the broker, and the lanes route
+the commands too.</p>
 <p>If you use environment overlays, you can enable lanes only in production:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Development: disabled by default</span>
 <span class="k">[server.priority_lanes]</span>

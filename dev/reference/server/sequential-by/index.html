@@ -6105,19 +6105,17 @@ you use <code>sequential_by</code>, read
 <a href="../../../patterns/designing-for-concurrent-event-processing/">Designing for Concurrent Event Processing</a>:
 most concurrency problems have a simpler structural fix.</p>
 <div class="admonition note">
-<p class="admonition-title">Events on the Redis broker; command handlers still inert</p>
+<p class="admonition-title">The broker decides whether <code>sequential_by</code> has an effect</p>
 <p>The Redis broker advertises <code>STREAM_PARTITIONING</code>, so <code>sequential_by</code> is
-fully active there for <strong>event handlers</strong>, <strong>projectors</strong> and <strong>process
-managers</strong>: the
-publisher routes each event to its partition stream, and the consumer
-described under <a href="#how-the-consumer-enforces-ordering">How the consumer enforces ordering</a>
+fully active there for <strong>event handlers</strong>, <strong>projectors</strong>, <strong>process
+managers</strong> and <strong>command handlers</strong>. The publisher routes each event or
+asynchronous command to its partition stream. The consumer described under <a href="#how-the-consumer-enforces-ordering">How the consumer enforces ordering</a>
 owns and serially drains each partition across engine instances.</p>
-<p>Commands do not currently go through the outbox at all. A command handler
-dispatches synchronously and never produces an outbox row, so it has no
-<code>stream_category</code> and nothing to partition. You can declare <code>sequential_by</code>
-on a <strong>command handler</strong>, and Protean checks it at registration (field
-existence, one key per category). But the check has no runtime effect until
-command publishing exists.</p>
+<p>On a <strong>command handler</strong>, <code>sequential_by</code> orders the commands that the
+server reads from the broker. It has no effect on a command that the
+calling process handles, or on one that the server reads from the event
+store. <code>domain.process()</code> raises <code>ValidationError</code> and stores nothing when
+the key of a command for the broker cannot name a partition.</p>
 <p>The <strong>inline</strong> broker does not advertise <code>STREAM_PARTITIONING</code>. There
 <code>sequential_by</code> is an accepted no-op (inline already processes messages in
 submission order), so handlers keep an ordinary subscription. On any broker
@@ -6127,9 +6125,7 @@ an <code>IncorrectUsageError</code>.</p>
 </div>
 <h2 id="declaring-the-key">Declaring the key</h2>
 <p>On an <strong>event handler</strong>, <strong>projector</strong> or <strong>command handler</strong>, <code>sequential_by</code>
-is the name of a direct field on the event or command payload. The event-handler
-and projector cases have a runtime effect today. The command-handler case does
-not, see the note above.</p>
+is the name of a direct field on the event or command payload.</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
     <span class="n">client_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">total</span><span class="p">:</span> <span class="n">Float</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>

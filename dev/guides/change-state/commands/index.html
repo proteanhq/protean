@@ -5542,17 +5542,31 @@ Passing <code>asynchronous=False</code> handles a command at once in an <code>"a
 <li>You're implementing CQRS with event sourcing patterns</li>
 </ul>
 <h3 id="how-asynchronous-processing-works">How Asynchronous Processing Works</h3>
-<p>Asynchronous commands processing in Protean uses a server/engine component that:</p>
-<ol>
-<li>Creates subscriptions for command handlers to listen to their respective command streams</li>
-<li>Polls the event store for new commands that haven't been processed yet</li>
-<li>Dispatches those commands to the appropriate handlers</li>
-</ol>
+<p><code>domain.process()</code> stores an asynchronous command in the event store. The
+Protean server runs its handler later. The server reads the command from the
+place that
+<a href="../../../reference/server/configuration/"><code>default_subscription_type</code></a> names:</p>
+<ul>
+<li><code>event_store</code>: The server polls the event store for new commands.</li>
+<li><code>stream</code>: <code>domain.process()</code> also writes the command to the
+  <a href="../../../concepts/async-processing/outbox/">outbox</a>. The outbox processor
+  publishes the command to the broker, and the server reads it there.</li>
+</ul>
+<p>With <code>stream</code>, a command submitted inside a Unit of Work reaches the outbox
+when the Unit of Work commits. After a rollback, the server never runs the
+command. Outside a Unit of Work, <code>domain.process()</code> writes to the outbox before
+it returns. When that write fails, <code>domain.process()</code> raises
+<code>TransactionError</code>, and the server never runs the stored command. Submit the
+command again.</p>
+<p>A command handler can select its own subscription type. Select <code>stream</code> for a
+command handler only in a domain whose <code>default_subscription_type</code> is
+<code>"stream"</code>. That setting turns on the outbox. In any other domain, the server
+never receives the handler's asynchronous commands.
+<a href="https://github.com/proteanhq/protean/issues/3043">Issue 3043</a> tracks this limit.</p>
 <p>To run the Protean server for processing asynchronous commands, use the CLI:</p>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>server<span class="w"> </span>--domain<span class="w"> </span>path/to/domain.py
 </code></pre></div>
 <p>See <a href="../../../reference/cli/">CLI documentation</a> for more details about the server command and other available CLI options.</p>
-<p>The server continually polls the event store for new commands that have the <code>asynchronous</code> flag set to <code>True</code> in their metadata. When found, it dispatches them to the appropriate handlers, keeping track of processed commands to avoid duplicate processing.</p>
 <h2 id="deadlines-and-timeouts">Deadlines and Timeouts</h2>
 <p>A command represents an <em>intent</em> that may only be valid for a limited window.
 A "charge this card before the checkout session expires" command should not
@@ -5687,7 +5701,11 @@ identifies the command handler.</p>
 <p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/a696c8d42822bffb-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/a696c8d42822bffb-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
 
 <h3 id="asynchronous-command-flow">Asynchronous Command Flow</h3>
+<p>With an <code>event_store</code> subscription:</p>
 <p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/fbb4d312667cd1f4-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/fbb4d312667cd1f4-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
+
+<p>With a <code>stream</code> subscription:</p>
+<p class="pt-diagram"><img class="pt-diagram__art pt-diagram__art--light" src="../../../assets/diagrams/21a7e0df5c671f9f-light.svg" alt="Sequence diagram" loading="lazy"><img class="pt-diagram__art pt-diagram__art--dark" src="../../../assets/diagrams/21a7e0df5c671f9f-dark.svg" alt="" aria-hidden="true" loading="lazy"></p>
 
 <h2 id="immutability">Immutability</h2>
 <p>Like Events, Commands in Protean are immutable. This means that once a

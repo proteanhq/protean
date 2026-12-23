@@ -3939,7 +3939,7 @@ Redis-backed idempotency cache before doing any work.</p>
 </tr>
 <tr>
 <td><code>success</code></td>
-<td><code>domain.process()</code> after a sync handler succeeds, or the event store subscription after an async handler succeeds or after it skips an expired async command</td>
+<td><code>domain.process()</code> after a sync handler succeeds, or the subscription after an async handler succeeds or after it skips an expired async command</td>
 <td>Duplicate: returns the stored result</td>
 <td>Skips the handler</td>
 </tr>
@@ -4016,35 +4016,41 @@ behavior suits internal framework use, such as saga-generated commands whose
 caller manages idempotency at a higher level. It also suits commands that
 handler-level patterns already protect.</p>
 <h3 id="layer-2-subscription-level-deduplication">Layer 2: Subscription-Level Deduplication</h3>
-<p>The Protean server engine processes commands asynchronously through event store
-subscriptions. Each subscription tracks its read position in the stream so it
-knows where to resume after a restart.</p>
-<p>Position tracking alone is not sufficient. If the server processes a command
-but crashes before persisting the updated position, the command will be
-redelivered on restart.</p>
+<p>The Protean server engine processes asynchronous commands through event store
+subscriptions or stream subscriptions. An event store subscription tracks its
+read position in the stream so it knows where to resume after a restart. A
+stream subscription acknowledges each message to the broker.</p>
+<p>Neither is sufficient alone. If the server processes a command but crashes
+before it saves the position or acknowledges the message, the command is
+delivered again.</p>
 <p>To stop a redelivered command from running twice, Layer 2 checks the same Redis
 idempotency cache that Layer 1 writes to. When the subscription picks up a
 command for processing:</p>
 <ol>
 <li>If the command carries an idempotency key, check Redis.</li>
-<li>If found with status <code>success</code>, skip processing and advance the position.</li>
+<li>If found with status <code>success</code>, skip the handler, then advance the position
+   or acknowledge the message.</li>
 <li>If not found, or found with status <code>accepted</code>, process the message via the
    handler. An <code>accepted</code> entry means that no successful run is recorded yet.</li>
-<li>Advance the position, whether or not the handler succeeded.</li>
 <li>When the handler succeeded, or the command expired before it ran, record the
    key as <code>success</code>. An <code>accepted</code> entry keeps its result, so a repeat
    submission still returns what <code>domain.process()</code> returned. With no <code>accepted</code>
-   entry, the result is the command's position in its stream.</li>
+   entry, an event store subscription records the command's position in its
+   stream as the result, and a stream subscription records no result.</li>
 </ol>
-<p>If the server stops after step 4 has saved the position and before step 5, the
-entry stays <code>accepted</code> until its TTL ends. The command has run or
-expired, and a repeat submission still counts as a duplicate.</p>
-<p>For commands <strong>without</strong> idempotency keys, Layer 2 relies on position tracking
-alone, the existing behavior. The subscription advances past messages it has
-already seen based on its stored position.</p>
+<p>An event store subscription advances its position before step 4, whether or not
+the handler succeeded. If the server stops between the two, the entry stays
+<code>accepted</code> until its TTL ends. The command has run or expired, and a repeat
+submission still counts as a duplicate.</p>
+<p>A stream subscription acknowledges the message after step 4. If the server stops
+between the two, the broker delivers the message again and step 2 skips the
+handler.</p>
+<p>For commands <strong>without</strong> idempotency keys, Layer 2 relies on the stored
+position or the acknowledgement alone.</p>
 <h4 id="what-this-protects-against">What This Protects Against</h4>
 <ul>
-<li>Server crash between handler execution and position persistence.</li>
+<li>Server crash between handler execution and position persistence, or between
+  handler execution and acknowledgement.</li>
 <li>Position update interval gaps (position is written periodically, not after
   every single message).</li>
 <li>Any scenario where the subscription replays messages that were already
@@ -4469,8 +4475,7 @@ fails.</p>
   <code>retry_delay_seconds</code> between attempts. An event store subscription retries
   on its recovery passes. See <a href="../classify-async-processing-errors/#transient-errors-let-the-framework-retry">Classify async processing errors</a>
   for how each subscription type counts and spaces its retries.</li>
-<li>If a retry on an event store subscription succeeds, the subscription records
-  the key as <code>success</code>.</li>
+<li>If a retry succeeds, the subscription records the key as <code>success</code>.</li>
 <li>If all retries are exhausted, a stream subscription moves the message to its
   dead-letter stream, unless <a href="../../reference/server/configuration/#streamsubscription-options"><code>enable_dlq</code></a>
   is off. An event store subscription
@@ -4561,9 +4566,9 @@ as if the first call had succeeded normally.</p>
 <p><strong>Layer 2 (Subscription)</strong>: Had the endpoint passed <code>asynchronous=True</code> in a
 domain with <code>command_processing = "async"</code>, <code>domain.process()</code> would have cached
 <code>{status: "accepted", result: &lt;position&gt;}</code> and returned the position. The
-subscription picks up the command from the event store, reads the idempotency
-key from its metadata headers and checks Redis. The <code>accepted</code> entry does not
-stop it, so it invokes the handler and then changes the status to <code>success</code>.
+subscription picks up the command from the event store or the broker, reads the
+idempotency key from its metadata headers and checks Redis. The <code>accepted</code> entry
+does not stop it, so it invokes the handler and then changes the status to <code>success</code>.
 If the same command is delivered again, the subscription finds <code>success</code> and
 skips it.</p>
 <p><strong>Layer 3 (Handler)</strong>: Even if Redis were empty (fresh deployment, data loss),

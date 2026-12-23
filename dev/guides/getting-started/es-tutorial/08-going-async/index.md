@@ -80,7 +80,7 @@ Database tables created successfully.
 
 ## Reading Commands from the Event Store
 
-Protean stores an async command in the event store and does not publish it to Redis. The command handler therefore reads its commands from the event store:
+Protean stores every async command in the event store. The command handler in this chapter reads its commands from there:
 
 ```
 # fragment
@@ -89,7 +89,7 @@ class AccountCommandHandler(
 ):
 ```
 
-`subscription_type="event_store"` overrides `default_subscription_type` for this handler. The other handlers and the projector keep the `StreamSubscription` default.
+`subscription_type="event_store"` overrides `default_subscription_type` for this handler. The other handlers and the projector keep the `StreamSubscription` default. A command handler that keeps the default gets its commands through the outbox and Redis Streams, as events do.
 
 ## Starting the Server
 

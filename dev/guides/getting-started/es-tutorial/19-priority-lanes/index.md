@@ -33,7 +33,7 @@ With this configuration, Protean creates **two streams** per category:
 
 The `StreamSubscription` always drains the primary stream first. Backfill events are processed only when the primary is empty.
 
-Priority lanes route events that a stream subscription reads. The outbox records each event's priority and publishes the event to the matching stream. Commands do not go through the outbox, so they have no lane. The chapter's code processes commands synchronously and leaves events asynchronous, with these lines before `domain.init()`:
+Priority lanes route the messages that a stream subscription reads. The outbox records each message's priority and publishes the message to the matching stream. The chapter's code processes commands synchronously, so only events go through the outbox. These lines before `domain.init()` set that:
 
 ```
 # fragment

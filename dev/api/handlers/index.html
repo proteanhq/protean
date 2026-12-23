@@ -2489,7 +2489,7 @@ reads the handler's commands.</p>
 <td><code>sequential_by</code></td>
 <td><code>str</code></td>
 <td><code>None</code></td>
-<td>Name of a direct attribute on every command the handler handles. Registration checks that each command has the attribute, that the stream category has one key, and that the broker supports it. Commands do not pass through the outbox, so Protean does not partition them by this value yet.</td>
+<td>Name of a direct attribute on every command the handler handles. Registration checks that each command has the attribute, that the stream category has one key, and that the broker supports it. The server handles the commands with one value in order when it reads them from the broker.</td>
 </tr>
 <tr>
 <td><code>subscription_type</code></td>
