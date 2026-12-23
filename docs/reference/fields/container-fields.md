@@ -417,6 +417,15 @@ class that is not a Pydantic model, such as a plain mixin. It skips an
 annotation that such a base declares with `field()` or a field function such as
 `Dict()`.
 
+Two cases depend on a Pydantic base class, such as another element:
+
+- When the mixin's annotation has no value and a Pydantic base class has a field
+  of the same name, the element takes the field of the Pydantic base class, with
+  the checks that field has.
+- When an element inherits a field and a plain mixin gives the same name a value,
+  Pydantic 2.13 and later can drop the check and the field's other constraints.
+  Annotate the field again in the element's own class body to keep them.
+
 An untyped `List()` field keeps unchecked content, also when it is annotated
 `items: list[Any] = List()`.
 

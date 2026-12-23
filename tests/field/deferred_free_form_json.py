@@ -7,13 +7,17 @@ from typing import Any
 from protean import Aggregate, Entity
 from protean.fields import field
 
+# The importing test module has no such name, so ``DeferredMixin`` evaluates
+# only against this module.
+JsonValue = Any
+
 
 class Receipt(Aggregate):
     meta: dict[str, Any]
 
 
 class DeferredMixin:
-    meta: dict[str, Any] | None = None
+    meta: dict[str, JsonValue] | None = None
 
 
 class DeferredItem(Entity, part_of=Receipt):

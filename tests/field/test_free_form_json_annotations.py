@@ -17,7 +17,7 @@ from enum import IntEnum, StrEnum
 from typing import Any, Optional, Union
 
 import pytest
-from pydantic import PydanticUserError
+from pydantic import BaseModel, Field, PydanticUserError
 
 from protean import (
     Aggregate,
@@ -31,6 +31,7 @@ from protean import (
 )
 from protean.exceptions import ValidationError
 from protean.fields import Dict, Identifier, field
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import _require_json_content, _require_json_content_each
 from protean.utils.mixins import handle
 
@@ -680,6 +681,10 @@ class OneMetaMixin:
     meta: dict[str, Any] | None = None
 
 
+class NullableMixin:
+    meta: dict[str, Any] | None
+
+
 class QuotedMixin:
     meta: dict[str, "Any"] | None = None
 
@@ -798,6 +803,56 @@ class MixinBeforePrices(BareMetaMixin, DeclaresPrices):
     pass
 
 
+class PricesBeforeMixin(DeclaresPrices, OneMetaMixin):
+    pass
+
+
+class NullableMixinForm(NullableMixin, Aggregate):
+    pass
+
+
+class FactoryMixin:
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class FactoryModel(FactoryMixin, BaseModel):
+    pass
+
+
+class WithFactory(FactoryModel, Aggregate):
+    pass
+
+
+class BoundedMixin:
+    meta: dict[str, Any] = Field(min_length=1)
+
+
+class BoundedModel(BoundedMixin, BaseModel):
+    pass
+
+
+class WithBound(BoundedModel, Aggregate):
+    pass
+
+
+class NoneOnTheClass:
+    """A data descriptor that reads as ``None`` on the class."""
+
+    def __get__(self, instance, owner=None):
+        return None if instance is None else instance.__dict__["meta"]
+
+    def __set__(self, instance, value):
+        instance.__dict__["meta"] = value
+
+
+class DescriptorMixin:
+    meta: dict[str, Any] | None = NoneOnTheClass()
+
+
+class WithDescriptor(DescriptorMixin, Aggregate):
+    pass
+
+
 @pytest.fixture
 def mixin_elements(test_domain):
     for element in (
@@ -826,6 +881,11 @@ def mixin_elements(test_domain):
         DeclaresPrices,
         MixinBeforeMeta,
         MixinBeforePrices,
+        PricesBeforeMixin,
+        NullableMixinForm,
+        WithFactory,
+        WithBound,
+        WithDescriptor,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
@@ -993,6 +1053,58 @@ class TestFieldsFromAPlainMixin:
         assert instance.meta == {"a": Decimal("1.5")}
         assert _json_checks(MixinBeforePrices, "meta") == []
 
+    def test_an_earlier_pydantic_base_wins_over_the_mixin(self):
+        instance = PricesBeforeMixin(meta={"a": Decimal("1.5")})
+
+        assert instance.meta == {"a": Decimal("1.5")}
+        assert _json_checks(PricesBeforeMixin, "meta") == []
+
+    def test_a_nullable_field_with_no_default_is_checked_and_stays_required(self):
+        with pytest.raises(ValidationError) as exc_info:
+            NullableMixinForm(meta=BAD_CONTENT)
+        assert exc_info.value.messages == {"meta": [BAD_MESSAGE]}
+
+        with pytest.raises(ValidationError) as exc_info:
+            NullableMixinForm()
+        assert exc_info.value.messages == {"meta": ["is required"]}
+
+        assert NullableMixinForm(meta=None).meta is None
+
+    @pytest.mark.parametrize("element", [WithFactory, WithBound])
+    def test_a_pydantic_field_on_a_mixin_a_model_holds_is_checked(self, element):
+        with pytest.raises(ValidationError) as exc_info:
+            element(meta=BAD_CONTENT)
+
+        assert exc_info.value.messages == {"meta": [BAD_MESSAGE]}
+
+    def test_a_pydantic_field_on_a_mixin_keeps_its_default_factory(self):
+        assert WithFactory().meta == {}
+        assert FactoryMixin.meta.metadata == []
+
+    @pytest.mark.parametrize(
+        "values, message",
+        [
+            ({}, "is required"),
+            (
+                {"meta": {}},
+                "Dictionary should have at least 1 item after validation, not 0",
+            ),
+        ],
+    )
+    def test_a_pydantic_field_on_a_mixin_keeps_its_constraints(self, values, message):
+        with pytest.raises(ValidationError) as exc_info:
+            WithBound(**values)
+
+        assert exc_info.value.messages == {"meta": [message]}
+        assert len(BoundedMixin.meta.metadata) == 1
+
+    def test_a_descriptor_default_is_read_from_the_class(self):
+        assert WithDescriptor().meta is None
+
+        with pytest.raises(ValidationError) as exc_info:
+            WithDescriptor(meta=BAD_CONTENT)
+        assert exc_info.value.messages == {"meta": [BAD_MESSAGE]}
+
 
 def test_a_mixin_default_raises_no_shadow_warning_and_keeps_the_field_order():
     class Ordered:
@@ -1017,9 +1129,30 @@ def test_a_value_assigned_over_a_mixin_field_is_still_refused():
             meta = None
 
 
-def test_a_field_function_on_a_mixin_gets_no_check():
+def test_a_field_named_after_a_pydantic_method_stays_required():
+    class SchemaMixin:
+        schema: dict[str, Any]
+
+    class SchemaModel(SchemaMixin, BaseModel):
+        pass
+
+    class Element(SchemaModel, Aggregate):
+        pass
+
+    assert Element.model_fields["schema"].is_required()
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        pytest.param(lambda: field(default_factory=dict), id="field"),
+        pytest.param(Dict, id="Dict"),
+        pytest.param(lambda: ValueObjectField(MixinDetail), id="ValueObject"),
+    ],
+)
+def test_a_field_function_on_a_mixin_gets_no_check(declaration):
     class Declared:
-        meta: dict[str, Any] = field(default_factory=dict)
+        meta: dict[str, Any] = declaration()
 
     class Element(Declared, Aggregate):
         pass
