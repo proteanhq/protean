@@ -209,7 +209,6 @@ PAGES = (
     "reference/adapters/database/mysql.md",
     "reference/adapters/database/postgresql.md",
     "reference/adapters/database/sqlite.md",
-    "reference/adapters/eventstore/index.md",
     "reference/cli/data/projection.md",
     "reference/cli/data/snapshot.md",
     "reference/cli/ir.md",

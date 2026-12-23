@@ -505,7 +505,7 @@ Design reasoning and internal architecture for contributors and advanced users.
 - [Internals Overview](./concepts/internals/index.md): The design reasoning behind Protean's internal architecture.
 - [Field System](./concepts/internals/field-system.md): How FieldSpec translates domain vocabulary to Pydantic, and why three definition styles are supported.
 - [Shadow Fields](./concepts/internals/shadow-fields.md): How ValueObject and Reference fields map to flat database columns through shadow fields.
-- [QuerySet Internals](./concepts/internals/query-system.md): How the Repository → QuerySet → DAO service → adapter DAO chain works, Q object expression trees, lookup resolution, and lazy evaluation.
+- [QuerySet internals](./concepts/internals/query-system.md): How the Repository → QuerySet → DAO service → adapter DAO chain works, Q object expression trees, lookup resolution, and lazy evaluation.
 - [Event Sourcing](./concepts/internals/event-sourcing.md): How `raise_()` invokes `@apply` handlers, aggregate reconstitution, version tracking, and causation chain traversal algorithms.
 - [Event Upcasting](./concepts/internals/event-upcasting.md): How old event payloads are transparently transformed to the current schema during deserialization.
 - [Intermediate Representation](./concepts/internals/ir.md): What the IR records about a domain model, what it leaves out, and why.

@@ -69,7 +69,7 @@ with `EventStoreCapabilities.DURABLE in domain.event_store.capabilities`.
 | `READ_ALL` | It reads the whole store by global position, from the given position inclusive. |
 | `EXPECTED_VERSION` | A write with a stale expected version raises `ExpectedVersionError` and writes nothing. |
 | `CATEGORY_COMMIT_ORDER` | Writes to one category become visible in global-position order ([ADR-0025](../../../adr/0025-all-subscription-gap-safety.md)). |
-| `CONSUMER_GROUPS` | It can split a category read across the members of a consumer group. `protean server` reads each category with one subscription and does not use consumer groups. |
+| `CONSUMER_GROUPS` | It can split a category read across the members of a consumer group. `protean server` does not use these groups: each of its event store subscriptions reads the whole category. |
 | `DURABLE` | Messages survive a process restart. |
 | `SCHEMA_MANAGEMENT` | It creates and drops its own tables. |
 

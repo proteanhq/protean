@@ -5,9 +5,9 @@ domain events. It provides a `rebuild` command that reconstructs projections by
 replaying events from the event store, and a `status` command that reports how far
 behind each projection is.
 
-See [Treat Projection Rebuilds as a Deployment
-Strategy](../../../patterns/projection-rebuilds-as-deployment.md) for when to
-rebuild a projection.
+Rebuild a projection after you fix its projector, change its schema, add it to
+an existing system or lose its data. See [Treat Projection Rebuilds as a
+Deployment Strategy](../../../patterns/projection-rebuilds-as-deployment.md).
 
 All commands accept a `--domain` option to specify the domain module path
 (defaults to the current directory).

@@ -271,8 +271,9 @@ defaults to `"USD"`:
 }
 ```
 
-See the [Schema Generation guide](compose-a-domain/schema-generation.md) for the
-full output tree and format details.
+The CLI reference describes the [output
+tree](../reference/cli/schema.md#protean-schema-generate) and the [schema
+format](../reference/cli/schema.md#schema-format).
 
 ## Check compatibility: `protean ir diff`
 
@@ -291,7 +292,8 @@ Avro compatibility: BACKWARD
 
 The verdict here is `BACKWARD`. The Avro `aliases` entry resolves the renamed
 field, and the added fields are optional or defaulted. `FORWARD` breaks because
-a consumer still on the old schema does not know the `customer` name. The CLI
+a consumer still on the old schema knows neither the `customer` name nor the
+`v3` type string. The CLI
 reference defines [each verdict](../reference/cli/ir.md#protean-ir-diff). See the
 [Compatibility Checking guide](compatibility-checking.md) to wire this into
 pre-commit hooks and CI.

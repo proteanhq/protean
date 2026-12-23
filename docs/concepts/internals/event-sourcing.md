@@ -237,7 +237,7 @@ architecture, chain building algorithm, and integration details.
 
 ### Automatic Snapshots
 
-`load_aggregate()` writes each snapshot to the snapshot stream,
+Protean writes each snapshot to the snapshot stream,
 `{category}:snapshot-{identifier}`. A snapshot holds the aggregate's full state
 from `to_dict()` and has the type `"SNAPSHOT"`. The
 [Snapshots guide](../../guides/change-state/snapshots.md#how-snapshots-work)
@@ -251,7 +251,7 @@ A manual snapshot ignores the threshold and replays the entire event stream.
 Manual snapshots are useful after data migrations or bulk event imports, or to
 write snapshots before the first load of a performance-critical aggregate. See
 [`protean snapshot`](../../reference/cli/data/snapshot.md) for the commands,
-the Python methods and the rules for pruned streams.
+the Python methods and how the command treats a pruned stream.
 
 ## Temporal queries
 

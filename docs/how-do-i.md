@@ -343,5 +343,5 @@ need by what you're trying to accomplish.
 | Understand the IR format and compatibility     | [IR Specification](./reference/ir-specification.md) |
 | Understand how the field system works           | [Field System](./concepts/internals/field-system.md) |
 | Learn why three field definition styles exist   | [Field System](./concepts/internals/field-system.md#why-three-definition-styles) |
-| Understand how the query system works internally | [QuerySet Internals](./concepts/internals/query-system.md) |
+| Understand how the query system works internally | [QuerySet internals](./concepts/internals/query-system.md) |
 | Understand causation chain traversal internals  | [Event Sourcing Internals](./concepts/internals/event-sourcing.md#causation-chain-traversal) |

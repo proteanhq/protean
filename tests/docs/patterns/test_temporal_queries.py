@@ -10,6 +10,7 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, ObjectNotFoundError
 from tests.docs.support import load_example
 
@@ -279,6 +280,16 @@ def test_setting_an_attribute_on_a_temporal_aggregate_raises(repo):
         account_v1.daily_transaction_limit = 999_999.00
 
     assert account_v1.daily_transaction_limit == limit_before
+
+
+def test_temporal_get_leaves_the_identity_map_unchanged(repo):
+    with UnitOfWork():
+        current = repo.get("acct-1001")
+        past = repo.get("acct-1001", at_version=1)
+
+        assert past is not current
+        assert past._version == 1
+        assert repo.get("acct-1001") is current
 
 
 def test_temporal_get_is_a_new_object_each_time(repo):

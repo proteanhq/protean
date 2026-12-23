@@ -110,9 +110,10 @@ A temporal query creates no snapshot. See
 
 ## When to snapshot
 
-A load replays at most about `snapshot_threshold` events after the last
-snapshot, whatever the length of the stream. The threshold therefore sets how
-much work each load does and how often a load writes a snapshot:
+Once a snapshot exists, a load replays only the events after it, whatever the
+length of the stream. When that number reaches `snapshot_threshold`, the load
+writes a new snapshot. An aggregate that is loaded regularly therefore replays
+at most about `snapshot_threshold` events per load:
 
 | Threshold | Loads | Snapshot writes | Choose it when |
 |-----------|-------|-----------------|----------------|

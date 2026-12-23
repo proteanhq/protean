@@ -241,9 +241,9 @@ The checker understands three evolution mechanisms:
 
 ## Breaking changes in Protean itself
 
-The versioning policy states the types of breaking change and how each one
-reaches you: see [How breaking changes are
-handled](../versioning-policy.md#how-breaking-changes-are-handled).
+See [How breaking changes are
+handled](../versioning-policy.md#how-breaking-changes-are-handled) for the types
+of breaking change and how each one reaches you.
 
 ---
 
