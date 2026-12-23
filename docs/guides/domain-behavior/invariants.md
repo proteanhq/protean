@@ -186,8 +186,10 @@ mutation happens deep in the aggregate cluster.
 ### Adding and Removing Entities
 
 `add_*` and `remove_*` methods on `HasMany` associations also trigger
-invariants. Both pre-invariants and post-invariants fire, just as they do
-for direct attribute assignments.
+invariants. So do list calls that add or remove a child, such as
+`order.items.append(item)`, and an assignment of a new list. Both
+pre-invariants and post-invariants fire, just as they do for direct attribute
+assignments.
 
 ```shell hl_lines="1 3"
 In [4]: order.add_items(OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0))

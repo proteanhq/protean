@@ -33,13 +33,14 @@ refused a few writes: a time field or a frozen field changed outside
 
 1. Protean raises `IncorrectUsageError` when code changes a field of a built
    event-sourced aggregate, or of one of its entities, outside an `@apply`
-   handler of that aggregate. The rule covers assignment, deletion, an in-place
-   change to a list, dict or set field, `model_copy(update=...)`, and the
-   `add_<field>()` and `remove_<field>()` methods. A child that an aggregate
-   holds, or has removed, links only under a parent in that aggregate. An
-   `@apply` handler that moves a child adds the new parent to the aggregate
-   first. A handler that needs a child for another aggregate builds a new one
-   from the event's data, so a replay can build it again.
+   handler of that aggregate. The rule covers assignment, deletion, an
+   in-place change to a list, dict or set field, `model_copy(update=...)`,
+   the `add_<field>()` and `remove_<field>()` methods, and a call that adds or
+   removes a child through a `HasMany` list, such as `append()`. A child that an
+   aggregate holds, or has removed, links only under a parent in that
+   aggregate. An `@apply` handler that moves a child adds the new parent to
+   the aggregate first. A handler that needs a child for another aggregate
+   builds a new one from the event's data, so a replay can build it again.
 2. The rule exempts the values passed to the constructor, Protean's own
    initialization, a load from the event store or a snapshot, and Protean's
    own link from a child to its parent. These paths build the aggregate from

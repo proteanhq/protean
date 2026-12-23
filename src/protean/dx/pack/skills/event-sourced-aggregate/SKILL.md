@@ -94,7 +94,7 @@ When the aggregate is loaded later (via `from_events()` or `repo.get()`):
 2. Each event is replayed through its `@apply` method
 3. The aggregate arrives at its current state
 
-An `@apply` handler changes a `HasMany` collection with the aggregate's `add_<field>()` and `remove_<field>()` helpers. Replay then rebuilds the child entities as well.
+An `@apply` handler changes a `HasMany` collection with the aggregate's `add_<field>()` and `remove_<field>()` helpers, or with list calls such as `self.items.append(item)`. Replay then rebuilds the child entities as well.
 
 ## Factory classmethod pattern
 
