@@ -3,7 +3,7 @@ import pytest
 from protean import Aggregate, Event
 from protean.core.unit_of_work import (
     UnitOfWork,
-    _outbox_rows_for_event,
+    _outbox_rows_for_message,
     _OutboxSettings,
     _record_commit_success,
     _record_events_raised,
@@ -98,7 +98,7 @@ def test_outbox_row_has_no_trace_fields_when_the_event_has_no_domain_metadata(
         backfill_suffix="-backfill",
     )
 
-    (row,) = _outbox_rows_for_event(UnitOfWork(), event, 0, settings)
+    (row,) = _outbox_rows_for_message(UnitOfWork(), event, 0, settings)
 
     assert row.correlation_id is None
     assert row.causation_id is None

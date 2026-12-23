@@ -668,6 +668,8 @@ class Domain:
         # live.
         self._handler_configurator.validate_sequential_by()
 
+        self._command_processor.forget_subscription_types()
+
     def init(self, traverse: bool = True) -> None:
         """Load the domain's elements, validate them, and initialize its adapters.
 
