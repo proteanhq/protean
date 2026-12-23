@@ -252,9 +252,14 @@ An event-sourced aggregate and its entities refuse `unique=True`, so declare the
 number without it there. See
 [Enforcing uniqueness](fields.md#enforcing-uniqueness).
 
-Protean calls the function when it builds an object that gets no number. The
-object holds its identifier and its number before the first save, and an event
-it raises can carry both.
+The constructor calls the function when it gets no number. The new object holds
+its identifier and its number before the first save, and an event it raises can
+carry both.
+
+`_create_new()` sets only the identifier of an event-sourced aggregate and
+leaves the number `None`. In the factory method, call the function yourself and
+put the number in the creation event. Set the field from the event in the
+`@apply` handler.
 
 The counter in the example lives in one process and starts at 1 again after a
 restart. In production, read the next number from a source every process shares,
