@@ -30,6 +30,7 @@ from protean.cli.test import _check_test_dir, _replace_deprecated_marker_names
 from protean.fields import Identifier, List, String
 from protean.integrations.pytest import adapter_conformance
 from protean.ir.builder import IRBuilder
+from protean.ir.config import _parse_config
 from protean.ir.diagnostics import DiagnosticCode
 from protean.ir.generators.protobuf import generate_proto_schema, generate_proto_schemas
 from protean.server.reloader import Reloader
@@ -63,8 +64,8 @@ def _close_domains_built_in_this_module():
 
 
 class TestRegistryCompleteness:
-    def test_registry_holds_eleven_active_deprecations(self) -> None:
-        assert len(DEPRECATIONS) == 11
+    def test_registry_holds_twelve_active_deprecations(self) -> None:
+        assert len(DEPRECATIONS) == 12
 
     def test_every_entry_is_well_formed(self) -> None:
         for slug, entry in DEPRECATIONS.items():
@@ -355,6 +356,12 @@ def _trigger_generate_proto_schema_standalone() -> None:
     generate_proto_schema({"name": "E", "fields": {}})
 
 
+def _trigger_min_versions_before_removal() -> None:
+    _parse_config(
+        {"compatibility": {"deprecation": {"min_versions_before_removal": 3}}}
+    )
+
+
 # Map each runtime deprecation's slug to a callable that exercises its deprecated
 # path. The completeness test below compares these keys with the registry's
 # runtime entries, so a runtime entry with no trigger, or a trigger with no
@@ -371,6 +378,7 @@ _RUNTIME_TRIGGERS: dict[str, Callable[[], None]] = {
     "test_adapter_test_dir": _trigger_test_adapter_test_dir,
     "generate_proto_schemas": _trigger_generate_proto_schemas,
     "generate_proto_schema_standalone": _trigger_generate_proto_schema_standalone,
+    "min_versions_before_removal": _trigger_min_versions_before_removal,
 }
 
 

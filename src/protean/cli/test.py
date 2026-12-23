@@ -11,7 +11,6 @@ import tempfile
 import threading
 import time
 import tomllib
-import warnings
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import suppress
@@ -23,7 +22,8 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
-from protean._deprecation import ProteanDeprecationWarning, warn_from_registry
+from protean._deprecation import warn_from_registry
+from protean.cli._helpers import visible_deprecations
 from protean.cli.verify import _ANSI_RE, _SUMMARY_RE
 
 if TYPE_CHECKING:
@@ -1629,12 +1629,7 @@ def _adapter_config(
 
 def _warn_deprecated_option(slug: str, subject: str) -> None:
     """Emit the registered deprecation ``slug`` so the CLI user sees it."""
-    # Python's default filters hide a deprecation warning raised outside
-    # ``__main__``, so the command would print nothing without this filter.
-    with warnings.catch_warnings():
-        # A ``-W`` option or ``PYTHONWARNINGS`` keeps the user's own filters.
-        if not sys.warnoptions:
-            warnings.simplefilter("default", ProteanDeprecationWarning)
+    with visible_deprecations():
         warn_from_registry(slug, subject, stacklevel=3)
 
 

@@ -6,6 +6,7 @@
 import functools
 import os
 import sys
+import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from importlib.util import find_spec
@@ -14,6 +15,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import typer
 from rich import print
 
+from protean._deprecation import ProteanDeprecationWarning
 from protean.cli.result import (
     describe_exception,
     emit_usage_error,
@@ -45,6 +47,20 @@ CTX_LOG_CONFIGURED = "_protean_log_configured"
 CTX_LOG_LEVEL = "_protean_log_level"
 CTX_LOG_FORMAT = "_protean_log_format"
 CTX_LOG_DICT_CONFIG = "_protean_log_dict_config"
+
+
+@contextmanager
+def visible_deprecations() -> Iterator[None]:
+    """Print the Protean deprecation warnings raised in the block to stderr.
+
+    The user's own filters from ``-W`` or ``PYTHONWARNINGS`` take precedence.
+    """
+    # Python's default filters hide a deprecation warning raised outside
+    # ``__main__``, so a command would print nothing without this filter.
+    with warnings.catch_warnings():
+        if not sys.warnoptions:
+            warnings.simplefilter("default", ProteanDeprecationWarning)
+        yield
 
 
 def apply_domain_logging(domain: "Domain", parent_obj: dict[str, Any]) -> None:

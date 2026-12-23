@@ -11,6 +11,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
+from protean.cli._helpers import visible_deprecations
 from protean.cli._ir_utils import load_domain_ir, load_ir_file
 from protean.cli.result import EXIT_FAILURE, EXIT_OK, emit_usage_error, stdout_to_stderr
 from protean.exceptions import ConfigurationError, NoDomainException
@@ -224,7 +225,8 @@ def _validate_diff_args(
 def _load_compat_config(protean_dir: str) -> CompatConfig:
     """Load ``config.toml`` from ``protean_dir``, or exit 2 if it is invalid."""
     try:
-        return load_config(protean_dir)
+        with visible_deprecations():
+            return load_config(protean_dir)
     # OSError: before Python 3.14, the existence check raises PermissionError
     # when the directory is not searchable.
     except (ValueError, OSError) as exc:
@@ -718,7 +720,8 @@ def check(
         raise typer.Abort()
 
     try:
-        config = load_config(dir)
+        with visible_deprecations():
+            config = load_config(dir)
     except ValueError as exc:
         print(f"[red]Error:[/red] Invalid .protean/config.toml: {exc}")
         raise typer.Exit(code=2) from exc
