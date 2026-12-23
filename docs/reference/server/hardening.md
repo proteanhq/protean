@@ -1,8 +1,8 @@
 # Server Hardening Reference
 
-Every option, default, and metric for server hardening: pool tuning, health
-probes, circuit breaker, OpenTelemetry metrics, shutdown,
-and optimistic locking. For the
+Options, defaults and metrics for pool tuning, health probes, the circuit
+breaker, OpenTelemetry metrics, shutdown and optimistic locking. The dead-letter
+queue policy and subscription profiles link to their own reference pages. For the
 operational walkthrough that ties these together, see the
 [Server Hardening guide](../../guides/server/hardening.md). For the
 `--reload` development flag, see [Run the Server](../../guides/server/index.md#hot-reload-in-development).
